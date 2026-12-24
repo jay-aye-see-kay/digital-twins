@@ -35,13 +35,15 @@ func layerFeature() feature {
 		conversations INTEGER NOT NULL,
 		signatures INTEGER NOT NULL,
 		lock INTEGER NOT NULL,
+		-- a ruleset's alone: nobody moves the branch
+		updates INTEGER NOT NULL DEFAULT 0,
 		UNIQUE (repo_id, branch, rule_id),
 		UNIQUE (repo_id, branch, ruleset_id),
 		CHECK ((rule_id IS NULL) <> (ruleset_id IS NULL))
 	) STRICT`,
 		`CREATE VIEW branch_asks AS SELECT repo_id, branch, MAX(approvals) AS approvals, MAX(dismiss_stale) AS dismiss_stale,
 			MAX(code_owners) AS code_owners, MAX(last_push) AS last_push, MAX(checks) AS checks, MAX(strict) AS strict,
-			MAX(conversations) AS conversations, MAX(signatures) AS signatures, MAX(lock) AS lock
+			MAX(conversations) AS conversations, MAX(signatures) AS signatures, MAX(lock) AS lock, MAX(updates) AS updates
 		FROM branch_layers GROUP BY repo_id, branch`,
 		// Every context a branch's layers require. In their order: by ruleset_id,
 		// whose NULL, protection, is first in SQLite, then position.
@@ -124,9 +126,9 @@ func (x layerRuleset) write(ctx context.Context, tx *sql.Tx) error {
 		case !now:
 			err = execOne(ctx, tx, `DELETE FROM branch_layers WHERE repo_id = ? AND branch = ? AND ruleset_id = ?`, x.repo, b.name, x.id)
 		default:
-			err = execOne(ctx, tx, `INSERT INTO branch_layers (repo_id, branch, ruleset_id, approvals, dismiss_stale, code_owners, last_push, checks, strict, conversations, signatures, lock)
+			err = execOne(ctx, tx, `INSERT INTO branch_layers (repo_id, branch, ruleset_id, approvals, dismiss_stale, code_owners, last_push, checks, strict, conversations, signatures, lock, updates)
 				SELECT repo_id, ?1, id, approvals, dismiss_stale, code_owners, last_push, checks,
-					strict AND EXISTS (SELECT 1 FROM ruleset_checks c WHERE c.ruleset_id = s.id), conversations, signatures, 0
+					strict AND EXISTS (SELECT 1 FROM ruleset_checks c WHERE c.ruleset_id = s.id), conversations, signatures, 0, updates
 				FROM rulesets s WHERE id = ?2`, b.name, x.id)
 		}
 		if err != nil {

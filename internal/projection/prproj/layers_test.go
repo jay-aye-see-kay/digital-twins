@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
@@ -115,9 +117,9 @@ func (w *twin) sameLayers(what, branch string, layers []prdomain.Layer) {
 	}
 	a, want := prdomain.AsksOf(layers), []string(nil)
 	if len(layers) > 0 {
-		want = []string{fmt.Sprint(a.Approvals, bit(a.DismissStale), bit(a.CodeOwners), bit(a.LastPush), bit(a.Checks), bit(a.Strict), bit(a.Conversations), bit(a.Signatures), bit(a.Lock))}
+		want = []string{fmt.Sprint(a.Approvals, bit(a.DismissStale), bit(a.CodeOwners), bit(a.LastPush), bit(a.Checks), bit(a.Strict), bit(a.Conversations), bit(a.Signatures), bit(a.Lock), bit(a.Update))}
 	}
-	if got := w.strings(`SELECT concat_ws(' ', approvals, dismiss_stale, code_owners, last_push, checks, strict, conversations, signatures, lock)
+	if got := w.strings(`SELECT concat_ws(' ', approvals, dismiss_stale, code_owners, last_push, checks, strict, conversations, signatures, lock, updates)
 		FROM branch_asks WHERE branch = ?`, branch); !sameStrings(got, want) {
 		w.t.Fatalf("%s: asks of %s: projection %v, domain %v", what, branch, got, want)
 	}
@@ -262,4 +264,77 @@ func TestTwoLayersHoldAPull(t *testing.T) {
 	want("the check of one", " blocked")
 	api.Status(api.RefSHA("feature"), "b").By("bob").Success()
 	want("and of the other", " -")
+}
+
+// TestRulesetsHoldAPullAlike: under every pair of rulesets with a pull request or
+// updates among their rules, beside a protection rule, the domain and the projection
+// make the same of a pull request, and its merge state is BLOCKED whenever nobody
+// may update the base.
+func TestRulesetsHoldAPullAlike(t *testing.T) { //nolint:funlen // one world, event by event
+	t.Parallel()
+	w, api, pr := askedWorld(asking(2, false, false, false))
+	pr.By("erin").Approve("")
+	pr.By("carol").ReviewComment("", story.Inline("a.go", 1, "Why?"))
+	asks := func(reviews prdomain.ProtectionRule, conversations bool, methods ...gitmodel.MergeMethod) prdomain.RulesetRules {
+		return prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{Reviews: *reviews.Reviews, Conversations: conversations, Methods: methods}}
+	}
+	named := asks(asking(0, false, false, false), false)
+	named.PullRequest.Reviews.Dismissers = &prdomain.ActorList{Users: []string{"carol"}}
+	update := prdomain.RulesetRules{Update: &prdomain.UpdateRule{}}
+	rules := []prdomain.RulesetRules{
+		{},
+		update,
+		named,
+		asks(asking(1, false, false, false), false, gitmodel.Squash),
+		asks(asking(3, false, false, true), false),
+		asks(asking(0, true, false, false), false),
+		asks(asking(1, false, true, false), true),
+	}
+	on := func(r prdomain.RulesetRules) prdomain.Ruleset {
+		return prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch}, Rules: r}
+	}
+	for i, a := range rules {
+		for _, b := range rules {
+			api.By("alice").Ruleset("a", on(a)).Ruleset("b", on(b))
+		}
+		if i == 1 {
+			api.Unprotect("main")
+		}
+		// An approval, and a push, which some of them dismiss it for.
+		pr.By("alice").Approve("")
+		api.Branch("feature").By("bob").Push(story.Commit("More").File("n.txt", strconv.Itoa(i)))
+	}
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw, blocked := newTwin(t), 0
+	reader := orgproj.NewReader(tw.proj)
+	tw.replay(events, func(i int, ev eventlog.Event) {
+		tw.now = ev.At
+		if i < 20 {
+			return
+		}
+		tw.checkLayers(fmt.Sprintf("event %d (%s)", i+1, ev.Type()))
+		if !prdomain.AsksOf(tw.pr.Layers("acme/api", "main")).Update {
+			return
+		}
+		tw.now = ev.At.Add(time.Hour) // mergeable is known
+		p, err := prproj.NewReader(tw.proj, reader).Pull(t.Context(), "alice", "acme/api", 1)
+		if err != nil || p.MergeState() != prproj.MergeStateBlocked {
+			t.Fatalf("event %d: %s, %v under update, want BLOCKED", i+1, p.MergeState(), err)
+		}
+		tw.now = ev.At
+		blocked++
+	})
+	if blocked < len(rules) {
+		t.Errorf("only %d events under update", blocked)
+	}
+	before := tw.dump()
+	if err := tw.proj.Rebuild(tw.log.Events()); err != nil {
+		t.Fatal(err)
+	}
+	if tw.dump() != before {
+		t.Error("a rebuild differs")
+	}
 }

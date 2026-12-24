@@ -103,8 +103,13 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	}
 	// It moves no commit, but what a lock, which is protection's alone, does to
 	// it isn't documented.
-	if err := d.heldIf(ev, a, d.layers(a.rs, p.Branch), BlockLock, func(asks Asks) bool { return asks.Lock }, unmodelledRule("renaming a locked branch")); err != nil {
-		return err
+	for _, l := range d.layers(a.rs, p.Branch) {
+		if !l.Rule.Lock {
+			continue
+		}
+		if err := d.held(ev, a, l, BlockLock, unmodelledRule("renaming a locked branch")); err != nil {
+			return err
+		}
 	}
 	if other, ok := store.RefConflict(gitmodel.HeadsPrefix + p.NewName); ok && other != gitmodel.HeadsPrefix+p.Branch {
 		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.NewName, other)

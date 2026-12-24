@@ -144,6 +144,8 @@ type Asks struct {
 	Signatures     bool
 	LinearHistory  bool
 	Lock           bool
+	// Update says a layer lets nobody move the branch.
+	Update bool
 	// Restricted says a layer says who may push.
 	Restricted bool
 }
@@ -164,6 +166,7 @@ func AsksOf(layers []Layer) Asks {
 			Signatures:    out.Signatures || r.Signatures,
 			LinearHistory: out.LinearHistory || r.LinearHistory,
 			Lock:          out.Lock || r.Lock,
+			Update:        out.Update || l.Ruleset != nil && l.Ruleset.Update,
 			Restricted:    out.Restricted || r.Pushers != nil,
 		}
 	}
@@ -194,22 +197,16 @@ func RequiredOnce(required []GateRequirement) []GateRequirement {
 	return out
 }
 
-// Holding splits a branch's layers by what a block of theirs does to the actor,
-// if it holds: holding are those it holds them in, and possible those and the
-// ones where that isn't known, for which doubt is the refusal by name (nil
-// where there are none).
-func Holding(a RuleActor, layers []Layer, b Block, atMerge bool) (holding, possible []Layer, doubt error) {
+// Holding are the branch's layers in which a block, if it holds, holds the actor.
+// doubt is the refusal by name of the first where that isn't known, nil for none.
+func Holding(a RuleActor, layers []Layer, b Block, atMerge bool) (holding []Layer, doubt error) {
 	for _, l := range layers {
 		p := WhoPasses(a, l, b, atMerge)
-		if p == Skipped {
-			continue
-		}
-		possible = append(possible, l)
-		if err := p.unknown(b); err == nil {
+		if p == Applies {
 			holding = append(holding, l)
 		} else if doubt == nil {
-			doubt = err
+			doubt = p.unknown(b)
 		}
 	}
-	return holding, possible, doubt
+	return holding, doubt
 }

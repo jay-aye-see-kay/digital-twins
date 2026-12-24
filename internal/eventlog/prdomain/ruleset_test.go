@@ -114,11 +114,9 @@ func TestRulesetRefusedByNameFromASeed(t *testing.T) {
 		{`"include":null`, "no include condition"},
 		condition("main"), condition("refs/tags/v1"), condition("refs/*/main"), condition("~MAIN"),
 		condition(`refs/heads/a\*`), condition("refs/heads/[^a]"), condition("refs/heads/a b"), condition("refs/heads/"),
-		rule("pull_request", `{"reviews":{"approvals":1}}`),
 		{`"rules":{"checks":{"required":[{"context":"ci"}]}}`, "required_status_checks"},
 		{`"rules":{"linear_history":true}`, "required_linear_history"},
 		{`"rules":{"signatures":true}`, "required_signatures"},
-		rule("update", "{}"),
 		{`"rules":{"deletion":true},"bypass":[{"role":"admin","mode":"always"}]`, "bypass actors on a ruleset with rules"},
 	}
 	cases = slices.Grow(cases, len(prdomain.UnmodelledRuleTypes()))
@@ -236,28 +234,25 @@ func TestUnderRulesets(t *testing.T) { //nolint:funlen // a table
 	forward := prdomain.RefUpdated{Repo: rulesetRepo, Ref: "refs/heads/main", SHA: loose}
 	rename := prdomain.BranchRenamed{Repo: rulesetRepo, Branch: "loose", NewName: "new"}
 	const noDeletion, noCreation, noForce = "Cannot delete this branch", "Cannot create ref due to creations being restricted.", "Cannot force-push to this branch"
-	header := func(words ...string) string {
-		return strings.Join(append([]string{"Repository rule violations found"}, words...), "\n\n")
-	}
 	for _, c := range []struct {
 		name  string
 		setup func(*story.World)
 		p     eventlog.Payload
 		want  string // RulesetWords, "" for taken, "R9" for refused by name
 	}{
-		{"a deletion", under(on(kept, prdomain.RefAll)), remove, header(noDeletion)},
+		{"a deletion", under(on(kept, prdomain.RefAll)), remove, violationsFound(noDeletion)},
 		{"a deletion, the ruleset off", under(off), remove, ""},
 		{"a deletion, the branch excluded", under(spared), remove, ""},
 		{"a deletion, another rule", under(on(still, prdomain.RefAll), on(made, prdomain.RefAll)), remove, ""},
-		{"a deletion, twice", under(on(kept, prdomain.RefAll), on(kept, ref)), remove, header(noDeletion)},
-		{"a deletion, only the ruleset", protected(prdomain.ProtectionRule{Deletions: true}, on(kept, ref)), remove, header(noDeletion)},
-		{"a deletion, both", protected(prdomain.ProtectionRule{Lock: true}, on(kept, ref)), remove, header(prdomain.MsgLocked, noDeletion)},
-		{"a creation", under(on(made, "refs/heads/n*")), create, header(noCreation)},
+		{"a deletion, twice", under(on(kept, prdomain.RefAll), on(kept, ref)), remove, violationsFound(noDeletion)},
+		{"a deletion, only the ruleset", protected(prdomain.ProtectionRule{Deletions: true}, on(kept, ref)), remove, violationsFound(noDeletion)},
+		{"a deletion, both", protected(prdomain.ProtectionRule{Lock: true}, on(kept, ref)), remove, violationsFound(prdomain.MsgLocked, noDeletion)},
+		{"a creation", under(on(made, "refs/heads/n*")), create, violationsFound(noCreation)},
 		{"a creation, another name", under(on(made, ref)), create, ""},
 		{"a creation, another rule", under(on(kept, prdomain.RefAll), on(still, prdomain.RefAll)), create, ""},
-		{"a force push", under(on(still, ref)), force, header(noForce)},
-		{"a force push, allowed by protection", protected(prdomain.ProtectionRule{ForcePushes: true}, on(still, ref)), force, header(noForce)},
-		{"a force push, both", protected(reviewing(1), on(still, ref)), force, header("Changes must be made through a pull request.", noForce)},
+		{"a force push", under(on(still, ref)), force, violationsFound(noForce)},
+		{"a force push, allowed by protection", protected(prdomain.ProtectionRule{ForcePushes: true}, on(still, ref)), force, violationsFound(noForce)},
+		{"a force push, both", protected(reviewing(1), on(still, ref)), force, violationsFound("Changes must be made through a pull request.", noForce)},
 		{"a force push, another rule", under(on(made, prdomain.RefAll), on(kept, prdomain.RefAll)), force, ""},
 		{"a fast-forward", under(on(prdomain.RulesetRules{Creation: true, Deletion: true, NonFastForward: true}, prdomain.RefAll)), forward, ""},
 		{"a rename", under(on(still, ref)), rename, "R9"},

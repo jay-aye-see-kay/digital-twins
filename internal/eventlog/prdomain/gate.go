@@ -305,25 +305,23 @@ func (d *Domain) baseInHead(rs *repoState, pr *pull) bool {
 	return g.IsAncestor(base.SHA, head)
 }
 
-// checksPass refuses a merge while a context the base branch's checks rule
-// requires hasn't passed on the head, unless the merger gets past it (held).
-func (d *Domain) checksPass(ev eventlog.Event, a access, pr *pull, layers []Layer) error {
-	return d.held(ev, a, layers, BlockChecks, func(ls []Layer) error {
-		message, blocked := ChecksBlocked(d.checksGate(a.rs, pr, ls, ev.At))
-		if !blocked {
-			return nil
-		}
-		return fmt.Errorf("%w: #%d: %w", eventlog.ErrNotAllowed, pr.number, &requiredCheckError{message: message})
-	})
+// checksRefusal refuses a merge while a context the layer requires hasn't passed
+// on the head.
+func (d *Domain) checksRefusal(rs *repoState, pr *pull, l Layer, at time.Time) error {
+	message, blocked := ChecksBlocked(d.checksGate(rs, pr, []Layer{l}, at))
+	if !blocked {
+		return nil
+	}
+	return fmt.Errorf("%w: #%d: %w", eventlog.ErrNotAllowed, pr.number, &requiredCheckError{message: message})
 }
 
-// upToDate refuses a merge of a head without the base's tip where the base
-// branch's checks rule is strict, unless the merger gets past it (held).
-func (d *Domain) upToDate(ev eventlog.Event, a access, pr *pull, layers []Layer) error {
-	if AsksOf(layers).Strict && !d.baseInHead(a.rs, pr) {
-		return d.heldIf(ev, a, layers, BlockBehind, func(asks Asks) bool { return asks.Strict }, fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrBehind, pr.number))
+// behindRefusal refuses a merge of a head without the base's tip where the
+// layer's checks rule is strict.
+func (d *Domain) behindRefusal(rs *repoState, pr *pull, l Layer) error {
+	if !l.strict() || d.baseInHead(rs, pr) {
+		return nil
 	}
-	return nil
+	return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrBehind, pr.number)
 }
 
 // GateKind is the checks gate as the projection stores it, for the test

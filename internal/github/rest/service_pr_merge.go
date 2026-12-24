@@ -120,7 +120,8 @@ func (s *service) mergeAnswer(ctx context.Context, x *exchange, v auth.Viewer, p
 		return mergeResult(p.MergeCommit.SHA), nil
 	case pullwrite.MergeWithoutWrite, pullwrite.MergeClosed, pullwrite.MergeDraft, pullwrite.MergeUnsupported:
 		return nil, x.unsupported(out.Unsupported)
-	case pullwrite.MergeMethodUnknown, pullwrite.MergeMethodOff, pullwrite.MergeHeadModified, pullwrite.MergeConflicts, pullwrite.MergeNotRebaseable:
+	case pullwrite.MergeMethodUnknown, pullwrite.MergeMethodOff, pullwrite.MergeHeadModified, pullwrite.MergeConflicts, pullwrite.MergeNotRebaseable,
+		pullwrite.MergeUnderRuleset: // whose documentation_url isn't known (R52)
 		return nil, refused(x.op.docs)
 	case pullwrite.MergeBaseLocked, pullwrite.MergeRestricted, pullwrite.MergeReviewRequired, pullwrite.MergeConversationsOpen, pullwrite.MergeChecksRequired,
 		pullwrite.MergeUnsigned, pullwrite.MergeBehind, pullwrite.MergeNotLinear:

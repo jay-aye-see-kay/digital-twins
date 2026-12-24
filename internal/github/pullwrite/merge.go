@@ -51,6 +51,9 @@ const (
 	MergeConflicts
 	// MergeNotRebaseable is a rebase that can't be made.
 	MergeNotRebaseable
+	// MergeUnderRuleset is a base branch whose layers hold the merge, a ruleset
+	// among them: the message names all they hold it for.
+	MergeUnderRuleset
 	// MergeBaseLocked is a base branch its rule locks.
 	MergeBaseLocked
 	// MergeRestricted is a base branch whose rule doesn't let the merger push.
@@ -93,6 +96,7 @@ var mergeReasons = []struct { //nolint:gochecknoglobals // a constant table
 	{prdomain.ErrHeadModified, MergeHeadModified},
 	{prdomain.ErrMergeConflicts, MergeConflicts},
 	{prdomain.ErrNotRebaseable, MergeNotRebaseable},
+	{prdomain.ErrBranchProtected, MergeUnderRuleset},
 	{prdomain.ErrBaseLocked, MergeBaseLocked},
 	{prdomain.ErrMergeRestricted, MergeRestricted},
 	{prdomain.ErrReviewRequired, MergeReviewRequired},
@@ -249,9 +253,6 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 	if err != nil {
 		return nil, fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
 	}
-	if len(layers) == 0 {
-		return nil, nil //nolint:nilnil // not refused
-	}
 	// passes says the viewer gets past a layer that asks for this. That is enough
 	// to refuse, though another may hold them too.
 	passes := func(b prdomain.Block, asked func(prdomain.Asks) bool) bool {
@@ -264,6 +265,9 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 	}
 	if passes(prdomain.BlockLock, func(a prdomain.Asks) bool { return a.Lock }) {
 		return past("a locked base branch")
+	}
+	if passes(prdomain.BlockUpdate, func(a prdomain.Asks) bool { return a.Update }) {
+		return past("a ruleset that lets nobody update the base branch")
 	}
 	if p.RequiresReview && p.Decision != prdomain.DecisionApproved && passes(prdomain.BlockReviews, prdomain.Asks.Reviews) {
 		who := "an admin's"

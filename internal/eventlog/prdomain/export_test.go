@@ -24,5 +24,5 @@ func (d *Domain) GatesUnder(ev eventlog.Event, layers []Layer) error {
 	if err != nil {
 		return err
 	}
-	return d.ruleGates(ev, a, pr, layers, p)
+	return d.mergeRules(ev, a, pr, layers, p)
 }

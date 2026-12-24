@@ -17,7 +17,8 @@ import (
 // Block is one thing a rule holds a merge, an update or a deletion for.
 type Block string
 
-// The blocks. The first eleven are in the order a merge is refused for them.
+// The blocks. The first eleven, with BlockUpdate after the lock, are in the order
+// a layer refuses a merge for them (mergeGates).
 const (
 	BlockLock Block = "lock"
 	// BlockRestricted is a push, or the creation of a branch, by someone not
@@ -152,42 +153,26 @@ func (d *Domain) ruleActor(ev eventlog.Event, a access) RuleActor {
 	return RuleActor{Login: slug, Bot: d.org.IsBot(ev.Actor), Role: a.perm, Teams: d.org.TeamsOf(owner, ev.Actor)}
 }
 
-// held is a merge gate: what a block of the base's layers does to the event's
-// actor. refusal is the block's refusal of the merge under some of the layers,
-// nil where those don't hold it; it is asked of all of them first, then of those
-// that hold the actor, whose refusal is the answer. nil is for one who gets past
-// the rest, and ErrProtectionUnmodelled where only layers they may or may not
-// get past make the difference.
+// held is what a block of a layer does to a merge by the event's actor. refusal
+// is what the block refuses it with, nil where it doesn't hold. The answer is
+// that refusal, nil for one who gets past the layer, or
+// ErrProtectionUnmodelled where that isn't known.
 //
 // Auto-merge gets its enabler past nothing but the list of who may push: it
 // waits for every requirement ("when all merge requirements are met", GitHub's
 // docs).
-func (d *Domain) held(ev eventlog.Event, a access, layers []Layer, b Block, refusal func([]Layer) error) error {
-	all := refusal(layers)
-	if m, ok := ev.Payload.(PRMerged); all == nil || ok && m.Auto && b != BlockRestricted {
-		return all
+func (d *Domain) held(ev eventlog.Event, a access, l Layer, b Block, refusal error) error {
+	if m, ok := ev.Payload.(PRMerged); refusal == nil || ok && m.Auto && b != BlockRestricted {
+		return refusal
 	}
-	holding, possible, doubt := Holding(d.ruleActor(ev, a), layers, b, true)
-	if len(holding) == len(layers) {
-		return all
-	}
-	if err := refusal(holding); err != nil {
-		return err
-	}
-	if doubt != nil && refusal(possible) != nil {
-		return doubt
-	}
-	return nil
-}
-
-// heldIf is held for a block whose refusal is the same whichever layers ask.
-func (d *Domain) heldIf(ev eventlog.Event, a access, layers []Layer, b Block, asked func(Asks) bool, refusal error) error {
-	return d.held(ev, a, layers, b, func(ls []Layer) error {
-		if asked(AsksOf(ls)) {
-			return refusal
-		}
+	switch p := WhoPasses(d.ruleActor(ev, a), l, b, true); p {
+	case Skipped:
 		return nil
-	})
+	case AdminApp, EnforcedBypasser:
+		return p.unknown(b)
+	case Applies:
+	}
+	return refusal
 }
 
 // ProtectionCase is what an ErrProtectionUnmodelled is about, in the words of

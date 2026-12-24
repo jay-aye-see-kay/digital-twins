@@ -620,7 +620,8 @@ type PullInfo struct {
 	// ConversationsOpen is whether the conversations block holds a merge
 	// (conversations.go).
 	ConversationsOpen bool
-	// BaseLocked is whether the base is locked, and Signatures what the
+	// BaseLocked is whether the base is locked, or a ruleset lets nobody update
+	// it, and Signatures what the
 	// commits are to a base that asks for verified ones (signatures.go).
 	BaseLocked bool
 	Signatures Signatures
@@ -665,7 +666,8 @@ func (d *Domain) PullUnder(repo string, number int, layers []Layer) (PullInfo, b
 	info.ChecksGate = d.checksGate(rs, pr, layers, time.Time{}).GateKind()
 	info.BaseInHead = d.baseInHead(rs, pr)
 	info.ConversationsOpen = rs.conversationsOpen(pr, layers)
-	info.BaseLocked, info.Signatures = AsksOf(layers).Lock, d.pullSignatures(rs, pr, layers)
+	asks := AsksOf(layers)
+	info.BaseLocked, info.Signatures = asks.Lock || asks.Update, d.pullSignatures(rs, pr, layers)
 	return info, true
 }
 

@@ -216,7 +216,8 @@ func (pr pullRequestResolver) headRuleLets(ctx context.Context, k pullStanding, 
 // conflict with its base (no one bypasses a conflict). False for everyone else, and in each of those cases. Not
 // implemented on a base branch without a rule: there is nothing to bypass,
 // and whether GitHub then answers true isn't known; nor, where an admin would
-// get true, for an App with administration:write, whose merge isn't either.
+// get true, for an App with administration:write, whose merge isn't either, and
+// where a ruleset asks something of a merge, which holds an admin like anyone (R17).
 func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	k, err := pr.pullStandingOf(ctx, obj)
 	if err != nil {
@@ -238,22 +239,26 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 	if !ok || headGone(br, p) {
 		return false, nil
 	}
-	if !br.Protected[p.BaseBranch] {
-		return false, viewerNI(ctx, "on a base branch without a rule (nothing to bypass)")
-	}
 	by, layers, err := pr.r.pulls.LayersFor(ctx, k.v, p.Repository, p.BaseBranch)
 	if err != nil {
 		return false, fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
 	}
+	rule := slices.DeleteFunc(slices.Clone(layers), func(l prdomain.Layer) bool { return l.Ruleset != nil })
 	// A ruleset about creations, deletions and force pushes holds no merge.
-	layers = slices.DeleteFunc(layers, func(l prdomain.Layer) bool { return !l.AsksOfMerge() })
-	holding, _, doubt := prdomain.Holding(by, layers, prdomain.BlockChecks, true)
+	ruleset := slices.ContainsFunc(layers, func(l prdomain.Layer) bool { return l.Ruleset != nil && l.AsksOfMerge() })
+	if len(rule) == 0 && !ruleset {
+		return false, viewerNI(ctx, "on a base branch without a rule (nothing to bypass)")
+	}
+	holding, doubt := prdomain.Holding(by, rule, prdomain.BlockChecks, true)
 	if len(holding) > 0 {
 		return false, nil
 	}
 	_, conflicts, err := br.Store.TestMerge(base.SHA, p.HeadSHA)
 	if err != nil {
 		return false, fmt.Errorf("twin: the test merge of #%d: %w", p.Number, err)
+	}
+	if len(conflicts) == 0 && ruleset {
+		return false, viewerNI(ctx, "for an admin whom a ruleset holds, though the branch's own rule doesn't (R17)")
 	}
 	if len(conflicts) == 0 && doubt != nil {
 		return false, viewerNI(ctx, "for an App with administration:write (whether it gets past a rule as an admin isn't known)")
