@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -395,32 +394,4 @@ func (b BranchRule) Contexts() []string {
 		out[i] = c.Context
 	}
 	return out
-}
-
-// RequiresStatus says whether the rule requires a status of this context by
-// this creator (believed, docs/domain-checks.md "isRequired"): a context
-// the rule names, compared ignoring case as statuses' contexts are, and if
-// the rule names an App, a status its bot posted.
-func (b BranchRule) RequiresStatus(st Status) bool {
-	for _, c := range b.Required {
-		if !strings.EqualFold(c.Context, st.Context) {
-			continue
-		}
-		if c.App == nil || (st.Creator.Kind == orgproj.KindBot && strings.EqualFold(st.Creator.Login, c.App.Slug+orgdomain.BotSuffix)) {
-			return true
-		}
-	}
-	return false
-}
-
-// RequiresRun says whether the rule requires a check run of this name by
-// this App (believed): a context the rule names, exactly, and if the rule
-// names an App, the run's App.
-func (b BranchRule) RequiresRun(run CheckRun) bool {
-	for _, c := range b.Required {
-		if c.Context == run.Name && (c.App == nil || c.App.ID == run.App.ID) {
-			return true
-		}
-	}
-	return false
 }

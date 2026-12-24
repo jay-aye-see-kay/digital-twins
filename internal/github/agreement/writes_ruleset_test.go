@@ -37,6 +37,12 @@ func TestRulesetWritesReadBack(t *testing.T) {
 	send(http.MethodPut, one, `{"enforcement":"disabled"}`, http.StatusOK)
 	w.want("the PUT", one, map[string]any{"name": "trunk", "enforcement": "disabled"})
 	agree(id)
+	// Each parameter given another value than its fixture's (tellRulesets).
+	send(http.MethodPut, one, `{"enforcement":"active","rules":[{"type":"required_linear_history"},{"type":"update","parameters":{"update_allows_fetch_and_merge":true}},
+		{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"do_not_enforce_on_create":true,"required_status_checks":[{"context":"b"},{"context":"a"}]}},
+		{"type":"pull_request","parameters":{"required_approving_review_count":3,"dismiss_stale_reviews_on_push":false,"require_code_owner_review":true,"require_last_push_approval":false,
+			"required_review_thread_resolution":true,"require_extra_approval_for_unattributed_changes":false,"allowed_merge_methods":["rebase","merge"]}}]}`, http.StatusOK)
+	agree(id)
 	send(http.MethodPut, one, `{"rules":[],"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole"},{"actor_id":null,"actor_type":"OrganizationAdmin"}],"enforcement":"active"}`, http.StatusOK)
 	agree(id)
 	send(http.MethodDelete, one, "", http.StatusNoContent)

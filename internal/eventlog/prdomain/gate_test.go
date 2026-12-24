@@ -51,7 +51,7 @@ func TestGate(t *testing.T) {
 			[]prdomain.GateBlock{{Context: "build", State: prdomain.GateFailing}}, false},
 		{"another App's report doesn't count", []prdomain.GateRequirement{{Context: "build", App: "ci"}},
 			[]prdomain.GateReport{run("build", "other", prdomain.GatePassing), status("build", "", prdomain.GatePassing)},
-			[]prdomain.GateBlock{{Context: "build", State: prdomain.GateExpected}}, false},
+			[]prdomain.GateBlock{{Context: "build", App: "ci", State: prdomain.GateExpected}}, false},
 		{"the App's bot's status counts", []prdomain.GateRequirement{{Context: "build", App: "ci"}},
 			[]prdomain.GateReport{status("build", "ci", prdomain.GatePassing)}, nil, false},
 		{"blocking in the rule's order", []prdomain.GateRequirement{{Context: "test"}, {Context: "build"}},

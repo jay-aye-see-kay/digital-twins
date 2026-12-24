@@ -41,7 +41,4 @@ var gitRESTUnmatched = []reasoned{
 var gitGQLUnmatched = []reasoned{
 	// card 113
 	{"Repository.submodules", "GraphQL only: REST has no list of submodules (its contents read shows one gitlink at a time); parsed from the default branch's .gitmodules, checked against git config by TestGitmodulesMatchGit in internal/gitmodel and tested by TestGitExtrasReads in internal/github/graphql"},
-	// card 231
-	{"RepositoryRule.id", "REST's rules have no IDs; tested by TestRefRules in internal/github/graphql"},
-	{"RepositoryRule.parameters", "null for every rule the domain takes yet, where REST leaves them out; each type's are tested by TestRuleParameters in internal/github/graphql"},
 }

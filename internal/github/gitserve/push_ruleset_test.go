@@ -45,6 +45,7 @@ func TestPushUnderRulesets(t *testing.T) {
 	g.ruleset("still", "~ALL", `{"non_fast_forward":true}`)
 	g.ruleset("cut/*", "refs/heads/cut/*", `{"creation":true}`)
 	g.ruleset("kept", "refs/heads/kept", `{"deletion":true}`)
+	g.ruleset("checked", "refs/heads/checked/*", `{"checks":{"required":[{"context":"ci"},{"context":"lint"}]}}`)
 	const cannotForce, cannotCreate, cannotDelete = "Cannot force-push to this branch", "Cannot create ref due to creations being restricted.", "Cannot delete this branch"
 
 	back := old + ":refs/heads/"
@@ -59,5 +60,6 @@ func TestPushUnderRulesets(t *testing.T) {
 	want = append(append(want, ruled("cut/a", "cut%2Fa", cannotCreate)...),
 		rejected("kept", byRuleset), rejected("stable", declined), rejected("main -> cut/a", byRuleset), rejected("main -> free", "(pre-receive hook declined)"))
 	p.refused(alice, want, ":kept", ":stable", "main:cut/a", "main:free")
+	p.refused(owen, append(ruled("checked/a", "checked%2Fa", "2 of 2 required status checks are expected."), rejected("main -> checked/a", byRuleset)), "main:checked/a")
 	p.taken(alice, "free", next, "main:free")
 }
