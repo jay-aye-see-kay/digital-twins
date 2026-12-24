@@ -88,14 +88,19 @@ type Feed struct {
 	renderer Renderer
 	settings *consistproj.Reader
 	items    []Item
+	// floor is the feeds' window as the feed was made: an event before it can
+	// never be read, as the clock only moves forward, so no item is made of it.
+	floor time.Time
 	// seq is the event whose items are being made, and made how many it has.
 	seq  int64
 	made int
 }
 
-// New is an empty feed over the projection.
-func New(proj *projection.Projection, world webhook.World, r Renderer) (*Feed, error) {
-	f := &Feed{world: world, renderer: r, settings: consistproj.NewReader(proj)}
+// New is an empty feed over the projection, made at now, the clock's: what a
+// log loaded then has from before the window (Seen) is left out unrendered,
+// which is most of what loading an old log would otherwise render.
+func New(proj *projection.Projection, world webhook.World, r Renderer, now time.Time) (*Feed, error) {
+	f := &Feed{world: world, renderer: r, settings: consistproj.NewReader(proj), floor: now.Add(-Window)}
 	var err error
 	if f.stream, err = webhook.NewStream(proj, world, sources(), f.hear); err != nil {
 		return nil, fmt.Errorf("events feed: %w", err)
@@ -112,7 +117,7 @@ func (f *Feed) After() eventlog.Observer { return f.stream.After() }
 // hear adds the item a notice makes, if it makes one.
 func (f *Feed) hear(ctx context.Context, a webhook.Announced) error {
 	typ, ok := typeOf(a)
-	if !ok {
+	if !ok || a.Cause.At.Before(f.floor) {
 		return nil
 	}
 	if f.seq != a.Cause.Seq {

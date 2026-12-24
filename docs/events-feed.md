@@ -8,7 +8,7 @@ All of it is **believed**: no capture has a feed. The sources are the pinned RES
 
 The feed is another view of the causes [webhooks](webhooks.md) are made from (`internal/feed`). It listens to the webhook catalogue's rules with no webhook and no audience (`webhook.Stream`), so the two agree on what happened, and what a webhook [withholds](webhooks.md#open-questions) is not in the feed either.
 
-- **Made in the tick and frozen.** An item is rendered as its cause is applied, and kept in memory. An edited comment, a renamed repository or a new title doesn't change it. A rebuild from the log makes the same items.
+- **Made in the tick and frozen.** An item is rendered as its cause is applied, and kept in memory. An edited comment, a renamed repository or a new title doesn't change it. A rebuild from the log makes the same items. A log loaded when its events are already more than 30 days old makes none of them, as no feed could have one.
 - **Its ID comes from the event's sequence** (`ids.Child`), so newest first by ID is newest first by cause, in the same second too.
 - **`payload` is the feed's own**, from the description's `push-event`, `issues-event` and so on, not a webhook's. The issue and the comment inside are REST's, read as the repository's owner, in the version asked for.
 - **`actor`** has no `display_login` for a bot (E8). The harness (`twin`) is nobody on GitHub, so what it causes is left out.
