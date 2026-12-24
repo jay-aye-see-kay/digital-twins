@@ -4,7 +4,7 @@
 // (routes_gen.go). A path GitHub doesn't have gets GitHub's 404. A known
 // operation gets the REST API version checks, then either the typed server
 // ogen generates for the operations in the operations table (package optable;
-// the organisation domain: service.go; pull requests: service_pr.go) or, for
+// a file per domain: service_org.go, service_repo.go, service_pr.go and so on) or, for
 // everything else, the twin's "not implemented" response. See
 // docs/rest-codegen.md, docs/rest-organisation.md and
 // docs/rest-pull-requests.md.
