@@ -17249,6 +17249,8 @@ type Issue struct {
 	UpdatedAt             time.Time                 `json:"updated_at"`
 	Draft                 OptBool                   `json:"draft"`
 	ClosedBy              OptNilNullableSimpleUser  `json:"closed_by"`
+	BodyHTML              OptString                 `json:"body_html"`
+	BodyText              OptString                 `json:"body_text"`
 	TimelineURL           OptString                 `json:"timeline_url"`
 	Type                  OptNilIssueType           `json:"type"`
 	Repository            OptRepository             `json:"repository"`
@@ -17401,6 +17403,16 @@ func (s *Issue) GetDraft() OptBool {
 // GetClosedBy returns the value of ClosedBy.
 func (s *Issue) GetClosedBy() OptNilNullableSimpleUser {
 	return s.ClosedBy
+}
+
+// GetBodyHTML returns the value of BodyHTML.
+func (s *Issue) GetBodyHTML() OptString {
+	return s.BodyHTML
+}
+
+// GetBodyText returns the value of BodyText.
+func (s *Issue) GetBodyText() OptString {
+	return s.BodyText
 }
 
 // GetTimelineURL returns the value of TimelineURL.
@@ -17596,6 +17608,16 @@ func (s *Issue) SetDraft(val OptBool) {
 // SetClosedBy sets the value of ClosedBy.
 func (s *Issue) SetClosedBy(val OptNilNullableSimpleUser) {
 	s.ClosedBy = val
+}
+
+// SetBodyHTML sets the value of BodyHTML.
+func (s *Issue) SetBodyHTML(val OptString) {
+	s.BodyHTML = val
+}
+
+// SetBodyText sets the value of BodyText.
+func (s *Issue) SetBodyText(val OptString) {
+	s.BodyText = val
 }
 
 // SetTimelineURL sets the value of TimelineURL.
@@ -21471,6 +21493,8 @@ type IssuesUpdateOK struct {
 	UpdatedAt             time.Time                    `json:"updated_at"`
 	Draft                 OptBool                      `json:"draft"`
 	ClosedBy              OptNilNullableSimpleUser     `json:"closed_by"`
+	BodyHTML              OptString                    `json:"body_html"`
+	BodyText              OptString                    `json:"body_text"`
 	TimelineURL           OptString                    `json:"timeline_url"`
 	Type                  OptNilIssueType              `json:"type"`
 	Repository            OptRepository                `json:"repository"`
@@ -21628,6 +21652,16 @@ func (s *IssuesUpdateOK) GetDraft() OptBool {
 // GetClosedBy returns the value of ClosedBy.
 func (s *IssuesUpdateOK) GetClosedBy() OptNilNullableSimpleUser {
 	return s.ClosedBy
+}
+
+// GetBodyHTML returns the value of BodyHTML.
+func (s *IssuesUpdateOK) GetBodyHTML() OptString {
+	return s.BodyHTML
+}
+
+// GetBodyText returns the value of BodyText.
+func (s *IssuesUpdateOK) GetBodyText() OptString {
+	return s.BodyText
 }
 
 // GetTimelineURL returns the value of TimelineURL.
@@ -21828,6 +21862,16 @@ func (s *IssuesUpdateOK) SetDraft(val OptBool) {
 // SetClosedBy sets the value of ClosedBy.
 func (s *IssuesUpdateOK) SetClosedBy(val OptNilNullableSimpleUser) {
 	s.ClosedBy = val
+}
+
+// SetBodyHTML sets the value of BodyHTML.
+func (s *IssuesUpdateOK) SetBodyHTML(val OptString) {
+	s.BodyHTML = val
+}
+
+// SetBodyText sets the value of BodyText.
+func (s *IssuesUpdateOK) SetBodyText(val OptString) {
+	s.BodyText = val
 }
 
 // SetTimelineURL sets the value of TimelineURL.
@@ -50973,9 +51017,13 @@ type PullRequest struct {
 	State  PullRequestState `json:"state"`
 	Locked bool             `json:"locked"`
 	// The title of the pull request.
-	Title              string                   `json:"title"`
-	User               SimpleUser               `json:"user"`
-	Body               NilString                `json:"body"`
+	Title string     `json:"title"`
+	User  SimpleUser `json:"user"`
+	Body  NilString  `json:"body"`
+	// The body rendered as HTML, for the html and full media types (overlay: not in GitHub's description).
+	BodyHTML OptString `json:"body_html"`
+	// The body rendered as text, for the text and full media types (overlay: not in GitHub's description).
+	BodyText           OptString                `json:"body_text"`
 	Labels             []PullRequestLabelsItem  `json:"labels"`
 	Milestone          NilNullableMilestone     `json:"milestone"`
 	ActiveLockReason   OptNilString             `json:"active_lock_reason"`
@@ -51098,6 +51146,16 @@ func (s *PullRequest) GetUser() SimpleUser {
 // GetBody returns the value of Body.
 func (s *PullRequest) GetBody() NilString {
 	return s.Body
+}
+
+// GetBodyHTML returns the value of BodyHTML.
+func (s *PullRequest) GetBodyHTML() OptString {
+	return s.BodyHTML
+}
+
+// GetBodyText returns the value of BodyText.
+func (s *PullRequest) GetBodyText() OptString {
+	return s.BodyText
 }
 
 // GetLabels returns the value of Labels.
@@ -51338,6 +51396,16 @@ func (s *PullRequest) SetUser(val SimpleUser) {
 // SetBody sets the value of Body.
 func (s *PullRequest) SetBody(val NilString) {
 	s.Body = val
+}
+
+// SetBodyHTML sets the value of BodyHTML.
+func (s *PullRequest) SetBodyHTML(val OptString) {
+	s.BodyHTML = val
+}
+
+// SetBodyText sets the value of BodyText.
+func (s *PullRequest) SetBodyText(val OptString) {
+	s.BodyText = val
 }
 
 // SetLabels sets the value of Labels.
@@ -53088,24 +53156,28 @@ func (s *PullRequestReviewRequestHeaders) SetResponse(val PullRequestReviewReque
 // Pull Request Simple.
 // Ref: #/components/schemas/pull-request-simple
 type PullRequestSimple struct {
-	URL                string                        `json:"url"`
-	ID                 int64                         `json:"id"`
-	NodeID             string                        `json:"node_id"`
-	HTMLURL            string                        `json:"html_url"`
-	DiffURL            string                        `json:"diff_url"`
-	PatchURL           string                        `json:"patch_url"`
-	IssueURL           string                        `json:"issue_url"`
-	CommitsURL         string                        `json:"commits_url"`
-	ReviewCommentsURL  string                        `json:"review_comments_url"`
-	ReviewCommentURL   string                        `json:"review_comment_url"`
-	CommentsURL        string                        `json:"comments_url"`
-	StatusesURL        string                        `json:"statuses_url"`
-	Number             int                           `json:"number"`
-	State              string                        `json:"state"`
-	Locked             bool                          `json:"locked"`
-	Title              string                        `json:"title"`
-	User               NilNullableSimpleUser         `json:"user"`
-	Body               NilString                     `json:"body"`
+	URL               string                `json:"url"`
+	ID                int64                 `json:"id"`
+	NodeID            string                `json:"node_id"`
+	HTMLURL           string                `json:"html_url"`
+	DiffURL           string                `json:"diff_url"`
+	PatchURL          string                `json:"patch_url"`
+	IssueURL          string                `json:"issue_url"`
+	CommitsURL        string                `json:"commits_url"`
+	ReviewCommentsURL string                `json:"review_comments_url"`
+	ReviewCommentURL  string                `json:"review_comment_url"`
+	CommentsURL       string                `json:"comments_url"`
+	StatusesURL       string                `json:"statuses_url"`
+	Number            int                   `json:"number"`
+	State             string                `json:"state"`
+	Locked            bool                  `json:"locked"`
+	Title             string                `json:"title"`
+	User              NilNullableSimpleUser `json:"user"`
+	Body              NilString             `json:"body"`
+	// The body rendered as HTML, for the html and full media types (overlay: not in GitHub's description).
+	BodyHTML OptString `json:"body_html"`
+	// The body rendered as text, for the text and full media types (overlay: not in GitHub's description).
+	BodyText           OptString                     `json:"body_text"`
 	Labels             []PullRequestSimpleLabelsItem `json:"labels"`
 	Milestone          NilNullableMilestone          `json:"milestone"`
 	ActiveLockReason   OptNilString                  `json:"active_lock_reason"`
@@ -53215,6 +53287,16 @@ func (s *PullRequestSimple) GetUser() NilNullableSimpleUser {
 // GetBody returns the value of Body.
 func (s *PullRequestSimple) GetBody() NilString {
 	return s.Body
+}
+
+// GetBodyHTML returns the value of BodyHTML.
+func (s *PullRequestSimple) GetBodyHTML() OptString {
+	return s.BodyHTML
+}
+
+// GetBodyText returns the value of BodyText.
+func (s *PullRequestSimple) GetBodyText() OptString {
+	return s.BodyText
 }
 
 // GetLabels returns the value of Labels.
@@ -53395,6 +53477,16 @@ func (s *PullRequestSimple) SetUser(val NilNullableSimpleUser) {
 // SetBody sets the value of Body.
 func (s *PullRequestSimple) SetBody(val NilString) {
 	s.Body = val
+}
+
+// SetBodyHTML sets the value of BodyHTML.
+func (s *PullRequestSimple) SetBodyHTML(val OptString) {
+	s.BodyHTML = val
+}
+
+// SetBodyText sets the value of BodyText.
+func (s *PullRequestSimple) SetBodyText(val OptString) {
+	s.BodyText = val
 }
 
 // SetLabels sets the value of Labels.

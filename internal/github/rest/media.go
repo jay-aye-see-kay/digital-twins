@@ -29,6 +29,19 @@ const (
 	opPullsList = "pulls/list"
 )
 
+// The issue reads that serve mediaRaw and mediaFull.
+const (
+	opIssuesGet          = "issues/get"
+	opIssuesGetParent    = "issues/get-parent"
+	opIssuesList         = "issues/list"
+	opIssuesListForOrg   = "issues/list-for-org"
+	opIssuesListForRepo  = "issues/list-for-repo"
+	opIssuesListForUser  = "issues/list-for-authenticated-user"
+	opIssuesListSub      = "issues/list-sub-issues"
+	opIssuesListBlockers = "issues/list-dependencies-blocked-by"
+	opIssuesListBlocked  = "issues/list-dependencies-blocking"
+)
+
 // The params the twin serves as text, on opPullsGet.
 const (
 	mediaDiff  = "diff"
@@ -68,12 +81,24 @@ const (
 	mediaFull = "full"
 )
 
-// servesBodies is whether the operation serves the body params: the issue
-// comment operations.
-func servesBodies(opID string) bool {
+// servesBody is whether the operation serves a body param: all four on the
+// issue comment operations and a pull request's reads (card 270; captured:
+// media-types 47 to 51), and raw and full on an issue's reads. An issue's
+// text and html stay 501: a comment then leaves body out and a pull request
+// keeps it (both captured), and nothing says which an issue does.
+func servesBody(p, opID string) bool {
+	switch p {
+	case mediaRaw, mediaText, mediaHTML, mediaFull:
+	default:
+		return false
+	}
 	switch opID {
-	case opIssuesGetComment, opIssuesListComments, opIssuesListCommentsRepo, opIssuesCreateComment, opIssuesUpdateComment, opIssuesPinComment:
+	case opIssuesGetComment, opIssuesListComments, opIssuesListCommentsRepo, opIssuesCreateComment, opIssuesUpdateComment, opIssuesPinComment,
+		opPullsGet, opPullsList:
 		return true
+	case opIssuesGet, opIssuesGetParent, opIssuesList, opIssuesListForOrg, opIssuesListForRepo, opIssuesListForUser,
+		opIssuesListSub, opIssuesListBlockers, opIssuesListBlocked:
+		return p == mediaRaw || p == mediaFull
 	}
 	return false
 }
@@ -93,8 +118,8 @@ type mediaChoice struct {
 	// contentType is a text representation's Content-Type: the media ranges
 	// as asked for, without their parameters, joined by commas.
 	contentType string
-	// bodies are the body params (raw, text, html, full) an issue comment
-	// operation was asked for, in the order asked.
+	// bodies are the body params (raw, text, html, full) an operation that
+	// serves them was asked for, in the order asked.
 	bodies []string
 	// unsupported names the media type to put in the twin's 501.
 	unsupported string
@@ -117,8 +142,8 @@ type mediaChoice struct {
 //     format: the body stays JSON.
 //   - sha on a pull request is JSON.
 //
-// The twin serves the body params (raw, text, html, full) on the issue
-// comment operations only (servesBodies), and not a param that changes the
+// The twin serves the body params (raw, text, html, full) where servesBody
+// says, and not a param that changes the
 // body anywhere else, nor one it has never seen GitHub answer: that is the
 // 501, so a consumer never gets JSON it didn't ask for.
 func negotiate(accept []string, opID string) mediaChoice {
@@ -170,7 +195,7 @@ func (c *mediaChoice) readParams(a acceptRanges, opID string) {
 		case p == mediaDiff || p == mediaPatch:
 			// Ignored where not served: GitHub answers JSON (captured
 			// media-types 063, the rate limit).
-		case (p == mediaRaw || p == mediaText || p == mediaHTML || p == mediaFull) && servesBodies(opID):
+		case servesBody(p, opID):
 			c.bodies = append(c.bodies, p)
 		default:
 			// The header is still built: a search refuses the media type

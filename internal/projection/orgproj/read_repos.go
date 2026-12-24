@@ -15,7 +15,8 @@ type Sort string
 
 // Sorts. Each is a sort key followed by the ID tie-break (believed: ties
 // break by ID in the sort's direction, so same-second repositories keep
-// creation order; the tie-break is open in docs/domain.md).
+// creation order; every cursor of an order holds the ID after its key, which
+// is the evidence: docs/domain.md).
 //
 // SortID is the order GraphQL gives with no orderBy: by database ID, which is
 // creation order, and its cursors hold the ID alone (observed 2026-11-29).
@@ -30,6 +31,9 @@ const (
 	SortPushed   Sort = "pushed"
 	SortName     Sort = "name"
 	SortFullName Sort = "full_name"
+	// SortStars (GraphQL STARGAZERS) is by the count of stars, every one, as
+	// stargazerCount is (StarCounts).
+	SortStars Sort = "stars"
 )
 
 // sortKey is each sort's key expression, whether its cursor keys are
@@ -54,6 +58,8 @@ func sortKey(s Sort) (expr string, timestamp, ok bool) {
 		return "lower(r.name)", false, true
 	case SortFullName:
 		return "r.full_name_key", false, true
+	case SortStars:
+		return projection.CountKeySQL(`(SELECT count(*) FROM stars s WHERE s.repo_id = r.id)`), false, true
 	}
 	return "", false, false
 }
@@ -265,7 +271,7 @@ func (r *Reader) listRepos(ctx context.Context, v Viewer, q RepoQuery, extra []s
 	}
 	spec := projection.Spec[Repo]{
 		Select: repoColumns, From: strings.TrimSpace(repoFrom), Where: conds, Args: args,
-		Key: keyExpr, ID: "r.id", Descending: q.Descending, Page: q.Page,
+		Key: keyExpr, NumberKey: q.Sort == SortStars, ID: "r.id", Descending: q.Descending, Page: q.Page,
 		// GraphQL's totalDiskUsage: the listing's sizes, in KB.
 		Sum:  "r.size",
 		Scan: scanRepo,

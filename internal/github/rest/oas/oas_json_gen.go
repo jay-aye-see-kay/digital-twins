@@ -31192,6 +31192,18 @@ func (s *Issue) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.BodyHTML.Set {
+			e.FieldStart("body_html")
+			s.BodyHTML.Encode(e)
+		}
+	}
+	{
+		if s.BodyText.Set {
+			e.FieldStart("body_text")
+			s.BodyText.Encode(e)
+		}
+	}
+	{
 		if s.TimelineURL.Set {
 			e.FieldStart("timeline_url")
 			s.TimelineURL.Encode(e)
@@ -31263,7 +31275,7 @@ func (s *Issue) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfIssue = [39]string{
+var jsonFieldsNameOfIssue = [41]string{
 	0:  "id",
 	1:  "node_id",
 	2:  "url",
@@ -31292,17 +31304,19 @@ var jsonFieldsNameOfIssue = [39]string{
 	25: "updated_at",
 	26: "draft",
 	27: "closed_by",
-	28: "timeline_url",
-	29: "type",
-	30: "repository",
-	31: "performed_via_github_app",
-	32: "author_association",
-	33: "reactions",
-	34: "sub_issues_summary",
-	35: "parent_issue_url",
-	36: "pinned_comment",
-	37: "issue_dependencies_summary",
-	38: "issue_field_values",
+	28: "body_html",
+	29: "body_text",
+	30: "timeline_url",
+	31: "type",
+	32: "repository",
+	33: "performed_via_github_app",
+	34: "author_association",
+	35: "reactions",
+	36: "sub_issues_summary",
+	37: "parent_issue_url",
+	38: "pinned_comment",
+	39: "issue_dependencies_summary",
+	40: "issue_field_values",
 }
 
 // Decode decodes Issue from json.
@@ -31310,7 +31324,7 @@ func (s *Issue) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode Issue to nil")
 	}
-	var requiredBitSet [5]uint8
+	var requiredBitSet [6]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -31639,6 +31653,26 @@ func (s *Issue) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"closed_by\"")
 			}
+		case "body_html":
+			if err := func() error {
+				s.BodyHTML.Reset()
+				if err := s.BodyHTML.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"body_html\"")
+			}
+		case "body_text":
+			if err := func() error {
+				s.BodyText.Reset()
+				if err := s.BodyText.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"body_text\"")
+			}
 		case "timeline_url":
 			if err := func() error {
 				s.TimelineURL.Reset()
@@ -31765,11 +31799,12 @@ func (s *Issue) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [5]uint8{
+	for i, mask := range [6]uint8{
 		0b11111111,
 		0b11010011,
 		0b10101100,
 		0b00000011,
+		0b00000000,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -40621,6 +40656,18 @@ func (s *IssuesUpdateOK) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
+		if s.BodyHTML.Set {
+			e.FieldStart("body_html")
+			s.BodyHTML.Encode(e)
+		}
+	}
+	{
+		if s.BodyText.Set {
+			e.FieldStart("body_text")
+			s.BodyText.Encode(e)
+		}
+	}
+	{
 		if s.TimelineURL.Set {
 			e.FieldStart("timeline_url")
 			s.TimelineURL.Encode(e)
@@ -40698,7 +40745,7 @@ func (s *IssuesUpdateOK) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfIssuesUpdateOK = [40]string{
+var jsonFieldsNameOfIssuesUpdateOK = [42]string{
 	0:  "id",
 	1:  "node_id",
 	2:  "url",
@@ -40727,18 +40774,20 @@ var jsonFieldsNameOfIssuesUpdateOK = [40]string{
 	25: "updated_at",
 	26: "draft",
 	27: "closed_by",
-	28: "timeline_url",
-	29: "type",
-	30: "repository",
-	31: "performed_via_github_app",
-	32: "author_association",
-	33: "reactions",
-	34: "sub_issues_summary",
-	35: "parent_issue_url",
-	36: "pinned_comment",
-	37: "issue_dependencies_summary",
-	38: "issue_field_values",
-	39: "suggestions",
+	28: "body_html",
+	29: "body_text",
+	30: "timeline_url",
+	31: "type",
+	32: "repository",
+	33: "performed_via_github_app",
+	34: "author_association",
+	35: "reactions",
+	36: "sub_issues_summary",
+	37: "parent_issue_url",
+	38: "pinned_comment",
+	39: "issue_dependencies_summary",
+	40: "issue_field_values",
+	41: "suggestions",
 }
 
 // Decode decodes IssuesUpdateOK from json.
@@ -40746,7 +40795,7 @@ func (s *IssuesUpdateOK) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode IssuesUpdateOK to nil")
 	}
-	var requiredBitSet [5]uint8
+	var requiredBitSet [6]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -41075,6 +41124,26 @@ func (s *IssuesUpdateOK) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"closed_by\"")
 			}
+		case "body_html":
+			if err := func() error {
+				s.BodyHTML.Reset()
+				if err := s.BodyHTML.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"body_html\"")
+			}
+		case "body_text":
+			if err := func() error {
+				s.BodyText.Reset()
+				if err := s.BodyText.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"body_text\"")
+			}
 		case "timeline_url":
 			if err := func() error {
 				s.TimelineURL.Reset()
@@ -41211,11 +41280,12 @@ func (s *IssuesUpdateOK) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [5]uint8{
+	for i, mask := range [6]uint8{
 		0b11111111,
 		0b11010011,
 		0b10101100,
 		0b00000011,
+		0b00000000,
 		0b00000000,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
@@ -75632,6 +75702,18 @@ func (s *PullRequest) encodeFields(e *jx.Encoder) {
 		s.Body.Encode(e)
 	}
 	{
+		if s.BodyHTML.Set {
+			e.FieldStart("body_html")
+			s.BodyHTML.Encode(e)
+		}
+	}
+	{
+		if s.BodyText.Set {
+			e.FieldStart("body_text")
+			s.BodyText.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("labels")
 		e.ArrStart()
 		for _, elem := range s.Labels {
@@ -75785,7 +75867,7 @@ func (s *PullRequest) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPullRequest = [48]string{
+var jsonFieldsNameOfPullRequest = [50]string{
 	0:  "url",
 	1:  "id",
 	2:  "node_id",
@@ -75804,36 +75886,38 @@ var jsonFieldsNameOfPullRequest = [48]string{
 	15: "title",
 	16: "user",
 	17: "body",
-	18: "labels",
-	19: "milestone",
-	20: "active_lock_reason",
-	21: "created_at",
-	22: "updated_at",
-	23: "closed_at",
-	24: "merged_at",
-	25: "merge_commit_sha",
-	26: "assignee",
-	27: "assignees",
-	28: "requested_reviewers",
-	29: "requested_teams",
-	30: "head",
-	31: "base",
-	32: "_links",
-	33: "author_association",
-	34: "auto_merge",
-	35: "draft",
-	36: "merged",
-	37: "mergeable",
-	38: "rebaseable",
-	39: "mergeable_state",
-	40: "merged_by",
-	41: "comments",
-	42: "review_comments",
-	43: "maintainer_can_modify",
-	44: "commits",
-	45: "additions",
-	46: "deletions",
-	47: "changed_files",
+	18: "body_html",
+	19: "body_text",
+	20: "labels",
+	21: "milestone",
+	22: "active_lock_reason",
+	23: "created_at",
+	24: "updated_at",
+	25: "closed_at",
+	26: "merged_at",
+	27: "merge_commit_sha",
+	28: "assignee",
+	29: "assignees",
+	30: "requested_reviewers",
+	31: "requested_teams",
+	32: "head",
+	33: "base",
+	34: "_links",
+	35: "author_association",
+	36: "auto_merge",
+	37: "draft",
+	38: "merged",
+	39: "mergeable",
+	40: "rebaseable",
+	41: "mergeable_state",
+	42: "merged_by",
+	43: "comments",
+	44: "review_comments",
+	45: "maintainer_can_modify",
+	46: "commits",
+	47: "additions",
+	48: "deletions",
+	49: "changed_files",
 }
 
 // Decode decodes PullRequest from json.
@@ -75841,7 +75925,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 	if s == nil {
 		return errors.New("invalid: unable to decode PullRequest to nil")
 	}
-	var requiredBitSet [6]uint8
+	var requiredBitSet [7]uint8
 
 	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
 		switch string(k) {
@@ -76055,8 +76139,28 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"body\"")
 			}
+		case "body_html":
+			if err := func() error {
+				s.BodyHTML.Reset()
+				if err := s.BodyHTML.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"body_html\"")
+			}
+		case "body_text":
+			if err := func() error {
+				s.BodyText.Reset()
+				if err := s.BodyText.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"body_text\"")
+			}
 		case "labels":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				s.Labels = make([]PullRequestLabelsItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -76074,7 +76178,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"labels\"")
 			}
 		case "milestone":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				if err := s.Milestone.Decode(d); err != nil {
 					return err
@@ -76094,7 +76198,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"active_lock_reason\"")
 			}
 		case "created_at":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -76106,7 +76210,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		case "updated_at":
-			requiredBitSet[2] |= 1 << 6
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.UpdatedAt = v
@@ -76118,7 +76222,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		case "closed_at":
-			requiredBitSet[2] |= 1 << 7
+			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
 				if err := s.ClosedAt.Decode(d, json.DecodeDateTime); err != nil {
 					return err
@@ -76128,7 +76232,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"closed_at\"")
 			}
 		case "merged_at":
-			requiredBitSet[3] |= 1 << 0
+			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
 				if err := s.MergedAt.Decode(d, json.DecodeDateTime); err != nil {
 					return err
@@ -76209,7 +76313,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"requested_teams\"")
 			}
 		case "head":
-			requiredBitSet[3] |= 1 << 6
+			requiredBitSet[4] |= 1 << 0
 			if err := func() error {
 				if err := s.Head.Decode(d); err != nil {
 					return err
@@ -76219,7 +76323,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"head\"")
 			}
 		case "base":
-			requiredBitSet[3] |= 1 << 7
+			requiredBitSet[4] |= 1 << 1
 			if err := func() error {
 				if err := s.Base.Decode(d); err != nil {
 					return err
@@ -76229,7 +76333,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"base\"")
 			}
 		case "_links":
-			requiredBitSet[4] |= 1 << 0
+			requiredBitSet[4] |= 1 << 2
 			if err := func() error {
 				if err := s.Links.Decode(d); err != nil {
 					return err
@@ -76239,7 +76343,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"_links\"")
 			}
 		case "author_association":
-			requiredBitSet[4] |= 1 << 1
+			requiredBitSet[4] |= 1 << 3
 			if err := func() error {
 				if err := s.AuthorAssociation.Decode(d); err != nil {
 					return err
@@ -76249,7 +76353,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"author_association\"")
 			}
 		case "auto_merge":
-			requiredBitSet[4] |= 1 << 2
+			requiredBitSet[4] |= 1 << 4
 			if err := func() error {
 				if err := s.AutoMerge.Decode(d); err != nil {
 					return err
@@ -76269,7 +76373,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"draft\"")
 			}
 		case "merged":
-			requiredBitSet[4] |= 1 << 4
+			requiredBitSet[4] |= 1 << 6
 			if err := func() error {
 				v, err := d.Bool()
 				s.Merged = bool(v)
@@ -76281,7 +76385,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"merged\"")
 			}
 		case "mergeable":
-			requiredBitSet[4] |= 1 << 5
+			requiredBitSet[4] |= 1 << 7
 			if err := func() error {
 				if err := s.Mergeable.Decode(d); err != nil {
 					return err
@@ -76301,7 +76405,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"rebaseable\"")
 			}
 		case "mergeable_state":
-			requiredBitSet[4] |= 1 << 7
+			requiredBitSet[5] |= 1 << 1
 			if err := func() error {
 				v, err := d.Str()
 				s.MergeableState = string(v)
@@ -76313,7 +76417,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"mergeable_state\"")
 			}
 		case "merged_by":
-			requiredBitSet[5] |= 1 << 0
+			requiredBitSet[5] |= 1 << 2
 			if err := func() error {
 				if err := s.MergedBy.Decode(d); err != nil {
 					return err
@@ -76323,7 +76427,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"merged_by\"")
 			}
 		case "comments":
-			requiredBitSet[5] |= 1 << 1
+			requiredBitSet[5] |= 1 << 3
 			if err := func() error {
 				v, err := d.Int()
 				s.Comments = int(v)
@@ -76335,7 +76439,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"comments\"")
 			}
 		case "review_comments":
-			requiredBitSet[5] |= 1 << 2
+			requiredBitSet[5] |= 1 << 4
 			if err := func() error {
 				v, err := d.Int()
 				s.ReviewComments = int(v)
@@ -76347,7 +76451,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"review_comments\"")
 			}
 		case "maintainer_can_modify":
-			requiredBitSet[5] |= 1 << 3
+			requiredBitSet[5] |= 1 << 5
 			if err := func() error {
 				v, err := d.Bool()
 				s.MaintainerCanModify = bool(v)
@@ -76359,7 +76463,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"maintainer_can_modify\"")
 			}
 		case "commits":
-			requiredBitSet[5] |= 1 << 4
+			requiredBitSet[5] |= 1 << 6
 			if err := func() error {
 				v, err := d.Int()
 				s.Commits = int(v)
@@ -76371,7 +76475,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"commits\"")
 			}
 		case "additions":
-			requiredBitSet[5] |= 1 << 5
+			requiredBitSet[5] |= 1 << 7
 			if err := func() error {
 				v, err := d.Int()
 				s.Additions = int(v)
@@ -76383,7 +76487,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"additions\"")
 			}
 		case "deletions":
-			requiredBitSet[5] |= 1 << 6
+			requiredBitSet[6] |= 1 << 0
 			if err := func() error {
 				v, err := d.Int()
 				s.Deletions = int(v)
@@ -76395,7 +76499,7 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"deletions\"")
 			}
 		case "changed_files":
-			requiredBitSet[5] |= 1 << 7
+			requiredBitSet[6] |= 1 << 1
 			if err := func() error {
 				v, err := d.Int()
 				s.ChangedFiles = int(v)
@@ -76415,13 +76519,14 @@ func (s *PullRequest) Decode(d *jx.Decoder) error {
 	}
 	// Validate required fields.
 	var failures []validate.FieldError
-	for i, mask := range [6]uint8{
+	for i, mask := range [7]uint8{
 		0b11111111,
 		0b11111111,
-		0b11101111,
-		0b11000001,
-		0b10110111,
-		0b11111111,
+		0b10110011,
+		0b00000111,
+		0b11011111,
+		0b11111110,
+		0b00000011,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.
@@ -80167,6 +80272,18 @@ func (s *PullRequestSimple) encodeFields(e *jx.Encoder) {
 		s.Body.Encode(e)
 	}
 	{
+		if s.BodyHTML.Set {
+			e.FieldStart("body_html")
+			s.BodyHTML.Encode(e)
+		}
+	}
+	{
+		if s.BodyText.Set {
+			e.FieldStart("body_text")
+			s.BodyText.Encode(e)
+		}
+	}
+	{
 		e.FieldStart("labels")
 		e.ArrStart()
 		for _, elem := range s.Labels {
@@ -80270,7 +80387,7 @@ func (s *PullRequestSimple) encodeFields(e *jx.Encoder) {
 	}
 }
 
-var jsonFieldsNameOfPullRequestSimple = [36]string{
+var jsonFieldsNameOfPullRequestSimple = [38]string{
 	0:  "url",
 	1:  "id",
 	2:  "node_id",
@@ -80289,24 +80406,26 @@ var jsonFieldsNameOfPullRequestSimple = [36]string{
 	15: "title",
 	16: "user",
 	17: "body",
-	18: "labels",
-	19: "milestone",
-	20: "active_lock_reason",
-	21: "created_at",
-	22: "updated_at",
-	23: "closed_at",
-	24: "merged_at",
-	25: "merge_commit_sha",
-	26: "assignee",
-	27: "assignees",
-	28: "requested_reviewers",
-	29: "requested_teams",
-	30: "head",
-	31: "base",
-	32: "_links",
-	33: "author_association",
-	34: "auto_merge",
-	35: "draft",
+	18: "body_html",
+	19: "body_text",
+	20: "labels",
+	21: "milestone",
+	22: "active_lock_reason",
+	23: "created_at",
+	24: "updated_at",
+	25: "closed_at",
+	26: "merged_at",
+	27: "merge_commit_sha",
+	28: "assignee",
+	29: "assignees",
+	30: "requested_reviewers",
+	31: "requested_teams",
+	32: "head",
+	33: "base",
+	34: "_links",
+	35: "author_association",
+	36: "auto_merge",
+	37: "draft",
 }
 
 // Decode decodes PullRequestSimple from json.
@@ -80530,8 +80649,28 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"body\"")
 			}
+		case "body_html":
+			if err := func() error {
+				s.BodyHTML.Reset()
+				if err := s.BodyHTML.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"body_html\"")
+			}
+		case "body_text":
+			if err := func() error {
+				s.BodyText.Reset()
+				if err := s.BodyText.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"body_text\"")
+			}
 		case "labels":
-			requiredBitSet[2] |= 1 << 2
+			requiredBitSet[2] |= 1 << 4
 			if err := func() error {
 				s.Labels = make([]PullRequestSimpleLabelsItem, 0)
 				if err := d.Arr(func(d *jx.Decoder) error {
@@ -80549,7 +80688,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"labels\"")
 			}
 		case "milestone":
-			requiredBitSet[2] |= 1 << 3
+			requiredBitSet[2] |= 1 << 5
 			if err := func() error {
 				if err := s.Milestone.Decode(d); err != nil {
 					return err
@@ -80569,7 +80708,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"active_lock_reason\"")
 			}
 		case "created_at":
-			requiredBitSet[2] |= 1 << 5
+			requiredBitSet[2] |= 1 << 7
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.CreatedAt = v
@@ -80581,7 +80720,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"created_at\"")
 			}
 		case "updated_at":
-			requiredBitSet[2] |= 1 << 6
+			requiredBitSet[3] |= 1 << 0
 			if err := func() error {
 				v, err := json.DecodeDateTime(d)
 				s.UpdatedAt = v
@@ -80593,7 +80732,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"updated_at\"")
 			}
 		case "closed_at":
-			requiredBitSet[2] |= 1 << 7
+			requiredBitSet[3] |= 1 << 1
 			if err := func() error {
 				if err := s.ClosedAt.Decode(d, json.DecodeDateTime); err != nil {
 					return err
@@ -80603,7 +80742,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"closed_at\"")
 			}
 		case "merged_at":
-			requiredBitSet[3] |= 1 << 0
+			requiredBitSet[3] |= 1 << 2
 			if err := func() error {
 				if err := s.MergedAt.Decode(d, json.DecodeDateTime); err != nil {
 					return err
@@ -80684,7 +80823,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"requested_teams\"")
 			}
 		case "head":
-			requiredBitSet[3] |= 1 << 6
+			requiredBitSet[4] |= 1 << 0
 			if err := func() error {
 				if err := s.Head.Decode(d); err != nil {
 					return err
@@ -80694,7 +80833,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"head\"")
 			}
 		case "base":
-			requiredBitSet[3] |= 1 << 7
+			requiredBitSet[4] |= 1 << 1
 			if err := func() error {
 				if err := s.Base.Decode(d); err != nil {
 					return err
@@ -80704,7 +80843,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"base\"")
 			}
 		case "_links":
-			requiredBitSet[4] |= 1 << 0
+			requiredBitSet[4] |= 1 << 2
 			if err := func() error {
 				if err := s.Links.Decode(d); err != nil {
 					return err
@@ -80714,7 +80853,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"_links\"")
 			}
 		case "author_association":
-			requiredBitSet[4] |= 1 << 1
+			requiredBitSet[4] |= 1 << 3
 			if err := func() error {
 				if err := s.AuthorAssociation.Decode(d); err != nil {
 					return err
@@ -80724,7 +80863,7 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 				return errors.Wrap(err, "decode field \"author_association\"")
 			}
 		case "auto_merge":
-			requiredBitSet[4] |= 1 << 2
+			requiredBitSet[4] |= 1 << 4
 			if err := func() error {
 				if err := s.AutoMerge.Decode(d); err != nil {
 					return err
@@ -80755,9 +80894,9 @@ func (s *PullRequestSimple) Decode(d *jx.Decoder) error {
 	for i, mask := range [5]uint8{
 		0b11111111,
 		0b11111111,
-		0b11101111,
-		0b11000001,
+		0b10110011,
 		0b00000111,
+		0b00011111,
 	} {
 		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
 			// Mask only required fields and check equality to mask using XOR.

@@ -262,6 +262,58 @@ func NodePullRequestCommit(repoID, pullID int64, sha string) string {
 	return nodeIn(PullRequestCommit, msgpack.Array4, 0, repoID, pullID, sha)
 }
 
+// ParsePullRequestCommitNode is the inverse of NodePullRequestCommit.
+func ParsePullRequestCommitNode(id string) (repoID, pullID int64, sha string, err error) {
+	ns, rest, err := parseArray4(id, PullRequestCommit, 3)
+	if err != nil {
+		return 0, 0, "", err
+	}
+	sha, rest, err = msgpack.ReadString(rest)
+	if err != nil || len(rest) != 0 || ns[0] != 0 {
+		return 0, 0, "", fmt.Errorf("%w: %w: %q is not a [0, repository, pull request, sha] MessagePack array", ErrNodeID, ErrNodeTemplate, id)
+	}
+	return ns[1], ns[2], sha, nil
+}
+
+// ParseReactionNode is the reaction's own ID in a NodeReaction. The parts
+// before it say what the reaction is on: a reader compares the ID the
+// reaction it finds has with the one it was given.
+func ParseReactionNode(id string) (reactionID int64, err error) {
+	ns, rest, err := parseArray4(id, Reaction, 4)
+	if err != nil {
+		return 0, err
+	}
+	if len(rest) != 0 {
+		return 0, fmt.Errorf("%w: %w: %q has more than a reaction's ID", ErrNodeID, ErrNodeTemplate, id)
+	}
+	return ns[3], nil
+}
+
+// parseArray4 reads a node ID of kind whose body is a MessagePack array of
+// four: its first n parts, integers, and the bytes after them.
+func parseArray4(id string, kind Kind, n int) (ns []int64, rest []byte, err error) {
+	body, ok := strings.CutPrefix(id, string(kind)+"_")
+	if !ok {
+		return nil, nil, fmt.Errorf("%w: %q is not a %s ID", ErrNodeID, id, kind)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(body)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %q: %w", ErrNodeID, id, err)
+	}
+	if len(raw) == 0 || raw[0] != msgpack.Array4 {
+		return nil, nil, fmt.Errorf("%w: %w: %q is not a MessagePack array of four", ErrNodeID, ErrNodeTemplate, id)
+	}
+	rest = raw[1:]
+	for range n {
+		var u uint64
+		if u, rest, err = msgpack.ReadUint(rest); err != nil || u > math.MaxInt64 {
+			return nil, nil, fmt.Errorf("%w: %w: %q has a malformed integer", ErrNodeID, ErrNodeTemplate, id)
+		}
+		ns = append(ns, int64(u))
+	}
+	return ns, rest, nil
+}
+
 // NodeCommit is a commit's node ID: [0, repositoryID, "<sha>"].
 func NodeCommit(repoID int64, sha string) string {
 	return nodeIn(Commit, msgpack.Array3, 0, repoID, sha)

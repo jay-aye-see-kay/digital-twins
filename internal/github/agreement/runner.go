@@ -136,6 +136,8 @@ func isBot(v world.Viewer) bool { return v.Login == world.AppBot }
 type variant struct {
 	name, rest, gql string
 	gqlKeep         func(fact) bool
+	// restOrder puts REST's rows in an order GraphQL has and REST doesn't.
+	restOrder func(a, b fact) int
 }
 
 // anonymousMode says how a caller with no token is compared. GraphQL refuses

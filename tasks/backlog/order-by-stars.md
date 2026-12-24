@@ -1,3 +1,5 @@
-# Ordering repositories by their stars and watchers
+# Ordering forks by stars and watchers over REST
 
-Card 069 counts stars and watchers, but three orders over them still answer "not implemented": GraphQL's `RepositoryOrderField.STARGAZERS` on every repositories connection (`repoQuery` in `internal/github/graphql/resolver.go`), and REST's forks `sort=stargazers` and `sort=watchers` (`ReposListForks` in `internal/github/rest/service.go`, whose 501 message still says the twin has no stars or watchers). Each is a `count(*)` key over `stars` or `subscriptions` in `orgproj.RepoQuery`'s sorts, with the ID tie-break. GitHub's tie-break and whether `watchers` means stars (as REST's `watchers_count` does) or subscribers are open; a capture with two repositories of different star counts would settle both.
+Needs test org: record first.
+
+`GET /repos/{o}/{r}/forks?sort=stargazers` and `sort=watchers` answer 501 (`ReposListForks` in `internal/github/rest/service.go`). GraphQL's `STARGAZERS` order is served (card 270), so each is a sort `orgproj.RepoQuery` nearly has. Not settled by the description, which says only "`stargazers` will sort by star count": which way it sorts, and whether `watchers` counts stars (as `watchers_count` does) or subscribers. A capture of a repository with two forks, one starred and the other watched, settles both.

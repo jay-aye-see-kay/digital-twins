@@ -249,7 +249,7 @@ The conversation on the PR itself, as on an issue.
 | --- | --- | --- |
 | IDs | `id`, `databaseId` | `node_id`, `id` |
 | Author | `author`, `authorAssociation` | `user`, `author_association` |
-| Body | `body` | `body` (`body_text`, `body_html` need a media type: not implemented) |
+| Body | `body` | `body` (`body_text` and `body_html` need [a media type of their own](rest-pull-requests.md#body-types): not implemented) |
 | Timestamps | `createdAt`, `updatedAt` | `created_at`, `updated_at` |
 | Parent, URLs | `pullRequest`, `url` | `issue_url`, `html_url`, `url` |
 | Reactions | `reactions`, `reactionGroups` | `reactions` (a rollup, see [reactions](#reactions)) |

@@ -173,7 +173,7 @@ func TestOwnerReposRejectsBadInput(t *testing.T) {
 		want error
 	}{
 		{"negative", rq(orgproj.SortCreated, first(-1)), projection.ErrPageSize},
-		{"bad sort", rq("stars", first(1)), orgproj.ErrSort},
+		{"bad sort", rq("nonsense", first(1)), orgproj.ErrSort},
 		{"garbage cursor", rq(orgproj.SortCreated, projection.PageArgs{Size: 1, After: "!!"}), projection.ErrCursor},
 		{"garbage before", rq(orgproj.SortCreated, projection.PageArgs{Size: 1, Backward: true, Before: "!!"}), projection.ErrCursor},
 		{"an id cursor for a keyed sort", rq(orgproj.SortCreated, projection.PageArgs{Size: 1, After: idCursor}), projection.ErrCursor},
@@ -340,7 +340,7 @@ func TestEdgeCursorsResumePaging(t *testing.T) {
 	fiveRepos(w)
 	w.do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/r1", Description: new("touched")})
 	rd := orgproj.NewReader(w.proj)
-	for _, s := range []orgproj.Sort{orgproj.SortID, orgproj.SortCreated, orgproj.SortUpdated, orgproj.SortPushed, orgproj.SortName, orgproj.SortFullName} {
+	for _, s := range []orgproj.Sort{orgproj.SortID, orgproj.SortCreated, orgproj.SortUpdated, orgproj.SortPushed, orgproj.SortName, orgproj.SortFullName, orgproj.SortStars} {
 		page, err := rd.OwnerRepos(ctx, "alice", "acme", rq(s, first(100)))
 		if err != nil {
 			t.Fatal(err)

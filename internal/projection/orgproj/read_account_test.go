@@ -305,7 +305,7 @@ func TestUserOrgsAndUserRepos(t *testing.T) {
 	if err != nil || !slices.Equal(logins(repos, repo), []string{"acme/api", "acme/web"}) {
 		t.Errorf("bob's, by organisation: %v, %v", logins(repos, repo), err)
 	}
-	if _, err = rd.UserRepos(ctx, "bob", "bob", orgproj.UserRepoRelation{}, orgproj.RepoQuery{Sort: "stars", Page: first(1)}); !errors.Is(err, orgproj.ErrSort) {
+	if _, err = rd.UserRepos(ctx, "bob", "bob", orgproj.UserRepoRelation{}, orgproj.RepoQuery{Sort: "nonsense", Page: first(1)}); !errors.Is(err, orgproj.ErrSort) {
 		t.Errorf("an unknown sort: %v", err)
 	}
 	if repos, err = rd.UserRepos(ctx, "bob", "nobody", orgproj.UserRepoRelation{}, orgproj.RepoQuery{Sort: orgproj.SortID, Page: first(10)}); err != nil || repos.Total != 0 {

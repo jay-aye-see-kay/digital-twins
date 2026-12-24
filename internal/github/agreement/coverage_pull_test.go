@@ -57,8 +57,8 @@ var pullGQLUnmatched = []reasoned{
 	{"PullRequest.viewerMergeBodyText", "GraphQL only: the merge commit's body a merge would write (card 129b), REST has no such field; tested by TestPullViewerMergeText in internal/github/graphql"},
 	// Card 130: the rest of milestone 4's fields.
 	{"PullRequest.titleHTML", "GraphQL only: the title escaped, as Issue.titleHTML (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
-	{"PullRequest.bodyHTML", "the body rendered, which REST gives only under the html media type the pull request entity doesn't ask for (card 130); the renderer is milestone 2's; tested by TestPullEditHistory in internal/github/graphql"},
-	{"PullRequest.bodyText", "the body rendered to text, which REST gives only under the text media type (card 130); tested by TestPullEditHistory in internal/github/graphql"},
+	{"PullRequest.bodyHTML", "the body rendered, which REST gives only under the html media type the pull request entity doesn't ask for (card 130); the renderer is milestone 2's; compared by TestConsumerReadsRenderedBodies in internal/server"},
+	{"PullRequest.bodyText", "the body rendered to text, which REST gives only under the text media type (card 130); compared by TestConsumerReadsRenderedBodies in internal/server"},
 	{"PullRequest.userContentEdits", "GraphQL only: the body's edit history, as Issue.userContentEdits (card 130); tested by TestPullEditHistory in internal/github/graphql"},
 	{"PullRequest.participants", "GraphQL only: REST has no participants (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
 	{"PullRequest.assignedActors", "the assignees, which the pull request assignees entity compares as PullRequest.assignees (card 130); tested by TestPullRemainingFields in internal/github/graphql"},
