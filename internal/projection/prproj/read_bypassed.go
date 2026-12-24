@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -16,10 +17,11 @@ import (
 type PushedBranch struct{ Branch, Old, New string }
 
 // Bypassed is what a push the viewer has made went against in the rulesets that
-// let them past, by prdomain.Bypassed. repo is as the viewer sees it. It reads the
-// rulesets themselves, not branch_layers, which has no row for a branch that is
-// gone.
-func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgproj.Repo, p PushedBranch) ([]prdomain.Violation, error) {
+// let them past on one of its branches, by prdomain.Bypassed, whose
+// ErrProtectionUnmodelled comes beside the violations. all are every branch it
+// moved, that one too. repo is as the viewer sees it. It reads the rulesets
+// themselves, not branch_layers, which has no row for a branch that is gone.
+func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgproj.Repo, p PushedBranch, all []PushedBranch) ([]prdomain.Violation, error) {
 	layers, err := r.rulesetLayers(ctx, v, repo, p.Branch)
 	if err != nil || len(layers) == 0 {
 		return nil, err
@@ -39,15 +41,36 @@ func (r *Reader) Bypassed(ctx context.Context, v Viewer, repo orgproj.Repo, p Pu
 			return nil, err
 		}
 	}
-	if p.New != "" && p.Old != "" {
+	if p.New != "" && (p.Old != "" || prdomain.AsksOf(layers).Signatures) {
 		store, err := loadStore(ctx, e.db, repo.ID)
 		if err != nil {
 			return nil, err
 		}
-		c.Kind = prdomain.BranchUpdate
-		c = c.Brings(store, p.Old, p.New)
+		if p.Old != "" {
+			c.Kind = prdomain.BranchUpdate
+			c = c.Brings(store, p.Old, p.New)
+		} else {
+			c = c.Starts(store, p.New, tipsBefore(store, all))
+		}
 	}
-	return prdomain.Bypassed(a, layers, c) //nolint:wrapcheck // the domain's own, which has none here
+	return prdomain.Bypassed(a, layers, c) //nolint:wrapcheck // the domain's own sentinel, for the caller
+}
+
+// tipsBefore are the tips of a repository's branches before a push of these, as the
+// domain had them (R130).
+func tipsBefore(store *gitmodel.Store, pushed []PushedBranch) []string {
+	var out []string
+	for _, b := range store.Branches() {
+		if tip, ok := store.Tip(b); ok && !slices.ContainsFunc(pushed, func(p PushedBranch) bool { return p.Branch == b }) {
+			out = append(out, tip.SHA)
+		}
+	}
+	for _, p := range pushed {
+		if p.Old != "" {
+			out = append(out, p.Old)
+		}
+	}
+	return out
 }
 
 // rulesetLayers are the layers that rulesets make of a branch, there or not.

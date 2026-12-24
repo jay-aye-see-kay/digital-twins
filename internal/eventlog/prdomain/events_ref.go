@@ -263,7 +263,7 @@ func (p RefCreated) check(d *Domain, ev eventlog.Event) error {
 	}
 	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
 		// Before what making it would do to a pull request, as for a deletion.
-		if err := d.checkCreation(ev, a, b, p.SHA); err != nil {
+		if err := d.checkCreation(ev, a, store, b, p.SHA); err != nil {
 			return err
 		}
 		return d.unmodelledBranch(a, b)

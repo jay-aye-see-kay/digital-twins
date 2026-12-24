@@ -29,7 +29,7 @@ func tellRulesets(en *env) {
 	en.appendEvents(made(world.Owner, world.RepoAPI, `"name":"trunk","enforcement":"active","include":["~DEFAULT_BRANCH"],"exclude":["refs/heads/old/*"],"rules":{`+
 		`"pull_request":{"reviews":{"approvals":2,"dismiss_stale":true,"code_owners":true,"last_push":true,"dismissers":{"users":["bob"]}},"conversations":true,"methods":["squash","rebase"],"extra_approval":true},`+
 		`"checks":{"strict":true,"required":[{"context":"ci/docs"},{"context":"gate","app_id":`+fmt.Sprintf("%.0f", en.checks.appID)+`}],"not_on_create":true},`+
-		`"creation":true,"deletion":true,"non_fast_forward":true,"linear_history":true,"update":{"fetch_and_merge":true}}`) +
+		`"creation":true,"deletion":true,"non_fast_forward":true,"linear_history":true,"signatures":true,"update":{"fetch_and_merge":true}}`) +
 		made(world.Owner, world.RepoAPI, `"name":"Keep main","enforcement":"active","include":["refs/heads/ma*","refs/heads/release"],"rules":{`+
 			`"pull_request":{"reviews":{},"extra_approval":false},"checks":{"required":[{"context":"ci/build"}],"not_on_create":false},"deletion":true,"update":{"fetch_and_merge":false}}`) +
 		made(world.Owner, world.RepoAPI, `"name":"next","enforcement":"active","include":["refs/heads/next"],"rules":{"pull_request":{"reviews":{"approvals":1,"dismissers":{"teams":["`+world.TeamEng+`"]}},"methods":["merge"],"extra_approval":false},"update":{"fetch_and_merge":false}}`) +

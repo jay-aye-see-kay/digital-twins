@@ -325,25 +325,34 @@ func refusedMessage(repo string, refused []refusedRef) string {
 // bypassNotice is what a push that got past rulesets is told, after the log took
 // it: a line for each branch, and what it would have been refused for, as a
 // refusal has it (docs/rulesets.md#the-words, believed). Protection's own
-// exemptions print nothing (R11).
+// exemptions print nothing (R11). Where part of it isn't known, the twin says so in
+// its own words: the push is taken all the same (R131).
 func (h *Handler) bypassNotice(ctx context.Context, c auth.Credential, repo orgproj.Repo, cmds []command) (string, error) {
-	var b strings.Builder
+	var (
+		b      strings.Builder
+		pushed []prproj.PushedBranch
+	)
+	sha := func(s string) string { return strings.TrimPrefix(s, zeroSHA) }
 	for _, cmd := range cmds {
-		branch, ok := strings.CutPrefix(cmd.ref, gitmodel.HeadsPrefix)
-		if !ok {
-			continue
+		if branch, ok := strings.CutPrefix(cmd.ref, gitmodel.HeadsPrefix); ok {
+			pushed = append(pushed, prproj.PushedBranch{Branch: branch, Old: sha(cmd.old), New: sha(cmd.new)})
 		}
-		sha := func(s string) string { return strings.TrimPrefix(s, zeroSHA) }
-		past, err := h.pulls.Bypassed(ctx, c.Viewer, repo, prproj.PushedBranch{Branch: branch, Old: sha(cmd.old), New: sha(cmd.new)})
-		if err != nil {
-			return "", fmt.Errorf("%w: what the push of %s got past: %w", ErrServe, cmd.ref, err)
+	}
+	for _, p := range pushed {
+		ref := gitmodel.HeadsPrefix + p.Branch
+		past, err := h.pulls.Bypassed(ctx, c.Viewer, repo, p, pushed)
+		unknown := errors.Is(err, prdomain.ErrProtectionUnmodelled)
+		if err != nil && !unknown {
+			return "", fmt.Errorf("%w: what the push of %s got past: %w", ErrServe, ref, err)
 		}
-		if len(past) == 0 {
-			continue
+		if len(past) > 0 {
+			b.WriteString("Bypassed rule violations for " + ref + ":\n")
 		}
-		b.WriteString("Bypassed rule violations for " + cmd.ref + ":\n")
 		for _, v := range past {
 			b.WriteString("\n- " + v.Words + "\n")
+		}
+		if unknown {
+			b.WriteString("not implemented: whether the push of " + ref + " bypassed a rule about signatures: " + prdomain.ProtectionCase(err) + " (R131)\n")
 		}
 	}
 	return b.String(), nil

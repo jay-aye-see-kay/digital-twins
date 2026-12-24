@@ -74,6 +74,8 @@ func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
 	push := prdomain.CommitsPushed{Repo: bypassRepo, Branch: "main", Commits: []prdomain.PushedCommit{story.Commit("More").File("m.txt", "m\n").Pushed()}}
 	rewind := prdomain.RefUpdated{Repo: bypassRepo, Ref: main, SHA: ship.RefSHA("aside"), Force: true}
 	made := prdomain.RefCreated{Repo: bypassRepo, Ref: "refs/heads/new", SHA: ship.RefSHA("aside")}
+	started := push
+	started.Branch, started.From = "new", "aside"
 	joined := prdomain.BranchesMerged{Repo: bypassRepo, Base: "main", Head: "aside"}
 	var worlds []*prdomain.Domain
 	blocks := []struct {
@@ -90,11 +92,14 @@ func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
 		{"a merge, checks", checks(false, "build"), merge, `Required status check "build" is expected.`},
 		{"a merge, behind", checks(true, "passed"), merge, prdomain.MsgBehind},
 		{"a merge, linear history", prdomain.RulesetRules{LinearHistory: true}, merge, prdomain.MsgNoMergeCommits},
+		{"a merge, signatures", signedRules(), merge, prdomain.MsgUnsigned},
 		{"update", noUpdates(), push, noUpdate},
 		{"a pull request", countRules(0), push, needsPull},
 		{"checks", checks(false, "build"), push, `Required status check "build" is expected.`},
 		{"a force push", prdomain.RulesetRules{NonFastForward: true}, rewind, "Cannot force-push to this branch"},
 		{"linear history", prdomain.RulesetRules{LinearHistory: true}, joined, prdomain.MsgNoMergeCommits},
+		{"signatures", signedRules(), push, prdomain.MsgUnsigned},
+		{"a creation, signatures", signedRules(), started, prdomain.MsgUnsigned},
 		{"a deletion", prdomain.RulesetRules{Deletion: true}, prdomain.RefDeleted{Repo: bypassRepo, Ref: "refs/heads/aside"}, "Cannot delete this branch"},
 		{"a creation", prdomain.RulesetRules{Creation: true}, made, "Cannot create ref due to creations being restricted."},
 		{"a creation, checks", checks(false, "build"), made, `Required status check "build" is expected.`},

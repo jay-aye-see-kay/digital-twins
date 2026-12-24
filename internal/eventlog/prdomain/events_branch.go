@@ -126,7 +126,7 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	if err := d.renameUnderRuleset(ev, a, p); err != nil {
 		return err
 	}
-	return d.checkCreation(ev, a, p.NewName, tip.SHA)
+	return d.checkCreation(ev, a, store, p.NewName, tip.SHA)
 }
 
 // renameUnderRuleset refuses by name the renaming of a branch that a ruleset
