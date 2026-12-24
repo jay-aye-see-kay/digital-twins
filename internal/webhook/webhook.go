@@ -96,6 +96,9 @@ type Payload struct {
 	Credential orgproj.Credential
 	// Repo is the ID of the repository it is about, 0 for none.
 	Repo int64
+	// Org is the login of the organisation whose Apps an event that isn't a
+	// repository's goes to (Owner), empty for any other.
+	Org string
 	// About is the Notice's: the family's own type.
 	About any
 }

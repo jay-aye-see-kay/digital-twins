@@ -30,36 +30,8 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			prdomain.TypeBlockedByAdded,
 			prdomain.TypeBlockedByRemoved,
 		}},
-		{outside + "`member`", []eventlog.Type{
-			orgdomain.TypeCollaboratorAdded,
-			orgdomain.TypeCollaboratorPermissionChanged,
-			orgdomain.TypeCollaboratorInvitationAccepted,
-		}},
-		{outside + "`organization`", []eventlog.Type{
-			orgdomain.TypeMemberInvited,
-			orgdomain.TypeInvitationAccepted,
-			orgdomain.TypeMemberRemoved,
-			orgdomain.TypeMemberRoleChanged,
-			orgdomain.TypeMemberConvertedToOutsideCollaborator,
-			orgdomain.TypeOrgInvitationCancelled,
-		}},
-		{outside + "`membership`", []eventlog.Type{
-			orgdomain.TypeTeamMemberAdded,
-			orgdomain.TypeTeamMemberRemoved,
-		}},
-		{outside + "`team`", []eventlog.Type{
-			orgdomain.TypeTeamCreated,
-			orgdomain.TypeTeamChanged,
-			orgdomain.TypeTeamDeleted,
-			orgdomain.TypeTeamRepoAdded,
-			orgdomain.TypeTeamRepoRemoved,
-			orgdomain.TypeTeamsRepoGranted,
-		}},
 		{outside + "`meta`", []eventlog.Type{
 			orgdomain.TypeRepoWebhookDeleted,
-		}},
-		{outside + "`org_block`", []eventlog.Type{
-			orgdomain.TypeUserUnblocked,
 		}},
 		{"whether a dist-tag moved or removed sends `registry_package`'s `updated` isn't documented (open question K17 in docs/packages.md)", []eventlog.Type{
 			pkgdomain.TypeNPMTagSet,
@@ -88,6 +60,10 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			prdomain.TypePRFileUnviewed,
 			prdomain.TypeIssueSubscriptionSet,
 			prdomain.TypeCheckSuitePreferencesSet,
+			// organization and membership have no action for a role, or for an
+			// invitation that comes to nothing (open question W144).
+			orgdomain.TypeMemberRoleChanged,
+			orgdomain.TypeOrgInvitationCancelled,
 			orgdomain.TypeCollaboratorInvited,
 			orgdomain.TypeCollaboratorInvitationChanged,
 			orgdomain.TypeCollaboratorInvitationDeclined,

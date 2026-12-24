@@ -45,8 +45,10 @@ type Audience struct {
 	// own narrows repo to its own webhook with this ID.
 	own   int64
 	owner string
-	app   int64
-	write bool
+	// beside is the repository that a notice to an owner is about.
+	beside int64
+	app    int64
+	write  bool
 }
 
 // Repository is every App subscribed to the event, or that gets it
@@ -58,6 +60,11 @@ func Repository(id int64) Audience { return Audience{repo: id} }
 // Owner is every App that gets the event with an installation on the account,
 // whichever repositories it covers: for what is about no repository.
 func Owner(login string) Audience { return Audience{owner: login} }
+
+// Beside puts a repository in the payloads of an Owner audience: the event is
+// the organisation's, and names one. An installation that doesn't cover it has
+// its delivery withheld.
+func (a Audience) Beside(repo int64) Audience { a.beside = repo; return a }
 
 // Only narrows a Repository audience to one App: the one a check belongs to. No
 // webhook of the repository's own is told (documented: those "only receive
@@ -107,9 +114,13 @@ func (t *Tick) Owe(ctx context.Context, n Notice) error {
 	}
 	made := notice{family: t.family}
 	for _, r := range to {
-		d := draft{withheld: n.Withheld, payload: Payload{
+		withheld, err := t.unseen(ctx, n, r)
+		if err != nil {
+			return err
+		}
+		d := draft{withheld: withheld, payload: Payload{
 			Event: t.event, Action: n.Action, Seq: t.Event.Seq, At: t.Event.At, Sender: t.Event.Actor,
-			To: r.Recipient, Installation: r.installation, Credential: r.credential, Repo: n.To.repo, About: n.About,
+			To: r.Recipient, Installation: r.installation, Credential: r.credential, Repo: cmp.Or(n.To.repo, n.To.beside), Org: n.To.owner, About: n.About,
 		}}
 		if d.withheld == "" {
 			body, withheld, err := t.renderer.Render(ctx, t.World, d.payload)
@@ -129,6 +140,22 @@ func (t *Tick) Owe(ctx context.Context, n Notice) error {
 	}
 	t.notices = append(t.notices, made)
 	return nil
+}
+
+// unseen is why the notice is withheld from the recipient: its own reason, or
+// that it names a repository the installation doesn't cover.
+func (t *Tick) unseen(ctx context.Context, n Notice, r recipient) (string, error) {
+	if n.Withheld != "" || n.To.beside == 0 || r.installation == nil {
+		return n.Withheld, nil
+	}
+	covered, err := t.Orgs.InstalledRepos(ctx, r.installation.ID)
+	if err != nil {
+		return "", fmt.Errorf("webhook audience: %w", err)
+	}
+	if slices.ContainsFunc(covered, func(o orgproj.InstalledRepo) bool { return o.ID == n.To.beside }) {
+		return "", nil
+	}
+	return "whether an installation that doesn't cover the repository hears of a team there isn't documented (open question W150)", nil
 }
 
 // recipients are the audience: Apps by ID, then the repository's own webhooks by

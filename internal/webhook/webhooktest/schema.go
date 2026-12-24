@@ -29,6 +29,7 @@ type node struct {
 	Format               string           `json:"format"`
 	Minimum              *float64         `json:"minimum"`
 	Maximum              *float64         `json:"maximum"`
+	MaxItems             *int             `json:"maxItems"`
 	Required             []string         `json:"required"`
 	Properties           map[string]*node `json:"properties"`
 	AdditionalProperties json.RawMessage  `json:"additionalProperties"`
@@ -342,6 +343,9 @@ func (v *Validator) check(s *node, value any, p place) result {
 	}
 	switch value := value.(type) {
 	case []any:
+		if s.MaxItems != nil && len(value) > *s.MaxItems {
+			r.problemf(p, "has %d items, more than the schema's %d", len(value), *s.MaxItems)
+		}
 		if s.Items != nil {
 			for i, e := range value {
 				r.problems = append(r.problems, v.value(s.Items, e, p.item(i)).problems...)

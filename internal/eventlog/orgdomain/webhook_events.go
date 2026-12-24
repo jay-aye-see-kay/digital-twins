@@ -22,6 +22,9 @@ type WebhookEvent struct {
 	// Unsubscribable is true for an event GitHub sends every App, or for the
 	// hook itself, and that can't be subscribed to.
 	Unsubscribable bool
+	// Organizations is true for an event that is an organisation's, which a
+	// repository's own webhook can't subscribe to.
+	Organizations bool
 }
 
 // WebhookEvents is the one table of the webhook events the twin serves, by
@@ -29,9 +32,9 @@ type WebhookEvent struct {
 // 2026-12-23), which gives each event's least permission. An event not here
 // can't be subscribed to, so nobody waits for one the twin never sends. Those
 // that can be are a repository's webhook's too (documented: the descriptions'
-// supported-webhook-types).
+// supported-webhook-types), but for those marked Organizations.
 func WebhookEvents() []WebhookEvent {
-	const checks, pulls, issues, contents, metadata = "checks", "pull_requests", "issues", "contents", "metadata"
+	const checks, pulls, issues, contents, metadata, members = "checks", "pull_requests", "issues", "contents", "metadata", "members"
 	return []WebhookEvent{
 		{Name: "branch_protection_rule", Permission: "administration"},
 		{Name: "check_run", Permission: checks, Automatic: true},
@@ -44,7 +47,11 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "issue_comment", Permission: issues}, // on a pull request too
 		{Name: issues, Permission: issues},
 		{Name: "label", Permission: metadata},
+		{Name: "member", Permission: members},
+		{Name: "membership", Permission: members, Organizations: true},
 		{Name: "milestone", Permission: issues, Or: pulls},
+		{Name: "org_block", Permission: "organization_administration", Organizations: true},
+		{Name: "organization", Permission: members, Organizations: true},
 		{Name: "ping", Unsubscribable: true},
 		{Name: "public", Permission: metadata},
 		{Name: "pull_request", Permission: pulls},
@@ -57,6 +64,8 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "repository_ruleset", Permission: "administration"},
 		{Name: "star", Permission: metadata},
 		{Name: "status", Permission: "statuses"},
+		{Name: "team", Permission: members, Organizations: true},
+		{Name: "team_add", Permission: members},
 		{Name: "watch", Permission: metadata},
 	}
 }
