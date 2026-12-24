@@ -26,6 +26,9 @@ var pullGQLUnmatched = []reasoned{
 	{"PullRequest.includesCreatedEdit", "GraphQL only: REST has no edit history"},
 	{"PullRequest.createdViaEmail", "GraphQL only: REST has no creation channel"},
 	{"PullRequest.isInMergeQueue", "GraphQL only: REST has no queue membership field; tested by TestConsumerLandsThroughAMergeQueue in internal/server"},
+	{"PullRequest.mergeQueue", "GraphQL only: REST has no operation for a queue; tested by TestMergeQueueGraphQL in internal/github/graphql"},
+	{"PullRequest.mergeQueueEntry", "GraphQL only: REST has a queue's entries as its branches alone, which TestMergeQueueWritesReadBackAcrossAPIs compares with an entry's commits"},
+	{"Repository.mergeQueue", "GraphQL only: REST has the queue in the branch's rules, whose parameters TestMergeQueueWritesReadBackAcrossAPIs compares with its configuration"},
 	{"PullRequest.totalCommentsCount", "GraphQL only: REST's counts are per kind (comments, review_comments); it orders the issue list (sort=comments), tested in internal/github/rest"},
 	{"PullRequest.reactionGroups", "REST's counterpart is the reactions rollup of GET /issues/{n}, which the twin doesn't serve yet (card 136); the comments' rollups are compared with GraphQL's reactions(content:) counts by the comment entities"},
 	// Card 129: what the viewer can do on a pull request.

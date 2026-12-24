@@ -23,6 +23,14 @@ func (Unimplemented) AddCommentPayload() exec.AddCommentPayloadResolver {
 // UnimplementedAddCommentPayload answers "not implemented" for every field of AddCommentPayload.
 type UnimplementedAddCommentPayload struct{}
 
+// AddedToMergeQueueEvent returns exec.AddedToMergeQueueEventResolver implementation.
+func (Unimplemented) AddedToMergeQueueEvent() exec.AddedToMergeQueueEventResolver {
+	return UnimplementedAddedToMergeQueueEvent{}
+}
+
+// UnimplementedAddedToMergeQueueEvent answers "not implemented" for every field of AddedToMergeQueueEvent.
+type UnimplementedAddedToMergeQueueEvent struct{}
+
 // App returns exec.AppResolver implementation.
 func (Unimplemented) App() exec.AppResolver { return UnimplementedApp{} }
 
@@ -129,6 +137,20 @@ func (Unimplemented) LockLockablePayload() exec.LockLockablePayloadResolver {
 // UnimplementedLockLockablePayload answers "not implemented" for every field of LockLockablePayload.
 type UnimplementedLockLockablePayload struct{}
 
+// MergeQueue returns exec.MergeQueueResolver implementation.
+func (Unimplemented) MergeQueue() exec.MergeQueueResolver { return UnimplementedMergeQueue{} }
+
+// UnimplementedMergeQueue answers "not implemented" for every field of MergeQueue.
+type UnimplementedMergeQueue struct{}
+
+// MergeQueueEntry returns exec.MergeQueueEntryResolver implementation.
+func (Unimplemented) MergeQueueEntry() exec.MergeQueueEntryResolver {
+	return UnimplementedMergeQueueEntry{}
+}
+
+// UnimplementedMergeQueueEntry answers "not implemented" for every field of MergeQueueEntry.
+type UnimplementedMergeQueueEntry struct{}
+
 // Milestone returns exec.MilestoneResolver implementation.
 func (Unimplemented) Milestone() exec.MilestoneResolver { return UnimplementedMilestone{} }
 
@@ -222,6 +244,14 @@ func (Unimplemented) RefUpdateRule() exec.RefUpdateRuleResolver { return Unimple
 
 // UnimplementedRefUpdateRule answers "not implemented" for every field of RefUpdateRule.
 type UnimplementedRefUpdateRule struct{}
+
+// RemovedFromMergeQueueEvent returns exec.RemovedFromMergeQueueEventResolver implementation.
+func (Unimplemented) RemovedFromMergeQueueEvent() exec.RemovedFromMergeQueueEventResolver {
+	return UnimplementedRemovedFromMergeQueueEvent{}
+}
+
+// UnimplementedRemovedFromMergeQueueEvent answers "not implemented" for every field of RemovedFromMergeQueueEvent.
+type UnimplementedRemovedFromMergeQueueEvent struct{}
 
 // Repository returns exec.RepositoryResolver implementation.
 func (Unimplemented) Repository() exec.RepositoryResolver { return UnimplementedRepository{} }
@@ -413,6 +443,14 @@ type UnimplementedUserStatus struct{}
 
 func (UnimplementedAddCommentPayload) TimelineEdge(ctx context.Context, obj *model.AddCommentPayload) (*model.IssueTimelineItemEdge, error) {
 	var zero *model.IssueTimelineItemEdge
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedAddedToMergeQueueEvent) Enqueuer(ctx context.Context, obj *model.AddedToMergeQueueEvent) (*model.User, error) {
+	var zero *model.User
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedAddedToMergeQueueEvent) MergeQueue(ctx context.Context, obj *model.AddedToMergeQueueEvent) (*model.MergeQueue, error) {
+	var zero *model.MergeQueue
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedApp) ClientID(ctx context.Context, obj *model.App) (*string, error) {
@@ -877,6 +915,30 @@ func (UnimplementedLabel) UpdatedAt(ctx context.Context, obj *model.Label) (*str
 }
 func (UnimplementedLockLockablePayload) Actor(ctx context.Context, obj *model.LockLockablePayload) (model.Actor, error) {
 	var zero model.Actor
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedMergeQueue) Entries(ctx context.Context, obj *model.MergeQueue, after *string, before *string, first *int, last *int) (*model.MergeQueueEntryConnection, error) {
+	var zero *model.MergeQueueEntryConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedMergeQueue) Repository(ctx context.Context, obj *model.MergeQueue) (*model.Repository, error) {
+	var zero *model.Repository
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedMergeQueueEntry) BaseCommit(ctx context.Context, obj *model.MergeQueueEntry) (*model.Commit, error) {
+	var zero *model.Commit
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedMergeQueueEntry) HeadCommit(ctx context.Context, obj *model.MergeQueueEntry) (*model.Commit, error) {
+	var zero *model.Commit
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedMergeQueueEntry) MergeQueue(ctx context.Context, obj *model.MergeQueueEntry) (*model.MergeQueue, error) {
+	var zero *model.MergeQueue
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedMergeQueueEntry) PullRequest(ctx context.Context, obj *model.MergeQueueEntry) (*model.PullRequest, error) {
+	var zero *model.PullRequest
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedMilestone) DescriptionHTML(ctx context.Context, obj *model.Milestone) (*string, error) {
@@ -2183,6 +2245,14 @@ func (UnimplementedPullRequest) LatestReviews(ctx context.Context, obj *model.Pu
 	var zero *model.PullRequestReviewConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequest) MergeQueue(ctx context.Context, obj *model.PullRequest) (*model.MergeQueue, error) {
+	var zero *model.MergeQueue
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedPullRequest) MergeQueueEntry(ctx context.Context, obj *model.PullRequest) (*model.MergeQueueEntry, error) {
+	var zero *model.MergeQueueEntry
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequest) Participants(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.UserConnection, error) {
 	var zero *model.UserConnection
 	return zero, notImplemented(ctx)
@@ -2655,6 +2725,18 @@ func (UnimplementedRefUpdateRule) ViewerCanPush(ctx context.Context, obj *model.
 	var zero bool
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRemovedFromMergeQueueEvent) Enqueuer(ctx context.Context, obj *model.RemovedFromMergeQueueEvent) (*model.User, error) {
+	var zero *model.User
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRemovedFromMergeQueueEvent) MergeQueue(ctx context.Context, obj *model.RemovedFromMergeQueueEvent) (*model.MergeQueue, error) {
+	var zero *model.MergeQueue
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRemovedFromMergeQueueEvent) Reason(ctx context.Context, obj *model.RemovedFromMergeQueueEvent) (*string, error) {
+	var zero *string
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRepository) AssignableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error) {
 	var zero *model.UserConnection
 	return zero, notImplemented(ctx)
@@ -2725,6 +2807,10 @@ func (UnimplementedRepository) Labels(ctx context.Context, obj *model.Repository
 }
 func (UnimplementedRepository) MentionableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error) {
 	var zero *model.UserConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) MergeQueue(ctx context.Context, obj *model.Repository, branch *string) (*model.MergeQueue, error) {
+	var zero *model.MergeQueue
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRepository) Milestone(ctx context.Context, obj *model.Repository, number int) (*model.Milestone, error) {

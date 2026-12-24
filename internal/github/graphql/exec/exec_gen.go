@@ -30,6 +30,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
 	AddCommentPayload() AddCommentPayloadResolver
+	AddedToMergeQueueEvent() AddedToMergeQueueEventResolver
 	App() AppResolver
 	AutoMergeDisabledEvent() AutoMergeDisabledEventResolver
 	Bot() BotResolver
@@ -46,6 +47,8 @@ type ResolverRoot interface {
 	IssueType() IssueTypeResolver
 	Label() LabelResolver
 	LockLockablePayload() LockLockablePayloadResolver
+	MergeQueue() MergeQueueResolver
+	MergeQueueEntry() MergeQueueEntryResolver
 	Milestone() MilestoneResolver
 	Mutation() MutationResolver
 	Organization() OrganizationResolver
@@ -60,6 +63,7 @@ type ResolverRoot interface {
 	ReactionGroup() ReactionGroupResolver
 	Ref() RefResolver
 	RefUpdateRule() RefUpdateRuleResolver
+	RemovedFromMergeQueueEvent() RemovedFromMergeQueueEventResolver
 	Repository() RepositoryResolver
 	RepositoryInvitation() RepositoryInvitationResolver
 	RepositoryRule() RepositoryRuleResolver
@@ -9944,6 +9948,11 @@ type ComplexityRoot struct {
 type AddCommentPayloadResolver interface {
 	TimelineEdge(ctx context.Context, obj *model.AddCommentPayload) (*model.IssueTimelineItemEdge, error)
 }
+type AddedToMergeQueueEventResolver interface {
+	Enqueuer(ctx context.Context, obj *model.AddedToMergeQueueEvent) (*model.User, error)
+
+	MergeQueue(ctx context.Context, obj *model.AddedToMergeQueueEvent) (*model.MergeQueue, error)
+}
 type AppResolver interface {
 	ClientID(ctx context.Context, obj *model.App) (*string, error)
 
@@ -10130,6 +10139,20 @@ type LabelResolver interface {
 }
 type LockLockablePayloadResolver interface {
 	Actor(ctx context.Context, obj *model.LockLockablePayload) (model.Actor, error)
+}
+type MergeQueueResolver interface {
+	Entries(ctx context.Context, obj *model.MergeQueue, after *string, before *string, first *int, last *int) (*model.MergeQueueEntryConnection, error)
+
+	Repository(ctx context.Context, obj *model.MergeQueue) (*model.Repository, error)
+}
+type MergeQueueEntryResolver interface {
+	BaseCommit(ctx context.Context, obj *model.MergeQueueEntry) (*model.Commit, error)
+
+	HeadCommit(ctx context.Context, obj *model.MergeQueueEntry) (*model.Commit, error)
+
+	MergeQueue(ctx context.Context, obj *model.MergeQueueEntry) (*model.MergeQueue, error)
+
+	PullRequest(ctx context.Context, obj *model.MergeQueueEntry) (*model.PullRequest, error)
 }
 type MilestoneResolver interface {
 	DescriptionHTML(ctx context.Context, obj *model.Milestone) (*string, error)
@@ -10491,6 +10514,9 @@ type PullRequestResolver interface {
 	LatestOpinionatedReviews(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int, writersOnly *bool) (*model.PullRequestReviewConnection, error)
 	LatestReviews(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.PullRequestReviewConnection, error)
 
+	MergeQueue(ctx context.Context, obj *model.PullRequest) (*model.MergeQueue, error)
+	MergeQueueEntry(ctx context.Context, obj *model.PullRequest) (*model.MergeQueueEntry, error)
+
 	Participants(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, last *int) (*model.UserConnection, error)
 
 	ProjectItems(ctx context.Context, obj *model.PullRequest, after *string, before *string, first *int, includeArchived *bool, last *int) (*model.ProjectV2ItemConnection, error)
@@ -10644,6 +10670,13 @@ type RefUpdateRuleResolver interface {
 	ViewerAllowedToDismissReviews(ctx context.Context, obj *model.RefUpdateRule) (bool, error)
 	ViewerCanPush(ctx context.Context, obj *model.RefUpdateRule) (bool, error)
 }
+type RemovedFromMergeQueueEventResolver interface {
+	Enqueuer(ctx context.Context, obj *model.RemovedFromMergeQueueEvent) (*model.User, error)
+
+	MergeQueue(ctx context.Context, obj *model.RemovedFromMergeQueueEvent) (*model.MergeQueue, error)
+
+	Reason(ctx context.Context, obj *model.RemovedFromMergeQueueEvent) (*string, error)
+}
 type RepositoryResolver interface {
 	AssignableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error)
 
@@ -10677,6 +10710,7 @@ type RepositoryResolver interface {
 
 	MentionableUsers(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, query *string) (*model.UserConnection, error)
 
+	MergeQueue(ctx context.Context, obj *model.Repository, branch *string) (*model.MergeQueue, error)
 	Milestone(ctx context.Context, obj *model.Repository, number int) (*model.Milestone, error)
 	Milestones(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, last *int, orderBy *model.MilestoneOrder, query *string, states []model.MilestoneState) (*model.MilestoneConnection, error)
 
@@ -172104,7 +172138,7 @@ func (ec *executionContext) _AddedToMergeQueueEvent_enqueuer(ctx context.Context
 			return ec.fieldContext_AddedToMergeQueueEvent_enqueuer(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Enqueuer, nil
+			return ec.Resolvers.AddedToMergeQueueEvent().Enqueuer(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.User) graphql.Marshaler {
@@ -172118,8 +172152,8 @@ func (ec *executionContext) fieldContext_AddedToMergeQueueEvent_enqueuer(_ conte
 	fc = &graphql.FieldContext{
 		Object:     "AddedToMergeQueueEvent",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_User(ctx, field)
 		},
@@ -172159,7 +172193,7 @@ func (ec *executionContext) _AddedToMergeQueueEvent_mergeQueue(ctx context.Conte
 			return ec.fieldContext_AddedToMergeQueueEvent_mergeQueue(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.MergeQueue, nil
+			return ec.Resolvers.AddedToMergeQueueEvent().MergeQueue(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.MergeQueue) graphql.Marshaler {
@@ -172173,8 +172207,8 @@ func (ec *executionContext) fieldContext_AddedToMergeQueueEvent_mergeQueue(_ con
 	fc = &graphql.FieldContext{
 		Object:     "AddedToMergeQueueEvent",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MergeQueue(ctx, field)
 		},
@@ -231601,7 +231635,8 @@ func (ec *executionContext) _MergeQueue_entries(ctx context.Context, field graph
 			return ec.fieldContext_MergeQueue_entries(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Entries, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.MergeQueue().Entries(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.MergeQueueEntryConnection) graphql.Marshaler {
@@ -231615,8 +231650,8 @@ func (ec *executionContext) fieldContext_MergeQueue_entries(ctx context.Context,
 	fc = &graphql.FieldContext{
 		Object:     "MergeQueue",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MergeQueueEntryConnection(ctx, field)
 		},
@@ -231690,7 +231725,7 @@ func (ec *executionContext) _MergeQueue_repository(ctx context.Context, field gr
 			return ec.fieldContext_MergeQueue_repository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Repository, nil
+			return ec.Resolvers.MergeQueue().Repository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Repository) graphql.Marshaler {
@@ -231704,8 +231739,8 @@ func (ec *executionContext) fieldContext_MergeQueue_repository(_ context.Context
 	fc = &graphql.FieldContext{
 		Object:     "MergeQueue",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Repository(ctx, field)
 		},
@@ -231929,7 +231964,7 @@ func (ec *executionContext) _MergeQueueEntry_baseCommit(ctx context.Context, fie
 			return ec.fieldContext_MergeQueueEntry_baseCommit(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.BaseCommit, nil
+			return ec.Resolvers.MergeQueueEntry().BaseCommit(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Commit) graphql.Marshaler {
@@ -231943,8 +231978,8 @@ func (ec *executionContext) fieldContext_MergeQueueEntry_baseCommit(_ context.Co
 	fc = &graphql.FieldContext{
 		Object:     "MergeQueueEntry",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Commit(ctx, field)
 		},
@@ -232039,7 +232074,7 @@ func (ec *executionContext) _MergeQueueEntry_headCommit(ctx context.Context, fie
 			return ec.fieldContext_MergeQueueEntry_headCommit(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.HeadCommit, nil
+			return ec.Resolvers.MergeQueueEntry().HeadCommit(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.Commit) graphql.Marshaler {
@@ -232053,8 +232088,8 @@ func (ec *executionContext) fieldContext_MergeQueueEntry_headCommit(_ context.Co
 	fc = &graphql.FieldContext{
 		Object:     "MergeQueueEntry",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Commit(ctx, field)
 		},
@@ -232117,7 +232152,7 @@ func (ec *executionContext) _MergeQueueEntry_mergeQueue(ctx context.Context, fie
 			return ec.fieldContext_MergeQueueEntry_mergeQueue(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.MergeQueue, nil
+			return ec.Resolvers.MergeQueueEntry().MergeQueue(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.MergeQueue) graphql.Marshaler {
@@ -232131,8 +232166,8 @@ func (ec *executionContext) fieldContext_MergeQueueEntry_mergeQueue(_ context.Co
 	fc = &graphql.FieldContext{
 		Object:     "MergeQueueEntry",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MergeQueue(ctx, field)
 		},
@@ -232172,7 +232207,7 @@ func (ec *executionContext) _MergeQueueEntry_pullRequest(ctx context.Context, fi
 			return ec.fieldContext_MergeQueueEntry_pullRequest(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.PullRequest, nil
+			return ec.Resolvers.MergeQueueEntry().PullRequest(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.PullRequest) graphql.Marshaler {
@@ -232186,8 +232221,8 @@ func (ec *executionContext) fieldContext_MergeQueueEntry_pullRequest(_ context.C
 	fc = &graphql.FieldContext{
 		Object:     "MergeQueueEntry",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_PullRequest(ctx, field)
 		},
@@ -289816,7 +289851,7 @@ func (ec *executionContext) _PullRequest_mergeQueue(ctx context.Context, field g
 			return ec.fieldContext_PullRequest_mergeQueue(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.MergeQueue, nil
+			return ec.Resolvers.PullRequest().MergeQueue(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.MergeQueue) graphql.Marshaler {
@@ -289830,8 +289865,8 @@ func (ec *executionContext) fieldContext_PullRequest_mergeQueue(_ context.Contex
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MergeQueue(ctx, field)
 		},
@@ -289848,7 +289883,7 @@ func (ec *executionContext) _PullRequest_mergeQueueEntry(ctx context.Context, fi
 			return ec.fieldContext_PullRequest_mergeQueueEntry(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.MergeQueueEntry, nil
+			return ec.Resolvers.PullRequest().MergeQueueEntry(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.MergeQueueEntry) graphql.Marshaler {
@@ -289862,8 +289897,8 @@ func (ec *executionContext) fieldContext_PullRequest_mergeQueueEntry(_ context.C
 	fc = &graphql.FieldContext{
 		Object:     "PullRequest",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MergeQueueEntry(ctx, field)
 		},
@@ -304798,7 +304833,7 @@ func (ec *executionContext) _RemovedFromMergeQueueEvent_enqueuer(ctx context.Con
 			return ec.fieldContext_RemovedFromMergeQueueEvent_enqueuer(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Enqueuer, nil
+			return ec.Resolvers.RemovedFromMergeQueueEvent().Enqueuer(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.User) graphql.Marshaler {
@@ -304812,8 +304847,8 @@ func (ec *executionContext) fieldContext_RemovedFromMergeQueueEvent_enqueuer(_ c
 	fc = &graphql.FieldContext{
 		Object:     "RemovedFromMergeQueueEvent",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_User(ctx, field)
 		},
@@ -304853,7 +304888,7 @@ func (ec *executionContext) _RemovedFromMergeQueueEvent_mergeQueue(ctx context.C
 			return ec.fieldContext_RemovedFromMergeQueueEvent_mergeQueue(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.MergeQueue, nil
+			return ec.Resolvers.RemovedFromMergeQueueEvent().MergeQueue(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.MergeQueue) graphql.Marshaler {
@@ -304867,8 +304902,8 @@ func (ec *executionContext) fieldContext_RemovedFromMergeQueueEvent_mergeQueue(_
 	fc = &graphql.FieldContext{
 		Object:     "RemovedFromMergeQueueEvent",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MergeQueue(ctx, field)
 		},
@@ -304917,7 +304952,7 @@ func (ec *executionContext) _RemovedFromMergeQueueEvent_reason(ctx context.Conte
 			return ec.fieldContext_RemovedFromMergeQueueEvent_reason(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Reason, nil
+			return ec.Resolvers.RemovedFromMergeQueueEvent().Reason(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
@@ -304928,7 +304963,7 @@ func (ec *executionContext) _RemovedFromMergeQueueEvent_reason(ctx context.Conte
 	)
 }
 func (ec *executionContext) fieldContext_RemovedFromMergeQueueEvent_reason(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("RemovedFromMergeQueueEvent", field, false, false, "String")
+	return graphql.NewScalarFieldContext("RemovedFromMergeQueueEvent", field, true, true, "String")
 }
 
 func (ec *executionContext) _RemovedFromProjectEvent_actor(ctx context.Context, field graphql.CollectedField, obj *model.RemovedFromProjectEvent) (ret graphql.Marshaler) {
@@ -318827,7 +318862,8 @@ func (ec *executionContext) _Repository_mergeQueue(ctx context.Context, field gr
 			return ec.fieldContext_Repository_mergeQueue(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.MergeQueue, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Repository().MergeQueue(ctx, obj, fc.Args["branch"].(*string))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.MergeQueue) graphql.Marshaler {
@@ -318841,8 +318877,8 @@ func (ec *executionContext) fieldContext_Repository_mergeQueue(ctx context.Conte
 	fc = &graphql.FieldContext{
 		Object:     "Repository",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_MergeQueue(ctx, field)
 		},
@@ -408928,32 +408964,34 @@ func (ec *executionContext) _AddedToMergeQueueEvent(ctx context.Context, sel ast
 		case "actor":
 			out.Values[i] = ec._AddedToMergeQueueEvent_actor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._AddedToMergeQueueEvent_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "enqueuer":
-			out.Values[i] = ec._AddedToMergeQueueEvent_enqueuer(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._AddedToMergeQueueEvent_enqueuer(ctx, field, obj)
+				})
 		case "id":
 			out.Values[i] = ec._AddedToMergeQueueEvent_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "mergeQueue":
-			out.Values[i] = ec._AddedToMergeQueueEvent_mergeQueue(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._AddedToMergeQueueEvent_mergeQueue(ctx, field, obj)
+				})
 		case "pullRequest":
 			out.Values[i] = ec._AddedToMergeQueueEvent_pullRequest(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -431878,37 +431916,39 @@ func (ec *executionContext) _MergeQueue(ctx context.Context, sel ast.SelectionSe
 		case "configuration":
 			out.Values[i] = ec._MergeQueue_configuration(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "entries":
-			out.Values[i] = ec._MergeQueue_entries(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._MergeQueue_entries(ctx, field, obj)
+				})
 		case "id":
 			out.Values[i] = ec._MergeQueue_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "nextEntryEstimatedTimeToMerge":
 			out.Values[i] = ec._MergeQueue_nextEntryEstimatedTimeToMerge(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repository":
-			out.Values[i] = ec._MergeQueue_repository(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._MergeQueue_repository(ctx, field, obj)
+				})
 		case "resourcePath":
 			out.Values[i] = ec._MergeQueue_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._MergeQueue_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -432002,64 +432042,68 @@ func (ec *executionContext) _MergeQueueEntry(ctx context.Context, sel ast.Select
 		case "__typename":
 			out.Values[i] = graphql.MarshalString("MergeQueueEntry")
 		case "baseCommit":
-			out.Values[i] = ec._MergeQueueEntry_baseCommit(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._MergeQueueEntry_baseCommit(ctx, field, obj)
+				})
 		case "enqueuedAt":
 			out.Values[i] = ec._MergeQueueEntry_enqueuedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "enqueuer":
 			out.Values[i] = ec._MergeQueueEntry_enqueuer(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "estimatedTimeToMerge":
 			out.Values[i] = ec._MergeQueueEntry_estimatedTimeToMerge(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "headCommit":
-			out.Values[i] = ec._MergeQueueEntry_headCommit(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._MergeQueueEntry_headCommit(ctx, field, obj)
+				})
 		case "id":
 			out.Values[i] = ec._MergeQueueEntry_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "jump":
 			out.Values[i] = ec._MergeQueueEntry_jump(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "mergeQueue":
-			out.Values[i] = ec._MergeQueueEntry_mergeQueue(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._MergeQueueEntry_mergeQueue(ctx, field, obj)
+				})
 		case "position":
 			out.Values[i] = ec._MergeQueueEntry_position(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pullRequest":
-			out.Values[i] = ec._MergeQueueEntry_pullRequest(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._MergeQueueEntry_pullRequest(ctx, field, obj)
+				})
 		case "solo":
 			out.Values[i] = ec._MergeQueueEntry_solo(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "state":
 			out.Values[i] = ec._MergeQueueEntry_state(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -446807,15 +446851,17 @@ func (ec *executionContext) _PullRequest(ctx context.Context, sel ast.SelectionS
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "mergeQueue":
-			out.Values[i] = ec._PullRequest_mergeQueue(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_mergeQueue(ctx, field, obj)
+				})
 		case "mergeQueueEntry":
-			out.Values[i] = ec._PullRequest_mergeQueueEntry(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._PullRequest_mergeQueueEntry(ctx, field, obj)
+				})
 		case "mergeStateStatus":
 			out.Values[i] = ec._PullRequest_mergeStateStatus(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -451827,43 +451873,46 @@ func (ec *executionContext) _RemovedFromMergeQueueEvent(ctx context.Context, sel
 		case "actor":
 			out.Values[i] = ec._RemovedFromMergeQueueEvent_actor(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "beforeCommit":
 			out.Values[i] = ec._RemovedFromMergeQueueEvent_beforeCommit(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._RemovedFromMergeQueueEvent_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "enqueuer":
-			out.Values[i] = ec._RemovedFromMergeQueueEvent_enqueuer(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RemovedFromMergeQueueEvent_enqueuer(ctx, field, obj)
+				})
 		case "id":
 			out.Values[i] = ec._RemovedFromMergeQueueEvent_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "mergeQueue":
-			out.Values[i] = ec._RemovedFromMergeQueueEvent_mergeQueue(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RemovedFromMergeQueueEvent_mergeQueue(ctx, field, obj)
+				})
 		case "pullRequest":
 			out.Values[i] = ec._RemovedFromMergeQueueEvent_pullRequest(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "reason":
-			out.Values[i] = ec._RemovedFromMergeQueueEvent_reason(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._RemovedFromMergeQueueEvent_reason(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -455433,10 +455482,11 @@ func (ec *executionContext) _Repository(ctx context.Context, sel ast.SelectionSe
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "mergeQueue":
-			out.Values[i] = ec._Repository_mergeQueue(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Repository_mergeQueue(ctx, field, obj)
+				})
 		case "milestone":
 			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
 				true, false,

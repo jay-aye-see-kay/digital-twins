@@ -18,7 +18,7 @@ import (
 // keeps the rest, by prdomain.PlanQueue, as the domain's index does. That an entry
 // came and went, and why, is on its pull request's timeline.
 
-// The timeline's events. The one of a removal has the reason (prdomain.QueueExit) as
+// The timeline's events, each with the queue's branch as its name. The one of a removal has the reason (prdomain.QueueExit) as
 // its reason, the commit of the last group, if there was one, and who enqueued it as
 // its user; its actor is the queue's bot unless someone dequeued it themselves.
 const (
@@ -90,7 +90,11 @@ func applyPREnqueued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 	if err := execOne(ctx, tx, `INSERT INTO merge_queue_entries (pull_id, seq, enqueuer_id, enqueued_at, jumped) VALUES (?, ?, ?, ?, ?)`, id, ev.Seq, by, ts(ev), b2i(p.Jump)); err != nil {
 		return err
 	}
-	return addPullEvent(ctx, tx, ev, id, issueEventRow{kind: evAddedToQueue, user: by})
+	branch, err := one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE id = ?`, id)
+	if err != nil {
+		return err
+	}
+	return addPullEvent(ctx, tx, ev, id, issueEventRow{kind: evAddedToQueue, user: by, name: branch})
 }
 
 func applyPRDequeued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRDequeued) error {
@@ -180,7 +184,7 @@ func (x queuedPull) removed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 	if err := execOne(ctx, tx, `DELETE FROM merge_queue_entries WHERE pull_id = ?`, x.id); err != nil {
 		return err
 	}
-	row := issueEventRow{kind: evRemovedFromQueue, user: x.enqueuer, reason: string(why)}
+	row := issueEventRow{kind: evRemovedFromQueue, user: x.enqueuer, name: x.base, reason: string(why)}
 	if x.Group != nil {
 		row.sha = x.Group.Commit
 	}
@@ -348,11 +352,11 @@ func writeQueued(ctx context.Context, tx *sql.Tx, was queuedPull, e prdomain.Pla
 }
 
 // queueRule is the merge queue a branch's layers ask for, nil for none.
-func queueRule(ctx context.Context, tx *sql.Tx, repo int64, branch string) (*prdomain.MergeQueueRule, error) {
-	layers, err := queryAll(ctx, tx, func(rows *sql.Rows) (prdomain.Layer, error) {
-		var q prdomain.MergeQueueRule
-		err := rows.Scan(&q.Method, &q.Grouping, &q.MaxBuild, &q.MinMerge, &q.MinMergeWait, &q.MaxMerge, &q.CheckTimeout)
-		return prdomain.Layer{Ruleset: &prdomain.RulesetExtras{MergeQueue: &q}}, scanErr(err)
+func queueRule(ctx context.Context, q projection.Querier, repo int64, branch string) (*prdomain.MergeQueueRule, error) {
+	layers, err := queryAll(ctx, q, func(rows *sql.Rows) (prdomain.Layer, error) {
+		var rule prdomain.MergeQueueRule
+		err := rows.Scan(&rule.Method, &rule.Grouping, &rule.MaxBuild, &rule.MinMerge, &rule.MinMergeWait, &rule.MaxMerge, &rule.CheckTimeout)
+		return prdomain.Layer{Ruleset: &prdomain.RulesetExtras{MergeQueue: &rule}}, scanErr(err)
 	}, `SELECT s.queue_method, s.queue_grouping, s.queue_max_build, s.queue_min_merge, s.queue_min_merge_wait, s.queue_max_merge, s.queue_check_timeout
 		FROM branch_layers l JOIN rulesets s ON s.id = l.ruleset_id WHERE l.repo_id = ? AND l.branch = ? AND s.queue_method IS NOT NULL ORDER BY s.id`, repo, branch)
 	if err != nil {

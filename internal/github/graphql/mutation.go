@@ -320,9 +320,13 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	// pulls/update-branch (a revert opens a pull request too), which an App may
 	// make (card 171). An update needs contents=write on the head's repository
 	// besides (pullwrite.AppPushesHead).
-	"mergePullRequest":           {auth.BotAllowed, contentsWrite},
-	"updatePullRequestBranch":    {auth.BotAllowed, pullsWrite},
-	"revertPullRequest":          {auth.BotUnmodelled, pullsWrite},
+	"mergePullRequest":        {auth.BotAllowed, contentsWrite},
+	"updatePullRequestBranch": {auth.BotAllowed, pullsWrite},
+	"revertPullRequest":       {auth.BotUnmodelled, pullsWrite},
+	// Card 257: the merge queue, whose refusal of an App without contents names
+	// that permission (docs/merge-queue.md#getting-in-and-out).
+	"enqueuePullRequest":         {auth.BotAllowed, contentsWrite},
+	"dequeuePullRequest":         {auth.BotAllowed, contentsWrite},
 	"enablePullRequestAutoMerge": {auth.BotUnmodelled, pullsWrite},
 	// Card 123: the lifecycle and review request mutations, pull_requests=
 	// write as REST's pulls/create, pulls/update and reviewer writes

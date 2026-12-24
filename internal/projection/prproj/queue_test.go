@@ -3,6 +3,7 @@ package prproj_test
 import (
 	"bytes"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -65,6 +67,37 @@ func builtOn(git *gitmodel.Store, ahead []prdomain.QueuedInfo, g *prdomain.Queue
 	return "?"
 }
 
+// checkQueueReads: a queue's entries read by pages, by pull request and by event are
+// those of the whole queue.
+func (w *twin) checkQueueReads(what string, reads *prproj.Reader, repo int64, want []prproj.QueueEntry) {
+	w.t.Helper()
+	ctx, page := w.t.Context(), projection.PageArgs{Size: 1}
+	var paged []prproj.QueueEntry
+	for {
+		p, err := reads.QueueEntries(ctx, "alice", repo, "main", page)
+		if err != nil || p.Total != len(want) {
+			w.t.Fatalf("%s: a page of the queue: %+v, %v", what, p, err)
+		}
+		paged = append(paged, p.Items...)
+		if !p.HasNext {
+			break
+		}
+		page.After = p.EndCursor
+	}
+	if !reflect.DeepEqual(paged, want) && len(want) > 0 {
+		w.t.Fatalf("%s: by pages %+v\nwant %+v", what, paged, want)
+	}
+	for _, e := range want {
+		byPull, err := reads.PullQueueEntry(ctx, "alice", e.PullID)
+		if err != nil || byPull == nil || !reflect.DeepEqual(*byPull, e) {
+			w.t.Fatalf("%s: #%d's entry: %+v, %v", what, e.Number, byPull, err)
+		}
+		if bySeq, err := reads.QueueEntry(ctx, "alice", repo, e.Seq); err != nil || !reflect.DeepEqual(bySeq, e) || e.Branch != "main" || e.Enqueuer.ID != e.EnqueuerID {
+			w.t.Fatalf("%s: entry %d: %+v, %v", what, e.Seq, bySeq, err)
+		}
+	}
+}
+
 // checkQueue compares a branch's queue in the domain and the projection, and its
 // groups' branches with what they should be, and says it in short.
 func (w *twin) checkQueue(what string) string {
@@ -79,6 +112,7 @@ func (w *twin) checkQueue(what string) string {
 	if err != nil || len(got) != len(want) {
 		w.t.Fatalf("%s: projection %+v (%v)\ndomain %+v", what, got, err, want)
 	}
+	w.checkQueueReads(what, prproj.NewReader(w.proj, reader), repo.ID, got)
 	git := w.pr.Git(queueRepo)
 	branches, out := []string{}, make([]string, 0, len(want))
 	for i, e := range want {

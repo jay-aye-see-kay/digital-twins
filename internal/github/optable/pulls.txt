@@ -366,3 +366,8 @@ repos/get-repo-ruleset-version | "" | - | administration=write
 # twin's own event, not the mutation's.
 Mutation.enablePullRequestAutoMerge  | auto_merge_enabled
 Mutation.disablePullRequestAutoMerge | auto_merge_disabled
+
+# Card 257: the merge queue, which no recording sends. What the queue then does is
+# the twin's own events, not the mutations'.
+Mutation.enqueuePullRequest | pr_enqueued
+Mutation.dequeuePullRequest | pr_dequeued

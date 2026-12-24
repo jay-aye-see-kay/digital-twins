@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -21,7 +22,8 @@ import (
 // saved log loads as the same world.
 //
 // Source: "Managing a merge queue", docs/merge-queue.md. Nothing is captured. Pull
-// requests are queued through the control plane, as no API of the twin's does yet.
+// requests are queued through the control plane; TestConsumerQueuesOverGraphQL queues
+// them over the API.
 func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocognit // one workflow, step by step
 	t.Parallel()
 	gittest.Require(t)
@@ -174,5 +176,149 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		if was, is := alice.do(http.MethodGet, path, "").body, strings.ReplaceAll(again.do(http.MethodGet, path, alice.token, "").body, again.srv.URL, alice.srv.URL); is != was {
 			t.Errorf("%s, loaded again:\n%s\nwas\n%s", path, is, was)
 		}
+	}
+}
+
+// TestConsumerQueuesOverGraphQL is an ordinary client workflow over the real HTTP server
+// (not a fidelity recording). A bot finds that main has a merge queue, enqueues two
+// pull requests at the heads it knows, and follows their entries; the front one's CI
+// fails, and the bot reads why on its timeline, while the other lands. It queues the
+// first again and takes it out. The saved log loads as the same queue.
+//
+// Source: the GraphQL reference, docs/merge-queue.md. Nothing is captured.
+func TestConsumerQueuesOverGraphQL(t *testing.T) { //nolint:funlen // one workflow, step by step
+	t.Parallel()
+	alice := newGitClient(t)
+	bob, owen := alice, alice
+	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
+	main := fmt.Sprint(asObject(alice.object(alice.do(http.MethodGet, "/repos/acme/api/git/ref/heads/main", ""), http.StatusOK)["object"])["sha"])
+	report := func(sha, state string) {
+		t.Helper()
+		bob.object(bob.do(http.MethodPost, "/repos/acme/api/statuses/"+sha, `{"context":"ci/build","state":"`+state+`"}`), http.StatusCreated)
+	}
+	type pull struct{ id, head string }
+	pulls := make([]pull, 3)
+	for i := range pulls {
+		branch := fmt.Sprintf("in-line-%d", i)
+		alice.object(alice.do(http.MethodPost, "/repos/acme/api/git/refs", `{"ref":"refs/heads/`+branch+`","sha":"`+main+`"}`), http.StatusCreated)
+		alice.object(alice.do(http.MethodPut, "/repos/acme/api/contents/"+branch+".txt", `{"message":"Add `+branch+`","content":"eAo=","branch":"`+branch+`"}`), http.StatusCreated)
+		p := alice.object(alice.do(http.MethodPost, "/repos/acme/api/pulls", `{"title":"Add `+branch+`","base":"main","head":"`+branch+`"}`), http.StatusCreated)
+		bob.object(bob.do(http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/%v/reviews", p["number"]), `{"event":"APPROVE"}`), http.StatusOK)
+		pulls[i] = pull{fmt.Sprint(p["node_id"]), fmt.Sprint(asObject(p["head"])["sha"])}
+	}
+	first, second, unchecked := pulls[0], pulls[1], pulls[2]
+	report(first.head, "success")
+	report(second.head, "success")
+
+	var base struct {
+		Node struct {
+			IsMergeQueueEnabled bool
+			MergeQueue          *struct{ Configuration struct{ MergeMethod string } }
+		}
+	}
+	const asks = `{ node(id: %q) { ... on PullRequest { isMergeQueueEnabled mergeQueue { configuration { mergeMethod } } } } }`
+	bob.graphql(fmt.Sprintf(asks, first.id), &base)
+	if base.Node.IsMergeQueueEnabled || base.Node.MergeQueue != nil {
+		t.Errorf("before main has a queue: %+v", base)
+	}
+	owen.object(owen.do(http.MethodPost, "/repos/acme/api/rulesets", `{"name":"queue","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[
+		{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,"required_status_checks":[{"context":"ci/build"}]}},
+		{"type":"merge_queue","parameters":{"check_response_timeout_minutes":60,"grouping_strategy":"ALLGREEN","max_entries_to_build":5,"max_entries_to_merge":5,"merge_method":"SQUASH","min_entries_to_merge":1,"min_entries_to_merge_wait_minutes":5}}]}`), http.StatusCreated)
+	bob.graphql(fmt.Sprintf(asks, first.id), &base)
+	if !base.Node.IsMergeQueueEnabled || base.Node.MergeQueue == nil || base.Node.MergeQueue.Configuration.MergeMethod != "SQUASH" {
+		t.Errorf("once it has: %+v", base)
+	}
+
+	enqueue := func(p pull, head string) []string {
+		t.Helper()
+		_, errs := bob.graphqlVars(`mutation($input: EnqueuePullRequestInput!) { enqueuePullRequest(input: $input) { mergeQueueEntry { id position state headCommit { oid } } } }`,
+			map[string]any{"input": map[string]any{"pullRequestId": p.id, "expectedHeadOid": head}})
+		return errs
+	}
+	refused := func(errs []string, message string) {
+		t.Helper()
+		if len(errs) != 1 || !strings.Contains(errs[0], message) || !strings.Contains(errs[0], `"UNPROCESSABLE"`) {
+			t.Errorf("%v, want %q", errs, message)
+		}
+	}
+	refused(enqueue(first, main), "expected head oid does not match the current head oid")
+	refused(enqueue(unchecked, unchecked.head), "Pull request Required status check")
+	for _, p := range []pull{first, second} {
+		if errs := enqueue(p, p.head); len(errs) > 0 {
+			t.Fatalf("queued: %v", errs)
+		}
+	}
+	refused(enqueue(first, first.head), "Pull request is already in the queue")
+
+	type entry struct {
+		Position               int
+		State                  string
+		HeadCommit, BaseCommit struct{ Oid string }
+	}
+	entryOf := func(p pull) *entry {
+		t.Helper()
+		var data struct {
+			Node struct{ MergeQueueEntry *entry }
+		}
+		bob.graphql(fmt.Sprintf(`{ node(id: %q) { ... on PullRequest { mergeQueueEntry { position state headCommit { oid } baseCommit { oid } } } } }`, p.id), &data)
+		return data.Node.MergeQueueEntry
+	}
+	one, two := entryOf(first), entryOf(second)
+	if one == nil || two == nil || one.Position != 1 || two.Position != 2 || one.State != "AWAITING_CHECKS" || one.BaseCommit.Oid != main || two.BaseCommit.Oid != one.HeadCommit.Oid {
+		t.Fatalf("the entries: %+v, %+v", one, two)
+	}
+	report(one.HeadCommit.Oid, "failure")
+	if entryOf(first) != nil {
+		t.Error("the front one failed, and is still queued")
+	}
+	if two = entryOf(second); two == nil || two.Position != 1 || two.BaseCommit.Oid != main {
+		t.Fatalf("the one behind isn't built again on main: %+v", two)
+	}
+	report(two.HeadCommit.Oid, "success")
+
+	const story = `{ first: node(id: %q) { ...story } second: node(id: %q) { ...story } repository(owner: "acme", name: "api") { mergeQueue { entries(first: 5) { totalCount nodes { id state } } } } }
+		fragment story on PullRequest { state mergedBy { login } mergeCommit { oid } timelineItems(last: 9, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) { nodes { ... on RemovedFromMergeQueueEvent { reason actor { login } beforeCommit { oid } } } } }`
+	type told struct {
+		State         string
+		MergedBy      *struct{ Login string }
+		TimelineItems struct {
+			Nodes []struct {
+				Reason       string
+				Actor        struct{ Login string }
+				BeforeCommit struct{ Oid string }
+			}
+		}
+	}
+	var end struct{ First, Second told }
+	bob.graphql(fmt.Sprintf(story, first.id, second.id), &end)
+	if out := end.First.TimelineItems.Nodes; end.First.State != "OPEN" || len(out) != 1 || out[0].Reason != "failed_checks" || out[0].BeforeCommit.Oid != one.HeadCommit.Oid || out[0].Actor.Login != "github-merge-queue" {
+		t.Errorf("the one that failed: %+v", end.First)
+	}
+	if out := end.Second.TimelineItems.Nodes; end.Second.State != "MERGED" || end.Second.MergedBy == nil || end.Second.MergedBy.Login != world.Bob || len(out) != 1 || out[0].Reason != "merged" || out[0].BeforeCommit.Oid != two.HeadCommit.Oid {
+		t.Errorf("the one that landed: %+v", end.Second)
+	}
+
+	if errs := enqueue(first, first.head); len(errs) > 0 {
+		t.Fatalf("queued again: %v", errs)
+	}
+	if _, errs := bob.graphqlVars(`mutation($id: ID!) { dequeuePullRequest(input: {id: $id}) { mergeQueueEntry { position } } }`, map[string]any{"id": first.id}); len(errs) > 0 || entryOf(first) != nil {
+		t.Errorf("taken out: %v", errs)
+	}
+	if errs := enqueue(first, first.head); len(errs) > 0 {
+		t.Fatalf("queued a third time: %v", errs)
+	}
+
+	saved := alice.do(http.MethodGet, "/_twin/events", "").body
+	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
+	body, err := json.Marshal(map[string]string{"query": fmt.Sprintf(story, first.id, second.id)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if was, is := bob.do(http.MethodPost, "/graphql", string(body)).body, again.do(http.MethodPost, "/graphql", bob.token, string(body)).body; is != was || strings.Count(was, "AWAITING_CHECKS") != 1 {
+		t.Errorf("loaded again:\n%s\nwas\n%s", is, was)
 	}
 }
