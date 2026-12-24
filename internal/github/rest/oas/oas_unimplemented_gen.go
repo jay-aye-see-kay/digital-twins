@@ -67,6 +67,60 @@ func (UnimplementedHandler) ActivityGetStargazerHistoryForRepo(ctx context.Conte
 	return r, ht.ErrNotImplemented
 }
 
+// ActivityListEventsForAuthenticatedUser implements activity/list-events-for-authenticated-user operation.
+//
+// If you are authenticated as the given user, you will see your private events. Otherwise, you'll only
+// see public events. Optional: use the fine-grained token with following permission set to view
+// private events: "Events" user permissions (read).
+//
+//	[!NOTE] This API is not built to serve real-time use cases. Depending on the time of day, event
+//	latency can be anywhere from 30s to 6h.
+//
+// GET /users/{username}/events
+func (UnimplementedHandler) ActivityListEventsForAuthenticatedUser(ctx context.Context, params ActivityListEventsForAuthenticatedUserParams) (r jx.Raw, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActivityListPublicEvents implements activity/list-public-events operation.
+//
+//	[!NOTE] This API is not built to serve real-time use cases. Depending on the time of day, event
+//	latency can be anywhere from 30s to 6h.
+//
+// GET /events
+func (UnimplementedHandler) ActivityListPublicEvents(ctx context.Context, params ActivityListPublicEventsParams) (r ActivityListPublicEventsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActivityListPublicEventsForUser implements activity/list-public-events-for-user operation.
+//
+//	[!NOTE] This API is not built to serve real-time use cases. Depending on the time of day, event
+//	latency can be anywhere from 30s to 6h.
+//
+// GET /users/{username}/events/public
+func (UnimplementedHandler) ActivityListPublicEventsForUser(ctx context.Context, params ActivityListPublicEventsForUserParams) (r jx.Raw, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActivityListPublicOrgEvents implements activity/list-public-org-events operation.
+//
+//	[!NOTE] This API is not built to serve real-time use cases. Depending on the time of day, event
+//	latency can be anywhere from 30s to 6h.
+//
+// GET /orgs/{org}/events
+func (UnimplementedHandler) ActivityListPublicOrgEvents(ctx context.Context, params ActivityListPublicOrgEventsParams) (r jx.Raw, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActivityListRepoEvents implements activity/list-repo-events operation.
+//
+//	[!NOTE] This API is not built to serve real-time use cases. Depending on the time of day, event
+//	latency can be anywhere from 30s to 6h.
+//
+// GET /repos/{owner}/{repo}/events
+func (UnimplementedHandler) ActivityListRepoEvents(ctx context.Context, params ActivityListRepoEventsParams) (r jx.Raw, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActivityListReposStarredByAuthenticatedUser implements activity/list-repos-starred-by-authenticated-user operation.
 //
 // Lists repositories the authenticated user has starred.

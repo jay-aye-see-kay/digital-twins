@@ -150,7 +150,7 @@ func (o *Outbox) redeliver(ev eventlog.Event, a Asking) error {
 	if o.loading {
 		again.State = Past
 	}
-	return o.pinned(ev, func(ctx context.Context) error {
+	return o.pass.pinned(ev, func(ctx context.Context) error {
 		in, err := o.disorder(ctx)
 		if err != nil {
 			return err

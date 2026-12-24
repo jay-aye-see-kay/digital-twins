@@ -101,8 +101,8 @@ func (c *captured) created(r *http.Request, x *exchange) {
 
 func (c *captured) finish(r *http.Request, x *exchange, m *budget.Meter) bool {
 	h := c.header
-	if x.pollInterval {
-		h.Set("X-Poll-Interval", "300")
+	if x.pollInterval > 0 {
+		h.Set("X-Poll-Interval", strconv.Itoa(x.pollInterval))
 	}
 	// A create's 201, and an update's 200 (captured: pr-bumps 021, PATCH of
 	// a pull request; card 073's PATCH writes are believed the same), and

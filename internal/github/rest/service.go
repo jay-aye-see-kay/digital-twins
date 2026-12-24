@@ -35,6 +35,8 @@ type service struct {
 	writer Writer
 	// deliveries are what the Apps' webhooks were sent, nil without WithDeliveries.
 	deliveries Deliveries
+	// feed is the events feed, nil without WithFeed.
+	feed Feed
 	// packages are read by service_package.go, nil without WithPackages.
 	packages *pkgproj.Reader
 	// table says how each write treats an App: the operations table, but for

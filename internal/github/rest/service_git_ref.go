@@ -90,7 +90,7 @@ func (s *service) gitRefs(ctx context.Context, x *exchange, v auth.Viewer, repo 
 // (captured: git-rest 007 to 056 and 181 to 199, and every capture's
 // get-ref of main: ties 002 has the repository's updated_at).
 func refRead(x *exchange, r orgproj.Repo) {
-	x.pollInterval = true
+	x.pollInterval = 300
 	x.lastModified = r.UpdatedAt
 }
 

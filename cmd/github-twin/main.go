@@ -219,7 +219,7 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*t
 	if err != nil {
 		return nil, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
 	}
-	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: newLogger(stderr), Webhooks: rest.NewPayloads(o.origin(addr)), WebhookAllow: allow, Blobs: blobs}
+	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: newLogger(stderr), Webhooks: rest.NewPayloads(o.origin(addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow, Blobs: blobs}
 	start := defaultStart()
 	if o.seedFile != "" {
 		var err error

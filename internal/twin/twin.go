@@ -62,6 +62,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
@@ -106,6 +107,10 @@ type Config struct {
 	// docs/webhooks.md). Nil derives no deliveries, and Webhooks then refuses:
 	// for a test that needs none. The command always gives one.
 	Webhooks webhook.Renderer
+	// Feed renders the items of the events feed (rest.NewFeedItems;
+	// docs/events-feed.md). Nil derives none, and its operations are then not
+	// implemented. The command always gives one.
+	Feed feed.Renderer
 	// WebhookAllow are the targets deliveries may be sent to besides loopback
 	// (docs/webhooks.md#outbound-access).
 	WebhookAllow []webhook.Target
@@ -151,6 +156,8 @@ type Twin struct {
 	blobs *blob.Store
 	// outbox holds the webhook deliveries, nil without a renderer.
 	outbox *webhook.Outbox
+	// feed holds the events feed's items, nil without a renderer.
+	feed *feed.Feed
 	// sender posts them, and is used without the lock. delivering is whether
 	// Deliver or KeepDelivering is running: it is the one that sends.
 	sender     *webhook.Sender
@@ -223,7 +230,7 @@ func New(cfg Config) (*Twin, error) {
 	t.packages = pkgproj.NewReader(p)
 	t.faults = faultproj.NewReader(p)
 	t.consistency = consistproj.NewReader(p)
-	if err := t.follow(cfg.Webhooks); err != nil {
+	if err := t.follow(cfg.Webhooks, cfg.Feed); err != nil {
 		return nil, errors.Join(err, p.Close())
 	}
 	// Every read goes through Projection.Read, which releases what the clock
@@ -240,16 +247,24 @@ func New(cfg Config) (*Twin, error) {
 
 // follow feeds the log's events so far to what follows it, one by one, and
 // subscribes the same observers to the later ones, in the same order: the
-// outbox reads the world on each side of the projection's tick
-// (internal/webhook).
-func (t *Twin) follow(webhooks webhook.Renderer) error {
+// outbox and the events feed read the world on each side of the projection's tick
+// (internal/webhook, internal/feed).
+func (t *Twin) follow(webhooks webhook.Renderer, items feed.Renderer) error {
 	observers := []eventlog.Observer{t.proj}
+	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
+	if items != nil {
+		var err error
+		if t.feed, err = feed.New(t.proj, world, items); err != nil {
+			return err //nolint:wrapcheck // it says what it is
+		}
+		observers = []eventlog.Observer{t.feed.Before(), t.proj, t.feed.After()}
+	}
 	if webhooks != nil {
 		var err error
-		if t.outbox, err = webhook.New(t.proj, webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}, webhooks); err != nil {
+		if t.outbox, err = webhook.New(t.proj, world, webhooks); err != nil {
 			return fmt.Errorf("webhooks: %w", err)
 		}
-		observers = []eventlog.Observer{t.outbox.Before(), t.proj, t.outbox.After()}
+		observers = slices.Concat([]eventlog.Observer{t.outbox.Before()}, observers, []eventlog.Observer{t.outbox.After()})
 	}
 	if t.blobs != nil {
 		observers = slices.Insert(observers, 0, eventlog.Observer(keeper{t.blobs}))

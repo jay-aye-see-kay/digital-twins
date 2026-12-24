@@ -17,6 +17,10 @@ type ActivityGetStargazerHistoryForRepoRes interface {
 	activityGetStargazerHistoryForRepoRes()
 }
 
+type ActivityListPublicEventsRes interface {
+	activityListPublicEventsRes()
+}
+
 type ActivityListReposStarredByAuthenticatedUserRes interface {
 	activityListReposStarredByAuthenticatedUserRes()
 }

@@ -1,0 +1,17 @@
+# Milestone 7: the events feed (docs/events-feed.md).
+# One row per operation; optable.go says what each column means.
+#   REST read:  operationId | scopes | scopes on a 404 | App permissions
+
+# Events (card 265)
+# Scopes: believed, not captured: the repository's as its issue events'
+# (issues/list-events-for-repo), and none for the lists of public events. A
+# user's own has private ones, which the twin doesn't tie to a scope, as for
+# every read.
+# Permissions: believed: any App may read what is public, and a repository's
+# feed is under metadata. The description's "Events" user permission is a
+# fine-grained token's, which the twin doesn't have.
+activity/list-repo-events                    | repo | - | metadata=read
+activity/list-public-events                  | ""   | - | permissionless
+activity/list-public-org-events              | ""   | - | permissionless
+activity/list-events-for-authenticated-user  | ""   | - | permissionless
+activity/list-public-events-for-user         | ""   | - | permissionless
