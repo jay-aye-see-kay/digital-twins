@@ -23,7 +23,7 @@ import (
 // The merge oracle: random histories made in the model, written as a real
 // repository the way the twin writes one (gitrepo.Write), and the twin's
 // merge of two of their commits (Store.TestMergeCommit: the merge base,
-// MergeTrees and the modes) against `git merge-tree --write-tree`, the merge
+// renames, the tree rules and the modes) against `git merge-tree --write-tree`, the merge
 // git's ort makes with no worktree. They must agree on the paths that
 // conflict and, for a clean merge, on the tree's SHA. A difference is shrunk
 // to its smallest history and named by its class; the classes the twin
@@ -198,16 +198,22 @@ type verdict struct {
 	crissCross bool
 	twin       mergeAnswer
 	git        gitAnswer // git's default merge
-	noRenames  gitAnswer // git's merge with rename detection off
+	renamed    bool      // git's merge with rename detection off is another
 }
 
-// Classes of difference. A criss-cross is told from the history and renames
-// by git's answer with them off; anything else is named from the conflicts
-// git reports.
+// Classes of difference. A criss-cross is told from the history; histogram is
+// a merge where the twin agrees with git told to diff as the twin does; and
+// markers is a clean merge of git's whose tree has git's own conflict markers
+// in a file. Anything else is named from the conflicts git reports.
 const (
 	classCrissCross = "criss-cross"
-	classRenames    = "renames"
+	classHistogram  = "histogram"
+	classMarkers    = "markers in a clean merge"
 )
+
+// renamesMatter counts the merges git answers another way with rename
+// detection off: those that check the twin follows renames.
+const renamesMatter = "renames matter"
 
 // judge runs every case through the twin and through git, in a repository
 // of their own.
@@ -241,21 +247,49 @@ func (g gitMerger) judgeIn(t *testing.T, dir string, cases []mergeCase) []verdic
 	if err := gitrepo.Write(dir, gitrepo.Snapshot{Head: "main", Commits: all}); err != nil {
 		t.Fatal(err)
 	}
-	withRenames, without := g.mergeTrees(t, dir, pairs, true), g.mergeTrees(t, dir, pairs, false)
+	withRenames, without := g.mergeTrees(t, dir, pairs), g.mergeTrees(t, dir, pairs, "-c", "merge.renames=false")
+	var differ []int
 	for i := range out {
 		v := &out[i]
-		v.git, v.noRenames = withRenames[i], without[i]
+		v.git, v.renamed = withRenames[i], !withRenames[i].equal(without[i].mergeAnswer)
 		switch {
 		case v.twin.equal(v.git.mergeAnswer):
 		case v.crissCross:
 			v.class = classCrissCross
-		case v.twin.equal(v.noRenames.mergeAnswer):
-			v.class = classRenames
+		case len(v.twin.Conflicts) > 0 && v.git.Tree != "" && hasMarkers(t, dir, v.git.Tree):
+			v.class = classMarkers
 		default:
-			v.class = ruleClass(v.twin, v.noRenames)
+			v.class = ruleClass(v.twin, v.git)
+			differ = append(differ, i)
+		}
+	}
+	if len(differ) == 0 {
+		return out
+	}
+	again := make([][2]string, len(differ))
+	for k, i := range differ {
+		again[k] = pairs[i]
+	}
+	for k, a := range g.mergeTrees(t, dir, again, "merge-tree", "-Xdiff-algorithm=myers") {
+		if v := &out[differ[k]]; v.twin.equal(a.mergeAnswer) {
+			v.class = classHistogram
 		}
 	}
 	return out
+}
+
+// hasMarkers says whether a tree has a file with the conflict markers git
+// writes for a renamed file: one longer than usual.
+func hasMarkers(t *testing.T, dir, tree string) bool {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", "--git-dir="+dir, "grep", "-q", "^<<<<<<<< ", tree) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd.Env = gitEnv(dir)
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if err != nil && (!errors.As(err, &exit) || exit.ExitCode() != 1) {
+		t.Fatalf("git grep: %v", err)
+	}
+	return err == nil
 }
 
 // ruleClass names a difference in the tree rules: what git reports, and
@@ -281,16 +315,17 @@ func gitEnv(home string) []string {
 }
 
 // mergeTrees is `git merge-tree --write-tree` of each pair, theirs into
-// ours, in the bare repository at dir.
-func (g gitMerger) mergeTrees(t *testing.T, dir string, pairs [][2]string, renames bool) []gitAnswer {
+// ours, in the bare repository at dir. options go before those the oracle
+// needs: git's, or "merge-tree" and its own.
+func (g gitMerger) mergeTrees(t *testing.T, dir string, pairs [][2]string, options ...string) []gitAnswer {
 	t.Helper()
-	args := []string{"--git-dir=" + dir}
-	if !renames {
-		args = append(args, "-c", "merge.renames=false")
+	args := append([]string{"--git-dir=" + dir}, options...)
+	if !slices.Contains(options, "merge-tree") {
+		args = append(args, "merge-tree")
 	}
 	// Histories that share nothing merge against an empty tree, as the
 	// twin's do (TestMerge).
-	args = append(args, "merge-tree", "--write-tree", "--name-only", "--allow-unrelated-histories")
+	args = append(args, "--write-tree", "--name-only", "--allow-unrelated-histories")
 	run := func(stdin string, extra ...string) ([]byte, int) {
 		cmd := exec.CommandContext(t.Context(), "git", append(slices.Clone(args), extra...)...) //nolint:gosec // G204: a test running git with arguments it chose
 		cmd.Env = gitEnv(dir)
@@ -345,6 +380,12 @@ func (g gitMerger) mergeTrees(t *testing.T, dir string, pairs [][2]string, renam
 // directory: "~" and the side's name, here a commit's SHA.
 var sideSuffix = regexp.MustCompile(`~[0-9a-f]{40}$`)
 
+// unplacedKinds are the conflicts of a directory rename that can't put a
+// file where it should go, or can't tell where that is.
+func unplacedKinds() []string {
+	return []string{"CONFLICT (file in way of directory rename)", "CONFLICT(directory rename collision)", "CONFLICT(directory rename unclear split)"}
+}
+
 // parseMergeTree reads one merge of `git merge-tree --write-tree --stdin
 // --name-only` (NUL-separated): whether it is clean, the tree, and for a
 // conflict the paths with conflicts, an empty field, and the messages (a
@@ -370,14 +411,22 @@ func parseMergeTree(next func() string) gitAnswer {
 		if err != nil {
 			panic("git merge-tree: a message's path count is " + strconv.Quote(n))
 		}
-		for range count {
-			next()
+		about := make([]string, count)
+		for i := range about {
+			about[i] = next()
 		}
-		if kind := next(); strings.HasPrefix(kind, "CONFLICT") && !slices.Contains(a.kinds, kind) {
+		kind := next()
+		if strings.HasPrefix(kind, "CONFLICT") && !slices.Contains(a.kinds, kind) {
 			a.kinds = append(a.kinds, kind)
+		}
+		// A directory rename git gave up on conflicts at the path it
+		// couldn't use, which only the message names.
+		if slices.Contains(unplacedKinds(), kind) && !slices.Contains(a.Conflicts, about[0]) {
+			a.Conflicts = append(a.Conflicts, about[0])
 		}
 		next() // the text
 	}
+	slices.Sort(a.Conflicts)
 	slices.Sort(a.kinds)
 	return a
 }
@@ -843,7 +892,8 @@ func dropCommits(n *mergeCase, keep []bool) bool {
 func declaredClasses() map[string]string {
 	return map[string]string{
 		classCrissCross: "the twin merges against one of several best common ancestors, git against a merge of them all",
-		classRenames:    "the twin detects no renames in a merge",
+		classHistogram:  "git's ort finds the changed lines of a merge with its histogram diff, the twin with git's default one",
+		classMarkers:    "one side renamed a file, both added the same file at its new name, and the rename's own merge conflicts: git leaves the markers and calls it clean, the twin a conflict",
 	}
 }
 
@@ -859,6 +909,7 @@ type fixedMergeCase struct {
 // still differ as their class says, so a fix to one shows here.
 func fixedMergeCases() []fixedMergeCase {
 	exec := map[string]gitmodel.Mode{"f": gitmodel.ModeExec}
+	lines := func(s string) string { return strings.ReplaceAll(s, "/", "\n") }
 	return []fixedMergeCase{
 		{name: "a file where the other side has a directory conflicts", c: mergeCase{Ours: 1, Theirs: 0, Commits: []histCommit{
 			{At: 0, Files: map[string]string{"d": ""}},
@@ -894,12 +945,12 @@ func fixedMergeCases() []fixedMergeCase {
 			{Parents: []int{0}, At: 1, Files: map[string]string{"f": "a"}},
 			{Parents: []int{0}, At: 2, Files: map[string]string{"f": "}\n"}},
 		}}},
-		// git follows the rename and merges the edit into d; the twin sees a
-		// file deleted on one side and changed on the other.
-		{name: "a file renamed on one side and changed on the other", class: classRenames, c: mergeCase{Ours: 2, Theirs: 1, Commits: []histCommit{
-			{At: 0, Files: map[string]string{"n/x": "moved\n"}},
-			{Parents: []int{0}, At: 1, Files: map[string]string{"d": "moved\n"}},
-			{Parents: []int{0}, At: 2, Files: map[string]string{"n/x": ""}},
+		// The two diffs of theirs split it another way, and only histogram's
+		// touches the line ours removed.
+		{name: "a line removed from a file the other side rewrote", class: classHistogram, c: mergeCase{Ours: 1, Theirs: 2, Commits: []histCommit{
+			{At: 0, Files: map[string]string{"f": lines("a//one/a/b/{/b/end")}},
+			{Parents: []int{0}, At: 1, Files: map[string]string{"f": lines("a//a/b/{/b/end")}},
+			{Parents: []int{0}, At: 2, Files: map[string]string{"f": lines("b//{////a/a/{//{/")}},
 		}}},
 		// Two best common ancestors (0 and 1, each merged into the other). The
 		// twin takes 1 as the base, so only ours changed d/y and the merge is
@@ -917,7 +968,7 @@ func fixedMergeCases() []fixedMergeCase {
 func TestFixedMergesMatchGit(t *testing.T) {
 	t.Parallel()
 	g := requireMergeTree(t)
-	fixed := fixedMergeCases()
+	fixed := slices.Concat(fixedMergeCases(), fixedRenameCases(), fixedDirRenameCases())
 	cases := make([]mergeCase, len(fixed))
 	for i, f := range fixed {
 		cases[i] = f.c
@@ -930,13 +981,14 @@ func TestFixedMergesMatchGit(t *testing.T) {
 }
 
 func (v verdict) String() string {
-	return fmt.Sprintf("twin: %s\ngit: %s %q\ngit without renames: %s", v.twin, v.git.mergeAnswer, v.git.kinds, v.noRenames.mergeAnswer)
+	return fmt.Sprintf("twin: %s\ngit: %s %q", v.twin, v.git.mergeAnswer, v.git.kinds)
 }
 
-// oracleHistories is how many random histories the normal checks run, about
-// a second of CPU, most of it writing loose objects; TWIN_MERGE_ORACLE sets
-// another number for a longer hunt (6000 take a few minutes).
-const oracleHistories = 40
+// oracleHistories is how many random histories, and as many cases of files
+// moved about, the normal checks run: about two seconds of CPU, most of it
+// writing loose objects. TWIN_MERGE_ORACLE sets another number for a longer
+// hunt (8000 take over ten minutes).
+const oracleHistories = 22
 
 func TestMergesMatchGit(t *testing.T) {
 	t.Parallel()
@@ -950,6 +1002,11 @@ func TestMergesMatchGit(t *testing.T) {
 		histories = n
 	}
 	cases := randomMergeCases(rng.New(20261224), histories)
+	// A stream of its own, so that one kind of case doesn't change the other.
+	moves := rng.New(20261224)
+	for range histories {
+		cases = append(cases, randomMoveCase(moves))
+	}
 	verdicts := g.judge(t, cases)
 	// A criss-cross's tree rules are checked with the twin's base as the
 	// only one.
@@ -966,6 +1023,9 @@ func TestMergesMatchGit(t *testing.T) {
 	seen, classes := map[string]int{}, map[string]int{}
 	for i, v := range verdicts {
 		seen[v.outcome()]++
+		if v.renamed {
+			seen[renamesMatter]++
+		}
 		for _, kind := range v.git.kinds {
 			seen[kind]++
 		}
@@ -997,21 +1057,20 @@ func (v verdict) outcome() string {
 }
 
 // checkOracleCoverage fails if the random cases don't cover what they claim
-// to: each kind of merge, and each declared class.
+// to: each kind of merge, and the declared class that isn't rare.
 func checkOracleCoverage(t *testing.T, seen, classes map[string]int) {
 	t.Helper()
 	for what, atLeast := range map[string]int{
 		"clean": 100, "conflict": 30, classCrissCross: 8,
 		"CONFLICT (contents)": 20, "CONFLICT (binary)": 10, "CONFLICT (modify/delete)": 8, "CONFLICT (file/directory)": 10,
-		"CONFLICT (distinct modes)": 3, "CONFLICT (rename/delete)": 2,
+		"CONFLICT (distinct modes)": 3, "CONFLICT (rename/delete)": 5,
+		"CONFLICT (rename/rename)": 8, "CONFLICT (directory rename suggested)": 4, renamesMatter: 25,
 	} {
 		if seen[what] < atLeast {
 			t.Errorf("too few merges with %q: %d, want %d", what, seen[what], atLeast)
 		}
 	}
-	for class := range declaredClasses() {
-		if classes[class] < 4 {
-			t.Errorf("too few differences of the declared class %q: %d", class, classes[class])
-		}
+	if n := classes[classCrissCross]; n < 4 {
+		t.Errorf("too few differences of the declared class %q: %d", classCrissCross, n)
 	}
 }
