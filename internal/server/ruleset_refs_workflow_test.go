@@ -318,7 +318,8 @@ func TestStatusWebhookUnderARuleset(t *testing.T) {
 	t.Parallel()
 	h := newPushHooks(t, "http://127.0.0.1:9/webhook")
 	ruleset(t, h.f.twin, world.RepoLedger, "keep", "refs/heads/kept", refRules)
-	h.git("commit", "--quiet", "--allow-empty", "--message", "Kept")
+	// The identity is given: a machine without one can't commit, as the release gate's runner.
+	h.git("-c", "user.name=Alice", "-c", "user.email=alice@example.com", "commit", "--quiet", "--allow-empty", "--message", "Kept")
 	h.git("push", "--quiet", "origin", "HEAD:refs/heads/fix-9")
 	sha := h.git("rev-parse", "HEAD")
 	post := func() []deliveryJSON {
