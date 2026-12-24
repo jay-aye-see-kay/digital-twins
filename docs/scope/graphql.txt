@@ -3252,15 +3252,15 @@ later  WorkflowRunConnection.totalCount  # reached only through Workflow.runs, d
 later  WorkflowRunEdge.cursor  # reached only through Workflow.runs, deferred to the Actions milestone
 later  WorkflowRunEdge.node  # reached only through Workflow.runs, deferred to the Actions milestone
 
-## Milestone 6: Branch protection (fields 151 in, 3 out, 68 later; mutations 6 in, 0 out, 2 later)
+## Milestone 6: Branch protection (fields 209 in, 3 out, 10 later; mutations 8 in, 0 out, 0 later)
 
 ### AddedToMergeQueueEvent
-later  AddedToMergeQueueEvent.actor  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  AddedToMergeQueueEvent.createdAt  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  AddedToMergeQueueEvent.enqueuer  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  AddedToMergeQueueEvent.id  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  AddedToMergeQueueEvent.mergeQueue  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  AddedToMergeQueueEvent.pullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     AddedToMergeQueueEvent.actor
+in     AddedToMergeQueueEvent.createdAt
+in     AddedToMergeQueueEvent.enqueuer
+in     AddedToMergeQueueEvent.id
+in     AddedToMergeQueueEvent.mergeQueue
+in     AddedToMergeQueueEvent.pullRequest
 
 ### BranchProtectionRule
 in     BranchProtectionRule.allowsDeletions
@@ -3345,75 +3345,75 @@ in     DeleteBranchProtectionRulePayload.clientMutationId
 in     DeleteRepositoryRulesetPayload.clientMutationId
 
 ### DequeuePullRequestPayload
-later  DequeuePullRequestPayload.clientMutationId  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  DequeuePullRequestPayload.mergeQueueEntry  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     DequeuePullRequestPayload.clientMutationId
+in     DequeuePullRequestPayload.mergeQueueEntry
 
 ### DismissalRestriction
 in     DismissalRestriction.allowedActors
 in     DismissalRestriction.enabled
 
 ### EnqueuePullRequestPayload
-later  EnqueuePullRequestPayload.clientMutationId  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  EnqueuePullRequestPayload.mergeQueueEntry  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     EnqueuePullRequestPayload.clientMutationId
+in     EnqueuePullRequestPayload.mergeQueueEntry
 
 ### MergeQueue
-later  MergeQueue.configuration  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueue.entries  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueue.id  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueue.nextEntryEstimatedTimeToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueue.repository  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueue.resourcePath  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueue.url  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     MergeQueue.configuration
+in     MergeQueue.entries
+in     MergeQueue.id
+later  MergeQueue.nextEntryEstimatedTimeToMerge  # GitHub's own forecast, whose rule no document gives (docs/merge-queue.md#graphql)
+in     MergeQueue.repository
+in     MergeQueue.resourcePath
+in     MergeQueue.url
 
 ### MergeQueueConfiguration
-later  MergeQueueConfiguration.checkResponseTimeout  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueConfiguration.maximumEntriesToBuild  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueConfiguration.maximumEntriesToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueConfiguration.mergeMethod  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueConfiguration.mergingStrategy  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueConfiguration.minimumEntriesToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueConfiguration.minimumEntriesToMergeWaitTime  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     MergeQueueConfiguration.checkResponseTimeout
+in     MergeQueueConfiguration.maximumEntriesToBuild
+in     MergeQueueConfiguration.maximumEntriesToMerge
+in     MergeQueueConfiguration.mergeMethod
+in     MergeQueueConfiguration.mergingStrategy
+in     MergeQueueConfiguration.minimumEntriesToMerge
+in     MergeQueueConfiguration.minimumEntriesToMergeWaitTime
 
 ### MergeQueueEntry
-later  MergeQueueEntry.baseCommit  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.enqueuedAt  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.enqueuer  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.estimatedTimeToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.headCommit  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.id  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.jump  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.mergeQueue  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.position  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.pullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.solo  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntry.state  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     MergeQueueEntry.baseCommit
+in     MergeQueueEntry.enqueuedAt
+in     MergeQueueEntry.enqueuer
+later  MergeQueueEntry.estimatedTimeToMerge  # GitHub's own forecast, whose rule no document gives (docs/merge-queue.md#graphql)
+in     MergeQueueEntry.headCommit
+in     MergeQueueEntry.id
+in     MergeQueueEntry.jump
+in     MergeQueueEntry.mergeQueue
+in     MergeQueueEntry.position
+in     MergeQueueEntry.pullRequest
+in     MergeQueueEntry.solo
+in     MergeQueueEntry.state
 
 ### MergeQueueEntryConnection
-later  MergeQueueEntryConnection.edges  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntryConnection.nodes  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntryConnection.pageInfo  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntryConnection.totalCount  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     MergeQueueEntryConnection.edges
+in     MergeQueueEntryConnection.nodes
+in     MergeQueueEntryConnection.pageInfo
+in     MergeQueueEntryConnection.totalCount
 
 ### MergeQueueEntryEdge
-later  MergeQueueEntryEdge.cursor  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueEntryEdge.node  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     MergeQueueEntryEdge.cursor
+in     MergeQueueEntryEdge.node
 
 ### MergeQueueParameters
-later  MergeQueueParameters.checkResponseTimeoutMinutes  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueParameters.groupingStrategy  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueParameters.maxEntriesToBuild  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueParameters.maxEntriesToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueParameters.mergeMethod  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueParameters.minEntriesToMerge  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  MergeQueueParameters.minEntriesToMergeWaitMinutes  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     MergeQueueParameters.checkResponseTimeoutMinutes
+in     MergeQueueParameters.groupingStrategy
+in     MergeQueueParameters.maxEntriesToBuild
+in     MergeQueueParameters.maxEntriesToMerge
+in     MergeQueueParameters.mergeMethod
+in     MergeQueueParameters.minEntriesToMerge
+in     MergeQueueParameters.minEntriesToMergeWaitMinutes
 
 ### Mutation
 in     Mutation.createBranchProtectionRule
 in     Mutation.createRepositoryRuleset
 in     Mutation.deleteBranchProtectionRule
 in     Mutation.deleteRepositoryRuleset
-later  Mutation.dequeuePullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  Mutation.enqueuePullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     Mutation.dequeuePullRequest
+in     Mutation.enqueuePullRequest
 in     Mutation.updateBranchProtectionRule
 in     Mutation.updateRepositoryRuleset
 
@@ -3422,8 +3422,8 @@ later  Organization.ruleset  # organisation rulesets need a paid plan, which the
 later  Organization.rulesets  # organisation rulesets need a paid plan, which the test org hasn't (docs/rulesets.md#organisation-rulesets)
 
 ### PullRequest
-later  PullRequest.mergeQueue  # returns MergeQueue: merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  PullRequest.mergeQueueEntry  # returns MergeQueueEntry: merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     PullRequest.mergeQueue
+in     PullRequest.mergeQueueEntry
 
 ### PullRequestParameters
 in     PullRequestParameters.allowedMergeMethods
@@ -3474,17 +3474,17 @@ in     RefUpdateRule.viewerAllowedToDismissReviews
 in     RefUpdateRule.viewerCanPush
 
 ### RemovedFromMergeQueueEvent
-later  RemovedFromMergeQueueEvent.actor  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  RemovedFromMergeQueueEvent.beforeCommit  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  RemovedFromMergeQueueEvent.createdAt  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  RemovedFromMergeQueueEvent.enqueuer  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  RemovedFromMergeQueueEvent.id  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  RemovedFromMergeQueueEvent.mergeQueue  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  RemovedFromMergeQueueEvent.pullRequest  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
-later  RemovedFromMergeQueueEvent.reason  # merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     RemovedFromMergeQueueEvent.actor
+in     RemovedFromMergeQueueEvent.beforeCommit
+in     RemovedFromMergeQueueEvent.createdAt
+in     RemovedFromMergeQueueEvent.enqueuer
+in     RemovedFromMergeQueueEvent.id
+in     RemovedFromMergeQueueEvent.mergeQueue
+in     RemovedFromMergeQueueEvent.pullRequest
+in     RemovedFromMergeQueueEvent.reason
 
 ### Repository
-later  Repository.mergeQueue  # returns MergeQueue: merge queue, after rulesets (tasks/backlog/merge-queue.md)
+in     Repository.mergeQueue
 in     Repository.ruleset
 in     Repository.rulesets
 

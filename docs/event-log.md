@@ -73,7 +73,7 @@ Some of GitHub's events have no caller: [auto-merge](domain-pull-requests.md#aut
 
 **Not in the log**: that an event was made this way, except where GitHub shows it. A `pr_merged` says `"auto": true`, because it is checked differently ([what holds it](domain-pull-requests.md#auto-merge)); no API can set it.
 
-The merge queue can use the same hook for what follows from an event: a group whose checks passed is merged in the tick of the last one. What it can't express is something that happens because time passed (a check timeout), which needs an event at a time nothing else happened.
+The merge queue can use the same hook for what follows from an event: a group whose checks passed is merged in the tick of the last one. What it can't express is something that happens because time passed (a check timeout), which needs an event at a time nothing else happened: [designed](merge-queue.md#time), not built.
 
 ## Events from outside
 
