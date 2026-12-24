@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -42,6 +43,17 @@ func (s *service) branches(ctx context.Context, x *exchange, v auth.Viewer, r or
 		return prproj.Branches{}, fmt.Errorf("branches: %w", err)
 	}
 	return b, nil
+}
+
+// protectedKnown refuses by name to say whether branches are protected where one
+// of them has no protection rule but a ruleset holds it (R18).
+func (x *exchange) protectedKnown(b prproj.Branches, names ...string) error {
+	for _, name := range names {
+		if b.RulesetOnly[name] {
+			return x.notImplemented("whether GitHub calls a branch protected that only a ruleset holds (" + name + ", R18)")
+		}
+	}
+	return nil
 }
 
 // branchProtection summarizes the branch's rule on the branch endpoints.
@@ -111,18 +123,19 @@ func (s *service) ReposListBranches(ctx context.Context, params oas.ReposListBra
 	if err != nil {
 		return nil, err
 	}
-	var names []string
-	for _, name := range b.Store.Branches() {
-		if want == nil || b.Protected[name] == *want {
-			names = append(names, name)
+	names := b.Store.Branches()
+	if want != nil {
+		if err := x.protectedKnown(b, names...); err != nil {
+			return nil, err
 		}
+		names = slices.DeleteFunc(slices.Clone(names), func(name string) bool { return b.Protected[name] != *want })
 	}
 	showProtection := r.Permission == orgdomain.Admin && !r.Private()
 	args := pg.args()
 	var objs []*obj
 	for i := args.Offset; i < len(names) && i < args.Offset+args.Size; i++ {
 		name := names[i]
-		o, err := s.shortBranch(ctx, v, b, x.repoAPI(r.FullName()), name, showProtection)
+		o, err := s.shortBranch(ctx, x, v, b, x.repoAPI(r.FullName()), name, showProtection)
 		if err != nil {
 			return nil, err
 		}
@@ -137,7 +150,10 @@ func (s *service) ReposListBranches(ctx context.Context, params oas.ReposListBra
 }
 
 // shortBranch is a branch as the list endpoint shows it.
-func (s *service) shortBranch(ctx context.Context, v auth.Viewer, b prproj.Branches, repoURL, name string, showProtection bool) (*obj, error) {
+func (s *service) shortBranch(ctx context.Context, x *exchange, v auth.Viewer, b prproj.Branches, repoURL, name string, showProtection bool) (*obj, error) {
+	if err := x.protectedKnown(b, name); err != nil {
+		return nil, err
+	}
 	tip, _ := b.Store.Tip(name)
 	o := newObj().set("name", name).
 		set("commit", newObj().set("sha", tip.SHA).set("url", repoURL+"/commits/"+tip.SHA)).
@@ -203,6 +219,9 @@ func (s *service) ReposGetBranch(ctx context.Context, params oas.ReposGetBranchP
 		}
 		return nil, x.fail(http.StatusNotFound, msgBranchNotFound)
 	}
+	if err := x.protectedKnown(b, params.Branch); err != nil {
+		return nil, err
+	}
 	return s.branchWithProtection(ctx, x, v, r, b, params.Branch)
 }
 
@@ -226,6 +245,8 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 			return x.notImplemented("GitHub's answer to renaming the default branch without admin")
 		}}, refusalCase{err: prdomain.ErrProtectedBranchNeedsAdmin, answer: func() error {
 			return x.notImplemented("GitHub's answer to renaming a protected branch without admin")
+		}}, refusalCase{err: prdomain.ErrRulesetUnmodelled, detail: func(err error) error {
+			return x.notImplemented(prdomain.RulesetCase(err))
 		}}),
 		notAllowed: func() error { return x.fail(http.StatusForbidden, msgRenameNeedsPush) },
 		reference:  func() error { return x.fail(http.StatusNotFound, msgBranchNotFound) },

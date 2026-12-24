@@ -66,12 +66,12 @@ func gateTables() []string {
 }
 
 // gateScope is the repository an event can change the gate in: a status or
-// a run on a commit, a branch's rule, a branch moved or renamed, a pull
-// request opened, reopened, retargeted or merged (whose merge moves its
-// base), and a review thread published, resolved, unresolved or deleted (a
-// pending review's count for nothing until it is submitted). The gate is
-// worked out again for the open pull requests of the repository and those
-// whose head is in it.
+// a run on a commit, a branch's rule, a ruleset, another default branch, a
+// branch moved or renamed, a pull request opened, reopened, retargeted or merged
+// (whose merge moves its base), and a review thread published, resolved,
+// unresolved or deleted (a pending review's count for nothing until it is
+// submitted). The gate is worked out again for the open pull requests of the
+// repository and those whose head is in it.
 func gateScope(ev eventlog.Event) (string, bool) {
 	switch p := ev.Payload.(type) {
 	case prdomain.StatusPosted:
@@ -79,12 +79,6 @@ func gateScope(ev eventlog.Event) (string, bool) {
 	case prdomain.CheckRunCreated:
 		return p.Repo, true
 	case prdomain.CheckRunUpdated:
-		return p.Repo, true
-	case prdomain.BranchProtectionRuleCreated:
-		return p.Repo, true
-	case prdomain.BranchProtectionRuleEdited:
-		return p.Repo, true
-	case prdomain.BranchProtectionRuleDeleted:
 		return p.Repo, true
 	case prdomain.BranchRenamed:
 		return p.Repo, true
@@ -107,8 +101,31 @@ func gateScope(ev eventlog.Event) (string, bool) {
 	case prdomain.ReviewThreadUnresolved:
 		return p.Repo, true
 	}
-	repo, _, ok := prdomain.MovedBranchOf(ev.Payload)
-	return repo, ok
+	if repo, _, ok := prdomain.MovedBranchOf(ev.Payload); ok {
+		return repo, true
+	}
+	return layerScope(ev)
+}
+
+// layerScope is gateScope for what changes a branch's layers alone.
+func layerScope(ev eventlog.Event) (string, bool) {
+	switch p := ev.Payload.(type) {
+	case prdomain.BranchProtectionRuleCreated:
+		return p.Repo, true
+	case prdomain.BranchProtectionRuleEdited:
+		return p.Repo, true
+	case prdomain.BranchProtectionRuleDeleted:
+		return p.Repo, true
+	case prdomain.RepositoryRulesetCreated:
+		return p.Repo, true
+	case prdomain.RepositoryRulesetEdited:
+		return p.Repo, true
+	case prdomain.RepositoryRulesetDeleted:
+		return p.Repo, true
+	case orgdomain.RepoSettingsChanged: // a ruleset may be the default branch's
+		return p.Repo, p.DefaultBranch != nil
+	}
+	return "", false
 }
 
 // runChecksGate is the gate system: for each open pull request in the

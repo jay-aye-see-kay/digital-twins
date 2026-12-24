@@ -234,6 +234,9 @@ func (m mutationResolver) RevertPullRequest(ctx context.Context, input model.Rev
 		{err: prdomain.ErrRefConflict, answer: ni("a revert branch beside a ref of the same path")},
 		{err: prdomain.ErrRefUnmodelled, answer: ni("a revert branch a pull request already names")},
 		{err: prdomain.ErrBranchProtected, detail: func(err error) error {
+			if prdomain.RulesetRefused(err) {
+				return unprocessable("%s", prdomain.RulesetWords(err))
+			}
 			return ni("a revert whose branch a rule refuses (" + prdomain.ProtectionWords(err) + ")")()
 		}},
 	}

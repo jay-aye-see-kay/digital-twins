@@ -11,6 +11,9 @@ import (
 type Branches struct {
 	GitObjects
 	Protected map[string]bool
+	// RulesetOnly are the branches without a protection rule that a ruleset
+	// holds: whether GitHub calls one protected isn't known (R18).
+	RulesetOnly map[string]bool
 	// Renamed maps a branch's old name to its current one.
 	Renamed map[string]string
 }
@@ -26,17 +29,20 @@ func (r *Reader) Branches(ctx context.Context, v Viewer, repo string) (Branches,
 	if err != nil {
 		return Branches{}, err
 	}
-	b := Branches{GitObjects: g, Protected: map[string]bool{}, Renamed: map[string]string{}}
+	b := Branches{GitObjects: g, Protected: map[string]bool{}, RulesetOnly: map[string]bool{}, Renamed: map[string]string{}}
 	type pair struct{ a, b string }
-	rules, err := queryAll(ctx, e.db, func(rows *sql.Rows) (string, error) {
-		var s string
-		return s, scanErr(rows.Scan(&s))
-	}, `SELECT branch FROM effective_rules WHERE repo_id = ?`, g.RepoID)
-	if err != nil {
+	marked := func(into map[string]bool, query string) error {
+		names, err := queryAll(ctx, e.db, scanOne[string], query, g.RepoID)
+		for _, s := range names {
+			into[s] = true
+		}
+		return err
+	}
+	if err := marked(b.Protected, `SELECT branch FROM effective_rules WHERE repo_id = ?`); err != nil {
 		return Branches{}, err
 	}
-	for _, s := range rules {
-		b.Protected[s] = true
+	if err := marked(b.RulesetOnly, `SELECT branch FROM branch_layers WHERE repo_id = ? GROUP BY branch HAVING MAX(rule_id) IS NULL`); err != nil {
+		return Branches{}, err
 	}
 	renames, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pair, error) {
 		var p pair

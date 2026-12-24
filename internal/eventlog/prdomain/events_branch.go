@@ -117,7 +117,24 @@ func (p BranchRenamed) check(d *Domain, ev eventlog.Event) error {
 	}
 	// Someone who isn't an admin renames only a branch without a rule, so none
 	// moves with it: the new name's is a wildcard.
+	if err := d.renameUnderRuleset(a.rs, p); err != nil {
+		return err
+	}
 	return d.checkCreation(ev, a, p.NewName)
+}
+
+// renameUnderRuleset refuses by name the renaming of a branch that a ruleset
+// holds, or onto a name that one does (R9). A condition that names a branch
+// stays as it was written.
+func (d *Domain) renameUnderRuleset(rs *repoState, p BranchRenamed) error {
+	for _, name := range []string{p.Branch, p.NewName} {
+		for _, l := range d.layers(rs, name) {
+			if l.Ruleset != nil {
+				return unmodelledRuleset("renaming %q to %q, where the ruleset %q matches %q (R9)", p.Branch, p.NewName, l.Source.Name, name)
+			}
+		}
+	}
+	return nil
 }
 
 // apply moves the branch and what names it. The commit stays, so a pull

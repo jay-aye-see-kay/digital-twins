@@ -10,8 +10,7 @@ import (
 // docs/rulesets.md#how-they-combine): its protection rule, if it has one, then
 // every ruleset that matches it. A change has to satisfy each. They are never
 // merged into one rule: a bypass lifts its own layer alone, and a refusal says
-// which it came from. No ruleset gives a layer
-// yet: one with rules is refused, and one without asks nothing.
+// which it came from. A ruleset without rules asks nothing and is no layer.
 
 // SourceKind is what kind of thing a layer is.
 type SourceKind string
@@ -67,6 +66,43 @@ func ProtectionLayer(id int64, pattern string, r ProtectionRule) Layer {
 	return Layer{Source: RuleSource{Kind: SourceProtection, ID: id, Name: pattern}, Rule: r}
 }
 
+// RulesetLayer is the layer of a ruleset with rules, whichever branch it is
+// asked about. What a rule it doesn't have would forbid is allowed. Nobody is in
+// its Bypass: one with rules and bypass actors is refused (refusedParts).
+func RulesetLayer(id int64, r Ruleset) Layer {
+	rules := r.Rules
+	out := Layer{
+		Source: RuleSource{Kind: SourceRuleset, ID: id, Name: r.Name},
+		Rule: ProtectionRule{
+			LinearHistory: rules.LinearHistory, Signatures: rules.Signatures,
+			ForcePushes: !rules.NonFastForward, Deletions: !rules.Deletion,
+		},
+		Ruleset: &RulesetExtras{Creation: rules.Creation, Update: rules.Update != nil},
+	}
+	if p := rules.PullRequest; p != nil {
+		out.Rule.Reviews, out.Rule.Conversations, out.Ruleset.Methods = &p.Reviews, p.Conversations, p.Methods
+	}
+	if c := rules.Checks; c != nil {
+		out.Rule.Checks = &ChecksRule{Strict: c.Strict, Required: c.Required}
+		out.Ruleset.ChecksNotOnCreate = c.NotOnCreate != nil && *c.NotOnCreate
+	}
+	return out
+}
+
+// HoldsBranch says whether the ruleset is a layer of a branch, there or not: it
+// is in force there (AppliesTo) and has a rule.
+func (r Ruleset) HoldsBranch(defaultBranch, branch string) bool {
+	return !r.Rules.none() && r.AppliesTo(defaultBranch, branch)
+}
+
+// AsksOfMerge says whether the layer can ask anything of a merge. A protection
+// rule counts whatever it says, as GitHub asks only whether there is one; a
+// ruleset may be about creations, deletions and force pushes alone.
+func (l Layer) AsksOfMerge() bool {
+	r, x := l.Rule, l.Ruleset
+	return x == nil || x.Update || r.Reviews != nil || r.Checks != nil || r.Conversations || r.LinearHistory || r.Signatures
+}
+
 // layers are a branch's, there or not: its protection rule, then its rulesets
 // by ID. Every gate and check asks them; effectiveRule is for what is
 // protection's alone.
@@ -75,6 +111,12 @@ func (d *Domain) layers(rs *repoState, branch string) []Layer {
 	if r := rs.effectiveRule(branch); r != nil {
 		info := d.ruleInfo(r)
 		out = append(out, ProtectionLayer(info.ID, info.Pattern, info.Rule))
+	}
+	info, _ := d.org.Repo(rs.fullName)
+	for _, r := range rs.rulesets {
+		if r.set.HoldsBranch(info.DefaultBranch, branch) {
+			out = append(out, RulesetLayer(r.id, d.rulesetInfo(r).Ruleset))
+		}
 	}
 	return out
 }

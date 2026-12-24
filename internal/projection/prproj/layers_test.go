@@ -11,6 +11,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
@@ -21,7 +22,7 @@ import (
 )
 
 // secondPattern is a rule's that matches no branch: its settings are main's
-// second layer here, as nothing makes a ruleset yet.
+// second layer here, with those a ruleset may not have yet.
 const secondPattern = "second/*"
 
 // twoLayers is the module with one more system, which gives every main that has
@@ -84,25 +85,10 @@ func (w *twin) layers() []prdomain.Layer {
 // of acme/api#1, in the domain and the projection.
 func (w *twin) checkLayers(what string) {
 	w.t.Helper()
-	bit := func(b bool) int { return map[bool]int{true: 1}[b] }
 	layers := w.layers()
-	reader := orgproj.NewReader(w.proj)
-	repo, err := reader.Repo(w.t.Context(), "alice", "acme/api")
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	_, got, err := prproj.NewReader(w.proj, reader).LayersFor(w.t.Context(), "alice", repo, "main")
-	if err != nil || len(got) != len(layers) || len(got) > 0 && !reflect.DeepEqual(got, layers) {
-		w.t.Fatalf("%s: layers:\nprojection %+v (%v)\ndomain     %+v", what, got, err, layers)
-	}
-	a, want := prdomain.AsksOf(layers), []string(nil)
-	if len(layers) > 0 {
-		want = []string{fmt.Sprint(a.Approvals, bit(a.DismissStale), bit(a.CodeOwners), bit(a.LastPush), bit(a.Checks), bit(a.Strict), bit(a.Conversations), bit(a.Signatures), bit(a.Lock))}
-	}
-	if got := w.strings(`SELECT concat_ws(' ', approvals, dismiss_stale, code_owners, last_push, checks, strict, conversations, signatures, lock)
-		FROM branch_asks WHERE branch = 'main'`); !sameStrings(got, want) {
-		w.t.Fatalf("%s: asks: projection %v, domain %v", what, got, want)
-	}
+	w.sameLayers(what, "main", layers)
+	bit := func(b bool) int { return map[bool]int{true: 1}[b] }
+	a := prdomain.AsksOf(layers)
 	p, ok := w.pr.PullUnder("acme/api", 1, layers)
 	if !ok {
 		return
@@ -110,6 +96,89 @@ func (w *twin) checkLayers(what string) {
 	verdict := fmt.Sprintf("%s/%d%s/%s%d%d%d%s", p.Decision.Value, bit(p.Decision.Asked), p.Decision.Unknown, p.ChecksGate, bit(a.Strict && !p.BaseInHead), bit(p.ConversationsOpen), bit(p.BaseLocked), p.Signatures)
 	if got := w.pull(`COALESCE(p.review_decision, '') || '/' || p.review_asked || p.review_unknown || '/' || COALESCE(p.checks_gate, '') || p.checks_behind || p.conversations_open || p.base_locked || p.signatures`); got != verdict {
 		w.t.Fatalf("%s: #1: projection %q, domain %q", what, got, verdict)
+	}
+}
+
+// sameLayers compares the projection's layers of a branch of acme/api, and what
+// they ask together, with the domain's.
+func (w *twin) sameLayers(what, branch string, layers []prdomain.Layer) {
+	w.t.Helper()
+	bit := func(b bool) int { return map[bool]int{true: 1}[b] }
+	reader := orgproj.NewReader(w.proj)
+	repo, err := reader.Repo(w.t.Context(), "alice", "acme/api")
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	_, got, err := prproj.NewReader(w.proj, reader).LayersFor(w.t.Context(), "alice", repo, branch)
+	if err != nil || len(got) != len(layers) || len(got) > 0 && !reflect.DeepEqual(got, layers) {
+		w.t.Fatalf("%s: layers of %s:\nprojection %+v (%v)\ndomain     %+v", what, branch, got, err, layers)
+	}
+	a, want := prdomain.AsksOf(layers), []string(nil)
+	if len(layers) > 0 {
+		want = []string{fmt.Sprint(a.Approvals, bit(a.DismissStale), bit(a.CodeOwners), bit(a.LastPush), bit(a.Checks), bit(a.Strict), bit(a.Conversations), bit(a.Signatures), bit(a.Lock))}
+	}
+	if got := w.strings(`SELECT concat_ws(' ', approvals, dismiss_stale, code_owners, last_push, checks, strict, conversations, signatures, lock)
+		FROM branch_asks WHERE branch = ?`, branch); !sameStrings(got, want) {
+		w.t.Fatalf("%s: asks of %s: projection %v, domain %v", what, branch, got, want)
+	}
+}
+
+// TestRulesetLayersAgree: rulesets made, changed and taken away, beside a
+// protection rule and as branches, the default one and a pull request's base
+// come and go: the domain and the projection have the same layers for each
+// branch after every event, and a rebuild makes the same tables.
+func TestRulesetLayersAgree(t *testing.T) {
+	t.Parallel()
+	w, api, pr := askedWorld(asking(1, false, false, false))
+	on := func(rules prdomain.RulesetRules, include ...string) prdomain.Ruleset {
+		return prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: include, Rules: rules}
+	}
+	all := prdomain.RulesetRules{Creation: true, Deletion: true, NonFastForward: true}
+	kept, still := prdomain.RulesetRules{Deletion: true}, prdomain.RulesetRules{NonFastForward: true}
+	off := on(all, prdomain.RefAll)
+	off.Enforcement = prdomain.EnforcementDisabled
+	trunk := "feature"
+	api.By("alice").
+		Ruleset("default", on(kept, prdomain.RefDefaultBranch)).
+		Ruleset("empty", on(prdomain.RulesetRules{}, prdomain.RefAll)).
+		Ruleset("all", on(still, prdomain.RefAll)).
+		Ruleset("release", on(all, "refs/heads/release/**/*"))
+	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", DefaultBranch: &trunk})
+	api.Unprotect("main").Ruleset("all", off).Protect("main", asking(2, false, false, false))
+	api.Branch("side").From("main").By("bob").Push(story.Commit("Side").File("s.txt", "s\n"))
+	api.By("alice").RenameBranch("side", "away").Ruleset("all", on(all, prdomain.RefAll)).Ruleset("empty", on(kept, "refs/heads/main"))
+	pr.By("erin").Approve("")
+	api.By("alice").DeleteRuleset("default").Ruleset("release", on(prdomain.RulesetRules{}, prdomain.RefAll)).DeleteRuleset("empty")
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw, most := newTwin(t), 0
+	tw.replay(events, func(i int, ev eventlog.Event) {
+		tw.now = ev.At
+		if _, there := tw.org.Repo("acme/api"); !there {
+			return
+		}
+		what := fmt.Sprintf("event %d (%s)", i+1, ev.Type())
+		tw.checkLayers(what)
+		for _, b := range tw.strings(`SELECT name FROM git_branches ORDER BY name`) {
+			layers := tw.pr.Layers("acme/api", b)
+			tw.sameLayers(what, b, layers)
+			most = max(most, len(layers))
+		}
+		if gone := tw.strings(`SELECT branch FROM branch_layers WHERE branch NOT IN (SELECT name FROM git_branches)`); len(gone) > 0 {
+			t.Fatalf("%s: layers of branches that are gone: %v", what, gone)
+		}
+	})
+	if most != 3 {
+		t.Errorf("at most %d layers on a branch, want 3", most)
+	}
+	before := tw.dump()
+	if err := tw.proj.Rebuild(tw.log.Events()); err != nil {
+		t.Fatal(err)
+	}
+	if tw.dump() != before {
+		t.Error("a rebuild differs")
 	}
 }
 
