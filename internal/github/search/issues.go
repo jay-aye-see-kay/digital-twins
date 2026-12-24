@@ -52,15 +52,8 @@ type Issues struct {
 	filters            []func(prproj.SearchIssue) bool
 	statusFilters      []issueStatusFilter
 	usesReviewRequests bool // whether the projection needs to read current review requests
-	// sort and order are a sort: qualifier's (GraphQL's only way to sort,
-	// and REST's too), "" for none.
-	sort, order string
+	sorting                 // created, updated or comments
 }
-
-// Sort is the sort: qualifier's sort and order, "" for none. The qualifier's
-// form is created, updated or comments, with -asc or -desc after it
-// (descending without one: believed, as the sort parameter's default).
-func (is *Issues) Sort() (sort, order string) { return is.sort, is.order }
 
 // ParseIssues reads an issue search. The qualifiers modelled are repo:,
 // org:, user:, is:issue|pr|open|closed|merged|unmerged|locked|unlocked,
@@ -71,7 +64,7 @@ func (is *Issues) Sort() (sort, order string) { return is.sort, is.order }
 // reason:, in:title,body,comments, created:, updated:, closed: and
 // comments:, each negatable with "-" but the scopes and in:. Every other
 // qualifier (involves:, commenter:, reactions:, project:, language:, is:draft
-// and the rest) is not implemented, as are AND, OR and NOT.
+// and the rest) is not implemented, as are AND and OR.
 func ParseIssues(q string, viewer prproj.Viewer) (Issues, error) {
 	p, err := parse(q)
 	if err != nil {
@@ -101,8 +94,9 @@ func (is *Issues) qualifier(t token, viewer prproj.Viewer) error {
 		f, err := fields(t, inTitle, inBody, inComments)
 		is.in = append(is.in, f...)
 		return err
-	case "sort":
-		return is.sortBy(t)
+	case qualSort:
+		// The reactions and interactions sorts aren't implemented.
+		return is.read(t, SortCreated, SortUpdated, SortComments)
 	case "status":
 		return is.addStatusFilter(t)
 	case "author", qualReviewRequested:
@@ -121,24 +115,6 @@ func (is *Issues) qualifier(t token, viewer prproj.Viewer) error {
 		is.filters = append(is.filters, f)
 	}
 	return nil
-}
-
-// sortBy reads a sort: qualifier: created, updated or comments, then -asc or
-// -desc. The reactions and interactions sorts aren't implemented.
-func (is *Issues) sortBy(t token) error {
-	if t.negated || is.sort != "" {
-		return badValue(t)
-	}
-	key, order, _ := strings.Cut(strings.ToLower(t.value), "-")
-	if order != "" && order != orderAsc && order != orderDesc {
-		return badValue(t)
-	}
-	switch key {
-	case SortCreated, SortUpdated, SortComments:
-		is.sort, is.order = key, order
-		return nil
-	}
-	return badValue(t)
 }
 
 // issueFilter is a filtering qualifier's test.

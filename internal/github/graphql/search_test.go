@@ -148,8 +148,8 @@ func TestSearchIssuesVisibility(t *testing.T) {
 func TestSearchIssuesRefusals(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
-	f.ask(world.Alice, `{ search(type: REPOSITORY, query: "acme", first: 1) { issueCount } }`).
-		wantError(t, "NOT_IMPLEMENTED", `["search"]`, "not implemented: search(type: REPOSITORY)")
+	f.ask(world.Alice, `{ search(type: DISCUSSION, query: "acme", first: 1) { issueCount } }`).
+		wantError(t, "NOT_IMPLEMENTED", `["search"]`, "not implemented: search(type: DISCUSSION)")
 	f.search(world.Alice, "involves:alice", ", first: 1").
 		wantError(t, "NOT_IMPLEMENTED", `["search"]`, "not implemented: search(query:) with the involves: qualifier")
 	f.search(world.Alice, "", ", first: 1").
@@ -177,4 +177,76 @@ func TestSearchIssuesDelay(t *testing.T) {
 	if got := searched(t, f.search(world.Alice, "repo:acme/api is:issue", ", first: 10")); got != "[Issue#14 Issue#13]" {
 		t.Errorf("the others: %s", got)
 	}
+}
+
+// found asks a repository or user search (card 273) and gives the full names
+// or logins, with the count in front.
+func (f *fixture) found(login, typ, query, args string) string {
+	f.t.Helper()
+	r := f.ask(login, fmt.Sprintf(`{ search(type: %s, query: %q%s) { repositoryCount userCount issueCount issueSearchType
+		nodes { __typename ... on Repository { name: nameWithOwner } ... on User { name: login } ... on Organization { name: login } } } }`, typ, query, args))
+	if len(r.Errors) != 0 {
+		f.t.Fatalf("%s: %s", query, r.Raw)
+	}
+	s := obj(obj(r.Data)["search"])
+	own, other := s["repositoryCount"], s["userCount"]
+	if typ == "USER" {
+		own, other = other, own
+	}
+	if other != 0.0 || s["issueCount"] != 0.0 || s["issueSearchType"] != nil {
+		f.t.Errorf("%s: the other types' answers: %v", query, s)
+	}
+	nodes := items(s["nodes"])
+	out := make([]string, 0, len(nodes)+1)
+	out = append(out, fmt.Sprint(own))
+	for _, n := range nodes {
+		out = append(out, fmt.Sprint(obj(n)["name"]))
+	}
+	return strings.Join(out, " ")
+}
+
+func TestSearchRepositories(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	f.append(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/billing","is_template":true}}`)
+	for _, c := range []struct{ viewer, q, args, want string }{
+		{world.Alice, "org:acme", ", first: 10", "3 acme/api acme/ops acme/billing"},
+		{world.Erin, "org:acme", ", first: 10", "1 acme/api"},
+		{world.Alice, "org:acme NOT api", ", first: 10", "2 acme/ops acme/billing"},
+		{world.Alice, "org:acme template:true", ", first: 10", "1 acme/billing"},
+		{world.Alice, "org:acme sort:stars-desc", ", first: 2", "3 acme/api acme/billing"},
+		{world.Alice, "org:acme sort:stars-asc", ", last: 1", "3 acme/api"},
+		{world.Alice, "user:nobody-here", ", first: 10", "0"},
+	} {
+		if got := f.found(c.viewer, "REPOSITORY", c.q, c.args); got != c.want {
+			t.Errorf("%s as %s: %s, want %s", c.q, c.viewer, got, c.want)
+		}
+	}
+	refused := func(query, want string) {
+		t.Helper()
+		f.ask(world.Alice, fmt.Sprintf(`{ search(type: REPOSITORY, query: %q, first: 1) { repositoryCount } }`, query)).
+			wantError(t, "NOT_IMPLEMENTED", `["search"]`, "not implemented: "+want)
+	}
+	refused("language:go", "search(query:) with the language: qualifier")
+	refused("api OR ops", "search(query:) with the OR operator")
+	refused("org:frank", "search(query:) with org: naming a user")
+	f.append(`{"actor":"twin","type":"user_flagged","payload":{"login":"alice"}}`)
+	refused("api", "search(type: REPOSITORY) as a flagged user")
+}
+
+func TestSearchUsers(t *testing.T) {
+	t.Parallel()
+	f := readBase(t)
+	for _, c := range []struct{ q, args, want string }{
+		{"acme", ", first: 10", "2 acme alice"},
+		{"acme NOT alice", ", first: 10", "1 acme"},
+		{"repos:>=1 sort:joined-asc", ", first: 1", "2 frank"},
+		{"type:org", ", first: 10", "1 acme"},
+	} {
+		if got := f.found(world.Erin, "USER", c.q, c.args); got != c.want {
+			t.Errorf("%s: %s, want %s", c.q, got, c.want)
+		}
+	}
+	f.ask(world.Alice, `{ search(type: USER, query: "is:sponsorable", first: 1) { userCount } }`).
+		wantError(t, "NOT_IMPLEMENTED", `["search"]`, "not implemented: search(query:) with the is: qualifier")
 }

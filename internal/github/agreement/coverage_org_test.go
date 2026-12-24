@@ -40,8 +40,6 @@ var orgRESTUnmatched = []reasoned{
 	{"rate-limit/get", "compared with Query.rateLimit by TestRateLimitAgrees"},
 	{"users/get-by-id", "GET /users/{username}'s body by ID, which the user entity compares; GraphQL finds a user by node ID (TestNodeIDsResolveToTheSameEntity); tested by TestUsersGetByID in internal/github/rest"},
 	{"users/list", "GraphQL has no list of every account; its items are the simple user fields the user entities compare, and its order and since are tested by TestUsersList in internal/github/rest"},
-	{"search/users", "GraphQL's Query.search is outside milestone 1 (card 071), so REST's search has no counterpart; its items are the simple user fields the user entities compare, and the query, visibility, order and pages are tested by TestSearchUsers and TestSearchQueryErrors in internal/github/rest"},
-	{"search/repos", "GraphQL's Query.search is outside milestone 1 (card 071); its items are the organisation list's repository fields, which the repository entities compare, and the query, who finds a private repository, the sorts and the pages are tested by TestSearchRepos* and TestSearchPages in internal/github/rest"},
 	{"users/get-context-for-user", "GraphQL's User.hovercard is not implemented; REST only, tested by TestHovercard in internal/github/rest"},
 	{"users/list-emails-for-authenticated-user", "GraphQL serves no user's addresses (its UserEmailMetadata is SAML and SCIM's, Enterprise Cloud); tested by TestEmails in internal/github/rest"},
 	{"users/list-public-emails-for-authenticated-user", "GraphQL serves no user's addresses; tested by TestEmails in internal/github/rest"},

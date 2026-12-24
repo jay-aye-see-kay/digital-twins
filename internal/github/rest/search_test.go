@@ -171,6 +171,13 @@ func TestSearchReposSorts(t *testing.T) {
 	if got := searchRepos(t, f, alice, "is:public", "order=desc"); !slices.Equal(got, []string{"frank/dotfiles", "acme/api"}) {
 		t.Errorf("best match: %v", got)
 	}
+	// A sort: qualifier sorts as the parameter does, which wins over it.
+	if got := searchRepos(t, f, alice, "user:frank sort:stars"); !slices.Equal(got, []string{"frank/dotfiles", "frank/notes"}) {
+		t.Errorf("sort:stars: %v", got)
+	}
+	if got := searchRepos(t, f, alice, "user:frank sort:stars-desc", "sort=stars", "order=asc"); !slices.Equal(got, []string{"frank/notes", "frank/dotfiles"}) {
+		t.Errorf("the qualifier and the parameter: %v", got)
+	}
 	if r := f.get(alice, "/search/repositories?q=api&sort=help-wanted-issues"); r.Status != 501 {
 		t.Errorf("help-wanted-issues: %d", r.Status)
 	}

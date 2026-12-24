@@ -28,5 +28,6 @@ func allEntities() []entity {
 		branchEntities(),
 		contentsEntities(),
 		rulesetEntities(),
+		searchEntities(),
 	)
 }

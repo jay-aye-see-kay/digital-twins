@@ -47,19 +47,20 @@ type Repos struct {
 	// repo: qualifiers widen the search).
 	Scopes  []Scope
 	forks   string // "" (none), "true" (with forks) or "only"
+	sorting        // stars, forks or updated
 	filters []func(orgproj.SearchRepo) bool
 }
 
 // ParseRepos reads a repository search. The qualifiers modelled are user:,
 // org:, repo:, in:name,description,topics, is:public|private,
-// fork:true|only, archived:, stars:, forks:, size:, topics:, topic:,
-// created: and pushed:, each negatable with "-" but the scopes, in: and
-// fork:. language: is not implemented: the twin doesn't detect a
-// repository's language (REST's language is null), so the search would be
-// a silent empty list. So is every other qualifier (license:, mirror:,
-// template:, good-first-issues:, help-wanted-issues:, followers: and
-// GitHub's others), and is:internal (the twin has no internal
-// repositories: Enterprise Cloud's).
+// fork:true|only, archived:, template:, mirror:, stars:, forks:, size:,
+// topics:, topic:, created:, pushed: and sort:stars|forks|updated, each
+// negatable with "-" but the scopes, in:, fork: and sort:. language: is not
+// implemented: the twin doesn't detect a repository's language (REST's
+// language is null), so the search would be a silent empty list. So is every
+// other qualifier (license:, good-first-issues:, help-wanted-issues:,
+// followers: and GitHub's others), user:@me, and is:internal (the twin has
+// no internal repositories: Enterprise Cloud's).
 func ParseRepos(q string) (Repos, error) {
 	p, err := parse(q)
 	if err != nil {
@@ -83,7 +84,7 @@ func (rs *Repos) qualifier(t token) error {
 		if t.negated {
 			return fmt.Errorf("%w: a negated %s: qualifier", ErrNotImplemented, t.key)
 		}
-		if t.key == ScopeRepo && strings.Count(t.value, "/") != 1 {
+		if t.key == ScopeRepo && strings.Count(t.value, "/") != 1 || strings.HasPrefix(t.value, "@") {
 			return badValue(t)
 		}
 		rs.Scopes = append(rs.Scopes, Scope{Kind: t.key, Name: t.value})
@@ -94,6 +95,8 @@ func (rs *Repos) qualifier(t token) error {
 		return err
 	case "fork":
 		return rs.fork(t)
+	case qualSort:
+		return rs.read(t, SortStars, SortForks, SortUpdated)
 	}
 	f, err := repoFilter(t)
 	if err != nil {
@@ -131,6 +134,17 @@ func repoFilter(t token) (func(orgproj.SearchRepo) bool, error) {
 	case "archived":
 		want, err := boolValue(t)
 		return func(r orgproj.SearchRepo) bool { return r.Archived == want }, err
+	case "template":
+		// believed: GitHub's docs, "Search based on whether a repository is a
+		// template".
+		want, err := boolValue(t)
+		return func(r orgproj.SearchRepo) bool { return r.IsTemplate == want }, err
+	case "mirror":
+		// No event makes a mirror, so every repository is mirror:false, as
+		// GraphQL's isMirror and REST's mirror_url say (believed: GitHub's
+		// docs, "Search based on whether a repository is a mirror").
+		want, err := boolValue(t)
+		return func(orgproj.SearchRepo) bool { return !want }, err
 	case "topic":
 		name := strings.ToLower(t.value)
 		return func(r orgproj.SearchRepo) bool { return slices.Contains(r.TopicNames(), name) }, nil
@@ -210,7 +224,7 @@ func repoHas(r orgproj.SearchRepo, field string, term []string) bool {
 }
 
 // Repository sorts (GitHub's description). help-wanted-issues is not
-// implemented: issues and their labels are a later milestone.
+// implemented: no document says which issues it counts.
 const (
 	SortStars            = "stars"
 	SortForks            = "forks"

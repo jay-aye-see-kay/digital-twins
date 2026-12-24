@@ -29,14 +29,14 @@ var issueRESTUnmatched = []reasoned{
 // (coverage_test.go).
 var issueGQLUnmatched = []reasoned{
 	// card 098
-	{"Query.search", "search(type: ISSUE) over issues and pull requests: the nodes are the issue and pull request entities' (Repository.issues and pullRequests read the same rows), and the query, the sorts, the position cursors, the counts and the search delay are tested by TestSearchIssues* in internal/github/graphql; REST's GET /search/issues reads the same query"},
+	{"Query.search", "search(type: REPOSITORY) and (type: USER) are the search repositories and search users entities'; search(type: ISSUE) is over issues and pull requests: the nodes are the issue and pull request entities' (Repository.issues and pullRequests read the same rows), and the query, the sorts, the position cursors, the counts and the search delay are tested by TestSearchIssues* in internal/github/graphql; REST's GET /search/issues reads the same query"},
 	{"SearchResultItemConnection.issueCount", "search's own connection; tested by TestSearchIssues in internal/github/graphql"},
 	{"SearchResultItemConnection.issueSearchType", "search's own connection; tested by TestSearchIssues in internal/github/graphql"},
 	{"SearchResultItemConnection.lexicalFallbackReason", "search's own connection; null for a lexical search (TestSearchIssuesRefusals in internal/github/graphql)"},
 	{"SearchResultItemConnection.codeCount", "0 for a search of issues (believed); TestSearchIssuesRefusals in internal/github/graphql"},
 	{"SearchResultItemConnection.discussionCount", "0 for a search of issues (believed); TestSearchIssuesRefusals in internal/github/graphql"},
-	{"SearchResultItemConnection.repositoryCount", "0 for a search of issues (believed); TestSearchIssuesRefusals in internal/github/graphql"},
-	{"SearchResultItemConnection.userCount", "0 for a search of issues (believed); TestSearchIssuesRefusals in internal/github/graphql"},
+	{"SearchResultItemConnection.repositoryCount", "0 for a search of issues (believed; TestSearchIssuesRefusals in internal/github/graphql); the search repositories entity checks it against the rows"},
+	{"SearchResultItemConnection.userCount", "0 for a search of issues (believed; TestSearchIssuesRefusals in internal/github/graphql); the search users entity checks it against the rows"},
 	{"SearchResultItemConnection.wikiCount", "0 for a search of issues (believed); TestSearchIssuesRefusals in internal/github/graphql"},
 	{"SearchResultItemConnection.nodes", "search's own connection; tested by TestSearchIssues in internal/github/graphql"},
 	{"SearchResultItemConnection.edges", "search's own connection; tested by TestSearchIssuesPages in internal/github/graphql"},
