@@ -432,6 +432,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R111 | A rule's `id` that isn't of the ruleset's own rule of that type, on a creation too; and parameters of another type than the rule's | refused by name |
 | R112 | A bypass actor input that names nobody, or is several at once | refused by name |
 | R120 | How the lines of a bypassed push's notice are parted, whether several checks are counted there, and whether a creation or a deletion prints one | as in a refusal; counted; it does |
+| R140 | Does `check_suite.app.events`, in a `check_suite` webhook, name `repository_ruleset` for an App subscribed to it? The schemas' lists of its values lack it, where the description's own schema of an App takes any | it does |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 

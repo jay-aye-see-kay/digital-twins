@@ -1,11 +1,12 @@
 # Where GitHub's webhook schemas and what REST is recorded to send for the same
-# object differ, and the payload follows REST (docs/webhooks.md#payloads).
+# object differ, and the payload follows REST (docs/webhooks.md#payloads), or
+# where the description contradicts itself.
 #
-#   <schema>.<path> extra|null <reason>
+#   <schema>.<path> extra|null|value:<value> <reason>
 #
 # extra is a field the schema doesn't have; null, one it doesn't allow to be
-# null. Fields are named as in omitted.txt. Merged as a union: a line listed
-# twice is refused.
+# null; value:<value>, one its list of values lacks. Fields are named as in
+# omitted.txt. Merged as a union: a line listed twice is refused.
 pull-request.head.repo null a deleted fork's (recorded: captures forks 047), or one the installation can't read
 webhook-pull-request-*.pull_request.head.repo null a deleted fork's (recorded: captures forks 047), or one the installation can't read
 webhook-pull-request-*.pull_request.labels[].archived_at extra every recorded pull request's labels have it
@@ -44,3 +45,4 @@ webhook-status.commit.committer.user_view_type extra every recorded account has 
 pull-request.requested_teams[].parent extra every recorded requested team has it
 auto-merge.commit_title null none was given: reported in github/rest-api-description#2491, and the auto_merge_* schemas allow it
 auto-merge.commit_message null none was given: reported in github/rest-api-description#2491, and the auto_merge_* schemas allow it
+webhook-check-suite-*.check_suite.app.events[] value:repository_ruleset an App can subscribe to it, and the description's own schema of an App has any name; its lists of values here are samples, each another length (docs/rulesets.md, open question R140)
