@@ -31,6 +31,9 @@ import (
 // delivery with the reason; any other error breaks the twin.
 type payloadBuilder func(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error)
 
+// actionEdited is the action whose payload has changes.
+const actionEdited = "edited"
+
 // payloadBuilders are the events whose payloads are built, each in its own
 // payload_<event>.go. The comments keep the lines apart, so that two cards
 // adding theirs don't conflict.
@@ -66,6 +69,12 @@ func payloadBuilders() map[string]payloadBuilder {
 		"registry_package": registryPackagePayload,
 		// repository_ruleset: the ruleset as its own GET has it, and what an edit changed.
 		"repository_ruleset": repositoryRulesetPayload,
+		// issues: the issue as its own GET has it, and what the action adds.
+		"issues": issuesPayload,
+		// label: the label as its own GET has it, and what an edit changed.
+		"label": labelPayload,
+		// milestone: likewise the milestone.
+		"milestone": milestonePayload,
 	}
 }
 

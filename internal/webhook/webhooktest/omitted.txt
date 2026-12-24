@@ -340,3 +340,55 @@ repository-rule-pull-request.parameters.required_reviewers a ruleset with one is
 ?repository-rule-required-status-checks.parameters.do_not_enforce_on_create what it reads back as when it wasn't sent isn't known (docs/rulesets.md, open question R16)
 ?repository-rule-params-status-check-configuration.integration_id only where the check is pinned to an App
 ?repository-rule-update.parameters what it reads back as when it wasn't sent isn't known (docs/rulesets.md, open question R16)
+webhook-issues-*.enterprise the twin has no enterprises
+webhook-label-*.enterprise the twin has no enterprises
+webhook-milestone-*.enterprise the twin has no enterprises
+webhook-issues-opened.changes only of an issue transferred from another repository, which is withheld (docs/webhooks.md, open question W82)
+webhook-issues-edited.label nothing says which label an edit of the title or the body has
+?webhook-issues-edited.changes.title only what the edit changed
+?webhook-issues-edited.changes.body only what the edit changed
+?webhook-label-edited.changes.name only what the edit changed
+?webhook-label-edited.changes.color only what the edit changed
+?webhook-label-edited.changes.description only what the edit changed
+?webhook-milestone-edited.changes.title only what the edit changed
+?webhook-milestone-edited.changes.description only what the edit changed
+?webhook-milestone-edited.changes.due_on only what the edit changed
+webhook-issues-*.*.user.name not sent for an account inside another object, as over REST
+webhook-issues-*.*.user.email not sent for an account inside another object, as over REST
+webhook-issues-*.*.assignee.name not sent for an account inside another object, as over REST
+webhook-issues-*.*.assignee.email not sent for an account inside another object, as over REST
+webhook-issues-*.*.assignees[].name not sent for an account inside another object, as over REST
+webhook-issues-*.*.assignees[].email not sent for an account inside another object, as over REST
+webhook-issues-*.*.creator.name not sent for an account inside another object, as over REST
+webhook-issues-*.*.creator.email not sent for an account inside another object, as over REST
+webhook-issues-*.*.deleted REST doesn't serve it: no capture has shown it
+webhooks_issue.*.user.name not sent for an account inside another object, as over REST
+webhooks_issue.*.user.email not sent for an account inside another object, as over REST
+webhooks_issue.*.assignee.name not sent for an account inside another object, as over REST
+webhooks_issue.*.assignee.email not sent for an account inside another object, as over REST
+webhooks_issue.*.assignees[].name not sent for an account inside another object, as over REST
+webhooks_issue.*.assignees[].email not sent for an account inside another object, as over REST
+webhooks_issue.*.creator.name not sent for an account inside another object, as over REST
+webhooks_issue.*.creator.email not sent for an account inside another object, as over REST
+webhooks_issue.*.deleted REST doesn't serve it: no capture has shown it
+webhooks_issue_2.*.user.name not sent for an account inside another object, as over REST
+webhooks_issue_2.*.user.email not sent for an account inside another object, as over REST
+webhooks_issue_2.*.assignee.name not sent for an account inside another object, as over REST
+webhooks_issue_2.*.assignee.email not sent for an account inside another object, as over REST
+webhooks_issue_2.*.assignees[].name not sent for an account inside another object, as over REST
+webhooks_issue_2.*.assignees[].email not sent for an account inside another object, as over REST
+webhooks_issue_2.*.creator.name not sent for an account inside another object, as over REST
+webhooks_issue_2.*.creator.email not sent for an account inside another object, as over REST
+webhooks_issue_2.*.deleted REST doesn't serve it: no capture has shown it
+webhook-issues-*.issue.pull_request only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhook-issues-*.issue.draft only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhooks_issue.pull_request only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhooks_issue.draft only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhooks_issue_2.pull_request only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhooks_issue_2.draft only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhooks_milestone.creator.name not sent for an account inside another object, as over REST
+webhooks_milestone.creator.email not sent for an account inside another object, as over REST
+webhooks_milestone.creator.deleted REST doesn't serve it: no capture has shown it
+webhooks_milestone_3.creator.name not sent for an account inside another object, as over REST
+webhooks_milestone_3.creator.email not sent for an account inside another object, as over REST
+webhooks_milestone_3.creator.deleted REST doesn't serve it: no capture has shown it

@@ -22,7 +22,7 @@ func aboutSaid(p webhook.Payload) (webhook.AboutSaid, error) {
 
 // saidChanges is an edit's changes: the text it had.
 func saidChanges(o *obj, p webhook.Payload, about webhook.AboutSaid) *obj {
-	return o.setIf(p.Action == "edited", "changes", newObj().set("body", newObj().set("from", about.Was)))
+	return o.setIf(p.Action == actionEdited, "changes", newObj().set("body", newObj().set("from", about.Was)))
 }
 
 // payloadPull sets the pull request something is said on, as REST's list has
