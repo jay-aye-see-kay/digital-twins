@@ -92,17 +92,14 @@ func (s *service) ReposGetRepoRulesets(ctx context.Context, params oas.ReposGetR
 	if err := x.disabledHidden(who, all...); err != nil {
 		return nil, err
 	}
-	p, err := x.paginate(params.PerPage.Value, params.Page.Value)
+	page, err := paged(x, all, params.PerPage.Value, params.Page.Value, fmt.Sprintf("/repositories/%d/rulesets", who.repo.ID))
 	if err != nil {
 		return nil, err
 	}
-	args := p.args()
-	page := all[min(args.Offset, len(all)):min(args.Offset+args.Size, len(all))]
 	objs := make([]*obj, len(page))
 	for i, rs := range page {
 		objs[i] = x.rulesetItem(who.repo, rs)
 	}
-	x.pageLink = x.link(fmt.Sprintf("/repositories/%d/rulesets", who.repo.ID), p, len(all))
 	return nil, x.writeJSONText(objs)
 }
 
@@ -186,7 +183,7 @@ func (x *exchange) rulesetItem(r orgproj.Repo, rs prproj.Ruleset) *obj {
 
 func (x *exchange) rulesetHead(r orgproj.Repo, rs prproj.Ruleset) *obj {
 	return newObj().set("id", rs.ID).set(fieldName, rs.Says.Name).set(keyTarget, rs.Says.Target).
-		set("source_type", "Repository").set("source", r.FullName()).set(keyEnforcement, rs.Says.Enforcement)
+		set("source_type", rulesetSourceRepo).set("source", r.FullName()).set(keyEnforcement, rs.Says.Enforcement)
 }
 
 func (x *exchange) rulesetTail(o *obj, r orgproj.Repo, rs prproj.Ruleset) *obj {
@@ -208,6 +205,16 @@ type rulesetShown struct {
 // rulesetObj is a whole ruleset, the one function that shows one. The key order
 // is the description's.
 func (s *service) rulesetObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, rs prproj.Ruleset, show rulesetShown) (*obj, error) {
+	o, err := x.rulesetBody(r, rs, show, s.dismissersNamed(ctx, x, v, r))
+	if err != nil {
+		return nil, err
+	}
+	return x.rulesetTail(o, r, rs), nil
+}
+
+// rulesetBody is a ruleset but for its node ID, its links and its times, which a
+// version of one hasn't.
+func (x *exchange) rulesetBody(r orgproj.Repo, rs prproj.Ruleset, show rulesetShown, dismissers dismissersOf) (*obj, error) {
 	o := x.rulesetHead(r, rs)
 	if show.bypassActors {
 		actors := make([]*obj, len(rs.Says.Bypass))
@@ -217,14 +224,13 @@ func (s *service) rulesetObj(ctx context.Context, x *exchange, v auth.Viewer, r 
 		o.set(keyBypassActors, actors)
 	}
 	o.setIf(show.canBypass != "", "current_user_can_bypass", show.canBypass)
-	rules, err := s.ruleObjs(ctx, x, v, r, rs.Says.Rules)
+	rules, err := rulesShown(rs.Says.Rules, dismissers)
 	if err != nil {
 		return nil, err
 	}
-	o.set(keyConditions, newObj().set("ref_name", newObj().
+	return o.set(keyConditions, newObj().set("ref_name", newObj().
 		set("include", append([]string{}, rs.Says.Include...)).set("exclude", append([]string{}, rs.Says.Exclude...)))).
-		set(keyRules, rules)
-	return x.rulesetTail(o, r, rs), nil
+		set(keyRules, rules), nil
 }
 
 // The keys of a ruleset that both a body and an answer have, beside its name.
@@ -234,7 +240,12 @@ const (
 	keyBypassActors = "bypass_actors"
 	keyConditions   = "conditions"
 	keyRules        = "rules"
+	keyParameters   = "parameters"
+	fieldType       = "type"
 )
+
+// rulesetSourceRepo is the kind of source a repository's ruleset has.
+const rulesetSourceRepo = "Repository"
 
 // The types of a bypass actor, and of someone who may dismiss reviews.
 const (
@@ -279,22 +290,34 @@ func bypassActorObj(b prdomain.BypassActor, id int64) *obj {
 // ruleObjs are a ruleset's rules. An optional parameter that wasn't sent is left
 // out (R16), and what can't be shown is refused by name.
 func (s *service) ruleObjs(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, rules prdomain.RulesetRules) ([]*obj, error) {
+	return rulesShown(rules, s.dismissersNamed(ctx, x, v, repo))
+}
+
+// dismissersOf shows who may dismiss reviews: by name now, or by the IDs that a
+// version has.
+type dismissersOf func(prdomain.ActorList) ([]*obj, error)
+
+func (s *service) dismissersNamed(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo) dismissersOf {
+	return func(l prdomain.ActorList) ([]*obj, error) { return s.dismissersObjs(ctx, x, v, repo, l) }
+}
+
+func rulesShown(rules prdomain.RulesetRules, dismissers dismissersOf) ([]*obj, error) {
 	list := rulewrite.RuleList(rules)
 	out := make([]*obj, len(list))
 	for i, r := range list {
-		out[i] = newObj().set("type", r.Type)
+		out[i] = newObj().set(fieldType, r.Type)
 		switch r.Type {
 		case rulewrite.RulePullRequest:
-			parameters, err := s.pullRequestParameters(ctx, x, v, repo, *r.PullRequest)
+			parameters, err := pullRequestParameters(*r.PullRequest, dismissers)
 			if err != nil {
 				return nil, err
 			}
-			out[i].set("parameters", parameters)
+			out[i].set(keyParameters, parameters)
 		case rulewrite.RuleChecks:
-			out[i].set("parameters", checksParameters(*r.Checks))
+			out[i].set(keyParameters, checksParameters(*r.Checks))
 		case rulewrite.RuleUpdate:
 			if allows := r.Update.FetchAndMerge; allows != nil {
-				out[i].set("parameters", newObj().set("update_allows_fetch_and_merge", *allows))
+				out[i].set(keyParameters, newObj().set("update_allows_fetch_and_merge", *allows))
 			}
 		}
 	}
@@ -313,10 +336,10 @@ func checksParameters(c prdomain.RulesetChecks) *obj {
 		set("required_status_checks", checks).set("strict_required_status_checks_policy", c.Strict)
 }
 
-func (s *service) pullRequestParameters(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, p prdomain.PullRequestRule) (*obj, error) {
+func pullRequestParameters(p prdomain.PullRequestRule, dismissers dismissersOf) (*obj, error) {
 	o := newObj().setIf(p.Methods != nil, "allowed_merge_methods", p.Methods).set("dismiss_stale_reviews_on_push", p.Reviews.DismissStale)
 	if p.Reviews.Dismissers != nil {
-		allowed, err := s.dismissersObjs(ctx, x, v, repo, *p.Reviews.Dismissers)
+		allowed, err := dismissers(*p.Reviews.Dismissers)
 		if err != nil {
 			return nil, err
 		}
@@ -333,7 +356,7 @@ func (s *service) pullRequestParameters(ctx context.Context, x *exchange, v auth
 // and so is a team the viewer can't see.
 func (s *service) dismissersObjs(ctx context.Context, x *exchange, v auth.Viewer, repo orgproj.Repo, l prdomain.ActorList) ([]*obj, error) {
 	out := []*obj{}
-	add := func(id int64, kind string) { out = append(out, newObj().set("id", id).set("type", kind)) }
+	add := func(id int64, kind string) { out = append(out, newObj().set("id", id).set(fieldType, kind)) }
 	hidden := func(kind, name string, err error) error {
 		if errors.Is(err, orgproj.ErrNotFound) {
 			return x.notImplemented(fmt.Sprintf("a ruleset that names a %s the viewer can't see, %q", kind, name))

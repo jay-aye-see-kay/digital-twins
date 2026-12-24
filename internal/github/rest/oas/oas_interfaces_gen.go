@@ -777,8 +777,16 @@ type ReposGetReadmeRes interface {
 	reposGetReadmeRes()
 }
 
+type ReposGetRepoRulesetHistoryRes interface {
+	reposGetRepoRulesetHistoryRes()
+}
+
 type ReposGetRepoRulesetRes interface {
 	reposGetRepoRulesetRes()
+}
+
+type ReposGetRepoRulesetVersionRes interface {
+	reposGetRepoRulesetVersionRes()
 }
 
 type ReposGetRepoRulesetsRes interface {

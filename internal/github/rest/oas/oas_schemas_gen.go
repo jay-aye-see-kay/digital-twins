@@ -58469,6 +58469,18 @@ type ReposGetNotFound BasicError
 
 func (*ReposGetNotFound) reposGetRes() {}
 
+type ReposGetRepoRulesetHistoryInternalServerError BasicError
+
+func (*ReposGetRepoRulesetHistoryInternalServerError) reposGetRepoRulesetHistoryRes() {}
+
+type ReposGetRepoRulesetHistoryNotFound BasicError
+
+func (*ReposGetRepoRulesetHistoryNotFound) reposGetRepoRulesetHistoryRes() {}
+
+type ReposGetRepoRulesetHistoryOKApplicationJSON jx.Raw
+
+func (*ReposGetRepoRulesetHistoryOKApplicationJSON) reposGetRepoRulesetHistoryRes() {}
+
 type ReposGetRepoRulesetInternalServerError BasicError
 
 func (*ReposGetRepoRulesetInternalServerError) reposGetRepoRulesetRes() {}
@@ -58480,6 +58492,18 @@ func (*ReposGetRepoRulesetNotFound) reposGetRepoRulesetRes() {}
 type ReposGetRepoRulesetOKApplicationJSON jx.Raw
 
 func (*ReposGetRepoRulesetOKApplicationJSON) reposGetRepoRulesetRes() {}
+
+type ReposGetRepoRulesetVersionInternalServerError BasicError
+
+func (*ReposGetRepoRulesetVersionInternalServerError) reposGetRepoRulesetVersionRes() {}
+
+type ReposGetRepoRulesetVersionNotFound BasicError
+
+func (*ReposGetRepoRulesetVersionNotFound) reposGetRepoRulesetVersionRes() {}
+
+type ReposGetRepoRulesetVersionOKApplicationJSON jx.Raw
+
+func (*ReposGetRepoRulesetVersionOKApplicationJSON) reposGetRepoRulesetVersionRes() {}
 
 type ReposGetRepoRulesetsInternalServerError BasicError
 

@@ -67,7 +67,7 @@ func rulesetTables() []string {
 		app_id INTEGER,
 		PRIMARY KEY (ruleset_id, position)
 	) STRICT, WITHOUT ROWID`,
-	}, rulesetActorTables()...)
+	}, append(rulesetActorTables(), rulesetVersionTable)...)
 }
 
 // rulesetActorTables are who a ruleset names, by ID.
@@ -118,7 +118,10 @@ func rulesetFeature() feature {
 }
 
 func applyRulesetCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.RepositoryRulesetCreated) error {
-	return writeRuleset(ctx, tx, ev.Seq, p.Repo, ts(ev), ts(ev), p.Ruleset)
+	if err := writeRuleset(ctx, tx, ev.Seq, p.Repo, ts(ev), ts(ev), p.Ruleset); err != nil {
+		return err
+	}
+	return writeRulesetVersion(ctx, tx, ev, ev.Seq, p.Repo, p.Ruleset)
 }
 
 func applyRulesetEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.RepositoryRulesetEdited) error {
@@ -131,11 +134,17 @@ func applyRulesetEdited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pr
 	if err := execOne(ctx, tx, `DELETE FROM rulesets WHERE id = ?`, p.ID); err != nil {
 		return err
 	}
-	return writeRuleset(ctx, tx, p.ID, p.Repo, created, ts(ev), p.Ruleset)
+	if err := writeRuleset(ctx, tx, p.ID, p.Repo, created, ts(ev), p.Ruleset); err != nil {
+		return err
+	}
+	return writeRulesetVersion(ctx, tx, ev, p.ID, p.Repo, p.Ruleset)
 }
 
 func applyRulesetDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.RepositoryRulesetDeleted) error {
-	return execOne(ctx, tx, `DELETE FROM rulesets WHERE id = ?`, p.ID)
+	if err := execOne(ctx, tx, `DELETE FROM rulesets WHERE id = ?`, p.ID); err != nil {
+		return err
+	}
+	return exec(ctx, tx, `DELETE FROM ruleset_versions WHERE ruleset_id = ?`, p.ID)
 }
 
 // writeRuleset writes a ruleset, what it lists and who it names.
@@ -204,17 +213,7 @@ func writeRulesetDismissers(ctx context.Context, tx *sql.Tx, id int64, owner str
 	if who == nil {
 		return nil
 	}
-	var actors []prdomain.BypassActor
-	for _, login := range who.Users {
-		actors = append(actors, prdomain.BypassActor{User: login})
-	}
-	for _, slug := range who.Apps {
-		actors = append(actors, prdomain.BypassActor{App: slug})
-	}
-	for _, slug := range who.Teams {
-		actors = append(actors, prdomain.BypassActor{Team: slug})
-	}
-	for i, a := range actors {
+	for i, a := range listedActors(*who) {
 		actor, team, err := namedIDs(ctx, tx, owner, a)
 		if err != nil {
 			return err
@@ -224,6 +223,21 @@ func writeRulesetDismissers(ctx context.Context, tx *sql.Tx, id int64, owner str
 		}
 	}
 	return nil
+}
+
+// listedActors are who a list names: users, then Apps, then teams.
+func listedActors(who prdomain.ActorList) []prdomain.BypassActor {
+	out := make([]prdomain.BypassActor, 0, len(who.Users)+len(who.Apps)+len(who.Teams))
+	for _, login := range who.Users {
+		out = append(out, prdomain.BypassActor{User: login})
+	}
+	for _, slug := range who.Apps {
+		out = append(out, prdomain.BypassActor{App: slug})
+	}
+	for _, slug := range who.Teams {
+		out = append(out, prdomain.BypassActor{Team: slug})
+	}
+	return out
 }
 
 func writeRulesetBypass(ctx context.Context, tx *sql.Tx, id int64, owner string, actors []prdomain.BypassActor) error {

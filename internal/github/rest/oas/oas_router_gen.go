@@ -38,16 +38,16 @@ var (
 	rn282AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn349AllowedHeaders = map[string]string{
+	rn355AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn341AllowedHeaders = map[string]string{
+	rn347AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn343AllowedHeaders = map[string]string{
+	rn349AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
-	rn348AllowedHeaders = map[string]string{
+	rn354AllowedHeaders = map[string]string{
 		"PUT": "Content-Type",
 	}
 	rn9AllowedHeaders = map[string]string{
@@ -59,7 +59,7 @@ var (
 	rn296AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn313AllowedHeaders = map[string]string{
+	rn319AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
 	rn267AllowedHeaders = map[string]string{
@@ -82,7 +82,7 @@ var (
 		"POST":   "Content-Type",
 		"PUT":    "Content-Type",
 	}
-	rn333AllowedHeaders = map[string]string{
+	rn339AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn51AllowedHeaders = map[string]string{
@@ -178,7 +178,7 @@ var (
 	rn112AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn331AllowedHeaders = map[string]string{
+	rn337AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn108AllowedHeaders = map[string]string{
@@ -251,10 +251,10 @@ var (
 	rn16AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn387AllowedHeaders = map[string]string{
+	rn393AllowedHeaders = map[string]string{
 		"PATCH": "Content-Type",
 	}
-	rn362AllowedHeaders = map[string]string{
+	rn368AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 	rn164AllowedHeaders = map[string]string{
@@ -263,11 +263,11 @@ var (
 	rn280AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
-	rn355AllowedHeaders = map[string]string{
+	rn361AllowedHeaders = map[string]string{
 		"DELETE": "Content-Type",
 		"POST":   "Content-Type",
 	}
-	rn363AllowedHeaders = map[string]string{
+	rn369AllowedHeaders = map[string]string{
 		"POST": "Content-Type",
 	}
 )
@@ -1936,7 +1936,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 									default:
 										s.notAllowed(w, r, notAllowedParams{
 											allowedMethods: "GET,POST",
-											allowedHeaders: rn349AllowedHeaders,
+											allowedHeaders: rn355AllowedHeaders,
 											acceptPost:     "application/json",
 											acceptPatch:    "",
 										})
@@ -1982,7 +1982,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "DELETE,GET,PATCH",
-												allowedHeaders: rn341AllowedHeaders,
+												allowedHeaders: rn347AllowedHeaders,
 												acceptPost:     "",
 												acceptPatch:    "application/json",
 											})
@@ -2099,7 +2099,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 													default:
 														s.notAllowed(w, r, notAllowedParams{
 															allowedMethods: "DELETE,GET,PUT",
-															allowedHeaders: rn343AllowedHeaders,
+															allowedHeaders: rn349AllowedHeaders,
 															acceptPost:     "",
 															acceptPatch:    "",
 														})
@@ -2202,7 +2202,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 														default:
 															s.notAllowed(w, r, notAllowedParams{
 																allowedMethods: "DELETE,GET,PUT",
-																allowedHeaders: rn348AllowedHeaders,
+																allowedHeaders: rn354AllowedHeaders,
 																acceptPost:     "",
 																acceptPatch:    "",
 															})
@@ -2758,7 +2758,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 																	default:
 																		s.notAllowed(w, r, notAllowedParams{
 																			allowedMethods: "DELETE,GET,PATCH",
-																			allowedHeaders: rn313AllowedHeaders,
+																			allowedHeaders: rn319AllowedHeaders,
 																			acceptPost:     "",
 																			acceptPatch:    "application/json",
 																		})
@@ -3037,7 +3037,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 												default:
 													s.notAllowed(w, r, notAllowedParams{
 														allowedMethods: "POST",
-														allowedHeaders: rn333AllowedHeaders,
+														allowedHeaders: rn339AllowedHeaders,
 														acceptPost:     "application/json",
 														acceptPatch:    "",
 													})
@@ -5806,7 +5806,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										default:
 											s.notAllowed(w, r, notAllowedParams{
 												allowedMethods: "POST",
-												allowedHeaders: rn331AllowedHeaders,
+												allowedHeaders: rn337AllowedHeaders,
 												acceptPost:     "application/json",
 												acceptPatch:    "",
 											})
@@ -6838,47 +6838,27 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 									}
 
-								case 'u': // Prefix: "ulesets"
+								case 'u': // Prefix: "ules"
 
-									if l := len("ulesets"); len(elem) >= l && elem[0:l] == "ulesets" {
+									if l := len("ules"); len(elem) >= l && elem[0:l] == "ules" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
 									if len(elem) == 0 {
-										switch r.Method {
-										case "GET":
-											s.handleReposGetRepoRulesetsRequest([2]string{
-												args[0],
-												args[1],
-											}, elemIsEscaped, w, r)
-										case "POST":
-											s.handleReposCreateRepoRulesetRequest([2]string{
-												args[0],
-												args[1],
-											}, elemIsEscaped, w, r)
-										default:
-											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "GET,POST",
-												allowedHeaders: rn285AllowedHeaders,
-												acceptPost:     "application/json",
-												acceptPatch:    "",
-											})
-										}
-
-										return
+										break
 									}
 									switch elem[0] {
-									case '/': // Prefix: "/"
+									case '/': // Prefix: "/branches/"
 
-										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+										if l := len("/branches/"); len(elem) >= l && elem[0:l] == "/branches/" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
-										// Param: "ruleset_id"
+										// Param: "branch"
 										// Leaf parameter, slashes are prohibited
 										idx := strings.IndexByte(elem, '/')
 										if idx >= 0 {
@@ -6890,34 +6870,176 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										if len(elem) == 0 {
 											// Leaf node.
 											switch r.Method {
-											case "DELETE":
-												s.handleReposDeleteRepoRulesetRequest([3]string{
-													args[0],
-													args[1],
-													args[2],
-												}, elemIsEscaped, w, r)
 											case "GET":
-												s.handleReposGetRepoRulesetRequest([3]string{
-													args[0],
-													args[1],
-													args[2],
-												}, elemIsEscaped, w, r)
-											case "PUT":
-												s.handleReposUpdateRepoRulesetRequest([3]string{
+												s.handleReposGetBranchRulesRequest([3]string{
 													args[0],
 													args[1],
 													args[2],
 												}, elemIsEscaped, w, r)
 											default:
 												s.notAllowed(w, r, notAllowedParams{
-													allowedMethods: "DELETE,GET,PUT",
-													allowedHeaders: rn298AllowedHeaders,
+													allowedMethods: "GET",
+													allowedHeaders: nil,
 													acceptPost:     "",
 													acceptPatch:    "",
 												})
 											}
 
 											return
+										}
+
+									case 'e': // Prefix: "ets"
+
+										if l := len("ets"); len(elem) >= l && elem[0:l] == "ets" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											switch r.Method {
+											case "GET":
+												s.handleReposGetRepoRulesetsRequest([2]string{
+													args[0],
+													args[1],
+												}, elemIsEscaped, w, r)
+											case "POST":
+												s.handleReposCreateRepoRulesetRequest([2]string{
+													args[0],
+													args[1],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "GET,POST",
+													allowedHeaders: rn285AllowedHeaders,
+													acceptPost:     "application/json",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/"
+
+											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											// Param: "ruleset_id"
+											// Match until "/"
+											idx := strings.IndexByte(elem, '/')
+											if idx < 0 {
+												idx = len(elem)
+											}
+											args[2] = elem[:idx]
+											elem = elem[idx:]
+
+											if len(elem) == 0 {
+												switch r.Method {
+												case "DELETE":
+													s.handleReposDeleteRepoRulesetRequest([3]string{
+														args[0],
+														args[1],
+														args[2],
+													}, elemIsEscaped, w, r)
+												case "GET":
+													s.handleReposGetRepoRulesetRequest([3]string{
+														args[0],
+														args[1],
+														args[2],
+													}, elemIsEscaped, w, r)
+												case "PUT":
+													s.handleReposUpdateRepoRulesetRequest([3]string{
+														args[0],
+														args[1],
+														args[2],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "DELETE,GET,PUT",
+														allowedHeaders: rn298AllowedHeaders,
+														acceptPost:     "",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+											switch elem[0] {
+											case '/': // Prefix: "/history"
+
+												if l := len("/history"); len(elem) >= l && elem[0:l] == "/history" {
+													elem = elem[l:]
+												} else {
+													break
+												}
+
+												if len(elem) == 0 {
+													switch r.Method {
+													case "GET":
+														s.handleReposGetRepoRulesetHistoryRequest([3]string{
+															args[0],
+															args[1],
+															args[2],
+														}, elemIsEscaped, w, r)
+													default:
+														s.notAllowed(w, r, notAllowedParams{
+															allowedMethods: "GET",
+															allowedHeaders: nil,
+															acceptPost:     "",
+															acceptPatch:    "",
+														})
+													}
+
+													return
+												}
+												switch elem[0] {
+												case '/': // Prefix: "/"
+
+													if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+														elem = elem[l:]
+													} else {
+														break
+													}
+
+													// Param: "version_id"
+													// Leaf parameter, slashes are prohibited
+													idx := strings.IndexByte(elem, '/')
+													if idx >= 0 {
+														break
+													}
+													args[3] = elem
+													elem = ""
+
+													if len(elem) == 0 {
+														// Leaf node.
+														switch r.Method {
+														case "GET":
+															s.handleReposGetRepoRulesetVersionRequest([4]string{
+																args[0],
+																args[1],
+																args[2],
+																args[3],
+															}, elemIsEscaped, w, r)
+														default:
+															s.notAllowed(w, r, notAllowedParams{
+																allowedMethods: "GET",
+																allowedHeaders: nil,
+																acceptPost:     "",
+																acceptPatch:    "",
+															})
+														}
+
+														return
+													}
+
+												}
+
+											}
+
 										}
 
 									}
@@ -7646,7 +7768,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "PATCH",
-										allowedHeaders: rn387AllowedHeaders,
+										allowedHeaders: rn393AllowedHeaders,
 										acceptPost:     "",
 										acceptPatch:    "application/json",
 									})
@@ -7875,7 +7997,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 							default:
 								s.notAllowed(w, r, notAllowedParams{
 									allowedMethods: "GET,POST",
-									allowedHeaders: rn362AllowedHeaders,
+									allowedHeaders: rn368AllowedHeaders,
 									acceptPost:     "application/json",
 									acceptPatch:    "",
 								})
@@ -8424,7 +8546,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "DELETE,GET,POST",
-										allowedHeaders: rn355AllowedHeaders,
+										allowedHeaders: rn361AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -8450,7 +8572,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								default:
 									s.notAllowed(w, r, notAllowedParams{
 										allowedMethods: "GET,POST",
-										allowedHeaders: rn363AllowedHeaders,
+										allowedHeaders: rn369AllowedHeaders,
 										acceptPost:     "application/json",
 										acceptPatch:    "",
 									})
@@ -15776,48 +15898,27 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 
 									}
 
-								case 'u': // Prefix: "ulesets"
+								case 'u': // Prefix: "ules"
 
-									if l := len("ulesets"); len(elem) >= l && elem[0:l] == "ulesets" {
+									if l := len("ules"); len(elem) >= l && elem[0:l] == "ules" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
 									if len(elem) == 0 {
-										switch method {
-										case "GET":
-											r.name = ReposGetRepoRulesetsOperation
-											r.summary = "Get all repository rulesets"
-											r.operationID = "repos/get-repo-rulesets"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/rulesets"
-											r.args = args
-											r.count = 2
-											return r, true
-										case "POST":
-											r.name = ReposCreateRepoRulesetOperation
-											r.summary = "Create a repository ruleset"
-											r.operationID = "repos/create-repo-ruleset"
-											r.operationGroup = ""
-											r.pathPattern = "/repos/{owner}/{repo}/rulesets"
-											r.args = args
-											r.count = 2
-											return r, true
-										default:
-											return
-										}
+										break
 									}
 									switch elem[0] {
-									case '/': // Prefix: "/"
+									case '/': // Prefix: "/branches/"
 
-										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+										if l := len("/branches/"); len(elem) >= l && elem[0:l] == "/branches/" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
-										// Param: "ruleset_id"
+										// Param: "branch"
 										// Leaf parameter, slashes are prohibited
 										idx := strings.IndexByte(elem, '/')
 										if idx >= 0 {
@@ -15829,36 +15930,166 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 										if len(elem) == 0 {
 											// Leaf node.
 											switch method {
-											case "DELETE":
-												r.name = ReposDeleteRepoRulesetOperation
-												r.summary = "Delete a repository ruleset"
-												r.operationID = "repos/delete-repo-ruleset"
-												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/rulesets/{ruleset_id}"
-												r.args = args
-												r.count = 3
-												return r, true
 											case "GET":
-												r.name = ReposGetRepoRulesetOperation
-												r.summary = "Get a repository ruleset"
-												r.operationID = "repos/get-repo-ruleset"
+												r.name = ReposGetBranchRulesOperation
+												r.summary = "Get rules for a branch"
+												r.operationID = "repos/get-branch-rules"
 												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/rulesets/{ruleset_id}"
-												r.args = args
-												r.count = 3
-												return r, true
-											case "PUT":
-												r.name = ReposUpdateRepoRulesetOperation
-												r.summary = "Update a repository ruleset"
-												r.operationID = "repos/update-repo-ruleset"
-												r.operationGroup = ""
-												r.pathPattern = "/repos/{owner}/{repo}/rulesets/{ruleset_id}"
+												r.pathPattern = "/repos/{owner}/{repo}/rules/branches/{branch}"
 												r.args = args
 												r.count = 3
 												return r, true
 											default:
 												return
 											}
+										}
+
+									case 'e': // Prefix: "ets"
+
+										if l := len("ets"); len(elem) >= l && elem[0:l] == "ets" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											switch method {
+											case "GET":
+												r.name = ReposGetRepoRulesetsOperation
+												r.summary = "Get all repository rulesets"
+												r.operationID = "repos/get-repo-rulesets"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/rulesets"
+												r.args = args
+												r.count = 2
+												return r, true
+											case "POST":
+												r.name = ReposCreateRepoRulesetOperation
+												r.summary = "Create a repository ruleset"
+												r.operationID = "repos/create-repo-ruleset"
+												r.operationGroup = ""
+												r.pathPattern = "/repos/{owner}/{repo}/rulesets"
+												r.args = args
+												r.count = 2
+												return r, true
+											default:
+												return
+											}
+										}
+										switch elem[0] {
+										case '/': // Prefix: "/"
+
+											if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											// Param: "ruleset_id"
+											// Match until "/"
+											idx := strings.IndexByte(elem, '/')
+											if idx < 0 {
+												idx = len(elem)
+											}
+											args[2] = elem[:idx]
+											elem = elem[idx:]
+
+											if len(elem) == 0 {
+												switch method {
+												case "DELETE":
+													r.name = ReposDeleteRepoRulesetOperation
+													r.summary = "Delete a repository ruleset"
+													r.operationID = "repos/delete-repo-ruleset"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/rulesets/{ruleset_id}"
+													r.args = args
+													r.count = 3
+													return r, true
+												case "GET":
+													r.name = ReposGetRepoRulesetOperation
+													r.summary = "Get a repository ruleset"
+													r.operationID = "repos/get-repo-ruleset"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/rulesets/{ruleset_id}"
+													r.args = args
+													r.count = 3
+													return r, true
+												case "PUT":
+													r.name = ReposUpdateRepoRulesetOperation
+													r.summary = "Update a repository ruleset"
+													r.operationID = "repos/update-repo-ruleset"
+													r.operationGroup = ""
+													r.pathPattern = "/repos/{owner}/{repo}/rulesets/{ruleset_id}"
+													r.args = args
+													r.count = 3
+													return r, true
+												default:
+													return
+												}
+											}
+											switch elem[0] {
+											case '/': // Prefix: "/history"
+
+												if l := len("/history"); len(elem) >= l && elem[0:l] == "/history" {
+													elem = elem[l:]
+												} else {
+													break
+												}
+
+												if len(elem) == 0 {
+													switch method {
+													case "GET":
+														r.name = ReposGetRepoRulesetHistoryOperation
+														r.summary = "Get repository ruleset history"
+														r.operationID = "repos/get-repo-ruleset-history"
+														r.operationGroup = ""
+														r.pathPattern = "/repos/{owner}/{repo}/rulesets/{ruleset_id}/history"
+														r.args = args
+														r.count = 3
+														return r, true
+													default:
+														return
+													}
+												}
+												switch elem[0] {
+												case '/': // Prefix: "/"
+
+													if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+														elem = elem[l:]
+													} else {
+														break
+													}
+
+													// Param: "version_id"
+													// Leaf parameter, slashes are prohibited
+													idx := strings.IndexByte(elem, '/')
+													if idx >= 0 {
+														break
+													}
+													args[3] = elem
+													elem = ""
+
+													if len(elem) == 0 {
+														// Leaf node.
+														switch method {
+														case "GET":
+															r.name = ReposGetRepoRulesetVersionOperation
+															r.summary = "Get repository ruleset version"
+															r.operationID = "repos/get-repo-ruleset-version"
+															r.operationGroup = ""
+															r.pathPattern = "/repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}"
+															r.args = args
+															r.count = 4
+															return r, true
+														default:
+															return
+														}
+													}
+
+												}
+
+											}
+
 										}
 
 									}

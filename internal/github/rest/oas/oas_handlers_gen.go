@@ -25993,6 +25993,109 @@ func (s *Server) handleReposGetBranchProtectionRequest(args [3]string, argsEscap
 	}
 }
 
+// handleReposGetBranchRulesRequest handles repos/get-branch-rules operation.
+//
+// Returns all active rules that apply to the specified branch. The branch does not need to exist;
+// rules that would apply to a branch with that name will be returned. All active rules that apply will
+// be returned, regardless of the level at which they are configured (e.g. repository or organization).
+// Rules in rulesets with "evaluate" or "disabled" enforcement statuses are not returned.
+//
+// GET /repos/{owner}/{repo}/rules/branches/{branch}
+func (s *Server) handleReposGetBranchRulesRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetBranchRulesOperation,
+			ID:   "repos/get-branch-rules",
+		}
+	)
+	params, err := decodeReposGetBranchRulesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response jx.Raw
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetBranchRulesOperation,
+			OperationSummary: "Get rules for a branch",
+			OperationID:      "repos/get-branch-rules",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "branch",
+					In:   "path",
+				}: params.Branch,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetBranchRulesParams
+			Response = jx.Raw
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetBranchRulesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetBranchRules(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetBranchRules(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetBranchRulesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposGetCollaboratorPermissionLevelRequest handles repos/get-collaborator-permission-level operation.
 //
 // Checks the repository permission and role of a collaborator.
@@ -27092,6 +27195,202 @@ func (s *Server) handleReposGetRepoRulesetRequest(args [3]string, argsEscaped bo
 	}
 
 	if err := encodeReposGetRepoRulesetResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetRepoRulesetHistoryRequest handles repos/get-repo-ruleset-history operation.
+//
+// Get the history of a repository ruleset.
+//
+// GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history
+func (s *Server) handleReposGetRepoRulesetHistoryRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetRepoRulesetHistoryOperation,
+			ID:   "repos/get-repo-ruleset-history",
+		}
+	)
+	params, err := decodeReposGetRepoRulesetHistoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetRepoRulesetHistoryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetRepoRulesetHistoryOperation,
+			OperationSummary: "Get repository ruleset history",
+			OperationID:      "repos/get-repo-ruleset-history",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "ruleset_id",
+					In:   "path",
+				}: params.RulesetID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetRepoRulesetHistoryParams
+			Response = ReposGetRepoRulesetHistoryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetRepoRulesetHistoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetRepoRulesetHistory(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetRepoRulesetHistory(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetRepoRulesetHistoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposGetRepoRulesetVersionRequest handles repos/get-repo-ruleset-version operation.
+//
+// Get a version of a repository ruleset.
+//
+// GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}
+func (s *Server) handleReposGetRepoRulesetVersionRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposGetRepoRulesetVersionOperation,
+			ID:   "repos/get-repo-ruleset-version",
+		}
+	)
+	params, err := decodeReposGetRepoRulesetVersionParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposGetRepoRulesetVersionRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposGetRepoRulesetVersionOperation,
+			OperationSummary: "Get repository ruleset version",
+			OperationID:      "repos/get-repo-ruleset-version",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "ruleset_id",
+					In:   "path",
+				}: params.RulesetID,
+				{
+					Name: "version_id",
+					In:   "path",
+				}: params.VersionID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposGetRepoRulesetVersionParams
+			Response = ReposGetRepoRulesetVersionRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposGetRepoRulesetVersionParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposGetRepoRulesetVersion(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposGetRepoRulesetVersion(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposGetRepoRulesetVersionResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

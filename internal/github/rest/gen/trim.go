@@ -280,6 +280,9 @@ var anyResponses = []string{ //nolint:gochecknoglobals // a constant list
 	// A ruleset (card 227), whose rules are a oneOf of some twenty-five
 	// objects, and whose keys differ by who asks.
 	"repos/get-repo-rulesets", "repos/get-repo-ruleset", "repos/create-repo-ruleset", "repos/update-repo-ruleset",
+	// The rules of a branch, and a ruleset's versions (card 229), whose state is
+	// a ruleset too.
+	"repos/get-branch-rules", "repos/get-repo-ruleset-history", "repos/get-repo-ruleset-version",
 }
 
 // asyncMergeResponses are the operations among anyResponses whose 4xx bodies

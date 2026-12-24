@@ -348,6 +348,14 @@ repos/create-repo-ruleset | "" | - | administration=write | allowed | repository
 repos/update-repo-ruleset | "" | - | administration=write | allowed | repository_ruleset_edited
 repos/delete-repo-ruleset | "" | - | administration=write | allowed | repository_ruleset_deleted
 
+# A branch's rules, and a ruleset's history (card 229, docs/rulesets.md#rest)
+# Scopes: believed, as the other ruleset operations'.
+# Permissions: documented ("Permissions required for GitHub Apps"): the rules of
+# a branch take what every App has, and the history takes write even to read.
+repos/get-branch-rules         | "" | - | metadata=read
+repos/get-repo-ruleset-history | "" | - | administration=write
+repos/get-repo-ruleset-version | "" | - | administration=write
+
 # Card 222: auto-merge, which no recording sends. The merge it leads to is the
 # twin's own event, not the mutation's.
 Mutation.enablePullRequestAutoMerge  | auto_merge_enabled
