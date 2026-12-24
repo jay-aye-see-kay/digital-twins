@@ -67,7 +67,7 @@ PIECES=${PIECES:-$ALL_PIECES}
 for piece in $PIECES; do
   [[ " $ALL_PIECES " == *" $piece "* ]] || { echo "no piece $piece: the pieces are $ALL_PIECES" >&2; exit 1; }
 done
-O=ghtwin-lab
+O=$CAPTURE_ORG
 S=cap-writes # the repository the pieces share, from create to delete
 CHARLIE_ID=$(lab_id charlie 362330955)
 ALPHA_ID=$(lab_id alpha 362317378)
@@ -75,7 +75,6 @@ THROWAWAY=() # repositories to delete on the way out
 TEAMS=()     # team slugs to delete on the way out
 PIECE=       # the piece running, for the undo
 
-gh_as() { GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/$1" gh "${@:2}"; }
 
 # reset_shared: the shared repository as create left it, after a repo piece
 # fails partway (the pass itself puts its settings back as it ends).

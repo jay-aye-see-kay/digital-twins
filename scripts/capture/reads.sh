@@ -10,7 +10,7 @@ here=$(dirname "$0")
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-reads"
-ORG=ghtwin-lab
+ORG=$CAPTURE_ORG
 
 note "private and missing repositories, by viewer"
 for who in anon invalid charlie alpha admin; do

@@ -25,7 +25,7 @@ here=$(dirname "$0")
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-git-graphql"
-O=ghtwin-lab
+O=$CAPTURE_ORG
 LOW=$(printf '%s' "$RUN" | tr 'A-Z' 'a-z')
 NAME=cap-gitq-$LOW
 R=$O/$NAME
@@ -38,7 +38,7 @@ undo() {
   set +e
   local r
   for r in ${CREATED[@]+"${CREATED[@]}"}; do
-    GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/admin" gh api -X DELETE "/repos/$O/$r" >/dev/null 2>&1
+    gh_as admin api -X DELETE "/repos/$O/$r" >/dev/null 2>&1
   done
   _capture_cleanup
 }

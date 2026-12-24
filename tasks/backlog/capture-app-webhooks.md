@@ -1,5 +1,7 @@
 # Capture an App's webhook deliveries
 
+**Planned**: [capture plans](../../docs/capture-plans.md) 40 to 60, for any account and not only the test org's; `scripts/capture/plans/list.sh questions` says which step settles which question. What is left is to run them, and then to make recordings of what they save.
+
 Needs test org: yes, all of it. An installed App whose webhook is on, with its key, and a way to receive or read its deliveries. The lab's reader App has its webhook off and the writer App can't be installed. No prerequisite for cards 180 to 192.
 
 > What only a real delivery can settle in [webhooks](../../docs/webhooks.md#open-questions), most urgent for a reviewer App first.

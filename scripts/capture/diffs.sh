@@ -20,7 +20,7 @@ here=$(dirname "$0")
 . "$here/lib.sh"
 . "$here/pr.sh"
 
-REPO=ghtwin-lab/sandbox-a
+REPO=$CAPTURE_ORG/$CAPTURE_REPO
 SCENARIO=${1:-diffs} # or diff-lines: added and rewritten files around the line cap
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 BASE=capture/$SCENARIO-base-$RUN

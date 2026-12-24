@@ -20,7 +20,7 @@ here=$(dirname "$0")
 . "$here/lib.sh"
 
 PULLS=${PULLS:-ghtwin-lab/sandbox-a/7 ghtwin-lab/sandbox-a/8 ghtwin-lab/sandbox-a/9 ghtwin-lab/sandbox-b/3 ghtwin-lab/sandbox-b/4}
-REPO=ghtwin-lab/sandbox-a
+REPO=$CAPTURE_ORG/$CAPTURE_REPO
 PR=7 # the diffs pull request: the one most of the variations read
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-media-types"

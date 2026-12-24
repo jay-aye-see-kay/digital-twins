@@ -197,6 +197,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
 - [fidelity](docs/fidelity.md): recordings, replay, scoring, declarations
 - [raw-captures](docs/raw-captures.md): real GitHub's answers
+- [capture-plans](docs/capture-plans.md): captures ready to run, for any account
 - [test-org](docs/test-org.md): the lab org, actors, runbooks; [setup](docs/test-org-setup.md)
 - [contracts](docs/contracts.md): consumer workflows checked offline
 - [api-agreement](docs/api-agreement.md): REST against GraphQL; its [scaling](docs/agreement-scaling.md) and [mutation gate](docs/mutation.md)

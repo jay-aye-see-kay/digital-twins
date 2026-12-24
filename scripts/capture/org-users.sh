@@ -12,7 +12,7 @@ here=$(dirname "$0")
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-org-users"
-O=ghtwin-lab
+O=$CAPTURE_ORG
 VIEWERS=(admin alpha bravo charlie)
 # anon has 60 REST requests an hour for the whole machine, so it reads a
 # short list: both versions together must stay under that.

@@ -1,5 +1,7 @@
 # Capture the merge queue
 
+**Planned**: [capture plans](../../docs/capture-plans.md) 11 and 30 to 36, for any account and not only the test org's; `scripts/capture/plans/list.sh questions` says which step settles which question. What is left is to run them, and then to make recordings of what they save.
+
 Needs test org: yes, with an **admin** (flagged since 2026-12-13, [test org](../../docs/test-org.md)) to make the ruleset. The test org can have a queue: its repositories are public and an organisation's. The questions are [Q1 to Q112](../../docs/merge-queue.md#open-questions). A throwaway branch of `sandbox-a` as the base, never `main`, with one ruleset that names it: a queue with `check_response_timeout_minutes` 1 to 5 and one required check that a writer posts as a commit status, so that no workflow runs. Everything deleted after.
 
 In the order that matters to a consumer:

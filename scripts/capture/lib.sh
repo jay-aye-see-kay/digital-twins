@@ -11,11 +11,17 @@
 #   expect <status>...                   # fail unless the last status is one of these
 #   note <text>                          # a step marker, saved in order
 #   lab_id <persona|org:login> <id>      # an account's GitHub ID (the twin's in a dry run)
+#   gh_as <persona> <gh args>...         # the gh command as a persona, not saved
+#   login_of <persona>                   # its login
+#
+# Which organisation, accounts and Apps these are is configuration, not code:
+# CAPTURE_CONFIG names a file like config/example.env, and
+# config/ghtwin-lab.env is the default.
 #
 # Call rest and gql directly, not in $(...): they keep state (the sequence
 # number, cached tokens) that a subshell would lose. Read results with last.
 #
-# Persona tokens come from gh (GH_CONFIG_DIR=~/.config/gh-ghtwin/<persona>);
+# Persona tokens come from gh (GH_CONFIG_DIR=$CAPTURE_GH_HOME/<persona>);
 # `anon` sends no token and `invalid` a well-formed token GitHub won't know.
 # Prefix a call with API_VERSION=... to send another REST API version, or
 # API_VERSION= to send none, and with HEADER="Name: value" to send one more
@@ -24,13 +30,13 @@
 # media type, application/vnd.github.v3.diff say).
 #
 # Apps. `reader-app` and `writer-app` act as the installation of
-# ghtwin-app-reader or ghtwin-app-writer: the library mints an installation
+# the App that CAPTURE_APP_reader or CAPTURE_APP_writer names: the library mints an installation
 # token from the App's key in 1Password (`op`), keeps it in memory for the run
 # and revokes it when the script exits. `reader-app-jwt` and `writer-app-jwt`
 # act as the App itself, with a short-lived App JWT (GET /app,
 # /app/installations: the `app` profile). A JWT needs "Authorization: Bearer"
 # (the only scheme used here). `writer-app` fails with a clear message until
-# the item `ghtwin-app-writer` exists (card 046).
+# the App's item exists.
 #
 # Tokens and JWTs reach curl on stdin, never on a command line, the key reaches
 # openssl as a file descriptor, and the saved request names the persona
@@ -41,6 +47,36 @@ set -euo pipefail
 _CAPTURE_LIB=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CAPTURE_ROOT=${CAPTURE_ROOT:-$_CAPTURE_LIB/../../captures}
 API=https://api.github.com
+CAPTURE_CONFIG=${CAPTURE_CONFIG:-$_CAPTURE_LIB/config/ghtwin-lab.env}
+[ -f "$CAPTURE_CONFIG" ] || {
+  echo "no capture configuration at $CAPTURE_CONFIG (CAPTURE_CONFIG; see scripts/capture/config/example.env)" >&2
+  exit 1
+}
+# shellcheck source=/dev/null
+. "$CAPTURE_CONFIG"
+
+_config() { # <prefix> <name>: the value of CAPTURE_<prefix>_<name>, maybe empty
+  local var=CAPTURE_$1_${2//-/_}
+  printf '%s' "${!var:-}"
+}
+
+login_of() { # <persona>
+  local l
+  l=$(_config LOGIN "$1")
+  [ -n "$l" ] || {
+    echo "$CAPTURE_CONFIG names no login for $1 (CAPTURE_LOGIN_$1)" >&2
+    return 1
+  }
+  printf '%s' "$l"
+}
+
+_gh_dir() { # <persona>: its gh configuration directory
+  local d
+  d=$(_config GH "$1")
+  printf '%s/%s' "$CAPTURE_GH_HOME" "${d:-$1}"
+}
+
+gh_as() { GH_CONFIG_DIR=$(_gh_dir "$1") gh "${@:2}"; }
 
 # Dry run (card 087): with CAPTURE_TWIN set (scripts/capture/dry-run.sh sets
 # it), every request goes to a twin on this machine's loopback instead of
@@ -80,7 +116,7 @@ if [ -n "${CAPTURE_TWIN:-}" ]; then
   sleep() { [ "${1%%.*}" -lt 30 ] || command sleep "$@"; }
 fi
 API_VERSION=${API_VERSION-2022-11-28}
-USER_AGENT=ghtwin-capture
+USER_AGENT=${CAPTURE_USER_AGENT:-api-capture}
 declare -A _TOKENS=()
 declare -A _TOKEN_AT=()  # when an App token was minted (epoch seconds)
 _INSTALLATION_PERSONAS=() # the installation tokens to revoke at exit
@@ -111,22 +147,28 @@ _b64url() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
 
 # _app_ref <reader|writer> <field>: a field of the App's 1Password item.
 _app_ref() {
-  local item=ghtwin-app-$1
+  local item
+  item=$(_config APP "$1")
+  [ -n "$item" ] || {
+    echo "$CAPTURE_CONFIG names no $1 App (CAPTURE_APP_$1)" >&2
+    return 1
+  }
   if [ -n "${CAPTURE_TWIN:-}" ]; then
     _twin_app_ref "$@"
     return
   fi
-  op read "op://ghtwin/$item/$2" 2>/dev/null || {
-    echo "cannot read op://ghtwin/$item/$2: the item may not exist yet (card 046 creates ghtwin-app-writer), or 1Password is locked" >&2
+  op read "op://$CAPTURE_OP_VAULT/$item/$2" 2>/dev/null || {
+    echo "cannot read op://$CAPTURE_OP_VAULT/$item/$2: the item may not exist yet, or 1Password is locked" >&2
     return 1
   }
 }
 
 # _twin_app_ref <reader|writer> <field>: in a dry run, the App's client ID
 # (which a JWT may name as its issuer), its key (CAPTURE_TWIN_KEYS/<slug>.pem)
-# and its installation on ghtwin-lab, asked of the twin with a JWT.
+# and its installation on the organisation, asked of the twin with a JWT.
 _twin_app_ref() {
-  local slug=ghtwin-app-$1
+  local slug
+  slug=$(_config APP "$1")
   case $2 in
   app-id) sed -n 's/^client_id=//p' "$CAPTURE_TWIN_KEYS/$slug.env" ;;
   private-key.pem) cat "$CAPTURE_TWIN_KEYS/$slug.pem" ;;
@@ -135,7 +177,7 @@ _twin_app_ref() {
     jwt=$(_app_jwt "$1") || return 1
     printf 'header = "Authorization: Bearer %s"\n' "$jwt" |
       curl -sS -K - -H "Accept: application/vnd.github+json" "$API/app/installations" |
-      jq -er '.[] | select(.account.login == "ghtwin-lab") | .id'
+      jq -er --arg o "$CAPTURE_ORG" '.[] | select(.account.login == $o) | .id'
     ;;
   *) return 1 ;;
   esac
@@ -199,7 +241,7 @@ _load_token() { # <persona>
     _TOKENS[$1]=gho_dry_$1
   fi
   if [ -z "${_TOKENS[$1]:-}" ]; then
-    _TOKENS[$1]=$(GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/$1" gh auth token)
+    _TOKENS[$1]=$(gh_as "$1" auth token)
   fi
 }
 

@@ -38,7 +38,7 @@ here=$(dirname "$0")
 
 RUN=$(date -u +%Y%m%dT%H%M%SZ)
 capture_start "$RUN-issues-fields"
-O=ghtwin-lab
+O=$CAPTURE_ORG
 LOW=$(printf '%s' "$RUN" | tr 'A-Z' 'a-z')
 NAME=cap-fld-$LOW
 NAME2=cap-fld2-$LOW
@@ -49,7 +49,7 @@ CREATED=()
 WRITE_GAP=${WRITE_GAP:-6}
 READER_APP=${READER_APP:-1}
 
-gh_admin() { GH_CONFIG_DIR="$HOME/.config/gh-ghtwin/admin" gh "$@"; }
+gh_admin() { gh_as admin "$@"; }
 undo() {
   set +e
   local r

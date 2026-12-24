@@ -2,7 +2,7 @@
 
 > What exists in the `ghtwin-lab` test org, how to authenticate as each actor, what we learned about it, and the runbooks for the captures still to make.
 
-The org exists to record fidelity tests against real GitHub. It was set up by hand, following [the setup handover](test-org-setup.md). This doc says how it is now.
+The org exists to record fidelity tests against real GitHub. It was set up by hand, following [the setup handover](test-org-setup.md). This doc says how it is now. The [capture plans](capture-plans.md) need neither this org nor its accounts.
 
 ## Status
 
