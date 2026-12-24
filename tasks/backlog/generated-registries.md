@@ -9,3 +9,5 @@ Order matters: the first matching declaration explains a divergence. So the gene
 The other lists this idea named are done without a generator: the projection's features (card 160) and the agreement suite's entities and shards (card 161).
 
 Measured by card 240: none of the 150 commits before it touched `declarations.go`. Not a hotspot now; leave it until captures bring declarations back.
+
+Measured again on 2026-12-24: none of the 326 commits before it touched `declarations.go` either. Still not a hotspot.
