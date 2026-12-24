@@ -31,7 +31,7 @@ func where(t *testing.T, r reply) []string {
 
 func TestIssueListsFilters(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, c := range []struct {
 		who, path string
 		want      string
@@ -74,7 +74,7 @@ func TestIssueListsFilters(t *testing.T) {
 // 328 and the `issues` capture 004).
 func TestIssueListsHavePullRequestsAndRepositories(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	items := f.get(world.Dana, "/issues?filter=all&state=all&per_page=100").list(t)
 	var pulls, plain int
 	for _, it := range items {
@@ -102,7 +102,7 @@ func TestIssueListsHavePullRequestsAndRepositories(t *testing.T) {
 // listed to those who can read it and to no one else.
 func TestIssueListsOfPrivateRepositories(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	if got := fmt.Sprint(where(t, f.get("tom", "/issues?filter=created&state=all"))); got != "[acme/ops#4]" {
 		t.Errorf("tom's: %s", got)
 	}
@@ -126,7 +126,7 @@ func TestIssueListsOfPrivateRepositories(t *testing.T) {
 // though assigned in the organisation's repository).
 func TestUserIssuesAreOwnedAndDirectRepositories(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	if got := where(t, f.get(world.Owner, "/user/issues?filter=all&state=all")); len(got) != 0 {
 		t.Errorf("owen owns no repository and has no direct grant: %v", got)
 	}
@@ -140,7 +140,7 @@ func TestUserIssuesAreOwnedAndDirectRepositories(t *testing.T) {
 
 func TestOrgIssuesAreForMembers(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	wantStatus(t, f.get(world.Erin, "/orgs/acme/issues?filter=all"), http.StatusNotFound, "Not Found")
 	r := f.get(world.Erin, "/orgs/acme/issues?filter=all")
 	if got := str(t, r.object(t), "documentation_url"); !strings.HasSuffix(got, "#list-organization-issues-assigned-to-the-authenticated-user") {
@@ -165,7 +165,7 @@ func TestOrgIssuesAreForMembers(t *testing.T) {
 
 func TestIssueListsRefuse(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, path := range []string{"/issues", "/user/issues", "/orgs/acme/issues"} {
 		wantStatus(t, f.get("", path), http.StatusUnauthorized, "Requires authentication")
 		r := f.get(world.Alice, path+"?filter=bogus")

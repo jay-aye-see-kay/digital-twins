@@ -33,7 +33,7 @@ func TestRepositoryLabels(t *testing.T) {
 
 func TestRepositoryLabelByName(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("erin", `{ repository(owner: "acme", name: "api") { label(name: "BUG") { name color isDefault repository { nameWithOwner } } } }`).
 		want(t, `{"repository":{"label":{"name":"bug","color":"d73a4a","isDefault":true,"repository":{"nameWithOwner":"acme/api"}}}}`)
 	f.ask("erin", `{ repository(owner: "acme", name: "api") { label(name: "nope") { name } } }`).
@@ -42,7 +42,7 @@ func TestRepositoryLabelByName(t *testing.T) {
 
 func TestRepositoryMilestones(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ repository(owner: "acme", name: "api") { milestones(%s) { totalCount nodes { number title state closed progressPercentage openIssueCount closedIssueCount viewerCanClose viewerCanReopen repository { nameWithOwner } } } } }`
 	f.ask("bob", fmt.Sprintf(q, `first: 10`)).want(t, `{"repository":{"milestones":{"totalCount":2,"nodes":[
 		{"number":1,"title":"v1.0","state":"CLOSED","closed":true,"progressPercentage":100.0,"openIssueCount":0,"closedIssueCount":2,"viewerCanClose":false,"viewerCanReopen":true,"repository":{"nameWithOwner":"acme/api"}},

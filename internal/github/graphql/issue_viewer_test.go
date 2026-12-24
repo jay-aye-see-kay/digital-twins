@@ -121,7 +121,7 @@ func TestIssueViewerSubscription(t *testing.T) {
 // the fields with no model behind them.
 func TestIssueViewerFields(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// A body of one line of plain words renders to itself and one
 	// paragraph; one with Markdown in it says so.
 	f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { issue(number: 14) { body bodyText bodyHTML } } }`).

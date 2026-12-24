@@ -66,7 +66,7 @@ func TestPullProjectItemsEmpty(t *testing.T) {
 // shows no projects either way.
 func TestPullProjectItemsNeedReadProject(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.askVars(world.Alice, ghProjectItems, ghProjectVars(1))
 	r.wantData(t, `null`)
 	got := make([]string, 0, len(r.Errors))
@@ -154,7 +154,7 @@ func TestNoProjectCause(t *testing.T) {
 		}
 	}
 	// The writes that take projects refuse them, before anything is appended.
-	f := newBase(t)
+	f := readBase(t)
 	repo := f.id(`{ repository(owner: "acme", name: "api") { id } }`, "repository", "id")
 	issue := f.id(`{ repository(owner: "acme", name: "api") { issue(number: 14) { id } } }`, "repository", "issue", "id")
 	for _, c := range []struct{ query, field string }{

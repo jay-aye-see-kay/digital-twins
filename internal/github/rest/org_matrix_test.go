@@ -64,7 +64,7 @@ func errorOf(t *testing.T, r reply) (message, docs, status string) {
 }
 
 func TestOrgProfile(t *testing.T) { // GET /orgs/{org} (profile fields)
-	f := newBase(t)
+	f := readBase(t)
 	statuses(t, f, "/orgs/acme", map[string]int{owen: 200, alice: 200, dave: 200, erin: 200, anon: 200, appBot: 200})
 	for _, v := range []string{owen, alice, erin, anon} {
 		o := f.get(v, "/orgs/acme").object(t)
@@ -75,7 +75,7 @@ func TestOrgProfile(t *testing.T) { // GET /orgs/{org} (profile fields)
 }
 
 func TestOrgFullDetailFieldsByViewer(t *testing.T) { // GET /orgs/{org}, full-detail fields
-	f := newBase(t)
+	f := readBase(t)
 	owner := f.get(owen, "/orgs/acme").object(t)
 	// An owner: the settings' values (observed 2026-11-29 for ghtwin-admin).
 	if owner["default_repository_permission"] != "read" || owner["two_factor_requirement_enabled"] != true ||
@@ -112,7 +112,7 @@ func TestOrgFullDetailFieldsByViewer(t *testing.T) { // GET /orgs/{org}, full-de
 }
 
 func TestUnknownOrgIsNotFound(t *testing.T) { // GET /orgs/{org}, unknown org
-	f := newBase(t)
+	f := readBase(t)
 	statuses(t, f, "/orgs/nosuchorg", map[string]int{owen: 404, alice: 404, dave: 404, erin: 404, anon: 404, appBot: 404})
 	msg, docs, status := errorOf(t, f.get(erin, "/orgs/nosuchorg"))
 	if msg != "Not Found" || docs != "https://docs.github.com/rest/orgs/orgs#get-an-organization" || status != "404" {
@@ -175,7 +175,7 @@ func TestMembersList(t *testing.T) { // GET /orgs/{org}/members
 }
 
 func TestPublicMembers(t *testing.T) { // GET /orgs/{org}/public_members
-	f := newBase(t)
+	f := readBase(t)
 	for _, v := range []string{owen, alice, dana, dave, erin, anon, appBot} {
 		r := f.get(v, "/orgs/acme/public_members")
 		if r.Status != 200 || !slices.Equal(logins(t, r, "login"), []string{"alice"}) {
@@ -198,7 +198,7 @@ func TestPublicMembers(t *testing.T) { // GET /orgs/{org}/public_members
 }
 
 func TestMemberCheck(t *testing.T) { // GET /orgs/{org}/members/{user}
-	f := newBase(t)
+	f := readBase(t)
 	statuses(t, f, "/orgs/acme/members/bob", map[string]int{owen: 204, alice: 204, dana: 204, appBot: 204})
 	statuses(t, f, "/orgs/acme/members/erin", map[string]int{owen: 404, alice: 404, dana: 404, appBot: 404})
 	// A pending invitee isn't a member (observed 2026-11-29).
@@ -226,7 +226,7 @@ func TestMemberCheck(t *testing.T) { // GET /orgs/{org}/members/{user}
 }
 
 func TestMembership(t *testing.T) { // GET /orgs/{org}/memberships/{user}
-	f := newBase(t)
+	f := readBase(t)
 	statuses(t, f, "/orgs/acme/memberships/bob", map[string]int{owen: 200, alice: 200, dana: 200, appBot: 200, anon: 401})
 	// A non-member gets a 403 for a user that exists and a 404 for one that
 	// doesn't; a member a 404 for a user with no membership (observed).
@@ -267,7 +267,7 @@ func TestMembership(t *testing.T) { // GET /orgs/{org}/memberships/{user}
 }
 
 func TestPendingInvitations(t *testing.T) { // GET /orgs/{org}/invitations
-	f := newBase(t)
+	f := readBase(t)
 	// Owners only; a member and a non-member get the same 403 (observed). An
 	// App has no administration permission in the twin (believed).
 	statuses(t, f, "/orgs/acme/invitations", map[string]int{owen: 200, alice: 403, dana: 403, dave: 403, erin: 403, carol: 403, anon: 401, appBot: 403})
@@ -322,7 +322,7 @@ func TestOutsideCollaborators(t *testing.T) { // GET /orgs/{org}/outside_collabo
 }
 
 func TestRepositoryPublic(t *testing.T) { // GET /repos/{o}/{r}, public repo
-	f := newBase(t)
+	f := readBase(t)
 	statuses(t, f, "/repos/acme/api", map[string]int{owen: 200, alice: 200, dana: 200, dave: 200, erin: 200, anon: 200, appBot: 200})
 	perms := func(v string) any { return f.get(v, "/repos/acme/api").object(t)["permissions"] }
 	all := map[string]any{"admin": true, "maintain": true, "push": true, "triage": true, "pull": true}
@@ -353,7 +353,7 @@ func TestRepositoryPublic(t *testing.T) { // GET /repos/{o}/{r}, public repo
 }
 
 func TestRepositoryPrivate(t *testing.T) { // GET /repos/{o}/{r}, private repo
-	f := newBase(t)
+	f := readBase(t)
 	// acme/ops: members through the base permission, everyone else 404.
 	statuses(t, f, "/repos/acme/ops", map[string]int{owen: 200, alice: 200, dana: 200, appBot: 200, dave: 404, erin: 404, anon: 404, carol: 404})
 	// acme/billing: dave has a direct grant, an outside collaborator.
@@ -364,7 +364,7 @@ func TestRepositoryPrivate(t *testing.T) { // GET /repos/{o}/{r}, private repo
 }
 
 func TestRepositoryMissingIsTheSameAsHidden(t *testing.T) { // GET /repos/{o}/{r}, repo that doesn't exist
-	f := newBase(t)
+	f := readBase(t)
 	hidden := f.get(erin, "/repos/acme/ops")
 	for _, v := range []string{owen, alice, erin, anon, appBot} {
 		missing := f.get(v, "/repos/acme/nosuchrepo")
@@ -385,7 +385,7 @@ func TestRepositoryMissingIsTheSameAsHidden(t *testing.T) { // GET /repos/{o}/{r
 }
 
 func TestOrgRepositories(t *testing.T) { // GET /orgs/{org}/repos
-	f := newBase(t)
+	f := readBase(t)
 	for viewer, want := range map[string][]string{
 		owen: {"acme/api", "acme/ops", "acme/billing"}, alice: {"acme/api", "acme/ops", "acme/billing"}, dana: {"acme/api", "acme/ops", "acme/billing"},
 		appBot: {"acme/api", "acme/ops", "acme/billing"},
@@ -400,7 +400,7 @@ func TestOrgRepositories(t *testing.T) { // GET /orgs/{org}/repos
 }
 
 func TestRepositoryPermissionsObject(t *testing.T) { // REST `permissions` object, by viewer
-	f := newBase(t)
+	f := readBase(t)
 	// In a list as in a repository, from the effective permission.
 	for _, e := range f.get(alice, "/orgs/acme/repos").list(t) {
 		p := sub(t, e, "permissions")
@@ -427,7 +427,7 @@ func TestRepositoryPermissionsObject(t *testing.T) { // REST `permissions` objec
 }
 
 func TestCollaborators(t *testing.T) { // GET .../collaborators
-	f := newBase(t)
+	f := readBase(t)
 	// acme/api is public. Push access lists them (owner, members at their level);
 	// a member with only base read is forbidden (a 403 on a public repository, observed for a non-member).
 	// Maintain is above push (the spec: listing needs "write, maintain, or admin").
@@ -472,7 +472,7 @@ func TestCollaborators(t *testing.T) { // GET .../collaborators
 }
 
 func TestCollaboratorPermission(t *testing.T) { // GET .../collaborators/{user}/permission
-	f := newBase(t)
+	f := readBase(t)
 	statuses(t, f, "/repos/acme/api/collaborators/dana/permission", map[string]int{owen: 200, alice: 200, dana: 403, erin: 403, anon: 401, appBot: 403})
 	statuses(t, f, "/repos/acme/ops/collaborators/dana/permission", map[string]int{owen: 200, dana: 404, erin: 404})
 	msg, docs, _ := errorOf(t, f.get(erin, "/repos/acme/api/collaborators/dana/permission"))
@@ -509,7 +509,7 @@ func TestCollaboratorPermission(t *testing.T) { // GET .../collaborators/{user}/
 }
 
 func TestUserProfiles(t *testing.T) { // GET /users/{user}
-	f := newBase(t)
+	f := readBase(t)
 	statuses(t, f, "/users/alice", map[string]int{owen: 200, alice: 200, dave: 200, erin: 200, anon: 200, appBot: 200})
 	statuses(t, f, "/users/acme", map[string]int{owen: 200, anon: 200}) // an organisation's login is a user here (observed)
 	r := f.get(anon, "/users/nosuchuser")
@@ -555,7 +555,7 @@ func TestUserProfiles(t *testing.T) { // GET /users/{user}
 }
 
 func TestAuthenticatedUser(t *testing.T) { // GET /user
-	f := newBase(t)
+	f := readBase(t)
 	for _, v := range []string{owen, alice, dana, carol, dave, erin} {
 		r := f.get(v, "/user")
 		o := r.object(t)
@@ -576,7 +576,7 @@ func TestAuthenticatedUser(t *testing.T) { // GET /user
 }
 
 func TestViewersOrganisations(t *testing.T) { // GET /user/orgs, GET /user/memberships/orgs
-	f := newBase(t)
+	f := readBase(t)
 	for viewer, want := range map[string][]string{owen: {"acme"}, alice: {"acme"}, dana: {"acme"}, dave: nil, erin: nil, carol: nil} {
 		r := f.get(viewer, "/user/orgs")
 		if got := logins(t, r, "login"); r.Status != 200 || !slices.Equal(got, want) {
@@ -612,7 +612,7 @@ func TestViewersOrganisations(t *testing.T) { // GET /user/orgs, GET /user/membe
 }
 
 func TestInstallationRepositories(t *testing.T) { // GET /installation/repositories
-	f := newBase(t)
+	f := readBase(t)
 	// Observed 2026-11-29: 403 with this message for a user's token, 401 for none.
 	statuses(t, f, "/installation/repositories", map[string]int{owen: 403, alice: 403, erin: 403, anon: 401, appBot: 200})
 	msg, docs, _ := errorOf(t, f.get(alice, "/installation/repositories"))
@@ -638,7 +638,7 @@ func TestInstallationRepositories(t *testing.T) { // GET /installation/repositor
 }
 
 func TestListsAreDeterministic(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	for _, p := range []string{"/orgs/acme/repos", "/orgs/acme/members", "/user/repos"} {
 		a, b := f.get(owen, p), f.get(owen, p)
 		if a.Raw != b.Raw || strings.Count(a.Raw, "\n") > 0 {

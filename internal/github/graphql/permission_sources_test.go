@@ -52,7 +52,7 @@ func TestPermissionSources(t *testing.T) {
 // so a token without it gets one INSUFFICIENT_SCOPES for each and no data.
 func TestPermissionSourcesNeedAdminOrg(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("alice", fmt.Sprintf(sourcesQuery, "acme", "api"))
 	r.wantData(t, `null`)
 	if len(r.Errors) != 2 ||

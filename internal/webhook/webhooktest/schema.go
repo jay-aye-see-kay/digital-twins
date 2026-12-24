@@ -57,6 +57,15 @@ type Validator struct {
 type omission struct {
 	schema, path, reason string
 	sometimes            bool
+	// pattern is whether schema is a pattern of path.Match, not a name:
+	// listed compares a name without matching it.
+	pattern bool
+}
+
+// named sets the schema and path a line's field names.
+func (o *omission) named(field string) {
+	o.schema, o.path, _ = strings.Cut(field, ".")
+	o.pattern = strings.ContainsAny(o.schema, `*?[\`)
 }
 
 func newValidator(schemas []byte, omitted, corrected string) (*Validator, error) {
@@ -78,7 +87,7 @@ func newValidator(schemas []byte, omitted, corrected string) (*Validator, error)
 		field, reason, _ := strings.Cut(line, " ")
 		o := omission{reason: strings.TrimSpace(reason)}
 		field, o.sometimes = strings.CutPrefix(field, "?")
-		o.schema, o.path, _ = strings.Cut(field, ".")
+		o.named(field)
 		some, _ := v.has(o)
 		switch {
 		case seen[field]:
@@ -152,7 +161,7 @@ func (v *Validator) correct(corrected string) error {
 		field, rest, _ := strings.Cut(line, " ")
 		kind, reason, _ := strings.Cut(rest, " ")
 		o := omission{reason: strings.TrimSpace(reason)}
-		o.schema, o.path, _ = strings.Cut(field, ".")
+		o.named(field)
 		some, lacks := v.has(o)
 		switch {
 		case seen[field]:
@@ -414,7 +423,11 @@ func (v *Validator) object(s *node, value map[string]any, p place) result {
 // listed is the line of a list for a property.
 func listed(list []omission, p place) (omission, bool) {
 	for _, o := range list {
-		if ok, _ := path.Match(o.schema, p.schema); !ok {
+		if o.pattern {
+			if ok, _ := path.Match(o.schema, p.schema); !ok {
+				continue
+			}
+		} else if o.schema != p.schema {
 			continue
 		}
 		anywhere, deep := strings.CutPrefix(o.path, "*.")

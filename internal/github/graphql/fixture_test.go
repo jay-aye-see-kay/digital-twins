@@ -3,12 +3,14 @@ package graphql
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,13 +47,7 @@ func newFixture(t *testing.T, limits *ratelimit.Limiter) *fixture {
 // come before the clock's start.
 func newSeeded(t *testing.T, limits *ratelimit.Limiter, seed []byte) *fixture {
 	t.Helper()
-	// A step clock starting after the seed's last event (2025-04-15), so the
-	// whole base world is visible and events appended by a test come later.
-	clk, err := clock.NewStep(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, h, err := seeded(limits, seed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,15 +56,60 @@ func newSeeded(t *testing.T, limits *ratelimit.Limiter, seed []byte) *fixture {
 			t.Error(err)
 		}
 	})
+	return &fixture{t: t, tw: tw, h: h}
+}
+
+// seeded is the twin and handler of newSeeded.
+func seeded(limits *ratelimit.Limiter, seed []byte) (*twin.Twin, http.Handler, error) {
+	// A step clock starting after the seed's last event (2025-04-15), so the
+	// whole base world is visible and events appended by a test come later.
+	clk, err := clock.NewStep(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Second)
+	if err != nil {
+		return nil, nil, fmt.Errorf("clock: %w", err)
+	}
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	if err != nil {
+		return nil, nil, fmt.Errorf("twin: %w", err)
+	}
 	var spend budget.Limits = tw.Limits()
 	if limits != nil {
 		spend = limits.On(tw.Clock())
 	}
 	h, err := New(auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), spend, tw.Clock()), tw.Reader(), tw.Pulls(), tw.Writer())
 	if err != nil {
+		return nil, nil, errors.Join(fmt.Errorf("handler: %w", err), tw.Close())
+	}
+	return tw, h, nil
+}
+
+// sharedBase is the base world of readBase: built by the first test to ask,
+// asked by every test that only reads, and never closed.
+var sharedBase = sync.OnceValues(func() (*fixture, error) { //nolint:gochecknoglobals // one immutable world a package, built once
+	tw, h, err := seeded(ratelimit.New(ratelimit.Raised(1<<30)...), world.BaseJSONL())
+	return &fixture{tw: tw, h: h}, err
+})
+
+// readBase is newBase for a test that only reads: it asks the base world the
+// package's other reading tests ask, which saves building one (most of such
+// a test's cost). The world is the same for each of them only while none
+// changes it, so a test fails if an event was appended or the clock moved
+// while it ran: a test that writes, or replaces or changes the handler,
+// takes newBase. So does one whose answers depend on what was asked before
+// (budgets spent, random draws).
+func readBase(t *testing.T) *fixture {
+	t.Helper()
+	shared, err := sharedBase()
+	if err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{t: t, tw: tw, h: h}
+	was := shared.tw.Status()
+	t.Cleanup(func() {
+		if now := shared.tw.Status(); now.Seq != was.Seq || now.Pending != was.Pending || !now.Clock.Now.Equal(was.Clock.Now) {
+			t.Errorf("the shared base world changed while this test ran (sequence %d to %d, clock %s to %s): a test that writes takes newBase, not readBase",
+				was.Seq, now.Seq, was.Clock.Now.Format(time.RFC3339), now.Clock.Now.Format(time.RFC3339))
+		}
+	})
+	return &fixture{t: t, tw: shared.tw, h: shared.h}
 }
 
 // token is the base world's token for a viewer: a user's login, the App's bot

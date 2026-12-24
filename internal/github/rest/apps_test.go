@@ -48,7 +48,7 @@ func (f *fixture) clientID(t *testing.T) string {
 // TestActionsBotUserLookup records the twin's shared-ID model, not an
 // observation of GitHub. Unlike lookup by login, lookup by ID excludes bots.
 func TestActionsBotUserLookup(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(anon, "/users/"+orgdomain.ActionsBot)
 	wantStatus(t, r, http.StatusOK, "")
 	bot := r.object(t)
@@ -293,7 +293,7 @@ func TestAppWritesWithItsPermissions(t *testing.T) {
 // owner (captured: org-users 023 and 055). A private App is seen by its
 // organisation's members too (captured: org-apps 027 and 028).
 func TestAppAndBotReads(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	for _, login := range []string{world.Owner, world.Alice, world.AppBot} {
 		wantStatus(t, f.get(login, "/apps/"+world.App), http.StatusOK, "")
 	}

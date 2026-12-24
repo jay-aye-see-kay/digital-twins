@@ -18,7 +18,7 @@ func fullNames(t *testing.T, f *fixture, viewer, path string) []string {
 }
 
 func TestOrgRepositoriesOrder(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	api, ops, billing := "acme/api", "acme/ops", "acme/billing"
 	for q, want := range map[string][]string{
 		"":                                  {api, ops, billing}, // no sort: by ID, ascending
@@ -72,7 +72,7 @@ func TestOrgRepositoriesOrder(t *testing.T) {
 }
 
 func TestUserRepositories(t *testing.T) { // GET /users/{user}/repos
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct {
 		viewer, path string
 		want         []string
@@ -114,7 +114,7 @@ func TestUserRepositories(t *testing.T) { // GET /users/{user}/repos
 const frank = "frank"
 
 func TestViewerRepositories(t *testing.T) { // GET /user/repos
-	f := newBase(t)
+	f := readBase(t)
 	api, ops, billing, notes, dotfiles := "acme/api", "acme/ops", "acme/billing", "frank/notes", "frank/dotfiles"
 	for _, tc := range []struct {
 		viewer, q string
@@ -180,7 +180,7 @@ func TestViewerRepositories(t *testing.T) { // GET /user/repos
 }
 
 func TestViewerRepositoriesSinceBefore(t *testing.T) { // GET /user/repos?since|before
-	f := newBase(t)
+	f := readBase(t)
 	const billing = "acme/billing"
 	// since and before, whatever their value, keep only the repositories
 	// reached through membership alone (captured: org-reads 41 to 45, for

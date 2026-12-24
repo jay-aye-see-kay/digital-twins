@@ -59,7 +59,7 @@ func TestStargazers(t *testing.T) { // GET /repos/{owner}/{repo}/stargazers
 }
 
 func TestStargazerCount(t *testing.T) { // GET /repos/{owner}/{repo}/stargazers/count
-	f := newBase(t)
+	f := readBase(t)
 	for path, want := range map[string]float64{"/repos/acme/api": 4, "/repos/frank/dotfiles": 2, "/repos/frank/notes": 0} {
 		viewer := owen
 		if strings.HasPrefix(path, "/repos/frank") {
@@ -87,7 +87,7 @@ func TestStargazerCount(t *testing.T) { // GET /repos/{owner}/{repo}/stargazers/
 }
 
 func TestStargazerHistory(t *testing.T) { // GET /repos/{owner}/{repo}/stargazers/history
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(anon, "/repos/acme/api/stargazers/history")
 	weeks := r.list(t)
 	if len(weeks) != historyPerPage {
@@ -144,7 +144,7 @@ func TestStargazerHistory(t *testing.T) { // GET /repos/{owner}/{repo}/stargazer
 }
 
 func TestStarredRepos(t *testing.T) { // GET /user/starred, /users/{username}/starred
-	f := newBase(t)
+	f := readBase(t)
 	// Newest star first by default; oldest with direction=asc.
 	if got := fullNames(t, f, alice, "/user/starred"); !slices.Equal(got, []string{"frank/dotfiles", "acme/ops", "acme/api"}) {
 		t.Errorf("alice's: %v", got)
@@ -181,7 +181,7 @@ func TestStarredRepos(t *testing.T) { // GET /user/starred, /users/{username}/st
 }
 
 func TestStarredCheck(t *testing.T) { // GET /user/starred/{owner}/{repo}
-	f := newBase(t)
+	f := readBase(t)
 	for _, c := range []struct {
 		viewer, repo string
 		want         int
@@ -196,7 +196,7 @@ func TestStarredCheck(t *testing.T) { // GET /user/starred/{owner}/{repo}
 }
 
 func TestWatching(t *testing.T) { // the watching reads
-	f := newBase(t)
+	f := readBase(t)
 	// Watchers: subscribed, not ignoring.
 	if got := logins(t, f.get(anon, "/repos/acme/api/subscribers"), "login"); !slices.Equal(got, []string{alice}) {
 		t.Errorf("api's watchers: %v", got)

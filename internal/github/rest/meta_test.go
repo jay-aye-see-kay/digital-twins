@@ -117,7 +117,7 @@ func TestAPIRootErrors(t *testing.T) {
 // org-users), and fits GitHub's schema.
 func TestMeta(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct{ viewer, version string }{
 		{world.Alice, ""}, {"", ""}, {world.AppBot, ""}, {world.Alice, "2026-03-10"}, {"", "2026-03-10"},
 	} {
@@ -168,7 +168,7 @@ func TestMetaIsPinnedFromTheCapture(t *testing.T) {
 
 func TestVersions(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(world.Alice, "/versions")
 	if r.Status != http.StatusOK || r.Raw != `["2026-03-10","2022-11-28"]` {
 		t.Errorf("status %d, body %s", r.Status, r.Raw)

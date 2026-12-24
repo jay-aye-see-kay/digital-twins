@@ -53,7 +53,7 @@ func pullSHAs(t *testing.T, f *fixture, number string) (head, merge string, comm
 // branch name is its tip.
 func TestCommitPulls(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	head1, merge1, commits1 := pullSHAs(t, f, "1")
 	head2, merge2, _ := pullSHAs(t, f, "2")
 	head3, _, _ := pullSHAs(t, f, "3")
@@ -100,7 +100,7 @@ func TestCommitPulls(t *testing.T) {
 // a 404 to who can't.
 func TestCommitPullsItems(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	head3, _, _ := pullSHAs(t, f, "3")
 	r := f.get(world.Alice, "/repos/acme/api/commits/"+head3+"/pulls")
 	item := r.list(t)[0]
@@ -130,7 +130,7 @@ func TestCommitPullsItems(t *testing.T) {
 // request, not only the last (its merge_commit_sha).
 func TestCommitPullsRebase(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	_, merge6, commits6 := pullSHAs(t, f, "6")
 	sha := merge6
 	for i := range commits6 {

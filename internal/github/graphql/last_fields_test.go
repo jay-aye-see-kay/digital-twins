@@ -13,7 +13,7 @@ import (
 
 func TestTeamPagesAndAvatar(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	id := int(num(lookup(f.ask(world.Owner, `{ organization(login: "acme") { team(slug: "engineering") { databaseId } } }`).Data, "organization", "team", "databaseId")))
 	const q = `{ organization(login: "acme") { team(slug: "engineering") { avatarUrl small: avatarUrl(size: 40) newTeamUrl newTeamResourcePath
 		members(first: 1) { edges { memberAccessUrl memberAccessResourcePath node { login } } } } } }`
@@ -81,7 +81,7 @@ func TestTopicFields(t *testing.T) {
 // topic's star is modelled this fails, and the constants must read it.
 func TestTopicStarsAreNone(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	id := str(lookup(f.ask(world.Erin, `{ topic(name: "dotfiles") { id } }`).Data, "topic", "id"))
 	r := f.ask(world.Erin, fmt.Sprintf(`mutation { addStar(input: {starrableId: %q}) { clientMutationId } }`, id))
 	if len(r.Errors) != 1 || r.Errors[0]["type"] != typeNotImplemented {

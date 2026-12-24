@@ -27,7 +27,7 @@ func searchCommits(t *testing.T, f *fixture, v, q string, extra ...string) []str
 // item's shape; scopes the viewer can't read are the 422, and what isn't
 // modelled is a 501.
 func TestSearchCommits(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	log := f.get(world.Dana, "/repos/acme/api/commits?per_page=100")
 	wantStatus(t, log, http.StatusOK, "")
 	commits := log.list(t)

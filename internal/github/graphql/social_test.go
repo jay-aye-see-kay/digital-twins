@@ -14,7 +14,7 @@ import (
 
 func TestFollowConnections(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("erin", `{ user(login: "alice") { followers(first: 10) { totalCount nodes { login } }
 		following(first: 10) { totalCount nodes { login } } } }`).
 		want(t, `{"user":{"followers":{"totalCount":3,"nodes":[{"login":"bob"},{"login":"erin"},{"login":"frank"}]},`+
@@ -30,7 +30,7 @@ func TestFollowConnections(t *testing.T) {
 
 func TestFollowFlags(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ user(login: "alice") { isFollowingViewer viewerIsFollowing viewerCanFollow } organization(login: "acme") { viewerIsFollowing } }`
 	f.ask("bob", q).want(t, `{"user":{"isFollowingViewer":true,"viewerIsFollowing":true,"viewerCanFollow":true},"organization":{"viewerIsFollowing":false}}`)
 	f.ask("owen", q).want(t, `{"user":{"isFollowingViewer":true,"viewerIsFollowing":false,"viewerCanFollow":true},"organization":{"viewerIsFollowing":false}}`)
@@ -54,7 +54,7 @@ func TestBlockedViewerCannotFollow(t *testing.T) {
 
 func TestPublicKeys(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ user(login: "alice") { publicKeys(first: 10) { totalCount nodes { id key fingerprint isReadOnly createdAt updatedAt accessedAt } } } }`
 	const key = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAWuPHGIA9JKBsTH+5IGN/bioNxQJiQVFBhVYFizsGqL`
 	const sha = `SHA256:v4z7hgdqBSVfCKxGjUFZPhzID67cAGnFGLnJ8Wfq0qY` // ssh-keygen -lf -E sha256

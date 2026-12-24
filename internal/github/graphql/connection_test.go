@@ -15,7 +15,7 @@ import (
 
 func TestConnectionArgumentErrors(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const repos = `{ organization(login: "acme") { repositories(%s) { totalCount nodes { name } } } }`
 	for _, tc := range []struct {
 		name, query, nullAt, typ, path, message string
@@ -76,7 +76,7 @@ func TestConnectionArgumentErrors(t *testing.T) {
 
 func TestPageNeededOnlyForNodes(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// totalCount alone needs no page size (observed 2026-11-29)...
 	f.ask("owen", `{ organization(login: "acme") { repositories { totalCount } membersWithRole { totalCount } } }`).
 		want(t, `{"organization":{"repositories":{"totalCount":3},"membersWithRole":{"totalCount":6}}}`)
@@ -89,7 +89,7 @@ func TestPageNeededOnlyForNodes(t *testing.T) {
 
 func TestZeroSizedPages(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// Observed 2026-11-29: no edges, null cursors, and the flag that says
 	// there would have been some.
 	f.ask("owen", `{ organization(login: "acme") { repositories(first: 0) { totalCount pageInfo { hasNextPage hasPreviousPage startCursor endCursor } edges { cursor } nodes { name } } } }`).
@@ -100,7 +100,7 @@ func TestZeroSizedPages(t *testing.T) {
 
 func TestPageInfoFlags(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	all := f.ask("owen", `{ organization(login: "acme") { repositories(first: 100) { edges { cursor } } } }`)
 	edges := arr(lookup(all.Data, "organization", "repositories", "edges"))
 	c := make([]string, 0, len(edges))
@@ -140,7 +140,7 @@ func TestPageInfoFlags(t *testing.T) {
 // 2026-11-29 on repositories, members and collaborators).
 func TestCursorsAreGitHubsFormat(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	decode := func(c string) string {
 		raw, err := base64.URLEncoding.DecodeString(c)
 		if err != nil {
@@ -249,7 +249,7 @@ func TestRepositoryFilters(t *testing.T) {
 // grant on.
 func TestUserRepositoriesAffiliations(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	repos := func(viewer, user, args string) []string {
 		q := fmt.Sprintf(`{ user(login: %q) { repositories(first: 100%s) { nodes { nameWithOwner } } } }`, user, args)
 		return f.list(viewer, q, "nameWithOwner", "user", "repositories", "nodes")

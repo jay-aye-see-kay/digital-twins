@@ -11,7 +11,7 @@ import (
 
 func TestQueryIDAndRelay(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, v := range []string{"alice", "erin", world.AppBot} {
 		f.ask(v, `{ id relay { id } }`).want(t, `{"id":"MDU6UXVlcnk=","relay":{"id":"MDU6UXVlcnk="}}`)
 	}
@@ -21,7 +21,7 @@ func TestQueryIDAndRelay(t *testing.T) {
 
 func TestQueryResource(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const sel = `{ __typename url resourcePath }`
 	ask := func(viewer, url string) reply {
 		return f.ask(viewer, `{ resource(url: "`+url+`") `+sel+` }`)
@@ -49,7 +49,7 @@ func TestQueryResource(t *testing.T) {
 
 func TestAccountSponsorsAndPins(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const consts = `hasSponsorsListing isSponsoringViewer viewerCanSponsor viewerIsSponsoring
 		estimatedNextSponsorsPayoutInCents monthlyEstimatedSponsorsIncomeInCents pinnedItemsRemaining isSponsoredBy(accountLogin: "bob")`
 	const none = `"hasSponsorsListing":false,"isSponsoringViewer":false,"viewerCanSponsor":false,"viewerIsSponsoring":false,` +
@@ -84,14 +84,14 @@ func TestAccountSponsorsAndPins(t *testing.T) {
 
 func TestUserProjectsURL(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("erin", `{ user(login: "alice") { projectsUrl projectsResourcePath } }`).
 		want(t, `{"user":{"projectsUrl":"https://github.com/users/alice/projects","projectsResourcePath":"/users/alice/projects"}}`)
 }
 
 func TestUserContributions(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	names := func(r reply, field string) []string {
 		t.Helper()
 		if len(r.Errors) != 0 {

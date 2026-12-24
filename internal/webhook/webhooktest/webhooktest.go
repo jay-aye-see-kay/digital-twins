@@ -17,6 +17,7 @@ import (
 	_ "embed" // the schemas and the lists of omitted and corrected fields
 	"encoding/json"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
@@ -31,10 +32,16 @@ var omittedTxt string
 //go:embed corrected.txt
 var correctedTxt string
 
+// committed reads the committed schemas and lists once a test binary: a
+// Validator isn't changed once made, so every test checks with the same one.
+var committed = sync.OnceValues(func() (*Validator, error) { //nolint:gochecknoglobals // read once, never changed
+	return newValidator(schemasJSON, omittedTxt, correctedTxt)
+})
+
 // Load is the validator of the committed schemas and omissions.
 func Load(tb testing.TB) *Validator {
 	tb.Helper()
-	v, err := newValidator(schemasJSON, omittedTxt, correctedTxt)
+	v, err := committed()
 	if err != nil {
 		tb.Fatalf("webhook schemas: %v", err)
 	}

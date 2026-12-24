@@ -14,7 +14,7 @@ import (
 
 func TestPlainIssueBody(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	is := f.get(alice, "/repos/acme/api/issues/13").object(t)
 	for _, k := range []string{"pull_request", "draft"} {
 		if _, ok := is[k]; ok {
@@ -77,7 +77,7 @@ func TestPlainIssueBody(t *testing.T) {
 // to anyone who can't read the repository, and missing from its lists.
 func TestPlainIssueVisibility(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, path := range []string{"/repos/acme/ops/issues/4", "/repos/acme/ops/issues/4/comments", "/repos/acme/ops/issues/4/reactions", "/repos/acme/ops/issues", "/repos/acme/ops/issues/comments"} {
 		wantStatus(t, f.get("erin", path), http.StatusNotFound, "Not Found")
 		wantStatus(t, f.get(anon, path), http.StatusNotFound, "Not Found")
@@ -95,7 +95,7 @@ func TestPlainIssueVisibility(t *testing.T) {
 // issue's, and a pull request's are unchanged.
 func TestPlainIssueComments(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	cs := f.get(alice, "/repos/acme/api/issues/13/comments").list(t)
 	if len(cs) != 1 || sub(t, cs[0], "user")["login"] != "bob" {
 		t.Fatalf("api#13's comments: %v", cs)

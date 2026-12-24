@@ -16,7 +16,7 @@ import (
 // comments), then by number (ID) in the same direction, ascending by default.
 func TestPullsPopularity(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	type pr struct{ number, comments, reviewComments int }
 	byNumber := numbers(t, f.get(alice, "/repos/acme/api/pulls?state=all&direction=asc&per_page=100"))
 	all := make([]pr, 0, len(byNumber))
@@ -67,7 +67,7 @@ func TestPullsPopularity(t *testing.T) {
 // could hold an open one answers 501 (believed, card 136).
 func TestPullsLongRunning(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	created := numbers(t, f.get(alice, "/repos/acme/api/pulls?state=all&sort=created&direction=asc&per_page=100"))
 	closed := numbers(t, f.get(alice, "/repos/acme/api/pulls?state=closed&sort=created&direction=asc&per_page=100"))
 	closedDesc := slices.Clone(closed)
@@ -101,7 +101,7 @@ func TestPullsLongRunning(t *testing.T) {
 // however few rows there are (believed); pulls have no such cap.
 func TestDeepPageCap(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, q := range []string{"per_page=1&page=30001", "per_page=1&page=100000", "per_page=100&page=301", "page=1001", "per_page=7&page=4287"} {
 		r := f.get(alice, "/repos/acme/api/issues/comments?"+q)
 		if r.Status != http.StatusUnprocessableEntity || !strings.Contains(r.Raw, `"message":"In order to keep the API fast for everyone, pagination is limited for this resource."`) ||

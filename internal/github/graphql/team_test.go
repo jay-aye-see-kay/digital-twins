@@ -12,7 +12,7 @@ import (
 
 func TestOrganizationTeams(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ organization(login: "acme") { teams(first: 10) { totalCount nodes { slug } } } }`
 	f.ask("owen", q).want(t, `{"organization":{"teams":{"totalCount":3,"nodes":[{"slug":"engineering"},{"slug":"platform"},{"slug":"security"}]}}}`)
 	f.ask("dana", q).want(t, `{"organization":{"teams":{"totalCount":2,"nodes":[{"slug":"engineering"},{"slug":"platform"}]}}}`)
@@ -37,7 +37,7 @@ func TestOrganizationTeams(t *testing.T) {
 
 func TestTeam(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ organization(login: "acme") { team(slug: "platform") { name slug combinedSlug description privacy notificationSetting
 		url resourcePath editTeamUrl membersUrl repositoriesResourcePath teamsUrl viewerCanAdminister
 		organization { login } parentTeam { slug } ancestors(first: 5) { nodes { slug } } } } }`
@@ -60,7 +60,7 @@ func TestTeam(t *testing.T) {
 
 func TestTeamConnections(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const eng = `{ organization(login: "acme") { team(slug: "engineering") { %s } } }`
 	for sel, want := range map[string]string{
 		`members(first: 10) { edges { role node { login } } }`: `{"members":{"edges":[{"role":"MAINTAINER","node":{"login":"owen"}},` +
@@ -83,7 +83,7 @@ func TestTeamConnections(t *testing.T) {
 
 func TestTeamNode(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	id := str(obj(obj(obj(f.ask("owen", `{ organization(login: "acme") { team(slug: "security") { id } } }`).Data)["organization"])["team"])["id"])
 	if id == "" || id[:2] != "T_" {
 		t.Fatalf("id %q", id)

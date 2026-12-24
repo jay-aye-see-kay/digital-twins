@@ -19,7 +19,7 @@ import (
 // run, workflow, jobs and steps.
 func TestActionsGraphQL(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const q = `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { commits(last: 1) { nodes { commit {
   checkSuites(first: 1) { totalCount nodes {
     id status conclusion
@@ -88,7 +88,7 @@ func TestActionsGraphQL(t *testing.T) {
 // event.
 func TestActionsGraphQLGh(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("dana", `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { statusCheckRollup { state contexts(first: 100) { nodes {
   __typename ... on CheckRun { name status conclusion checkSuite { workflowRun { event workflow { name } } } } } } } } } }`)
 	nodes := arr(obj(obj(obj(obj(obj(r.Data)["repository"])["pullRequest"])["statusCheckRollup"])["contexts"])["nodes"])
@@ -108,7 +108,7 @@ func TestActionsGraphQLGh(t *testing.T) {
 // answer as before.
 func TestActionsAppUnknowns(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	for _, field := range []string{"clientId", "logoBackgroundColor"} {
 		f.ask("dana", `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { commits(last: 1) { nodes { commit { checkSuites(first: 1) { nodes { app { `+field+` } } } } } } } } }`).
 			wantError(t, "NOT_IMPLEMENTED", `["repository","pullRequest","commits","nodes",0,"commit","checkSuites","nodes",0,"app","`+field+`"]`,

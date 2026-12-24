@@ -18,7 +18,7 @@ import (
 // community health files) decide.
 func TestRepositoryRestFields(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { archivedAt isInOrganization hasVulnerabilityAlertsEnabled
 		projectsUrl projectsResourcePath usesCustomOpenGraphImage hasSponsorshipsEnabled isLocked lockReason isMirror mirrorUrl
 		isUserConfigurationRepository issueCreationPolicy viewerCanSeeIssueFields descriptionHTML shortDescriptionHTML
@@ -145,7 +145,7 @@ func TestRepositoryDescriptionHTML(t *testing.T) {
 // is the assignable, narrowed by loginNames.
 func TestAssignableAndMentionableUsers(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	logins := func(r reply, path ...any) []string {
 		nodes := arr(lookup(r.Data, path...))
 		out := make([]string, 0, len(nodes))

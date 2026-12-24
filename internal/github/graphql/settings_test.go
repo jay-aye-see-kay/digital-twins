@@ -10,7 +10,7 @@ import (
 // organisation's billing email, as REST serves them.
 func TestRepositorySettingsFields(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("erin", `{ repository(owner: "acme", name: "api") { forkingAllowed webCommitSignoffRequired pullRequestCreationPolicy
 		autoMergeAllowed deleteBranchOnMerge allowUpdateBranch mergeCommitTitle mergeCommitMessage squashMergeCommitTitle squashMergeCommitMessage
 		tempCloneToken templateRepository { nameWithOwner } } }`).

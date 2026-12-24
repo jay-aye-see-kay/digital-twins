@@ -48,7 +48,7 @@ func TestUserProfileHTML(t *testing.T) {
 
 func TestUserIsViewer(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	f.ask("alice", `{ viewer { isViewer } user(login: "bob") { isViewer } }`).
 		want(t, `{"viewer":{"isViewer":true},"user":{"isViewer":false}}`)
 	f.ask(world.AppBot, `{ user(login: "bob") { isViewer } }`).want(t, `{"user":{"isViewer":false}}`)
@@ -56,7 +56,7 @@ func TestUserIsViewer(t *testing.T) {
 
 func TestUserOrganizationAndRepository(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// bob's acme membership is concealed: a fellow member and bob see it,
 	// a non-member doesn't (as User.organizations).
 	const q = `{ user(login: "bob") { organization(login: "ACME") { login viewerIsAMember } } }`
@@ -74,7 +74,7 @@ func TestUserOrganizationAndRepository(t *testing.T) {
 
 func TestUserOrganizationEmails(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// No organisation on Free verifies a domain, so there are no verified
 	// domain emails and nobody could receive mail under a restriction.
 	f.ask("owen", `{ user(login: "alice") { organizationVerifiedDomainEmails(login: "acme")

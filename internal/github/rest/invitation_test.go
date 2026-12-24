@@ -76,7 +76,7 @@ func TestRepositoryInvitation(t *testing.T) {
 }
 
 func TestCheckCollaborator(t *testing.T) { // GET .../collaborators/{user}
-	f := newBase(t)
+	f := readBase(t)
 	// A collaborator by any affiliation is 204: the owner, a writer, a reader
 	// by the base permission; anyone else, or an unknown user, 404.
 	for user, want := range map[string]int{owen: 204, alice: 204, dana: 204, erin: 404, "nosuchuser": 404} {

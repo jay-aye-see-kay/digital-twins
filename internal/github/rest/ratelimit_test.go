@@ -141,7 +141,7 @@ func TestAnonymousNotModifiedCosts(t *testing.T) {
 // few bytes but a pull request, and on a token's non-empty pull request
 // list; a weak tag sent back is a 304, and the strong form of it isn't.
 func TestWeakETags(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	for _, tc := range []struct {
 		name, login, path string
 		weak              bool
@@ -180,7 +180,7 @@ func TestWeakETags(t *testing.T) {
 }
 
 func TestNotModifiedPageHasNoLink(t *testing.T) {
-	f := newBase(t)
+	f := readBase(t)
 	r := f.get(world.Alice, "/repos/acme/api/pulls?state=all&per_page=1")
 	if r.Header.Get("Link") == "" {
 		t.Fatalf("no Link on the first page: %v", r.Header)

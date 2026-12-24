@@ -14,7 +14,7 @@ import (
 // of object, a commit's tree and signature, and what isn't implemented.
 func TestGitObjectReads(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	const repo = `repository(owner: "acme", name: "api")`
 
 	// HEAD is the default branch's commit: its tree lists README.md, a

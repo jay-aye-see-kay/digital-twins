@@ -91,7 +91,7 @@ func TestBranchProtectionRule(t *testing.T) {
 
 func TestBranchProtectionRuleUnprotectedAndUnsupported(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("alice", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "rework-config") { branchProtectionRule { id } } } }`)
 	r.want(t, `{"repository":{"ref":{"branchProtectionRule":null}}}`)
 	r = f.ask("alice", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { branchProtectionRule { requiredDeploymentEnvironments } } } }`)
@@ -106,7 +106,7 @@ func TestBranchProtectionRuleUnprotectedAndUnsupported(t *testing.T) {
 
 func TestBranchProtectionRuleInstallationPermissions(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	// The CI installation may see the refs but not their protection, even
 	// when the resolver would have returned null or an empty connection.
 	for _, tc := range []struct{ query, path, want string }{

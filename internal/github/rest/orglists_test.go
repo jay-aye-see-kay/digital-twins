@@ -73,7 +73,7 @@ func TestOrgsListForUser(t *testing.T) { // GET /users/{username}/orgs
 }
 
 func TestFailedInvitations(t *testing.T) { // GET /orgs/{org}/failed_invitations
-	f := newBase(t)
+	f := readBase(t)
 	// The owner's (captured: org-users, a 403 for members and a pending
 	// invitee); nothing makes an invitation fail, so it is empty.
 	statuses(t, f, "/orgs/acme/failed_invitations", map[string]int{owen: 200, alice: 403, carol: 403, erin: 403, anon: 401})
@@ -86,7 +86,7 @@ func TestFailedInvitations(t *testing.T) { // GET /orgs/{org}/failed_invitations
 }
 
 func TestOrgRoles(t *testing.T) { // GET /orgs/{org}/organization-roles[/{role_id}]
-	f := newBase(t)
+	f := readBase(t)
 	// The owner's; 404 to anyone else (captured: org-users).
 	statuses(t, f, "/orgs/acme/organization-roles", map[string]int{owen: 200, alice: 404, carol: 404, erin: 404})
 	statuses(t, f, "/orgs/acme/organization-roles/8136", map[string]int{owen: 200, alice: 404, erin: 404})

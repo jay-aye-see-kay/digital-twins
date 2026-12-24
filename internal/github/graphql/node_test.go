@@ -23,7 +23,7 @@ func (f *fixture) id(query string, path ...any) string {
 
 func TestNode(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	org := f.id(`{ organization(login: "acme") { id } }`, "organization", "id")
 	owen := f.id(`{ user(login: "owen") { id } }`, "user", "id")
 	api := f.id(`{ repository(owner: "acme", name: "api") { id } }`, "repository", "id")
@@ -62,7 +62,7 @@ func TestNode(t *testing.T) {
 
 func TestNodes(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	org := f.id(`{ organization(login: "acme") { id } }`, "organization", "id")
 	ops := f.id(`{ repository(owner: "acme", name: "ops") { id } }`, "repository", "id")
 	api := f.id(`{ repository(owner: "acme", name: "api") { id } }`, "repository", "id")
@@ -108,7 +108,7 @@ func TestNodes(t *testing.T) {
 // The App's bot is a Bot, found by its own node ID and by none other.
 func TestBotNode(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	var idList []string
 	for n := int64(1); n <= 80; n++ {
 		idList = append(idList, fmt.Sprintf("%q", ids.Node(ids.Bot, n)))
@@ -137,7 +137,7 @@ func TestBotNode(t *testing.T) {
 
 func TestAvatarSize(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("erin", `{ user(login: "bob") { databaseId avatarUrl a64: avatarUrl(size: 64) } organization(login: "acme") { databaseId avatarUrl(size: 100) } }`)
 	bob, org := fmt.Sprint(lookup(r.Data, "user", "databaseId")), fmt.Sprint(lookup(r.Data, "organization", "databaseId"))
 	if lookup(r.Data, "user", "avatarUrl") != "https://avatars.githubusercontent.com/u/"+bob+"?v=4" ||
@@ -182,7 +182,7 @@ func TestRepositoryFields(t *testing.T) {
 // The twin never answers a field it doesn't implement with a value.
 func TestFieldsOutsideTheDomainAreNotImplemented(t *testing.T) {
 	t.Parallel()
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("owen", `{ repository(owner: "acme", name: "api") { name primaryLanguage { name } discussions(first: 1) { totalCount } } }`)
 	if len(r.Errors) != 2 || r.Errors[0]["type"] != "NOT_IMPLEMENTED" || r.Errors[1]["type"] != "NOT_IMPLEMENTED" {
 		t.Errorf("%s", r.Raw)
@@ -206,7 +206,7 @@ func TestNoSiteAdminOrArchiveCause(t *testing.T) {
 			t.Errorf("event %q can change isSiteAdmin or archivedAt: make them read the projection (convert.go)", typ)
 		}
 	}
-	f := newBase(t)
+	f := readBase(t)
 	r := f.ask("owen", `{ organization(login: "acme") { archivedAt } user(login: "owen") { isSiteAdmin } }`)
 	r.want(t, `{"organization":{"archivedAt":null},"user":{"isSiteAdmin":false}}`)
 }
