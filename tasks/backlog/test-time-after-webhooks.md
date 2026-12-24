@@ -37,10 +37,26 @@ What is left in `internal/server`, by a profile taken before the images were key
 
 One difference between a twin from an image and a load is left, and is written on `twin.Image`: the events feed runs the webhook catalogue's rules for every event it is shown, so a seed that a load refuses because a rule fails on one of the image's events loads from the image. An image is made of a world that loads, so no test meets it.
 
+## The system time, looked at
+
+Taken on 2026-12-24: the fixtures of `internal/github/gitserve` and the story twins of `internal/world` build their worlds through `twintest.SeededOn` too. Each alone with `mise run t -- -count=1`, at a load average of 20 to 110, so by CPU: `gitserve` 51 + 52 s (user + sys) to 44 + 50 s, `world` 17.7 + 2.0 s to 12.9 + 1.7 s.
+
+Where `internal/server`'s system time goes, measured the same night (the test binary run directly, `-test.cpu 2`: 105 s of wall, 171 + 82 s; `ps` sampling the test process apart from its children on a second run of 180 + 91 s):
+
+- **About 40 s is `git`**, with 45 s of user time beside it: the test process's own time was 132 + 49 s, the rest its children's. A shim on `PATH` counted 1,718 `git` commands, before the processes each starts of its own (`remote-https`, `receive-pack`, `upload-pack`, hooks): 687 `http-backend`, 305 `cat-file`, 147 `push`, 96 `rev-parse`, 94 `commit`, 88 `add`, 86 `merge-base`, 43 `clone`. Real git is the design. The one count that is the twin's own choice is in `gitserve/push.go`'s `fastForwards`: three processes for a ref a push moves, `merge-base --is-ancestor` and then `cat-file -t` of each end (159 of those), where one `cat-file --batch-check` would say both types. That is a change to how a push is judged, so a card's, not a cleanup's.
+- **About 30 s is two cores, not work.** The same binary with `-test.cpu 1 -test.parallel 2` spent 153 + 58 s, 27 s less user and 33 s less system time for the same tests, in twice the wall (210 s, at a higher load). One subtest of `prproj`'s rebuild oracle, which is one goroutine's work, shows it alone: 24.1 + 0.2 s on one core, 26.1 + 2.9 s on two. The second core's thread spins looking for work each time a goroutine is made or woken, and `database/sql` makes one for every query inside a transaction (`Rows.initContextClose`, as a `Tx` always has a context that can be cancelled), which is every query of a tick. What would remove it is the projection running a tick on a connection of its own with `BEGIN` and `COMMIT` as statements, so that no query has a context to watch: an engine change, to be measured on its own. Running each binary on one core and more packages at once is the other lever, and is the trade [how the checks run](../../docs/tools-and-shipping.md#how-the-checks-run) measured; it would want measuring again on a quiet machine.
+- **The tests' own servers and clients over loopback** are what is left, 15 to 20 s. A test alone spends a tenth of its time in the system (`TestPullRequestWebhooks`: 2.2 + 0.2 s of its own).
+
+CPU profiles of these binaries on macOS are not to be trusted for this: on two cores one put 84% of `prproj`'s oracle in `runtime.usleep` (the spinning thread), and on one core 27% in `runtime.madvise`, in a run that spent 0.2 s in the system. The shares above are from `time` and `ps`.
+
+`TestWebhookTimesOut` failed once in these runs (HTTP 408 from the wait, at a load average over 10) and passed alone and in the two runs after: it is a wall-clock test, and the machine was busy.
+
+In `prproj`, the one-core profile of the oracle, read with that warning, has nothing of the test's own to take: most of it is `Rebuild`'s ticks (58% of the samples), the rest the incremental ticks and the dumps. Inside a tick, preparing statements is 8% (each rebuild is a new database, so every statement is prepared again), and `runMergeQueues`, `runEffectiveRules` and `loadStore`, which run on every event whatever its type, are 7% each: the systems' own cost, and [incremental-permissions](incremental-permissions.md)'s question asked of three more.
+
 Not done, and why:
 
 - `internal/github/agreement`'s harness builds its twins as before: what its suite runs is the mutation gate's, and a card that changes it says so.
-- `internal/fidelity`, `internal/world`, `internal/github/gitserve` and the registries build theirs as before: none was measured.
+- `internal/fidelity` builds its twins as before, in `replay.go`, which isn't a test's fixture. The registries' twins have a blob store, which an image can't serve (`npm` 43 + 14 s and `container` 25 + 3 s, most of it `npm` and the registry clients). `internal/world`'s `newTwin` and `packagesTwin` are one seed each for a handful of tests.
 - An image of a story with a webhook (`app-reviewer`, which most of `internal/server`'s webhook tests start from) would need the outbox's deliveries, which are rendered for one origin and one hook URL, both a test's own ports. The story is 9 events past the base world, so there is little left to take.
 
 In `prproj`, what is left is by design: `TestIncrementalAndRebuildAgree` rebuilds from nothing after every event of its story (quadratic, and the story grows with every card), then `TestLabAgreesWithProjection`, `TestBaseWorldIncrementalAndRebuildAgree` and `TestMergeQueueAgrees`. Rebuilding every tenth event in `check` and every event in `verify` is the other lever, and changes what `check` tests.

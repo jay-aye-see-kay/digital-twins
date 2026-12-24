@@ -26,6 +26,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -62,7 +63,13 @@ func serveConfig(t *testing.T, cfg twin.Config, gitDir string, withGit bool) *gi
 		t.Fatal(err)
 	}
 	cfg.Clock, cfg.Rand = clk, rng.New(1)
-	tw, err := twin.New(cfg)
+	seed, err := io.ReadAll(cfg.Seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Most of these begin with the base world, whose image the binary keeps
+	// (twintest.SeededOn): the same twin, without the ticks of its events.
+	tw, err := twintest.SeededOn(cfg, world.BaseJSONL(), seed)
 	if err != nil {
 		t.Fatal(err)
 	}
