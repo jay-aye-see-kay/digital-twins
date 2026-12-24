@@ -53,6 +53,9 @@ const (
 	MergeNotRebaseable
 	// MergeQueued is a pull request in a merge queue, whose rule holds the merger.
 	MergeQueued
+	// MergeThroughQueue is a base branch whose own rule has a merge queue, which
+	// holds the merger.
+	MergeThroughQueue
 	// MergeUnderRuleset is a base branch whose layers hold the merge, a ruleset
 	// among them: the message names all they hold it for.
 	MergeUnderRuleset
@@ -99,6 +102,7 @@ var mergeReasons = []struct { //nolint:gochecknoglobals // a constant table
 	{prdomain.ErrMergeConflicts, MergeConflicts},
 	{prdomain.ErrNotRebaseable, MergeNotRebaseable},
 	{prdomain.ErrInMergeQueue, MergeQueued},
+	{prdomain.ErrMergeQueue, MergeThroughQueue},
 	{prdomain.ErrBranchProtected, MergeUnderRuleset},
 	{prdomain.ErrBaseLocked, MergeBaseLocked},
 	{prdomain.ErrMergeRestricted, MergeRestricted},
@@ -291,7 +295,7 @@ func asyncUnasked(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p
 		asks  func(prdomain.Layer, prdomain.Asks) bool
 		what  string
 	}{
-		{prdomain.BlockMergeQueue, func(l prdomain.Layer, _ prdomain.Asks) bool { return l.Ruleset != nil && l.Ruleset.MergeQueue != nil }, "a merge queue"},
+		{prdomain.BlockMergeQueue, func(l prdomain.Layer, _ prdomain.Asks) bool { return l.Rule.MergeQueue != nil }, "a merge queue"},
 		{prdomain.BlockLock, func(_ prdomain.Layer, a prdomain.Asks) bool { return a.Lock }, "a locked base branch"},
 		{prdomain.BlockUpdate, func(_ prdomain.Layer, a prdomain.Asks) bool { return a.Update }, "a ruleset that lets nobody update the base branch"},
 	} {

@@ -46,6 +46,10 @@ type ProtectionRule struct {
 	// everyone, nil for nobody.
 	ForcePushers *ActorList `json:"force_pushers,omitempty"`
 	Deletions    bool       `json:"deletions,omitempty"`
+	// MergeQueue has pull requests merged by a queue, nil for not
+	// (queue_rule.go). It is a setting of GitHub's web page alone: neither API reads or
+	// writes it, so an event says it.
+	MergeQueue *MergeQueueRule `json:"merge_queue,omitempty"`
 }
 
 // ReviewRule is what a rule that requires a pull request asks of its reviews.
@@ -180,6 +184,11 @@ func (d *Domain) checkRule(info orgdomain.RepoInfo, r ProtectionRule, was *prote
 			had = was.listed[l.Name]
 		}
 		if err := d.checkWriters(info, l.Name, *l.Who, ids, had); err != nil {
+			return err
+		}
+	}
+	if r.MergeQueue != nil {
+		if err := r.MergeQueue.check(info); err != nil {
 			return err
 		}
 	}

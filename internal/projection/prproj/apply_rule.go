@@ -24,9 +24,7 @@ import (
 // by repository and name. That is for what is protection's alone: what holds a
 // branch is its layers (apply_layers.go).
 
-func ruleTables() []string {
-	return []string{
-		`CREATE TABLE branch_rules (
+const branchRulesTable = `CREATE TABLE branch_rules (
 		-- the sequence of the event that made it
 		id INTEGER PRIMARY KEY,
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
@@ -55,8 +53,20 @@ func ruleTables() []string {
 		block_creations INTEGER NOT NULL,
 		force_pushes INTEGER NOT NULL,
 		deletions INTEGER NOT NULL,
+		-- its merge queue, NULL for none, and the queue's other parameters
+		queue_method TEXT,
+		queue_grouping TEXT NOT NULL,
+		queue_max_build INTEGER NOT NULL,
+		queue_min_merge INTEGER NOT NULL,
+		queue_min_merge_wait INTEGER NOT NULL,
+		queue_max_merge INTEGER NOT NULL,
+		queue_check_timeout INTEGER NOT NULL,
 		UNIQUE (repo_id, pattern)
-	) STRICT`,
+	) STRICT`
+
+func ruleTables() []string {
+	return []string{
+		branchRulesTable,
 		`CREATE TABLE required_checks (
 		rule_id INTEGER NOT NULL REFERENCES branch_rules (id) ON DELETE CASCADE,
 		-- the order the event named them in
@@ -183,15 +193,18 @@ func writeRule(ctx context.Context, tx *sql.Tx, row ruleRow, repo string, r prdo
 	if r.Checks != nil {
 		checks = *r.Checks
 	}
+	queue := orZero(r.MergeQueue)
 	if err := execOne(ctx, tx, `INSERT INTO branch_rules (id, repo_id, pattern, creator_id, created_at, updated_at,
 			reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, checks, strict,
 			conversations, signatures, linear_history, enforce_admins, lock, fork_syncing,
-			restrict_pushes, block_creations, force_pushes, deletions)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, row.repo, row.pattern, row.creator, row.created, row.updated,
+			restrict_pushes, block_creations, force_pushes, deletions,
+			queue_method, queue_grouping, queue_max_build, queue_min_merge, queue_min_merge_wait, queue_max_merge, queue_check_timeout)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, row.id, row.repo, row.pattern, row.creator, row.created, row.updated,
 		b2i(r.Reviews != nil), rv.Approvals, b2i(rv.DismissStale), b2i(rv.CodeOwners), b2i(rv.LastPush), b2i(rv.Dismissers != nil),
 		b2i(r.Checks != nil), b2i(checks.Strict),
 		b2i(r.Conversations), b2i(r.Signatures), b2i(r.LinearHistory), b2i(r.EnforceAdmins), b2i(r.Lock), b2i(r.ForkSyncing),
-		b2i(r.Pushers != nil), b2i(r.BlockCreations), b2i(r.ForcePushes), b2i(r.Deletions)); err != nil {
+		b2i(r.Pushers != nil), b2i(r.BlockCreations), b2i(r.ForcePushes), b2i(r.Deletions),
+		null(string(queue.Method)), string(queue.Grouping), queue.MaxBuild, queue.MinMerge, queue.MinMergeWait, queue.MaxMerge, queue.CheckTimeout); err != nil {
 		return err
 	}
 	for i, c := range checks.Required {
@@ -382,6 +395,8 @@ type BranchRule struct {
 	// push.
 	ForcePushes bool
 	Deletions   bool
+	// MergeQueue is whether it has a merge queue. No API has it: its webhook does.
+	MergeQueue bool
 }
 
 // NodeID is the rule's node ID (ids.BranchProtectionRule).

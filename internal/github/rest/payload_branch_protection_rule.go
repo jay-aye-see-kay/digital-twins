@@ -88,9 +88,8 @@ func unnamedPushers(r prproj.BranchRule) bool {
 	return r.Pushers != nil && len(r.Pushers.Teams)+len(r.Pushers.Apps) > 0
 }
 
-// webhookRule is a rule in the webhook's shape. The merge queue and required
-// deployments are off, as no rule of the twin's can have either, and no
-// setting of either API turns on ignore_approvals_from_contributors.
+// webhookRule is a rule in the webhook's shape. Required deployments are off, as no
+// rule of the twin's can have them, and no setting of either API turns on ignore_approvals_from_contributors.
 func webhookRule(r prproj.BranchRule) (*obj, error) {
 	level := func(on bool) string {
 		switch {
@@ -144,7 +143,7 @@ func webhookRule(r prproj.BranchRule) (*obj, error) {
 		set("create_protected", r.BlockCreations).
 		set("allow_force_pushes_enforcement_level", allows(r.ForcePushes)).
 		set("allow_deletions_enforcement_level", allows(r.Deletions)).
-		set("merge_queue_enforcement_level", levelOff).
+		set("merge_queue_enforcement_level", level(r.MergeQueue)).
 		set("required_deployments_enforcement_level", levelOff).
 		set("required_conversation_resolution_level", level(r.Conversations)).
 		set("authorized_actors_only", r.RestrictPushes).

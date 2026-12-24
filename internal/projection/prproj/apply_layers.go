@@ -52,6 +52,11 @@ func layerFeature() feature {
 		FROM branch_layers l JOIN required_checks c ON c.rule_id = l.rule_id
 		UNION ALL SELECT l.repo_id, l.branch, l.rule_id, l.ruleset_id, c.position, c.context, c.app_id
 		FROM branch_layers l JOIN ruleset_checks c ON c.ruleset_id = l.ruleset_id`,
+		// The merge queue each layer that has one asks for, in the same order.
+		`CREATE VIEW branch_layer_queues AS SELECT l.repo_id, l.branch, l.ruleset_id, s.queue_method, s.queue_grouping, s.queue_max_build, s.queue_min_merge, s.queue_min_merge_wait, s.queue_max_merge, s.queue_check_timeout
+		FROM branch_layers l JOIN branch_rules s ON s.id = l.rule_id WHERE s.queue_method IS NOT NULL
+		UNION ALL SELECT l.repo_id, l.branch, l.ruleset_id, s.queue_method, s.queue_grouping, s.queue_max_build, s.queue_min_merge, s.queue_min_merge_wait, s.queue_max_merge, s.queue_check_timeout
+		FROM branch_layers l JOIN rulesets s ON s.id = l.ruleset_id WHERE s.queue_method IS NOT NULL`,
 	}}
 }
 

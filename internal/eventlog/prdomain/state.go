@@ -230,11 +230,15 @@ func New(org *orgdomain.Domain) *Domain {
 	})
 	org.KnowAutoMerges(d.strandsAutoMerge)
 	org.KnowQueues(func(repo string) bool {
-		return d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.MergeQueue != nil })
-	}, func(repo string) bool {
+		return d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.MergeQueue != nil }) ||
+			slices.ContainsFunc(d.Rules(repo), func(r RuleInfo) bool { return r.Rule.MergeQueue != nil })
+	}, func(repo, branch string) bool {
 		rs := d.current(repo)
 		if rs == nil {
 			return false
+		}
+		if _, err := QueueOf(d.layersWith(rs, branch, branch)); err != nil {
+			return true
 		}
 		return len(rs.queue) > 0 || // or an auto-merge could come to wait beside a queue
 			slices.ContainsFunc(d.waiting, func(w waitingPull) bool { return w.rs == rs }) && d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.MergeQueue != nil })

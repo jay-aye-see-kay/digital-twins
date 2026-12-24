@@ -123,7 +123,7 @@ func (s *service) mergeAnswer(ctx context.Context, x *exchange, v auth.Viewer, p
 	case pullwrite.MergeMethodUnknown, pullwrite.MergeMethodOff, pullwrite.MergeHeadModified, pullwrite.MergeConflicts, pullwrite.MergeNotRebaseable,
 		pullwrite.MergeQueued, pullwrite.MergeUnderRuleset: // whose documentation_url isn't known (R52)
 		return nil, refused(x.op.docs)
-	case pullwrite.MergeBaseLocked, pullwrite.MergeRestricted, pullwrite.MergeReviewRequired, pullwrite.MergeConversationsOpen, pullwrite.MergeChecksRequired,
+	case pullwrite.MergeThroughQueue, pullwrite.MergeBaseLocked, pullwrite.MergeRestricted, pullwrite.MergeReviewRequired, pullwrite.MergeConversationsOpen, pullwrite.MergeChecksRequired,
 		pullwrite.MergeUnsigned, pullwrite.MergeBehind, pullwrite.MergeNotLinear:
 		return nil, refused(docsProtectedBranches)
 	case pullwrite.MergeReviewUnmodelled:

@@ -10,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -55,6 +56,8 @@ func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from st
 		reviews, checks, dismissals, pushes bool
 		review                              prdomain.ReviewRule
 		check                               prdomain.ChecksRule
+		queueMethod                         sql.NullString
+		queue                               prdomain.MergeQueueRule
 	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
@@ -63,16 +66,21 @@ func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from st
 			&x.reviews, &x.review.Approvals, &x.review.DismissStale, &x.review.CodeOwners, &x.review.LastPush, &x.dismissals,
 			&x.checks, &x.check.Strict,
 			&p.Conversations, &p.Signatures, &p.LinearHistory, &p.EnforceAdmins, &p.Lock, &p.ForkSyncing,
-			&x.pushes, &p.BlockCreations, &p.ForcePushes, &p.Deletions))
+			&x.pushes, &p.BlockCreations, &p.ForcePushes, &p.Deletions,
+			&x.queueMethod, &x.queue.Grouping, &x.queue.MaxBuild, &x.queue.MinMerge, &x.queue.MinMergeWait, &x.queue.MaxMerge, &x.queue.CheckTimeout))
 	}, `SELECT id, pattern, reviews, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, checks, strict,
 			conversations, signatures, linear_history, enforce_admins, lock, fork_syncing,
-			restrict_pushes, block_creations, force_pushes, deletions
+			restrict_pushes, block_creations, force_pushes, deletions,
+			queue_method, queue_grouping, queue_max_build, queue_min_merge, queue_min_merge_wait, queue_max_merge, queue_check_timeout
 		FROM `+from, repoID, which)
 	if err != nil || len(rows) == 0 {
 		return Protection{}, false, err
 	}
-	x := rows[0]
-	out := x.Protection
+	x, out := rows[0], rows[0].Protection
+	if x.queueMethod.Valid {
+		x.queue.Method = gitmodel.MergeMethod(x.queueMethod.String)
+		out.Rule.MergeQueue = &x.queue
+	}
 	if x.reviews {
 		out.Rule.Reviews = &x.review
 	}
@@ -87,11 +95,10 @@ func (r *Reader) protection(ctx context.Context, v Viewer, repoID int64, from st
 		return Protection{}, false, err
 	}
 	// A list that names nobody still restricts pushes and dismissals.
-	if x.pushes && listed[prdomain.ListPushers] == nil {
-		listed[prdomain.ListPushers] = &prdomain.ActorList{}
-	}
-	if x.dismissals && listed[prdomain.ListDismissers] == nil {
-		listed[prdomain.ListDismissers] = &prdomain.ActorList{}
+	for list, on := range map[string]bool{prdomain.ListPushers: x.pushes, prdomain.ListDismissers: x.dismissals} {
+		if on && listed[list] == nil {
+			listed[list] = &prdomain.ActorList{}
+		}
 	}
 	out.Rule.Pushers, out.Rule.ForcePushers = listed[prdomain.ListPushers], listed[prdomain.ListForcePushers]
 	if out.Rule.Reviews != nil {

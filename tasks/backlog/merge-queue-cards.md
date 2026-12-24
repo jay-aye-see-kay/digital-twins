@@ -1,6 +1,6 @@
 # Merge queue cards
 
-[The merge queue](../../docs/merge-queue.md) is the design each of these builds and updates: a card turns its part from "will" to "does", and says there what it found otherwise. In order, for the main session to number. Card 248 made the list. Card N here is ready card 253 + N. 1 to 8 are done; [9](#9-protections-own-queue) waits for a consumer that needs it.
+[The merge queue](../../docs/merge-queue.md) is the design each of these builds and updates: a card turns its part from "will" to "does", and says there what it found otherwise. In order, for the main session to number. Card 248 made the list. Card N here is ready card 253 + N. All nine are done.
 
 Every card also: takes its refusals from the design's open questions by number, registers a [contract](../../docs/contracts.md) for the workflow it serves, and ends with `mise run verify`. A ruleset with the rule stays refused until card 3, so 1 and 2 are tested beneath that gate.
 
@@ -63,7 +63,7 @@ Done when: every field in scope resolves or is refused as the design says. The a
 
 Depends on: 3.
 
-`merge_group` with its permission, `pull_request`'s `enqueued` and `dequeued`, `push` for the groups' branches and one for a landing, senders and order; `merge_queue_enforcement_level` stays `off` until card 9.
+`merge_group` with its permission, `pull_request`'s `enqueued` and `dequeued`, `push` for the groups' branches and one for a landing, senders and order; `merge_queue_enforcement_level` is card 9's.
 
 Done when: every payload passes GitHub's schemas; an App that tests on `checks_requested` and reports on `head_sha` sees its pull request land, with no other help.
 
@@ -100,6 +100,6 @@ Depends on: 3.
 ## Not carded, and why
 
 - **`estimatedTimeToMerge`** and the queue's own: GitHub's forecast, whose rule no document gives. `later` in scope.
-- **A delay before a group is built**: a [consistency setting](../../docs/consistency.md), when a consumer is seen to trip on it.
+- **A delay before a group is built**: a [consistency setting](../../docs/consistency.md), not modelled yet.
 - **Stacked pull requests** in a queue: no stacks here.
 - **[The capture](capture-merge-queue.md)**: when the lab's admin is back.

@@ -200,7 +200,7 @@ func (p RepoSettingsChanged) check(d *Domain, ev eventlog.Event) error {
 	if b := p.DefaultBranch; b != nil && d.hasBranch != nil && !d.hasBranch(r.fullName(), *b) {
 		return fmt.Errorf("%w: %s has no branch %q", eventlog.ErrReference, r.fullName(), *b)
 	}
-	if b := p.DefaultBranch; b != nil && *b != r.defaultBranch && d.queueWaiting != nil && d.queueWaiting(r.fullName()) {
+	if b := p.DefaultBranch; b != nil && *b != r.defaultBranch && d.queueWaiting != nil && d.queueWaiting(r.fullName(), *b) {
 		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrQueueStranded, r.fullName())
 	}
 	s := r.settings
