@@ -1,0 +1,8 @@
+# The hook domain's event types (internal/eventlog/hookdomain).
+# One row per event type; typetable.go says what each column means.
+#   type | constants | webhook
+
+# An App's answer to a webhook delivery (card 183) and its asking for one again
+# (card 189) change no field.
+webhook_delivery_attempted                | safe | silent: what a consumer answered to a delivery: GitHub keeps it in the deliveries API and announces it to nobody
+webhook_redelivery_requested              | safe | silent: it makes a delivery of its own, of the event it names, and is announced to nobody

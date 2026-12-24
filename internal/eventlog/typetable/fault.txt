@@ -1,0 +1,8 @@
+# The fault domain's event types (internal/eventlog/faultdomain).
+# One row per event type; typetable.go says what each column means.
+#   type | constants | webhook
+
+# The harness's scripted faults (card 021) change how the twin answers, and
+# nothing GitHub stores.
+fault_scripted                            | safe | silent: the harness's own, nothing on GitHub
+faults_cleared                            | safe | silent: the harness's own, nothing on GitHub

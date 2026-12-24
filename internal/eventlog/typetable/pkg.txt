@@ -1,0 +1,25 @@
+# The package domain's event types (internal/eventlog/pkgdomain).
+# One row per event type; typetable.go says what each column means.
+#   type | constants | webhook
+
+# The package domain's events (cards 201, 208 and 212), reviewed for both
+# groups of constants: a package is no account's or repository's field, and its link to a
+# repository is the package's.
+container_manifest_pushed                 | safe | family
+npm_version_published                     | safe | family
+npm_tag_set                               | safe | silent: whether a dist-tag moved or removed sends `registry_package`'s `updated` isn't documented (open question K17 in docs/packages.md)
+npm_tag_removed                           | safe | silent: whether a dist-tag moved or removed sends `registry_package`'s `updated` isn't documented (open question K17 in docs/packages.md)
+package_linked                            | safe | silent: GitHub documents no webhook for it
+package_unlinked                          | safe | silent: GitHub documents no webhook for it
+package_visibility_changed                | safe | silent: GitHub documents no webhook for it
+package_access_granted                    | safe | silent: GitHub documents no webhook for it
+package_access_removed                    | safe | silent: GitHub documents no webhook for it
+package_inheritance_changed               | safe | silent: GitHub documents no webhook for it
+org_package_settings_changed              | safe | silent: GitHub documents no webhook for it
+
+# A package is only `published` or `updated`, so one deleted sends nothing.
+package_deleted                           | safe | silent: GitHub documents no webhook for it
+package_restored                          | safe | silent: GitHub documents no webhook for it
+package_version_deleted                   | safe | silent: GitHub documents no webhook for it
+package_version_restored                  | safe | silent: GitHub documents no webhook for it
+package_downloads_recorded                | safe | silent: the harness's own, nothing on GitHub

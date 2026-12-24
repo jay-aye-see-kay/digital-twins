@@ -5,6 +5,7 @@
 internal/github/graphql/fields.txt merge=union
 internal/github/rest/fields.txt merge=union
 internal/github/optable/*.txt merge=union
+internal/eventlog/typetable/*.txt merge=union
 cmd/contracts/contracts.txt merge=union
 internal/webhook/webhooktest/*.txt merge=union
 
