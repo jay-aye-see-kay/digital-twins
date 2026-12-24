@@ -23,13 +23,13 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 
 | Milestone | REST in | REST out | REST later | GraphQL fields in | out | later | Mutations in | out | later |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Organisations and users | 139 | 72 | 93 | 489 | 51 | 259 | 19 | 47 | 0 |
+| 1 Organisations and users | 139 | 70 | 93 | 489 | 51 | 259 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 35 | 0 | 6 | 192 | 2 | 3 | 6 | 0 | 0 |
 | 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 56 | 30 | 0 | 0 |
 | 5 Checks and statuses | 15 | 0 | 30 | 171 | 1 | 13 | 5 | 0 | 0 |
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
-| 7 Webhooks | 27 | 0 | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 7 Webhooks | 29 | 0 | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
 | In no milestone yet | 0 | 0 | 648 | 0 | 0 | 0 | 0 | 0 | 131 |
 
@@ -56,7 +56,8 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | `users/emails`: add and delete | out | mail to an address the test org doesn't control |
 | `users/gpg-keys` | later | with signed commits in milestone 3's verification fields |
 | `apps/apps`, `apps/installations`: reads, `create-installation-access-token`, installation token revoke, `get-*-installation` | in | the App as an actor; its JWT operations are checked as `app` |
-| `apps` suspend, unsuspend and delete installation | out | only Jack can restore the installation, by hand |
+| `apps` delete installation | out | only Jack can restore the installation, by hand |
+| `apps` suspend and unsuspend installation | [milestone 7](#milestone-7-webhooks) |  |
 | `apps` user-to-server operations, OAuth Apps, manifests, marketplace | out | need a token or a secret no capture actor has, or not a consumer surface |
 | `repos/repos` (lifecycle, settings, lists, topics, teams), `collaborators/*`, `op:repos/list-forks` | in | the repository as the container the domain's permissions apply to |
 | `repos/transfer` | out | a transfer to a user needs that user's emailed acceptance |
@@ -163,6 +164,7 @@ The model is [webhooks](webhooks.md); the cards are 180 to 192, for the App's pa
 | Group | Status | Why |
 | --- | --- | --- |
 | `apps/webhooks` (5 operations: the App's webhook, its deliveries, a redelivery) | in | the domain, as an App needs it. Recorded as `app`, with the App's JWT |
+| `apps` suspend and unsuspend installation | in | [who gets a delivery](webhooks.md#who-gets-a-delivery) depends on it. Recorded as `app`: by the documents the App restores what it suspended with the same JWT |
 | `repos/webhooks` (11 of 12 operations) | in | [a repository's own webhooks](webhooks.md#a-repositorys-own-webhooks), for consumers that aren't Apps. Sending a test push is later: what it sends isn't documented |
 | `orgs/webhooks` (11 operations) | in | [an organisation's own webhooks](webhooks.md#an-organisations-own-webhooks), likewise |
 | `activity/events` | later | the events feed, another view of the same causes; it needs a consumer first |

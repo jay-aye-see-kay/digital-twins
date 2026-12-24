@@ -125,7 +125,7 @@ A write by an App passes three checks. Keep them apart: a role invented to satis
 | `reviewwrite.AppResolution` (GraphQL alone: REST resolves nothing) | Did another actor start the thread, by its first comment's author? Then unsupported | The object |
 | `pullwrite.AppPushesHead` ([pullwrite.go](../internal/github/pullwrite/pullwrite.go)), from both APIs before a branch is updated | Does the token hold `contents:write`, and cover the head's repository? If not, no-grant | The token, as narrowed |
 | `commentAccess`, `reviewAccess`, `threadAccess`, `pushAccess` ([app_access.go](../internal/eventlog/prdomain/app_access.go)) | Does the **event's** installation grant the write on this repository (`BotGrant`)? If not, `ErrAppPermission`, which both APIs answer as no-grant | The installation, at the event |
-| `orgdomain.CheckActing` ([state.go](../internal/eventlog/orgdomain/state.go)) | Does the event's installation exist, and is it the actor's App's? | The event |
+| `orgdomain.CheckActing` ([state.go](../internal/eventlog/orgdomain/state.go)) | Does the event's installation exist, is it the actor's App's, and is it not [suspended](server.md#apps)? | The event |
 | `PermissionOf` and `BotLevel` | The bot's role: admin with `administration:write`, write with `contents:write`, else read. Still asked, besides the grant: a dismissal needs write, which for a bot means `contents:write` | The installation |
 
 An event keeps its installation, not its token or the token's narrowing (`Writer.Append`, [write.go](../internal/twin/write.go)). So the API checks the token, the domain checks the installation, and replay needs no live token. Don't put a token in an event, and don't raise `BotLevel` for `pull_requests:write`: that would also let the bot push.

@@ -316,7 +316,7 @@ search/repos | "" | - | permissionless
 # user's 403 (captured: org-apps 035 and 036), and their 404 can't happen to a
 # user.
 # Events: an App's installation tokens, made with its JWT and revoked by
-# themselves.
+# themselves, and its installations, suspended and unsuspended (card 266).
 apps/get-authenticated                | (none)                         | - | jwt
 apps/list-installations               | (none)                         | - | jwt
 apps/get-installation                 | (none)                         | - | jwt
@@ -325,6 +325,8 @@ apps/get-org-installation             | (none)                         | - | jwt
 apps/get-repo-installation            | (none)                         | - | jwt
 apps/get-user-installation            | (none)                         | - | jwt
 apps/create-installation-access-token | (none)                         | - | jwt            | own | token_issued
+apps/suspend-installation             | (none)                         | - | jwt            | own | app_installation_suspended
+apps/unsuspend-installation           | (none)                         | - | jwt            | own | app_installation_unsuspended
 apps/revoke-installation-access-token | ""                             | - | permissionless | own | token_revoked
 orgs/list-app-installations           | admin:org, read:org, write:org | = | organization_administration=read
 

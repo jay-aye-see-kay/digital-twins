@@ -335,6 +335,12 @@ func TestAnInstallIsCheckedEachTime(t *testing.T) {
 	if a := f.get(url, appTok); a.status != http.StatusTemporaryRedirect {
 		t.Errorf("an App's token: %s", a)
 	}
+	f.do(world.Owner, orgdomain.AppInstallationSuspended{App: pusher, Org: world.Org})
+	refused("a suspended installation's token", appTok, "W160")
+	f.do(world.Owner, orgdomain.AppInstallationUnsuspended{App: pusher, Org: world.Org})
+	if a := f.get(url, appTok); a.status != http.StatusTemporaryRedirect {
+		t.Errorf("an App's token, no longer suspended: %s", a)
+	}
 	if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil {
 		t.Fatal(err)
 	}

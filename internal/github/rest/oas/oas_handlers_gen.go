@@ -2610,6 +2610,184 @@ func (s *Server) handleAppsRevokeInstallationAccessTokenRequest(args [0]string, 
 	}
 }
 
+// handleAppsSuspendInstallationRequest handles apps/suspend-installation operation.
+//
+// Suspends a GitHub App on a user, organization, or enterprise account, which blocks the app from
+// accessing the account's resources. When a GitHub App is suspended, the app's access to the GitHub
+// API or webhook events is blocked for that account.
+//
+// You must use a [JWT] to access this endpoint.
+//
+// PUT /app/installations/{installation_id}/suspended
+//
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+func (s *Server) handleAppsSuspendInstallationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AppsSuspendInstallationOperation,
+			ID:   "apps/suspend-installation",
+		}
+	)
+	params, err := decodeAppsSuspendInstallationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response AppsSuspendInstallationRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AppsSuspendInstallationOperation,
+			OperationSummary: "Suspend an app installation",
+			OperationID:      "apps/suspend-installation",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "installation_id",
+					In:   "path",
+				}: params.InstallationID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = AppsSuspendInstallationParams
+			Response = AppsSuspendInstallationRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAppsSuspendInstallationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AppsSuspendInstallation(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AppsSuspendInstallation(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAppsSuspendInstallationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleAppsUnsuspendInstallationRequest handles apps/unsuspend-installation operation.
+//
+// Removes a GitHub App installation suspension.
+//
+// You must use a [JWT] to access this endpoint.
+//
+// DELETE /app/installations/{installation_id}/suspended
+//
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+func (s *Server) handleAppsUnsuspendInstallationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AppsUnsuspendInstallationOperation,
+			ID:   "apps/unsuspend-installation",
+		}
+	)
+	params, err := decodeAppsUnsuspendInstallationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response AppsUnsuspendInstallationRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AppsUnsuspendInstallationOperation,
+			OperationSummary: "Unsuspend an app installation",
+			OperationID:      "apps/unsuspend-installation",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "installation_id",
+					In:   "path",
+				}: params.InstallationID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = AppsUnsuspendInstallationParams
+			Response = AppsUnsuspendInstallationRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAppsUnsuspendInstallationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AppsUnsuspendInstallation(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AppsUnsuspendInstallation(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAppsUnsuspendInstallationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleAppsUpdateWebhookConfigForAppRequest handles apps/update-webhook-config-for-app operation.
 //
 // Updates the webhook configuration for a GitHub App. For more information about configuring a webhook

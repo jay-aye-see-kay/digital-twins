@@ -225,7 +225,7 @@ func TestAppSteps(t *testing.T) {
 	acme.Repo("api")
 	reader := acme.App("reader", "Reader").Describe("Reads")
 	reader.InstallOn(map[string]string{"metadata": "read"}, "api").Token("reader-token")
-	reader.Uninstall()
+	reader.Suspend().Unsuspend().Uninstall()
 	reader.Install(map[string]string{"metadata": "read"})
 	w.Check(t)
 	if reader.Slug() != "reader" || reader.Bot() != "reader[bot]" {

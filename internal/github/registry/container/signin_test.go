@@ -491,6 +491,28 @@ func TestSignedInAndStopped(t *testing.T) {
 	}
 }
 
+// A suspended installation's token is refused by name (W160), whether it signs in
+// or was signed in already, and works again afterwards.
+func TestSuspendedInstallation(t *testing.T) {
+	t.Parallel()
+	f := newRegistry(t)
+	pull := scope(world.PackageServer, "pull")
+	bearer := f.signIn(appTok, pull)
+	f.do(world.Owner, orgdomain.AppInstallationSuspended{App: pusher, Org: world.Org})
+	for name, a := range map[string]answer{
+		"signing in": f.ask(appTok, pull),
+		"signed in":  f.with(bearer, http.MethodGet, manifest(world.PackageServer)),
+	} {
+		if a.status != http.StatusNotImplemented || !strings.Contains(a.body, "W160") {
+			t.Errorf("%s: %s", name, a)
+		}
+	}
+	f.do(world.Owner, orgdomain.AppInstallationUnsuspended{App: pusher, Org: world.Org})
+	if a := f.with(bearer, http.MethodGet, manifest(world.PackageServer)); a.status != http.StatusOK {
+		t.Errorf("afterwards: %s", a)
+	}
+}
+
 // A registry token is a function of the seed, the credential and the scopes, not
 // of what was asked before, and leaves nothing in the log.
 func TestTokensAreDeterministicAndNoEvent(t *testing.T) {
