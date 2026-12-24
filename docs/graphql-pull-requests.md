@@ -214,7 +214,7 @@ Ruled out in `internal/scope/graphql.rules`, each with its reason: suggested rev
 
 ## Not implemented
 
-Arguments the twin can't honour answer `NOT_IMPLEMENTED` naming them: `labels(orderBy: ISSUE_COUNT)`, `Repository.labels(query:)`, a thread's `comments(skip:)`. Also not served: the legacy `timeline`, reaction group users and reactors beyond `totalCount`, commit stats, signatures and checks, and node IDs of labels, milestones, review requests, reactions and commits.
+Arguments the twin can't honour answer `NOT_IMPLEMENTED` naming them: `labels(orderBy: ISSUE_COUNT)`, `Repository.labels(query:)`, a thread's `comments(skip:)`. Also not served: the legacy `timeline`, and `node(id:)` of a reaction, a commit or a pull request's commit.
 
 ## What is observed, what is believed
 

@@ -12,7 +12,7 @@ The twin is scoped by **GitHub domains**, not by any consumer's calls. A domain 
 
 - Within a domain, v1 models the **core fields**. Every other field, operation and endpoint returns an explicit "not implemented" error. Never a plausible-looking `null`, empty list or default: a silent default is how a twin turns into a fake.
 - Writes are in scope, milestone by milestone ([scopes](docs/milestones-scope.md)): each domain is taken to 100% for reads and writes together, organisations first, including what each kind of viewer can see.
-- Later: Copilot data, the rest of webhooks, and a Buildkite twin on the same engine.
+- Later: Actions, Copilot data, and a Buildkite twin on the same engine.
 
 Keep the door open: no decision should block a read-write twin (e.g. an agent posting PR comments for another team) or an open-source release.
 

@@ -141,7 +141,7 @@ GraphQL: `Commit.status`, `statusCheckRollup` and `checkSuites`, `PullRequest.st
 
 ## Milestone 6: branch protection
 
-The models are [branch protection](domain-branch-protection.md), whose cards are 166 to 179, [rulesets](rulesets.md), whose cards are [listed](../tasks/backlog/ruleset-cards.md), and the [merge queue](merge-queue.md), whose cards are [listed](../tasks/backlog/merge-queue-cards.md) too.
+The models are [branch protection](domain-branch-protection.md), whose cards are 166 to 179, [rulesets](rulesets.md), whose cards are 224 to 238, and the [merge queue](merge-queue.md), whose cards are [listed](../tasks/backlog/merge-queue-cards.md).
 
 | Group | Status | Why |
 | --- | --- | --- |
@@ -159,7 +159,7 @@ REST has no operation for a merge queue. It is asked for by `pulls/merge-async` 
 
 ## Milestone 7: webhooks
 
-The model is [webhooks](webhooks.md); the cards are 180 to 192, for the App's part.
+The model is [webhooks](webhooks.md); the cards are 180 to 192, for the App's part, then 250 to 253 and 263 to 267, for the other domains' events, a repository's and an organisation's own webhooks, and the events feed.
 
 | Group | Status | Why |
 | --- | --- | --- |
