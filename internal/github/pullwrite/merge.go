@@ -124,7 +124,7 @@ type MergeOutcome struct {
 
 	refusal  error                // the domain's
 	method   gitmodel.MergeMethod // asked for
-	required int                  // approvals the base branch's rule requires
+	required int                  // approvals asked of this merger (approvalsAsked)
 }
 
 // RESTAnswer is GitHub's status and message over REST for a refusal of the
@@ -158,10 +158,6 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 	if out, refused := unmergeable(p); refused {
 		return out, nil
 	}
-	required, err := reader.RequiredApprovals(ctx, v, p)
-	if err != nil {
-		return MergeOutcome{}, fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
-	}
 	u, err := asyncBypass(ctx, reader, v, p, ask)
 	if err != nil {
 		return MergeOutcome{}, err
@@ -190,6 +186,10 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 			return MergeOutcome{Result: MergeUnsupported, Unsupported: &reviewwrite.Unsupported{What: prdomain.ProtectionCase(err)}}, nil
 		}
 		if result, ok := mergeRefused(err); ok {
+			required, ruleErr := approvalsAsked(ctx, reader, v, p)
+			if ruleErr != nil {
+				return MergeOutcome{}, ruleErr
+			}
 			out := MergeOutcome{Result: result, refusal: err, method: ask.Method, required: required}
 			if result == MergeReviewUnmodelled {
 				out.Unknown = prdomain.UnknownOf(err)
@@ -198,6 +198,17 @@ func Merge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj
 		}
 	}
 	return MergeOutcome{}, fmt.Errorf("%w: %w", errMergeUnmapped, err)
+}
+
+// approvalsAsked is the number of approvals the base branch's layers ask of a
+// merge by the viewer: the highest of those they don't get past.
+func approvalsAsked(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull) (int, error) {
+	by, layers, err := reader.LayersFor(ctx, v, p.Repository, p.BaseBranch)
+	if err != nil {
+		return 0, fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
+	}
+	holding, _ := prdomain.Holding(by, layers, prdomain.BlockReviews, true)
+	return prdomain.AsksOf(holding).Approvals, nil
 }
 
 // unmergeable is why p isn't merged before anything else is looked at: the
@@ -241,10 +252,12 @@ func mergeRefused(err error) (MergeResult, bool) {
 }
 
 // asyncBypass refuses an asynchronous merge without bypass_rules past
-// anything the base branch's rule holds it for (cards 145, 170 and 174) by
-// someone the rule lets past it (prdomain.WhoPasses: an admin, or a bypasser of
-// the reviews): the domain lets them past, as pulls/merge does, but whether
-// GitHub's background run does unasked isn't known. nil for any other merge.
+// anything the base branch's layers hold it for (cards 145, 170, 174 and 232) by
+// someone that layer lets past it (prdomain.WhoPasses: an admin, a bypasser of
+// the reviews, or a ruleset's bypass actor): the domain lets them past, as
+// pulls/merge does, but whether GitHub's background run does unasked isn't known.
+// Each layer is asked for itself, though another may hold them too. nil for any
+// other merge.
 func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, ask prdomain.PRMerged) (*reviewwrite.Unsupported, error) {
 	if ask.Async == nil || ask.Async.BypassRules {
 		return nil, nil //nolint:nilnil // not refused
@@ -253,58 +266,97 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 	if err != nil {
 		return nil, fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
 	}
-	// passes says the viewer gets past a layer that asks for this. That is enough
-	// to refuse, though another may hold them too.
-	passes := func(b prdomain.Block, asked func(prdomain.Asks) bool) bool {
-		return slices.ContainsFunc(layers, func(l prdomain.Layer) bool {
-			return asked(prdomain.AsksOf([]prdomain.Layer{l})) && prdomain.WhoPasses(by, l, b, true) == prdomain.Skipped
+	// passed is the first layer that asks for this, unmet, and that the viewer gets
+	// past.
+	passed := func(b prdomain.Block, unmet func(prdomain.Layer, prdomain.Asks) bool) *prdomain.Layer {
+		i := slices.IndexFunc(layers, func(l prdomain.Layer) bool {
+			return prdomain.WhoPasses(by, l, b, true) == prdomain.Skipped && unmet(l, prdomain.AsksOf([]prdomain.Layer{l}))
 		})
-	}
-	past := func(what string) (*reviewwrite.Unsupported, error) {
-		return &reviewwrite.Unsupported{What: "an admin's asynchronous merge past " + what + " without bypass_rules", Unrecorded: true}, nil
-	}
-	if passes(prdomain.BlockLock, func(a prdomain.Asks) bool { return a.Lock }) {
-		return past("a locked base branch")
-	}
-	if passes(prdomain.BlockUpdate, func(a prdomain.Asks) bool { return a.Update }) {
-		return past("a ruleset that lets nobody update the base branch")
-	}
-	if p.RequiresReview && p.Decision != prdomain.DecisionApproved && passes(prdomain.BlockReviews, prdomain.Asks.Reviews) {
-		who := "an admin's"
-		if !p.Repository.Permission.AtLeast(orgdomain.Admin) {
-			who = "a bypasser's"
+		if i < 0 {
+			return nil
 		}
-		if p.Decision == prdomain.DecisionUnmodelled {
-			return &reviewwrite.Unsupported{What: who + " asynchronous merge " + reviewwrite.WhyUnknown(p.DecisionTurnsOn)}, nil
-		}
-		return &reviewwrite.Unsupported{What: who + " asynchronous merge past an unmet review rule without bypass_rules", Unrecorded: true}, nil
+		return &layers[i]
+	}
+	if l := passed(prdomain.BlockLock, func(_ prdomain.Layer, a prdomain.Asks) bool { return a.Lock }); l != nil {
+		return asyncPast(l, "a locked base branch"), nil
+	}
+	if l := passed(prdomain.BlockUpdate, func(_ prdomain.Layer, a prdomain.Asks) bool { return a.Update }); l != nil {
+		return asyncPast(l, "a ruleset that lets nobody update the base branch"), nil
+	}
+	if u, err := asyncReviews(ctx, reader, v, p, by, layers); u != nil || err != nil {
+		return u, err
 	}
 	open, err := reader.ConversationsOpen(ctx, v, p)
 	if err != nil {
 		return nil, fmt.Errorf("the conversations rule on %s: %w", p.BaseBranch, err)
 	}
-	if open && passes(prdomain.BlockConversations, func(a prdomain.Asks) bool { return a.Conversations }) {
-		return past("an unresolved review thread")
+	if l := passed(prdomain.BlockConversations, func(_ prdomain.Layer, a prdomain.Asks) bool { return open && a.Conversations }); l != nil {
+		return asyncPast(l, "an unresolved review thread"), nil
 	}
-	checks, err := reader.MergeChecks(ctx, v, p)
+	checks, err := reader.MergeChecks(ctx, v, p, layers)
 	if err != nil {
 		return nil, fmt.Errorf("the checks rule on %s: %w", p.BaseBranch, err)
 	}
-	if checks.Gate.Blocked() && passes(prdomain.BlockChecks, func(a prdomain.Asks) bool { return a.Checks }) ||
-		checks.Behind && passes(prdomain.BlockBehind, func(a prdomain.Asks) bool { return a.Strict }) {
-		return past("an unmet checks rule")
+	unmet := passed(prdomain.BlockChecks, func(l prdomain.Layer, _ prdomain.Asks) bool { return checks.Gates[l.Source].Blocked() })
+	if unmet == nil {
+		unmet = passed(prdomain.BlockBehind, func(_ prdomain.Layer, a prdomain.Asks) bool { return checks.Behind && a.Strict })
 	}
-	if passes(prdomain.BlockSignatures, func(a prdomain.Asks) bool { return a.Signatures }) {
+	if unmet != nil {
+		return asyncPast(unmet, "an unmet checks rule"), nil
+	}
+	if l := passed(prdomain.BlockSignatures, func(_ prdomain.Layer, a prdomain.Asks) bool { return a.Signatures }); l != nil {
 		signatures, err := reader.PullSignatures(ctx, v, p)
 		if err != nil {
 			return nil, fmt.Errorf("the signatures rule on %s: %w", p.BaseBranch, err)
 		}
 		if prdomain.SignaturesHold(signatures, ask.Method) {
-			return past("required signatures")
+			return asyncPast(l, "required signatures"), nil
 		}
 	}
-	if ask.Method == gitmodel.MergeCommit && passes(prdomain.BlockLinearHistory, func(a prdomain.Asks) bool { return a.LinearHistory }) {
-		return past("a required linear history")
+	if l := passed(prdomain.BlockLinearHistory, func(_ prdomain.Layer, a prdomain.Asks) bool {
+		return a.LinearHistory && ask.Method == gitmodel.MergeCommit
+	}); l != nil {
+		return asyncPast(l, "a required linear history"), nil
+	}
+	return nil, nil //nolint:nilnil // not refused
+}
+
+// asyncPast is asyncBypass's refusal of a merge past what a layer asks for.
+func asyncPast(l *prdomain.Layer, what string) *reviewwrite.Unsupported {
+	who := "an admin's"
+	if l.Ruleset != nil {
+		who = "a ruleset's bypass actor's"
+	}
+	return &reviewwrite.Unsupported{What: who + " asynchronous merge past " + what + " without bypass_rules", Unrecorded: true}
+}
+
+// asyncReviews is asyncBypass for what the layers ask of the reviews.
+func asyncReviews(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, by prdomain.RuleActor, layers []prdomain.Layer) (*reviewwrite.Unsupported, error) {
+	if !p.RequiresReview || p.Decision == prdomain.DecisionApproved {
+		return nil, nil //nolint:nilnil // not refused
+	}
+	for _, l := range layers {
+		if prdomain.WhoPasses(by, l, prdomain.BlockReviews, true) != prdomain.Skipped {
+			continue
+		}
+		d, err := reader.LayerDecision(ctx, v, p, l)
+		if err != nil {
+			return nil, fmt.Errorf("the review rule on %s: %w", p.BaseBranch, err)
+		}
+		if !d.Asked || d.Value == prdomain.DecisionApproved {
+			continue
+		}
+		who := "an admin's"
+		switch {
+		case l.Ruleset != nil:
+			who = "a ruleset's bypass actor's"
+		case !p.Repository.Permission.AtLeast(orgdomain.Admin):
+			who = "a bypasser's"
+		}
+		if d.Value == prdomain.DecisionUnmodelled {
+			return &reviewwrite.Unsupported{What: who + " asynchronous merge " + reviewwrite.WhyUnknown(d.Unknown)}, nil
+		}
+		return &reviewwrite.Unsupported{What: who + " asynchronous merge past an unmet review rule without bypass_rules", Unrecorded: true}, nil
 	}
 	return nil, nil //nolint:nilnil // not refused
 }

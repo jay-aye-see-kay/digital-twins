@@ -29,6 +29,11 @@ func ruleset(id int64, r prdomain.ProtectionRule, x prdomain.RulesetExtras) prdo
 	return prdomain.Layer{Source: prdomain.RuleSource{Kind: prdomain.SourceRuleset, ID: id, Name: fmt.Sprint("set ", id)}, Rule: r, Ruleset: &x}
 }
 
+// letPast is a ruleset's bypass list of one user.
+func letPast(mode prdomain.BypassMode, user string) []prdomain.BypassActor {
+	return []prdomain.BypassActor{{User: user, Mode: mode}}
+}
+
 // both is a protection rule and a ruleset nobody gets past.
 func both(protection, set prdomain.ProtectionRule) []prdomain.Layer {
 	return append(alone(protection), ruleset(2, set, prdomain.RulesetExtras{}))
@@ -118,9 +123,8 @@ func TestWhoPassesARuleset(t *testing.T) {
 	lists := prdomain.ProtectionRule{
 		Reviews: &prdomain.ReviewRule{Bypassers: &prdomain.ActorList{Users: []string{"bob"}}}, ForcePushers: &prdomain.ActorList{Users: []string{"bob"}},
 	}
-	l := ruleset(2, lists, prdomain.RulesetExtras{Bypass: prdomain.LayerBypass{
-		Always:  &prdomain.ActorList{Users: []string{"Carol"}, Apps: []string{"helper"}},
-		AtMerge: &prdomain.ActorList{Teams: []string{"crew"}},
+	l := ruleset(2, lists, prdomain.RulesetExtras{Bypass: []prdomain.BypassActor{
+		{User: "Carol", Mode: prdomain.BypassAlways}, {App: "helper", Mode: prdomain.BypassAlways}, {Team: "crew", Mode: prdomain.BypassPullRequest},
 	}})
 	for _, c := range []struct {
 		actor           prdomain.RuleActor
@@ -147,7 +151,7 @@ func TestViolationsOfTwoLayers(t *testing.T) {
 	t.Parallel()
 	bob, alice, carol := prdomain.RuleActor{Login: "bob", Role: orgdomain.Write}, prdomain.RuleActor{Login: "alice", Role: orgdomain.Admin}, prdomain.RuleActor{Login: "carol", Role: orgdomain.Write}
 	ruler := prdomain.RuleActor{Login: "ruler", Bot: true, Role: orgdomain.Admin}
-	past := prdomain.LayerBypass{Always: &prdomain.ActorList{Users: []string{"carol"}}}
+	past := letPast(prdomain.BypassAlways, "carol")
 	pull, forcing := reviewing(1), reviewing(1)
 	forcing.ForcePushes, forcing.Deletions = true, true
 	pullAndA := prdomain.ProtectionRule{Reviews: pull.Reviews, Checks: checking("a").Checks}
@@ -210,7 +214,7 @@ func TestWordsOfTwoLayersChecks(t *testing.T) { //nolint:funlen // a table
 		return ruleset(id, checking(contexts...), x)
 	}
 	none := prdomain.RulesetExtras{}
-	past := prdomain.RulesetExtras{Bypass: prdomain.LayerBypass{Always: &prdomain.ActorList{Users: []string{"carol"}}}}
+	past := prdomain.RulesetExtras{Bypass: letPast(prdomain.BypassAlways, "carol")}
 	reviewed := prdomain.ProtectionRule{Reviews: reviewing(1).Reviews, Checks: checking("a").Checks}
 	update, creation := prdomain.BranchUpdate, prdomain.BranchCreation
 	for _, c := range []struct {
@@ -287,7 +291,7 @@ func TestMayDismissUnderTwoLayers(t *testing.T) {
 	}
 	enforced := naming("carol")
 	enforced.EnforceAdmins = true
-	bypassed := ruleset(2, naming("carol"), prdomain.RulesetExtras{Bypass: prdomain.LayerBypass{AtMerge: &prdomain.ActorList{Users: []string{"dave"}}}})
+	bypassed := ruleset(2, naming("carol"), prdomain.RulesetExtras{Bypass: letPast(prdomain.BypassPullRequest, "dave")})
 	for _, c := range []struct {
 		name   string
 		layers []prdomain.Layer
@@ -332,7 +336,7 @@ func TestMergeGatesOfTwoLayers(t *testing.T) { //nolint:funlen // a table
 	w.Repo(ship).PR(1).By("other[bot]").ReviewComment("", story.Inline("a.txt", 1, "Why?"))
 	w.Repo(ship).PR(1).By("dave").Approve("")
 	d := domainOf(t, w)
-	past := prdomain.RulesetExtras{Bypass: prdomain.LayerBypass{AtMerge: &prdomain.ActorList{Users: []string{"carol"}}}}
+	past := prdomain.RulesetExtras{Bypass: letPast(prdomain.BypassPullRequest, "carol")}
 	strict := func(contexts ...string) prdomain.ProtectionRule {
 		r := checking(contexts...)
 		r.Checks.Strict = true

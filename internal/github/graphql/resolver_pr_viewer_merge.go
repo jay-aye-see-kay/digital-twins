@@ -216,8 +216,8 @@ func (pr pullRequestResolver) headRuleLets(ctx context.Context, k pullStanding, 
 // conflict with its base (no one bypasses a conflict). False for everyone else, and in each of those cases. Not
 // implemented on a base branch without a rule: there is nothing to bypass,
 // and whether GitHub then answers true isn't known; nor, where an admin would
-// get true, for an App with administration:write, whose merge isn't either, and
-// where a ruleset asks something of a merge, which holds an admin like anyone (R17).
+// get true, for an App with administration:write, whose merge isn't either. What
+// the base's rulesets make of it is asAdminUnderRulesets.
 func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	k, err := pr.pullStandingOf(ctx, obj)
 	if err != nil {
@@ -228,7 +228,17 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 		return false, err
 	}
 	p := k.p
-	if !may || k.Archived || !k.Perm.AtLeast(orgdomain.Admin) || p.State != prdomain.Open || p.IsDraft {
+	if !may || k.Archived || !k.write() || p.State != prdomain.Open || p.IsDraft {
+		return false, nil
+	}
+	by, layers, err := pr.r.pulls.LayersFor(ctx, k.v, p.Repository, p.BaseBranch)
+	if err != nil {
+		return false, fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
+	}
+	rule := slices.DeleteFunc(slices.Clone(layers), func(l prdomain.Layer) bool { return l.Ruleset != nil })
+	may, unknown := asAdminUnderRulesets(by, k.Perm.AtLeast(orgdomain.Admin), layers)
+	holding, doubt := prdomain.Holding(by, rule, prdomain.BlockChecks, true)
+	if !may || len(holding) > 0 {
 		return false, nil
 	}
 	br, err := pr.mergeBranches(ctx, k)
@@ -239,31 +249,48 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 	if !ok || headGone(br, p) {
 		return false, nil
 	}
-	by, layers, err := pr.r.pulls.LayersFor(ctx, k.v, p.Repository, p.BaseBranch)
-	if err != nil {
-		return false, fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
-	}
-	rule := slices.DeleteFunc(slices.Clone(layers), func(l prdomain.Layer) bool { return l.Ruleset != nil })
-	// A ruleset about creations, deletions and force pushes holds no merge.
-	ruleset := slices.ContainsFunc(layers, func(l prdomain.Layer) bool { return l.Ruleset != nil && l.AsksOfMerge() })
-	if len(rule) == 0 && !ruleset {
+	if len(rule) == 0 && unknown == "" {
 		return false, viewerNI(ctx, "on a base branch without a rule (nothing to bypass)")
-	}
-	holding, doubt := prdomain.Holding(by, rule, prdomain.BlockChecks, true)
-	if len(holding) > 0 {
-		return false, nil
 	}
 	_, conflicts, err := br.Store.TestMerge(base.SHA, p.HeadSHA)
 	if err != nil {
 		return false, fmt.Errorf("twin: the test merge of #%d: %w", p.Number, err)
 	}
-	if len(conflicts) == 0 && ruleset {
-		return false, viewerNI(ctx, "for an admin whom a ruleset holds, though the branch's own rule doesn't (R17)")
-	}
-	if len(conflicts) == 0 && doubt != nil {
+	switch {
+	case len(conflicts) > 0:
+		return false, nil
+	case unknown != "":
+		return false, viewerNI(ctx, unknown)
+	case doubt != nil:
 		return false, viewerNI(ctx, "for an App with administration:write (whether it gets past a rule as an admin isn't known)")
 	}
-	return len(conflicts) == 0, nil
+	return true, nil
+}
+
+// asAdminUnderRulesets is what the rulesets among a base's layers make of
+// viewerCanMergeAsAdmin, but for those that ask nothing of a merge: false for
+// someone one of them lets past at a merge alone (a third party's report), and
+// for anyone held by one who isn't an admin. unknown names a case whose answer
+// isn't known, "" for none.
+func asAdminUnderRulesets(by prdomain.RuleActor, admin bool, layers []prdomain.Layer) (may bool, unknown string) {
+	rulesets := 0
+	for _, l := range layers {
+		if l.Ruleset == nil || !l.AsksOfMerge() {
+			continue
+		}
+		rulesets++
+		switch mode, err := prdomain.RulesetBypass(by, l.Ruleset.Bypass); {
+		case err != nil:
+			unknown = "for " + prdomain.RulesetCase(err)
+		case mode == prdomain.BypassPullRequest, mode == "" && !admin:
+			return false, ""
+		case mode == "" && unknown == "":
+			unknown = "for an admin whom a ruleset holds, though the branch's own rule doesn't (R17)"
+		case unknown == "":
+			unknown = "for someone who always gets past a ruleset (R17)"
+		}
+	}
+	return admin || rulesets > 0, unknown
 }
 
 // ViewerCanEditFiles is whether the viewer may push to the head branch, as

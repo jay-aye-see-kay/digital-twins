@@ -142,8 +142,8 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 // repository: check's order from the method the settings allow.
 func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error {
 	layers := d.layers(a.rs, pr.base)
-	if !MethodAllowed(a.info.Settings, layers, p.Method) {
-		return fmt.Errorf("%w: %w: %s doesn't allow %s", eventlog.ErrNotAllowed, ErrMethodNotAllowed, p.Repo, p.Method)
+	if err := d.methodRefusal(ev, a, layers, p); err != nil {
+		return err
 	}
 	switch {
 	case pr.state == Merged:
@@ -181,6 +181,27 @@ func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error 
 	}
 	// The base may be the head of another pull request.
 	return d.checkHeadOwners(a, d.git(a.rs), pr.base, commits[len(commits)-1].SHA, commits...)
+}
+
+// methodRefusal refuses a merge by a method that the settings or a layer doesn't
+// allow. Where only rulesets the merger gets past are against it, whether their
+// bypass lifts that too isn't known (R7). Auto-merge uses no bypass.
+func (d *Domain) methodRefusal(ev eventlog.Event, a access, layers []Layer, p PRMerged) error {
+	s := a.info.Settings
+	if MethodAllowed(s, layers, p.Method) {
+		return nil
+	}
+	refused := fmt.Errorf("%w: %w: %s doesn't allow %s", eventlog.ErrNotAllowed, ErrMethodNotAllowed, p.Repo, p.Method)
+	if p.Auto || !MethodAllowed(s, nil, p.Method) {
+		return refused
+	}
+	actor := d.ruleActor(ev, a)
+	for _, l := range layers {
+		if !MethodAllowed(s, []Layer{l}, p.Method) && WhoPasses(actor, l, BlockUpdate, true) == Applies {
+			return refused
+		}
+	}
+	return unmodelledRule("merging by a method (%s) that a ruleset whose bypass actor they are doesn't allow (R7)", p.Method)
 }
 
 // MethodAllowed reports whether the repository's settings and every layer of the

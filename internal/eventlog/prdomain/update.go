@@ -99,21 +99,52 @@ func Violations(a RuleActor, layers []Layer, c BranchChange) ([]Violation, error
 		if err != nil {
 			return nil, err
 		}
-		for _, v := range vs {
-			if i := slices.IndexFunc(out, func(was Violation) bool { return was.Block == v.Block }); i >= 0 {
-				out[i].From = append(out[i].From, v.From...)
-				continue
-			}
-			out = append(out, v)
-		}
+		out = withViolations(out, vs)
 	}
-	i := slices.IndexFunc(out, func(v Violation) bool { return v.Block == BlockChecks })
-	if i < 0 || !fromRuleset(out) {
+	if !fromRuleset(out) {
 		return out, nil
 	}
+	return out, c.countChecks(out, layers, func(l Layer) (bool, error) { return c.checksHold(a, l) })
+}
+
+// withViolations adds a layer's violations to those of the layers before it.
+func withViolations(out, vs []Violation) []Violation {
+	for _, v := range vs {
+		if i := slices.IndexFunc(out, func(was Violation) bool { return was.Block == v.Block }); i >= 0 {
+			out[i].From = append(out[i].From, v.From...)
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// countChecks words the violation about checks, if there is one, for all the
+// layers whose checks count (checksTogether).
+func (c BranchChange) countChecks(vs []Violation, layers []Layer, counts func(Layer) (bool, error)) error {
+	i := slices.IndexFunc(vs, func(v Violation) bool { return v.Block == BlockChecks })
+	if i < 0 {
+		return nil
+	}
 	var err error
-	out[i].Words, err = checksTogether(layers, c.Checks, func(l Layer) (bool, error) { return c.checksHold(a, l) })
-	return out, err
+	vs[i].Words, err = checksTogether(layers, c.Checks, counts)
+	return err
+}
+
+// Bypassed are what an actor's change of a branch goes against in the rulesets
+// that let them past, which someone who pushes is told of once it is made. One
+// protection lets past isn't there: what GitHub says of it isn't known (R11).
+func Bypassed(a RuleActor, layers []Layer, c BranchChange) ([]Violation, error) {
+	past := func(l Layer) (bool, error) {
+		return l.Ruleset != nil && WhoPasses(a, l, BlockUpdate, false) == Skipped, nil
+	}
+	var out []Violation
+	for _, l := range layers {
+		if on, _ := past(l); on {
+			out = withViolations(out, c.against(l))
+		}
+	}
+	return out, c.countChecks(out, layers, past)
 }
 
 // checksHold says whether the layer's required checks, met or not, are asked of

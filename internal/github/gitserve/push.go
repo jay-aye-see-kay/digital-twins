@@ -58,7 +58,8 @@ type Appender interface {
 	AppendAll(c orgproj.Credential, ps ...eventlog.Payload) (events []eventlog.Event, failed int, err error)
 }
 
-// hook is the pre-receive hook, chosen by TWIN_PUSH_MODE. In "protected" it
+// hook is the pre-receive hook, chosen by TWIN_PUSH_MODE. In "accept" it prints
+// what the pusher is to be told, if anything (bypassNotice). In "protected" it
 // prints the refusal and leaves the refs to procHook.
 const hook = `#!/bin/sh
 # The twin's pre-receive hook (internal/github/gitserve/push.go).
@@ -71,6 +72,7 @@ record)
 	fi
 	exit 1 ;;
 accept)
+	[ ! -f "$TWIN_PUSH_DIR/message" ] || cat "$TWIN_PUSH_DIR/message" >&2
 	exit 0 ;;
 protected)
 	cat "$TWIN_PUSH_DIR/message" >&2
@@ -226,6 +228,15 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 	case err != nil:
 		return err
 	case len(refused) == 0:
+		notice, err := h.bypassNotice(ctx, c, snap.Repo, cmds)
+		if err != nil {
+			return err
+		}
+		if notice != "" {
+			if err := h.tell("message", notice); err != nil {
+				return err
+			}
+		}
 		h.backend(w, r, name, receivePack, body, h.receiveEnv("accept"))
 		return nil
 	}
@@ -309,6 +320,33 @@ func refusedMessage(repo string, refused []refusedRef) string {
 		}
 	}
 	return b.String()
+}
+
+// bypassNotice is what a push that got past rulesets is told, after the log took
+// it: a line for each branch, and what it would have been refused for, as a
+// refusal has it (docs/rulesets.md#the-words, believed). Protection's own
+// exemptions print nothing (R11).
+func (h *Handler) bypassNotice(ctx context.Context, c auth.Credential, repo orgproj.Repo, cmds []command) (string, error) {
+	var b strings.Builder
+	for _, cmd := range cmds {
+		branch, ok := strings.CutPrefix(cmd.ref, gitmodel.HeadsPrefix)
+		if !ok {
+			continue
+		}
+		sha := func(s string) string { return strings.TrimPrefix(s, zeroSHA) }
+		past, err := h.pulls.Bypassed(ctx, c.Viewer, repo, prproj.PushedBranch{Branch: branch, Old: sha(cmd.old), New: sha(cmd.new)})
+		if err != nil {
+			return "", fmt.Errorf("%w: what the push of %s got past: %w", ErrServe, cmd.ref, err)
+		}
+		if len(past) == 0 {
+			continue
+		}
+		b.WriteString("Bypassed rule violations for " + cmd.ref + ":\n")
+		for _, v := range past {
+			b.WriteString("\n- " + v.Words + "\n")
+		}
+	}
+	return b.String(), nil
 }
 
 // tell writes a file the hooks read.

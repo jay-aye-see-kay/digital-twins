@@ -40,8 +40,8 @@ func (l Layer) mayDismiss(a RuleActor) (bool, error) {
 	case list == nil, a.on(list):
 		return true, nil
 	case l.Ruleset != nil:
-		if a.on(l.Ruleset.Bypass.Always) || a.on(l.Ruleset.Bypass.AtMerge) {
-			return false, unmodelledRule("dismissing a review as a bypass actor the ruleset doesn't let dismiss")
+		if bypassOf(a, l.Ruleset.Bypass) != (listedMode{}) {
+			return false, unmodelledRule("dismissing a review as a bypass actor the ruleset doesn't let dismiss (R30)")
 		}
 		return false, nil
 	case !a.Role.AtLeast(orgdomain.Admin):

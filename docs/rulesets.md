@@ -40,7 +40,7 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 
 - **Domain**: `prdomain.Ruleset` is what one says (`ruleset.go`), checked in `ruleset_check.go`, its conditions in `ruleset_conditions.go`, its events in `events_ruleset.go`. `Domain.Rulesets` has a repository's, by ID, and `Domain.MatchingRulesets` the active ones that match a branch.
 - **Projection**: `rulesets`, `ruleset_conditions`, `ruleset_checks`, `ruleset_dismissers` and `ruleset_bypass` hold what the events say, nothing derived. `prproj.Reader` has `Rulesets`, `RulesetByID` and `MatchingRulesets`, with the bypass actors' IDs. `Ruleset.AppliesTo` is the one rule for which branches, on both sides.
-- **The refused list** is `refusedParts` in `ruleset.go`, one line for each part, and `UnmodelledRuleTypes` for the rules with no model. A card that builds an effect takes its line off. "Bypass actors on a ruleset with rules" is a line of its own, so a rule built before bypass can't hold someone it should let past.
+- **The refused list** is `refusedParts` in `ruleset.go`, one line for each part, and `UnmodelledRuleTypes` for the rules with no model. A card that builds an effect takes its line off.
 - **A ruleset without rules** asks nothing of a branch, whoever it lets past, so it is no layer, and none of the refusals below for a branch that a ruleset matches (R9, R18) arise (I).
 
 ## Rules
@@ -104,7 +104,7 @@ type Layer struct {
 
 - **`layers(branch)`** is what every gate and check asks, protection's first. `effectiveRule(branch)` stays for what is protection's alone: the rule an API reads, and who may rename. `prproj.Reader.LayersFor` gives an API the same, with the viewer as the layers see them.
 - **`AsksOf(layers)`** is the strictest of each setting: the highest number, and whether any asks. A gate asks it of all the layers, or of some.
-- **`WhoPasses(actor, layer, block, atMerge)`** is asked of each layer. A ruleset's looks at `RulesetExtras.Bypass` only: no admin, `enforce_admins` or list of protection's counts there. `Bypass` has two lists, who gets past always and who at a merge alone; roles and organisation owners aren't in it yet.
+- **`WhoPasses(actor, layer, block, atMerge)`** is asked of each layer. A ruleset's looks at `RulesetExtras.Bypass`, its bypass actors, only: no admin, `enforce_admins` or list of protection's counts there. Where the answer is R4's or R40's it is refused by name, and only then: a block nobody would hit is not asked.
 - **A merge** asks each layer's blocks in turn ([merge_rules.go](../internal/eventlog/prdomain/merge_rules.go)): `mergeGates` says which hold it, whoever makes it, and `held` what each does to this actor. Protection alone is refused for its first. With a ruleset among them, `mergeRules` lists every violation, as `Violations` does for another update: one block from several layers is one, with the highest number of approvals that isn't met and [the checks counted together](#the-words), and where one of them isn't known the merge is refused by name. A ruleset whose requirements are met changes nothing of protection's own answer.
 - **`AsksOfMerge`** says whether a layer can ask anything of a merge. A ruleset about creations, deletions and force pushes alone can't, so it is left out of `viewerCanMergeAsAdmin`, and alone is nothing for auto-merge to wait for (R51). One with a pull request rule can, though it asks for no approval: with nothing to wait for, auto-merge is refused for a clean status, as under a protection rule (I).
 - **`Decide` and `Gate` know no layers.** `reviewAsks` and `gateRequirements` give them what the layers ask together, a context that several require in the same way once (`RequiredOnce`).
@@ -112,11 +112,12 @@ type Layer struct {
 - `needsPull`, which hides the checks when a pull request is needed, is protection's alone ([below](#the-words)), and hides protection's own checks only.
 - **`BlockUpdate` and `BlockCreation`** are a ruleset's. The merge methods aren't a block: `MethodAllowed` takes the layers, and comes before them.
 - **`MayDismiss`** wants a yes from every layer that restricts dismissals. An admin is held like anyone by a ruleset's; a bypass actor is R30.
-- **`merge-async` without `bypass_rules`** is refused by name where the viewer gets past any layer that asks for what isn't met, though another may hold them too.
+- **`merge-async` without `bypass_rules`** is refused by name where the viewer gets past any layer that asks for what isn't met, though another may hold them too. Each layer is asked for itself: an admin past a protection rule that is met, whom a ruleset holds, is told what the ruleset holds the merge for.
+- **`Bypassed`** is `Violations` for the rulesets that let the actor past, for [the notice](#the-words).
 
 `reviewDecision`, `mergeStateStatus` and auto-merge ask all the layers, whoever looks: a bypass actor still reads `REVIEW_REQUIRED` and `BLOCKED`, and auto-merge doesn't use a bypass (T _bypass by API_), as [protection](domain-branch-protection.md#who-gets-past) has it. Exempt is [the exception](#exempt).
 
-The number in a merge's refusal (`At least 2 approving reviews…`) is the highest of the layers that hold the merger, where a ruleset is among them. Where only protection refuses, it is still the highest of all the layers (`Reader.RequiredApprovals`), whoever merges, which is wrong once a ruleset that asks for more can be bypassed.
+The number in a merge's refusal (`At least 2 approving reviews…`) is the highest of the layers that hold the merger, so one they get past doesn't raise it. `Reader.RequiredApprovals` is the highest of all the layers, whoever looks.
 
 **In SQL** ([apply_layers.go](../internal/projection/prproj/apply_layers.go)) `branch_layers` is a system's table, one row per branch and source (`rule_id` or `ruleset_id`), kept after every event, since a new default branch changes what `~DEFAULT_BRANCH` matches, and the view `branch_asks` its strictest, `AsksOf` as `MAX` of each column. The view `branch_layer_checks` has every context they require. The decision and gate systems read those; `branch_protection` stays protection's own.
 
@@ -133,6 +134,8 @@ Bypass actors are named in the ruleset, each with a mode (D spec). Admins, organ
 | `User` | a person, on a repository's ruleset (D _user bypass_) | served |
 | `DeployKey` | any deploy key with write | refused: no domain |
 
+Who someone is comes from `prdomain.RuleActor`: their role on the repository, whether they own the organisation, and their teams. A role lets past those who have exactly it.
+
 Being listed gives nobody access (I). What a mode does, for its own ruleset alone (T _spike_, _devctl_):
 
 | Mode | A merge of a pull request | Any other update, creation or deletion |
@@ -145,7 +148,7 @@ One report says a bypassed ruleset's higher approval count still held a bot (T _
 
 **Beside protection's own bypass.** Each source's exemption lifts that source only (I, from the two tests above): an admin past the protection rule is held by a ruleset that doesn't list them, and a ruleset's bypass actor by the protection rule. Someone in both layers' lists gets past both.
 
-A `merge-async` without `bypass_rules` that needs a bypass stays refused by name, as [protection's](domain-branch-protection.md#who-gets-past). So does a merge by a bypass actor with a method the ruleset doesn't allow (R7: GitHub's staff say a bypass was added, a later report over the API that it isn't honoured).
+A `merge-async` without `bypass_rules` that needs a bypass stays refused by name, as [protection's](domain-branch-protection.md#who-gets-past). So does a merge by a bypass actor with a method the ruleset doesn't allow (R7: GitHub's staff say a bypass was added, a later report over the API that it isn't honoured): only where a ruleset they get past is what disallows it, for one that holds them refuses it plainly.
 
 ### Exempt
 
@@ -170,7 +173,7 @@ An exempt actor's rules aren't evaluated, so the layer isn't there for them. Tha
 | `required_signatures` | "we check only the commits that aren't accessible from other branches" (D _available_) |
 | `pull_request`, `required_linear_history`, `update`, `non_fast_forward`; protection's checks | not held (I: there is nothing to update; R8) |
 
-**A rename** of a branch a ruleset matches, or onto such a name, is refused by name for whoever isn't past all of them (R9): for everyone, until there are bypasses. A condition that names a branch stays as written.
+**A rename** of a branch a ruleset matches, or onto such a name, is refused by name for whoever isn't always past all of them (R9). Someone who is renames it over GraphQL; REST's answer says whether the branch is protected, so where a ruleset and no protection rule matches the new name it is refused by name before anything is written (R18). A condition that names a branch stays as written.
 
 **Auto-merge** can be enabled where only a ruleset asks for something (T _bypass by API_), an `update` included (I), and then waits for every layer. A method the ruleset doesn't allow is refused as one the settings turn off (I); one it stops allowing under a pull request that waits leaves it waiting (I, as P28 of [auto-merge](domain-pull-requests.md#auto-merge)).
 
@@ -220,7 +223,7 @@ A merge asked for with `merge-async` is refused by name with the violations, as 
 - **Order**: update (T _atrium_), force push, pull request, checks (T _animichi_), then protection's order; by ruleset ID across rulesets (I). T _spike_, with two rulesets, had the update last, which fits. A merge has the approvals and the conversations in the pull request's place.
 - **What is missing of the reviews is named once**: the approvals, else a code owner's, else the last push's, as protection's merge has it (R80).
 - **Protection and a ruleset both violated.** That it is refused is certain, how it reads isn't (R10). The twin answers in the ruleset's shape with every violation (W). With protection's alone, protection's shape, whatever rulesets match.
-- **A push that uses a bypass** goes through and is told so: `remote: Bypassed rule violations for refs/heads/main:`, then a line for each (T _bypassed pushes_). An exempt one isn't told (I, D spec: no bypass entry). Protection's own bypasses print one as well (D _bypass messages_), which the twin doesn't; the words there are R11.
+- **A push that uses a bypass** goes through and is told so: `remote: Bypassed rule violations for refs/heads/main:`, then what it would have been refused for, parted as in a refusal and with the checks counted for the rulesets bypassed (R120). There is one such block per branch, creations and deletions too, in the order git sends the refs (I). A write over an API isn't told (I). An exempt one isn't told (I, D spec: no bypass entry). Protection's own bypasses print one as well (D _bypass messages_), which the twin doesn't; the words there are R11.
 
 ## Causes
 
@@ -346,7 +349,7 @@ Built: the reads, `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`,
 | `branchProtectionRule`, `GET …/protection` | protection's alone: null, 404 without a rule (I) |
 | `viewerCanUpdateBranch`, `viewerCanEditFiles`, `viewerCanDeleteHeadRef` | from the layers |
 | `isRequired`, and `required` on REST's combined status | whether any layer requires the check (I). `required` is there on a branch with any layer, false where none requires it, and left out without one (I, [C6](domain-checks.md#open-questions)). Built |
-| `viewerCanMergeAsAdmin` | false for a `pull_request` bypass (T _luna_); else refused by name (R17). Built, but for bypasses: false for anyone who isn't an admin or whom the protection rule holds too, or on a conflict; refused by name where a ruleset that can ask something of a merge is on the base |
+| `viewerCanMergeAsAdmin` | false for a `pull_request` bypass (T _luna_), for someone a ruleset holds who isn't an admin, for anyone the protection rule holds, or on a conflict. Refused by name for an `always` bypass and for an admin a ruleset holds (R17), where the ruleset can ask something of a merge |
 | REST's `protected` on a branch, `refUpdateRule` | refused by name where only a ruleset with rules matches (R18): `GET …/branches/{branch}`, a page of `GET …/branches` with such a branch on it (any of them, with the `protected` filter) and `…/branches-where-head`; a `status` webhook that lists one is withheld. Where a protection rule matches too, protection's |
 
 ## Rule suites
@@ -428,6 +431,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R110 | An explicit null in a mutation: a part left out, a list emptied, or refused? | left out |
 | R111 | A rule's `id` that isn't of the ruleset's own rule of that type, on a creation too; and parameters of another type than the rule's | refused by name |
 | R112 | A bypass actor input that names nobody, or is several at once | refused by name |
+| R120 | How the lines of a bypassed push's notice are parted, whether several checks are counted there, and whether a creation or a deletion prints one | as in a refusal; counted; it does |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 

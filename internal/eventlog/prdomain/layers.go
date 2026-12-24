@@ -51,14 +51,8 @@ type RulesetExtras struct {
 	// ChecksNotOnCreate lets a branch be made at a commit without the required
 	// checks.
 	ChecksNotOnCreate bool
-	Bypass            LayerBypass
-}
-
-// LayerBypass is who gets past a ruleset, each list nil for nobody.
-type LayerBypass struct {
-	// Always is the actors past it whatever they do, and AtMerge those past it
-	// when they merge a pull request alone (GitHub's mode pull_request).
-	Always, AtMerge *ActorList
+	// Bypass is who gets past it, and when (WhoPasses).
+	Bypass []BypassActor
 }
 
 // ProtectionLayer is the layer of a protection rule.
@@ -67,8 +61,7 @@ func ProtectionLayer(id int64, pattern string, r ProtectionRule) Layer {
 }
 
 // RulesetLayer is the layer of a ruleset with rules, whichever branch it is
-// asked about. What a rule it doesn't have would forbid is allowed. Nobody is in
-// its Bypass: one with rules and bypass actors is refused (refusedParts).
+// asked about. What a rule it doesn't have would forbid is allowed.
 func RulesetLayer(id int64, r Ruleset) Layer {
 	rules := r.Rules
 	out := Layer{
@@ -77,7 +70,7 @@ func RulesetLayer(id int64, r Ruleset) Layer {
 			LinearHistory: rules.LinearHistory, Signatures: rules.Signatures,
 			ForcePushes: !rules.NonFastForward, Deletions: !rules.Deletion,
 		},
-		Ruleset: &RulesetExtras{Creation: rules.Creation, Update: rules.Update != nil},
+		Ruleset: &RulesetExtras{Creation: rules.Creation, Update: rules.Update != nil, Bypass: r.Bypass},
 	}
 	if p := rules.PullRequest; p != nil {
 		out.Rule.Reviews, out.Rule.Conversations, out.Ruleset.Methods = &p.Reviews, p.Conversations, p.Methods

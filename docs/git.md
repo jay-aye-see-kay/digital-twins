@@ -78,7 +78,7 @@ sequenceDiagram
     H->>H: cat-file --batch-all-objects, merge-base --is-ancestor
     H->>L: AppendAll: one event per ref, objects verbatim
     L-->>H: taken, or refused with a reason
-    H->>A: the same body, hook accepts or prints the reason and declines
+    H->>A: the same body, hook accepts, saying what was bypassed, or prints the reason and declines
     A-->>C: git's answer
 ```
 

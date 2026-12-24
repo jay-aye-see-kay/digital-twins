@@ -578,3 +578,10 @@ func (d *Domain) IsActiveMember(orgLogin, login string) bool {
 	m := o.members[fold(login)]
 	return m != nil && !m.pending
 }
+
+// IsOwner reports whether the user is an active owner of the organisation; false
+// for a user's login or a pending invitee.
+func (d *Domain) IsOwner(orgLogin, login string) bool {
+	o := d.orgs[fold(orgLogin)]
+	return o != nil && o.isOwner(login)
+}

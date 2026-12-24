@@ -13,30 +13,29 @@ func (m BypassMode) rank() int {
 	return slices.Index([]BypassMode{"", BypassPullRequest, BypassAlways, BypassExempt}, m)
 }
 
-// RulesetBypass is how a ruleset's list lets an actor past it, "" for one it
-// doesn't (docs/rulesets.md#who-gets-past). Someone listed several ways gets the
-// most any gives (inferred). orgOwner says they own the repository's
-// organisation. Where only an entry whose reach isn't known would let them past,
-// or further, it is ErrRulesetUnmodelled, naming the question.
-func RulesetBypass(a RuleActor, orgOwner bool, list []BypassActor) (BypassMode, error) {
-	var known, maybe BypassMode
-	var question string
+// listedMode is what a ruleset's bypass list gives an actor: the most that any
+// entry gives (inferred), "" for nothing. Maybe is the most that an entry whose
+// reach isn't known would, one for Role.
+type listedMode struct {
+	Known, Maybe BypassMode
+	Role         orgdomain.Permission
+}
+
+// bypassOf is what the list gives the actor. A role is given to people who have
+// just that one: whether it covers the roles above it (R4), and Apps with as much
+// access (R40), isn't known.
+func bypassOf(a RuleActor, list []BypassActor) listedMode {
+	var out listedMode
 	for _, b := range list {
 		on := false
 		switch {
 		case b.Role != "":
-			switch {
-			case !a.Role.AtLeast(b.Role):
-			case !a.Bot && a.Role == b.Role:
-				on = true
-			case b.Mode.rank() > maybe.rank():
-				maybe, question = b.Mode, "whether a bypass actor that is the role "+string(b.Role)+" is someone with a higher one (R4)"
-				if a.Bot {
-					question = "whether a bypass actor that is the role " + string(b.Role) + " is an App with as much access (R40)"
-				}
+			on = !a.Bot && a.Role == b.Role
+			if !on && a.Role.AtLeast(b.Role) && b.Mode.rank() > out.Maybe.rank() {
+				out.Maybe, out.Role = b.Mode, b.Role
 			}
 		case b.OrgAdmins:
-			on = orgOwner && !a.Bot
+			on = a.OrgOwner && !a.Bot
 		case b.Team != "":
 			on = a.on(&ActorList{Teams: []string{b.Team}})
 		case b.App != "":
@@ -44,14 +43,46 @@ func RulesetBypass(a RuleActor, orgOwner bool, list []BypassActor) (BypassMode, 
 		case b.User != "":
 			on = a.on(&ActorList{Users: []string{b.User}})
 		}
-		if on && b.Mode.rank() > known.rank() {
-			known = b.Mode
+		if on && b.Mode.rank() > out.Known.rank() {
+			out.Known = b.Mode
 		}
 	}
-	if maybe.rank() > known.rank() {
-		return "", unmodelledRuleset("%s", question)
+	return out
+}
+
+// passes says whether the mode lets its actor past: always, or at the merge of a
+// pull request alone.
+func (m BypassMode) passes(atMerge bool) bool {
+	return m == BypassAlways || atMerge && m == BypassPullRequest
+}
+
+// passage is what a ruleset that gives the actor this does to them, whichever of
+// its rules holds.
+func (m listedMode) passage(a RuleActor, atMerge bool) Passage {
+	switch {
+	case m.Known.passes(atMerge):
+		return Skipped
+	case !m.Maybe.passes(atMerge):
+		return Applies
+	case a.Bot:
+		return RoleApp
 	}
-	return known, nil
+	return HigherRole
+}
+
+// RulesetBypass is how a ruleset's list lets an actor past it, "" for one it
+// doesn't (docs/rulesets.md#who-gets-past). Where only an entry whose reach isn't
+// known would let them past, or further, it is ErrRulesetUnmodelled, naming the
+// question.
+func RulesetBypass(a RuleActor, list []BypassActor) (BypassMode, error) {
+	m := bypassOf(a, list)
+	switch {
+	case m.Maybe.rank() <= m.Known.rank():
+		return m.Known, nil
+	case a.Bot:
+		return "", unmodelledRuleset("whether a bypass actor that is the role %s is an App with as much access (R40)", m.Role)
+	}
+	return "", unmodelledRuleset("whether a bypass actor that is the role %s is someone with a higher one (R4)", m.Role)
 }
 
 // RulesetRole is a role as a ruleset's bypass list may name it: its ID in

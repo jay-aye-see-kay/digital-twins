@@ -38,7 +38,7 @@ import (
 // doesn't change the kind: an incomplete run and a stale one both don't
 // pass (prdomain.RunGateState), so a value worked out in the tick holds as
 // the clock moves on. The refusal's words, which do differ, are read at the
-// merge (Reader.MergeChecks).
+// merge.
 
 // gateFeature is cards 145's, 170's and 174's: what the checks_gate system keeps on a
 // pull request.
@@ -297,15 +297,21 @@ func gateOf(ctx context.Context, q projection.Querier, repoID int64, branch, sha
 	if err != nil {
 		return prdomain.ChecksGate{}, err
 	}
+	reports, err := gateReports(ctx, q, repoID, sha, now)
+	if err != nil {
+		return prdomain.ChecksGate{}, err
+	}
+	return prdomain.Gate(prdomain.RequiredOnce(required), reports), nil
+}
+
+// gateReports are what has been reported on a commit, for the gate.
+func gateReports(ctx context.Context, q projection.Querier, repoID int64, sha, now string) ([]prdomain.GateReport, error) {
 	reports, err := gateStatuses(ctx, q, repoID, sha)
 	if err != nil {
-		return prdomain.ChecksGate{}, err
+		return nil, err
 	}
 	runs, err := gateRuns(ctx, q, repoID, sha, now)
-	if err != nil {
-		return prdomain.ChecksGate{}, err
-	}
-	return prdomain.Gate(prdomain.RequiredOnce(required), append(reports, runs...)), nil
+	return append(reports, runs...), err
 }
 
 // gateStatuses are each context's latest status on a commit, for the gate.
@@ -377,29 +383,51 @@ func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now 
 	return reports, nil
 }
 
-// MergeChecks is what the base branch's checks rule says of a merge of a
-// pull request now, as the domain's merge check meets it
-// (prdomain.PRMerged): on its head as the domain has it (not the one a push
-// still on its way leaves showing), with a run left incomplete too long
-// read stale. A merge's refusal reads it for its words
-// (prdomain.ChecksBlocked).
+// layerChecks are what each layer's required checks make of a commit now, as the
+// domain's layerChecks.
+func (e *env) layerChecks(ctx context.Context, repoID int64, layers []prdomain.Layer, sha string) (map[prdomain.RuleSource]prdomain.ChecksGate, error) {
+	now, err := one[string](ctx, e.db, `SELECT `+projection.ReadNow)
+	if err != nil {
+		return nil, err
+	}
+	reports, err := gateReports(ctx, e.db, repoID, sha, now)
+	if err != nil {
+		return nil, err
+	}
+	out := map[prdomain.RuleSource]prdomain.ChecksGate{}
+	for _, l := range layers {
+		var required []prdomain.GateRequirement
+		if c := l.Rule.Checks; c != nil {
+			for _, x := range c.Required {
+				q := prdomain.GateRequirement{Context: x.Context}
+				if x.AppID != nil {
+					if q.App, err = one[string](ctx, e.db, `SELECT lower(slug) FROM apps WHERE id = ?`, *x.AppID); err != nil {
+						return nil, err
+					}
+				}
+				required = append(required, q)
+			}
+		}
+		out[l.Source] = prdomain.Gate(required, reports)
+	}
+	return out, nil
+}
+
+// MergeChecks is what a merge of a pull request meets of the checks its base
+// branch's layers require now, as the domain's merge check does
+// (prdomain.PRMerged): on its head as the domain has it, not the one a push
+// still on its way leaves showing, and with a run left incomplete too long read
+// stale.
 type MergeChecks struct {
-	// Rule says the base branch has a checks rule; without one nothing
-	// blocks.
-	Rule bool
-	Gate prdomain.ChecksGate
-	// Behind says the rule is strict and the head doesn't have the base's
-	// tip.
+	// Gates is each layer's required checks.
+	Gates map[prdomain.RuleSource]prdomain.ChecksGate
+	// Behind says the head doesn't have the base's tip, which only a strict
+	// layer minds.
 	Behind bool
 }
 
-// Blocks says the rule refuses the merge to whoever doesn't get past it
-// (prdomain.WhoPasses).
-func (m MergeChecks) Blocks() bool { return m.Rule && (m.Gate.Blocked() || m.Behind) }
-
-// MergeChecks reads what the checks rule says of a merge of a pull request
-// the viewer can see.
-func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull) (MergeChecks, error) {
+// MergeChecks reads it for these layers and a pull request the viewer can see.
+func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull, layers []prdomain.Layer) (MergeChecks, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
 		return MergeChecks{}, err
@@ -408,23 +436,15 @@ func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull) (MergeChecks
 		return MergeChecks{}, err
 	}
 	var (
-		head        sql.NullString
-		now         string
-		inHead      sql.NullInt64
-		rule, strct int
+		head   sql.NullString
+		inHead sql.NullInt64
 	)
-	if err := e.db.QueryRowContext(ctx, `SELECT p.head_sha, `+projection.ReadNow+`, p.base_in_head,
-			EXISTS (SELECT 1 FROM branch_asks ba WHERE ba.repo_id = p.repo_id AND ba.branch = p.base_branch AND ba.checks = 1),
-			`+strictChecksRule("p", "base_branch")+`
-		FROM pulls p WHERE p.id = ?`, p.ID).Scan(&head, &now, &inHead, &rule, &strct); err != nil {
+	if err := e.db.QueryRowContext(ctx, `SELECT head_sha, base_in_head FROM pulls WHERE id = ?`, p.ID).Scan(&head, &inHead); err != nil {
 		return MergeChecks{}, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
 	if !head.Valid {
 		return MergeChecks{}, fmt.Errorf("%w: pull request %d has no head commit", ErrInconsistent, p.ID)
 	}
-	g, err := gateOf(ctx, e.db, p.RepoID, p.BaseBranch, head.String, now)
-	if err != nil {
-		return MergeChecks{}, err
-	}
-	return MergeChecks{Rule: rule != 0, Gate: g, Behind: strct != 0 && inHead.Valid && inHead.Int64 == 0}, nil
+	gates, err := e.layerChecks(ctx, p.RepoID, layers, head.String)
+	return MergeChecks{Gates: gates, Behind: inHead.Valid && inHead.Int64 == 0}, err
 }

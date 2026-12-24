@@ -57,6 +57,12 @@ const (
 	// EnforcedBypasser is a block the bypass list lifts, under a rule that
 	// includes admins: whether the list still counts isn't known (B12).
 	EnforcedBypasser
+	// HigherRole is a ruleset that lets past a role below the actor's: whether
+	// that covers them isn't known (R4).
+	HigherRole
+	// RoleApp is a ruleset that lets past a role, asked about an App with as much
+	// access: whether it has the role isn't known (R40).
+	RoleApp
 )
 
 // unknown is ErrProtectionUnmodelled, naming the case, where GitHub's answer
@@ -67,6 +73,10 @@ func (p Passage) unknown(b Block) error {
 		return unmodelledRule("getting past a rule as an App with administration:write (%s)", b)
 	case EnforcedBypasser:
 		return unmodelledRule("getting past a rule by its bypass list with admins included (enforce_admins) (%s)", b)
+	case HigherRole:
+		return unmodelledRule("getting past a ruleset whose bypass actor is a role below theirs (%s, R4)", b)
+	case RoleApp:
+		return unmodelledRule("getting past a ruleset whose bypass actor is a role, as an App with as much access (%s, R40)", b)
 	case Applies, Skipped:
 	}
 	return nil
@@ -82,6 +92,8 @@ type RuleActor struct {
 	// Role is theirs on the repository. An App's is admin when its
 	// installation has administration:write (orgdomain.BotLevel).
 	Role orgdomain.Permission
+	// OrgOwner says they own the organisation the repository is in.
+	OrgOwner bool
 	// Teams are the slugs of the organisation's teams they are a member of,
 	// their own teams' parents included.
 	Teams []string
@@ -109,7 +121,7 @@ func (a RuleActor) on(l *ActorList) bool {
 // block: an admin too, and whoever protection lets past.
 func WhoPasses(a RuleActor, l Layer, b Block, atMerge bool) Passage {
 	if x := l.Ruleset; x != nil {
-		return skippedIf(a.on(x.Bypass.Always) || atMerge && a.on(x.Bypass.AtMerge))
+		return bypassOf(a, x.Bypass).passage(a, atMerge)
 	}
 	r := l.Rule
 	admin := a.Role.AtLeast(orgdomain.Admin)
@@ -150,7 +162,15 @@ func skippedIf(past bool) Passage {
 func (d *Domain) ruleActor(ev eventlog.Event, a access) RuleActor {
 	owner, _, _ := orgdomain.SplitRepo(a.info.FullName)
 	slug, _ := strings.CutSuffix(ev.Actor, orgdomain.BotSuffix)
-	return RuleActor{Login: slug, Bot: d.org.IsBot(ev.Actor), Role: a.perm, Teams: d.org.TeamsOf(owner, ev.Actor)}
+	return RuleActor{Login: slug, Bot: d.org.IsBot(ev.Actor), Role: a.perm, OrgOwner: d.org.IsOwner(owner, ev.Actor), Teams: d.org.TeamsOf(owner, ev.Actor)}
+}
+
+// RuleActor is an actor as the rules of a repository see them, for tests that
+// compare them with the projection's.
+func (d *Domain) RuleActor(repo, login string) RuleActor {
+	info, _ := d.org.Repo(repo)
+	perm, _ := d.org.Permission(login, repo)
+	return d.ruleActor(eventlog.Event{Actor: login}, access{info: info, perm: perm})
 }
 
 // held is what a block of a layer does to a merge by the event's actor. refusal
@@ -168,7 +188,7 @@ func (d *Domain) held(ev eventlog.Event, a access, l Layer, b Block, refusal err
 	switch p := WhoPasses(d.ruleActor(ev, a), l, b, true); p {
 	case Skipped:
 		return nil
-	case AdminApp, EnforcedBypasser:
+	case AdminApp, EnforcedBypasser, HigherRole, RoleApp:
 		return p.unknown(b)
 	case Applies:
 	}

@@ -51,8 +51,21 @@ func (r *Reader) LayersFor(ctx context.Context, v Viewer, repo orgproj.Repo, bra
 			return none(fmt.Errorf("%w: layer %d of %s has no source", ErrInconsistent, i+1, branch))
 		}
 	}
+	a, err := e.ruleActor(ctx, v, repo)
+	return a, layers, err
+}
+
+// ruleActor is the viewer as a branch's layers see them, as the domain's
+// ruleActor. repo is as the viewer sees it.
+func (e *env) ruleActor(ctx context.Context, v Viewer, repo orgproj.Repo) (prdomain.RuleActor, error) {
 	slug, bot := strings.CutSuffix(string(v), orgdomain.BotSuffix)
 	a := prdomain.RuleActor{Login: slug, Bot: bot, Role: repo.Permission}
-	a.Teams, err = teamsOf(ctx, e.db, repo.Owner.ID, key(string(v)))
-	return a, layers, err
+	var err error
+	if a.Teams, err = teamsOf(ctx, e.db, repo.Owner.ID, key(string(v))); err != nil {
+		return a, err
+	}
+	owns, err := queryAll(ctx, e.db, scanOne[int64], `SELECT m.user_id FROM memberships m JOIN actors a ON a.id = m.user_id
+		WHERE m.org_id = ? AND a.login_key = ? AND m.state = 'active' AND m.role = 'admin'`, repo.Owner.ID, key(string(v)))
+	a.OrgOwner = len(owns) > 0
+	return a, err
 }

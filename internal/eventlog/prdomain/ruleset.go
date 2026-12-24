@@ -218,9 +218,7 @@ func refusedParts() []refusedPart {
 		out = append(out, refusedPart{"the rule " + typ, func(r Ruleset) bool { return in(r.Rules) }})
 	}
 	rule("required_signatures", func(r RulesetRules) bool { return r.Signatures })
-	return append(out, refusedPart{"bypass actors on a ruleset with rules", func(r Ruleset) bool {
-		return len(r.Bypass) > 0 && !r.Rules.none()
-	}})
+	return out
 }
 
 // none says there are no rules.
