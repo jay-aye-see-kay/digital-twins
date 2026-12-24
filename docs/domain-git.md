@@ -48,7 +48,7 @@ GitHub's answer for these hasn't been observed: REST's file `status` for a mode 
 
 ## Merges and modes
 
-A merge (a pull request's merge, squash or rebase, and its test merge) takes each path's content from git's three-way merge (`MergeTrees`), and its mode from the side that changed it against the merge base, else the base's. Both sides changing a mode differently is a conflict in git; the twin doesn't model it yet.
+A merge (a pull request's merge, squash or rebase, a revert, and the test merge) is git's three-way merge of each path, its mode and content together (`gitmodel`'s `mergeSides`). The executable bit comes from the side that changed it against the merge base. The bit changed on one side against a deletion on the other conflicts, as do two files added alike but for the bit, and two sides that differ where either is a symbolic link or a submodule. A file left where the merged tree has a directory conflicts. Checked against `git merge-tree` on random histories, with what is declared ([git](git.md#decisions)).
 
 ## Refs
 

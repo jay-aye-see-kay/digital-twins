@@ -15,62 +15,143 @@ var ErrConflict = errors.New("merge conflict")
 
 // MergeTrees is git's three-way merge of two trees against their merge base
 // (path to content; a nil map is an empty tree): the merged tree, and the
-// paths that conflict, sorted. A file merges as git's default merge does
-// (ort with the xdiff merge, docs/git.md):
-//
-//   - a side that left the file as the base had it takes the other side's
-//     version, a deletion included, and two sides that agree take it;
-//   - a file both sides changed differently is merged line by line
-//     (mergeText); a binary one conflicts, as does one deleted on one side and
-//     changed on the other, and one both sides added differently (add/add,
-//     merged against an empty base, which conflicts unless they agree).
-//
-// believed: git's rename detection in a merge (a file renamed on one side and
-// changed on the other) is not done, so such a pair conflicts as a delete and
-// a change. Where a path conflicts the result keeps ours.
+// paths that conflict, sorted. Every file is a regular one; the merges the
+// store makes (TestMerge, PlanMerge, PlanRevert) merge modes too (mergeSides).
 func MergeTrees(base, ours, theirs map[string]string) (map[string]string, []string) {
-	out := map[string]string{}
+	files, _, conflicts := mergeSides(treeSide{files: base}, treeSide{files: ours}, treeSide{files: theirs})
+	return files, conflicts
+}
+
+// entry is a path in one tree of a merge: its mode, empty where the tree
+// doesn't have the path, and its content.
+type entry struct {
+	mode    Mode
+	content string
+}
+
+func (s treeSide) entry(p string) entry { return entry{mode: s.mode(p), content: s.files[p]} }
+
+// mergeSides is git's three-way merge of two trees against their merge base,
+// as git's default merge makes it (ort with the xdiff merge, docs/git.md),
+// checked against `git merge-tree` on random histories (TestMergesMatchGit):
+// the merged files, the modes of those that aren't regular files, and the
+// paths that conflict, sorted. A path is its mode and its content together:
+//
+//   - a side that left the path as the base had it takes the other side's
+//     version, a deletion included, and two sides that agree take it;
+//   - a path deleted on one side and changed on the other conflicts (the
+//     executable bit alone is a change), as do two sides that differ where
+//     either is a symbolic link or a submodule;
+//   - two regular files both sides changed differently are merged line by
+//     line (mergeText); a binary one conflicts, as do two added differently
+//     (add/add, merged against an empty base, which conflicts unless they
+//     agree; so are two where the base had a symbolic link or a submodule).
+//     The executable bit is the side's that changed it, and conflicts
+//     where two files added alike differ in it;
+//   - a file left where the merged tree has a directory conflicts
+//     (fileInTheWay).
+//
+// Not done: git's rename detection in a merge, so a file renamed on one side
+// and changed on the other conflicts as a delete and a change (declared,
+// docs/git.md "Decisions"). believed: two submodules that differ always
+// conflict (git takes the one that contains the other). Where a path conflicts the result keeps
+// ours, or the changed side of one deleted on the other, as git leaves it.
+func mergeSides(base, ours, theirs treeSide) (map[string]string, map[string]Mode, []string) {
+	out, modes := map[string]string{}, map[string]Mode{}
 	var conflicts []string
 	paths := map[string]bool{}
-	for _, m := range []map[string]string{base, ours, theirs} {
+	for _, m := range []map[string]string{base.files, ours.files, theirs.files} {
 		for p := range m {
 			paths[p] = true
 		}
 	}
 	for _, p := range slices.Sorted(maps.Keys(paths)) {
-		b, inB := base[p]
-		o, inO := ours[p]
-		t, inT := theirs[p]
-		same := func(x string, inX bool, y string, inY bool) bool { return inX == inY && x == y }
-		var (
-			content string
-			keep    bool
-			ok      = true
-		)
-		switch {
-		case same(o, inO, t, inT):
-			content, keep = o, inO
-		case same(b, inB, o, inO):
-			content, keep = t, inT
-		case same(b, inB, t, inT):
-			content, keep = o, inO
-		case !inO || !inT || IsBinary(o) || IsBinary(t) || (inB && IsBinary(b)):
-			content, keep, ok = o, inO, false
-		default:
-			content, ok = mergeText(b, o, t) // b is "" for add/add
-			keep = true
-			if !ok {
-				content = o
-			}
-		}
+		e, ok := mergeEntry(base.entry(p), ours.entry(p), theirs.entry(p))
 		if !ok {
 			conflicts = append(conflicts, p)
 		}
-		if keep {
-			out[p] = content
+		if e.mode == "" {
+			continue
+		}
+		out[p] = e.content
+		if e.mode != ModeFile {
+			modes[p] = e.mode
 		}
 	}
-	return out, conflicts
+	return out, modes, fileInTheWay(out, conflicts)
+}
+
+// mergeEntry merges one path of a three-way merge: what the merged tree
+// has there, and false if it conflicts.
+func mergeEntry(b, o, t entry) (entry, bool) {
+	switch {
+	case o == t, b == t:
+		return o, true
+	case b == o:
+		return t, true
+	case o.mode == "":
+		return t, false
+	case t.mode == "":
+		return o, false
+	case fileType(o.mode) != ModeFile || fileType(t.mode) != ModeFile:
+		return o, false
+	}
+	// Two regular files that differ, in content, in the executable bit or
+	// in both.
+	merged, ok := o, true
+	if o.mode != t.mode && b.mode == o.mode {
+		merged.mode = t.mode // theirs changed the bit
+	} else if o.mode != t.mode && b.mode != t.mode {
+		ok = false // two files added, alike but for the bit
+	}
+	// A side that left the base's content alone, whatever the base was,
+	// takes the other's. The base of a line merge is empty for add/add, and
+	// where the base had a symbolic link or a submodule, as git merges those.
+	base := ""
+	if fileType(b.mode) == ModeFile {
+		base = b.content
+	}
+	switch {
+	case o.content == t.content:
+	case b.mode != "" && b.content == o.content:
+		merged.content = t.content
+	case b.mode != "" && b.content == t.content:
+	case IsBinary(o.content) || IsBinary(t.content) || IsBinary(base):
+		ok = false
+	default:
+		text, clean := mergeText(base, o.content, t.content)
+		if !clean {
+			return o, false
+		}
+		merged.content = text
+	}
+	return merged, ok
+}
+
+// fileInTheWay adds to a merge's conflicts, keeping them sorted, each file
+// the merged tree has where it also has a directory: one side made a file
+// of a name the other put files under, git's file/directory conflict (git
+// moves the file aside and reports it; without this the tree would hold
+// both, which no tree can).
+func fileInTheWay(files map[string]string, conflicts []string) []string {
+	dirs := map[string]bool{}
+	for p := range files {
+		for i := strings.IndexByte(p, '/'); i >= 0; {
+			dirs[p[:i]] = true
+			next := strings.IndexByte(p[i+1:], '/')
+			if next < 0 {
+				break
+			}
+			i += 1 + next
+		}
+	}
+	for p := range files {
+		if dirs[p] && !slices.Contains(conflicts, p) {
+			conflicts = append(conflicts, p)
+		}
+	}
+	slices.Sort(conflicts)
+	return conflicts
 }
 
 // side is one side's change to the base, from xdiff: base lines [i1, i1+chg1)
@@ -164,20 +245,26 @@ func regionText(b, o, t []string, lo, hi int, region []side) (mine, yours string
 // base against their merge base, the tree it makes and the paths that
 // conflict. Histories that share nothing merge against an empty tree.
 func (s *Store) TestMerge(base, head string) (map[string]string, []string, error) {
+	files, _, conflicts, err := s.testMerge(base, head)
+	return files, conflicts, err
+}
+
+// testMerge is TestMerge with the merged tree's modes.
+func (s *Store) testMerge(base, head string) (map[string]string, map[string]Mode, []string, error) {
 	b, ok := s.commits[base]
 	if !ok {
-		return nil, nil, fmt.Errorf("%w: base %s", ErrCommit, base)
+		return nil, nil, nil, fmt.Errorf("%w: base %s", ErrCommit, base)
 	}
 	h, ok := s.commits[head]
 	if !ok {
-		return nil, nil, fmt.Errorf("%w: head %s", ErrCommit, head)
+		return nil, nil, nil, fmt.Errorf("%w: head %s", ErrCommit, head)
 	}
-	var from map[string]string
+	var from *Commit
 	if mb, ok := s.MergeBase(base, head); ok {
-		from = s.commits[mb].Files
+		from = s.commits[mb]
 	}
-	files, conflicts := MergeTrees(from, b.Files, h.Files)
-	return files, conflicts, nil
+	files, modes, conflicts := mergeSides(sideOf(from), sideOf(b), sideOf(h))
+	return files, modes, conflicts, nil
 }
 
 // TestMergeCommit is the commit GitHub keeps at refs/pull/N/merge for a pull
@@ -191,7 +278,7 @@ func (s *Store) TestMerge(base, head string) (map[string]string, []string, error
 // twin's are real merge commits of the same parents and tree, stable for the
 // same inputs.
 func (s *Store) TestMergeCommit(base, head string, author, committer Identity, when time.Time) (*Commit, []string, error) {
-	files, conflicts, err := s.TestMerge(base, head)
+	files, modes, conflicts, err := s.testMerge(base, head)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -199,51 +286,7 @@ func (s *Store) TestMergeCommit(base, head string, author, committer Identity, w
 		return nil, conflicts, nil
 	}
 	msg := "Merge " + head + " into " + base
-	return finish([]string{base, head}, files, s.mergeModes(base, head, s.commits[base], files), Signature{Identity: author, When: when}, Signature{Identity: committer, When: when}, msg), nil, nil
-}
-
-// mergeModes is the modes of a merge of head into base whose tree is files:
-// each path takes the side that changed its mode from the merge base, else
-// base's, as git's merge does when only one side changed it (both changing
-// it differently is a conflict git reports and the twin doesn't model yet).
-func (s *Store) mergeModes(base, head string, b *Commit, files map[string]string) map[string]Mode {
-	var mb *Commit
-	if sha, ok := s.MergeBase(base, head); ok {
-		mb = s.commits[sha]
-	}
-	return threeWayModes(mb, b, s.commits[head], files)
-}
-
-// threeWayModes picks each path's mode in a three-way merge of ours and
-// theirs against from (nil for no common history).
-func threeWayModes(from, ours, theirs *Commit, files map[string]string) map[string]Mode {
-	if modeless(from) && modeless(ours) && modeless(theirs) {
-		return nil
-	}
-	modes := map[string]Mode{}
-	for p := range files {
-		m := modeIn(ours, p)
-		if t := modeIn(theirs, p); t != "" && t != modeIn(from, p) {
-			m = t
-		}
-		if m != "" && m != ModeFile {
-			modes[p] = m
-		}
-	}
-	return modes
-}
-
-func modeless(c *Commit) bool { return c == nil || len(c.Modes) == 0 }
-
-// modeIn is a path's mode in c, or "" if c doesn't have the path.
-func modeIn(c *Commit, p string) Mode {
-	if c == nil {
-		return ""
-	}
-	if _, ok := c.Files[p]; !ok {
-		return ""
-	}
-	return c.ModeOf(p)
+	return finish([]string{base, head}, files, modes, Signature{Identity: author, When: when}, Signature{Identity: committer, When: when}, msg), nil, nil
 }
 
 // TestRebase says whether GitHub's "Rebase and merge" can rebase head onto
@@ -264,20 +307,18 @@ func (s *Store) TestRebase(base, head string) (bool, error) {
 	if len(between) == 0 {
 		return false, nil
 	}
-	files := s.commits[base].Files
+	tip := sideOf(s.commits[base])
 	for _, sha := range between {
 		c := s.commits[sha]
-		var parentFiles map[string]string
+		var parent *Commit
 		if len(c.Parents) > 0 {
-			if p, ok := s.commits[c.Parents[0]]; ok {
-				parentFiles = p.Files
-			}
+			parent = s.commits[c.Parents[0]]
 		}
-		next, conflicts := MergeTrees(parentFiles, files, c.Files)
+		files, modes, conflicts := mergeSides(sideOf(parent), tip, sideOf(c))
 		if len(conflicts) > 0 {
 			return false, nil
 		}
-		files = next
+		tip = treeSide{files: files, modes: modes}
 	}
-	return maps.Equal(files, merged), nil
+	return maps.Equal(tip.files, merged), nil
 }
