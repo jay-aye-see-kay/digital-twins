@@ -126,7 +126,7 @@ func QueueOf(layers []Layer) (*MergeQueueRule, error) {
 }
 
 // checkQueues refuses by name a ruleset that would give a branch a second queue, or
-// one to a branch that auto-merge waits to merge into (card 259), or change the
+// one to a branch that auto-merge waits to merge into, or change the
 // parameters of one with entries. was is the ruleset it changes, nil
 // for a new one. A queue's condition names each of its branches, for a wildcard is
 // refused.
@@ -166,11 +166,12 @@ func (d *Domain) awaitsAutoMerge(rs *repoState, branch string) bool {
 	return slices.ContainsFunc(d.waiting, func(w waitingPull) bool { return w.rs == rs && w.pr.base == branch })
 }
 
-// noAutoMergeInto refuses by name auto-merge on a branch with a merge queue, which
-// it adds the pull request to: a later card's (259).
+// noAutoMergeInto refuses by name to bring a pull request that has auto-merge enabled
+// to a branch with a merge queue. One enabled there is added to the queue
+// (Domain.Follow); whether one enabled before is too isn't known.
 func (d *Domain) noAutoMergeInto(rs *repoState, branch string) error {
 	if q, err := QueueOf(d.layers(rs, branch)); err != nil || q != nil {
-		return unmodelledAutoMerge("on a branch with a merge queue (Q52)")
+		return unmodelledAutoMerge("moving a pull request that has it enabled onto a branch with a merge queue (Q52)")
 	}
 	return nil
 }

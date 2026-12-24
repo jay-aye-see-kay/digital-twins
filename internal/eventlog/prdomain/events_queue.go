@@ -74,6 +74,13 @@ type PREnqueued struct {
 	SHA string `json:"sha,omitempty"`
 	// Jump asks for the front of the queue, which is an admin's to ask.
 	Jump bool `json:"jump,omitempty"`
+	// Async, if set, says it was asked for as an asynchronous merge (REST's
+	// merge-async), as PRMerged's.
+	Async *AsyncMerge `json:"async,omitempty"`
+	// Auto says auto-merge added it, where it would have merged it on a branch
+	// without a queue: the actor is who enabled it, and it is enabled no more. The
+	// log appends it itself; a seed may have it too, as any saved log does.
+	Auto bool `json:"auto,omitempty"`
 }
 
 // PRDequeued is someone with write taking a pull request out of its merge queue.
@@ -100,12 +107,15 @@ func (p PREnqueued) check(d *Domain, ev eventlog.Event) error {
 		return unmodelledQueue("enqueuing a %s pull request (Q17)", pr.state)
 	case pr.draft:
 		return unmodelledQueue("enqueuing a draft (Q17)")
-	case pr.auto != nil:
-		return unmodelledQueue("enqueuing a pull request that has auto-merge enabled (Q42)")
 	case p.Jump && strings.HasSuffix(ev.Actor, orgdomain.BotSuffix):
 		return unmodelledQueue("an App jumping the queue (Q92)")
 	case p.Jump && !a.perm.AtLeast(orgdomain.Admin):
 		return unmodelledQueue("jumping the queue without being an admin (Q7)")
+	case p.Auto && (pr.auto == nil || fold(ev.Actor) != fold(pr.auto.enabler) || p.SHA != "" || p.Jump || p.Async != nil):
+		return fmt.Errorf("%w: %w: #%d isn't waiting to be enqueued by %s", eventlog.ErrInvalid, ErrAutoMergeNone, p.Number, ev.Actor)
+	}
+	if err := p.Async.checkQueued(); err != nil {
+		return err
 	}
 	layers := d.layers(a.rs, pr.base)
 	rule, err := QueueOf(layers)
@@ -114,29 +124,48 @@ func (p PREnqueued) check(d *Domain, ev eventlog.Event) error {
 		return err
 	case rule == nil:
 		return unmodelledQueue("enqueuing into %q, a branch without a queue (Q17)", pr.base)
-	case !MethodAllowed(a.info.Settings, layers, rule.Method):
-		return unmodelledQueue("a queue that merges by a method (%s) the repository or a ruleset doesn't allow (Q43)", rule.Method)
 	}
-	if _, ok := d.liveHead(a.rs, pr); !ok {
-		return unmodelledQueue("enqueuing a pull request whose head branch is gone (Q17)")
-	}
-	if err := d.landable(ev, a, pr); err != nil {
+	if err := d.landable(ev, a, pr, layers, rule.Method); err != nil {
 		return err
 	}
 	head, _, _ := d.span(a.rs, pr)
 	if p.SHA != "" && p.SHA != head {
 		return fmt.Errorf("%w: %w: #%d's is %s, not %s", eventlog.ErrInvalid, ErrQueueHead, p.Number, head, p.SHA)
 	}
-	if err := d.queueable(a.rs, pr, rule.Method); err != nil {
+	if err := d.readyToQueue(ev, a, pr, layers, rule.Method); err != nil {
 		return err
 	}
-	return d.readyToQueue(ev, a, pr, layers, rule.Method)
+	if pr.auto != nil && !p.Auto { // ready, and still waiting: its enabler can't enqueue it
+		return unmodelledQueue("enqueuing a pull request that has auto-merge enabled (Q42)")
+	}
+	return nil
 }
 
-// landable refuses by name a pull request whose landing would do what the twin can't
-// say the effect of: move a branch that is itself held by a queue, or delete a head
-// that can't be (undeletableHead).
-func (d *Domain) landable(ev eventlog.Event, a access, pr *pull) error {
+// checkQueued refuses an asynchronous request that doesn't enqueue.
+func (a *AsyncMerge) checkQueued() error {
+	switch {
+	case a == nil:
+		return nil
+	case a.Action != AsyncDefault && a.Action != AsyncActionQueue:
+		return fmt.Errorf("%w: merge_action %q doesn't enqueue (want default or merge_queue)", eventlog.ErrInvalid, a.Action)
+	case a.Method != AsyncDefault && !gitmodel.MergeMethod(a.Method).Valid():
+		return fmt.Errorf("%w: %w: %q (want default, merge, squash or rebase)", eventlog.ErrInvalid, ErrMergeMethod, a.Method)
+	case a.BypassRules:
+		return unmodelledQueue("an asynchronous merge that enqueues, with bypass_rules (Q81)")
+	}
+	return nil
+}
+
+// landable refuses by name a pull request that the queue could take and then not land,
+// or whose landing would do what the twin can't say the effect of: move a branch that
+// is itself held by a queue, or delete a head that can't be (undeletableHead).
+func (d *Domain) landable(ev eventlog.Event, a access, pr *pull, layers []Layer, method gitmodel.MergeMethod) error {
+	if !MethodAllowed(a.info.Settings, layers, method) {
+		return unmodelledQueue("a queue that merges by a method (%s) the repository or a ruleset doesn't allow (Q43)", method)
+	}
+	if _, ok := d.liveHead(a.rs, pr); !ok {
+		return unmodelledQueue("enqueuing a pull request whose head branch is gone (Q17)")
+	}
 	if _, other := d.queuedHead(a.rs.fullName, pr.base); other != nil {
 		return unmodelledQueue("enqueuing into %q, the head of a pull request in a merge queue (Q50)", pr.base)
 	}
@@ -173,10 +202,14 @@ func (d *Domain) queueable(rs *repoState, pr *pull, method gitmodel.MergeMethod)
 	return err
 }
 
-// readyToQueue refuses a pull request for all that its base's layers hold a merge
-// for, in the merge's order, whoever asks: nobody gets past a layer, exempt or not.
-// The list of who may push alone is asked of who does (Q44).
+// readyToQueue refuses a pull request the queue's method couldn't merge now (queueable),
+// or for all that its base's layers hold a merge for, in the merge's order, whoever
+// asks: nobody gets past a layer, exempt or not. The list of who may push alone is asked
+// of who does (Q44).
 func (d *Domain) readyToQueue(ev eventlog.Event, a access, pr *pull, layers []Layer, method gitmodel.MergeMethod) error {
+	if err := d.queueable(a.rs, pr, method); err != nil {
+		return err
+	}
 	var held []heldLayer
 	for _, l := range layers {
 		gates := slices.DeleteFunc(d.mergeGates(ev, a, pr, l, PRMerged{Repo: a.rs.fullName, Number: pr.number, Method: method}), func(g mergeGate) bool {
@@ -224,6 +257,7 @@ func (p PREnqueued) apply(d *Domain, ev eventlog.Event) {
 	pr := rs.prs[p.Number]
 	pr.queued = &queued{by: ev.Actor}
 	pr.queued.QueueEntry = QueueEntry{Seq: ev.Seq, Jumped: p.Jump, Number: p.Number, At: ev.At}
+	pr.auto = nil                   // autoMergeEnded, in this tick, stops waiting for it
 	rs.queue = append(rs.queue, pr) // runQueues, in this tick, gives it a group
 }
 

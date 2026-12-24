@@ -8,11 +8,12 @@ import (
 
 // TestMergeQueueWritesReadBackAcrossAPIs (card 257): alice queues two pull requests
 // with enqueuePullRequest, takes one out with dequeuePullRequest and queues it again,
-// and the checks reported on their groups land the front one and throw the other out.
+// and the checks reported on their groups land the front one and throw the other out,
+// which is then queued by an asynchronous merge, and by auto-merge.
 // After each step the pull requests, their timelines, and the repository's refs
 // agree through both APIs for every kind of viewer, and the queue's
 // configuration is what REST says of the branch's rule.
-func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen // one queue, step by step
+func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen,gocognit // one queue, step by step
 	t.Parallel()
 	w := newIssueWriter(t)
 	push := func(branch, from string) string {
@@ -105,4 +106,32 @@ func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen // o
 			t.Errorf("%s: merged %v at %v", pulls[i], p["merged"], p["merge_commit_sha"])
 		}
 	}
+
+	// Again by the two other ways in (card 259): REST's asynchronous merge, and
+	// auto-merge, which waits for the head's check.
+	queued := func(want bool) {
+		t.Helper()
+		g := w.cl.graphql(w.alice, fmt.Sprintf(`{ node(id: %q) { ... on PullRequest { isInMergeQueue } } }`, ids[0]))
+		if obj(g.data["node"])["isInMergeQueue"] != want {
+			t.Errorf("%s queued: %s, want %v", pulls[0], g.raw, want)
+		}
+		agree()
+	}
+	w.en.appendEvents(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","allow_auto_merge":true}}` + "\n")
+	report(behind, "pending") // the clock stands still, so its new group is this very commit
+	async := pullREST(pulls[0], "") + "/merge-async"
+	uuid := obj(w.send("merge async", http.MethodPut, async, `{}`, http.StatusAccepted)["details"])["uuid"]
+	if r := w.send("the result", http.MethodGet, fmt.Sprintf("%s/%v", async, uuid), "", http.StatusOK); r["status"] != "enqueued" {
+		t.Errorf("the result: %v", r)
+	}
+	queued(true)
+	mutate("dequeuePullRequest", fmt.Sprintf(`id: %q`, ids[0]))
+	head := obj(w.send("the pull request", http.MethodGet, pullREST(pulls[0], ""), "", http.StatusOK)["head"])["sha"]
+	report(head, "pending")
+	if g := w.cl.graphql(w.alice, fmt.Sprintf(`mutation { enablePullRequestAutoMerge(input: {pullRequestId: %q}) { clientMutationId } }`, ids[0])); len(g.errors) > 0 {
+		t.Fatalf("auto-merge: %s", g.raw)
+	}
+	queued(false)
+	report(head, "success")
+	queued(true)
 }

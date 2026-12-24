@@ -146,11 +146,6 @@ func TestConsumerLandsThroughAMergeQueue(t *testing.T) { //nolint:funlen,gocogni
 		t.Helper()
 		alice.object(alice.do(http.MethodPost, "/_twin/clock", `{"advance":"`+d+`"}`), http.StatusOK)
 	}
-	for _, body := range []string{"", `{"merge_action":"merge_queue"}`, `{"merge_action":"direct_merge"}`} {
-		if r := alice.do(http.MethodPut, path(2)+"/merge-async", body); r.status != http.StatusNotImplemented {
-			t.Errorf("an asynchronous merge, %q: %d %s", body, r.status, r.body)
-		}
-	}
 	advance("59m")
 	if got := groups(); len(got) != 1 {
 		t.Errorf("before its hour is over: groups %v", got)
@@ -435,5 +430,148 @@ func TestConsumerQueuesOverGraphQL(t *testing.T) { //nolint:funlen // one workfl
 	}
 	if was, is := bob.do(http.MethodPost, "/graphql", string(body)).body, again.do(http.MethodPost, "/graphql", bob.token, string(body)).body; is != was || strings.Count(was, "AWAITING_CHECKS") != 1 {
 		t.Errorf("loaded again:\n%s\nwas\n%s", is, was)
+	}
+}
+
+// TestConsumerEnqueuesOverREST is an ordinary client workflow over the real HTTP server
+// (not a fidelity recording). A merge bot reads the rules of main, and asks for each
+// ready pull request to be merged asynchronously, as it does on any branch: with a merge
+// queue there, the request is done once the pull request is queued, and says nothing of
+// the merge, which the bot asks about apart. The owner asks for auto-merge on one that
+// waits for its check, which queues it. The saved log loads as the same world.
+//
+// Source: "Merge a pull request asynchronously",
+// https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request-asynchronously,
+// docs/merge-queue.md#refusals. Nothing is captured.
+func TestConsumerEnqueuesOverREST(t *testing.T) { //nolint:funlen,gocognit // one workflow, step by step
+	t.Parallel()
+	alice := newGitClient(t)
+	bob, owen := alice, alice
+	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
+	main := fmt.Sprint(asObject(alice.object(alice.do(http.MethodGet, "/repos/acme/api/git/ref/heads/main", ""), http.StatusOK)["object"])["sha"])
+	report := func(sha any, state string) {
+		t.Helper()
+		owen.object(owen.do(http.MethodPost, fmt.Sprintf("/repos/acme/api/statuses/%v", sha), `{"context":"ci/build","state":"`+state+`"}`), http.StatusCreated)
+	}
+	pulls := make([]map[string]any, 3)
+	for i := range pulls {
+		branch := fmt.Sprintf("bot-%d", i)
+		alice.object(alice.do(http.MethodPost, "/repos/acme/api/git/refs", `{"ref":"refs/heads/`+branch+`","sha":"`+main+`"}`), http.StatusCreated)
+		alice.object(alice.do(http.MethodPut, "/repos/acme/api/contents/"+branch+".txt", `{"message":"Add `+branch+`","content":"eAo=","branch":"`+branch+`"}`), http.StatusCreated)
+		pulls[i] = alice.object(alice.do(http.MethodPost, "/repos/acme/api/pulls", `{"title":"Add `+branch+`","base":"main","head":"`+branch+`"}`), http.StatusCreated)
+		bob.object(bob.do(http.MethodPost, fmt.Sprintf("/repos/acme/api/pulls/%v/reviews", pulls[i]["number"]), `{"event":"APPROVE"}`), http.StatusOK)
+	}
+	path := func(i int) string { return fmt.Sprintf("/repos/acme/api/pulls/%v", pulls[i]["number"]) }
+	head := func(i int) any { return asObject(pulls[i]["head"])["sha"] }
+	report(head(0), "success")
+	report(head(1), "success")
+	ask := func(i int, body string) reply {
+		t.Helper()
+		return bob.do(http.MethodPut, path(i)+"/merge-async", body)
+	}
+	unknown := func(i int, body, says string) {
+		t.Helper()
+		if r := ask(i, body); r.status != http.StatusNotImplemented || !strings.Contains(r.body, says) {
+			t.Errorf("%s of #%v: %d %s, want %q", body, pulls[i]["number"], r.status, r.body, says)
+		}
+	}
+	unknown(0, `{"merge_action":"merge_queue"}`, "Q18")
+
+	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
+	owen.object(owen.do(http.MethodPost, "/repos/acme/api/rulesets", `{"name":"queue","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[
+		{"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":true,"required_status_checks":[{"context":"ci/build"}]}},
+		{"type":"merge_queue","parameters":{"check_response_timeout_minutes":60,"grouping_strategy":"ALLGREEN","max_entries_to_build":5,"max_entries_to_merge":5,"merge_method":"SQUASH","min_entries_to_merge":1,"min_entries_to_merge_wait_minutes":5}}]}`), http.StatusCreated)
+	if !slices.ContainsFunc(bob.list(bob.do(http.MethodGet, "/repos/acme/api/rules/branches/main", "")), func(r map[string]any) bool { return r["type"] == "merge_queue" }) {
+		t.Error("main's rules don't have its queue")
+	}
+
+	unknown(0, `{"merge_action":"direct_merge"}`, "Changes must be made through the merge queue")
+	unknown(0, `{"bypass_rules":true}`, "Q81")
+	unknown(0, `{"sha":"`+main+`"}`, "expected head oid")
+	unknown(2, "", "Required status check")
+
+	// accepted asks for one, and is where its result is.
+	accepted := func(i int, body, method, action string) string {
+		t.Helper()
+		got := bob.object(ask(i, body), http.StatusAccepted)
+		d := asObject(got["details"])
+		if got["status"] != "pending" || d["merge_method"] != method || d["merge_action"] != action || d["expected_head_sha"] != head(i) {
+			t.Fatalf("the 202: %v", got)
+		}
+		return fmt.Sprintf("%s/merge-async/%v", path(i), d["uuid"])
+	}
+	const enqueued = `{"status":"enqueued","details":{"message":"Pull request was added to the merge queue."}}`
+	results := []string{accepted(0, "", "default", "default"), accepted(1, `{"merge_action":"merge_queue","merge_method":"merge"}`, "merge", "merge_queue")}
+	for i, result := range results {
+		if r := bob.do(http.MethodGet, result, ""); r.status != http.StatusOK || strings.TrimSpace(r.body) != enqueued {
+			t.Errorf("the result: %d %s", r.status, r.body)
+		}
+		for _, body := range []string{"", `{"merge_action":"direct_merge"}`} {
+			if r := ask(i, body); r.status != http.StatusOK || strings.TrimSpace(r.body) != `{"status":"enqueued","details":{"message":"Pull request is already in the merge queue."}}` {
+				t.Errorf("asked again: %d %s", r.status, r.body)
+			}
+		}
+	}
+
+	if _, errs := owen.graphqlVars(`mutation($id: ID!) { enablePullRequestAutoMerge(input: {pullRequestId: $id}) { clientMutationId } }`, map[string]any{"id": pulls[2]["node_id"]}); len(errs) > 0 {
+		t.Fatalf("auto-merge: %v", errs)
+	}
+	if p := bob.object(bob.do(http.MethodGet, path(2), ""), http.StatusOK); asObject(asObject(p["auto_merge"])["enabled_by"])["login"] != world.Owner {
+		t.Errorf("auto_merge of one that waits: %v", p["auto_merge"])
+	}
+	report(head(2), "success")
+	if p := bob.object(bob.do(http.MethodGet, path(2), ""), http.StatusOK); p["auto_merge"] != nil || p["state"] != "open" {
+		t.Errorf("once its check passed: %v, auto_merge %v", p["state"], p["auto_merge"])
+	}
+
+	groups := map[string]any{}
+	for _, ref := range bob.list(bob.do(http.MethodGet, "/repos/acme/api/git/matching-refs/heads/gh-readonly-queue/main/", "")) {
+		number, _, _ := strings.Cut(strings.TrimPrefix(fmt.Sprint(ref["ref"]), "refs/heads/gh-readonly-queue/main/pr-"), "-")
+		groups[number] = asObject(ref["object"])["sha"]
+	}
+	if len(groups) != len(pulls) {
+		t.Fatalf("the groups: %v", groups)
+	}
+	for i, state := range []string{"success", "success", "failure"} {
+		report(groups[fmt.Sprint(pulls[i]["number"])], state)
+	}
+	for i, result := range results {
+		if r := bob.do(http.MethodGet, path(i)+"/merge", ""); r.status != http.StatusNoContent {
+			t.Errorf("whether it is merged: %d %s", r.status, r.body)
+		}
+		if r := bob.do(http.MethodGet, result, ""); strings.TrimSpace(r.body) != enqueued {
+			t.Errorf("the result once it landed: %d %s", r.status, r.body)
+		}
+		p := bob.object(bob.do(http.MethodGet, path(i), ""), http.StatusOK)
+		if p["merge_commit_sha"] != groups[fmt.Sprint(pulls[i]["number"])] || asObject(p["merged_by"])["login"] != world.Bob {
+			t.Errorf("landed at %v by %v", p["merge_commit_sha"], p["merged_by"])
+		}
+		if r := ask(i, ""); r.status != http.StatusOK || !strings.Contains(r.body, "Pull request is already merged.") {
+			t.Errorf("asked once it landed: %d %s", r.status, r.body)
+		}
+	}
+	timeline := bob.list(bob.do(http.MethodGet, strings.Replace(path(2), "/pulls/", "/issues/", 1)+"/timeline?per_page=100", ""))
+	kinds := make([]string, 0, len(timeline))
+	for _, e := range timeline {
+		kinds = append(kinds, fmt.Sprint(e["event"]))
+	}
+	if want := []string{"auto_merge_enabled", "added_to_merge_queue", "removed_from_merge_queue"}; len(kinds) < 3 || !slices.Equal(kinds[len(kinds)-3:], want) {
+		t.Errorf("the timeline of the one that failed: %v, want it to end %v", kinds, want)
+	}
+
+	saved := alice.do(http.MethodGet, "/_twin/events", "").body
+	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
+	for _, path := range []string{results[0], path(0), path(2), "/repos/acme/api/pulls?state=all"} {
+		if was, is := bob.do(http.MethodGet, path, "").body, strings.ReplaceAll(again.do(http.MethodGet, path, bob.token, "").body, again.srv.URL, alice.srv.URL); is != was {
+			t.Errorf("%s, loaded again:\n%s\nwas\n%s", path, is, was)
+		}
+	}
+	alice.object(alice.do(http.MethodPost, "/_twin/clock", `{"advance":"25h"}`), http.StatusOK)
+	if r := bob.do(http.MethodGet, results[0], ""); r.status != http.StatusNotFound {
+		t.Errorf("the result a day on: %d %s", r.status, r.body)
 	}
 }

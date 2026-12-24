@@ -567,6 +567,8 @@ Someone with write asks for a pull request to be merged as soon as its base bran
 | `auto_merge_disabled` | The author, or write [A1] | Neither |
 | `pr_merged` with `auto` | Made by the twin, for the enabler | The merge, as any other |
 
+Where the base has a merge queue, auto-merge [adds to the queue instead](merge-queue.md#getting-in-and-out): that says what differs from here.
+
 **Enabling** is decided in this order (`pullwrite.EnableAutoMerge`, and `AutoMergeEnabled` in the domain). A refusal is GraphQL's `UNPROCESSABLE`:
 
 | Case | Answer | Source |

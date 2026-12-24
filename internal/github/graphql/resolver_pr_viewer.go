@@ -404,7 +404,8 @@ func (pr pullRequestResolver) ViewerLatestReviewRequest(ctx context.Context, obj
 }
 
 // ViewerCanEnableAutoMerge is what enablePullRequestAutoMerge would do with a
-// method the repository allows (pullwrite.EnableAutoMerge): false where it refuses,
+// method the repository allows (pullwrite.EnableAutoMerge), adding it to a merge queue
+// included: false where it refuses,
 // where it is enabled already, and where GitHub can't enable it (no login, an
 // archived repository, without write, not open, a draft, a conflict); not
 // implemented where the mutation isn't, and for includeStack.

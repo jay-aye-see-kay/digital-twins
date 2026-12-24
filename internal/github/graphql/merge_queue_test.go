@@ -443,3 +443,55 @@ func TestMergeQueueNodes(t *testing.T) {
 		node(id).wantError(t, typeNotFound, `["node"]`, "Invalid global ID template")
 	}
 }
+
+// TestAutoMergeIntoAQueueGraphQL: enabling auto-merge on a branch with a queue adds a
+// ready pull request to it, and one that isn't once it is, by who enabled it; the method
+// asked for doesn't count.
+func TestAutoMergeIntoAQueueGraphQL(t *testing.T) {
+	t.Parallel()
+	f := lineWorld(t)
+	enable := func(number int, more string) string { return fmt.Sprintf(enableMut, mergeNodeID(f, number), more) }
+	const field = "enablePullRequestAutoMerge"
+	can := func(number int, want bool) {
+		t.Helper()
+		f.ask(bobTok, fmt.Sprintf(`{ repository(owner: "acme", name: "api") { pullRequest(number: %d) { viewerCanEnableAutoMerge } } }`, number)).
+			want(t, fmt.Sprintf(`{"repository":{"pullRequest":{"viewerCanEnableAutoMerge":%v}}}`, want))
+	}
+	f.ask(bobTok, enable(1, "")).wantError(t, typeUnprocessable, `["`+field+`"]`, "Auto merge is not allowed for this repository")
+	can(1, false)
+	f.append(`{"actor":"alice","type":"repo_settings_changed","payload":{"repo":"acme/api","allow_auto_merge":true,"allow_merge_commit":false}}`)
+
+	// Ready: straight into the queue.
+	can(1, true)
+	var r reply
+	twintest.WantAppended(t, f.tw, func() { r = f.ask(bobTok, enable(1, "")) }, twintest.Want{Actor: "bob", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: 1}})
+	r.want(t, `{"enablePullRequestAutoMerge":{"clientMutationId":"e","actor":{"login":"bob"},"pullRequest":{"number":1,"state":"OPEN","autoMergeRequest":null}}}`)
+	if e := f.entryOf(1); obj(e["enqueuer"])["login"] != "bob" {
+		t.Errorf("#1's entry: %v", e)
+	}
+	wantNI(t, f, bobTok, enable(1, ""), field, "one queued already")
+	if r := f.ask(bobTok, enable(1, "")); !strings.Contains(r.Raw, "Q82") {
+		t.Errorf("one queued already: %s", r.Raw)
+	}
+	wantNI(t, f, bobTok, enable(5, ""), field, "a conflict")
+	wantNI(t, f, bobTok, enable(6, ""), field, "a draft")
+
+	// Not ready: enabled, and queued by its check.
+	can(4, true)
+	twintest.WantAppended(t, f.tw, func() { r = f.ask(aliTok, enable(4, "")) },
+		twintest.Want{Actor: "alice", Payload: prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 4, Method: gitmodel.MergeCommit}})
+	if by := lookup(r.Data, field, "pullRequest", "autoMergeRequest", "enabledBy", "login"); by != "alice" {
+		t.Errorf("enabled: %s", r.Raw)
+	}
+	f.ask(bobTok, fmt.Sprintf(enqueueMut, mergeNodeID(f, 4), "")).wantError(t, typeUnprocessable, `["enqueuePullRequest"]`, `Pull request Required status check "build" is expected.`)
+	head := str(lookup(f.ask(ritaTok, fmt.Sprintf(headOid, 4)).Data, "repository", "pullRequest", "headRefOid"))
+	twintest.WantAppended(t, f.tw, func() {
+		f.append(`{"actor":"bob","type":"status_posted","payload":{"repo":"acme/api","sha":"` + head + `","state":"success","context":"build"}}`)
+	}, twintest.Want{Actor: "bob", Payload: prdomain.StatusPosted{Repo: "acme/api", SHA: head, State: prdomain.StatusSuccess, Context: "build"}},
+		twintest.Want{Actor: "alice", Payload: prdomain.PREnqueued{Repo: "acme/api", Number: 4, Auto: true}})
+	f.ask(ritaTok, `{ repository(owner: "acme", name: "api") { pullRequest(number: 4) { autoMergeRequest { mergeMethod } isInMergeQueue mergeQueueEntry { enqueuer { login } }
+		timelineItems(last: 9, itemTypes: [AUTO_MERGE_ENABLED_EVENT, AUTO_MERGE_DISABLED_EVENT, ADDED_TO_MERGE_QUEUE_EVENT]) { nodes { __typename ... on AddedToMergeQueueEvent { enqueuer { login } } } } } } }`).
+		want(t, `{"repository":{"pullRequest":{"autoMergeRequest":null,"isInMergeQueue":true,"mergeQueueEntry":{"enqueuer":{"login":"alice"}},
+			"timelineItems":{"nodes":[{"__typename":"AutoMergeEnabledEvent"},{"__typename":"AddedToMergeQueueEvent","enqueuer":{"login":"alice"}}]}}}}`)
+	wantNI(t, f, aliTok, fmt.Sprintf(disableMut, mergeNodeID(f, 4), ""), "disablePullRequestAutoMerge", "nothing left to disable")
+}

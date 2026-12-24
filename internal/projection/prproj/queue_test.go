@@ -298,6 +298,26 @@ func TestMergeQueueLands(t *testing.T) { //nolint:funlen,gocognit // a table, ea
 			made: "merged [1 2] 3s", main: "Change b1 (#1), Change b2 (#2)", out: "#1 MERGE, #2 MERGE",
 		},
 		{
+			name: "auto-merge", tell: func(w *story.World, r *story.RepoRef) {
+				w.Do("alice", orgdomain.RepoSettingsChanged{Repo: queueRepo, AllowAutoMerge: new(true)})
+				head := r.RefSHA("refs/heads/b1")
+				r.Status(head, "ci").Failure()
+				queue := land(r, nil)
+				r.PR(1).By("bob").EnableAutoMerge(gitmodel.MergeCommit)
+				r.By("bob").Status(head, "ci").Success()
+				queue.Report(1, "ci", pass)
+			},
+			made: "merged [1] 1s", main: "Change b1 (#1)", out: "#1 MERGE",
+		},
+		{
+			name: "asynchronous merges", tell: func(w *story.World, r *story.RepoRef) {
+				queue := land(r, nil)
+				w.Do("bob", prdomain.PREnqueued{Repo: queueRepo, Number: 1, Async: &prdomain.AsyncMerge{Method: prdomain.AsyncDefault, Action: prdomain.AsyncActionQueue}})
+				queue.Report(1, "ci", pass)
+			},
+			made: "merged [1] 1s", main: "Change b1 (#1)", out: "#1 MERGE",
+		},
+		{
 			name: "one behind a failure", tell: func(_ *story.World, r *story.RepoRef) {
 				land(r, nil).Enqueue(1, 2).Report(2, "ci", pass).Report(1, "ci", fail).Report(2, "ci", pass)
 			},

@@ -90,6 +90,18 @@ func applyPREnqueued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 	if err := execOne(ctx, tx, `INSERT INTO merge_queue_entries (pull_id, seq, enqueuer_id, enqueued_at, jumped) VALUES (?, ?, ?, ?, ?)`, id, ev.Seq, by, ts(ev), b2i(p.Jump)); err != nil {
 		return err
 	}
+	if err := exec(ctx, tx, `DELETE FROM auto_merges WHERE pull_id = ?`, id); err != nil { // its own, which is over (Auto)
+		return err
+	}
+	if p.Async != nil {
+		head, err := one[string](ctx, tx, `SELECT head_sha FROM pulls WHERE id = ?`, id)
+		if err != nil {
+			return err
+		}
+		if err := recordMergeRequest(ctx, tx, ev, p.Async, id, by, head, ""); err != nil {
+			return err
+		}
+	}
 	branch, err := one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE id = ?`, id)
 	if err != nil {
 		return err

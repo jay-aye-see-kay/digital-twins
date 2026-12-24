@@ -26,6 +26,9 @@ const (
 // AutoMergeAnswer is what enabling auto-merge comes to. The zero value is that
 // it can be enabled.
 type AutoMergeAnswer struct {
+	// Enqueue says there is nothing to wait for and the base has a merge queue:
+	// GitHub adds the pull request to it instead (autoMergeQueued).
+	Enqueue bool
 	// On says it is enabled already: GitHub answers with what is there.
 	On bool
 	// Message is GitHub's refusal, "" for none.
@@ -43,7 +46,6 @@ type AutoMergeAnswer struct {
 func EnableAutoMerge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, method gitmodel.MergeMethod) (AutoMergeAnswer, error) {
 	refused := func(message string) (AutoMergeAnswer, error) { return AutoMergeAnswer{Message: message}, nil }
 	unknown := func(what string) (AutoMergeAnswer, error) { return autoMergeUnknown(what), nil }
-	settings := p.Repository.Settings
 	switch {
 	case !p.Repository.Permission.AtLeast(orgdomain.Write):
 		return unknown("without write")
@@ -51,7 +53,7 @@ func EnableAutoMerge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer
 		return unknown("on a pull request that isn't open")
 	case p.IsDraft:
 		return unknown("on a draft")
-	case !settings.AllowAutoMerge:
+	case !p.Repository.Settings.AllowAutoMerge:
 		return refused(msgAutoMergeOff)
 	case p.AutoMerge != nil:
 		return AutoMergeAnswer{On: true}, nil
@@ -72,21 +74,53 @@ func EnableAutoMerge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer
 		return refused(msgAutoMergeRestricted)
 	case prdomain.ExemptFromMerge(by, layers):
 		return unknown("as someone who is, or may be, exempt from a ruleset of the base branch (R160)")
-	case !prdomain.MethodAllowed(settings, layers, method):
-		if method == gitmodel.MergeCommit {
-			return refused(msgAutoMergeMethodOff)
-		}
-		return unknown("with a method the repository doesn't allow (" + string(method) + ")")
-	case prdomain.AsksOf(layers).LinearHistory && method == gitmodel.MergeCommit:
-		return unknown("with a merge commit where the base branch's rule asks for a linear history")
-	case p.HeadDeleted:
-		return unknown("on a pull request whose head branch is gone")
+	case p.HasMergeQueue: // which has a method of its own
+		return autoMergeQueued(p), nil
 	}
-	return autoMergeState(p, method), nil
+	return autoMergeWith(p, layers, method), nil
+}
+
+// autoMergeWith is EnableAutoMerge's answer where the merge will be made with the method.
+func autoMergeWith(p prproj.Pull, layers []prdomain.Layer, method gitmodel.MergeMethod) AutoMergeAnswer {
+	switch {
+	case !prdomain.MethodAllowed(p.Repository.Settings, layers, method):
+		if method == gitmodel.MergeCommit {
+			return AutoMergeAnswer{Message: msgAutoMergeMethodOff}
+		}
+		return autoMergeUnknown("with a method the repository doesn't allow (" + string(method) + ")")
+	case prdomain.AsksOf(layers).LinearHistory && method == gitmodel.MergeCommit:
+		return autoMergeUnknown("with a merge commit where the base branch's rule asks for a linear history")
+	case p.HeadDeleted:
+		return autoMergeUnknown("on a pull request whose head branch is gone")
+	}
+	return autoMergeState(p, method)
 }
 
 func autoMergeUnknown(what string) AutoMergeAnswer {
 	return AutoMergeAnswer{Unsupported: &reviewwrite.Unsupported{What: "enabling auto-merge " + what, Unrecorded: true}}
+}
+
+// autoMergeQueued is EnableAutoMerge's answer where the base has a merge queue: what
+// GitHub's own CLI tells its users of the request ("If required checks have not yet
+// passed, auto-merge will be enabled. If required checks have passed, the pull request
+// will be added to the merge queue", docs/merge-queue.md Q16). The queue doesn't ask for
+// an up-to-date head, nor for what isn't required.
+func autoMergeQueued(p prproj.Pull) AutoMergeAnswer {
+	switch {
+	case p.Queued:
+		return autoMergeUnknown("on a pull request in a merge queue (docs/merge-queue.md Q82)")
+	case p.HeadDeleted:
+		return autoMergeUnknown("on a pull request whose head branch is gone")
+	}
+	switch p.MergeState() {
+	case prproj.MergeStateDirty:
+		return autoMergeUnknown("on a pull request that conflicts with its base")
+	case prproj.MergeStateUnknown:
+		return autoMergeUnknown("while the pull request's merge state is unknown")
+	case prproj.MergeStateBlocked:
+		return AutoMergeAnswer{}
+	}
+	return AutoMergeAnswer{Enqueue: true}
 }
 
 // autoMergeState is EnableAutoMerge's answer by p's merge state, once nothing
