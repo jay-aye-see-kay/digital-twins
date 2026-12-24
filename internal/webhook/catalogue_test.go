@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
 )
 
 func payloads() []eventlog.Payload {
@@ -18,6 +19,9 @@ func payloads() []eventlog.Payload {
 	}
 	return out
 }
+
+// quiet is the table's silent types, in a map of the test's own.
+func quiet() map[eventlog.Type]string { return typetable.Must().Silent() }
 
 func eventTypes() []eventlog.Type {
 	all := payloads()
@@ -32,7 +36,7 @@ func eventTypes() []eventlog.Type {
 // itself, and so does each way of deciding wrongly.
 func TestEveryEventTypeHasARow(t *testing.T) {
 	t.Parallel()
-	if _, err := newCatalogue(families(), silent(), eventTypes()); err != nil {
+	if _, err := newCatalogue(families(), quiet(), eventTypes()); err != nil {
 		t.Fatalf("the catalogue is incomplete: %v", err)
 	}
 	nothing := func() Family { return Family{Event: "nonsense"} }
@@ -51,7 +55,7 @@ func TestEveryEventTypeHasARow(t *testing.T) {
 		"a family missing":          {families: families()[1:], want: "installation is a webhook event an App can get, and has no family"},
 		"an unknown family":         {families: append(families(), nothing()), want: "nonsense isn't in orgdomain.WebhookEvents"},
 	} {
-		f, s, types := tc.families, silent(), tc.types
+		f, s, types := tc.families, quiet(), tc.types
 		if f == nil {
 			f = families()
 		}
@@ -74,7 +78,7 @@ func TestEveryEventTypeHasARow(t *testing.T) {
 // collaborator's those they reached, and an organisation's event has none.
 func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	t.Parallel()
-	c, err := newCatalogue(families(), silent(), eventTypes())
+	c, err := newCatalogue(families(), quiet(), eventTypes())
 	if err != nil {
 		t.Fatal(err)
 	}

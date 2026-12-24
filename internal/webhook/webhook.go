@@ -9,8 +9,9 @@
 // its delivery. The Sender posts one, and touches nothing of the twin's.
 //
 // The catalogue says what each event type owes (catalogue.go): a family per
-// webhook event, in its own file, and a list of the types no webhook announces
-// (silent.go). A type with neither fails twin.New, and a test.
+// webhook event, in its own file, and the types no webhook announces, which the
+// event type table names with why (internal/eventlog/typetable). A type with
+// neither fails twin.New, and a test.
 //
 // Rendering is internal/github/rest's, behind Renderer, so that a payload's
 // objects are the ones REST serves.
