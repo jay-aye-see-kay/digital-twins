@@ -3,6 +3,7 @@ package agreement
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -98,4 +99,62 @@ func TestNodeIDsResolveToTheSameEntity(t *testing.T) {
 			}
 		}
 	})
+}
+
+// TestPartNodeIDsResolveToTheSameEntity is the same for what has no
+// databaseId or no REST read of its own (card 270): the commits REST lists in
+// each repository and pull request, and the reactions on each pull request.
+// Everything the owner sees is asked for as every viewer: node(id:) finds it
+// exactly when REST lists it to them.
+func TestPartNodeIDsResolveToTheSameEntity(t *testing.T) {
+	t.Parallel()
+	en := newEnv(t)
+	c := readCast(en)
+	lists := map[string]string{} // path to the type of what it lists
+	for _, s := range c.repos {
+		lists["/repos/"+s+"/commits"] = "Commit"
+	}
+	for _, s := range c.pulls {
+		lists[pullREST(s, "/commits")] = "Commit"
+		lists[issueREST(s, "/reactions")] = "Reaction"
+	}
+	cols := []column{{name: "node_id", rest: "node_id"}, {name: "sha", rest: "sha"}, {name: "id", rest: "id"}}
+	listed := func(cl *client, v world.Viewer, path string) []fact { return restMany(cl, v, path, cols).rows }
+	all := map[string][]fact{}
+	found := map[string]int{}
+	owner := en.client(t, "", 100)
+	for path, typ := range lists {
+		all[path] = listed(owner, viewerNamed(world.Owner), path)
+		found[typ] += len(all[path])
+	}
+	if found["Commit"] == 0 || found["Reaction"] == 0 {
+		t.Fatalf("nothing to compare: %v", found)
+	}
+	for _, v := range world.Viewers() {
+		if v.Login == "" {
+			continue // GraphQL refuses it
+		}
+		t.Run(v.Login, func(t *testing.T) {
+			t.Parallel()
+			cl := en.client(t, "", 100)
+			for path, typ := range lists {
+				seen := listed(cl, v, path)
+				for _, th := range all[path] {
+					node := str(th["node_id"])
+					shown := slices.ContainsFunc(seen, func(f fact) bool { return f["node_id"] == th["node_id"] })
+					r := cl.graphql(v, fmt.Sprintf(`{ node(id: %q) { __typename id ... on Commit { oid } ... on Reaction { databaseId } } }`, node))
+					got := obj(r.data["node"])
+					switch {
+					case !shown && got == nil:
+					case !shown:
+						t.Errorf("%s: node(%s) finds %s, which REST hides", path, node, show(got))
+					case got == nil:
+						t.Errorf("%s: REST shows %s, but node is null: %s", path, node, r.raw)
+					case got["__typename"] != typ || got["id"] != node || str(got["oid"]) != str(th["sha"]) || num(got["databaseId"]) != num(th["id"]):
+						t.Errorf("%s: node(%s) is %s, want %s", path, node, show(got), show(th))
+					}
+				}
+			}
+		})
+	}
 }

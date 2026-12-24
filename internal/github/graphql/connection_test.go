@@ -52,8 +52,6 @@ func TestConnectionArgumentErrors(t *testing.T) {
 		// Not implemented, named by the argument: never ignored.
 		{"isLocked", fmt.Sprintf(repos, "first: 1, isLocked: true"), "organization", "NOT_IMPLEMENTED", `["organization","repositories"]`,
 			"not implemented: Organization.repositories(isLocked)"},
-		{"stargazers order", fmt.Sprintf(repos, "first: 1, orderBy: {field: STARGAZERS, direction: ASC}"), "organization", "NOT_IMPLEMENTED", `["organization","repositories"]`,
-			"not implemented: Organization.repositories(orderBy: STARGAZERS)"},
 	} {
 		r := f.ask("owen", tc.query)
 		r.wantData(t, fmt.Sprintf(`{%q:null}`, tc.nullAt)) // the connection is non-null, so its parent goes

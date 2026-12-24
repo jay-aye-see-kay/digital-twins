@@ -118,14 +118,14 @@ repository-subscription: subscribed ignored reason created_at url repository_url
 stargazer-history: week total days
 
 # The pull request domain (docs/rest-pull-requests.md). Not served: a pull
-# request's `stack` (no rule found in the captures), the body_html/body_text media types, a
+# request's `stack` (no rule found in the captures), a
 # commit's `stats` and `files`.
-pull-request: url id node_id html_url diff_url patch_url issue_url commits_url review_comments_url review_comment_url comments_url statuses_url number state locked title user body labels milestone active_lock_reason created_at updated_at closed_at merged_at merge_commit_sha assignee assignees requested_reviewers requested_teams head base _links author_association auto_merge draft merged mergeable rebaseable mergeable_state merged_by comments review_comments maintainer_can_modify commits additions deletions changed_files
+pull-request: url id node_id html_url diff_url patch_url issue_url commits_url review_comments_url review_comment_url comments_url statuses_url number state locked title user body body_html body_text labels milestone active_lock_reason created_at updated_at closed_at merged_at merge_commit_sha assignee assignees requested_reviewers requested_teams head base _links author_association auto_merge draft merged mergeable rebaseable mergeable_state merged_by comments review_comments maintainer_can_modify commits additions deletions changed_files
 pull-request.labels: id node_id url name description color default archived_at archived_by
 pull-request.head: label ref repo? sha user
 pull-request.base: label ref repo sha user
 pull-request._links: comments commits statuses html issue review_comments review_comment self
-pull-request-simple: url id node_id html_url diff_url patch_url issue_url commits_url review_comments_url review_comment_url comments_url statuses_url number state locked title user body labels milestone active_lock_reason created_at updated_at closed_at merged_at merge_commit_sha assignee assignees requested_reviewers requested_teams head base _links author_association auto_merge draft
+pull-request-simple: url id node_id html_url diff_url patch_url issue_url commits_url review_comments_url review_comment_url comments_url statuses_url number state locked title user body body_html body_text labels milestone active_lock_reason created_at updated_at closed_at merged_at merge_commit_sha assignee assignees requested_reviewers requested_teams head base _links author_association auto_merge draft
 pull-request-simple.labels: id node_id url name description? color default archived_at archived_by
 pull-request-simple.head: label ref repo? sha user
 pull-request-simple.base: label ref repo sha user
@@ -158,11 +158,11 @@ nullable-pinned-issue-comment: pinned_at pinned_by
 # a plain issue. `repository` is sent only by the lists across repositories
 # (issues/list, issues/list-for-authenticated-user, issues/list-for-org:
 # captured, card 093). `parent_issue_url` is sent only by a list of an issue's
-# sub-issues (card 097, captured). Not served: body_html/body_text. A pull request's has `pull_request` and `draft` and
+# sub-issues (card 097, captured). body_html and body_text come with the full media type only (media.go). A pull request's has `pull_request` and `draft` and
 # none of `sub_issues_summary`, `issue_dependencies_summary`, `status` or
 # `pinned_comment` (observed); a plain issue's the reverse (captured
 # 2026-12-03, issues-rest).
-issue: id node_id url repository_url labels_url comments_url events_url html_url number state state_reason title body user labels assignee assignees milestone locked active_lock_reason comments pull_request closed_at created_at updated_at draft closed_by timeline_url type performed_via_github_app author_association reactions issue_field_values sub_issues_summary issue_dependencies_summary status pinned_comment repository parent_issue_url
+issue: id node_id url repository_url labels_url comments_url events_url html_url number state state_reason title body body_html body_text user labels assignee assignees milestone locked active_lock_reason comments pull_request closed_at created_at updated_at draft closed_by timeline_url type performed_via_github_app author_association reactions issue_field_values sub_issues_summary issue_dependencies_summary status pinned_comment repository parent_issue_url
 issue.labels: id node_id url name description color default archived_at archived_by
 issue.pull_request: merged_at diff_url html_url patch_url url
 label: id node_id url name description color default archived_at archived_by

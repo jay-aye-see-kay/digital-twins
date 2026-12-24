@@ -307,10 +307,10 @@ func (r *Resolver) prefixedNode(ctx context.Context, id string) (found model.Nod
 	if found, ok, err := r.checkNode(ctx, id); ok { // card 142
 		return found, true, err
 	}
-	if kind, resolved, ok := pullNodeKind(id); ok {
-		if !resolved {
-			return nil, true, notImplementedArg(fmt.Sprintf("node(id:) of a %s", kind))
-		}
+	if found, ok, err := r.pullPartNode(ctx, id); ok { // card 270
+		return found, true, err
+	}
+	if kind, ok := pullNodeKind(id); ok {
 		found, err = r.pullNode(ctx, kind, id)
 		return found, true, err
 	}
@@ -730,8 +730,8 @@ type repoArgs struct {
 }
 
 // repoQuery turns the arguments of a repositories connection into a Reader
-// query. isLocked and the stargazers order name things the twin doesn't model,
-// so they are "not implemented" rather than ignored.
+// query. isLocked names something the twin doesn't model, so it is "not
+// implemented" rather than ignored.
 func repoQuery(ctx context.Context, coord string, conn connArgs, a repoArgs) (orgproj.RepoQuery, error) {
 	p, err := conn.page(ctx)
 	if err != nil {
@@ -757,6 +757,7 @@ func repoQuery(ctx context.Context, coord string, conn connArgs, a repoArgs) (or
 		sorts := map[model.RepositoryOrderField]orgproj.Sort{
 			model.RepositoryOrderFieldCreatedAt: orgproj.SortCreated, model.RepositoryOrderFieldUpdatedAt: orgproj.SortUpdated,
 			model.RepositoryOrderFieldPushedAt: orgproj.SortPushed, model.RepositoryOrderFieldName: orgproj.SortName,
+			model.RepositoryOrderFieldStargazers: orgproj.SortStars,
 		}
 		s, ok := sorts[a.orderBy.Field]
 		if !ok {

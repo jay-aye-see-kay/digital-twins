@@ -123,6 +123,9 @@ func (s *service) pullObj(ctx context.Context, x *exchange, v auth.Viewer, p prp
 	if p.Milestone != nil {
 		o.set("milestone", x.milestone(*p.Milestone))
 	}
+	if err := x.renderedBody(o, p.Body); err != nil {
+		return nil, err
+	}
 	o.set("assignees", users).set("requested_reviewers", reviewers).set("requested_teams", teams).
 		set("head", head).set("base", base).
 		set("_links", newObj().
@@ -425,6 +428,29 @@ func (x *exchange) bodyReps() (raw, text, html bool) {
 		raw, text, html = raw || p == mediaRaw || p == mediaFull, text || p == mediaText || p == mediaFull, html || p == mediaHTML || p == mediaFull
 	}
 	return raw, text, html
+}
+
+// renderedBody adds the body_html and body_text the request asked for to a
+// pull request or an issue, beside its body, which stays whichever was asked
+// (captured for a pull request: media-types 48 to 50; an issue is asked only
+// for raw and full, servesBody). body_text is GraphQL's bodyText. A body the
+// twin can't render, and none at all, whose rendering no capture shows, is
+// not implemented.
+func (x *exchange) renderedBody(o *obj, written *string) error {
+	_, text, html := x.bodyReps()
+	if !text && !html {
+		return nil
+	}
+	var body string
+	if written != nil {
+		body = *written
+	}
+	plain, ok := render.Text(body)
+	if body == "" || !ok || html && !render.Plain(body) {
+		return x.notImplemented("body_text and body_html of an empty body, or one with Markdown, a link or a mention (the twin renders only plain text)")
+	}
+	o.setIf(html, "body_html", render.HTML(body)).setIf(text, "body_text", plain)
+	return nil
 }
 
 // commentPin is a comment's pin: null while it isn't pinned (captured:

@@ -859,9 +859,10 @@ func (s *service) ReposListForOrg(ctx context.Context, params oas.ReposListForOr
 // ReposListForks is GET /repos/{owner}/{repo}/forks: the repository's own
 // forks the viewer can see, as minimal-repository with the viewer's
 // permissions (captured 2026-12-02, forks 009). sort is newest (the default,
-// by created_at), oldest, or stargazers and watchers, which order by counts
-// the twin keeps at zero, with a tie-break not observed, so they are "not
-// implemented". believed: an unknown sort is newest, as other lists' are.
+// by created_at) or oldest. stargazers and watchers are "not implemented"
+// (docs/rest-organisation.md): the description says the first "will sort by
+// star count" and not which way, and of the second nothing, so whether it
+// counts stars, as watchers_count does, or subscribers is open. believed: an unknown sort is newest, as other lists' are.
 func (s *service) ReposListForks(ctx context.Context, params oas.ReposListForksParams) (oas.ReposListForksRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
@@ -873,7 +874,7 @@ func (s *service) ReposListForks(ctx context.Context, params oas.ReposListForksP
 	case "oldest":
 		q.Descending = false
 	case "stargazers", "watchers":
-		return nil, x.notImplemented("sort=" + params.Sort.Value + " (the twin has no stars or watchers to order by)")
+		return nil, x.notImplemented("sort=" + params.Sort.Value + " (its direction and what it counts aren't documented)")
 	}
 	p, err := x.paginate(params.PerPage.Value, params.Page.Value)
 	if err != nil {

@@ -129,6 +129,35 @@ func TestOtherNodeShapes(t *testing.T) {
 	}
 }
 
+// The node IDs of a pull request's commit and of a reaction read back, and
+// an ID of another shape or kind doesn't.
+func TestParsePullPartNodes(t *testing.T) {
+	t.Parallel()
+
+	const sha = "0123456789abcdef0123456789abcdef01234567"
+	repo, pull, got, err := ParsePullRequestCommitNode(NodePullRequestCommit(212, 9, sha))
+	if err != nil || repo != 212 || pull != 9 || got != sha {
+		t.Errorf("pull request commit: %d %d %q %v", repo, pull, got, err)
+	}
+	for _, bad := range []string{"", "PURC_", "PURC_!!", NodeCommit(1, sha), NodeInRepo(PullRequestCommit, 1, 2), NodePullRequestCommit(1, 2, sha) + "AA"} {
+		if _, _, _, err := ParsePullRequestCommitNode(bad); !errors.Is(err, ErrNodeID) {
+			t.Errorf("ParsePullRequestCommitNode(%q): %v, want ErrNodeID", bad, err)
+		}
+	}
+	if n, err := ParseReactionNode(NodeReaction(OnReviewComment, 212, 9, 70000)); err != nil || n != 70000 {
+		t.Errorf("reaction: %d %v", n, err)
+	}
+	// GitHub's own (observed 2026-11-29).
+	if n, err := ParseReactionNode("REA_lAHODKw3uc6MOSf5zgvJZPU"); err != nil || n <= 0 {
+		t.Errorf("GitHub's reaction: %d %v", n, err)
+	}
+	for _, bad := range []string{"", "REA_", "REA_!!", NodeInRepo(Reaction, 1, 2), NodePullRequestCommit(1, 2, sha), NodeReaction(OnReview, 1, 2, 3) + "AA"} {
+		if _, err := ParseReactionNode(bad); !errors.Is(err, ErrNodeID) {
+			t.Errorf("ParseReactionNode(%q): %v, want ErrNodeID", bad, err)
+		}
+	}
+}
+
 // A commit's node ID reads back, including GitHub's own (observed
 // 2026-11-29: the merge commit of cli/cli#9595).
 func TestParseCommitNode(t *testing.T) {

@@ -56,8 +56,8 @@ func TestNegotiate(t *testing.T) {
 		// Not acceptable: a 415.
 		{name: "HTML", op: opPullsGet, accept: []string{"text/html"}, header: unknown, notAcceptable: true},
 		// Not implemented.
-		{name: "raw", op: opPullsGet, accept: []string{"application/vnd.github.raw+json"}, unsupported: "application/vnd.github.raw+json", header: "github.v3; param=raw; format=json"},
-		{name: "full of an issue", op: "issues/get", accept: []string{"application/vnd.github.v3.full+json"}, unsupported: "application/vnd.github.v3.full+json", header: "github.v3; param=full; format=json"},
+		{name: "raw on an operation without a body", op: "repos/get", accept: []string{"application/vnd.github.raw+json"}, unsupported: "application/vnd.github.raw+json", header: "github.v3; param=raw; format=json"},
+		{name: "html of an issue", op: opIssuesGet, accept: []string{"application/vnd.github.v3.html+json"}, unsupported: "application/vnd.github.v3.html+json", header: "github.v3; param=html; format=json"},
 		{name: "too many parts", op: opPullsGet, accept: []string{"application/vnd.github.v3.diff.patch"}, unsupported: "application/vnd.github.v3.diff.patch"},
 		{name: "not quite GitHub's", op: "repos/get", accept: []string{"application/vnd.githubx"}, unsupported: "application/vnd.githubx"},
 	} {
@@ -77,9 +77,11 @@ func TestMediaTypeNotImplemented(t *testing.T) {
 	t.Parallel()
 	f := readBase(t)
 	for _, tc := range []struct{ path, media, op string }{
-		{"/repos/acme/api/pulls/1", "application/vnd.github.raw+json", opPullsGet},
-		{"/repos/acme/api/issues/3", "application/vnd.github.full+json", "issues/get"}, // an issue has no body params (an issue comment does: card 094)
-		{"/repos/acme/api/pulls/1", "application/vnd.github.v3.full+json", opPullsGet},
+		{"/repos/acme/api", "application/vnd.github.raw+json", "repos/get"},
+		{"/repos/acme/api/issues/13", "application/vnd.github.html+json", opIssuesGet}, // whether body stays isn't known
+		{"/repos/acme/api/issues/13", "application/vnd.github.v3.text+json", opIssuesGet},
+		{"/repos/acme/api/pulls/3/reviews", "application/vnd.github.raw+json", "pulls/list-reviews"},               // its own media type is another
+		{"/repos/acme/api/pulls/3/reviews", "application/vnd.github-commitcomment.raw+json", "pulls/list-reviews"}, // no capture shows its header
 	} {
 		r := f.get(alice, tc.path, accept(tc.media)...)
 		if r.Status != http.StatusNotImplemented {
@@ -95,6 +97,55 @@ func TestMediaTypeNotImplemented(t *testing.T) {
 	r := f.get(alice, "/repos/acme/api", accept("application/vnd.github.mercy-preview+json")...)
 	if r.Status != http.StatusOK || r.object(t)["full_name"] != "acme/api" {
 		t.Errorf("preview: %d %s", r.Status, r.Raw)
+	}
+}
+
+// TestBodyMediaTypes: a pull request's and an issue's body as its media type
+// asks (captured for a pull request: media-types 47 to 51): body always,
+// body_text and body_html beside it, and a body the twin can't render, or
+// none, not implemented.
+func TestBodyMediaTypes(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	const plain, html = "Opened by the capture script.", `<p dir="auto">Opened by the capture script.</p>`
+	f.append(`{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/api","number":3,"body":"` + plain + `"}}
+{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/api","number":1,"body":"One.\n\nTwo, @dana."}}
+{"actor":"alice","type":"pr_edited","payload":{"repo":"acme/api","number":7,"body":"Some **bold** text."}}
+{"actor":"alice","type":"issue_edited","payload":{"repo":"acme/api","number":13,"body":"` + plain + `"}}`)
+	for _, tc := range []struct {
+		path, param string
+		text, html  any
+	}{
+		{"/repos/acme/api/pulls/3", "raw", nil, nil},
+		{"/repos/acme/api/pulls/3", "text", plain, nil},
+		{"/repos/acme/api/pulls/3", "html", nil, html},
+		{"/repos/acme/api/pulls/3", "full", plain, html},
+		{"/repos/acme/api/issues/3", "full", plain, html},
+		{"/repos/acme/api/issues/13", "raw", nil, nil},
+		{"/repos/acme/api/issues/13", "full", plain, html},
+	} {
+		r := f.get(alice, tc.path, accept("application/vnd.github."+tc.param+"+json")...)
+		wantStatus(t, r, http.StatusOK, "")
+		got := r.object(t)
+		if got["body"] != plain || got["body_text"] != tc.text || got["body_html"] != tc.html {
+			t.Errorf("%s as %s: %v, %v, %v", tc.path, tc.param, got["body"], got["body_text"], got["body_html"])
+		}
+		if h := r.Header.Get("X-Github-Media-Type"); h != "github.v3; param="+tc.param+"; format=json" {
+			t.Errorf("%s as %s: %s", tc.path, tc.param, h)
+		}
+	}
+	if got := f.get(alice, "/repos/acme/api/pulls/1", accept("application/vnd.github.text+json")...).object(t); got["body_text"] != "One.\nTwo, @dana." {
+		t.Errorf("paragraphs: %v", got["body_text"])
+	}
+	for _, path := range []string{"/repos/acme/api/pulls/1", "/repos/acme/api/pulls/7", "/repos/acme/api/pulls?state=all"} {
+		wantStatus(t, f.get(alice, path, accept("application/vnd.github.full+json")...), http.StatusNotImplemented, "")
+	}
+	// raw is every list's default.
+	for _, path := range []string{"/repos/acme/api/pulls?state=all", "/repos/acme/api/issues?state=all"} {
+		raw, def := f.get(alice, path, accept("application/vnd.github.raw+json")...), f.get(alice, path)
+		if raw.Status != http.StatusOK || raw.Raw != def.Raw {
+			t.Errorf("%s as raw: %d %s", path, raw.Status, raw.Raw)
+		}
 	}
 }
 
