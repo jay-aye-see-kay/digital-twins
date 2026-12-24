@@ -59,6 +59,9 @@ type Grant struct {
 	Repos []int64
 	// ExpiresAt is when the token stops working; nil if never.
 	ExpiresAt *time.Time
+	// Suspended says the installation is suspended now, so that the token is
+	// good for nothing (internal/github/auth refuses it).
+	Suspended bool
 }
 
 // Narrowed reports whether the token was narrowed to some repositories.
@@ -152,7 +155,8 @@ func (r *Reader) ViewerForToken(ctx context.Context, token string) (Viewer, erro
 // CredentialForToken is the token's holder and grant, or ErrNotFound for a
 // token nobody issued, one revoked, and a bot's token whose installation is
 // gone (uninstalled, or never there). An expired token is returned with its
-// expiry: the caller has the clock.
+// expiry, and one of a suspended installation as such: the caller has the
+// clock, and GitHub's answer.
 func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credential, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
@@ -162,7 +166,7 @@ func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credenti
 		var x tokenRow
 		var scopes sql.NullString
 		if err := rows.Scan(&x.c.Viewer, &x.kind, &scopes, &x.c.ClientID, &x.inst, &x.expires, &x.permsT, &x.reposT,
-			&x.org, &x.app, &x.sel); err != nil {
+			&x.org, &x.app, &x.sel, &x.suspended); err != nil {
 			return x, scanErr(err)
 		}
 		if scopes.Valid {
@@ -174,7 +178,7 @@ func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credenti
 		}
 		return x, nil
 	}, `SELECT a.login, a.kind, t.scopes, t.oauth_client_id, i.id, it.expires_at, it.permissions_told, it.repos_told,
-			o.login, ap.slug, i.selection
+			o.login, ap.slug, i.selection, i.suspended_at IS NOT NULL
 		FROM tokens t JOIN actors a ON a.id = t.actor_id
 		LEFT JOIN installation_tokens it ON it.token = t.token
 		LEFT JOIN installations i ON i.id = it.installation_id
@@ -213,13 +217,15 @@ type tokenRow struct {
 	org     sql.NullString
 	app     sql.NullString
 	sel     sql.NullString
+	// suspended is whether the installation is.
+	suspended bool
 }
 
 // grant is a bot's token's grant: its installation, expiry, and the
 // permissions and repositories it was narrowed to, or the installation's.
 func (x tokenRow) grant(ctx context.Context, db projection.Querier, token string) (*Grant, error) {
 	var err error
-	g := &Grant{Token: token, Installation: x.inst.Int64, Org: x.org.String, App: x.app.String, Selection: x.sel.String}
+	g := &Grant{Token: token, Installation: x.inst.Int64, Org: x.org.String, App: x.app.String, Selection: x.sel.String, Suspended: x.suspended}
 	if x.expires.Valid {
 		at, err := projection.ParseTime(x.expires.String)
 		if err != nil {

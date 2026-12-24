@@ -209,6 +209,10 @@ func (h *Handler) serve(w *buffer, r *http.Request, req Request, service string,
 			"Invalid username or token. Password authentication is not supported for Git operations.")
 		return nil
 	}
+	if errors.Is(err, auth.ErrSuspended) {
+		writeText(w, http.StatusNotImplemented, "text/plain; charset=UTF-8", auth.SuspendedMessage())
+		return nil
+	}
 	if err != nil {
 		return err
 	}

@@ -3463,6 +3463,138 @@ func decodeAppsRedeliverWebhookDeliveryParams(args [1]string, argsEscaped bool, 
 	return params, nil
 }
 
+// AppsSuspendInstallationParams is parameters of apps/suspend-installation operation.
+type AppsSuspendInstallationParams struct {
+	// The unique identifier of the installation.
+	InstallationID int
+}
+
+func unpackAppsSuspendInstallationParams(packed middleware.Parameters) (params AppsSuspendInstallationParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "installation_id",
+			In:   "path",
+		}
+		params.InstallationID = packed[key].(int)
+	}
+	return params
+}
+
+func decodeAppsSuspendInstallationParams(args [1]string, argsEscaped bool, r *http.Request) (params AppsSuspendInstallationParams, _ error) {
+	// Decode path: installation_id.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "installation_id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToInt(val)
+				if err != nil {
+					return err
+				}
+
+				params.InstallationID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "installation_id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// AppsUnsuspendInstallationParams is parameters of apps/unsuspend-installation operation.
+type AppsUnsuspendInstallationParams struct {
+	// The unique identifier of the installation.
+	InstallationID int
+}
+
+func unpackAppsUnsuspendInstallationParams(packed middleware.Parameters) (params AppsUnsuspendInstallationParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "installation_id",
+			In:   "path",
+		}
+		params.InstallationID = packed[key].(int)
+	}
+	return params
+}
+
+func decodeAppsUnsuspendInstallationParams(args [1]string, argsEscaped bool, r *http.Request) (params AppsUnsuspendInstallationParams, _ error) {
+	// Decode path: installation_id.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "installation_id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToInt(val)
+				if err != nil {
+					return err
+				}
+
+				params.InstallationID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "installation_id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // ChecksCreateParams is parameters of checks/create operation.
 type ChecksCreateParams struct {
 	// The account owner of the repository. The name is not case sensitive.

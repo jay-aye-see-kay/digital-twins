@@ -94,6 +94,8 @@ func appSteps() []step {
 	return []step{
 		{"alice", orgdomain.AppPermissionsChanged{App: "builder", Permissions: map[string]string{"metadata": "read", "contents": "write"}}},
 		{"alice", orgdomain.AppInstallationChanged{App: "builder", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"metadata": "read"}}},
+		{"alice", orgdomain.AppInstallationSuspended{App: "builder", Org: "acme"}},
+		{"alice", orgdomain.AppInstallationUnsuspended{App: "builder", Org: "acme"}},
 		{"alice", orgdomain.AppUninstalled{App: "builder", Org: "acme"}},
 		{"alice", orgdomain.AppInstalled{App: "builder", Org: "acme", Selection: orgdomain.SelectionSelected, Repos: []string{"web"}, Permissions: map[string]string{"contents": "write"}}},
 		{"alice", orgdomain.AppRegistered{

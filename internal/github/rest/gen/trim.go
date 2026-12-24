@@ -686,7 +686,7 @@ func tidyServedProperty(p *object, f fieldSet, name string) error {
 // ogen's time.Time would re-render: plain strings here, so the twin sends
 // what it means to (localTimestamp).
 var localTimes = map[string][]string{ //nolint:gochecknoglobals // a constant table
-	"installation":    {"created_at", "updated_at"},
+	"installation":    {"created_at", "updated_at", "suspended_at"}, // the last believed to be as the others
 	"ssh-signing-key": {"created_at"},
 }
 

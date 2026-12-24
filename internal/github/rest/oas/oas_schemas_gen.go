@@ -7148,6 +7148,16 @@ func (*AppsListWebhookDeliveriesOKApplicationJSON) appsListWebhookDeliveriesRes(
 // AppsRevokeInstallationAccessTokenNoContent is response for AppsRevokeInstallationAccessToken operation.
 type AppsRevokeInstallationAccessTokenNoContent struct{}
 
+// AppsSuspendInstallationNoContent is response for AppsSuspendInstallation operation.
+type AppsSuspendInstallationNoContent struct{}
+
+func (*AppsSuspendInstallationNoContent) appsSuspendInstallationRes() {}
+
+// AppsUnsuspendInstallationNoContent is response for AppsUnsuspendInstallation operation.
+type AppsUnsuspendInstallationNoContent struct{}
+
+func (*AppsUnsuspendInstallationNoContent) appsUnsuspendInstallationRes() {}
+
 type AppsUpdateWebhookConfigForAppReq struct {
 	URL         OptWebhookConfigURL         `json:"url"`
 	ContentType OptWebhookConfigContentType `json:"content_type"`
@@ -7436,6 +7446,8 @@ func (*BasicError) appsGetInstallationRes()                         {}
 func (*BasicError) appsGetWebhookDeliveryRes()                      {}
 func (*BasicError) appsListWebhookDeliveriesRes()                   {}
 func (*BasicError) appsRedeliverWebhookDeliveryRes()                {}
+func (*BasicError) appsSuspendInstallationRes()                     {}
+func (*BasicError) appsUnsuspendInstallationRes()                   {}
 func (*BasicError) gitCreateRefRes()                                {}
 func (*BasicError) gitCreateTagRes()                                {}
 func (*BasicError) gitDeleteRefRes()                                {}
@@ -16588,7 +16600,7 @@ type Installation struct {
 	SingleFilePaths        []string              `json:"single_file_paths"`
 	AppSlug                string                `json:"app_slug"`
 	SuspendedBy            NilNullableSimpleUser `json:"suspended_by"`
-	SuspendedAt            NilDateTime           `json:"suspended_at"`
+	SuspendedAt            NilString             `json:"suspended_at"`
 }
 
 // GetID returns the value of ID.
@@ -16687,7 +16699,7 @@ func (s *Installation) GetSuspendedBy() NilNullableSimpleUser {
 }
 
 // GetSuspendedAt returns the value of SuspendedAt.
-func (s *Installation) GetSuspendedAt() NilDateTime {
+func (s *Installation) GetSuspendedAt() NilString {
 	return s.SuspendedAt
 }
 
@@ -16787,7 +16799,7 @@ func (s *Installation) SetSuspendedBy(val NilNullableSimpleUser) {
 }
 
 // SetSuspendedAt sets the value of SuspendedAt.
-func (s *Installation) SetSuspendedAt(val NilDateTime) {
+func (s *Installation) SetSuspendedAt(val NilString) {
 	s.SuspendedAt = val
 }
 

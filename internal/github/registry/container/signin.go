@@ -45,9 +45,12 @@ func (h *handler) tokenRoute(w http.ResponseWriter, r *http.Request) {
 // they ask for: all of them, or none.
 func (h *handler) token(r *http.Request) (registry.Answer, error) {
 	secret, cred, err := h.signIn(r)
-	if errors.Is(err, auth.ErrBadCredentials) {
+	switch {
+	case errors.Is(err, auth.ErrBadCredentials):
 		return denied, nil
-	} else if err != nil {
+	case errors.Is(err, auth.ErrSuspended):
+		return suspended, nil
+	case err != nil:
 		return nil, err
 	}
 	g := grant{credential: secret}
@@ -237,9 +240,12 @@ func (h *handler) bearer(r *http.Request, challenge registry.Answer) (grant, aut
 		return g, auth.Credential{}, nil, nil
 	}
 	c, err := h.authn.Credential(r.Context(), g.credential)
-	if errors.Is(err, auth.ErrBadCredentials) {
+	switch {
+	case errors.Is(err, auth.ErrBadCredentials):
 		return grant{}, auth.Credential{}, invalidToken, nil
-	} else if err != nil {
+	case errors.Is(err, auth.ErrSuspended):
+		return grant{}, auth.Credential{}, suspended, nil
+	case err != nil:
 		return grant{}, auth.Credential{}, nil, fmt.Errorf("a registry token's credential: %w", err)
 	}
 	return g, c, nil, nil
@@ -253,6 +259,11 @@ func (h *handler) challenge(r *http.Request, repository, actions string) registr
 		w.Header().Set("WWW-Authenticate", header)
 		writeError(w, http.StatusUnauthorized, codeUnauthorized, "authentication required")
 	}
+}
+
+// suspended is the answer to the token of an App whose installation is suspended.
+func suspended(w http.ResponseWriter, _ *http.Request) {
+	writeError(w, http.StatusNotImplemented, codeUnsupported, auth.SuspendedMessage())
 }
 
 // denied is the one refusal of a caller who may not: what they may not see and

@@ -47,6 +47,11 @@ var (
 	// ErrRequiresAuthentication means the Authorization header is in a form
 	// the twin doesn't accept.
 	ErrRequiresAuthentication = errors.New("requires authentication")
+	// ErrSuspended means the token is a suspended installation's: blocked
+	// (GitHub's description of apps/suspend-installation), but with which
+	// status and words isn't documented (docs/webhooks.md, W160), so every
+	// door answers it "not implemented", in SuspendedMessage's words.
+	ErrSuspended = errors.New("suspended installation")
 )
 
 // Viewer is who is calling: a login, or empty for anonymous. It is the type
@@ -121,13 +126,19 @@ func (a *Authenticator) Resolve(r *http.Request) (Credential, error) {
 	return a.Credential(r.Context(), strings.TrimSpace(token))
 }
 
+// SuspendedMessage is what the twin says for ErrSuspended.
+func SuspendedMessage() string {
+	return "not implemented: " + orgdomain.ErrInstallationSuspended.Error()
+}
+
 // Credential is the token's credential, or ErrBadCredentials if nobody
 // issued it (or it was revoked, or its installation is gone). Git sends its
 // token another way (internal/github/gitserve), so it looks the token up
 // here.
 //
 // An installation token past its expiry is refused the same way: GitHub's
-// docs say an expired token is a 401 (believed to be this one).
+// docs say an expired token is a 401 (believed to be this one). One whose
+// installation is suspended is ErrSuspended.
 func (a *Authenticator) Credential(ctx context.Context, token string) (Credential, error) {
 	c, err := a.tokens.CredentialForToken(ctx, token)
 	switch {
@@ -138,6 +149,9 @@ func (a *Authenticator) Credential(ctx context.Context, token string) (Credentia
 	}
 	if g := c.Installation; g != nil && g.ExpiresAt != nil && !a.clock.Now().Before(*g.ExpiresAt) {
 		return Credential{}, ErrBadCredentials
+	}
+	if g := c.Installation; g != nil && g.Suspended {
+		return Credential{}, ErrSuspended
 	}
 	return c, nil
 }
@@ -188,6 +202,8 @@ func writeFailure(w http.ResponseWriter, err error) {
 	case errors.Is(err, ErrRequiresAuthentication):
 		edge.Mark(w.Header(), edge.Edge)
 		writeBody(w, http.StatusUnauthorized, "Requires authentication", restDocs, "401")
+	case errors.Is(err, ErrSuspended):
+		writeBody(w, http.StatusNotImplemented, SuspendedMessage(), "", "501")
 	default:
 		writeBody(w, http.StatusInternalServerError, "twin error: "+err.Error(), "", "500")
 	}

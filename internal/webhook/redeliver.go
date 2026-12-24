@@ -71,6 +71,18 @@ func (o *Outbox) Redeliverable(ctx context.Context, a Asking, now time.Time) err
 	if !same {
 		return undocumented(id, "its webhook has changed since, or is inactive (open question W10)")
 	}
+	if d.Installation == 0 {
+		return nil
+	}
+	in, err := o.world.Orgs.InstallationByID(ctx, d.Installation)
+	switch {
+	case errors.Is(err, orgproj.ErrNotFound): // uninstalled since
+		return nil
+	case err != nil:
+		return fmt.Errorf("redelivery: %w", err)
+	case in.Suspension != nil:
+		return undocumented(id, "its installation is suspended (open question W164)")
+	}
 	return nil
 }
 

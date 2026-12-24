@@ -12,13 +12,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
-// The App operations (card 081, docs/server.md#apps). Nine take
+// The App operations (card 081, docs/server.md#apps). Most take
 // the App's JWT (apps_auth.go has decided who the App is before they run),
 // GET /apps/{slug} takes anything, DELETE /installation/token an
 // installation token, and GET /orgs/{org}/installations an owner's token.
@@ -102,6 +103,13 @@ func (s *service) installationObj(x *exchange, in orgproj.Installation) (*obj, e
 	if err != nil {
 		return nil, err
 	}
+	var suspendedBy, suspendedAt any
+	if sus := in.Suspension; sus != nil {
+		suspendedBy = x.simpleUser(sus.By)
+		if suspendedAt, err = stamp(sus.At); err != nil {
+			return nil, err
+		}
+	}
 	perms := newObj()
 	for _, name := range sortedKeys(in.Permissions) {
 		perms.set(name, in.Permissions[name])
@@ -120,8 +128,8 @@ func (s *service) installationObj(x *exchange, in orgproj.Installation) (*obj, e
 		set("single_file_name", nil). // documented constants: no single-file installation,
 		set("has_multiple_single_files", false).
 		set("single_file_paths", []string{}).
-		set("suspended_by", nil). // and no suspension (out of milestone 1)
-		set("suspended_at", nil), nil
+		set("suspended_by", suspendedBy).
+		set("suspended_at", suspendedAt), nil
 }
 
 func (s *service) installation(x *exchange, in orgproj.Installation) (*oas.Installation, error) {
@@ -255,6 +263,55 @@ func (s *service) AppsGetInstallation(ctx context.Context, params oas.AppsGetIns
 	return s.installation(x, in)
 }
 
+// AppsSuspendInstallation is PUT /app/installations/{id}/suspended: the App
+// suspending its own installation (docs/server.md#apps).
+func (s *service) AppsSuspendInstallation(ctx context.Context, params oas.AppsSuspendInstallationParams) (oas.AppsSuspendInstallationRes, error) {
+	err := s.suspension(ctx, int64(params.InstallationID), func(app, org string) eventlog.Payload {
+		return orgdomain.AppInstallationSuspended{App: app, Org: org}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &oas.AppsSuspendInstallationNoContent{}, nil
+}
+
+// AppsUnsuspendInstallation is DELETE /app/installations/{id}/suspended.
+func (s *service) AppsUnsuspendInstallation(ctx context.Context, params oas.AppsUnsuspendInstallationParams) (oas.AppsUnsuspendInstallationRes, error) {
+	err := s.suspension(ctx, int64(params.InstallationID), func(app, org string) eventlog.Payload {
+		return orgdomain.AppInstallationUnsuspended{App: app, Org: org}
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &oas.AppsUnsuspendInstallationNoContent{}, nil
+}
+
+// suspension appends the event, which the App causes as itself, about its
+// installation with the ID: 404 for one that isn't its own, and a 501 for what no
+// document says of (orgdomain's open questions).
+func (s *service) suspension(ctx context.Context, id int64, event func(app, org string) eventlog.Payload) error {
+	x := exchangeFrom(ctx)
+	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
+		return err
+	}
+	a, err := s.jwtApp(ctx)
+	if err != nil {
+		return err
+	}
+	in, err := s.reader.AppInstallation(ctx, a.Slug, id)
+	if errors.Is(err, orgproj.ErrNotFound) {
+		return x.notFound()
+	}
+	if err != nil {
+		return fmt.Errorf("installation: %w", err)
+	}
+	var undocumented []refusalCase
+	for _, open := range []error{orgdomain.ErrAlreadySuspended, orgdomain.ErrNotSuspended, orgdomain.ErrOthersSuspension} {
+		undocumented = append(undocumented, refusalCase{err: open, answer: func() error { return x.notImplemented(open.Error()) }})
+	}
+	return s.command(x, auth.Viewer(a.Slug+orgdomain.BotSuffix), event(a.Slug, in.Account.Login), refusals{cases: undocumented})
+}
+
 // installationOn answers the three lookups of the App's installation on an
 // account or a repository: 404 if it isn't installed there (believed:
 // GitHub's docs give only the 200).
@@ -365,6 +422,9 @@ func (s *service) AppsCreateInstallationAccessToken(ctx context.Context, req oas
 	}
 	if err != nil {
 		return nil, fmt.Errorf("installation: %w", err)
+	}
+	if in.Suspension != nil {
+		return nil, x.notImplemented(orgdomain.ErrInstallationSuspended.Error())
 	}
 	unprocessable := func(msg string) func() error {
 		return func() error { return x.failDocs(http.StatusUnprocessableEntity, msg, docsTokenOp) }

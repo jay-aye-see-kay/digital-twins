@@ -98,7 +98,7 @@ func (in *injector) write(w http.ResponseWriter, r *http.Request, rule faultdoma
 // could be written (a choice, not observed).
 func (in *injector) meter(r *http.Request) (*budget.Meter, error) {
 	c, err := in.authn.Resolve(r)
-	if err != nil && !errors.Is(err, auth.ErrBadCredentials) && !errors.Is(err, auth.ErrRequiresAuthentication) {
+	if err != nil && !errors.Is(err, auth.ErrBadCredentials) && !errors.Is(err, auth.ErrRequiresAuthentication) && !errors.Is(err, auth.ErrSuspended) {
 		return nil, fmt.Errorf("fault caller: %w", err)
 	}
 	if err != nil {

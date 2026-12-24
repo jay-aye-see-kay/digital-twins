@@ -245,6 +245,7 @@ type installation struct {
 	selection   Selection
 	repos       map[int64]bool // repository IDs, when selected
 	permissions map[string]string
+	suspended   suspender // who has it suspended (events_app_suspend.go)
 }
 
 // New returns an empty organisation domain.
@@ -316,7 +317,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 }
 
 // CheckActing validates an event's Installation: none, or an installation of
-// the App whose bot is the actor. Every domain whose events a bot may cause
+// the App whose bot is the actor, not suspended. Every domain whose events a bot may cause
 // calls it (prdomain too), so a write can't claim another App's reach.
 func (d *Domain) CheckActing(ev eventlog.Event) error {
 	if ev.Installation == 0 {
@@ -328,6 +329,9 @@ func (d *Domain) CheckActing(ev eventlog.Event) error {
 	}
 	if fold(in.app+BotSuffix) != fold(ev.Actor) {
 		return fmt.Errorf("%w: %q can't act through installation %d, which is %s's", eventlog.ErrInvalid, ev.Actor, ev.Installation, in.app)
+	}
+	if in.suspended != nobody {
+		return fmt.Errorf("%w: %q can't act through installation %d, which is suspended", eventlog.ErrNotAllowed, ev.Actor, ev.Installation)
 	}
 	return nil
 }

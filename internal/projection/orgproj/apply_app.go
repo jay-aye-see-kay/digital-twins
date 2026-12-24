@@ -20,20 +20,28 @@ func appFeature() feature {
 		Name:   "Apps",
 		Tables: slices.Concat(appTables(), appAuthTables()),
 		Handlers: map[eventlog.Type]handler{
-			orgdomain.TypeAppRegistered:          handle(applyAppRegistered),
-			orgdomain.TypeAppInstalled:           handle(applyAppInstalled),
-			orgdomain.TypeAppInstallationChanged: handle(applyAppInstallationChanged),
-			orgdomain.TypeAppUninstalled:         handle(applyAppUninstalled),
-			orgdomain.TypeAppPermissionsChanged:  handle(applyAppPermissionsChanged),
+			orgdomain.TypeAppRegistered:              handle(applyAppRegistered),
+			orgdomain.TypeAppInstalled:               handle(applyAppInstalled),
+			orgdomain.TypeAppInstallationChanged:     handle(applyAppInstallationChanged),
+			orgdomain.TypeAppInstallationSuspended:   handle(applyAppInstallationSuspended),
+			orgdomain.TypeAppInstallationUnsuspended: handle(applyAppInstallationUnsuspended),
+			orgdomain.TypeAppUninstalled:             handle(applyAppUninstalled),
+			orgdomain.TypeAppPermissionsChanged:      handle(applyAppPermissionsChanged),
 		},
 		Bumps: appBumpRules(),
 	}
 }
 
 func appBumpRules() map[eventlog.Type]rule {
+	suspension := rule{
+		Bumps: "the installation", Status: projection.Believed, Source: "webhooks.md W165",
+		rows: installationBump,
+	}
 	return map[eventlog.Type]rule{
-		orgdomain.TypeAppRegistered: none("creation sets it"),
-		orgdomain.TypeAppInstalled:  none("creation sets it"),
+		orgdomain.TypeAppInstallationSuspended:   suspension,
+		orgdomain.TypeAppInstallationUnsuspended: suspension,
+		orgdomain.TypeAppRegistered:              none("creation sets it"),
+		orgdomain.TypeAppInstalled:               none("creation sets it"),
 		orgdomain.TypeAppInstallationChanged: {
 			Bumps: "the installation", Status: projection.Believed, Source: "domain.md Apps: the installation's own updated_at",
 			rows: installationBump,
@@ -54,13 +62,20 @@ func appBumpRules() map[eventlog.Type]rule {
 	}
 }
 
-// installationBump is AppInstallationChanged's row: the installation's own.
+// installationBump is the row of an event that changes an installation: its own.
 func installationBump(ctx context.Context, tx *sql.Tx, p eventlog.Payload) ([]bump, error) {
-	c, ok := p.(orgdomain.AppInstallationChanged)
-	if !ok {
+	var app, org string
+	switch p := p.(type) {
+	case orgdomain.AppInstallationChanged:
+		app, org = p.App, p.Org
+	case orgdomain.AppInstallationSuspended:
+		app, org = p.App, p.Org
+	case orgdomain.AppInstallationUnsuspended:
+		app, org = p.App, p.Org
+	default:
 		return nil, fmt.Errorf("%w: %T", ErrPayload, p)
 	}
-	id, err := findInstallation(ctx, tx, c.App, c.Org)
+	id, err := findInstallation(ctx, tx, app, org)
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +172,23 @@ func applyAppInstallationChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Eve
 		return err
 	}
 	return setInstallationDetails(ctx, tx, id, p.Org, p.Repos, p.Permissions)
+}
+
+func applyAppInstallationSuspended(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.AppInstallationSuspended) error {
+	id, err := findInstallation(ctx, tx, p.App, p.Org)
+	if err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `UPDATE installations SET suspended_at = ?, suspended_by = (SELECT id FROM actors WHERE login_key = ?) WHERE id = ?`,
+		ts(ev), key(ev.Actor), id)
+}
+
+func applyAppInstallationUnsuspended(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppInstallationUnsuspended) error {
+	id, err := findInstallation(ctx, tx, p.App, p.Org)
+	if err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `UPDATE installations SET suspended_at = NULL, suspended_by = NULL WHERE id = ?`, id)
 }
 
 func applyAppUninstalled(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.AppUninstalled) error {
