@@ -228,7 +228,7 @@ func (s *service) ReposGetCombinedStatusForRef(ctx context.Context, params oas.R
 		return nil, err
 	}
 	combined := prproj.Combine(all)
-	rule, ruled, err := s.refRule(ctx, v, g, params.Ref)
+	required, ruled, err := s.refRequired(ctx, v, g, params.Ref)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +237,7 @@ func (s *service) ReposGetCombinedStatusForRef(ctx context.Context, params oas.R
 	for i := args.Offset; i < len(combined.Latest) && i < args.Offset+args.Size; i++ {
 		o := x.statusObj(r.FullName(), combined.Latest[i], false)
 		if ruled {
-			o.set("required", rule.RequiresStatus(combined.Latest[i]))
+			o.set("required", required.HasStatus(combined.Latest[i]))
 		}
 		objs = append(objs, o)
 	}
@@ -256,19 +256,19 @@ func (s *service) ReposGetCombinedStatusForRef(ctx context.Context, params oas.R
 	return &out, nil
 }
 
-// refRule is the rule of the branch a combined status's ref names, when it
-// names a branch that has one (card 144, believed, docs/domain-checks.md
-// C6): each entry's required is then whether the rule requires it. A SHA, a
-// tag or a branch without a rule leaves required out, as GitHub's example
-// does.
-func (s *service) refRule(ctx context.Context, v auth.Viewer, g prproj.GitObjects, ref string) (prproj.BranchRule, bool, error) {
+// refRequired is what the layers of the branch a combined status's ref names
+// require, when it names a branch that has one (cards 144 and 230, believed,
+// docs/domain-checks.md C6): each entry's required is then whether it is among
+// them. A SHA, a tag or a branch without a layer leaves required out, as GitHub's
+// example does.
+func (s *service) refRequired(ctx context.Context, v auth.Viewer, g prproj.GitObjects, ref string) (prproj.RequiredChecks, bool, error) {
 	branch, ok := g.BranchNamed(ref)
 	if !ok {
-		return prproj.BranchRule{}, false, nil
+		return nil, false, nil
 	}
-	b, ok, err := s.pulls.BranchRule(ctx, v, g.RepoID, branch)
+	checks, ok, err := s.pulls.RequiredChecks(ctx, v, g.RepoID, branch)
 	if err != nil {
-		return prproj.BranchRule{}, false, fmt.Errorf("branch rule: %w", err)
+		return nil, false, fmt.Errorf("required checks: %w", err)
 	}
-	return b, ok, nil
+	return checks, ok, nil
 }

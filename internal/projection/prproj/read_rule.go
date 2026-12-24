@@ -118,7 +118,7 @@ func (e *env) rules(ctx context.Context, where string, args ...any) ([]BranchRul
 		if rules[i].Creator, err = e.account(ctx, rules[i].Creator.ID); err != nil {
 			return nil, err
 		}
-		if rules[i].Required, err = e.requiredChecks(ctx, rules[i].ID, apps); err != nil {
+		if rules[i].Required, err = e.requiredChecks(ctx, apps, `required_checks WHERE rule_id = ? ORDER BY position`, rules[i].ID); err != nil {
 			return nil, err
 		}
 		if !rules[i].RestrictPushes {
@@ -176,8 +176,9 @@ func (r *Reader) RuleAllowances(ctx context.Context, v Viewer, b BranchRule, lis
 		WHERE l.rule_id = ? AND l.list = ? ORDER BY l.position`, b.ID, list)
 }
 
-// requiredChecks are a rule's required contexts, in its order.
-func (e *env) requiredChecks(ctx context.Context, ruleID int64, apps map[int64]orgproj.App) ([]RequiredCheck, error) {
+// requiredChecks are the required contexts of some rows, which from selects in
+// their order.
+func (e *env) requiredChecks(ctx context.Context, apps map[int64]orgproj.App, from string, args ...any) ([]RequiredCheck, error) {
 	type row struct {
 		context string
 		app     sql.NullInt64
@@ -185,7 +186,7 @@ func (e *env) requiredChecks(ctx context.Context, ruleID int64, apps map[int64]o
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (row, error) {
 		var x row
 		return x, scanErr(rows.Scan(&x.context, &x.app))
-	}, `SELECT context, app_id FROM required_checks WHERE rule_id = ? ORDER BY position`, ruleID)
+	}, `SELECT context, app_id FROM `+from, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -201,10 +202,4 @@ func (e *env) requiredChecks(ctx context.Context, ruleID int64, apps map[int64]o
 		}
 	}
 	return out, nil
-}
-
-// PullBaseRule is the rule of the base branch of a pull request the viewer
-// can read, as isRequired asks it; false when the branch has none.
-func (r *Reader) PullBaseRule(ctx context.Context, v Viewer, p Pull) (BranchRule, bool, error) {
-	return r.BranchRule(ctx, v, p.RepoID, p.BaseBranch)
 }

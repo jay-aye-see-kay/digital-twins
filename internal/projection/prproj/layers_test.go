@@ -338,3 +338,71 @@ func TestRulesetsHoldAPullAlike(t *testing.T) { //nolint:funlen // one world, ev
 		t.Error("a rebuild differs")
 	}
 }
+
+// TestRulesetsCheckAPullAlike: under every pair of rulesets with checks or a linear
+// history among their rules, beside a protection rule with a check and then without
+// it, the domain and the projection make the same of a pull request's checks as
+// they are reported, and of its base moving ahead.
+func TestRulesetsCheckAPullAlike(t *testing.T) { //nolint:funlen // one world, event by event
+	t.Parallel()
+	w, api, _ := askedWorld(checking("passed", "own"))
+	app := w.Org("tools", "alice").App("ci", "CI")
+	id, yes := app.ID(), true
+	checks := func(strict bool, required ...prdomain.RequiredCheck) prdomain.RulesetRules {
+		return prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Strict: strict, Required: required, NotOnCreate: &yes}}
+	}
+	passed, missing, pinned := prdomain.RequiredCheck{Context: "passed"}, prdomain.RequiredCheck{Context: "missing"}, prdomain.RequiredCheck{Context: "passed", AppID: &id}
+	rules := []prdomain.RulesetRules{
+		{LinearHistory: true},
+		checks(true),
+		checks(true, passed),
+		checks(false, passed, missing),
+		checks(false, pinned),
+	}
+	on := func(r prdomain.RulesetRules) prdomain.Ruleset {
+		return prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch}, Rules: r}
+	}
+	for i, a := range rules {
+		for _, b := range rules {
+			api.By("alice").Ruleset("a", on(a)).Ruleset("b", on(b))
+		}
+		status := api.Status(api.RefSHA("feature"), "passed").By("bob")
+		switch i {
+		case 1:
+			api.By("alice").Unprotect("main").DeleteRuleset("a").DeleteRuleset("b")
+			api.Branch("main").By("alice").Push(story.Commit("Base").File("z.txt", "zz\n"))
+			status.Success()
+		case 2:
+			status.Failure()
+		case 3:
+			status.Pending()
+		default:
+			status.Success()
+		}
+	}
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw, states := newTwin(t), map[string]bool{}
+	tw.replay(events, func(i int, ev eventlog.Event) {
+		tw.now = ev.At
+		if _, there := tw.pr.PullUnder("acme/api", 1, nil); !there {
+			return
+		}
+		tw.checkLayers(fmt.Sprintf("event %d (%s)", i+1, ev.Type()))
+		states[tw.pull(`COALESCE(p.checks_gate, '') || p.checks_behind`)] = true
+	})
+	for _, want := range []string{"0", "1", "blocked0", "blocked1"} {
+		if !states[want] {
+			t.Errorf("no event left the checks %q: %v", want, states)
+		}
+	}
+	before := tw.dump()
+	if err := tw.proj.Rebuild(tw.log.Events()); err != nil {
+		t.Fatal(err)
+	}
+	if tw.dump() != before {
+		t.Error("a rebuild differs")
+	}
+}

@@ -3,6 +3,7 @@ package prdomain
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -95,8 +96,7 @@ type GateRequirement struct {
 }
 
 // matches says whether a report satisfies the requirement's context and
-// App (the rule isRequired reads, prproj.BranchRule.RequiresStatus and
-// RequiresRun).
+// App (the rule isRequired reads, prproj.RequiredChecks).
 func (q GateRequirement) matches(r GateReport) bool {
 	if q.App != "" && q.App != r.App {
 		return false
@@ -110,12 +110,16 @@ func (q GateRequirement) matches(r GateReport) bool {
 // GateBlock is a required context that blocks a merge, and why.
 type GateBlock struct {
 	Context string
+	// App is the requirement's.
+	App string
 	// State is GateExpected, GatePending or GateFailing.
 	State GateState
 }
 
 // ChecksGate is the checks rule's verdict on a head.
 type ChecksGate struct {
+	// Required are the contexts the gate asked for, in the rule's order.
+	Required []GateRequirement
 	// Blocking are the required contexts that haven't passed, in the rule's
 	// order: BLOCKED, and a merge refused.
 	Blocking []GateBlock
@@ -137,7 +141,7 @@ func (g ChecksGate) Blocked() bool { return len(g.Blocking) > 0 }
 // matched, else passes. A report no required context matches makes the
 // head unstable unless it passes. Without a rule, required is empty.
 func Gate(required []GateRequirement, reports []GateReport) ChecksGate {
-	var g ChecksGate
+	g := ChecksGate{Required: required}
 	matched := make([]bool, len(reports))
 	for _, q := range required {
 		state := GateExpected
@@ -156,7 +160,7 @@ func Gate(required []GateRequirement, reports []GateReport) ChecksGate {
 			}
 		}
 		if state != GatePassing {
-			g.Blocking = append(g.Blocking, GateBlock{Context: q.Context, State: state})
+			g.Blocking = append(g.Blocking, GateBlock{Context: q.Context, App: q.App, State: state})
 		}
 	}
 	for i, r := range reports {
@@ -176,9 +180,9 @@ const (
 )
 
 // ChecksBlocked is the refusal's message for a gate that blocks: its first
-// blocking context, `Required status check "build" is expected.`, `... is
-// in progress.` or `... has failed.` (believed, C7). ok is false for a gate
-// that doesn't block.
+// blocking context, in protection's words (a ruleset's are rulesetChecks'):
+// `Required status check "build" is expected.`, `... is in progress.` or `...
+// has failed.` (believed, C7). ok is false for a gate that doesn't block.
 func ChecksBlocked(g ChecksGate) (message string, ok bool) {
 	if !g.Blocked() {
 		return "", false
@@ -192,6 +196,68 @@ func ChecksBlocked(g ChecksGate) (message string, ok bool) {
 		what = "is in progress"
 	}
 	return fmt.Sprintf("Required status check %q %s.", b.Context, what), true
+}
+
+// rulesetChecks is what a refusal in a ruleset's shape says of the required
+// checks: one that hasn't passed by its name, and several by their number, of
+// all that the gate asked for (docs/rulesets.md#the-words). Those that fail and
+// those in progress are counted in the same words as the expected ones, and a
+// mix of them is in the twin's (R100).
+func rulesetChecks(g ChecksGate) string {
+	what := map[GateState]string{GateExpected: "expected", GatePending: "in progress", GateFailing: "failing"}
+	n := map[GateState]int{}
+	for _, b := range g.Blocking {
+		n[b.State]++
+	}
+	first := g.Blocking[0]
+	switch {
+	case len(g.Blocking) == 1:
+		return fmt.Sprintf("Required status check %q is %s.", first.Context, what[first.State])
+	case len(n) == 1:
+		return fmt.Sprintf("%d of %d required status checks are %s.", len(g.Blocking), len(g.Required), what[first.State])
+	}
+	var parts []string
+	for _, s := range []GateState{GateExpected, GatePending, GateFailing} {
+		if n[s] > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", n[s], what[s]))
+		}
+	}
+	return fmt.Sprintf("%d of %d required status checks have not succeeded: %s.", len(g.Blocking), len(g.Required), strings.Join(parts, ", "))
+}
+
+// checksTogether is rulesetChecks of every layer's required checks that hold an
+// actor, met or not, each context once (R2). holds says whether a layer's do, or
+// refuses by name where that isn't known: so is the number then, where the words
+// have one. One of the layers' has to block.
+func checksTogether(layers []Layer, gates map[RuleSource]ChecksGate, holds func(Layer) (bool, error)) (string, error) {
+	var (
+		all   ChecksGate
+		doubt error
+	)
+	for _, l := range layers {
+		g := gates[l.Source]
+		if len(g.Required) == 0 {
+			continue
+		}
+		on, err := holds(l)
+		if err != nil && doubt == nil {
+			doubt = err
+		}
+		if err != nil || !on {
+			continue
+		}
+		all.Required = append(all.Required, g.Required...)
+		for _, b := range g.Blocking {
+			if !slices.Contains(all.Blocking, b) {
+				all.Blocking = append(all.Blocking, b)
+			}
+		}
+	}
+	all.Required = RequiredOnce(all.Required)
+	if doubt != nil && len(all.Blocking) > 1 {
+		return "", doubt
+	}
+	return rulesetChecks(all), nil
 }
 
 // requiredCheckError carries the message from the gate at the merge attempt.

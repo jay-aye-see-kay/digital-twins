@@ -105,10 +105,10 @@ type Layer struct {
 - **`layers(branch)`** is what every gate and check asks, protection's first. `effectiveRule(branch)` stays for what is protection's alone: the rule an API reads, and who may rename. `prproj.Reader.LayersFor` gives an API the same, with the viewer as the layers see them.
 - **`AsksOf(layers)`** is the strictest of each setting: the highest number, and whether any asks. A gate asks it of all the layers, or of some.
 - **`WhoPasses(actor, layer, block, atMerge)`** is asked of each layer. A ruleset's looks at `RulesetExtras.Bypass` only: no admin, `enforce_admins` or list of protection's counts there. `Bypass` has two lists, who gets past always and who at a merge alone; roles and organisation owners aren't in it yet.
-- **A merge** asks each layer's blocks in turn ([merge_rules.go](../internal/eventlog/prdomain/merge_rules.go)): `mergeGates` says which hold it, whoever makes it, and `held` what each does to this actor. Protection alone is refused for its first. With a ruleset among them, `mergeRules` lists every violation, as `Violations` does for another update: one block from several layers is one, with the highest number of approvals that isn't met, and where one of them isn't known the merge is refused by name. A ruleset whose requirements are met changes nothing of protection's own answer.
+- **A merge** asks each layer's blocks in turn ([merge_rules.go](../internal/eventlog/prdomain/merge_rules.go)): `mergeGates` says which hold it, whoever makes it, and `held` what each does to this actor. Protection alone is refused for its first. With a ruleset among them, `mergeRules` lists every violation, as `Violations` does for another update: one block from several layers is one, with the highest number of approvals that isn't met and [the checks counted together](#the-words), and where one of them isn't known the merge is refused by name. A ruleset whose requirements are met changes nothing of protection's own answer.
 - **`AsksOfMerge`** says whether a layer can ask anything of a merge. A ruleset about creations, deletions and force pushes alone can't, so it is left out of `viewerCanMergeAsAdmin`, and alone is nothing for auto-merge to wait for (R51). One with a pull request rule can, though it asks for no approval: with nothing to wait for, auto-merge is refused for a clean status, as under a protection rule (I).
 - **`Decide` and `Gate` know no layers.** `reviewAsks` and `gateRequirements` give them what the layers ask together, a context that several require in the same way once (`RequiredOnce`).
-- **`Violations`** goes through the layers: `Violation{Block, Words, From []RuleSource}`. One block named by two layers is one violation, in the first's words, from two sources (R3). Which layer's checks haven't passed matters here, so `BranchChange.Checks` is a verdict for each source. Where passage of any layer isn't known the whole change is refused by name, though another refuses it too: the answer names every violation, and one of them would be a guess.
+- **`Violations`** goes through the layers: `Violation{Block, Words, From []RuleSource}`. One block named by two layers is one violation, in the first's words, from two sources (R3), but for the checks, which `checksTogether` words for all the layers at once. Which layer's checks haven't passed matters here, so `BranchChange.Checks` is a verdict for each source, for a creation on the commit the branch is made at. Where passage of any layer isn't known the whole change is refused by name, though another refuses it too: the answer names every violation, and one of them would be a guess.
 - `needsPull`, which hides the checks when a pull request is needed, is protection's alone ([below](#the-words)), and hides protection's own checks only.
 - **`BlockUpdate` and `BlockCreation`** are a ruleset's. The merge methods aren't a block: `MethodAllowed` takes the layers, and comes before them.
 - **`MayDismiss`** wants a yes from every layer that restricts dismissals. An admin is held like anyone by a ruleset's; a bypass actor is R30.
@@ -153,9 +153,9 @@ An exempt actor's rules aren't evaluated, so the layer isn't there for them. Tha
 
 ## What it holds
 
-**A merge.** [Protection's blocks](domain-branch-protection.md#what-a-rule-does-to-a-merge), plus `update`, which holds every merge for whoever isn't past it (T _atrium_, _spike_), with `mergeStateStatus` `BLOCKED` (T _spike_). A merge method that isn't allowed changes no merge state (I, as linear history). It is refused before anything a layer holds the merge for, as a method the settings turn off (I). Built: `update`, and all of `pull_request` but `required_reviewers`.
+**A merge.** [Protection's blocks](domain-branch-protection.md#what-a-rule-does-to-a-merge), plus `update`, which holds every merge for whoever isn't past it (T _atrium_, _spike_), with `mergeStateStatus` `BLOCKED` (T _spike_). A merge method that isn't allowed changes no merge state (I, as linear history). It is refused before anything a layer holds the merge for, as a method the settings turn off (I). Built: `update`, all of `pull_request` but `required_reviewers`, the checks, `strict` (`BEHIND`) and linear history, which refuses a merge commit alone.
 
-**An update** ([protection's list](domain-branch-protection.md#what-a-rule-does-to-a-branch)) by `update`, `pull_request`, the checks, linear history, signatures and `non_fast_forward`; the first two and the last are built. Under `pull_request`, one that lands an open pull request's head stays refused by name (B14); under `update` alone it is refused like any (I).
+**An update** ([protection's list](domain-branch-protection.md#what-a-rule-does-to-a-branch)) by `update`, `pull_request`, the checks, linear history, signatures and `non_fast_forward`; all are built but signatures. `strict` is about pull requests, and holds no other update (I). Under `pull_request`, one that lands an open pull request's head stays refused by name (B14); under `update` alone it is refused like any (I).
 
 **A dismissal** of a review by anyone but those a ruleset's `dismissal_restriction` names, an admin too (I), is refused by name, as [protection's](domain-branch-protection.md#what-a-rule-does-to-a-merge) (B24).
 
@@ -166,9 +166,9 @@ An exempt actor's rules aren't evaluated, so the layer isn't there for them. Tha
 | Rule | At a creation |
 | --- | --- |
 | `creation` | refused (D _available_) |
-| `required_status_checks` | held, unless `do_not_enforce_on_create` (D spec; T _sw-books_: a new branch from a commit without the checks) |
+| `required_status_checks` | held, unless `do_not_enforce_on_create` (D spec; T _sw-books_: a new branch from a commit without the checks). Built: what has been reported on that commit counts, so one at a commit whose checks passed is made, and a revert's, whose commit is new, never is. What comes after on the branch is an update, and held |
 | `required_signatures` | "we check only the commits that aren't accessible from other branches" (D _available_) |
-| `pull_request`, `required_linear_history`, `update`, `non_fast_forward` | not held (I: there is nothing to update; R8) |
+| `pull_request`, `required_linear_history`, `update`, `non_fast_forward`; protection's checks | not held (I: there is nothing to update; R8) |
 
 **A rename** of a branch a ruleset matches, or onto such a name, is refused by name for whoever isn't past all of them (R9): for everyone, until there are bypasses. A condition that names a branch stays as written.
 
@@ -181,7 +181,7 @@ An exempt actor's rules aren't evaluated, so the layer isn't there for them. Tha
 | `git push` | `remote: error: GH013: Repository rule violations found for refs/heads/main.`, then as below, then `! [remote rejected] main -> main (push declined due to repository rule violations)` | T _GH013_ |
 | `PUT /pulls/{n}/merge` | 405, `Repository rule violations found`, a blank line, the violations | T _atrium_, _bench-coach_ |
 | `mergePullRequest` | the same message, `UNPROCESSABLE` | T _librarian_, _picard_ for the message; the type I |
-| `PUT /contents/…` | 409, the same message; making the first branch of an empty repository, refused by name (R50) | T _atrium_ |
+| `PUT /contents/…` | 409, the same message; making the first branch of an empty repository where that is held, refused by name (R50) | T _atrium_ |
 | `PATCH /git/refs/…` | 422, the same message | T _atrium_ |
 | `DELETE /git/refs/…` | 422, the same message | I, from `PATCH` |
 | `POST /git/refs`, a creation | 422, `Reference update failed` | T _atrium_, _hanzo_ |
@@ -209,12 +209,14 @@ A merge asked for with `merge-async` is refused by name with the violations, as 
 | force push | `Cannot force-push to this branch` | T _animichi_, _factoryctl_ |
 | pull request | `Changes must be made through a pull request.` | T, all of them |
 | approvals | `At least 1 approving review is required by reviewers with write access.` | T _devctl_ |
-| a check | `Required status check "test" is expected.`; failed, `… is failing.`; several, `2 of 2 required status checks are expected.` | T _spike_, _librarian_, _agaric_ |
+| a check | `Required status check "test" is expected.`; failed, `… is failing.`; several, `2 of 2 required status checks are expected.`; the rest below, W | T _spike_, _librarian_, _agaric_ |
 | merge method | `Merge commits are not allowed on this repository.`, without the header, as the setting's refusal; the other methods W | T _methods_ |
 | deletion, linear history, signatures, conversations, code owners, last push | protection's | W |
 
 - **A satisfied rule isn't named** (T _bench-coach_, _spike_): a merge under `update` and `pull_request` names only the first.
 - **A push is told of the pull request and the checks both** (T _spike_, _bench-coach_, _agaric_), where protection names the checks only to someone who needs no pull request.
+- **Several checks** are counted, not named: "n of m", where m is every check that the layers holding this actor require, each once (R2), passed ones too, and n those that haven't. So a writer whom protection's one check and two rulesets' three hold is told of 4, and an admin, past protection, of 3 (I). One that hasn't passed is named, however many are required (I). Those in progress or failing are said as the expected are, `2 of 2 required status checks are failing.`, and a mix as `3 of 4 required status checks have not succeeded: 1 expected, 1 in progress, 1 failing.` (W, R100). Where whether a layer holds the actor isn't known, the number isn't, and the whole is refused by name.
+- **Protection alone** keeps [its own words](domain-checks.md) for a check, the first and `… has failed.`, whatever rulesets match.
 - **Order**: update (T _atrium_), force push, pull request, checks (T _animichi_), then protection's order; by ruleset ID across rulesets (I). T _spike_, with two rulesets, had the update last, which fits. A merge has the approvals and the conversations in the pull request's place.
 - **What is missing of the reviews is named once**: the approvals, else a code owner's, else the last push's, as protection's merge has it (R80).
 - **Protection and a ruleset both violated.** That it is refused is certain, how it reads isn't (R10). The twin answers in the ruleset's shape with every violation (W). With protection's alone, protection's shape, whatever rulesets match.
@@ -343,7 +345,7 @@ Built: the reads, `Repository.ruleset(databaseId:)` and `rulesets`, `Ref.rules`,
 | --- | --- |
 | `branchProtectionRule`, `GET …/protection` | protection's alone: null, 404 without a rule (I) |
 | `viewerCanUpdateBranch`, `viewerCanEditFiles`, `viewerCanDeleteHeadRef` | from the layers |
-| `isRequired`, `required` checks | from the layers (I) |
+| `isRequired`, and `required` on REST's combined status | whether any layer requires the check (I). `required` is there on a branch with any layer, false where none requires it, and left out without one (I, [C6](domain-checks.md#open-questions)). Built |
 | `viewerCanMergeAsAdmin` | false for a `pull_request` bypass (T _luna_); else refused by name (R17). Built, but for bypasses: false for anyone who isn't an admin or whom the protection rule holds too, or on a conflict; refused by name where a ruleset that can ask something of a merge is on the base |
 | REST's `protected` on a branch, `refUpdateRule` | refused by name where only a ruleset with rules matches (R18): `GET …/branches/{branch}`, a page of `GET …/branches` with such a branch on it (any of them, with the `protected` filter) and `…/branches-where-head`; a `status` webhook that lists one is withheld. Where a protection rule matches too, protection's |
 
@@ -379,7 +381,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 |  | Question | Until then |
 | --- | --- | --- |
 | R1 | A condition without `refs/heads/`, with `\` or `[^a]`, and no conditions at all: refused, or stored and never matching? | refused by name |
-| R2 | One context required by two rulesets, one pinned to an App: one check or two in "n of n"? Does one ruleset's `strict` cover another's checks? | two; no |
+| R2 | One context required by two rulesets, one pinned to an App: one check or two in "n of n"? Does one ruleset's `strict` cover another's checks? | two; no. Built |
 | R3 | The same violation from two rulesets: named once or twice? What parts several in an API's message? | once; a blank line |
 | R4 | Does a listed role cover the roles above it? | refused by name where it decides |
 | R5 | The words for a role that doesn't exist, a secret team, an actor of another organisation, a user who has been given nothing on the repository, owners or dismissers on a user's repository, a check or pattern that isn't valid, no merge method, and an actor or a method given twice | refused by name |
@@ -406,7 +408,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R43 | A rule without a parameter the description requires, or without `parameters` | refused by name |
 | R44 | Whether `required_reviewers: []` reads back as `[]` | left out, as when it isn't sent |
 | R45 | A `dismissal_restriction` with `enabled` false and people listed: are they kept? | refused by name |
-| R50 | The answer to a contents write that would make the first branch of an empty repository, where `creation` forbids it | refused by name |
+| R50 | The answer to a contents write that would make the first branch of an empty repository, where `creation` or a required check holds it | refused by name |
 | R51 | The words for enabling auto-merge where the base has only a ruleset that asks nothing of a merge: no rule, or a clean status? | refused by name; `viewerCanEnableAutoMerge` is false |
 | R52 | Whether an API's message, or a push's, ends with an empty line, and what `documentation_url` a ruleset's refusal has | no; the operation's |
 | R60 | The `actor` of a version that an App made: its `type`, and whether `id` is the App's or its bot's | refused by name |
@@ -421,6 +423,8 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R92 | The node IDs of a rule and a bypass actor: their prefixes and parts, and whether an edit keeps them | the twin's own |
 | R93 | `Ref.rules`: whether `CREATED_AT` and `UPDATED_AT` are a rule's own times, and whether `TYPE` goes by name or by the enum's order | the ruleset's; refused by name |
 | R94 | How `repositoryRoleName` is spelled: `admin`, `maintain` and `write`, or as the website has them | in lower case |
+| R100 | How several checks that haven't passed read when they aren't all expected, and whether one of several is named or counted | [the twin's words](#the-words); named |
+| R101 | Whether the "n of m" counts the checks of the layers this actor gets past, or each ruleset's apart | only of those that hold them, together |
 | R110 | An explicit null in a mutation: a part left out, a list emptied, or refused? | left out |
 | R111 | A rule's `id` that isn't of the ruleset's own rule of that type, on a creation too; and parameters of another type than the rule's | refused by name |
 | R112 | A bypass actor input that names nobody, or is several at once | refused by name |

@@ -101,7 +101,8 @@ func tellCheckRuns(t *testing.T, en *env) checkRunFixture {
 	return f
 }
 
-// Give PR #3's base branch both true and false required statuses, without
+// Give PR #3's base branch required statuses, by its protection rule and by a
+// ruleset alone (ci/docs, tellRulesets), and one that isn't, without
 // changing what is on the pull request's head.
 func tellRequiredStatuses(en *env) {
 	en.t.Helper()
@@ -112,7 +113,7 @@ func tellRequiredStatuses(en *env) {
 	if failed != nil {
 		en.t.Fatalf("required statuses fixture: %s", trim(failed.detail))
 	}
-	for _, context := range []string{"ci/build", "ci/lint"} {
+	for _, context := range []string{"ci/build", "ci/lint", "ci/docs"} {
 		body := fmt.Sprintf(`{"state":"success","context":%q}`, context)
 		if r := c.send(http.MethodPost, "/repos/"+world.RepoAPI+"/statuses/"+main, owner.Token, "", body); r.status != http.StatusCreated {
 			en.t.Fatalf("required statuses fixture: %d %s", r.status, trim(r.raw))

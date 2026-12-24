@@ -89,7 +89,7 @@ func TestProtectionLinearAndLock(t *testing.T) {
 			t.Errorf("%s %s: %d %s", method, path, r.Status, r.Raw)
 		}
 	}
-	refused(http.MethodPatch, "/repos/acme/api", neither, "a protection rule requires a linear history")
+	refused(http.MethodPatch, "/repos/acme/api", neither, "a protection rule or a ruleset requires a linear history")
 	wantStatus(t, f.send(http.MethodPut, world.Owner, main, noProtection), http.StatusOK, "")
 	wantStatus(t, f.send(http.MethodPatch, world.Owner, "/repos/acme/api", neither), http.StatusOK, "")
 	refused(http.MethodPut, main, putWith(linear), "branch protection: ")

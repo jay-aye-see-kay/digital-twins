@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -72,8 +73,8 @@ type Violation struct {
 	From []RuleSource
 }
 
-// GitHub's words for each violation; a required check's are ChecksBlocked's,
-// and those a merge is refused with too are in signatures.go.
+// GitHub's words for each violation; a required check's are ChecksBlocked's, or
+// rulesetChecks', and those a merge is refused with too are in signatures.go.
 // Captured: git-rest 255, 257 and 258. The last two are a ruleset's, from third
 // parties' reports (docs/rulesets.md#the-words).
 const (
@@ -89,7 +90,8 @@ const (
 // one of them isn't known: what the others say would be part of the answer.
 //
 // They are in the layers' order, and in each layer's as GitHub names them. One
-// block that several name is one violation, in the first's words, from each (R3).
+// block that several name is one violation, in the first's words, from each (R3);
+// with a ruleset among them all, the checks are counted together (checksTogether).
 func Violations(a RuleActor, layers []Layer, c BranchChange) ([]Violation, error) {
 	var out []Violation
 	for _, l := range layers {
@@ -105,7 +107,26 @@ func Violations(a RuleActor, layers []Layer, c BranchChange) ([]Violation, error
 			out = append(out, v)
 		}
 	}
-	return out, nil
+	i := slices.IndexFunc(out, func(v Violation) bool { return v.Block == BlockChecks })
+	if i < 0 || !fromRuleset(out) {
+		return out, nil
+	}
+	var err error
+	out[i].Words, err = checksTogether(layers, c.Checks, func(l Layer) (bool, error) { return c.checksHold(a, l) })
+	return out, err
+}
+
+// checksHold says whether the layer's required checks, met or not, are asked of
+// the actor's change.
+func (c BranchChange) checksHold(a RuleActor, l Layer) (bool, error) {
+	if c.Kind == BranchCreation && (l.Ruleset == nil || l.Ruleset.ChecksNotOnCreate) {
+		return false, nil
+	}
+	if l.Ruleset == nil && l.Rule.Reviews != nil && WhoPasses(a, l, BlockReviews, false) == Applies {
+		return false, nil // they need a pull request (refusedBy)
+	}
+	p := WhoPasses(a, l, BlockChecks, false)
+	return p == Applies, p.unknown(BlockChecks)
 }
 
 // refusedBy is Violations for one layer. Protection names its required checks
@@ -204,7 +225,11 @@ func NewCommit(layers []Layer) BranchChange {
 		var required []GateRequirement
 		if l.Rule.Checks != nil {
 			for _, c := range l.Rule.Checks.Required {
-				required = append(required, GateRequirement{Context: c.Context})
+				q := GateRequirement{Context: c.Context}
+				if c.AppID != nil {
+					q.App = strconv.FormatInt(*c.AppID, 10) // nothing has reported, so any name for it does
+				}
+				required = append(required, q)
 			}
 		}
 		checks[l.Source] = Gate(required, nil)
@@ -244,7 +269,11 @@ func ProtectionWords(err error) string {
 // ErrBranchProtected. The answer then has a ruleset's shape at every door, with
 // every violation, protection's too (R10).
 func RulesetRefused(err error) bool {
-	return slices.ContainsFunc(ProtectionViolations(err), func(v Violation) bool {
+	return fromRuleset(ProtectionViolations(err))
+}
+
+func fromRuleset(violations []Violation) bool {
+	return slices.ContainsFunc(violations, func(v Violation) bool {
 		return slices.ContainsFunc(v.From, func(s RuleSource) bool { return s.Kind == SourceRuleset })
 	})
 }
@@ -297,7 +326,7 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 	}
 	old, ok := store.Tip(branch)
 	if !ok {
-		return d.checkCreation(ev, a, branch)
+		return d.checkCreation(ev, a, branch, tip)
 	}
 	if len(planned) > 0 {
 		store = store.Clone()
@@ -318,11 +347,13 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 	return d.refuseChange(ev, a, branch, layers, c)
 }
 
-// checkCreation refuses the making of a branch that a layer of its name keeps
-// the event's actor from making, by whatever event makes it: a push, a
-// ref, a revert's branch or a branch renamed to it.
-func (d *Domain) checkCreation(ev eventlog.Event, a access, branch string) error {
-	return d.refuseChange(ev, a, branch, d.layers(a.rs, branch), BranchChange{Kind: BranchCreation})
+// checkCreation refuses the making of a branch at a commit that a layer of its
+// name keeps the event's actor from making, by whatever event makes it: a push, a
+// ref, a revert's branch or a branch renamed to it. A commit the event itself
+// makes has no reports.
+func (d *Domain) checkCreation(ev eventlog.Event, a access, branch, tip string) error {
+	layers := d.layers(a.rs, branch)
+	return d.refuseChange(ev, a, branch, layers, BranchChange{Kind: BranchCreation, Checks: d.layerChecks(layers, a.rs.gateReports(tip, ev.At))})
 }
 
 // checkDeletion refuses the deletion of a branch whose layers don't allow it.
