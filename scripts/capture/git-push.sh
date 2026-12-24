@@ -16,6 +16,8 @@
 # at /dev/null, so no keychain helper runs), prompts are off, and any token
 # shape in git's output is scrubbed before it is saved. The advertisements
 # use curl with the token as Basic's password on stdin, as git sends it.
+# In a dry run git talks to the twin (GIT_WEB) with the dry run's token, and
+# no gh login is read.
 #
 # What is saved. REST and GraphQL exchanges are recorded as in the other
 # scripts. A git command is saved as a note: the command line (no secrets),
@@ -87,7 +89,12 @@ g() {
   shift 2
   local helper=()
   if [ "$persona" != anon ]; then
-    helper=(-c "credential.helper=!GH_CONFIG_DIR=$HOME/.config/gh-ghtwin/$persona gh auth git-credential")
+    if [ -n "${CAPTURE_TWIN:-}" ]; then
+      # A dry run: the dry run's own token, and no gh login read.
+      helper=(-c "credential.helper=!f() { echo username=x-access-token; echo password=gho_dry_$persona; }; f")
+    else
+      helper=(-c "credential.helper=!GH_CONFIG_DIR=$(_gh_dir "$persona") gh auth git-credential")
+    fi
   fi
   set +e
   out=$(cd "$dir" && GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_TERMINAL_PROMPT=0 \
@@ -118,7 +125,7 @@ adv() {
   [ "$who" != anon ] || ANON_LEFT=$((ANON_LEFT - 1))
   local args=(-sS -D "$CAPTURE_TMP/adv.h" -o "$CAPTURE_TMP/adv.b" -K - -H "User-Agent: git/2.54.0" -H "Git-Protocol: version=2")
   if [ "$who" = anon ]; then
-    out=$(curl "${args[@]}" "https://github.com/$repo.git/info/refs?service=git-$svc" </dev/null 2>&1 || true)
+    out=$(curl "${args[@]}" "$GIT_WEB/$repo.git/info/refs?service=git-$svc" </dev/null 2>&1 || true)
   else
     _load_token "$persona"
     tok=${_TOKENS[$persona]}
@@ -126,7 +133,7 @@ adv() {
     bearer-*) hdr="Bearer $tok" ;;
     *) hdr="Basic $(printf 'x-access-token:%s' "$tok" | base64 | tr -d '\n')" ;;
     esac
-    out=$(printf 'header = "Authorization: %s"\n' "$hdr" | curl "${args[@]}" "https://github.com/$repo.git/info/refs?service=git-$svc" 2>&1 || true)
+    out=$(printf 'header = "Authorization: %s"\n' "$hdr" | curl "${args[@]}" "$GIT_WEB/$repo.git/info/refs?service=git-$svc" 2>&1 || true)
   fi
   local status
   status=$(head -n1 "$CAPTURE_TMP/adv.h" | tr -d '\r' | cut -d' ' -f2)
@@ -172,7 +179,7 @@ rd 200 anon GET "/repos/$R/commits?per_page=5"
 
 W=$CAPTURE_TMP/clones
 mkdir -p "$W"
-URL=https://github.com/$R.git
+URL=$GIT_WEB/$R.git
 g anon "$W" ls-remote "$URL"
 g bravo "$W" ls-remote --symref "$URL"
 g bravo "$W" clone "$URL" bravo
@@ -266,7 +273,7 @@ printf 'by anon\n' >"$AN/anon.md"
 g anon "$AN" add anon.md
 g anon "$AN" commit -m "Push by anon"
 g anon "$AN" push origin main
-g bravo "$BR" push "https://github.com/$R-no-such.git" main
+g bravo "$BR" push "$GIT_WEB/$R-no-such.git" main
 rd 200 admin GET "/repos/$R/git/matching-refs/heads"
 
 note "push 6: a protected branch (protection is set up here and removed after)"

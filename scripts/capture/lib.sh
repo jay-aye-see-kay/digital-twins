@@ -47,6 +47,7 @@ set -euo pipefail
 _CAPTURE_LIB=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CAPTURE_ROOT=${CAPTURE_ROOT:-$_CAPTURE_LIB/../../captures}
 API=https://api.github.com
+GIT_WEB=https://github.com # where git clones from and pushes to
 CAPTURE_CONFIG=${CAPTURE_CONFIG:-$_CAPTURE_LIB/config/ghtwin-lab.env}
 [ -f "$CAPTURE_CONFIG" ] || {
   echo "no capture configuration at $CAPTURE_CONFIG (CAPTURE_CONFIG; see scripts/capture/config/example.env)" >&2
@@ -92,6 +93,7 @@ if [ -n "${CAPTURE_TWIN:-}" ]; then
     exit 1
   }
   API=$CAPTURE_TWIN
+  GIT_WEB=$CAPTURE_TWIN
   unset GITHUB_TOKEN GH_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
   export HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 ALL_PROXY=http://127.0.0.1:9 all_proxy=http://127.0.0.1:9
   export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
@@ -374,6 +376,12 @@ _exchange() {
 expect() { # <status>...
   local s
   for s in "$@"; do [ "$CAPTURE_STATUS" = "$s" ] && return 0; done
+  # In a dry run a 501 is the twin saying it doesn't know yet, which is what
+  # the capture is for: say so and go on, so the rest is rehearsed too.
+  if [ -n "${CAPTURE_TWIN:-}" ] && [ "$CAPTURE_STATUS" = 501 ]; then
+    echo "DRY RUN: the twin answers 501 (wanted $*) in $CAPTURE_FILE: $(last -r '.message // .errors[0].message // "not implemented"' 2>/dev/null | cut -c1-200)" >&2
+    return 0
+  fi
   echo "unexpected status $CAPTURE_STATUS (wanted $*) in $CAPTURE_FILE:" >&2
   last -c . >&2
   exit 1
