@@ -35,8 +35,8 @@ const HookSecretMask = "********"
 // sequence seq: a child of it, so a hook's ID is never its App's.
 func AppWebhookID(seq int64) int64 { return ids.Child(seq, 1) }
 
-// Webhook is how a webhook is set up: an App's, or one of a repository's own
-// (RepoWebhookCreated). An App is registered with one or none, and can
+// Webhook is how a webhook is set up: an App's, or one of a repository's or an
+// organisation's own (RepoWebhookCreated, OrgWebhookCreated). An App is registered with one or none, and can
 // deactivate it but not delete it.
 type Webhook struct {
 	// URL is where deliveries go: http or https. GitHub refuses localhost; the

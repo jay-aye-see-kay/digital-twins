@@ -39,12 +39,15 @@ type Notice struct {
 }
 
 // Audience is which webhooks a notice goes to: always only active ones, but for
-// RepoHook. Make one with Repository, Owner, Installation, Hook or RepoHook.
+// RepoHook and OrgHook. Make one with Repository, Owner, Installation, Hook,
+// RepoHook or OrgHook.
 type Audience struct {
 	repo, installation, hook int64
-	// own narrows repo to its own webhook with this ID.
+	// own narrows repo or owner to its own webhook with this ID.
 	own   int64
 	owner string
+	// orgs narrows repo to its organisation's own webhooks.
+	orgs bool
 	// beside is the repository that a notice to an owner is about.
 	beside int64
 	app    int64
@@ -53,12 +56,13 @@ type Audience struct {
 
 // Repository is every App subscribed to the event, or that gets it
 // automatically, with an installation that covers the repository and holds the
-// event's permission, and then each of the repository's own webhooks that is
-// subscribed to it.
+// event's permission, then each of the repository's own webhooks that is
+// subscribed to it, and then each of its organisation's.
 func Repository(id int64) Audience { return Audience{repo: id} }
 
 // Owner is every App that gets the event with an installation on the account,
-// whichever repositories it covers: for what is about no repository.
+// whichever repositories it covers, and then each of the organisation's own
+// webhooks that is subscribed to it: for what is about no repository.
 func Owner(login string) Audience { return Audience{owner: login} }
 
 // Beside puts a repository in the payloads of an Owner audience: the event is
@@ -67,13 +71,17 @@ func Owner(login string) Audience { return Audience{owner: login} }
 func (a Audience) Beside(repo int64) Audience { a.beside = repo; return a }
 
 // Only narrows a Repository audience to one App: the one a check belongs to. No
-// webhook of the repository's own is told (documented: those "only receive
+// webhook of the repository's or the organisation's own is told (documented: those "only receive
 // payloads for the created and completed event types").
 func (a Audience) Only(app int64) Audience { a.app = app; return a }
 
 // Writing narrows a Repository audience to installations that hold the event's
 // permission at write, and so to Apps, as Only does.
 func (a Audience) Writing() Audience { a.write = true; return a }
+
+// OrgHooks narrows a Repository audience to the own webhooks of the organisation it
+// is in: for what "GitHub Apps and repository webhooks will not receive".
+func (a Audience) OrgHooks() Audience { a.orgs = true; return a }
 
 // Installation is the App of the installation, whatever it subscribed to.
 func Installation(id int64) Audience { return Audience{installation: id} }
@@ -84,6 +92,9 @@ func Hook(app int64) Audience { return Audience{hook: app} }
 // RepoHook is one of the repository's own webhooks, about itself, active or not:
 // the rule withholds what an inactive one gets.
 func RepoHook(repo, id int64) Audience { return Audience{repo: repo, own: id} }
+
+// OrgHook is likewise one of the organisation's own.
+func OrgHook(org string, id int64) Audience { return Audience{owner: org, own: id} }
 
 type recipient struct {
 	Recipient
@@ -159,44 +170,65 @@ func (t *Tick) unseen(ctx context.Context, n Notice, r recipient) (string, error
 }
 
 // recipients are the audience: Apps by ID, then the repository's own webhooks by
-// ID.
+// ID, then its organisation's by theirs. Each own webhook's payload is read as its
+// owner (open question W90).
 func (t *Tick) recipients(ctx context.Context, a Audience) ([]recipient, error) {
-	if a.own != 0 {
-		return t.repoWebhooks(ctx, a)
-	}
-	out, err := t.appRecipients(ctx, a)
-	if err != nil || a.repo == 0 || a.app != 0 || a.write {
-		return out, err
-	}
-	own, err := t.repoWebhooks(ctx, a)
-	return append(out, own...), err
-}
-
-// repoWebhooks are the repository's own webhooks that the event goes to, each
-// payload read as the repository's owner (open question W90).
-func (t *Tick) repoWebhooks(ctx context.Context, a Audience) ([]recipient, error) {
-	hooks, err := t.Orgs.RepoWebhooks(ctx, a.repo)
-	if err != nil {
-		return nil, fmt.Errorf("webhook audience: %w", err)
-	}
-	hooks = slices.DeleteFunc(hooks, func(h orgproj.RepoWebhook) bool {
-		if a.own != 0 {
-			return h.ID != a.own
+	var out []recipient
+	if a.own == 0 && !a.orgs {
+		var err error
+		if out, err = t.appRecipients(ctx, a); err != nil || a.app != 0 || a.write {
+			return out, err
 		}
-		return !h.Active || !slices.Contains(h.Events, t.event) && !slices.Contains(h.Events, orgdomain.AnyWebhookEvent)
-	})
-	if len(hooks) == 0 {
-		return nil, nil
 	}
-	c, err := t.Orgs.RepoOwnerCredential(ctx, a.repo)
+	hooks, err := t.ownWebhooks(ctx, a)
 	if err != nil {
 		return nil, fmt.Errorf("webhook audience: %w", err)
 	}
-	out := make([]recipient, len(hooks))
-	for i, h := range hooks {
-		out[i] = recipient{RepoID: a.repo, Hook: h.Webhook, credential: c}
+	for _, h := range hooks {
+		if !a.has(t.event, h) {
+			continue
+		}
+		c, err := t.ownerCredential(ctx, h)
+		if err != nil {
+			return nil, fmt.Errorf("webhook audience: %w", err)
+		}
+		out = append(out, recipient{RepoID: h.RepoID, OrgID: h.OrgID, Hook: h.Webhook, credential: c})
 	}
 	return out, nil
+}
+
+// ownWebhooks are those of the audience's repository and organisation, whatever
+// they are subscribed to.
+func (t *Tick) ownWebhooks(ctx context.Context, a Audience) ([]orgproj.OwnWebhook, error) {
+	var own, orgs []orgproj.OwnWebhook
+	var err error
+	if a.repo != 0 && !a.orgs {
+		if own, err = t.Orgs.RepoWebhooks(ctx, a.repo); err != nil {
+			return nil, err //nolint:wrapcheck // recipients wraps it
+		}
+	}
+	switch {
+	case a.repo != 0:
+		orgs, err = t.Orgs.OrgWebhooksOver(ctx, a.repo)
+	case a.owner != "":
+		orgs, err = t.Orgs.OrgWebhooksOf(ctx, a.owner)
+	}
+	return slices.Concat(own, orgs), err
+}
+
+// has reports whether an own webhook is in the audience of the event.
+func (a Audience) has(event string, h orgproj.OwnWebhook) bool {
+	if a.own != 0 {
+		return h.ID == a.own
+	}
+	return h.Active && (slices.Contains(h.Events, event) || slices.Contains(h.Events, orgdomain.AnyWebhookEvent))
+}
+
+func (t *Tick) ownerCredential(ctx context.Context, h orgproj.OwnWebhook) (orgproj.Credential, error) {
+	if h.OrgID != 0 {
+		return t.Orgs.OrgOwnerCredential(ctx, h.OrgID) //nolint:wrapcheck // recipients wraps it
+	}
+	return t.Orgs.RepoOwnerCredential(ctx, h.RepoID) //nolint:wrapcheck // recipients wraps it
 }
 
 // appRecipients are the Apps of the audience, by ID.

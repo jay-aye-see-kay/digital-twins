@@ -63,7 +63,7 @@ func TestAppendEvents(t *testing.T) {
 	// Both the stamped and the explicitly dated event are usable now, the
 	// scheduled one is not.
 	for token, status := range map[string]int{"one": 200, "two": 200, "later": 401} {
-		got := f.do(http.MethodGet, "/orgs/acme/hooks", token, "").status
+		got := f.do(http.MethodGet, "/orgs/acme/interaction-limits", token, "").status
 		if (status == 200) != (got == http.StatusNotImplemented) || (status == 401) != (got == http.StatusUnauthorized) {
 			t.Errorf("token %q: %d", token, got)
 		}

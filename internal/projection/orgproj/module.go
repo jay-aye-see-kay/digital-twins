@@ -56,7 +56,7 @@ func features() []feature {
 		topicFeature(),
 		appFeature(),
 		appWebhookFeature(),
-		repoWebhookFeature(),
+		ownWebhookFeature(),
 		tokenFeature(),
 		teamFeature(),
 		membershipFeature(),

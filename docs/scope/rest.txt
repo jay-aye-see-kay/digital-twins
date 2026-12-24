@@ -770,7 +770,7 @@ in     write  repos/update-repo-ruleset  PUT /repos/{owner}/{repo}/rulesets/{rul
 in     read   repos/get-repo-ruleset-history  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history
 in     read   repos/get-repo-ruleset-version  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}
 
-## Milestone 7: Webhooks (16 in, 0 out, 21 later)
+## Milestone 7: Webhooks (27 in, 0 out, 10 later)
 
 ### activity/events
 later  read   activity/list-public-events  GET /events  # the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
@@ -791,17 +791,17 @@ in     app    apps/get-webhook-delivery  GET /app/hook/deliveries/{delivery_id}
 in     app    apps/redeliver-webhook-delivery  POST /app/hook/deliveries/{delivery_id}/attempts
 
 ### orgs/webhooks
-later  read   orgs/list-webhooks  GET /orgs/{org}/hooks  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
-later  write  orgs/create-webhook  POST /orgs/{org}/hooks  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
-later  write  orgs/delete-webhook  DELETE /orgs/{org}/hooks/{hook_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
-later  read   orgs/get-webhook  GET /orgs/{org}/hooks/{hook_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
-later  write  orgs/update-webhook  PATCH /orgs/{org}/hooks/{hook_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
-later  read   orgs/get-webhook-config-for-org  GET /orgs/{org}/hooks/{hook_id}/config  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
-later  write  orgs/update-webhook-config-for-org  PATCH /orgs/{org}/hooks/{hook_id}/config  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
-later  read   orgs/list-webhook-deliveries  GET /orgs/{org}/hooks/{hook_id}/deliveries  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
-later  read   orgs/get-webhook-delivery  GET /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
-later  write  orgs/redeliver-webhook-delivery  POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/attempts  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
-later  write  orgs/ping-webhook  POST /orgs/{org}/hooks/{hook_id}/pings  # an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+in     read   orgs/list-webhooks  GET /orgs/{org}/hooks
+in     write  orgs/create-webhook  POST /orgs/{org}/hooks
+in     write  orgs/delete-webhook  DELETE /orgs/{org}/hooks/{hook_id}
+in     read   orgs/get-webhook  GET /orgs/{org}/hooks/{hook_id}
+in     write  orgs/update-webhook  PATCH /orgs/{org}/hooks/{hook_id}
+in     read   orgs/get-webhook-config-for-org  GET /orgs/{org}/hooks/{hook_id}/config
+in     write  orgs/update-webhook-config-for-org  PATCH /orgs/{org}/hooks/{hook_id}/config
+in     read   orgs/list-webhook-deliveries  GET /orgs/{org}/hooks/{hook_id}/deliveries
+in     read   orgs/get-webhook-delivery  GET /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}
+in     write  orgs/redeliver-webhook-delivery  POST /orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/attempts
+in     write  orgs/ping-webhook  POST /orgs/{org}/hooks/{hook_id}/pings
 
 ### repos/webhooks
 in     read   repos/list-webhooks  GET /repos/{owner}/{repo}/hooks

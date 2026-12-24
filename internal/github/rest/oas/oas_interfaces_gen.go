@@ -345,8 +345,16 @@ type OrgsCreateIssueTypeRes interface {
 	orgsCreateIssueTypeRes()
 }
 
+type OrgsCreateWebhookRes interface {
+	orgsCreateWebhookRes()
+}
+
 type OrgsDeleteIssueTypeRes interface {
 	orgsDeleteIssueTypeRes()
+}
+
+type OrgsDeleteWebhookRes interface {
+	orgsDeleteWebhookRes()
 }
 
 type OrgsGetMembershipForAuthenticatedUserRes interface {
@@ -363,6 +371,14 @@ type OrgsGetOrgRoleRes interface {
 
 type OrgsGetRes interface {
 	orgsGetRes()
+}
+
+type OrgsGetWebhookDeliveryRes interface {
+	orgsGetWebhookDeliveryRes()
+}
+
+type OrgsGetWebhookRes interface {
+	orgsGetWebhookRes()
 }
 
 type OrgsListFailedInvitationsRes interface {
@@ -401,6 +417,22 @@ type OrgsListRes interface {
 	orgsListRes()
 }
 
+type OrgsListWebhookDeliveriesRes interface {
+	orgsListWebhookDeliveriesRes()
+}
+
+type OrgsListWebhooksRes interface {
+	orgsListWebhooksRes()
+}
+
+type OrgsPingWebhookRes interface {
+	orgsPingWebhookRes()
+}
+
+type OrgsRedeliverWebhookDeliveryRes interface {
+	orgsRedeliverWebhookDeliveryRes()
+}
+
 type OrgsRemoveMemberRes interface {
 	orgsRemoveMemberRes()
 }
@@ -431,6 +463,10 @@ type OrgsUpdateMembershipForAuthenticatedUserRes interface {
 
 type OrgsUpdateRes interface {
 	orgsUpdateRes()
+}
+
+type OrgsUpdateWebhookRes interface {
+	orgsUpdateWebhookRes()
 }
 
 type PackagesDeletePackageForAuthenticatedUserRes interface {

@@ -18,7 +18,7 @@ import (
 
 // Webhook payloads (docs/webhooks.md#payloads): the objects REST serves, made
 // by the same code, as the App's installation reads them, or for a repository's
-// own webhook the repository's owner (open question W90), in 2022-11-28 (open
+// or an organisation's own webhook its owner (open question W90), in 2022-11-28 (open
 // question W2), in the envelope of a webhook.
 
 // payloadBuilder makes one webhook event's own members, in GitHub's order: a
@@ -211,7 +211,9 @@ func (s *service) payloadOrg(ctx context.Context, x *exchange, login string, o *
 	if err != nil {
 		return fmt.Errorf("payload organization: %w", err)
 	}
-	o.set("organization", x.orgSimple(org))
+	if org.Kind == orgproj.KindOrganization {
+		o.set("organization", x.orgSimple(org))
+	}
 	return nil
 }
 

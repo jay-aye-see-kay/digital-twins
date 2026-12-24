@@ -14,13 +14,13 @@ webhook-installation-*.organization an installation's own events name no organiz
 webhook-installation-*.repository an installation's own events are about no one repository
 ?webhook-installation-*.requester who asked an owner to install the App: nobody asks in the twin, and samples leave it out then; installation_repositories require it, as null
 ?webhook-ping.organization an App's hook is no organisation's, and a user's repository has none
-?webhook-ping.repository an App's hook is no repository's
-webhook-ping.hook.last_response what it is isn't documented (docs/webhooks.md, open question W91), and an App's hook has none
+?webhook-ping.repository an App's hook is no repository's, nor is an organisation's own
+webhook-ping.hook.last_response what it is isn't documented (docs/webhooks.md, open question W91), and an App's hook has none, nor an organisation's over REST
 ?webhook-ping.hook.ping_url an App's hook has none
-?webhook-ping.hook.test_url an App's hook has none
+?webhook-ping.hook.test_url an App's hook has none, nor an organisation's: only a repository's can be tested
 ?webhook-ping.hook.url an App's hook has none
-?webhook-ping.hook.app_id a repository's own webhook has no App
-?webhook-*.installation a repository's own webhook is no App's installation's
+?webhook-ping.hook.app_id a repository's or an organisation's own webhook has no App
+?webhook-*.installation a repository's or an organisation's own webhook is no App's installation's
 ?webhook-ping.hook.config.secret left out when there is none, as in GET /app/hook/config
 installation.contact_email REST doesn't serve it: no capture has shown it
 ?app-permissions.* only the permissions the installation holds

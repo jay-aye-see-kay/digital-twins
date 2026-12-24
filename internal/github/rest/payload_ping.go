@@ -7,8 +7,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
-// pingPayload is a new App's hook, as the App reads it, or a repository's own
-// webhook as its GET has it. An App's was made with the App and hasn't changed, so
+// pingPayload is a new App's hook, as the App reads it, or a repository's or an
+// organisation's own webhook as its GET has it. An App's was made with the App and hasn't changed, so
 // its times are the App's.
 //
 // zen is GitHub's random choice. A payload is a function of the log, so it is
@@ -16,7 +16,15 @@ import (
 func pingPayload(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error) {
 	phrases := zenPhrases()
 	o := newObj().set("zen", phrases[p.Seq%int64(len(phrases))]).set("hook_id", p.To.Hook.ID)
-	if about, own := p.About.(webhook.AboutRepoWebhook); own {
+	about, own := p.About.(webhook.AboutOwnWebhook)
+	if own && p.To.OrgID != 0 {
+		org, err := s.reader.Owner(ctx, p.Org)
+		if err != nil {
+			return nil, fmt.Errorf("ping: %w", err)
+		}
+		return o.set("hook", x.orgWebhookObj(org, about.Webhook)), nil
+	}
+	if own {
 		r, err := s.reader.RepoByID(ctx, x.viewer, p.Repo)
 		if err != nil {
 			return nil, fmt.Errorf("ping: %w", err)

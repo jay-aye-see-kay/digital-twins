@@ -219,7 +219,7 @@
 7 in    apps/webhooks viewers=app
 7 in    repos/webhooks
 7 later op:repos/test-push-webhook      | sending a webhook the latest push: no document says what it is when there is none, whose it is or of which moment (docs/webhooks.md, W94)
-7 later orgs/webhooks                   | an organisation's own hooks: as a repository's (tasks/backlog/webhooks.md)
+7 in    orgs/webhooks
 7 later activity/events                 | the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
 
 # ---------------------------------------------------------------- milestone 8

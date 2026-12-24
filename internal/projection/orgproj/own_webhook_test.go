@@ -79,3 +79,59 @@ func TestRepoOwnerCredential(t *testing.T) {
 	w.do("bob", orgdomain.MemberRoleChanged{Org: "acme", Member: "alice", Role: orgdomain.RoleMember})
 	wants("acme/api", "bob")
 }
+
+// An organisation's are its own, found by its ID, its login and its repositories,
+// and never one of theirs.
+func TestOrgWebhook(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, time.Second).base()
+	rd := orgproj.NewReader(w.proj)
+	w.do("dave", orgdomain.RepoCreated{Owner: "dave", Name: "own", Visibility: orgdomain.Private})
+	acme, err := rd.Owner(t.Context(), "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	set := orgdomain.Webhook{URL: "http://localhost:8182/hook", ContentType: orgdomain.HookJSON}
+	w.do("alice", orgdomain.RepoWebhookCreated{Repo: "acme/api", Webhook: set, Events: []string{"push"}})
+	id := orgdomain.OrgWebhookID(w.do("alice", orgdomain.OrgWebhookCreated{Org: "ACME", Webhook: set, Events: []string{"push"}}).Seq)
+	made, err := rd.OrgWebhook(t.Context(), acme.ID, id)
+	if err != nil || made.OrgID != acme.ID || made.RepoID != 0 || made.URL != set.URL || !slices.Equal(made.Events, []string{"push"}) {
+		t.Fatalf("made: %+v (%v)", made, err)
+	}
+	set.Active = new(false)
+	w.do("alice", orgdomain.OrgWebhookEdited{Org: "acme", ID: id, Webhook: set, Events: []string{"status"}})
+	edited, err := rd.OrgWebhook(t.Context(), acme.ID, id)
+	if err != nil || edited.Active || !slices.Equal(edited.Events, []string{"status"}) || !edited.UpdatedAt.After(made.UpdatedAt) || !edited.CreatedAt.Equal(made.CreatedAt) {
+		t.Errorf("edited: %+v (%v)", edited, err)
+	}
+	over := func(repo string) ([]orgproj.OwnWebhook, error) {
+		on, err := rd.RepoID(t.Context(), repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rd.OrgWebhooksOver(t.Context(), on)
+	}
+	of := func(login string) ([]orgproj.OwnWebhook, error) { return rd.OrgWebhooksOf(t.Context(), login) }
+	for _, c := range []struct {
+		name string
+		find func(string) ([]orgproj.OwnWebhook, error)
+		arg  string
+		want int
+	}{
+		{"over its repository", over, "acme/api", 1},
+		{"over a user's", over, "dave/own", 0},
+		{"by its login", of, "Acme", 1},
+		{"by a user's", of, "dave", 0},
+	} {
+		if got, err := c.find(c.arg); err != nil || len(got) != c.want || c.want == 1 && got[0].ID != id {
+			t.Errorf("%s: %+v (%v)", c.name, got, err)
+		}
+	}
+	if c, err := rd.OrgOwnerCredential(t.Context(), acme.ID); err != nil || c.Viewer != "alice" {
+		t.Errorf("read as %+v (%v)", c, err)
+	}
+	w.do("alice", orgdomain.OrgWebhookDeleted{Org: "acme", ID: id})
+	if _, err := rd.OrgWebhook(t.Context(), acme.ID, id); !errors.Is(err, orgproj.ErrNotFound) {
+		t.Errorf("deleted: %v", err)
+	}
+}

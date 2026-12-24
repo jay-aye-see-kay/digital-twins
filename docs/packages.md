@@ -543,7 +543,7 @@ Built (`registry/npm/publishes.go`). Each write lets its caller in by [the one a
 
 Built (`webhook/family_registry_package.go`, `rest/payload_registry_package.go`, and `payload_npm_metadata.go` for npm's part).
 
-GitHub has two events with one meaning, each `published` or `updated`. `package` is for repository and organisation hooks. **`registry_package` is the one an App gets**, with `packages: read` [webhooks]. The twin's hooks are Apps', so it sends `registry_package`, and `package` comes with the [other hooks](../tasks/backlog/webhooks.md).
+GitHub has two events with one meaning, each `published` or `updated`. `package` is for repository and organisation hooks. **`registry_package` is the one an App gets**, with `packages: read` [webhooks]. `registry_package` goes to those hooks too, and it is what the twin sends to all three; nobody can subscribe to `package` yet ([what is left](../tasks/backlog/webhooks.md)).
 
 | Cause | Delivery | Evidence |
 | --- | --- | --- |

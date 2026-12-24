@@ -230,6 +230,9 @@ webhook-config: url content_type secret insecure_ssl
 # A repository's own webhook (card 251), but for last_response: what it is once
 # there has been a delivery isn't documented (docs/webhooks.md, W91).
 hook: type id name active events config updated_at created_at url test_url ping_url deliveries_url
+# An organisation's own (card 263), whole: it has no last_response and no test_url.
+org-hook: id url ping_url deliveries_url name events active config updated_at created_at type
+org-hook.config: url insecure_ssl content_type secret
 # Its deliveries (card 189), whole.
 hook-delivery-item: id guid delivered_at redelivery duration status status_code event action installation_id repository_id throttled_at
 hook-delivery: id guid delivered_at redelivery duration status status_code event action installation_id repository_id throttled_at url request response

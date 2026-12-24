@@ -388,6 +388,7 @@ func (s *APIOverviewSSHKeyFingerprints) SetSHA256ED25519(val OptString) {
 type Accepted struct{}
 
 func (*Accepted) appsRedeliverWebhookDeliveryRes()  {}
+func (*Accepted) orgsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) reposRedeliverWebhookDeliveryRes() {}
 
 type ActivityCheckRepoIsStarredByAuthenticatedUserForbidden BasicError
@@ -7462,19 +7463,28 @@ func (*BasicError) orgsCheckBlockedUserRes()                        {}
 func (*BasicError) orgsConvertMemberToOutsideCollaboratorRes()      {}
 func (*BasicError) orgsCreateInvitationRes()                        {}
 func (*BasicError) orgsCreateIssueTypeRes()                         {}
+func (*BasicError) orgsCreateWebhookRes()                           {}
 func (*BasicError) orgsDeleteIssueTypeRes()                         {}
+func (*BasicError) orgsDeleteWebhookRes()                           {}
 func (*BasicError) orgsGetOrgRoleRes()                              {}
 func (*BasicError) orgsGetRes()                                     {}
+func (*BasicError) orgsGetWebhookDeliveryRes()                      {}
+func (*BasicError) orgsGetWebhookRes()                              {}
 func (*BasicError) orgsListFailedInvitationsRes()                   {}
 func (*BasicError) orgsListInvitationTeamsRes()                     {}
 func (*BasicError) orgsListIssueTypesRes()                          {}
 func (*BasicError) orgsListOrgRolesRes()                            {}
 func (*BasicError) orgsListPendingInvitationsRes()                  {}
+func (*BasicError) orgsListWebhookDeliveriesRes()                   {}
+func (*BasicError) orgsListWebhooksRes()                            {}
+func (*BasicError) orgsPingWebhookRes()                             {}
+func (*BasicError) orgsRedeliverWebhookDeliveryRes()                {}
 func (*BasicError) orgsRemoveMemberRes()                            {}
 func (*BasicError) orgsSetMembershipForUserRes()                    {}
 func (*BasicError) orgsSetPublicMembershipForAuthenticatedUserRes() {}
 func (*BasicError) orgsUpdateIssueTypeRes()                         {}
 func (*BasicError) orgsUpdateRes()                                  {}
+func (*BasicError) orgsUpdateWebhookRes()                           {}
 func (*BasicError) pullsCreateReplyForReviewCommentRes()            {}
 func (*BasicError) pullsCreateRes()                                 {}
 func (*BasicError) pullsCreateReviewCommentRes()                    {}
@@ -16239,6 +16249,7 @@ func (s *HookDelivery) SetResponse(val HookDeliveryResponse) {
 }
 
 func (*HookDelivery) appsGetWebhookDeliveryRes()  {}
+func (*HookDelivery) orgsGetWebhookDeliveryRes()  {}
 func (*HookDelivery) reposGetWebhookDeliveryRes() {}
 
 // Delivery made by a webhook, without request and response information.
@@ -40646,6 +40657,144 @@ func (o OptOrgsUpdateReqMembersAllowedRepositoryCreationType) Or(d OrgsUpdateReq
 	return d
 }
 
+// NewOptOrgsUpdateWebhookConfigForOrgReq returns new OptOrgsUpdateWebhookConfigForOrgReq with value set to v.
+func NewOptOrgsUpdateWebhookConfigForOrgReq(v OrgsUpdateWebhookConfigForOrgReq) OptOrgsUpdateWebhookConfigForOrgReq {
+	return OptOrgsUpdateWebhookConfigForOrgReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOrgsUpdateWebhookConfigForOrgReq is optional OrgsUpdateWebhookConfigForOrgReq.
+type OptOrgsUpdateWebhookConfigForOrgReq struct {
+	Value OrgsUpdateWebhookConfigForOrgReq
+	Set   bool
+}
+
+// IsSet returns true if OptOrgsUpdateWebhookConfigForOrgReq was set.
+func (o OptOrgsUpdateWebhookConfigForOrgReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOrgsUpdateWebhookConfigForOrgReq) Reset() {
+	var v OrgsUpdateWebhookConfigForOrgReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOrgsUpdateWebhookConfigForOrgReq) SetTo(v OrgsUpdateWebhookConfigForOrgReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOrgsUpdateWebhookConfigForOrgReq) Get() (v OrgsUpdateWebhookConfigForOrgReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOrgsUpdateWebhookConfigForOrgReq) Or(d OrgsUpdateWebhookConfigForOrgReq) OrgsUpdateWebhookConfigForOrgReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptOrgsUpdateWebhookReq returns new OptOrgsUpdateWebhookReq with value set to v.
+func NewOptOrgsUpdateWebhookReq(v OrgsUpdateWebhookReq) OptOrgsUpdateWebhookReq {
+	return OptOrgsUpdateWebhookReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOrgsUpdateWebhookReq is optional OrgsUpdateWebhookReq.
+type OptOrgsUpdateWebhookReq struct {
+	Value OrgsUpdateWebhookReq
+	Set   bool
+}
+
+// IsSet returns true if OptOrgsUpdateWebhookReq was set.
+func (o OptOrgsUpdateWebhookReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOrgsUpdateWebhookReq) Reset() {
+	var v OrgsUpdateWebhookReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOrgsUpdateWebhookReq) SetTo(v OrgsUpdateWebhookReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOrgsUpdateWebhookReq) Get() (v OrgsUpdateWebhookReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOrgsUpdateWebhookReq) Or(d OrgsUpdateWebhookReq) OrgsUpdateWebhookReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptOrgsUpdateWebhookReqConfig returns new OptOrgsUpdateWebhookReqConfig with value set to v.
+func NewOptOrgsUpdateWebhookReqConfig(v OrgsUpdateWebhookReqConfig) OptOrgsUpdateWebhookReqConfig {
+	return OptOrgsUpdateWebhookReqConfig{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptOrgsUpdateWebhookReqConfig is optional OrgsUpdateWebhookReqConfig.
+type OptOrgsUpdateWebhookReqConfig struct {
+	Value OrgsUpdateWebhookReqConfig
+	Set   bool
+}
+
+// IsSet returns true if OptOrgsUpdateWebhookReqConfig was set.
+func (o OptOrgsUpdateWebhookReqConfig) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptOrgsUpdateWebhookReqConfig) Reset() {
+	var v OrgsUpdateWebhookReqConfig
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptOrgsUpdateWebhookReqConfig) SetTo(v OrgsUpdateWebhookReqConfig) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptOrgsUpdateWebhookReqConfig) Get() (v OrgsUpdateWebhookReqConfig, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptOrgsUpdateWebhookReqConfig) Or(d OrgsUpdateWebhookReqConfig) OrgsUpdateWebhookReqConfig {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptPackageVersionMetadata returns new OptPackageVersionMetadata with value set to v.
 func NewOptPackageVersionMetadata(v PackageVersionMetadata) OptPackageVersionMetadata {
 	return OptPackageVersionMetadata{
@@ -45444,6 +45593,210 @@ func (o OptWebhookConfigURL) Or(d WebhookConfigURL) WebhookConfigURL {
 	return d
 }
 
+// Org Hook.
+// Ref: #/components/schemas/org-hook
+type OrgHook struct {
+	ID            int           `json:"id"`
+	URL           string        `json:"url"`
+	PingURL       string        `json:"ping_url"`
+	DeliveriesURL OptString     `json:"deliveries_url"`
+	Name          string        `json:"name"`
+	Events        []string      `json:"events"`
+	Active        bool          `json:"active"`
+	Config        OrgHookConfig `json:"config"`
+	UpdatedAt     time.Time     `json:"updated_at"`
+	CreatedAt     time.Time     `json:"created_at"`
+	Type          string        `json:"type"`
+}
+
+// GetID returns the value of ID.
+func (s *OrgHook) GetID() int {
+	return s.ID
+}
+
+// GetURL returns the value of URL.
+func (s *OrgHook) GetURL() string {
+	return s.URL
+}
+
+// GetPingURL returns the value of PingURL.
+func (s *OrgHook) GetPingURL() string {
+	return s.PingURL
+}
+
+// GetDeliveriesURL returns the value of DeliveriesURL.
+func (s *OrgHook) GetDeliveriesURL() OptString {
+	return s.DeliveriesURL
+}
+
+// GetName returns the value of Name.
+func (s *OrgHook) GetName() string {
+	return s.Name
+}
+
+// GetEvents returns the value of Events.
+func (s *OrgHook) GetEvents() []string {
+	return s.Events
+}
+
+// GetActive returns the value of Active.
+func (s *OrgHook) GetActive() bool {
+	return s.Active
+}
+
+// GetConfig returns the value of Config.
+func (s *OrgHook) GetConfig() OrgHookConfig {
+	return s.Config
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *OrgHook) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *OrgHook) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetType returns the value of Type.
+func (s *OrgHook) GetType() string {
+	return s.Type
+}
+
+// SetID sets the value of ID.
+func (s *OrgHook) SetID(val int) {
+	s.ID = val
+}
+
+// SetURL sets the value of URL.
+func (s *OrgHook) SetURL(val string) {
+	s.URL = val
+}
+
+// SetPingURL sets the value of PingURL.
+func (s *OrgHook) SetPingURL(val string) {
+	s.PingURL = val
+}
+
+// SetDeliveriesURL sets the value of DeliveriesURL.
+func (s *OrgHook) SetDeliveriesURL(val OptString) {
+	s.DeliveriesURL = val
+}
+
+// SetName sets the value of Name.
+func (s *OrgHook) SetName(val string) {
+	s.Name = val
+}
+
+// SetEvents sets the value of Events.
+func (s *OrgHook) SetEvents(val []string) {
+	s.Events = val
+}
+
+// SetActive sets the value of Active.
+func (s *OrgHook) SetActive(val bool) {
+	s.Active = val
+}
+
+// SetConfig sets the value of Config.
+func (s *OrgHook) SetConfig(val OrgHookConfig) {
+	s.Config = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *OrgHook) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *OrgHook) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetType sets the value of Type.
+func (s *OrgHook) SetType(val string) {
+	s.Type = val
+}
+
+func (*OrgHook) orgsGetWebhookRes()    {}
+func (*OrgHook) orgsUpdateWebhookRes() {}
+
+type OrgHookConfig struct {
+	URL         OptString `json:"url"`
+	InsecureSsl OptString `json:"insecure_ssl"`
+	ContentType OptString `json:"content_type"`
+	Secret      OptString `json:"secret"`
+}
+
+// GetURL returns the value of URL.
+func (s *OrgHookConfig) GetURL() OptString {
+	return s.URL
+}
+
+// GetInsecureSsl returns the value of InsecureSsl.
+func (s *OrgHookConfig) GetInsecureSsl() OptString {
+	return s.InsecureSsl
+}
+
+// GetContentType returns the value of ContentType.
+func (s *OrgHookConfig) GetContentType() OptString {
+	return s.ContentType
+}
+
+// GetSecret returns the value of Secret.
+func (s *OrgHookConfig) GetSecret() OptString {
+	return s.Secret
+}
+
+// SetURL sets the value of URL.
+func (s *OrgHookConfig) SetURL(val OptString) {
+	s.URL = val
+}
+
+// SetInsecureSsl sets the value of InsecureSsl.
+func (s *OrgHookConfig) SetInsecureSsl(val OptString) {
+	s.InsecureSsl = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *OrgHookConfig) SetContentType(val OptString) {
+	s.ContentType = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *OrgHookConfig) SetSecret(val OptString) {
+	s.Secret = val
+}
+
+// OrgHookHeaders wraps OrgHook with response headers.
+type OrgHookHeaders struct {
+	Location OptString
+	Response OrgHook
+}
+
+// GetLocation returns the value of Location.
+func (s *OrgHookHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *OrgHookHeaders) GetResponse() OrgHook {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *OrgHookHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *OrgHookHeaders) SetResponse(val OrgHook) {
+	s.Response = val
+}
+
+func (*OrgHookHeaders) orgsCreateWebhookRes() {}
+
 // Org Membership.
 // Ref: #/components/schemas/org-membership
 type OrgMembership struct {
@@ -47248,10 +47601,139 @@ func (s *OrgsCreateInvitationReqRole) UnmarshalText(data []byte) error {
 	}
 }
 
+type OrgsCreateWebhookReq struct {
+	// Must be passed as "web".
+	Name string `json:"name"`
+	// Key/value pairs to provide settings for this webhook.
+	Config OrgsCreateWebhookReqConfig `json:"config"`
+	// Determines what [events] the hook is triggered for. Set to `["*"]` to receive all possible events.
+	//
+	// [events]: https://docs.github.com/webhooks/event-payloads
+	Events []string `json:"events"`
+	// Determines if notifications are sent when the webhook is triggered. Set to `true` to send
+	// notifications.
+	Active OptBool `json:"active"`
+}
+
+// GetName returns the value of Name.
+func (s *OrgsCreateWebhookReq) GetName() string {
+	return s.Name
+}
+
+// GetConfig returns the value of Config.
+func (s *OrgsCreateWebhookReq) GetConfig() OrgsCreateWebhookReqConfig {
+	return s.Config
+}
+
+// GetEvents returns the value of Events.
+func (s *OrgsCreateWebhookReq) GetEvents() []string {
+	return s.Events
+}
+
+// GetActive returns the value of Active.
+func (s *OrgsCreateWebhookReq) GetActive() OptBool {
+	return s.Active
+}
+
+// SetName sets the value of Name.
+func (s *OrgsCreateWebhookReq) SetName(val string) {
+	s.Name = val
+}
+
+// SetConfig sets the value of Config.
+func (s *OrgsCreateWebhookReq) SetConfig(val OrgsCreateWebhookReqConfig) {
+	s.Config = val
+}
+
+// SetEvents sets the value of Events.
+func (s *OrgsCreateWebhookReq) SetEvents(val []string) {
+	s.Events = val
+}
+
+// SetActive sets the value of Active.
+func (s *OrgsCreateWebhookReq) SetActive(val OptBool) {
+	s.Active = val
+}
+
+// Key/value pairs to provide settings for this webhook.
+type OrgsCreateWebhookReqConfig struct {
+	URL         WebhookConfigURL            `json:"url"`
+	ContentType OptWebhookConfigContentType `json:"content_type"`
+	Secret      OptWebhookConfigSecret      `json:"secret"`
+	InsecureSsl OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+	Username    OptString                   `json:"username"`
+	Password    OptString                   `json:"password"`
+}
+
+// GetURL returns the value of URL.
+func (s *OrgsCreateWebhookReqConfig) GetURL() WebhookConfigURL {
+	return s.URL
+}
+
+// GetContentType returns the value of ContentType.
+func (s *OrgsCreateWebhookReqConfig) GetContentType() OptWebhookConfigContentType {
+	return s.ContentType
+}
+
+// GetSecret returns the value of Secret.
+func (s *OrgsCreateWebhookReqConfig) GetSecret() OptWebhookConfigSecret {
+	return s.Secret
+}
+
+// GetInsecureSsl returns the value of InsecureSsl.
+func (s *OrgsCreateWebhookReqConfig) GetInsecureSsl() OptWebhookConfigInsecureSsl {
+	return s.InsecureSsl
+}
+
+// GetUsername returns the value of Username.
+func (s *OrgsCreateWebhookReqConfig) GetUsername() OptString {
+	return s.Username
+}
+
+// GetPassword returns the value of Password.
+func (s *OrgsCreateWebhookReqConfig) GetPassword() OptString {
+	return s.Password
+}
+
+// SetURL sets the value of URL.
+func (s *OrgsCreateWebhookReqConfig) SetURL(val WebhookConfigURL) {
+	s.URL = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *OrgsCreateWebhookReqConfig) SetContentType(val OptWebhookConfigContentType) {
+	s.ContentType = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *OrgsCreateWebhookReqConfig) SetSecret(val OptWebhookConfigSecret) {
+	s.Secret = val
+}
+
+// SetInsecureSsl sets the value of InsecureSsl.
+func (s *OrgsCreateWebhookReqConfig) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
+	s.InsecureSsl = val
+}
+
+// SetUsername sets the value of Username.
+func (s *OrgsCreateWebhookReqConfig) SetUsername(val OptString) {
+	s.Username = val
+}
+
+// SetPassword sets the value of Password.
+func (s *OrgsCreateWebhookReqConfig) SetPassword(val OptString) {
+	s.Password = val
+}
+
 // OrgsDeleteIssueTypeNoContent is response for OrgsDeleteIssueType operation.
 type OrgsDeleteIssueTypeNoContent struct{}
 
 func (*OrgsDeleteIssueTypeNoContent) orgsDeleteIssueTypeRes() {}
+
+// OrgsDeleteWebhookNoContent is response for OrgsDeleteWebhook operation.
+type OrgsDeleteWebhookNoContent struct{}
+
+func (*OrgsDeleteWebhookNoContent) orgsDeleteWebhookRes() {}
 
 type OrgsGetMembershipForAuthenticatedUserForbidden BasicError
 
@@ -47645,6 +48127,43 @@ func (s *OrgsListPublicMembersOKHeaders) SetLink(val OptString) {
 func (s *OrgsListPublicMembersOKHeaders) SetResponse(val []SimpleUser) {
 	s.Response = val
 }
+
+type OrgsListWebhookDeliveriesOKApplicationJSON []HookDeliveryItem
+
+func (*OrgsListWebhookDeliveriesOKApplicationJSON) orgsListWebhookDeliveriesRes() {}
+
+// OrgsListWebhooksOKHeaders wraps []OrgHook with response headers.
+type OrgsListWebhooksOKHeaders struct {
+	Link     OptString
+	Response []OrgHook
+}
+
+// GetLink returns the value of Link.
+func (s *OrgsListWebhooksOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *OrgsListWebhooksOKHeaders) GetResponse() []OrgHook {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *OrgsListWebhooksOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *OrgsListWebhooksOKHeaders) SetResponse(val []OrgHook) {
+	s.Response = val
+}
+
+func (*OrgsListWebhooksOKHeaders) orgsListWebhooksRes() {}
+
+// OrgsPingWebhookNoContent is response for OrgsPingWebhook operation.
+type OrgsPingWebhookNoContent struct{}
+
+func (*OrgsPingWebhookNoContent) orgsPingWebhookRes() {}
 
 // OrgsRemoveMemberNoContent is response for OrgsRemoveMember operation.
 type OrgsRemoveMemberNoContent struct{}
@@ -48424,6 +48943,154 @@ func (s *OrgsUpdateReqMembersAllowedRepositoryCreationType) UnmarshalText(data [
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+type OrgsUpdateWebhookConfigForOrgReq struct {
+	URL         OptWebhookConfigURL         `json:"url"`
+	ContentType OptWebhookConfigContentType `json:"content_type"`
+	Secret      OptWebhookConfigSecret      `json:"secret"`
+	InsecureSsl OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+}
+
+// GetURL returns the value of URL.
+func (s *OrgsUpdateWebhookConfigForOrgReq) GetURL() OptWebhookConfigURL {
+	return s.URL
+}
+
+// GetContentType returns the value of ContentType.
+func (s *OrgsUpdateWebhookConfigForOrgReq) GetContentType() OptWebhookConfigContentType {
+	return s.ContentType
+}
+
+// GetSecret returns the value of Secret.
+func (s *OrgsUpdateWebhookConfigForOrgReq) GetSecret() OptWebhookConfigSecret {
+	return s.Secret
+}
+
+// GetInsecureSsl returns the value of InsecureSsl.
+func (s *OrgsUpdateWebhookConfigForOrgReq) GetInsecureSsl() OptWebhookConfigInsecureSsl {
+	return s.InsecureSsl
+}
+
+// SetURL sets the value of URL.
+func (s *OrgsUpdateWebhookConfigForOrgReq) SetURL(val OptWebhookConfigURL) {
+	s.URL = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *OrgsUpdateWebhookConfigForOrgReq) SetContentType(val OptWebhookConfigContentType) {
+	s.ContentType = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *OrgsUpdateWebhookConfigForOrgReq) SetSecret(val OptWebhookConfigSecret) {
+	s.Secret = val
+}
+
+// SetInsecureSsl sets the value of InsecureSsl.
+func (s *OrgsUpdateWebhookConfigForOrgReq) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
+	s.InsecureSsl = val
+}
+
+type OrgsUpdateWebhookReq struct {
+	// Key/value pairs to provide settings for this webhook.
+	Config OptOrgsUpdateWebhookReqConfig `json:"config"`
+	// Determines what [events] the hook is triggered for.
+	//
+	// [events]: https://docs.github.com/webhooks/event-payloads
+	Events []string `json:"events"`
+	// Determines if notifications are sent when the webhook is triggered. Set to `true` to send
+	// notifications.
+	Active OptBool   `json:"active"`
+	Name   OptString `json:"name"`
+}
+
+// GetConfig returns the value of Config.
+func (s *OrgsUpdateWebhookReq) GetConfig() OptOrgsUpdateWebhookReqConfig {
+	return s.Config
+}
+
+// GetEvents returns the value of Events.
+func (s *OrgsUpdateWebhookReq) GetEvents() []string {
+	return s.Events
+}
+
+// GetActive returns the value of Active.
+func (s *OrgsUpdateWebhookReq) GetActive() OptBool {
+	return s.Active
+}
+
+// GetName returns the value of Name.
+func (s *OrgsUpdateWebhookReq) GetName() OptString {
+	return s.Name
+}
+
+// SetConfig sets the value of Config.
+func (s *OrgsUpdateWebhookReq) SetConfig(val OptOrgsUpdateWebhookReqConfig) {
+	s.Config = val
+}
+
+// SetEvents sets the value of Events.
+func (s *OrgsUpdateWebhookReq) SetEvents(val []string) {
+	s.Events = val
+}
+
+// SetActive sets the value of Active.
+func (s *OrgsUpdateWebhookReq) SetActive(val OptBool) {
+	s.Active = val
+}
+
+// SetName sets the value of Name.
+func (s *OrgsUpdateWebhookReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// Key/value pairs to provide settings for this webhook.
+type OrgsUpdateWebhookReqConfig struct {
+	URL         WebhookConfigURL            `json:"url"`
+	ContentType OptWebhookConfigContentType `json:"content_type"`
+	Secret      OptWebhookConfigSecret      `json:"secret"`
+	InsecureSsl OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+}
+
+// GetURL returns the value of URL.
+func (s *OrgsUpdateWebhookReqConfig) GetURL() WebhookConfigURL {
+	return s.URL
+}
+
+// GetContentType returns the value of ContentType.
+func (s *OrgsUpdateWebhookReqConfig) GetContentType() OptWebhookConfigContentType {
+	return s.ContentType
+}
+
+// GetSecret returns the value of Secret.
+func (s *OrgsUpdateWebhookReqConfig) GetSecret() OptWebhookConfigSecret {
+	return s.Secret
+}
+
+// GetInsecureSsl returns the value of InsecureSsl.
+func (s *OrgsUpdateWebhookReqConfig) GetInsecureSsl() OptWebhookConfigInsecureSsl {
+	return s.InsecureSsl
+}
+
+// SetURL sets the value of URL.
+func (s *OrgsUpdateWebhookReqConfig) SetURL(val WebhookConfigURL) {
+	s.URL = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *OrgsUpdateWebhookReqConfig) SetContentType(val OptWebhookConfigContentType) {
+	s.ContentType = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *OrgsUpdateWebhookReqConfig) SetSecret(val OptWebhookConfigSecret) {
+	s.Secret = val
+}
+
+// SetInsecureSsl sets the value of InsecureSsl.
+func (s *OrgsUpdateWebhookReqConfig) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
+	s.InsecureSsl = val
 }
 
 // A software package.
@@ -63995,6 +64662,9 @@ func (*ScimError) issuesCreateRes()                    {}
 func (*ScimError) issuesListEventsForTimelineRes()     {}
 func (*ScimError) issuesRemoveDependencyBlockedByRes() {}
 func (*ScimError) issuesRemoveSubIssueRes()            {}
+func (*ScimError) orgsGetWebhookDeliveryRes()          {}
+func (*ScimError) orgsListWebhookDeliveriesRes()       {}
+func (*ScimError) orgsRedeliverWebhookDeliveryRes()    {}
 func (*ScimError) reposCreateForAuthenticatedUserRes() {}
 func (*ScimError) reposCreateForkRes()                 {}
 func (*ScimError) reposGetWebhookDeliveryRes()         {}
@@ -69779,13 +70449,18 @@ func (*ValidationError) issuesUpdateRes()                                       
 func (*ValidationError) orgsBlockUserRes()                                      {}
 func (*ValidationError) orgsCancelInvitationRes()                               {}
 func (*ValidationError) orgsCreateInvitationRes()                               {}
+func (*ValidationError) orgsCreateWebhookRes()                                  {}
 func (*ValidationError) orgsGetOrgRoleRes()                                     {}
+func (*ValidationError) orgsGetWebhookDeliveryRes()                             {}
 func (*ValidationError) orgsListMembersRes()                                    {}
 func (*ValidationError) orgsListMembershipsForAuthenticatedUserRes()            {}
 func (*ValidationError) orgsListOrgRolesRes()                                   {}
+func (*ValidationError) orgsListWebhookDeliveriesRes()                          {}
+func (*ValidationError) orgsRedeliverWebhookDeliveryRes()                       {}
 func (*ValidationError) orgsSetMembershipForUserRes()                           {}
 func (*ValidationError) orgsUpdateMembershipForAuthenticatedUserRes()           {}
 func (*ValidationError) orgsUpdateRes()                                         {}
+func (*ValidationError) orgsUpdateWebhookRes()                                  {}
 func (*ValidationError) pullsCreateRes()                                        {}
 func (*ValidationError) pullsCreateReviewCommentRes()                           {}
 func (*ValidationError) pullsGetRes()                                           {}

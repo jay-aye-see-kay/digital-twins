@@ -1332,6 +1332,625 @@
         }
       }
     },
+    "/orgs/{org}/hooks": {
+      "get": {
+        "summary": "List organization webhooks",
+        "description": "List webhooks for an organization.\n\nThe authenticated user must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or edit\nwebhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/list-webhooks",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#list-organization-webhooks"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/org-hook"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      },
+      "post": {
+        "summary": "Create an organization webhook",
+        "description": "Create a hook that posts payloads in JSON format.\n\nYou must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or\nedit webhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/create-webhook",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#create-an-organization-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "Must be passed as \"web\"."
+                  },
+                  "config": {
+                    "type": "object",
+                    "description": "Key/value pairs to provide settings for this webhook.",
+                    "properties": {
+                      "url": {
+                        "$ref": "#/components/schemas/webhook-config-url"
+                      },
+                      "content_type": {
+                        "$ref": "#/components/schemas/webhook-config-content-type"
+                      },
+                      "secret": {
+                        "$ref": "#/components/schemas/webhook-config-secret"
+                      },
+                      "insecure_ssl": {
+                        "$ref": "#/components/schemas/webhook-config-insecure-ssl"
+                      },
+                      "username": {
+                        "type": "string",
+                        "example": "\"kdaigle\""
+                      },
+                      "password": {
+                        "type": "string",
+                        "example": "\"password\""
+                      }
+                    },
+                    "required": [
+                      "url"
+                    ]
+                  },
+                  "events": {
+                    "type": "array",
+                    "description": "Determines what [events](https://docs.github.com/webhooks/event-payloads) the hook is triggered for. Set to `[\"*\"]` to receive all possible events.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "active": {
+                    "type": "boolean",
+                    "description": "Determines if notifications are sent when the webhook is triggered. Set to `true` to send notifications."
+                  }
+                },
+                "required": [
+                  "name",
+                  "config"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/org-hook"
+                }
+              }
+            },
+            "headers": {
+              "Location": {
+                "example": "https://api.github.com/orgs/octocat/hooks/1",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      }
+    },
+    "/orgs/{org}/hooks/{hook_id}": {
+      "get": {
+        "summary": "Get an organization webhook",
+        "description": "Returns a webhook configured in an organization. To get only the webhook\n`config` properties, see \"[Get a webhook configuration for an organization](/rest/orgs/webhooks#get-a-webhook-configuration-for-an-organization).\n\nYou must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or edit\nwebhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/get-webhook",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#get-an-organization-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/hook-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/org-hook"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      },
+      "patch": {
+        "summary": "Update an organization webhook",
+        "description": "Updates a webhook configured in an organization. When you update a webhook,\nthe `secret` will be overwritten. If you previously had a `secret` set, you must\nprovide the same `secret` or set a new `secret` or the secret will be removed. If\nyou are only updating individual webhook `config` properties, use \"[Update a webhook\nconfiguration for an organization](/rest/orgs/webhooks#update-a-webhook-configuration-for-an-organization)\".\n\nYou must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or edit\nwebhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/update-webhook",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#update-an-organization-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/hook-id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "config": {
+                    "type": "object",
+                    "description": "Key/value pairs to provide settings for this webhook.",
+                    "properties": {
+                      "url": {
+                        "$ref": "#/components/schemas/webhook-config-url"
+                      },
+                      "content_type": {
+                        "$ref": "#/components/schemas/webhook-config-content-type"
+                      },
+                      "secret": {
+                        "$ref": "#/components/schemas/webhook-config-secret"
+                      },
+                      "insecure_ssl": {
+                        "$ref": "#/components/schemas/webhook-config-insecure-ssl"
+                      }
+                    },
+                    "required": [
+                      "url"
+                    ]
+                  },
+                  "events": {
+                    "type": "array",
+                    "description": "Determines what [events](https://docs.github.com/webhooks/event-payloads) the hook is triggered for.",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "active": {
+                    "type": "boolean",
+                    "description": "Determines if notifications are sent when the webhook is triggered. Set to `true` to send notifications."
+                  },
+                  "name": {
+                    "type": "string",
+                    "example": "\"web\""
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/org-hook"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      },
+      "delete": {
+        "summary": "Delete an organization webhook",
+        "description": "Delete a webhook for an organization.\n\nThe authenticated user must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or edit\nwebhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/delete-webhook",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#delete-an-organization-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/hook-id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      }
+    },
+    "/orgs/{org}/hooks/{hook_id}/config": {
+      "get": {
+        "summary": "Get a webhook configuration for an organization",
+        "description": "Returns the webhook configuration for an organization. To get more information about the webhook, including the `active` state and `events`, use \"[Get an organization webhook ](/rest/orgs/webhooks#get-an-organization-webhook).\"\n\nYou must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or edit\nwebhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/get-webhook-config-for-org",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#get-a-webhook-configuration-for-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/hook-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/webhook-config"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      },
+      "patch": {
+        "summary": "Update a webhook configuration for an organization",
+        "description": "Updates the webhook configuration for an organization. To update more information about the webhook, including the `active` state and `events`, use \"[Update an organization webhook ](/rest/orgs/webhooks#update-an-organization-webhook).\"\n\nYou must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or edit\nwebhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/update-webhook-config-for-org",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#update-a-webhook-configuration-for-an-organization"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/hook-id"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "$ref": "#/components/schemas/webhook-config-url"
+                  },
+                  "content_type": {
+                    "$ref": "#/components/schemas/webhook-config-content-type"
+                  },
+                  "secret": {
+                    "$ref": "#/components/schemas/webhook-config-secret"
+                  },
+                  "insecure_ssl": {
+                    "$ref": "#/components/schemas/webhook-config-insecure-ssl"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/webhook-config"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      }
+    },
+    "/orgs/{org}/hooks/{hook_id}/deliveries": {
+      "get": {
+        "summary": "List deliveries for an organization webhook",
+        "description": "Returns a list of webhook deliveries for a webhook configured in an organization.\n\nYou must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or edit\nwebhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/list-webhook-deliveries",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#list-deliveries-for-an-organization-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/hook-id"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/cursor"
+          },
+          {
+            "$ref": "#/components/parameters/webhook-delivery-status"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/hook-delivery-item"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      }
+    },
+    "/orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}": {
+      "get": {
+        "summary": "Get a webhook delivery for an organization webhook",
+        "description": "Returns a delivery for a webhook configured in an organization.\n\nYou must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or edit\nwebhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/get-webhook-delivery",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#get-a-webhook-delivery-for-an-organization-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/hook-id"
+          },
+          {
+            "$ref": "#/components/parameters/delivery-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/hook-delivery"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      }
+    },
+    "/orgs/{org}/hooks/{hook_id}/deliveries/{delivery_id}/attempts": {
+      "post": {
+        "summary": "Redeliver a delivery for an organization webhook",
+        "description": "Redeliver a delivery for a webhook configured in an organization.\n\nYou must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or edit\nwebhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/redeliver-webhook-delivery",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#redeliver-a-delivery-for-an-organization-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/hook-id"
+          },
+          {
+            "$ref": "#/components/parameters/delivery-id"
+          }
+        ],
+        "responses": {
+          "202": {
+            "$ref": "#/components/responses/accepted"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      }
+    },
+    "/orgs/{org}/hooks/{hook_id}/pings": {
+      "post": {
+        "summary": "Ping an organization webhook",
+        "description": "This will trigger a [ping event](https://docs.github.com/webhooks/#ping-event)\nto be sent to the hook.\n\nYou must be an organization owner to use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need `admin:org_hook` scope. OAuth apps cannot list, view, or edit\nwebhooks that they did not create and users cannot list, view, or edit webhooks that were created by OAuth apps.",
+        "tags": [
+          "orgs"
+        ],
+        "operationId": "orgs/ping-webhook",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/orgs/webhooks#ping-an-organization-webhook"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/hook-id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "orgs",
+          "subcategory": "webhooks"
+        }
+      }
+    },
     "/orgs/{org}/installation": {
       "get": {
         "summary": "Get an organization installation for the authenticated app",
@@ -31134,6 +31753,93 @@
           "type"
         ],
         "nullable": true
+      },
+      "org-hook": {
+        "title": "Org Hook",
+        "description": "Org Hook",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 1
+          },
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/orgs/octocat/hooks/1"
+          },
+          "ping_url": {
+            "type": "string",
+            "example": "https://api.github.com/orgs/octocat/hooks/1/pings"
+          },
+          "deliveries_url": {
+            "type": "string",
+            "example": "https://api.github.com/orgs/octocat/hooks/1/deliveries"
+          },
+          "name": {
+            "type": "string",
+            "example": "web"
+          },
+          "events": {
+            "type": "array",
+            "example": [
+              "push",
+              "pull_request"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "active": {
+            "type": "boolean",
+            "example": true
+          },
+          "config": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "example": "\"http://example.com/2\""
+              },
+              "insecure_ssl": {
+                "type": "string",
+                "example": "\"0\""
+              },
+              "content_type": {
+                "type": "string",
+                "example": "\"form\""
+              },
+              "secret": {
+                "type": "string",
+                "example": "\"********\""
+              }
+            }
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2011-09-06T20:39:23Z"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2011-09-06T17:26:27Z"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "type",
+          "name",
+          "active",
+          "events",
+          "config",
+          "ping_url",
+          "created_at",
+          "updated_at"
+        ]
       },
       "org-membership": {
         "title": "Org Membership",

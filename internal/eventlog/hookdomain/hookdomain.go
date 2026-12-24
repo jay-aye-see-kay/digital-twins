@@ -1,7 +1,8 @@
 // Package hookdomain is the event-log domain of webhook deliveries (cards 183
 // and 189): what a consumer answered when the twin called it, and an App asking
 // for a delivery again (a repository's admin does with
-// orgdomain.RepoWebhookRedeliveryRequested). That a delivery is owed is derived (internal/webhook), but
+// orgdomain.RepoWebhookRedeliveryRequested, and an organisation's owner with
+// orgdomain.OrgWebhookRedeliveryRequested). That a delivery is owed is derived (internal/webhook), but
 // these come from outside, so they are causes, and are recorded here. The answer
 // is the harness's event, not GitHub's; the asking is the App's.
 //

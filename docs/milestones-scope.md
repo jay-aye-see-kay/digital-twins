@@ -29,7 +29,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 56 | 30 | 0 | 0 |
 | 5 Checks and statuses | 15 | 0 | 30 | 171 | 1 | 13 | 5 | 0 | 0 |
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
-| 7 Webhooks | 16 | 0 | 21 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 7 Webhooks | 27 | 0 | 10 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
 | In no milestone yet | 0 | 0 | 648 | 0 | 0 | 0 | 0 | 0 | 131 |
 
@@ -164,7 +164,7 @@ The model is [webhooks](webhooks.md); the cards are 180 to 192, for the App's pa
 | --- | --- | --- |
 | `apps/webhooks` (5 operations: the App's webhook, its deliveries, a redelivery) | in | the domain, as an App needs it. Recorded as `app`, with the App's JWT |
 | `repos/webhooks` (11 of 12 operations) | in | [a repository's own webhooks](webhooks.md#a-repositorys-own-webhooks), for consumers that aren't Apps. Sending a test push is later: what it sends isn't documented |
-| `orgs/webhooks` | later | an organisation's hooks ([the rest of the milestone](../tasks/backlog/webhooks.md)) |
+| `orgs/webhooks` (11 operations) | in | [an organisation's own webhooks](webhooks.md#an-organisations-own-webhooks), likewise |
 | `activity/events` | later | the events feed, another view of the same causes; it needs a consumer first |
 
 GraphQL has nothing here: no type, field or mutation for a webhook or its deliveries. So the block counts 0 fields and 0 mutations, and only REST and the scenarios' values can hold it back.

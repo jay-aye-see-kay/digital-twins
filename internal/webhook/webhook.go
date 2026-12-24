@@ -1,5 +1,5 @@
 // Package webhook derives the deliveries a webhook, a GitHub App's or a
-// repository's own, is owed from the event log (docs/webhooks.md).
+// repository's or an organisation's own, is owed from the event log (docs/webhooks.md).
 //
 // A delivery is an effect, so it isn't an event. The Outbox works each one out
 // in the tick of the event that causes it, payload included, and keeps it
@@ -67,14 +67,16 @@ type Renderer interface {
 	Render(ctx context.Context, w World, p Payload) (body json.RawMessage, withheld string, err error)
 }
 
-// Recipient is a webhook and whose it is: an App's, or one of a repository's own.
+// Recipient is a webhook and whose it is: an App's, or one of a repository's or an
+// organisation's own.
 type Recipient struct {
-	// AppID and AppSlug are the App's, 0 and empty for a repository's own.
+	// AppID and AppSlug are the App's, 0 and empty for the others.
 	AppID   int64
 	AppSlug string
-	// RepoID is the repository whose own webhook it is, 0 for an App's.
-	RepoID int64
-	Hook   orgproj.Webhook
+	// RepoID is the repository whose own webhook it is, and OrgID the
+	// organisation, 0 for the others.
+	RepoID, OrgID int64
+	Hook          orgproj.Webhook
 }
 
 // Payload is what a payload is rendered from: one notice, to one webhook.
@@ -88,15 +90,15 @@ type Payload struct {
 	Sender string
 	// To is the webhook it goes to, and Installation the installation it goes
 	// through, nil for a payload about the App's hook itself and for a
-	// repository's own webhook.
+	// repository's or an organisation's own webhook.
 	To           Recipient
 	Installation *orgproj.Installation
 	// Credential is who the payload's objects are read as: the installation, the
-	// App, or for a repository's own webhook the repository's owner.
+	// App, or for a repository's or an organisation's own webhook its owner.
 	Credential orgproj.Credential
 	// Repo is the ID of the repository it is about, 0 for none.
 	Repo int64
-	// Org is the login of the organisation whose Apps an event that isn't a
+	// Org is the login of the organisation whose Apps and own webhooks an event that isn't a
 	// repository's goes to (Owner), empty for any other.
 	Org string
 	// About is the Notice's: the family's own type.
@@ -144,13 +146,14 @@ type Delivery struct {
 	GUID string
 	// Seq is the sequence of the event that caused it.
 	Seq int64
-	// App and AppSlug are the App it goes to, and HookRepo the repository whose
-	// own webhook it goes to: one or the other, 0 and empty for the one it isn't.
-	App      int64
-	AppSlug  string
-	HookRepo int64
+	// App and AppSlug are the App it goes to, and HookRepo or HookOrg the
+	// repository or organisation whose own webhook it goes to: one of the three, 0
+	// and empty for those it isn't.
+	App               int64
+	AppSlug           string
+	HookRepo, HookOrg int64
 	// Installation is the installation it goes through (0 for ping and for a
-	// repository's own webhook) and Repo the repository it is about (0 for none).
+	// repository's or an organisation's own webhook) and Repo the repository it is about (0 for none).
 	Installation int64
 	Repo         int64
 	// Event and Action name it; Action is empty for an event without one.

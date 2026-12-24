@@ -331,8 +331,8 @@ type Deliveries struct{ t *Twin }
 // Deliveries is the API's way to the webhook deliveries.
 func (t *Twin) Deliveries() Deliveries { return Deliveries{t: t} }
 
-// Of are the deliveries of the webhook with the ID, an App's or a repository's
-// own, oldest first, whatever their state. ok is false if
+// Of are the deliveries of the webhook with the ID, an App's, a repository's
+// or an organisation's own, oldest first, whatever their state. ok is false if
 // the twin was made without a payload renderer, and so derives none. The outbox
 // isn't in the projection, so a request that reads it can't be verified by its
 // read trace.
@@ -359,7 +359,8 @@ func (t *Twin) redeliverable(drafts ...eventlog.Draft) (failed int, err error) {
 	for i, d := range drafts {
 		switch d.Payload.(type) {
 		case orgdomain.AppWebhookConfigured, orgdomain.AppWebhookChanged,
-			orgdomain.RepoWebhookEdited, orgdomain.RepoWebhookDeleted, orgdomain.RepoDeleted:
+			orgdomain.RepoWebhookEdited, orgdomain.RepoWebhookDeleted, orgdomain.RepoDeleted,
+			orgdomain.OrgWebhookEdited, orgdomain.OrgWebhookDeleted:
 			changed = true
 		}
 		asking, ok := webhook.AskingOf(d.Actor, d.Payload)

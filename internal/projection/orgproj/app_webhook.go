@@ -140,8 +140,8 @@ func applyAppWebhookChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p
 	return subscribe(ctx, tx, p.App, p.Events)
 }
 
-// Webhook is a webhook as the twin holds it, an App's or a repository's own:
-// the APIs mask the secret (orgdomain.HookSecretMask), and a delivery is signed
+// Webhook is a webhook as the twin holds it, an App's or a repository's or an
+// organisation's own: the APIs mask the secret (orgdomain.HookSecretMask), and a delivery is signed
 // with it.
 type Webhook struct {
 	// ID is the hook's own, not its App's.

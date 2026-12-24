@@ -178,7 +178,7 @@ func story() []step {
 		{"alice", orgdomain.UserUnblocked{Blocker: "acme", User: "dave"}},
 	})
 	// base's 11 events, then head: the type's creation's sequence.
-	return slices.Concat(head, issueTypeSteps(int64(11+len(head)+1)), repoWebhookSteps(int64(11+len(head)+4)), membershipSteps(), tokenSteps(), profileSteps())
+	return slices.Concat(head, issueTypeSteps(int64(11+len(head)+1)), repoWebhookSteps(int64(11+len(head)+4)), orgWebhookSteps(int64(11+len(head)+9)), membershipSteps(), tokenSteps(), profileSteps())
 }
 
 // repoWebhookSteps are story's repository webhook (card 251): made at sequence
@@ -193,6 +193,20 @@ func repoWebhookSteps(seq int64) []step {
 		{"alice", orgdomain.RepoWebhookPinged{Repo: repo, ID: id}},
 		{"alice", orgdomain.RepoWebhookRedeliveryRequested{Repo: repo, ID: id, Delivery: ids.Child(seq, 1)}},
 		{"alice", orgdomain.RepoWebhookDeleted{Repo: repo, ID: id}},
+	}
+}
+
+// orgWebhookSteps are story's organisation webhook (card 263), likewise.
+func orgWebhookSteps(seq int64) []step {
+	const org = "acme"
+	id := orgdomain.OrgWebhookID(seq)
+	hook := orgdomain.Webhook{URL: "http://localhost:8182/hook", ContentType: orgdomain.HookJSON, Secret: "s3cret"}
+	return []step{
+		{"alice", orgdomain.OrgWebhookCreated{Org: org, Webhook: hook, Events: []string{"push", "pull_request"}}},
+		{"alice", orgdomain.OrgWebhookEdited{Org: org, ID: id, Webhook: hook, Events: []string{orgdomain.AnyWebhookEvent}}},
+		{"alice", orgdomain.OrgWebhookPinged{Org: org, ID: id}},
+		{"alice", orgdomain.OrgWebhookRedeliveryRequested{Org: org, ID: id, Delivery: ids.Child(seq, 1)}},
+		{"alice", orgdomain.OrgWebhookDeleted{Org: org, ID: id}},
 	}
 }
 
