@@ -18,6 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 )
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 1, 0, 0, time.UTC) }
@@ -47,7 +48,7 @@ type fixture struct {
 
 func newFixture(t *testing.T, clk *clock.Clock) *fixture {
 	t.Helper()
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(seed)})
+	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, []byte(seed))
 	if err != nil {
 		t.Fatal(err)
 	}

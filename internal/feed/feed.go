@@ -108,6 +108,20 @@ func New(proj *projection.Projection, world webhook.World, r Renderer, now time.
 	return f, nil
 }
 
+// Outside reports whether a feed made at now and shown these events has no item:
+// they are all from before its window. It is how a twin knows that events it
+// doesn't show its feed (twin.Image) are events the feed would have made nothing
+// of.
+func Outside(events []eventlog.Event, now time.Time) bool {
+	floor := now.Add(-Window)
+	for _, ev := range events {
+		if !ev.At.Before(floor) {
+			return false
+		}
+	}
+	return true
+}
+
 // Before is the observer to subscribe before the projection.
 func (f *Feed) Before() eventlog.Observer { return f.stream.Before() }
 

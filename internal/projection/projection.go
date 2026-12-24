@@ -104,6 +104,9 @@ type Projection struct {
 	// readClock what it wrote to temp.read_clock in db ("" for nothing yet).
 	readAt    time.Time
 	readClock string
+	// blank is the image of an empty database, kept by the first Rebuild for
+	// the next (image.go).
+	blank *Image
 }
 
 var _ eventlog.Observer = (*Projection)(nil)
@@ -112,14 +115,9 @@ var _ eventlog.Observer = (*Projection)(nil)
 // database. Subscribe it to the log, then feed it the events the log already
 // holds (Log.Events) or call Rebuild with them.
 func New(modules ...Module) (*Projection, error) {
-	p := &Projection{modules: modules, byType: map[eventlog.Type]Module{}, slot: &traceSlot{}}
-	for _, m := range modules {
-		for _, typ := range m.Types() {
-			if other, dup := p.byType[typ]; dup {
-				return nil, fmt.Errorf("%w: %s (%s and %s)", ErrDuplicateType, typ, other.Name(), m.Name())
-			}
-			p.byType[typ] = m
-		}
+	p, err := unopened(modules)
+	if err != nil {
+		return nil, err
 	}
 	db, err := p.open(context.Background())
 	if err != nil {
@@ -129,8 +127,22 @@ func New(modules ...Module) (*Projection, error) {
 	return p, nil
 }
 
-// open creates an empty database with every module's schema.
-func (p *Projection) open(ctx context.Context) (*sql.DB, error) {
+// unopened is a projection of the modules that has no database yet.
+func unopened(modules []Module) (*Projection, error) {
+	p := &Projection{modules: modules, byType: map[eventlog.Type]Module{}, slot: &traceSlot{}}
+	for _, m := range modules {
+		for _, typ := range m.Types() {
+			if other, dup := p.byType[typ]; dup {
+				return nil, fmt.Errorf("%w: %s (%s and %s)", ErrDuplicateType, typ, other.Name(), m.Name())
+			}
+			p.byType[typ] = m
+		}
+	}
+	return p, nil
+}
+
+// connect opens an empty in-memory database.
+func (p *Projection) connect() *sql.DB {
 	// One in-memory database lives in one connection, so the pool holds exactly
 	// one, which never expires. That also serialises every statement, which is
 	// the single-writer rule. Rows must be fully read (and closed) before the
@@ -140,6 +152,21 @@ func (p *Projection) open(ctx context.Context) (*sql.DB, error) {
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)
 	db.SetConnMaxIdleTime(0)
+	return db
+}
+
+// readClockSchema makes the read clock: the moment the current read is made
+// at, set by Read. It is a temporary table, so it is not part of the
+// projection's state: a rebuild doesn't carry it, nor does an image, and
+// nothing a tick writes depends on it.
+func readClockSchema() []string {
+	return []string{`CREATE TEMP TABLE read_clock (now TEXT NOT NULL) STRICT`,
+		`INSERT INTO temp.read_clock (now) VALUES ('')`}
+}
+
+// open creates an empty database with every module's schema.
+func (p *Projection) open(ctx context.Context) (*sql.DB, error) {
+	db := p.connect()
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, errors.Join(fmt.Errorf("%w: begin: %w", ErrDatabase, err), db.Close())
@@ -147,11 +174,7 @@ func (p *Projection) open(ctx context.Context) (*sql.DB, error) {
 	if err := p.createSchema(ctx, tx); err != nil {
 		return nil, errors.Join(err, tx.Rollback(), db.Close())
 	}
-	// The read clock is the moment the current read is made at, set by Read.
-	// It is a temporary table, so it is not part of the projection's state:
-	// a rebuild doesn't carry it and nothing a tick writes depends on it.
-	for _, s := range []string{`CREATE TEMP TABLE read_clock (now TEXT NOT NULL) STRICT`,
-		`INSERT INTO temp.read_clock (now) VALUES ('')`} {
+	for _, s := range readClockSchema() {
 		if _, err := tx.ExecContext(ctx, s); err != nil {
 			return nil, errors.Join(fmt.Errorf("%w: read clock: %w", ErrDatabase, err), tx.Rollback(), db.Close())
 		}
@@ -226,7 +249,7 @@ func (p *Projection) tick(ctx context.Context, tx *sql.Tx, ev eventlog.Event) er
 func (p *Projection) Rebuild(events []eventlog.Event) error {
 	ctx := context.Background()
 	fresh := &Projection{modules: p.modules, byType: p.byType, slot: p.slot}
-	db, err := fresh.open(ctx)
+	db, err := p.empty(ctx)
 	if err != nil {
 		return err
 	}

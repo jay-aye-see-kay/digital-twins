@@ -123,6 +123,11 @@ type Config struct {
 	// background sender's sleep, on a wall clock, and Wait's timeout, on any. Nil
 	// is the machine's (clock.RealTimers); a test gives its own.
 	Timers clock.Timers
+	// From is a world built already (Image, image.go), or nil: the twin starts
+	// from its projection, and loads its log when there is no Seed. With a Seed,
+	// the seed's first events must be the image's. It is for tests, and no flag
+	// of the command sets it.
+	From *Image
 	// Logger gets the twin's own diagnostics (a dropped scheduled event, the
 	// twin breaking). Nil discards them.
 	Logger *slog.Logger
@@ -198,20 +203,21 @@ func New(cfg Config) (*Twin, error) {
 	if build == nil {
 		build = domains.With(blobs)
 	}
-	var (
-		l   *eventlog.Log
-		err error
-	)
-	if cfg.Seed != nil {
-		l, err = eventlog.Load(cfg.Seed, cfg.Clock, build)
-		if err != nil {
-			return nil, fmt.Errorf("seed: %w", err)
-		}
-	} else if l, err = eventlog.New(cfg.Clock, build); err != nil {
-		return nil, fmt.Errorf("event log: %w", err)
+	if err := cfg.From.fits(cfg); err != nil {
+		return nil, err
+	}
+	l, err := load(cfg, build)
+	if err != nil {
+		return nil, err
 	}
 
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs))
+	modules := []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs)}
+	var p *projection.Projection
+	if cfg.From != nil {
+		p, err = cfg.From.projection(l, modules, cfg)
+	} else {
+		p, err = projection.New(modules...)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("projection: %w", err)
 	}
@@ -239,10 +245,35 @@ func New(cfg Config) (*Twin, error) {
 	return t, nil
 }
 
+// load is the log of cfg: its seed's, else its image's, else an empty one.
+func load(cfg Config, build eventlog.Factory) (*eventlog.Log, error) {
+	switch {
+	case cfg.Seed != nil:
+		l, err := eventlog.Load(cfg.Seed, cfg.Clock, build)
+		if err != nil {
+			return nil, fmt.Errorf("seed: %w", err)
+		}
+		return l, nil
+	case cfg.From != nil:
+		l, err := eventlog.Load(bytes.NewReader(cfg.From.log), cfg.Clock, build)
+		if err != nil {
+			return nil, fmt.Errorf("image: %w", err)
+		}
+		return l, nil
+	}
+	l, err := eventlog.New(cfg.Clock, build)
+	if err != nil {
+		return nil, fmt.Errorf("event log: %w", err)
+	}
+	return l, nil
+}
+
 // follow feeds the log's events so far to what follows it, one by one, and
 // subscribes the same observers to the later ones, in the same order: the
 // outbox and the events feed read the world on each side of the projection's tick
-// (internal/webhook, internal/feed).
+// (internal/webhook, internal/feed). A projection made from an image has the
+// first of them already, and they are the ones nothing else makes anything of
+// (Image.projection).
 func (t *Twin) follow(webhooks webhook.Renderer, items feed.Renderer) error {
 	observers := []eventlog.Observer{t.proj}
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
@@ -263,7 +294,7 @@ func (t *Twin) follow(webhooks webhook.Renderer, items feed.Renderer) error {
 	if t.blobs != nil {
 		observers = slices.Insert(observers, 0, eventlog.Observer(keeper{t.blobs}))
 	}
-	for _, ev := range t.log.Events() {
+	for _, ev := range t.log.After(t.proj.Applied()) {
 		for _, o := range observers {
 			if err := o.Observe(ev); err != nil {
 				return fmt.Errorf("projection of the seed: %w", err)
