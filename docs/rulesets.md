@@ -262,7 +262,7 @@ The actor needs admin, or an App's installation `administration:write` (D _permi
 
 ## Reading and writing
 
-Built: the first and third rows, over REST. The others, and GraphQL, are the design.
+Built: all four rows, over REST. GraphQL is the design.
 
 | Operation | Who | Notes |
 | --- | --- | --- |
@@ -275,12 +275,12 @@ Built: the first and third rows, over REST. The others, and GraphQL, are the des
 - **An App with `administration:read` or less**: GitHub's list has these reads under a permission "Rulesets", and marks that others do (D _permissions_). It isn't among an installation's in the spec, so the twin takes `administration:read`, and refuses by name with less (R13).
 - **A disabled ruleset** is one admins see. "Anyone with read access … can view its active rulesets" (D _about_) leaves open whether the others see it, so a list or a read that turns on one is refused by name for them (R14).
 - **A list item** has its `target` too, which the description's example leaves out (I).
-- **`GET …/rules/branches/{branch}`** is every rule of every active ruleset that matches, each with `ruleset_source_type`, `ruleset_source` and `ruleset_id`, uncombined, for any name, whoever asks (D spec). Protection's rule isn't in it (D spec: "from rulesets", I). The order is ruleset ID, then type (I, R12).
+- **`GET …/rules/branches/{branch}`** is every rule of every active ruleset that matches, each with `ruleset_source_type`, `ruleset_source` and `ruleset_id`, uncombined, for any name, whoever asks (D spec), but one with a `*`, `?` or `[`, which the description rules out (R62). Protection's rule isn't in it (D spec: "from rulesets", I). The order is ruleset ID, then type (I, R12).
 - **`includes_parents`** changes nothing without organisation rulesets. `targets` filters.
 - **A `PUT`** may leave out any key (D spec); one left out keeps its value, and `rules`, `conditions` and `bypass_actors` given replace the whole of theirs (I, R15). A `POST` without conditions is refused by name (R1).
 - **What wasn't sent** (`allowed_merge_methods`, `require_extra_approval_…`, `do_not_enforce_on_create`): GitHub's default as read back isn't documented, so REST leaves the key out, and GraphQL answers not implemented where the field can't be null (R16). An absent list of methods allows all three (I).
 - **Refused requests**: a name taken is 422 `Name must be unique` (T _duplicate name_, body W); the App above; the 76th ruleset, 422 (words W). Without permission, as [protection's writes](domain-branch-protection.md#reading-and-writing-rules) (I). Every other 422 is by name (R5).
-- **History** is the ruleset's own events: a version's ID is its event's sequence, its actor the event's (I), its `state` the ruleset as that event left it (D spec).
+- **[History](#history)** is the ruleset's own events: a version's ID is its event's sequence, its actor the event's (I), its `state` the ruleset as that event left it (D spec).
 
 ### REST
 
@@ -294,7 +294,20 @@ Built: the first and third rows, over REST. The others, and GraphQL, are the des
 - **An actor already on the ruleset** can be sent back by a writer who can't see it.
 - **`integration_id` left out** is a check from any source, and stays left out.
 - **An empty `required_reviewers`** asks for nobody, and is the same as leaving it out (R44). One with anybody is refused.
+- **A branch's rules** are read as the rulesets are, 404 and the plan's 403 included, but a disabled ruleset is out for everyone (D spec), so R14 doesn't come up. An App needs what every App has.
 - **The node ID** is `RRS_` over `[0, "Repository", repository ID, ruleset ID]`, from the description's example, which decodes to `[0, "User", 4, 1]`.
+
+### History
+
+`service_ruleset_history.go`, over `Reader.RulesetVersions` and `RulesetVersion`. Believed.
+
+- **A version** is each event that left the ruleset, its making and its latest state included (I, R61), the newest first (D spec's example). A `PUT` that changes nothing is none.
+- **`state`** has what the description's example has: the ruleset with its `bypass_actors`, without `node_id`, `_links` and times.
+- **Who it named** keeps the ID they had, a team deleted since too (I).
+- **Who may read it.** An App without `administration:write` gets GitHub's 403 (D _permissions_). A person who isn't an admin gets a 404, as for a read of branch protection (I): the description lists a 404 and no 403.
+- **A version an App made** is refused by name, and so is a page with one (R60).
+- **A deleted ruleset** has no history: 404, as the ruleset (I).
+- **Kept in a table**, `ruleset_versions`, a row for each event with the ruleset as JSON and the IDs of who it named. The ruleset's own tables hold only what stands now, and an event's names may be somebody else's later, so the IDs are taken in the event's tick.
 
 ### GraphQL
 
@@ -372,6 +385,9 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R50 | The answer to a contents write that would make the first branch of an empty repository, where `creation` forbids it | refused by name |
 | R51 | The words for enabling auto-merge where the base has only a ruleset that asks nothing of a merge: no rule, or a clean status? | refused by name; `viewerCanEnableAutoMerge` is false |
 | R52 | Whether an API's message, or a push's, ends with an empty line, and what `documentation_url` a ruleset's refusal has | no; the operation's |
+| R60 | The `actor` of a version that an App made: its `type`, and whether `id` is the App's or its bot's | refused by name |
+| R61 | Whether a ruleset's making and its latest state are versions, or only what an edit replaced (the description: "the ID of the previous version") | both are |
+| R62 | A branch's rules for a name with a wildcard character, which the description says it can't have | refused by name |
 | R70 | In the webhook's `changes`, is a list with nothing in it (`rules.added`, `conditions.deleted`) empty, or left out? And what is a condition's `target` there, whose old value the schema has room for? | left out, both |
 | R71 | What string `changes.rules.updated[].changes.configuration.from` is: the schema gives its type alone, and a rule's parameters are an object | left out, and `changes` with it |
 | R72 | Does the webhook tell an App that can't write the ruleset who gets past it, which REST doesn't? And of a disabled one, as R14? | yes to both |

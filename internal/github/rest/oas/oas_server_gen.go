@@ -3575,6 +3575,15 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/branches/{branch}/protection
 	ReposGetBranchProtection(ctx context.Context, params ReposGetBranchProtectionParams) (ReposGetBranchProtectionRes, error)
+	// ReposGetBranchRules implements repos/get-branch-rules operation.
+	//
+	// Returns all active rules that apply to the specified branch. The branch does not need to exist;
+	// rules that would apply to a branch with that name will be returned. All active rules that apply will
+	// be returned, regardless of the level at which they are configured (e.g. repository or organization).
+	// Rules in rulesets with "evaluate" or "disabled" enforcement statuses are not returned.
+	//
+	// GET /repos/{owner}/{repo}/rules/branches/{branch}
+	ReposGetBranchRules(ctx context.Context, params ReposGetBranchRulesParams) (jx.Raw, error)
 	// ReposGetCollaboratorPermissionLevel implements repos/get-collaborator-permission-level operation.
 	//
 	// Checks the repository permission and role of a collaborator.
@@ -3793,6 +3802,18 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/rulesets/{ruleset_id}
 	ReposGetRepoRuleset(ctx context.Context, params ReposGetRepoRulesetParams) (ReposGetRepoRulesetRes, error)
+	// ReposGetRepoRulesetHistory implements repos/get-repo-ruleset-history operation.
+	//
+	// Get the history of a repository ruleset.
+	//
+	// GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history
+	ReposGetRepoRulesetHistory(ctx context.Context, params ReposGetRepoRulesetHistoryParams) (ReposGetRepoRulesetHistoryRes, error)
+	// ReposGetRepoRulesetVersion implements repos/get-repo-ruleset-version operation.
+	//
+	// Get a version of a repository ruleset.
+	//
+	// GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}
+	ReposGetRepoRulesetVersion(ctx context.Context, params ReposGetRepoRulesetVersionParams) (ReposGetRepoRulesetVersionRes, error)
 	// ReposGetRepoRulesets implements repos/get-repo-rulesets operation.
 	//
 	// Get all the rulesets for a repository.
