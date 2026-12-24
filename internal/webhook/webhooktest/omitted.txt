@@ -280,3 +280,27 @@ webhook-registry-package-published.registry_package.package_version.npm_metadata
 webhook-registry-package-published.registry_package.package_version.npm_metadata.commit_oid no document says which commit it is: the client's own is git_head (docs/packages.md, open question K34)
 webhook-registry-package-published.registry_package.package_version.npm_metadata.published_via_actions the twin has no Actions, and no document says if it is there for what wasn't (docs/packages.md, open question K34)
 webhook-registry-package-published.registry_package.package_version.npm_metadata.deleted_by_id no document says what it is for a version that was just published (docs/packages.md, open question K34)
+webhook-repository-ruleset-*.enterprise the twin has no enterprises
+repository-ruleset.current_user_can_bypass a payload has no user who asks, and the description has it only where one ruleset is read
+?repository-ruleset-bypass-actor.actor_id what the organisation's owners' reads back as isn't known (docs/rulesets.md, open question R41)
+?webhook-repository-ruleset-edited.changes.name only what the edit changed
+?webhook-repository-ruleset-edited.changes.enforcement only what the edit changed
+?webhook-repository-ruleset-edited.changes.conditions only what the edit changed
+?webhook-repository-ruleset-edited.changes.rules only what the edit changed
+webhook-repository-ruleset-edited.changes.conditions.added a repository's ruleset has one condition, ref_name, before and after
+webhook-repository-ruleset-edited.changes.conditions.deleted a repository's ruleset has one condition, ref_name, before and after
+webhook-repository-ruleset-edited.changes.conditions.updated[].changes.condition_type the one condition is ref_name, before and after
+webhook-repository-ruleset-edited.changes.conditions.updated[].changes.target nothing says what a condition's target is (docs/rulesets.md, open question R70)
+?webhook-repository-ruleset-edited.changes.conditions.updated[].changes.include only what the edit changed
+?webhook-repository-ruleset-edited.changes.conditions.updated[].changes.exclude only what the edit changed
+?webhook-repository-ruleset-edited.changes.rules.added only where there is one (docs/rulesets.md, open question R70)
+?webhook-repository-ruleset-edited.changes.rules.deleted only where there is one (docs/rulesets.md, open question R70)
+?webhook-repository-ruleset-edited.changes.rules.updated only where there is one (docs/rulesets.md, open question R70)
+webhook-repository-ruleset-edited.changes.rules.updated[].changes what the string configuration.from holds isn't documented, a rule keeps its type, and none here has a pattern (docs/rulesets.md, open question R71)
+?repository-rule-pull-request.parameters.allowed_merge_methods what it reads back as when it wasn't sent isn't known (docs/rulesets.md, open question R16)
+?repository-rule-pull-request.parameters.dismissal_restriction only where dismissals are restricted (docs/rulesets.md, open question R45)
+?repository-rule-pull-request.parameters.require_extra_approval_for_unattributed_changes what it reads back as when it wasn't sent isn't known (docs/rulesets.md, open question R16)
+repository-rule-pull-request.parameters.required_reviewers a ruleset with one is refused, and none reads as left out (docs/rulesets.md, open question R44)
+?repository-rule-required-status-checks.parameters.do_not_enforce_on_create what it reads back as when it wasn't sent isn't known (docs/rulesets.md, open question R16)
+?repository-rule-params-status-check-configuration.integration_id only where the check is pinned to an App
+?repository-rule-update.parameters what it reads back as when it wasn't sent isn't known (docs/rulesets.md, open question R16)

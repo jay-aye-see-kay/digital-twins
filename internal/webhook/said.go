@@ -49,7 +49,7 @@ func said[P eventlog.Payload](action string, of func(P) (repo string, id int64))
 func unsaid[P eventlog.Payload](of func(P) (repo string, id int64)) Rule {
 	return before(func(ctx context.Context, t *Tick, p P) (After, error) {
 		repo, id := of(p)
-		return nil, t.oweIn(ctx, repo, Notice{Action: "deleted", About: AboutSaid{ID: id}})
+		return nil, t.oweIn(ctx, repo, Notice{Action: deleted, About: AboutSaid{ID: id}})
 	})
 }
 

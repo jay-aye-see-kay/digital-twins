@@ -64,6 +64,21 @@ func (r *Reader) MatchingRulesets(ctx context.Context, v Viewer, repoID int64, b
 	return out, nil
 }
 
+// RulesetState is a repository's ruleset as the webhook rules compare it, before
+// an event and after (docs/webhooks.md): read for no viewer. repo is
+// "owner/name"; false when it has no such ruleset.
+func (r *Reader) RulesetState(ctx context.Context, repo string, id int64) (Ruleset, bool, error) {
+	e, err := r.env(ctx, "")
+	if err != nil {
+		return Ruleset{}, false, err
+	}
+	out, err := e.rulesets(ctx, `repo_id = (SELECT id FROM repos WHERE full_name_key = ?) AND id = ?`, key(repo), id)
+	if err != nil || len(out) == 0 {
+		return Ruleset{}, false, err
+	}
+	return out[0], true, nil
+}
+
 func (r *Reader) rulesets(ctx context.Context, v Viewer, repoID int64, where string, args ...any) ([]Ruleset, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -72,10 +87,15 @@ func (r *Reader) rulesets(ctx context.Context, v Viewer, repoID int64, where str
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, err
 	}
+	return e.rulesets(ctx, `repo_id = ?`+where, append([]any{repoID}, args...)...)
+}
+
+// rulesets are the rulesets that meet a condition on the table, by ID.
+func (e *env) rulesets(ctx context.Context, where string, args ...any) ([]Ruleset, error) {
 	out, err := queryAll(ctx, e.db, scanRuleset, `SELECT id, repo_id, name, target, enforcement, created_at, updated_at,
 			pull_request, approvals, dismiss_stale, code_owners, last_push, restrict_dismissals, conversations, methods, extra_approval,
 			checks, strict, not_on_create, deletion, non_fast_forward, linear_history, signatures, creation, updates, fetch_and_merge
-		FROM rulesets WHERE repo_id = ?`+where+` ORDER BY id`, append([]any{repoID}, args...)...)
+		FROM rulesets WHERE `+where+` ORDER BY id`, args...)
 	if err != nil {
 		return nil, err
 	}

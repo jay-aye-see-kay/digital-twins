@@ -52,6 +52,7 @@ func families() []Family {
 		status(),
 		branchProtectionRule(),
 		registryPackage(),
+		repositoryRuleset(),
 	}
 }
 

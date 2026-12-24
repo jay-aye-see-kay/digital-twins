@@ -41,7 +41,7 @@ func branchProtectionRule() Family {
 			if err != nil {
 				return nil, err
 			}
-			return nil, t.oweIn(ctx, p.Repo, Notice{Action: "deleted", About: AboutRule{ID: was.ID}})
+			return nil, t.oweIn(ctx, p.Repo, Notice{Action: deleted, About: AboutRule{ID: was.ID}})
 		}),
 		prdomain.TypeBranchRenamed: before(func(ctx context.Context, t *Tick, p prdomain.BranchRenamed) (After, error) {
 			_, ruled, err := t.Pulls.RuleState(ctx, p.Repo, p.Branch)

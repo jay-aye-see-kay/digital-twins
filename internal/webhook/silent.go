@@ -57,11 +57,6 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeRepoUnarchived,
 			orgdomain.TypeRepoVisibilityChanged,
 		}},
-		{outside + "`repository_ruleset`", []eventlog.Type{
-			prdomain.TypeRepositoryRulesetCreated,
-			prdomain.TypeRepositoryRulesetEdited,
-			prdomain.TypeRepositoryRulesetDeleted,
-		}},
 		{outside + "`star`", []eventlog.Type{
 			orgdomain.TypeRepoStarred,
 			orgdomain.TypeRepoUnstarred,
