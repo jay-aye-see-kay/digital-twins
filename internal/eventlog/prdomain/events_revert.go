@@ -73,7 +73,7 @@ func (p CommitReverted) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	return d.checkCreation(ev, a, p.Branch, c.SHA)
+	return d.checkCreation(ev, a, store, p.Branch, c.SHA, c)
 }
 
 func (p CommitReverted) apply(d *Domain, ev eventlog.Event) {

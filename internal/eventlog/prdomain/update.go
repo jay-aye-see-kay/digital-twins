@@ -33,11 +33,12 @@ const (
 	BranchDeletion ChangeKind = "deletion"
 )
 
-// BranchChange is a change asked of a branch. An update alone has the rest.
+// BranchChange is a change asked of a branch. A creation has the checks, the
+// commits and the signatures, an update all of it and a deletion none.
 type BranchChange struct {
 	Kind ChangeKind
 	// Commits are what the update brings in: those the new tip reaches and
-	// the old one doesn't, oldest first.
+	// the old one doesn't, oldest first. A creation's are Starts'.
 	Commits []string
 	// FastForward says the new tip has the old one in its history.
 	FastForward bool
@@ -47,7 +48,7 @@ type BranchChange struct {
 	// Pulls are the open pull requests into the branch, by their head.
 	Pulls map[string]int
 	// MergeCommit says one of the commits is a merge, and Signatures what they
-	// are to a rule that asks for verified ones (Brings).
+	// are to a rule that asks for verified ones (Brings, Starts).
 	MergeCommit bool
 	Signatures  Signatures
 }
@@ -59,6 +60,18 @@ func (c BranchChange) Brings(store *gitmodel.Store, from, to string) BranchChang
 	c.MergeCommit = slices.ContainsFunc(c.Commits, func(sha string) bool {
 		commit, ok := store.Commit(sha)
 		return ok && len(commit.Parents) > 1
+	})
+	c.Signatures = SignaturesOf(store, c.Commits)
+	return c
+}
+
+// Starts is the change making a branch at a commit of the store, beside branches
+// with these tips. Its commits are those none of them reaches, all that a ruleset
+// asks the signatures of: "we check only the commits that aren't accessible from
+// other branches" (docs/rulesets.md#what-it-holds).
+func (c BranchChange) Starts(store *gitmodel.Store, at string, others []string) BranchChange {
+	c.Commits = slices.DeleteFunc(store.Between("", at), func(sha string) bool {
+		return slices.ContainsFunc(others, func(tip string) bool { return store.IsAncestor(sha, tip) })
 	})
 	c.Signatures = SignaturesOf(store, c.Commits)
 	return c
@@ -134,6 +147,9 @@ func (c BranchChange) countChecks(vs []Violation, layers []Layer, counts func(La
 // Bypassed are what an actor's change of a branch goes against in the rulesets
 // that let them past, which someone who pushes is told of once it is made. One
 // protection lets past isn't there: what GitHub says of it isn't known (R11).
+// Beside them the error is ErrProtectionUnmodelled where the change also goes
+// against signatures that the twin can't verify, so whether it is told of those
+// isn't known (R131).
 func Bypassed(a RuleActor, layers []Layer, c BranchChange) ([]Violation, error) {
 	past := func(l Layer) (bool, error) {
 		return l.Ruleset != nil && WhoPasses(a, l, BlockUpdate, false) == Skipped, nil
@@ -144,7 +160,13 @@ func Bypassed(a RuleActor, layers []Layer, c BranchChange) ([]Violation, error) 
 			out = withViolations(out, c.against(l))
 		}
 	}
-	return out, c.countChecks(out, layers, past)
+	if err := c.countChecks(out, layers, past); err != nil {
+		return nil, err
+	}
+	if i := slices.IndexFunc(out, func(v Violation) bool { return v.Block == BlockSignatures }); i >= 0 && c.Signatures == SignaturesUnverifiable {
+		return slices.Delete(out, i, i+1), unverifiable()
+	}
+	return out, nil
 }
 
 // checksHold says whether the layer's required checks, met or not, are asked of
@@ -196,7 +218,8 @@ func (c BranchChange) refusedBy(a RuleActor, l Layer) ([]Violation, error) {
 // for a ruleset. A lock holds a deletion that the rule allows, too; a
 // restriction of who may push doesn't, since anyone with write may delete then
 // ("About protected branches"). Of protection, only block_creations goes against
-// a creation, and only with a restriction.
+// a creation, and only with a restriction: its signatures don't, where a ruleset's
+// do.
 func (c BranchChange) against(l Layer) []Violation {
 	var (
 		out []Violation
@@ -217,6 +240,7 @@ func (c BranchChange) against(l Layer) []Violation {
 		add(x.Creation, BlockCreation, msgNoCreation)
 		add(r.Kept().BlockCreations, BlockRestricted, MsgRestricted)
 		add(ruleset && blocked && !x.ChecksNotOnCreate, BlockChecks, words)
+		add(ruleset && r.Signatures && c.Signatures != SignaturesVerified, BlockSignatures, MsgUnsigned)
 		return out
 	}
 	add(r.Lock, BlockLock, MsgLocked)
@@ -357,14 +381,9 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 	}
 	old, ok := store.Tip(branch)
 	if !ok {
-		return d.checkCreation(ev, a, branch, tip)
+		return d.checkCreation(ev, a, store, branch, tip, planned...)
 	}
-	if len(planned) > 0 {
-		store = store.Clone()
-		for _, c := range planned {
-			store.Add(c)
-		}
-	}
+	store = withPlanned(store, planned)
 	c := BranchChange{
 		Kind: BranchUpdate, Checks: d.layerChecks(layers, a.rs.gateReports(tip, ev.At)), Pulls: map[string]int{},
 	}.Brings(store, old.SHA, tip)
@@ -380,11 +399,27 @@ func (d *Domain) checkUpdate(ev eventlog.Event, a access, store *gitmodel.Store,
 
 // checkCreation refuses the making of a branch at a commit that a layer of its
 // name keeps the event's actor from making, by whatever event makes it: a push, a
-// ref, a revert's branch or a branch renamed to it. A commit the event itself
-// makes has no reports.
-func (d *Domain) checkCreation(ev eventlog.Event, a access, branch, tip string) error {
+// ref, a revert's branch or a branch renamed to it. store and planned are
+// checkUpdate's. A commit the event itself makes has no reports.
+func (d *Domain) checkCreation(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
 	layers := d.layers(a.rs, branch)
-	return d.refuseChange(ev, a, branch, layers, BranchChange{Kind: BranchCreation, Checks: d.layerChecks(layers, a.rs.gateReports(tip, ev.At))})
+	c := BranchChange{Kind: BranchCreation, Checks: d.layerChecks(layers, a.rs.gateReports(tip, ev.At))}
+	if AsksOf(layers).Signatures {
+		c = c.Starts(withPlanned(store, planned), tip, a.rs.tipsBefore(ev, store))
+	}
+	return d.refuseChange(ev, a, branch, layers, c)
+}
+
+// withPlanned is the store, or a clone of it with the commits an event would make.
+func withPlanned(store *gitmodel.Store, planned []*gitmodel.Commit) *gitmodel.Store {
+	if len(planned) == 0 {
+		return store
+	}
+	store = store.Clone()
+	for _, c := range planned {
+		store.Add(c)
+	}
+	return store
 }
 
 // checkDeletion refuses the deletion of a branch whose layers don't allow it.

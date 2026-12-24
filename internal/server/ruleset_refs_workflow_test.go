@@ -296,6 +296,7 @@ func TestFirstFileUnderARuleset(t *testing.T) {
 	c.token = world.Token(world.Owner)
 	for name, held := range map[string]struct{ rules, words string }{
 		"bare": {refRules, cannotCreate}, "checked": {`{"checks":{"required":[{"context":"build"}]}}`, `Required status check \"build\" is expected.`},
+		"signed": {`{"signatures":true}`, notSigned},
 	} {
 		if _, _, err := tw.Append(strings.NewReader(ownerEvent("repo_created", fmt.Sprintf(`{"owner":"acme","name":%q,"visibility":"public"}`, name)))); err != nil {
 			t.Fatal(err)

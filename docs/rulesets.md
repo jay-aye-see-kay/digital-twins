@@ -156,9 +156,9 @@ An exempt actor's rules aren't evaluated, so the layer isn't there for them. Tha
 
 ## What it holds
 
-**A merge.** [Protection's blocks](domain-branch-protection.md#what-a-rule-does-to-a-merge), plus `update`, which holds every merge for whoever isn't past it (T _atrium_, _spike_), with `mergeStateStatus` `BLOCKED` (T _spike_). A merge method that isn't allowed changes no merge state (I, as linear history). It is refused before anything a layer holds the merge for, as a method the settings turn off (I). Built: `update`, all of `pull_request` but `required_reviewers`, the checks, `strict` (`BEHIND`) and linear history, which refuses a merge commit alone.
+**A merge.** [Protection's blocks](domain-branch-protection.md#what-a-rule-does-to-a-merge), plus `update`, which holds every merge for whoever isn't past it (T _atrium_, _spike_), with `mergeStateStatus` `BLOCKED` (T _spike_). A merge method that isn't allowed changes no merge state (I, as linear history). It is refused before anything a layer holds the merge for, as a method the settings turn off (I). Built: `update`, all of `pull_request` but `required_reviewers`, the checks, `strict` (`BEHIND`), linear history, which refuses a merge commit alone, and [signatures](#signatures).
 
-**An update** ([protection's list](domain-branch-protection.md#what-a-rule-does-to-a-branch)) by `update`, `pull_request`, the checks, linear history, signatures and `non_fast_forward`; all are built but signatures. `strict` is about pull requests, and holds no other update (I). Under `pull_request`, one that lands an open pull request's head stays refused by name (B14); under `update` alone it is refused like any (I).
+**An update** ([protection's list](domain-branch-protection.md#what-a-rule-does-to-a-branch)) by `update`, `pull_request`, the checks, linear history, [signatures](#signatures) and `non_fast_forward`; all are built. `strict` is about pull requests, and holds no other update (I). Under `pull_request`, one that lands an open pull request's head stays refused by name (B14); under `update` alone it is refused like any (I).
 
 **A dismissal** of a review by anyone but those a ruleset's `dismissal_restriction` names, an admin too (I), is refused by name, as [protection's](domain-branch-protection.md#what-a-rule-does-to-a-merge) (B24).
 
@@ -170,12 +170,22 @@ An exempt actor's rules aren't evaluated, so the layer isn't there for them. Tha
 | --- | --- |
 | `creation` | refused (D _available_) |
 | `required_status_checks` | held, unless `do_not_enforce_on_create` (D spec; T _sw-books_: a new branch from a commit without the checks). Built: what has been reported on that commit counts, so one at a commit whose checks passed is made, and a revert's, whose commit is new, never is. What comes after on the branch is an update, and held |
-| `required_signatures` | "we check only the commits that aren't accessible from other branches" (D _available_) |
+| `required_signatures` | "we check only the commits that aren't accessible from other branches" (D _available_). Built, [below](#signatures) |
 | `pull_request`, `required_linear_history`, `update`, `non_fast_forward`; protection's checks | not held (I: there is nothing to update; R8) |
 
 **A rename** of a branch a ruleset matches, or onto such a name, is refused by name for whoever isn't always past all of them (R9). Someone who is renames it over GraphQL; REST's answer says whether the branch is protected, so where a ruleset and no protection rule matches the new name it is refused by name before anything is written (R18). A condition that names a branch stays as written.
 
 **Auto-merge** can be enabled where only a ruleset asks for something (T _bypass by API_), an `update` included (I), and then waits for every layer. A method the ruleset doesn't allow is refused as one the settings turn off (I); one it stops allowing under a pull request that waits leaves it waiting (I, as P28 of [auto-merge](domain-pull-requests.md#auto-merge)).
+
+### Signatures
+
+Which commits count as signed is [protection's rule](domain-branch-protection.md#what-a-rule-does-to-a-merge), `prdomain.SignaturesOf`: GitHub's own are verified, a person's without a signature isn't, and one that came signed, or as if GitHub had committed it, the twin can't verify. All believed.
+
+- **A merge** is held by an unsigned commit of the head, whatever the method, and reads `BLOCKED`. One of a commit that can't be verified is refused by name and reads `UNKNOWN`. A rebase of verified ones is refused by name ([B26](domain-branch-protection.md#open-questions)).
+- **An update** is held by an unsigned commit it brings in, so by a push or a contents write, but not by `createCommitOnBranch`. One that can't be verified is refused by name.
+- **A creation** is held by an unsigned commit that no other branch reaches (`BranchChange.Starts`). One only a tag or a pull request has counts as new: a tag isn't a branch (I). A branch made at another's tip, renamed, or made by a revert, whose commit is GitHub's, brings none. A protection rule asks nothing of a creation, even beside a ruleset that does.
+- **Several refs in one write**, a push or `updateRefs`: the other branches are as they were before it, in whatever order its refs come ([writing.go](../internal/eventlog/prdomain/writing.go), R130). So a second branch at the same new commit doesn't let the first through, and one made as the branch that had its commits goes does.
+- **A bypass actor's** push is told of the unsigned commits, at a creation too. Where they can't be verified the push is taken, as the outcome is known, and the notice says in the twin's own words that this part of it isn't (R131).
 
 ### The words
 
@@ -432,6 +442,8 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R111 | A rule's `id` that isn't of the ruleset's own rule of that type, on a creation too; and parameters of another type than the rule's | refused by name |
 | R112 | A bypass actor input that names nobody, or is several at once | refused by name |
 | R120 | How the lines of a bypassed push's notice are parted, whether several checks are counted there, and whether a creation or a deletion prints one | as in a refusal; counted; it does |
+| R130 | Several refs in one write: do the "other branches" of a new one include those the same write makes, moves or deletes? | no: as they were before it |
+| R131 | Whether a bypassed push is told of commits whose signatures the twin can't verify | taken; named as not implemented, beside the rest of the notice |
 | R140 | Does `check_suite.app.events`, in a `check_suite` webhook, name `repository_ruleset` for an App subscribed to it? The schemas' lists of its values lack it, where the description's own schema of an App takes any | it does |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.

@@ -194,12 +194,12 @@ type refusedPart struct {
 	in   func(Ruleset) bool
 }
 
-// refusedParts is ErrRulesetUnmodelled's one list: what isn't modelled, then
-// the rules that are and whose effect no card has built yet. A card that builds
-// one takes its line off, and nothing else. (A value no document settles is
-// refused where it is checked, by its open question.)
+// refusedParts is ErrRulesetUnmodelled's one list, beside UnmodelledRuleTypes:
+// what a ruleset may say that no card has built yet. A card that builds one takes
+// its line off, and nothing else. (A value no document settles is refused where it
+// is checked, by its open question.)
 func refusedParts() []refusedPart {
-	out := []refusedPart{
+	return []refusedPart{
 		{"the target tag", func(r Ruleset) bool { return r.Target == TargetTag }},
 		{"the target push", func(r Ruleset) bool { return r.Target == TargetPush }},
 		{"the target repository", func(r Ruleset) bool { return r.Target == TargetRepository }},
@@ -214,11 +214,6 @@ func refusedParts() []refusedPart {
 			return r.Rules.PullRequest != nil && r.Rules.PullRequest.RequiredReviewers != nil
 		}},
 	}
-	rule := func(typ string, in func(RulesetRules) bool) {
-		out = append(out, refusedPart{"the rule " + typ, func(r Ruleset) bool { return in(r.Rules) }})
-	}
-	rule("required_signatures", func(r RulesetRules) bool { return r.Signatures })
-	return out
 }
 
 // none says there are no rules.

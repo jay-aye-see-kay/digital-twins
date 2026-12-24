@@ -114,7 +114,6 @@ func TestRulesetRefusedByNameFromASeed(t *testing.T) {
 		{`"include":null`, "no include condition"},
 		condition("main"), condition("refs/tags/v1"), condition("refs/*/main"), condition("~MAIN"),
 		condition(`refs/heads/a\*`), condition("refs/heads/[^a]"), condition("refs/heads/a b"), condition("refs/heads/"),
-		{`"rules":{"signatures":true}`, "required_signatures"},
 		{`"rules":{"deletion":true},"bypass":[{"role":"admin","mode":"exempt"}]`, "the bypass mode exempt"},
 	}
 	cases = slices.Grow(cases, len(prdomain.UnmodelledRuleTypes()))

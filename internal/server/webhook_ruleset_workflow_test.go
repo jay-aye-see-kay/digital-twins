@@ -125,6 +125,7 @@ func TestRulesetWebhooks(t *testing.T) { //nolint:funlen // one life, step by st
 		{"all at once", put(`{"name":"trunk","enforcement":"active",` + refs(`"~ALL"`, "") + `,"bypass_actors":[]}`), `{"name":{"from":"main line"},"enforcement":{"from":"disabled"},"conditions":{"updated":[{"condition":{"ref_name":{"include":["~ALL"],"exclude":[]}},"changes":{"include":{"from":["~DEFAULT_BRANCH","refs/heads/rel/*"]},"exclude":{"from":["refs/heads/rel/0"]}}}]}}`},
 		{"two rules", put(`{"rules":[{"type":"deletion"},{"type":"creation"}]}`), `{"rules":{"added":[{"type":"deletion"},{"type":"creation"}]}}`},
 		{"one for another", put(`{"rules":[{"type":"deletion"},{"type":"non_fast_forward"}]}`), `{"rules":{"added":[{"type":"non_fast_forward"}],"deleted":[{"type":"creation"}]}}`},
+		{"signed commits too", put(`{"rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"type":"required_signatures"}]}`), `{"rules":{"added":[{"type":"required_signatures"}]}}`},
 	} {
 		got := h.toldOf(step.do)
 		all = append(all, h.checkEdit(step.name, step.want, got, func() map[string]any { return h.reading(admin, path) })...)
