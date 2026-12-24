@@ -72,7 +72,7 @@ func TestPushUnderRulesets(t *testing.T) {
 // told what it got past, a line for each, for every branch it moved, made or
 // deleted; and told nothing where no rule is broken, where only protection let them
 // past (R11) or where the bypass is for merges alone, which refuses it.
-func TestPushPastRulesets(t *testing.T) { //nolint:funlen // one world, push by push
+func TestPushPastRulesets(t *testing.T) {
 	t.Parallel()
 	g := newGitTwin(t)
 	alice, owen := world.Token(world.Alice), world.Token(world.Owner)
@@ -91,39 +91,101 @@ func TestPushPastRulesets(t *testing.T) { //nolint:funlen // one world, push by 
 	past("old", "refs/heads/old", `{"deletion":true}`, "always")
 	past("merges", "refs/heads/merged", `{"creation":true}`, "pull_request")
 
-	says := func(token string, want []string, args ...string) {
-		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "git", append([]string{"push", p.remote("acme/api", token)}, args...)...) //nolint:gosec // the test's own arguments
-		cmd.Dir, cmd.Env = p.dir, append(os.Environ(), p.env...)
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("push %v: %v: %s", args, err, out)
-		}
-		var got []string
-		for line := range strings.Lines(string(out)) {
-			if line = strings.Join(strings.Fields(line), " "); strings.HasPrefix(line, "remote: ") {
-				got = append(got, line)
-			}
-		}
-		if !slices.Equal(got, want) {
-			t.Errorf("push %v says\n%s\nwant\n%s", args, strings.Join(got, "\n"), strings.Join(want, "\n"))
-		}
-	}
-	bypassed := func(branch string, words ...string) []string {
-		out := append(make([]string, 0, 1+len(words)), "remote: Bypassed rule violations for refs/heads/"+branch+":")
-		for _, w := range words {
-			out = append(out, "remote: - "+w)
-		}
-		return out
-	}
 	const checks = "3 of 3 required status checks are expected."
-	says(alice, bypassed("kept", checks), "main:kept")
-	says(alice, bypassed("kept", "Cannot force-push to this branch", checks), "--force", old+":refs/heads/kept")
+	p.says(alice, bypassed("kept", checks), "main:kept")
+	p.says(alice, bypassed("kept", "Cannot force-push to this branch", checks), "--force", old+":refs/heads/kept")
 	// Git puts deletions first.
-	says(alice, append(bypassed("old", "Cannot delete this branch"), bypassed("cut/a", "Cannot create ref due to creations being restricted.")...), ":old", "main:cut/a", "main:free")
-	says(owen, nil, "main:stable")
+	p.says(alice, append(bypassed("old", "Cannot delete this branch"), bypassed("cut/a", "Cannot create ref due to creations being restricted.")...), ":old", "main:cut/a", "main:free")
+	p.says(owen, nil, "main:stable")
 	p.refused(alice, append(ruled("merged", "merged", "Cannot create ref due to creations being restricted."), rejected("main -> merged", byRuleset)), "main:merged")
 	if got := refs(t, p.mirror("acme/api", alice)); got["refs/heads/kept"] != old || got["refs/heads/cut/a"] != next || got["refs/heads/old"] != "" {
 		t.Errorf("the refs after the pushes: %v", got)
 	}
+}
+
+// says makes a push that is taken, and wants these lines of the remote.
+func (p pusher) says(token string, want []string, args ...string) {
+	t := p.t
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "git", append([]string{"push", p.remote("acme/api", token)}, args...)...) //nolint:gosec // the test's own arguments
+	cmd.Dir, cmd.Env = p.dir, append(os.Environ(), p.env...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("push %v: %v: %s", args, err, out)
+	}
+	var got []string
+	for line := range strings.Lines(string(out)) {
+		if line = strings.Join(strings.Fields(line), " "); strings.HasPrefix(line, "remote: ") {
+			got = append(got, line)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("push %v says\n%s\nwant\n%s", args, strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// bypassed is what a push that got past a branch's rulesets is told, without its
+// empty lines.
+func bypassed(branch string, words ...string) []string {
+	out := append(make([]string, 0, 1+len(words)), "remote: Bypassed rule violations for refs/heads/"+branch+":")
+	for _, w := range words {
+		out = append(out, "remote: - "+w)
+	}
+	return out
+}
+
+// signedCopy is the checked out commit with a signature, which the twin can't
+// verify.
+func (p pusher) signedCopy() string {
+	t := p.t
+	t.Helper()
+	head, message, _ := strings.Cut(mustGit(t, p.dir, "cat-file", "commit", "HEAD"), "\n\n")
+	return strings.TrimSpace(gitIn(t, p.dir, head+"\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\n"+message, "hash-object", "-t", "commit", "-w", "--stdin"))
+}
+
+// TestPushUnderSignedRulesets: a real push of unsigned commits where rulesets ask
+// for signed ones, to a branch and to a new one, which is asked about the commits
+// that no other branch had before the push; and of one the twin can't verify,
+// refused by name, or taken from a bypass actor and named in the notice.
+func TestPushUnderSignedRulesets(t *testing.T) {
+	t.Parallel()
+	g := newGitTwin(t)
+	alice, bob, owen := world.Token(world.Alice), world.Token(world.Bob), world.Token(world.Owner)
+	p := g.pusher()
+	old := p.git("rev-parse", "HEAD")
+	if status, v := g.do(http.MethodDelete, "/repos/acme/api/branches/main/protection", owen, nil); status != http.StatusNoContent {
+		t.Fatalf("main's rule: %d %v", status, v)
+	}
+	g.ruleset("main", "refs/heads/main", `{"signatures":true},"bypass":[{"user":"alice","mode":"always"}]`)
+	g.ruleset("cut", "refs/heads/cut/*", `{"signatures":true},"bypass":[{"user":"alice","mode":"always"}]`)
+	g.ruleset("signed", "refs/heads/signed/*", `{"signatures":true}`)
+	const unsigned = "Commits must have verified signatures."
+	next := p.commit("one.txt")
+	held := func(branch, escaped string) []string {
+		return append(ruled(branch, escaped, unsigned), rejected("main -> "+branch, byRuleset))
+	}
+	for _, token := range []string{bob, owen} { // an admin too
+		p.refused(token, held("main", "main"), "main")
+		p.refused(token, held("cut/a", "cut%2Fa"), "main:cut/a")
+	}
+	p.refused(bob, append(ruled("cut/a", "cut%2Fa", unsigned), rejected("main -> free", "(pre-receive hook declined)"), rejected("main -> cut/a", byRuleset)), "main:free", "main:cut/a")
+	p.taken(bob, "cut/old", old, old+":refs/heads/cut/old")
+
+	copied := p.signedCopy()
+	out, err := gitWith(t, p.dir, p.env, "push", p.remote("acme/api", bob), copied+":refs/heads/cut/s")
+	if err == nil || strings.Contains(out, "GH013") || !strings.Contains(out, "a signed commit where signatures are required") {
+		t.Errorf("a new branch with a signed commit: %v\n%s", err, out)
+	}
+
+	// Two at once: neither is why the other's commit isn't new.
+	p.says(alice, append(bypassed("cut/a", unsigned), bypassed("cut/b", unsigned)...), "main:cut/a", "main:cut/b")
+	p.says(alice, nil, "main:cut/c") // which others have now
+	p.taken(bob, "signed/a", next, "main:signed/a")
+	p.says(alice, bypassed("main", unsigned), "main")
+	unknown := func(branch string) string {
+		return "remote: not implemented: whether the push of refs/heads/" + branch + " bypassed a rule about signatures: branch protection: a signed commit where signatures are required, as the twin can't verify it (R131)"
+	}
+	p.says(alice, []string{unknown("cut/s")}, copied+":refs/heads/cut/s")
+	g.ruleset("forced", "refs/heads/main", `{"non_fast_forward":true},"bypass":[{"user":"alice","mode":"always"}]`)
+	p.says(alice, append(bypassed("main", "Cannot force-push to this branch"), unknown("main")), "--force", copied+":refs/heads/main")
 }

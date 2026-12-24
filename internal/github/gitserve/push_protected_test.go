@@ -220,8 +220,7 @@ func TestPushUnderLockSignaturesLinear(t *testing.T) {
 	}
 	p.refused(alice, line("Commits must have verified signatures."), "main")
 	// The same commit, signed: the twin can't tell whose the signature is.
-	head, message, _ := strings.Cut(mustGit(t, p.dir, "cat-file", "commit", "HEAD"), "\n\n")
-	signed := strings.TrimSpace(gitIn(t, p.dir, head+"\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n\n"+message, "hash-object", "-t", "commit", "-w", "--stdin"))
+	signed := p.signedCopy()
 	out, err := gitWith(t, p.dir, p.env, "push", p.remote("acme/api", alice), signed+":refs/heads/main")
 	if err == nil || strings.Contains(out, "GH006") || !strings.Contains(out, "a signed commit where signatures are required") || !strings.Contains(out, otherwise) {
 		t.Errorf("a signed commit: %v\n%s", err, out)

@@ -30,8 +30,8 @@ func TestHarnessSeedsARuleset(t *testing.T) {
 		t.Error("the saved log has no ruleset")
 	}
 	for rules, named := range map[string]string{
-		`{"signatures":true}`: "the rule required_signatures",
-		`{"merge_queue":{}}`:  "the rule merge_queue",
+		`{"merge_queue":{}}`: "the rule merge_queue",
+		`{"pull_request":{"reviews":{},"required_reviewers":[{}]}}`: "required_reviewers",
 	} {
 		if r := seed("strict", rules); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "ruleset not modelled: "+named) {
 			t.Errorf("a ruleset with %s: %d %s, want it refused naming %s", rules, r.status, r.body, named)

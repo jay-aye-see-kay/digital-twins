@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -463,6 +464,74 @@ func TestRulesetsCheckAPullAlike(t *testing.T) { //nolint:funlen // one world, e
 	for _, want := range []string{"0", "1", "blocked0", "blocked1"} {
 		if !states[want] {
 			t.Errorf("no event left the checks %q: %v", want, states)
+		}
+	}
+	before := tw.dump()
+	if err := tw.proj.Rebuild(tw.log.Events()); err != nil {
+		t.Fatal(err)
+	}
+	if tw.dump() != before {
+		t.Error("a rebuild differs")
+	}
+}
+
+// TestRulesetsSignAPullAlike: rulesets that ask for signatures come, go and join a
+// protection rule that does, as a pull request's head is replaced by commits of
+// each kind: the domain and the projection make the same of it after every event,
+// and it reads BLOCKED under an unsigned one and UNKNOWN under one that can't be
+// verified.
+func TestRulesetsSignAPullAlike(t *testing.T) {
+	t.Parallel()
+	w, api, _ := askedWorld(prdomain.ProtectionRule{})
+	tree := gitmodel.NewObject("tree", nil)
+	by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}
+	signed := gitmodel.NewObject("commit", gitmodel.CommitObject{
+		Tree: tree.SHA, Parents: []string{api.RefSHA("main")}, Author: by, Committer: by, Message: "Signed\n",
+		Extra: []gitmodel.Header{{Key: "gpgsig", Value: "-----BEGIN PGP SIGNATURE-----\n\nabc\n-----END PGP SIGNATURE-----"}},
+	}.Encode())
+	unsigned := api.RefSHA("feature")
+	api.By("bob").CreateRef(gitmodel.HeadsPrefix+"web", "main")
+	w.Do("bob", prdomain.BranchCommitted{Repo: "acme/api", Branch: "web", ExpectedHeadID: api.RefSHA("web"), Headline: "Commit", Additions: []prdomain.File{{Path: "web.txt", ContentBase64: "aGkK"}}})
+	set := func(on bool) {
+		api.By("alice").Ruleset("a", prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch}, Rules: prdomain.RulesetRules{Signatures: on, Deletion: true}})
+	}
+	head := func(sha string, objects ...prdomain.PushedObject) {
+		w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "feature", SHA: sha, Force: true, Objects: objects})
+	}
+	set(true)
+	for _, protected := range []bool{false, true} {
+		api.By("alice").Protect("main", prdomain.ProtectionRule{Signatures: protected})
+		head(signed.SHA, prdomain.NewPushedObject(tree), prdomain.NewPushedObject(signed))
+		set(false)
+		head(api.RefSHA("web"))
+		set(true)
+		head(unsigned)
+	}
+	trunk := "web"
+	api.By("alice").Unprotect("main")
+	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", DefaultBranch: &trunk})
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw, seen := newTwin(t), map[string]string{}
+	tw.replay(events, func(i int, ev eventlog.Event) {
+		tw.now = ev.At
+		if _, there := tw.pr.PullUnder("acme/api", 1, nil); !there {
+			return
+		}
+		tw.checkLayers(fmt.Sprintf("event %d (%s)", i+1, ev.Type()))
+		tw.now = ev.At.Add(time.Hour) // mergeable is known
+		p, err := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj)).Pull(t.Context(), "alice", "acme/api", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen[tw.pull(`p.signatures`)] += p.MergeState() + " "
+		tw.now = ev.At
+	})
+	for is, want := range map[string]string{"unsigned": "BLOCKED", "unverifiable": "UNKNOWN"} {
+		if seen[is] == "" || strings.ReplaceAll(seen[is], want+" ", "") != "" {
+			t.Errorf("%s: %q, want %s alone", is, seen[is], want)
 		}
 	}
 	before := tw.dump()

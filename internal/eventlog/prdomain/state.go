@@ -54,6 +54,9 @@ type repoState struct {
 	latestStatus map[string]map[string]statusReport
 	// movers are who last moved each branch (heads.go).
 	movers map[string]mover
+	// writing is the write of several refs whose events are being applied, nil
+	// for none (writing.go).
+	writing *refsWrite
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
@@ -348,6 +351,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 // (pushSuites), in the same tick.
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
+		d.trackWrite(ev)
 		p.apply(d, ev)
 		d.trackHeads(ev)
 		d.autoMergeEnded(ev)
