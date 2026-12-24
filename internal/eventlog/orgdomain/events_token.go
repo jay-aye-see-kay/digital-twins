@@ -130,6 +130,9 @@ func (p TokenIssued) checkInstallationToken(d *Domain, ev eventlog.Event) error 
 	if fold(in.app+BotSuffix) != fold(p.Login) {
 		return fmt.Errorf("%w: installation %d is not %s's", eventlog.ErrNotAllowed, p.Installation, p.Login)
 	}
+	if in.suspended != nobody && ev.Actor != HarnessActor {
+		return fmt.Errorf("%w: %w", ErrInstallationSuspended, eventlog.ErrNotAllowed)
+	}
 	seen := map[string]bool{}
 	for _, name := range p.Repositories {
 		if seen[fold(name)] {

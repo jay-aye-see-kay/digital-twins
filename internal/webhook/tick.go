@@ -59,8 +59,8 @@ type Audience struct {
 }
 
 // Repository is every App subscribed to the event, or that gets it
-// automatically, with an installation that covers the repository and holds the
-// event's permission, then each of the repository's own webhooks that is
+// automatically, with an installation that isn't suspended, covers the
+// repository and holds the event's permission, then each of the repository's own webhooks that is
 // subscribed to it, and then each of its organisation's.
 func Repository(id int64) Audience { return Audience{repo: id} }
 
@@ -161,9 +161,14 @@ func (t *Tick) Owe(ctx context.Context, n Notice) error {
 	return nil
 }
 
-// unseen is why the notice is withheld from the recipient: its own reason, or
-// that it names a repository the installation doesn't cover.
+// unseen is why the notice is withheld from the recipient: its own reason, that
+// its installation is suspended, or that it names a repository the installation
+// doesn't cover.
 func (t *Tick) unseen(ctx context.Context, n Notice, r recipient) (string, error) {
+	// Only a notice about the installation itself comes here suspended (takes).
+	if n.Withheld == "" && r.installation != nil && r.installation.Suspension != nil && n.Action != actionSuspend {
+		return "whether an App hears of its installation while that is suspended isn't documented (open question W163)", nil
+	}
 	if n.Withheld != "" || n.To.beside == 0 || r.installation == nil {
 		return n.Withheld, nil
 	}
@@ -294,9 +299,11 @@ func (t *Tick) appRecipients(ctx context.Context, a Audience) ([]recipient, erro
 	return out, nil
 }
 
-// takes reports whether an installation gets the event, by what it holds.
+// takes reports whether an installation gets the event, by what it holds. A
+// suspended one gets none: "the app's access to the GitHub API or webhook events
+// is blocked for that account" (GitHub's description of apps/suspend-installation).
 func (a Audience) takes(event string, in orgproj.Installation) bool {
-	if a.app != 0 && a.app != in.AppID || !slices.Contains(in.Events, event) {
+	if in.Suspension != nil || a.app != 0 && a.app != in.AppID || !slices.Contains(in.Events, event) {
 		return false
 	}
 	if !a.write {

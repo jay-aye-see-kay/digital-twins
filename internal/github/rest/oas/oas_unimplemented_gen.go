@@ -390,6 +390,34 @@ func (UnimplementedHandler) AppsRevokeInstallationAccessToken(ctx context.Contex
 	return ht.ErrNotImplemented
 }
 
+// AppsSuspendInstallation implements apps/suspend-installation operation.
+//
+// Suspends a GitHub App on a user, organization, or enterprise account, which blocks the app from
+// accessing the account's resources. When a GitHub App is suspended, the app's access to the GitHub
+// API or webhook events is blocked for that account.
+//
+// You must use a [JWT] to access this endpoint.
+//
+// PUT /app/installations/{installation_id}/suspended
+//
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+func (UnimplementedHandler) AppsSuspendInstallation(ctx context.Context, params AppsSuspendInstallationParams) (r AppsSuspendInstallationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// AppsUnsuspendInstallation implements apps/unsuspend-installation operation.
+//
+// Removes a GitHub App installation suspension.
+//
+// You must use a [JWT] to access this endpoint.
+//
+// DELETE /app/installations/{installation_id}/suspended
+//
+// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+func (UnimplementedHandler) AppsUnsuspendInstallation(ctx context.Context, params AppsUnsuspendInstallationParams) (r AppsUnsuspendInstallationRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // AppsUpdateWebhookConfigForApp implements apps/update-webhook-config-for-app operation.
 //
 // Updates the webhook configuration for a GitHub App. For more information about configuring a webhook

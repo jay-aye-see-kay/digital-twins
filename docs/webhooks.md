@@ -283,6 +283,8 @@ An App whose hook is active, with an installation that reaches the repository, h
 
 An installation event goes to its App whatever that subscribed to.
 
+**A suspended installation gets nothing** but the `suspend` itself: "the app's access to the GitHub API or webhook events is blocked for that account" (GitHub's description of `apps/suspend-installation`). So nothing is owed, `withheld` or made up for later. What happens to the installation itself meanwhile is [W163](#open-questions). A repository's or an organisation's own webhooks don't notice. What suspension does to tokens is in [server](server.md#apps).
+
 **A repository's own webhook** gets each event above that is about its repository (not the organisation's), if it is active and subscribed to the event or to `*`; it needs no permission, and whoever made it may be gone. Its exceptions are an App's alone: `installation`, `installation_repositories` and `merge_group`, and of the checks what only the App concerned is told ("repository and organization webhooks only receive payloads for the `created` and `completed` event types" [S1], and of a suite's only `completed`). `*` is of the events the twin sends, not GitHub's others.
 
 **An organisation's own webhook** gets the same of every repository in the organisation, private and archived ones and those made later included, and besides them `repository` `deleted`. It gets the organisation's own events too: `organization`, `team`, `membership` and `org_block`.
@@ -380,6 +382,7 @@ An installation event goes to its App whatever that subscribed to.
 |  | `withheld` | An annotated tag [W52](#open-questions), a ref that is neither branch nor tag [W53](#open-questions), a renamed branch [W54](#open-questions), a new ref with commits another ref had [W51](#open-questions), a move between unrelated histories [W60](#open-questions) |
 | `installation` (built) | `created`, `deleted` | `app_installed`, `app_uninstalled`. `repositories` is every one it covers, for a selection of all too |
 |  | `new_permissions_accepted` | An `app_installation_changed` that adds a permission or raises one. One that only takes some away is [W17](#open-questions) |
+|  | `suspend`, `unsuspend` | `app_installation_suspended`, `app_installation_unsuspended`, whichever side made them. The installation is as it is after it, so `suspended_at` and `suspended_by` are there in the first and null in the second |
 | `installation_repositories` (built) | `added`, `removed` | An `app_installation_changed`, by the repositories covered before and after: a notice for each that isn't empty. A change of the selection that adds none is [W18](#open-questions); a repository made or deleted is [W19](#open-questions) |
 | `ping` (built) | (no action) | An App registered with an active hook. A repository's or an organisation's own webhook, when it is created or when someone asks: an inactive one is [W95](#open-questions) |
 | `branch_protection_rule` (built) | `created`, `edited` (`changes`), `deleted` | [Its own events](domain-branch-protection.md#causes), whichever way they came, one for each write (W67). An edit that changes nothing the payload shows is [W62](#open-questions) |
@@ -411,7 +414,7 @@ An installation event goes to its App whatever that subscribed to.
 
 **One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: that of the list `families` in `catalogue.go`: the App's own events, `push`, then `pull_request` by number, `merge_group`, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `issues`, `issue_comment`, `label`, `milestone`, `check_run`, `check_suite`, `status`, `branch_protection_rule`, `registry_package`, `repository_ruleset`, `repository`, `public`, `fork`, `create`, `delete`, `star`, `watch`, `organization`, `team`, `membership`, `team_add`, `member`, `org_block`; within each, notices in the order the rule owes them, then [webhooks](#who-gets-a-delivery).
 
-**Later**, `withheld` by name where the App has the event: `pull_request`'s `stacked` (not modelled); `issues`' `field_added` and `field_removed`, and `label`'s `archived` and `unarchived`, which no event causes here (neither is modelled); `issue_comment`'s `pinned` and `unpinned`; `installation`'s `suspend` and `unsuspend` (suspension isn't modelled); `repository`'s `renamed` and `transferred`, and `organization`'s `renamed` and `deleted`, which no event causes here. Every other webhook event can't be subscribed to yet: `sub_issues`, `issue_dependencies`, `workflow_run` and the rest.
+**Later**, `withheld` by name where the App has the event: `pull_request`'s `stacked` (not modelled); `issues`' `field_added` and `field_removed`, and `label`'s `archived` and `unarchived`, which no event causes here (neither is modelled); `issue_comment`'s `pinned` and `unpinned`; `repository`'s `renamed` and `transferred`, and `organization`'s `renamed` and `deleted`, which no event causes here. Every other webhook event can't be subscribed to yet: `sub_issues`, `issue_dependencies`, `workflow_run` and the rest.
 
 ### Adding an event
 
@@ -545,6 +548,14 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W150 | Does an installation that doesn't cover a repository hear `team` name it? | `withheld` |
 | W151 | Is `user` in `member_invited` who is invited? It has no description | It is; left out for an address |
 | W152 | Does another permission on a repository send `team` `edited`? Its description names only the name, description and visibility, and its `changes` have the repository's permissions. They have three flags: what of maintain and triage? | Sent, with the three as they hold for the old permission: from maintain, `push` is true and `admin` false |
+| W160 | With what status and words does GitHub refuse an App's token once its installation is suspended, over REST, GraphQL, git and the registries, and an App that makes a new one? That it is blocked is documented; the 403 "This installation has been suspended" that clients report is from memory, in no pinned document | 501, by name, at each of them, whatever is asked for: public repositories and revoking the token too |
+| W161 | What answers `PUT /app/installations/{id}/suspended` for an installation that is suspended, and `DELETE` for one that isn't? The description has a 204 and a 404, and speaks of neither | 501, by name, recording nothing |
+| W162 | May an App lift a suspension that the organisation made, or the organisation the App's? | 501, by name, recording nothing; an event that tells of it is refused |
+| W163 | Does an App hear what happens to its installation while that is suspended: `deleted`, `new_permissions_accepted`, `installation_repositories`? | `withheld` |
+| W164 | Is a delivery that was owed before the suspension still sent, and can one be redelivered during it? | Sent, as its event came first. A redelivery is 501, by name |
+| W165 | Who is `suspended_by`, and a delivery's `sender`, when the App suspends its installation itself? Does suspending move `updated_at`, and is `suspended_at` written as the installation's other times are? | The App's bot. Yes, and so does unsuspending. Yes |
+| W166 | Is an App whose installation is suspended still one that a repository has: does a push make a [check suite](domain-checks.md) for it, does its approval still count, is it still on a bypass list? | As if it weren't suspended: the documents name its access alone |
+| W167 | Does a token made before a suspension work again after it, if its hour isn't over? Is a suspended installation listed, and counted in `installations_count`? | Yes, both: it is to "temporarily suspend an app's access" (the description of `apps/delete-installation`), and the lists' schema has `suspended_at` |
 
 ## Sources
 

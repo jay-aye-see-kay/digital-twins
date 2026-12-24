@@ -49,6 +49,15 @@ type Installation struct {
 	// permissions this installation holds. Never nil.
 	Events               []string
 	CreatedAt, UpdatedAt time.Time
+	// Suspension is nil for an installation that isn't suspended.
+	Suspension *Suspension
+}
+
+// Suspension is when an installation was suspended, and by whom: an owner of
+// the organisation, or the App's bot for the App itself.
+type Suspension struct {
+	At time.Time
+	By Actor
 }
 
 const appColumns = `ap.id, ap.slug, ap.name, ap.description, o.id, o.kind, o.login, ` + legacyOwner + `, d.client_id, d.url, d.public_key,
@@ -160,7 +169,11 @@ func (r *Reader) installations(ctx context.Context, cond string, args ...any) ([
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (Installation, error) {
 		var in Installation
 		var created, updated string
-		a, err := scanAccount(rows.Scan, &in.ID, &in.AppID, &in.AppSlug, &in.ClientID, &in.Selection, &created, &updated)
+		var suspended, byKind, byLogin sql.NullString
+		var byID sql.NullInt64
+		var byLegacy sql.NullBool
+		a, err := scanAccount(rows.Scan, &in.ID, &in.AppID, &in.AppSlug, &in.ClientID, &in.Selection, &created, &updated,
+			&suspended, &byID, &byKind, &byLogin, &byLegacy)
 		if err != nil {
 			return in, err
 		}
@@ -171,10 +184,18 @@ func (r *Reader) installations(ctx context.Context, cond string, args ...any) ([
 		if in.UpdatedAt, err = projection.ParseTime(updated); err != nil {
 			return in, fmt.Errorf("%w: installation updated_at: %w", projection.ErrDatabase, err)
 		}
+		if suspended.Valid {
+			at, err := projection.ParseTime(suspended.String)
+			if err != nil {
+				return in, fmt.Errorf("%w: installation suspended_at: %w", projection.ErrDatabase, err)
+			}
+			in.Suspension = &Suspension{At: at, By: Actor{ID: byID.Int64, Kind: byKind.String, Login: byLogin.String, Legacy: byLegacy.Bool}}
+		}
 		return in, nil
-	}, `SELECT `+accountColumns+`, i.id, ap.id, ap.slug, d.client_id, i.selection, i.created_at, i.updated_at
+	}, `SELECT `+accountColumns+`, i.id, ap.id, ap.slug, d.client_id, i.selection, i.created_at, i.updated_at,
+			i.suspended_at, o.id, o.kind, o.login, `+legacyOwner+`
 		FROM installations i JOIN apps ap ON ap.id = i.app_id JOIN app_details d ON d.app_id = ap.id
-		JOIN actors a ON a.id = i.org_id
+		JOIN actors a ON a.id = i.org_id LEFT JOIN actors o ON o.id = i.suspended_by
 		WHERE `+cond+` ORDER BY i.id`, args...)
 	if err != nil {
 		return nil, err

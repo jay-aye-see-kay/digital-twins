@@ -89,9 +89,12 @@ func (h *handler) bearer(r *http.Request) (auth.Credential, registry.Answer, err
 		return auth.Credential{}, unbuilt("an Authorization that isn't a bearer, such as npm's _auth (K38)"), nil
 	}
 	c, err := h.authn.Credential(r.Context(), strings.TrimSpace(token))
-	if errors.Is(err, auth.ErrBadCredentials) {
+	switch {
+	case errors.Is(err, auth.ErrBadCredentials):
 		return auth.Credential{}, unbuilt("a token that nobody issued, or that has ended (K16)"), nil
-	} else if err != nil {
+	case errors.Is(err, auth.ErrSuspended):
+		return auth.Credential{}, failure(http.StatusNotImplemented, auth.SuspendedMessage()), nil
+	case err != nil:
 		return auth.Credential{}, nil, fmt.Errorf("an npm request's credential: %w", err)
 	}
 	return c, nil, nil

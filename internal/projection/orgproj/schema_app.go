@@ -88,6 +88,10 @@ func appTables() []string {
 		selection TEXT NOT NULL CHECK (selection IN ('all', 'selected')),
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL,
+		-- when, and by whom, it was suspended; NULL while it isn't
+		suspended_at TEXT,
+		suspended_by INTEGER REFERENCES actors (id) ON DELETE NO ACTION,
+		CHECK ((suspended_at IS NULL) = (suspended_by IS NULL)),
 		UNIQUE (app_id, org_id)
 	) STRICT`,
 		`CREATE TABLE installation_repos (
