@@ -130,6 +130,10 @@ func (f *fixture) query(token, query string) reply {
 	return f.do(http.MethodPost, "/graphql", token, string(body))
 }
 
+// unbuiltPath is a GET the twin hasn't built, and notImplementedREST its
+// answer: the one place to name another when a card builds this one.
+const unbuiltPath = "/orgs/acme/interaction-limits"
+
 const (
 	unimplementedQuery    = `{ codeOfConduct(key: "x") { name } }`
 	notImplementedREST    = `{"message":"not implemented","documentation_url":"https://docs.github.com/rest/interactions/orgs#get-interaction-restrictions-for-an-organization","operation":"interactions/get-restrictions-for-org","status":"501"}`
@@ -145,7 +149,7 @@ func TestEndToEnd(t *testing.T) {
 	f := newManual(t)
 
 	for _, token := range []string{"alice-token", "bob-token", ""} {
-		r := f.do(http.MethodGet, "/orgs/acme/interaction-limits", token, "")
+		r := f.do(http.MethodGet, unbuiltPath, token, "")
 		if r.status != http.StatusNotImplemented || r.body != notImplementedREST || r.header.Get("X-Github-Api-Version-Selected") != "2022-11-28" {
 			t.Errorf("REST as %q: %d %s", token, r.status, r.body)
 		}
@@ -170,20 +174,20 @@ func TestEndToEnd(t *testing.T) {
 	if r := f.graphql(""); r.status != http.StatusForbidden || r.header.Get("X-Ratelimit-Resource") != "graphql" {
 		t.Errorf("anonymous GraphQL: %d %s", r.status, r.body)
 	}
-	for _, r := range []reply{f.do(http.MethodGet, "/orgs/acme/interaction-limits", "bogus", ""), f.graphql("bogus")} {
+	for _, r := range []reply{f.do(http.MethodGet, unbuiltPath, "bogus", ""), f.graphql("bogus")} {
 		if r.status != http.StatusUnauthorized || r.body != unauthorizedBody {
 			t.Errorf("unknown token: %d %s", r.status, r.body)
 		}
 	}
 
 	// Carol and her token exist only once the clock reaches them.
-	if r := f.do(http.MethodGet, "/orgs/acme/interaction-limits", "carol-token", ""); r.status != http.StatusUnauthorized {
+	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusUnauthorized {
 		t.Errorf("carol before her time: %d %s, want 401", r.status, r.body)
 	}
 	if r := f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"1h2m"}`); r.status != http.StatusOK {
 		t.Fatalf("advance: %d %s", r.status, r.body)
 	}
-	if r := f.do(http.MethodGet, "/orgs/acme/interaction-limits", "carol-token", ""); r.status != http.StatusNotImplemented || r.body != notImplementedREST {
+	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusNotImplemented || r.body != notImplementedREST {
 		t.Errorf("carol after her time: %d %s, want 501", r.status, r.body)
 	}
 	if r := f.query("carol-token", orgQ); r.body != `{"data":{"viewer":{"login":"carol"},"organization":{"login":"acme","viewerIsAMember":false,"repositories":{"nodes":[{"name":"web"}]}}}}` {
@@ -195,7 +199,7 @@ func TestEndToEnd(t *testing.T) {
 	if r.status != http.StatusOK {
 		t.Fatalf("issue a token: %d %s", r.status, r.body)
 	}
-	if r := f.do(http.MethodGet, "/orgs/acme/interaction-limits", "bob-new", ""); r.status != http.StatusNotImplemented {
+	if r := f.do(http.MethodGet, unbuiltPath, "bob-new", ""); r.status != http.StatusNotImplemented {
 		t.Errorf("a token issued over the control plane: %d %s", r.status, r.body)
 	}
 }
@@ -207,7 +211,7 @@ func TestRoutesAreGitHubsOwn(t *testing.T) {
 	if r := f.do(http.MethodGet, "/no/such/path", "alice-token", ""); r.status != http.StatusNotFound {
 		t.Errorf("unknown REST path: %d %s", r.status, r.body)
 	}
-	if r := f.do(http.MethodGet, "/orgs/acme/interaction-limits", "alice-token", ""); r.status != http.StatusNotImplemented {
+	if r := f.do(http.MethodGet, unbuiltPath, "alice-token", ""); r.status != http.StatusNotImplemented {
 		t.Errorf("a route the twin does not serve: %d %s", r.status, r.body)
 	}
 	// A GET on /graphql isn't a transport the twin serves.
@@ -292,13 +296,13 @@ func TestWallClockDueEventsAppearOnRequest(t *testing.T) {
 	var mu sync.Mutex
 	clk := clock.NewWallFrom(func() time.Time { mu.Lock(); defer mu.Unlock(); return now })
 	f := newFixture(t, clk)
-	if r := f.do(http.MethodGet, "/orgs/acme/interaction-limits", "carol-token", ""); r.status != http.StatusUnauthorized {
+	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusUnauthorized {
 		t.Fatalf("before: %d %s", r.status, r.body)
 	}
 	mu.Lock()
 	now = start().Add(2 * time.Hour)
 	mu.Unlock()
-	if r := f.do(http.MethodGet, "/orgs/acme/interaction-limits", "carol-token", ""); r.status != http.StatusNotImplemented {
+	if r := f.do(http.MethodGet, unbuiltPath, "carol-token", ""); r.status != http.StatusNotImplemented {
 		t.Errorf("after the wall clock passed carol's time: %d %s", r.status, r.body)
 	}
 }
@@ -339,7 +343,7 @@ func TestConcurrentRequests(t *testing.T) {
 				if r := f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusOK {
 					t.Errorf("append: %d %s", r.status, r.body)
 				}
-				if r := f.do(http.MethodGet, "/orgs/acme/interaction-limits", "alice-token", ""); r.status != http.StatusNotImplemented {
+				if r := f.do(http.MethodGet, unbuiltPath, "alice-token", ""); r.status != http.StatusNotImplemented {
 					t.Errorf("REST: %d %s", r.status, r.body)
 				}
 				if r := f.graphql("bob-token"); r.body != notImplementedGraphQL {
@@ -359,7 +363,7 @@ func TestConcurrentRequests(t *testing.T) {
 	if got, want := f.twin.Status().Seq, int64(9+clients*rounds); got < want {
 		t.Errorf("seq = %d, want at least %d", got, want)
 	}
-	if r := f.do(http.MethodGet, "/orgs/acme/interaction-limits", fmt.Sprintf("bob-%d-%d", clients-1, rounds-1), ""); r.status != http.StatusNotImplemented {
+	if r := f.do(http.MethodGet, unbuiltPath, fmt.Sprintf("bob-%d-%d", clients-1, rounds-1), ""); r.status != http.StatusNotImplemented {
 		t.Errorf("the last token issued: %d %s", r.status, r.body)
 	}
 }

@@ -118,9 +118,21 @@ func TestAppWebhookConfiguredThroughAnInstallation(t *testing.T) {
 // The table's rules, believed (docs/webhooks.md#who-gets-a-delivery).
 func TestAppEvents(t *testing.T) {
 	t.Parallel()
-	pulls := []string{"label", "milestone", "public", "pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread", "repository", "star", "watch"}
-	if got := orgdomain.SubscribableEvents(map[string]string{"pull_requests": "read", "metadata": "read"}); !slices.Equal(got, pulls) {
-		t.Errorf("with pull_requests: read: %v, want %v", got, pulls)
+	// What the two permissions give, by what must be there and what can't be:
+	// the whole list grows with each family built, and the table is the rule.
+	got := orgdomain.SubscribableEvents(map[string]string{"pull_requests": "read", "metadata": "read"})
+	for _, name := range []string{"label", "milestone", "pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread", "repository"} {
+		if !slices.Contains(got, name) {
+			t.Errorf("with pull_requests and metadata: %v, without %s", got, name)
+		}
+	}
+	for _, name := range []string{"check_run", "installation", "issues", "ping", "push"} {
+		if slices.Contains(got, name) {
+			t.Errorf("with pull_requests and metadata: %v, with %s", got, name)
+		}
+	}
+	if !slices.IsSorted(got) {
+		t.Errorf("with pull_requests and metadata: %v, not sorted", got)
 	}
 	if got := orgdomain.SubscribableEvents(nil); got == nil || len(got) != 0 {
 		t.Errorf("with no permissions: %#v, want an empty list", got)

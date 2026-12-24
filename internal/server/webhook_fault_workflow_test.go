@@ -301,13 +301,15 @@ func TestDeliveryRulesOverlap(t *testing.T) {
 	h.comment("five")
 	h.deliver("", "five")
 
+	// sponsorship is one of GitHub's events the twin is furthest from sending, so
+	// that no family built needs another named here.
 	for rule, want := range map[string]struct {
 		status int
 		words  string
 	}{
 		`{"webhook":{},"effect":"timeout"}`:                    {http.StatusUnprocessableEntity, "delivery_timeout"},
 		`{"path":"/user","effect":"drop"}`:                     {http.StatusUnprocessableEntity, "bad_gateway"},
-		`{"webhook":{"event":"workflow_run"},"effect":"drop"}`: {http.StatusUnprocessableEntity, `\"workflow_run\" isn't a webhook event the twin sends`},
+		`{"webhook":{"event":"sponsorship"},"effect":"drop"}`:  {http.StatusUnprocessableEntity, `\"sponsorship\" isn't a webhook event the twin sends`},
 		`{"webhook":{"name":"issue_comment"},"effect":"drop"}`: {http.StatusBadRequest, "name"},
 	} {
 		if r := h.f.do(http.MethodPost, "/_twin/faults", "", rule); r.status != want.status || !strings.Contains(r.body, want.words) {
