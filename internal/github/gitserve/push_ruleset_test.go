@@ -97,6 +97,12 @@ func TestPushPastRulesets(t *testing.T) {
 	// Git puts deletions first.
 	p.says(alice, append(bypassed("old", "Cannot delete this branch"), bypassed("cut/a", "Cannot create ref due to creations being restricted.")...), ":old", "main:cut/a", "main:free")
 	p.says(owen, nil, "main:stable")
+	// Someone exempt is told nothing of that ruleset, and where whether they are isn't
+	// known, that.
+	g.ruleset("quiet", "refs/heads/quiet/*", `{"creation":true},"bypass":[{"user":"alice","mode":"exempt"}]`)
+	g.ruleset("maybe", "refs/heads/maybe", `{"creation":true},"bypass":[{"user":"alice","mode":"always"},{"user":"owen","mode":"always"},{"role":"write","mode":"exempt"}]`)
+	p.says(alice, nil, "main:quiet/a")
+	p.says(owen, []string{`remote: not implemented: whether the push of refs/heads/maybe bypassed a rule: branch protection: whether they are exempt isn't known: the ruleset "maybe" exempts the role write, and theirs is higher (R4)`}, "main:maybe")
 	p.refused(alice, append(ruled("merged", "merged", "Cannot create ref due to creations being restricted."), rejected("main -> merged", byRuleset)), "main:merged")
 	if got := refs(t, p.mirror("acme/api", alice)); got["refs/heads/kept"] != old || got["refs/heads/cut/a"] != next || got["refs/heads/old"] != "" {
 		t.Errorf("the refs after the pushes: %v", got)

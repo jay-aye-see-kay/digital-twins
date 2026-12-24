@@ -223,7 +223,7 @@ func TestRulesetWritesAreTheSameEvent(t *testing.T) { //nolint:funlen // one tab
 			body:  `{"rules":[{"type":"pull_request","parameters":{` + strings.Replace(five, `count":2`, `count":11`, 1) + `}}]}`,
 			input: `rules: [{type: PULL_REQUEST, parameters: {pullRequest: {` + strings.Replace(gqlFive, `Count: 2`, `Count: 11`, 1) + `}}}]`, typ: refusedNI, says: "want 0 to 10"},
 		{name: "an exempt actor", method: http.MethodPut, body: `{"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"exempt"}]}`,
-			input: `bypassActors: [{repositoryRoleDatabaseId: 5, bypassMode: EXEMPT}]`, typ: refusedNI, says: "the bypass mode exempt"},
+			input: `bypassActors: [{repositoryRoleDatabaseId: 5, bypassMode: EXEMPT}]`},
 		{name: "deploy keys", method: http.MethodPut, body: `{"bypass_actors":[{"actor_id":null,"actor_type":"DeployKey","bypass_mode":"always"}]}`,
 			input: `bypassActors: [{deployKey: true, bypassMode: ALWAYS}]`, typ: refusedNI, says: "a deploy key as a bypass actor"},
 		{name: "a role that isn't there", method: http.MethodPut, body: `{"bypass_actors":[{"actor_id":1,"actor_type":"RepositoryRole","bypass_mode":"always"}]}`,

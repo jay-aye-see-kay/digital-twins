@@ -20,6 +20,7 @@ func pullRequestPayload(ctx context.Context, s *service, x *exchange, p webhook.
 	if err != nil {
 		return nil, fmt.Errorf("payload pull request: %w", err)
 	}
+	pr = pr.ForAnyone() // a payload has no one who asks (R162)
 	pull, err := s.pullObj(ctx, x, x.viewer, pr, true)
 	if err != nil {
 		return nil, err

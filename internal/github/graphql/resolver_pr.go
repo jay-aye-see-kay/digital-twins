@@ -186,13 +186,16 @@ func (pr pullRequestResolver) HeadRepositoryOwner(ctx context.Context, obj *mode
 // ReviewDecision is the projection's reviewDecision (prproj decision.go):
 // null without a rule requiring reviews until someone gives a verdict, and not
 // implemented where it turns on something that isn't known
-// (reviewwrite.WhyUnknown).
+// (reviewwrite.WhyUnknown), or on a ruleset the viewer is exempt from (R161).
 func (pr pullRequestResolver) ReviewDecision(ctx context.Context, obj *model.PullRequest) (*model.PullRequestReviewDecision, error) {
 	id, err := pullIDOf(obj.ID)
 	if err != nil {
 		return nil, err
 	}
 	decision, err := pr.r.pulls.ReviewDecision(ctx, viewerOf(ctx), id)
+	if errors.Is(err, prdomain.ErrRulesetUnmodelled) {
+		return nil, notImplementedArg("PullRequest.reviewDecision under " + prdomain.RulesetCase(err))
+	}
 	if err != nil {
 		return nil, fail(err, fmt.Sprintf(missingPull, obj.Number))
 	}

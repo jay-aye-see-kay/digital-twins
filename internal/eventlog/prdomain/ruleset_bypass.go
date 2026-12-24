@@ -2,9 +2,11 @@ package prdomain
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
@@ -53,7 +55,51 @@ func bypassOf(a RuleActor, list []BypassActor) listedMode {
 // passes says whether the mode lets its actor past: always, or at the merge of a
 // pull request alone.
 func (m BypassMode) passes(atMerge bool) bool {
-	return m == BypassAlways || atMerge && m == BypassPullRequest
+	return m == BypassAlways || m == BypassExempt || atMerge && m == BypassPullRequest
+}
+
+// ErrExemptUnknown is a case that turns on whether a bypass actor is exempt, where
+// an entry that may not reach them says so (R4, R40). It comes with
+// ErrProtectionUnmodelled.
+var ErrExemptUnknown = errors.New("whether they are exempt isn't known")
+
+// exempts says whether the layer isn't there for the actor: a ruleset's whose
+// bypass exempts them. The error is ErrExemptUnknown where only an entry whose reach
+// isn't known does.
+func (l Layer) exempts(a RuleActor) (bool, error) {
+	if l.Ruleset == nil {
+		return false, nil
+	}
+	m := bypassOf(a, l.Ruleset.Bypass)
+	switch {
+	case m.Known == BypassExempt:
+		return true, nil
+	case m.Maybe != BypassExempt:
+		return false, nil
+	case a.Bot:
+		return false, fmt.Errorf("%w: %w: %w: the ruleset %q exempts the role %s, and they are an App with as much access (R40)", eventlog.ErrInvalid, ErrProtectionUnmodelled, ErrExemptUnknown, l.Source.Name, m.Role)
+	}
+	return false, fmt.Errorf("%w: %w: %w: the ruleset %q exempts the role %s, and theirs is higher (R4)", eventlog.ErrInvalid, ErrProtectionUnmodelled, ErrExemptUnknown, l.Source.Name, m.Role)
+}
+
+// Evaluated are the layers that are there for an actor: all but the rulesets they
+// are exempt from, whose rules aren't run for them
+// (docs/rulesets.md#exempt). atLeast leaves out those too that may exempt them, so
+// what the two say alike is known; doubt is ErrExemptUnknown for the first such.
+func Evaluated(a RuleActor, layers []Layer) (evaluated, atLeast []Layer, doubt error) {
+	for _, l := range layers {
+		exempt, err := l.exempts(a)
+		if exempt {
+			continue
+		}
+		evaluated = append(evaluated, l)
+		if err == nil {
+			atLeast = append(atLeast, l)
+		} else if doubt == nil {
+			doubt = err
+		}
+	}
+	return evaluated, atLeast, doubt
 }
 
 // passage is what a ruleset that gives the actor this does to them, whichever of

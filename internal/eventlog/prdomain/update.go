@@ -146,7 +146,9 @@ func (c BranchChange) countChecks(vs []Violation, layers []Layer, counts func(La
 
 // Bypassed are what an actor's change of a branch goes against in the rulesets
 // that let them past, which someone who pushes is told of once it is made. One
-// protection lets past isn't there: what GitHub says of it isn't known (R11).
+// protection lets past isn't there: what GitHub says of it isn't known (R11). Nor is
+// one they are exempt from, whose rules aren't run; where that isn't known, nothing
+// is, and the error is ErrExemptUnknown.
 // Beside them the error is ErrProtectionUnmodelled where the change also goes
 // against signatures that the twin can't verify, so whether it is told of those
 // isn't known (R131).
@@ -154,11 +156,17 @@ func Bypassed(a RuleActor, layers []Layer, c BranchChange) ([]Violation, error) 
 	past := func(l Layer) (bool, error) {
 		return l.Ruleset != nil && WhoPasses(a, l, BlockUpdate, false) == Skipped, nil
 	}
+	layers, _, _ = Evaluated(a, layers)
 	var out []Violation
 	for _, l := range layers {
-		if on, _ := past(l); on {
-			out = withViolations(out, c.against(l))
+		if on, _ := past(l); !on {
+			continue
 		}
+		vs := c.against(l)
+		if _, doubt := l.exempts(a); doubt != nil && len(vs) > 0 {
+			return nil, doubt
+		}
+		out = withViolations(out, vs)
 	}
 	if err := c.countChecks(out, layers, past); err != nil {
 		return nil, err
