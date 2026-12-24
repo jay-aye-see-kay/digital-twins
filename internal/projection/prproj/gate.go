@@ -226,6 +226,10 @@ func pullSignatures(ctx context.Context, q projection.Querier, pullID, repoID in
 	if err != nil || len(shas) == 0 {
 		return prdomain.SignaturesVerified, err
 	}
+	return signaturesOf(ctx, q, repoID, shas)
+}
+
+func signaturesOf(ctx context.Context, q projection.Querier, repoID int64, shas []string) (prdomain.Signatures, error) {
 	store, err := loadStore(ctx, q, repoID)
 	if err != nil {
 		return "", err
@@ -257,15 +261,20 @@ func conversationsOpen(ctx context.Context, q projection.Querier, pullID, repoID
 	if err != nil {
 		return false, err
 	}
-	threads, err := queryAll(ctx, q, func(rows *sql.Rows) (prdomain.GateThread, error) {
-		var x prdomain.GateThread
-		return x, scanErr(rows.Scan(&x.Resolved, &x.Pending))
-	}, `SELECT t.is_resolved, r.state = '`+pendingState+`' FROM review_threads t JOIN review_comments c ON c.id = t.id JOIN reviews r ON r.id = c.review_id
-		WHERE t.pull_id = ? ORDER BY t.id`, pullID)
+	threads, err := gateThreads(ctx, q, pullID)
 	if err != nil {
 		return false, err
 	}
 	return prdomain.ConversationsOpen(slices.Contains(required, true), threads), nil
+}
+
+// gateThreads are a pull request's review threads, for the gate.
+func gateThreads(ctx context.Context, q projection.Querier, pullID int64) ([]prdomain.GateThread, error) {
+	return queryAll(ctx, q, func(rows *sql.Rows) (prdomain.GateThread, error) {
+		var x prdomain.GateThread
+		return x, scanErr(rows.Scan(&x.Resolved, &x.Pending))
+	}, `SELECT t.is_resolved, r.state = '`+pendingState+`' FROM review_threads t JOIN review_comments c ON c.id = t.id JOIN reviews r ON r.id = c.review_id
+		WHERE t.pull_id = ? ORDER BY t.id`, pullID)
 }
 
 // ConversationsOpen says whether the base branch's rule holds a merge of a
@@ -396,21 +405,32 @@ func (e *env) layerChecks(ctx context.Context, repoID int64, layers []prdomain.L
 	}
 	out := map[prdomain.RuleSource]prdomain.ChecksGate{}
 	for _, l := range layers {
-		var required []prdomain.GateRequirement
-		if c := l.Rule.Checks; c != nil {
-			for _, x := range c.Required {
-				q := prdomain.GateRequirement{Context: x.Context}
-				if x.AppID != nil {
-					if q.App, err = one[string](ctx, e.db, `SELECT lower(slug) FROM apps WHERE id = ?`, *x.AppID); err != nil {
-						return nil, err
-					}
-				}
-				required = append(required, q)
-			}
+		required, err := e.layerRequires(ctx, l)
+		if err != nil {
+			return nil, err
 		}
 		out[l.Source] = prdomain.Gate(required, reports)
 	}
 	return out, nil
+}
+
+// layerRequires are the contexts a layer requires, for the gate.
+func (e *env) layerRequires(ctx context.Context, l prdomain.Layer) ([]prdomain.GateRequirement, error) {
+	if l.Rule.Checks == nil {
+		return nil, nil
+	}
+	required := make([]prdomain.GateRequirement, len(l.Rule.Checks.Required))
+	for i, x := range l.Rule.Checks.Required {
+		required[i].Context = x.Context
+		if x.AppID == nil {
+			continue
+		}
+		var err error
+		if required[i].App, err = one[string](ctx, e.db, `SELECT lower(slug) FROM apps WHERE id = ?`, *x.AppID); err != nil {
+			return nil, err
+		}
+	}
+	return required, nil
 }
 
 // MergeChecks is what a merge of a pull request meets of the checks its base

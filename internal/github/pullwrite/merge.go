@@ -266,6 +266,7 @@ func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p 
 	if err != nil {
 		return nil, fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
 	}
+	layers, _, _ = prdomain.Evaluated(by, layers) // of the rest there is nothing to bypass
 	// passed is the first layer that asks for this, unmet, and that the viewer gets
 	// past.
 	passed := func(b prdomain.Block, unmet func(prdomain.Layer, prdomain.Asks) bool) *prdomain.Layer {

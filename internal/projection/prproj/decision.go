@@ -209,11 +209,17 @@ func (r *Reader) LayerDecision(ctx context.Context, v Viewer, p Pull, l prdomain
 	if err != nil {
 		return prdomain.Decision{}, err
 	}
+	return e.decisionUnder(ctx, p, []prdomain.Layer{l})
+}
+
+// decisionUnder is what the reviews of a pull request are to these layers of its
+// base.
+func (e *env) decisionUnder(ctx context.Context, p Pull, layers []prdomain.Layer) (prdomain.Decision, error) {
 	votes, err := votesOf(ctx, e.db)
 	if err != nil {
 		return prdomain.Decision{}, err
 	}
-	a := prdomain.AsksOf([]prdomain.Layer{l})
+	a := prdomain.AsksOf(layers)
 	return askedPull{
 		id: p.ID, repo: p.RepoID, org: p.Repository.Owner.ID, base: p.BaseBranch,
 		approvals: a.Approvals, codeOwners: a.CodeOwners, lastPush: a.LastPush,

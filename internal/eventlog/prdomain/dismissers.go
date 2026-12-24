@@ -11,9 +11,11 @@ import (
 
 // MayDismiss says whether the base branch's layers let someone with write
 // dismiss a review: every one that names who may has to. A refusal by name is
-// for where only layers that may or may not let them make the difference.
+// for where only layers that may or may not let them make the difference. A
+// ruleset they are exempt from isn't asked.
 func MayDismiss(a RuleActor, layers []Layer) (bool, error) {
 	var doubt error
+	layers, _, _ = Evaluated(a, layers)
 	for _, l := range layers {
 		may, err := l.mayDismiss(a)
 		switch {

@@ -61,7 +61,6 @@ func EnableAutoMerge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer
 		return AutoMergeAnswer{}, fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
 	}
 	holding, _ := prdomain.Holding(by, layers, prdomain.BlockRestricted, true)
-	asks := prdomain.AsksOf(layers)
 	switch {
 	case len(layers) == 0:
 		return refused(msgAutoMergeNoRule)
@@ -71,12 +70,14 @@ func EnableAutoMerge(ctx context.Context, reader *prproj.Reader, v prproj.Viewer
 		return answer, nil
 	case prdomain.AsksOf(holding).Restricted:
 		return refused(msgAutoMergeRestricted)
+	case prdomain.ExemptFromMerge(by, layers):
+		return unknown("as someone who is, or may be, exempt from a ruleset of the base branch (R160)")
 	case !prdomain.MethodAllowed(settings, layers, method):
 		if method == gitmodel.MergeCommit {
 			return refused(msgAutoMergeMethodOff)
 		}
 		return unknown("with a method the repository doesn't allow (" + string(method) + ")")
-	case asks.LinearHistory && method == gitmodel.MergeCommit:
+	case prdomain.AsksOf(layers).LinearHistory && method == gitmodel.MergeCommit:
 		return unknown("with a merge commit where the base branch's rule asks for a linear history")
 	case p.HeadDeleted:
 		return unknown("on a pull request whose head branch is gone")

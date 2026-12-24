@@ -99,10 +99,11 @@ func (pr pullRequestResolver) mergeText(ctx context.Context, obj *model.PullRequ
 	case p.State != prdomain.Open:
 		return "", "", viewerNI(ctx, "on a pull request that isn't open")
 	}
-	_, layers, err := pr.r.pulls.LayersFor(ctx, k.v, p.Repository, p.BaseBranch)
+	by, layers, err := pr.r.pulls.LayersFor(ctx, k.v, p.Repository, p.BaseBranch)
 	if err != nil {
 		return "", "", fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
 	}
+	layers, _, _ = prdomain.Evaluated(by, layers)
 	if !prdomain.MethodAllowed(p.Repository.Settings, layers, method) {
 		return "", "", viewerNI(ctx, "for a merge method the repository doesn't allow")
 	}
@@ -235,6 +236,7 @@ func (pr pullRequestResolver) ViewerCanMergeAsAdmin(ctx context.Context, obj *mo
 	if err != nil {
 		return false, fmt.Errorf("twin: the rule on %s: %w", p.BaseBranch, err)
 	}
+	layers, _, _ = prdomain.Evaluated(by, layers) // of the rest there is nothing to bypass
 	rule := slices.DeleteFunc(slices.Clone(layers), func(l prdomain.Layer) bool { return l.Ruleset != nil })
 	may, unknown := asAdminUnderRulesets(by, k.Perm.AtLeast(orgdomain.Admin), layers)
 	holding, doubt := prdomain.Holding(by, rule, prdomain.BlockChecks, true)

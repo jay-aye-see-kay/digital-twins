@@ -326,7 +326,8 @@ func refusedMessage(repo string, refused []refusedRef) string {
 // it: a line for each branch, and what it would have been refused for, as a
 // refusal has it (docs/rulesets.md#the-words, believed). Protection's own
 // exemptions print nothing (R11). Where part of it isn't known, the twin says so in
-// its own words: the push is taken all the same (R131).
+// its own words: the push is taken all the same (R131). One exempt from a ruleset is
+// told nothing of it.
 func (h *Handler) bypassNotice(ctx context.Context, c auth.Credential, repo orgproj.Repo, cmds []command) (string, error) {
 	var (
 		b      strings.Builder
@@ -351,7 +352,10 @@ func (h *Handler) bypassNotice(ctx context.Context, c auth.Credential, repo orgp
 		for _, v := range past {
 			b.WriteString("\n- " + v.Words + "\n")
 		}
-		if unknown {
+		switch {
+		case errors.Is(err, prdomain.ErrExemptUnknown):
+			b.WriteString("not implemented: whether the push of " + ref + " bypassed a rule: " + prdomain.ProtectionCase(err) + "\n")
+		case unknown:
 			b.WriteString("not implemented: whether the push of " + ref + " bypassed a rule about signatures: " + prdomain.ProtectionCase(err) + " (R131)\n")
 		}
 	}
