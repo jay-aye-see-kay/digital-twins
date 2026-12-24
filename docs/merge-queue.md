@@ -9,7 +9,8 @@ It extends [branch protection](domain-branch-protection.md) and [rulesets](rules
 - A ruleset's queue with `ALLGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing and dequeuing are GraphQL's two mutations, a seed's or `/_twin/events`'.
 - What the rule [holds](#what-the-rule-holds) of a merge or a push, over every API and git.
 - The [reads](#reading-it) of both APIs, but for the two estimates.
-- The rest is a design, refused by name: `merge-async` and auto-merge on a branch with a queue; webhooks, which are withheld; protection's own setting; `jump` and `HEADGREEN`.
+- Its [webhooks](#webhooks): an App that tests what `merge_group` asks for sees its pull request land.
+- The rest is a design, refused by name: `merge-async` and auto-merge on a branch with a queue; protection's own setting; `jump` and `HEADGREEN`.
 
 ## The queue
 
@@ -234,18 +235,23 @@ There is no operation for a queue (D spec). It shows in the ruleset's rule and `
 
 ## Webhooks
 
+Built (`webhook/family_merge_group.go`), as [any event's](webhooks.md) are, whatever the event that moved the queue: `prdomain.MovesQueues` says which types can, and a test holds it to what happens.
+
 | Event | Actions | Notes |
 | --- | --- | --- |
-| `merge_group` | `checks_requested` | One for each group built, and built again. Needs Merge queues: read (D spec) |
-|  | `destroyed`, with `reason` | One for each group that goes: `merged`, `dequeued`, `invalidated` (D spec) |
+| `merge_group` | `checks_requested` | One for each group built, and built again. Needs Merge queues: read, and is an App's alone: no repository's or organisation's own webhook can subscribe (D spec) |
+|  | `destroyed`, with `reason` | One for each group that goes: `merged` as it lands, `dequeued` as its pull request leaves for any other reason, `invalidated` as that stays and is built again or not (D spec; what else but an entry ahead leaving, I, Q71) |
 | `pull_request` | `enqueued` |  |
 |  | `dequeued`, with [`reason`](#what-takes-an-entry-out) | Every exit, **a merge too** (D _generally available_). Then the pull request in it is merged already (T _legion merge_) |
 |  | `closed` | A landing, as any merge |
-| `push` | (none) | One for each branch of a group made or deleted (T _buildkite_; the deletion I), and **one for a landing**, whatever it lands |
+| `push` | (none) | One for each branch of a group made or deleted (T _buildkite_; the deletion I), and **one for a landing**, whatever it lands. That a group's branch is made is withheld where it has commits another branch had, [W51](webhooks.md#open-questions): behind another group, and with the method `MERGE`, whose commits are the head's too |
+| `create`, `delete` | (none) | Withheld for a group's branch (Q70) |
 
 - `merge_group` has `head_sha`, `head_ref` and `base_ref` as full refs, `base_sha` and `head_commit`. `base_sha` is the group's parent (D spec), so for an entry behind another it isn't the base branch's tip. A report of 2022 has it otherwise (T _base_sha_): Q21.
-- **Sender**: the bot for a landing's `push` (D _bot_, T _bot feedback_), and for `merge_group`, a removal it makes and the `closed` of a landing (I, Q22). Who asked, for `enqueued` and a manual `dequeued`.
-- **Order** (twin): `push`, the pull requests' `closed` before their `dequeued`, then `merge_group`'s `destroyed` before any `checks_requested`. Reports have both orders of `closed` and `dequeued` (T _legion merge_, _tico_), so a consumer must take either.
+- **Sender**: the bot for a landing's `push` (D _bot_, T _bot feedback_), and for `merge_group`, a group's `push`, every `dequeued` nobody asked for and the `closed` of a landing (I, Q22), whoever's report or merge brought it on. Who asked, for `enqueued` and a manual `dequeued`.
+- **Order** (twin): `push`, the base's first and then the groups' branches, deleted before made; `pull_request` by number, each one's `closed` before its `dequeued`; then `merge_group`'s `destroyed` before any `checks_requested`, both in the queue's order. Reports have both orders of `closed` and `dequeued` (T _legion merge_, _tico_), so a consumer must take either.
+- **A landing's commits** aren't `distinct` in its `push`, as their groups' branches brought them (I, from the schema's description; Q72).
+- **A group that comes and goes in one event** is never seen, and nothing is sent of it (twin): one whose commit already has a failed check, for example.
 - The `check_suite` that the push of a group's branch makes for an App is withheld by name with W36's, [any branch's made without a push](webhooks.md#open-questions).
 
 ## Open questions
@@ -275,7 +281,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | Q19 | `enqueuer` on the timeline when it was an App, and on a removal nobody asked for (one report has the bot) | refused by name |
 | Q20 | `mergeStateStatus` of one that is ready, and of one queued | as without a queue |
 | Q21 | `merge_group.base_sha` for a group behind another | its parent |
-| Q22 | The `sender` of `merge_group`, and of `closed` and `dequeued` for a landing; the actor of the timeline's `merged` | the bot; `merged` is who enqueued |
+| Q22 | The `sender` of `merge_group`, of a group's `push`, of a `dequeued` nobody asked for, and of `closed` for a landing; the actor of the timeline's `merged` | the bot; `merged` is who enqueued |
 | Q23 | Does a landing close the issues its commits and descriptions name, and as whom? One report doubts it (T _bot feedback_) | it does, as any merge |
 | Q40 | A new default branch while pull requests are in the queue of a ruleset for `~DEFAULT_BRANCH` | refused by name while any is queued |
 | Q41 | `REBASE`, and an entry whose commits can't be replayed on what is ahead, or are all there already | no group, as a conflict; one that can't be rebased onto the base isn't enqueued, by name |
@@ -292,6 +298,9 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | Q61 | The entry `dequeuePullRequest` answers: its state, position and commits once it is out | as it last stood |
 | Q62 | The answer to either mutation for a user who may read the pull request and not write | refused by name |
 | Q63 | Does an App need Merge queues: read for GraphQL's queue, as for the webhook? | it doesn't |
+| Q70 | Is `create`, or `delete`, sent beside the push of a group's branch? | withheld, one for each |
+| Q71 | `destroyed`'s `reason` when the base has moved under the queue, or a bypass or the queue's end took the pull request out. The schema has only an entry ahead being dequeued for `invalidated` | `invalidated` for a group whose pull request stays, `dequeued` for one whose leaves |
+| Q72 | Are the commits of a landing's push `distinct`? | they aren't |
 
 **Which matter most to a consumer**: Q21, for a CI that compares with the base; Q9 and Q11, for a bot that re-queues or repairs what is thrown out; Q13, since a queued pull request can be closed by anyone; Q16 and Q20, for one that decides between merging, enabling and enqueuing.
 

@@ -25,6 +25,9 @@ type WebhookEvent struct {
 	// Organizations is true for an event that is an organisation's, which a
 	// repository's own webhook can't subscribe to.
 	Organizations bool
+	// AppsOnly is true for an event that no repository's or organisation's own
+	// webhook can subscribe to, nor gets by subscribing to all.
+	AppsOnly bool
 }
 
 // WebhookEvents is the one table of the webhook events the twin serves, by
@@ -32,7 +35,7 @@ type WebhookEvent struct {
 // 2026-12-23), which gives each event's least permission. An event not here
 // can't be subscribed to, so nobody waits for one the twin never sends. Those
 // that can be are an organisation's webhook's too, and but for those marked
-// Organizations a repository's (documented: the descriptions'
+// Organizations a repository's, unless marked AppsOnly (documented: the descriptions'
 // supported-webhook-types).
 func WebhookEvents() []WebhookEvent {
 	const checks, pulls, issues, contents, metadata, members = "checks", "pull_requests", "issues", "contents", "metadata", "members"
@@ -50,6 +53,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "label", Permission: metadata},
 		{Name: "member", Permission: members},
 		{Name: "membership", Permission: members, Organizations: true},
+		{Name: "merge_group", Permission: "merge_queues", AppsOnly: true},
 		{Name: "milestone", Permission: issues, Or: pulls},
 		{Name: "org_block", Permission: "organization_administration", Organizations: true},
 		{Name: "organization", Permission: members, Organizations: true},

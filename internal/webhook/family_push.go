@@ -38,21 +38,24 @@ const (
 	pushOtherRef  = "whether a ref that is neither a branch nor a tag is announced isn't documented (open question W53)"
 	pushRenamed   = "what renaming a branch sends isn't documented (open question W54)"
 	pushNewRepo   = "whether a new repository's first branches are announced isn't documented, but for one made from a template, and there not for each branch (open question W55)"
-	pushQueue     = "the push of a branch that a merge queue makes or deletes for a group isn't built (docs/merge-queue.md#webhooks)"
 	pushTogether  = "whether GitHub's caps on refs pushed at once count those GraphQL's updateRefs writes isn't documented (open question W58)"
 )
 
 // push is the push event: every branch and tag that an event moves, makes or
-// deletes, whatever the event, found in the refs before it and after.
-func push() Family { return Family{Event: "push", Causes: refCauses(pushes)} }
+// deletes, whatever the event, found in the refs before it and after, and then those
+// of a merge queue's groups.
+func push() Family { return Family{Event: "push", Causes: refCauses(pushes, groupPushes)} }
 
 // refCauses are the events that can move a ref, each owing what owes says of
-// the refs before it and after.
-func refCauses(owes refRule) map[eventlog.Type]Rule {
+// the refs before it and after, and what groups says of a merge queue's own.
+func refCauses(owes refRule, groups groupRule) map[eventlog.Type]Rule {
 	causes := map[eventlog.Type]Rule{}
 	for _, p := range append(new(prdomain.Domain).Payloads(), orgdomain.RepoCreated{}, orgdomain.RepoForked{}, orgdomain.RepoGenerated{}) {
 		if prdomain.MovesRefs(p) {
 			causes[p.EventType()] = refsMoved(owes)
+		}
+		if prdomain.MovesQueues(p) {
+			also(causes, p.EventType(), groupRefsMoved(groups))
 		}
 	}
 	return causes
@@ -91,7 +94,7 @@ func refsMoved(owes refRule) Rule {
 func pushes(p eventlog.Payload, was, now prproj.PushState) []Notice {
 	all := maps.Clone(now.Refs)
 	maps.Copy(all, was.Refs)
-	moved := slices.DeleteFunc(slices.Sorted(maps.Keys(all)), func(ref string) bool { return was.Refs[ref] == now.Refs[ref] })
+	moved := slices.DeleteFunc(slices.Sorted(maps.Keys(all)), func(ref string) bool { return was.Refs[ref] == now.Refs[ref] || isGroupRef(ref) })
 	if len(moved) == 0 {
 		return nil
 	}
@@ -124,8 +127,6 @@ func pushes(p eventlog.Payload, was, now prproj.PushState) []Notice {
 			n.Withheld = pushOtherRef
 		case was.Refs[ref].Tag || now.Refs[ref].Tag:
 			n.Withheld = pushAnnotated
-		case !tag && prdomain.IsQueueBranch(strings.TrimPrefix(ref, gitmodel.HeadsPrefix)):
-			n.Withheld = pushQueue
 		}
 		out = append(out, n)
 	}

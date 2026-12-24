@@ -43,6 +43,7 @@ func families() []Family {
 		ping(),
 		push(),
 		pullRequest(),
+		mergeGroup(),
 		pullRequestReview(),
 		pullRequestReviewComment(),
 		pullRequestReviewThread(),
@@ -90,6 +91,35 @@ func after[P eventlog.Payload](f func(ctx context.Context, t *Tick, p P) error) 
 	return before(func(_ context.Context, t *Tick, p P) (After, error) {
 		return func(ctx context.Context) error { return f(ctx, t, p) }, nil
 	})
+}
+
+// also adds a rule for an event type to those a family has, to run after its own.
+func also(causes map[eventlog.Type]Rule, typ eventlog.Type, next Rule) {
+	first, ok := causes[typ]
+	if !ok {
+		causes[typ] = next
+		return
+	}
+	causes[typ] = func(ctx context.Context, t *Tick) (After, error) {
+		var afters []After
+		for _, r := range []Rule{first, next} {
+			run, err := r(ctx, t)
+			if err != nil {
+				return nil, err
+			}
+			if run != nil {
+				afters = append(afters, run)
+			}
+		}
+		return func(ctx context.Context) error {
+			for _, run := range afters {
+				if err := run(ctx); err != nil {
+					return err
+				}
+			}
+			return nil
+		}, nil
+	}
 }
 
 // rule is a family's rule for one event type, with the family's place in the

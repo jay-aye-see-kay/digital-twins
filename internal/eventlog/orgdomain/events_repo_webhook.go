@@ -264,7 +264,7 @@ func checkOwnSubscriptions(what string, events []string) error {
 			return fmt.Errorf("%w: a webhook subscribed to %q and to others too (open question W92)", eventlog.ErrInvalid, name)
 		case i < 0:
 			return fmt.Errorf("%w: the twin doesn't send the webhook event %q", eventlog.ErrInvalid, name)
-		case table[i].Unsubscribable, table[i].Organizations && what != orgWebhookKind:
+		case table[i].Unsubscribable, table[i].AppsOnly, table[i].Organizations && what != orgWebhookKind:
 			return fmt.Errorf("%w: %s can't subscribe to the webhook event %q", eventlog.ErrInvalid, what, name)
 		}
 		seen[name] = true

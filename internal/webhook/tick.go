@@ -35,6 +35,8 @@ type Notice struct {
 	// About is what the family's renderer needs beyond the World, in a type of
 	// the family's: IDs of what to read, and values read before the event.
 	About any
+	// Sender is who did it, where that isn't the event's actor.
+	Sender string
 	// Withheld says why the twin can't make it, naming the open question if
 	// there is one. The deliveries are then listed and never sent.
 	Withheld string
@@ -50,6 +52,8 @@ type Audience struct {
 	owner string
 	// orgs narrows repo to its organisation's own webhooks.
 	orgs bool
+	// apps narrows repo to Apps.
+	apps bool
 	// beside is the repository that a notice to an owner is about.
 	beside int64
 	app    int64
@@ -80,6 +84,10 @@ func (a Audience) Only(app int64) Audience { a.app = app; return a }
 // Writing narrows a Repository audience to installations that hold the event's
 // permission at write, and so to Apps, as Only does.
 func (a Audience) Writing() Audience { a.write = true; return a }
+
+// Apps narrows a Repository audience to Apps: for what no repository's or
+// organisation's own webhook can subscribe to (orgdomain.WebhookEvent's AppsOnly).
+func (a Audience) Apps() Audience { a.apps = true; return a }
 
 // OrgHooks narrows a Repository audience to the own webhooks of the organisation it
 // is in: for what "GitHub Apps and repository webhooks will not receive".
@@ -135,7 +143,7 @@ func (t *Tick) Owe(ctx context.Context, n Notice) error {
 			return err
 		}
 		d := draft{withheld: withheld, payload: Payload{
-			Event: t.event, Action: n.Action, Seq: t.Event.Seq, At: t.Event.At, Sender: t.Event.Actor,
+			Event: t.event, Action: n.Action, Seq: t.Event.Seq, At: t.Event.At, Sender: cmp.Or(n.Sender, t.Event.Actor),
 			To: r.Recipient, Installation: r.installation, Credential: r.credential, Repo: cmp.Or(n.To.repo, n.To.beside), Org: n.To.owner, About: n.About,
 		}}
 		if d.withheld == "" {
@@ -186,7 +194,7 @@ func (t *Tick) recipients(ctx context.Context, a Audience) ([]recipient, error) 
 	var out []recipient
 	if a.own == 0 && !a.orgs {
 		var err error
-		if out, err = t.appRecipients(ctx, a); err != nil || a.app != 0 || a.write {
+		if out, err = t.appRecipients(ctx, a); err != nil || a.app != 0 || a.write || a.apps {
 			return out, err
 		}
 	}

@@ -146,6 +146,22 @@ func (w *twin) checkQueue(what string) string {
 	return strings.Join(out, ", ")
 }
 
+// movesQueues holds prdomain.MovesQueues, on which the webhooks of a merge queue
+// depend, to what happens: called after each event, it fails for one of another type
+// that built or destroyed a group or had a pull request leave its queue.
+func (w *twin) movesQueues() func(ev eventlog.Event) {
+	var was []string
+	return func(ev eventlog.Event) {
+		w.t.Helper()
+		now := w.strings(`SELECT repo_id || ' ' || name || ' ' || tip_sha FROM git_branches WHERE name LIKE 'gh-readonly-queue/%' AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?) -- a fork's copies aren't a queue's
+			UNION ALL SELECT 'left ' || id FROM issue_events WHERE kind = 'removed_from_merge_queue' ORDER BY 1`, queueRepo)
+		if !slices.Equal(was, now) && !prdomain.MovesQueues(ev.Payload) {
+			w.t.Errorf("event %d (%s) moved a merge queue, and MovesQueues says it can't", ev.Seq, ev.Type())
+		}
+		was = now
+	}
+}
+
 // TestMergeQueueAgrees: pull requests come and go in a queue as checks report and
 // its branch moves. After every event the domain and the projection have the same
 // queue, groups and branches, and a rebuild makes the same tables.
@@ -221,7 +237,9 @@ func TestMergeQueueAgrees(t *testing.T) { //nolint:funlen // one story, step by 
 		t.Fatal(err)
 	}
 	tw := newTwin(t)
+	moved := tw.movesQueues()
 	tw.replay(events, func(i int, ev eventlog.Event) {
+		moved(ev)
 		if _, there := tw.org.Repo(queueRepo); !there {
 			return
 		}
@@ -379,7 +397,9 @@ func TestMergeQueueLands(t *testing.T) { //nolint:funlen,gocognit // a table, ea
 				since time.Time
 				from  string
 			)
+			moved := tw.movesQueues()
 			tw.replay(events, func(i int, ev eventlog.Event) {
+				moved(ev)
 				after := func(p any) string { return fmt.Sprintf("%v %s", p, ev.At.Sub(since)) }
 				switch p := ev.Payload.(type) {
 				case prdomain.PREnqueued:

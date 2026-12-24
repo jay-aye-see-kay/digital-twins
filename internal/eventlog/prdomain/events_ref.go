@@ -122,9 +122,8 @@ func MovedBranchOf(p any) (repo, branch string, ok bool) {
 // MovesRefs reports whether an event of the payload's type can make, move or
 // delete a branch or another ref, a new repository's first ones included. What
 // it moved is in the refs before it and after. A repository deleted takes its
-// refs with it, and moves none. The branches a merge queue makes for its groups,
-// which almost any event can move (runQueues), are apart: no client is told of them
-// yet (card 258).
+// refs with it, and moves none. The branches a merge queue makes for its groups are
+// apart: MovesQueues says what can move those.
 func MovesRefs(p eventlog.Payload) bool {
 	switch p.(type) {
 	case BranchMove, RefCreated, RefDeleted, HeadRefDeleted, BranchRenamed, CommitReverted, PRMerged, MergeGroupMerged,
