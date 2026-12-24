@@ -1,6 +1,6 @@
 # Webhooks
 
-> How the twin calls a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads, `issue_comment`, `check_run`, `check_suite`, `push`, `status`, `branch_protection_rule`, `registry_package` and `repository_ruleset`, [sending](#sending-and-settling) on every clock, the [deliveries API](#the-deliveries-api) with redelivery, and scripted [faults and disorder](#faults-and-disorder). The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
+> How the twin calls a GitHub App back: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads, `issue_comment`, `check_run`, `check_suite`, `push`, `status`, `branch_protection_rule`, `registry_package`, `repository_ruleset`, `issues`, `label` and `milestone`, [sending](#sending-and-settling) on every clock, the [deliveries API](#the-deliveries-api) with redelivery, and scripted [faults and disorder](#faults-and-disorder). The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
 
 Nothing here is captured. Every rule is **believed**: from GitHub's docs and published schemas ([sources](#sources), all read 2026-12-23, cited as [S1] and so on), or the twin's own choice, marked **(twin)**. What no document settles is refused by name and numbered under [open questions](#open-questions), W1 onwards. Nothing falls back to a plausible value.
 
@@ -242,6 +242,9 @@ An App whose hook is active, with an installation that reaches the repository, h
 | --- | --- | --- |
 | `pull_request`, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread` | Pull requests: read |  |
 | `issue_comment` | **Issues**: read, also for a comment on a pull request | [W8](#open-questions) |
+| `issues` | Issues: read | A plain issue's alone |
+| `label` | Metadata: read | The repository's labels; one put on an issue is `issues` |
+| `milestone` | Issues: read **or** Pull requests: read | Likewise |
 | `check_run`, `check_suite` | Checks: read | An App with Checks: **write** is subscribed automatically. `requested`, `rerequested` and `requested_action` need write, and go only to the App concerned |
 | `status` | Commit statuses: read |  |
 | `push` | Contents: read |  |
@@ -280,6 +283,9 @@ An installation event goes to its App whatever that subscribed to.
   - `deleted` has the rule as it was. Who may skip the pull request and which App a check is pinned to are nowhere in it.
 - **A registry package** has a shape of its own: [packages](packages.md#webhooks) has its fields, and which are left out.
 - **A repository's ruleset** is its own `GET`'s object, with the bypass actors whoever is told and without `current_user_can_bypass`; [rulesets](rulesets.md#webhooks) has its `changes`.
+- **`issues`** has the issue as `GET /issues/{n}` answers it, `closed_by` included, which the schema lacks (W26). Beside it: the `label`, `assignee`, `milestone` or `type` put on or taken off, or an edit's `changes`, the old title and body of what really changed. One a bot opened is `withheld`, as REST can't serve it.
+- **A label and a milestone** are their own `GET`'s objects, and `changes` has the old value of each field that differs, `due_on` as REST writes it (W85).
+- **`deleted`**, for the three, has the thing as it was just before, as a comment's.
 - **`ping`**'s `zen` is GitHub's random choice, and here follows from the sequence: a payload draws nothing at random.
 - **Checked against GitHub's schemas.** The pinned descriptions have every webhook, under `x-webhooks`, not 3.1's `webhooks`; the bodies are the same as the 3.1 descriptions' at that commit, so there is no new pin. `mise run gen` trims those of the events served into a committed file, and every payload any test renders is validated ([how](#adding-an-event)). A field the schema has and the twin leaves out, optional or required, is in one list, [`omitted.txt`](../internal/webhook/webhooktest/omitted.txt), with its reason. Where the schema contradicts what REST is recorded to send for the same object, a field it doesn't have or a null it doesn't allow, the payload follows REST, and [`corrected.txt`](../internal/webhook/webhooktest/corrected.txt) says so. So does a value missing from a list of values that the description's own schema of the same object doesn't have.
 - **Can't be rendered** (an App with no homepage in a check run, say): `withheld`, with the reason. Any other failure to render breaks the twin, as a failed tick does.
@@ -306,6 +312,13 @@ An installation event goes to its App whatever that subscribed to.
 |  | `edited` (`changes`), `deleted` | Its own event. The same text again is [W31](#open-questions). A review that a deletion empties goes without a word: GitHub has no action for it |
 | `pull_request_review_thread` (built) | `resolved`, `unresolved` | Its own event |
 | `issue_comment` (built) | `created`, `edited` (`changes`), `deleted` | Its own event, on issues and pull requests. The same text again is [W31](#open-questions) |
+| `issues` (built) | `opened`, `reopened`, `closed`, `deleted`, `locked`, `unlocked`, `pinned`, `unpinned` | The [`issue_*` event](domain-issues.md#causes) on a plain issue. On a pull request, a facet's is `pull_request`'s alone: GitHub's docs give each event its own actions of the same names. What an issue is opened with is [W80](#open-questions) |
+|  | `edited` (`changes`) | An `issue_edited`: of what really changed. A first body is [W21](#open-questions) |
+|  | `labeled`, `unlabeled`, `assigned`, `unassigned` | One per label or assignee. A label deleted from the repository is [W25](#open-questions) |
+|  | `milestoned`, `demilestoned`, `typed`, `untyped` | Put on an issue with none, or taken off, the milestone as it is just after ([W101](#open-questions)). One in place of another is [W81](#open-questions), a milestone deleted [W25](#open-questions), a type deleted [W87](#open-questions) |
+|  | `withheld` | `transferred`, and `opened` where it goes [W82](#open-questions). `status_changed`, for another reason [W83](#open-questions) and for each change of state, first assignee and last one gone [W84](#open-questions). `closed` by a merge [W88](#open-questions) |
+| `label` (built) | `created`, `edited` (`changes`), `deleted` | [Its own events](domain-issues.md#labels-and-milestones), one an issue's write makes on the way too. A first description is [W85](#open-questions), a new repository's labels [W86](#open-questions) |
+| `milestone` (built) | `created`, `edited` (`changes`), `closed`, `opened`, `deleted` | [Its own events](domain-issues.md#labels-and-milestones). A change that edits and closes is both ([W89](#open-questions)). A first description or due date is [W85](#open-questions) |
 | `check_run` (built) | `created` | `check_run_created`, to every App with Checks: read, whoever's the run is, GitHub Actions' too |
 |  | `completed` | An update that completes it, to the same. A run created complete is [W6](#open-questions), one completed again [W35](#open-questions). An update that only starts a run or reports output sends nothing: GitHub has no action for it |
 |  | `rerequested` | `check_run_rerequested`, to its App |
@@ -328,9 +341,9 @@ An installation event goes to its App whatever that subscribed to.
 |  | `withheld` | The same push again [K6](packages.md#open-questions), a tag put on a version that was there [K17](packages.md#open-questions), a package linked to nothing [K17](packages.md#open-questions), or one that is private and doesn't inherit [K5](packages.md#open-questions) |
 | `repository_ruleset` (built) | `created`, `edited` (`changes`), `deleted` | [Its own events](rulesets.md#causes), one for each. An edit that `changes` has no place for, as one of the bypass actors alone, is [R19](rulesets.md#open-questions) |
 
-**One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: that of the list `families` in `catalogue.go`: the App's own events, `push`, then `pull_request` by number, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `issue_comment`, `check_run`, `check_suite`, `status`, `branch_protection_rule`, `registry_package`, `repository_ruleset`; within each, notices in the order the rule owes them, then Apps by ID.
+**One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: that of the list `families` in `catalogue.go`: the App's own events, `push`, then `pull_request` by number, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `issues`, `issue_comment`, `label`, `milestone`, `check_run`, `check_suite`, `status`, `branch_protection_rule`, `registry_package`, `repository_ruleset`; within each, notices in the order the rule owes them, then Apps by ID.
 
-**Later**, `withheld` by name where the App has the event: `pull_request`'s `enqueued`, `dequeued`, `stacked` (not modelled); `issue_comment`'s `pinned` and `unpinned`; `installation`'s `suspend` and `unsuspend` (suspension isn't modelled). Every other webhook event can't be subscribed to yet: `issues`, `create`, `delete`, `workflow_run`, the organisation's and the rest.
+**Later**, `withheld` by name where the App has the event: `pull_request`'s `enqueued`, `dequeued`, `stacked` (not modelled); `issues`' `field_added` and `field_removed`, and `label`'s `archived` and `unarchived`, which no event causes here (neither is modelled); `issue_comment`'s `pinned` and `unpinned`; `installation`'s `suspend` and `unsuspend` (suspension isn't modelled). Every other webhook event can't be subscribed to yet: `sub_issues`, `issue_dependencies`, `create`, `delete`, `workflow_run`, the organisation's and the rest.
 
 ### Adding an event
 
@@ -373,11 +386,11 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W18 | What does a change of the repository selection that adds no repository send? The schema says `repositories_removed` is empty when it goes from all to selected, and not which action comes | `withheld` |
 | W19 | Is a repository made, forked or deleted under an installation announced by `installation_repositories`? | `withheld` |
 | W20 | What are `status` and `status_code` when the consumer hangs up without an HTTP response, or the connection fails in a way [S4] doesn't list? | The attempt is recorded with neither, and the control plane names this. The deliveries API refuses it as for W3 |
-| W21 | What is `changes.body.from` when a pull request or a review had no body: null, which the schema doesn't allow, or an empty string? | `withheld`, the whole `edited` |
+| W21 | What is `changes.body.from` when a pull request, an issue or a review had no body: null, which the schema doesn't allow, or an empty string? | `withheld`, the whole `edited` |
 | W22 | Does reopening a pull request whose branch moved while it was closed send `synchronize` as well as `reopened`? | `reopened` is sent, `synchronize` is `withheld` |
 | W23 | What does renaming the base or the head branch of an open pull request send? GitHub's docs ("Renaming a branch", read 2026-12-23) say it closes one whose head is renamed; the twin moves both names and closes nothing | `withheld`: `edited` for a base, no action named for a head |
 | W24 | GitHub closes an open pull request whose head branch is deleted, and the twin leaves it open. Is the event `closed`, and does anything else come? | `closed` is `withheld` |
-| W25 | Does deleting a label or a milestone send `unlabeled` or `demilestoned` for each pull request that had it? | `withheld`, for each, open or not |
+| W25 | Does deleting a label or a milestone send `unlabeled` or `demilestoned` for each pull request or issue that had it? | `withheld`, for each, open or not |
 | W26 | Where a payload's pull request and REST's differ, which is right? The schema puts eight merge settings in the pull request itself, where no published sample [S12] has them; one sample has some on `base.repo`, where REST has none; some actions' labels, teams and repositories lack fields REST always sends, as do reviews and their comments (Copilot's) and issues (`closed_by`, `issue_field_values`, `status`, `pinned_comment`) | The eight are sent as the schema has them. The rest is as over REST |
 | W27 | What does a review request of a team have for an App without Members: read? The twin's REST shows it no team, and GraphQL a [null reviewer and an error](domain-pull-requests.md#a-teams-request). Do REST's issue events and timeline leave such an event out, or show it without its team? | `withheld`; the two lists are refused by name |
 | W28 | Does submitting a review, which ends its author's request, send `review_request_removed`? | Nothing is sent, and nothing shows it |
@@ -415,8 +428,18 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W70 | When an opening, a push, a new base or a reopening asks code owners, does each get a `review_requested`, sent by whoever caused it, and does `opened`, `synchronize`, `edited` or `reopened` come first and list them already? GitHub's docs say when owners are asked, and that the action is a review being requested, not how the two meet | Yes to each: the payloads are the pull request as it is after its cause |
 | W71 | What is `reason` in `auto_merge_disabled`, which the schema requires, and in `auto_merge_enabled`, where it is optional? No sample of either was found | Disabled: the words of the timeline event's `reason` (inferred). Enabled: left out |
 | W72 | Who is the `sender` when GitHub disables auto-merge itself, because of a push, a close or a draft: whoever did that, or who enabled it, as the [timeline](domain-pull-requests.md#auto-merge) has it? And does it come before or after the cause's own delivery? | `withheld`, naming it |
+| W80 | Does an issue opened with labels, assignees, a milestone or a type send `labeled`, `assigned`, `milestoned` and `typed` as well as `opened`? | `opened` is sent, with all of them on the issue; each of the others is `withheld`, one for each label and assignee |
+| W81 | Does an issue moved from one milestone to another send `demilestoned` as well as `milestoned`? Does another type in place of one send `typed`, `untyped` or both? | `milestoned` is sent, after a `demilestoned` that is `withheld`, as for a pull request (W100). For a type, one `withheld` without an action |
+| W82 | What is told of a transfer? The schema gives `transferred` a `new_issue` and `new_repository`, and `opened` an `old_issue`, which may be null, and an `old_repository`. Which moment is each half of, and what does an App see that reads only one of the two repositories? | `transferred` in the one and `opened` in the other are `withheld` |
+| W83 | What does giving a closed issue another reason send? The schema of `status_changed` has a change of the reason alone among its `changes` | One `status_changed`, `withheld` |
+| W84 | Is `status_changed` sent when the status follows something else: a close, a reopening, the first assignee? The docs say only that a change of status that closes or reopens an issue sends that action too. The statuses are in public preview, and which change moves an open issue's is [believed](domain-issues.md#rest) | `withheld`, beside the action that is sent |
+| W85 | What does `changes` say of a label's or a milestone's description, or a milestone's due date, when there was none? The schema allows no null. And is a `due_on` there written as REST's? | `withheld`, the whole `edited`. Yes |
+| W86 | Does a new repository send `label` `created` for its ten default labels? | One `withheld` for all of them |
+| W87 | Does deleting an organisation's issue type send `untyped` for each issue that had it? | `withheld`, for each |
+| W88 | GitHub closes an issue when a pull request whose body says it closes it is merged into the default branch, and when a commit that says so gets there. The twin leaves it open. Is it `closed` by whoever merged, and does it come after the pull request's? | For a merge, `closed` is `withheld` for each open issue [linked](graphql-pull-requests.md). For a commit's message nothing is sent, and nothing shows it |
+| W89 | Does one change that edits a milestone and closes it, or opens it, send both, and which first? | Both, `edited` first, each with the milestone after the whole change |
 | W100 | Does a pull request that goes from one milestone straight to another send `demilestoned` as well as `milestoned`? The [events list](domain-issues.md) has both, the `demilestoned` first (captured); no webhook document says | `milestoned` is sent, `demilestoned` is `withheld` |
-| W101 | Which moment are the counts and `updated_at` of the `milestone` in `milestoned` and `demilestoned` of: before the pull request went in or out, or after? | Just after, as a `GET` then |
+| W101 | Which moment are the counts and `updated_at` of the `milestone` in `milestoned` and `demilestoned` of: before the pull request or issue went in or out, or after? | Just after, as a `GET` then |
 
 ## Sources
 

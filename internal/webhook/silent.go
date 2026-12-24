@@ -21,18 +21,6 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 		reason string
 		types  []eventlog.Type
 	}{
-		{outside + "`issues`", []eventlog.Type{
-			prdomain.TypeIssueOpened,
-			prdomain.TypeIssueEdited,
-			prdomain.TypeIssueClosed,
-			prdomain.TypeIssueReopened,
-			prdomain.TypeIssueDeleted,
-			prdomain.TypeIssueTransferred,
-			prdomain.TypeIssueTypeChanged,
-			prdomain.TypeIssueReasonChanged,
-			prdomain.TypeIssuePinned,
-			prdomain.TypeIssueUnpinned,
-		}},
 		{outside + "`sub_issues`", []eventlog.Type{
 			prdomain.TypeSubIssueAdded,
 			prdomain.TypeSubIssueRemoved,
@@ -41,14 +29,6 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 		{outside + "`issue_dependencies`", []eventlog.Type{
 			prdomain.TypeBlockedByAdded,
 			prdomain.TypeBlockedByRemoved,
-		}},
-		{outside + "`label`", []eventlog.Type{
-			prdomain.TypeLabelCreated,
-			prdomain.TypeLabelChanged,
-		}},
-		{outside + "`milestone`", []eventlog.Type{
-			prdomain.TypeMilestoneCreated,
-			prdomain.TypeMilestoneChanged,
 		}},
 		{outside + "`repository`", []eventlog.Type{
 			orgdomain.TypeRepoSettingsChanged,
@@ -133,7 +113,6 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeTeamReviewAssignmentChanged,
 			orgdomain.TypeIssueTypeCreated,
 			orgdomain.TypeIssueTypeUpdated,
-			orgdomain.TypeIssueTypeDeleted,
 			orgdomain.TypeTokenIssued,
 			orgdomain.TypeTokenRevoked,
 			orgdomain.TypeSSHKeyAdded,

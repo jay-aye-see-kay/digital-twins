@@ -118,7 +118,7 @@ func TestAppWebhookConfiguredThroughAnInstallation(t *testing.T) {
 // The table's rules, believed (docs/webhooks.md#who-gets-a-delivery).
 func TestAppEvents(t *testing.T) {
 	t.Parallel()
-	pulls := []string{"pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread"}
+	pulls := []string{"label", "milestone", "pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread"}
 	if got := orgdomain.SubscribableEvents(map[string]string{"pull_requests": "read", "metadata": "read"}); !slices.Equal(got, pulls) {
 		t.Errorf("with pull_requests: read: %v, want %v", got, pulls)
 	}
@@ -134,6 +134,8 @@ func TestAppEvents(t *testing.T) {
 		{"what is held", []string{"push", "pull_request"}, map[string]string{"pull_requests": "read"}, []string{"pull_request"}},
 		{"checks: write adds its events", []string{"push"}, map[string]string{"checks": "write", "contents": "read"}, []string{"check_run", "check_suite", "push"}},
 		{"checks: read adds none", nil, map[string]string{"checks": "read"}, []string{}},
+		{"either of a milestone's two", []string{"milestone"}, map[string]string{"issues": "read"}, []string{"milestone"}},
+		{"neither of them", []string{"milestone"}, map[string]string{"metadata": "read"}, []string{}},
 		{"checks: read, subscribed to one", []string{"check_run"}, map[string]string{"checks": "read"}, []string{"check_run"}},
 	} {
 		if got := orgdomain.AppEvents(c.subscribed, c.permissions); got == nil || !slices.Equal(got, c.want) {
