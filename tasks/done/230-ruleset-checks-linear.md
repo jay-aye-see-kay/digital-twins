@@ -55,4 +55,4 @@ For card 232:
 - A ruleset whose parameters GraphQL refuses by name is an outcome to compare with REST's, no longer a failure of the reader.
 - `TestRulesetWritesReadBack` writes one ruleset more, with parameters.
 
-No new concurrent code, so no `-race` run. VERIFY
+No new concurrent code, so no `-race` run. `mise run verify` passes, with card 233 merged; fidelity, as before: `total 95.8% (5258 steps, 562749 values, 23404 diverged, 0 unexplained)`.

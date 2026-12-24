@@ -238,12 +238,12 @@ func TestWordsOfTwoLayersChecks(t *testing.T) { //nolint:funlen // a table
 		{"a creation, one ruleset's aside", []prdomain.Layer{set(2, prdomain.RulesetExtras{ChecksNotOnCreate: true}, "a"), set(3, none, "b", "c")}, creation, bob, nil, "2 of 2 required status checks are expected."},
 	} {
 		change := prdomain.BranchChange{Kind: c.kind, FastForward: true, Checks: map[prdomain.RuleSource]prdomain.ChecksGate{}}
-		var all []prdomain.GateReport
+		all := make([]prdomain.GateReport, 0, len(c.reports))
 		for context, state := range c.reports {
 			all = append(all, prdomain.GateReport{Context: context, State: state})
 		}
 		for _, l := range c.layers {
-			var required []prdomain.GateRequirement
+			required := make([]prdomain.GateRequirement, 0, len(l.Rule.Checks.Required))
 			for _, r := range l.Rule.Checks.Required {
 				required = append(required, prdomain.GateRequirement{Context: r.Context})
 			}

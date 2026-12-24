@@ -2,6 +2,7 @@ package agreement
 
 import (
 	"fmt"
+	"maps"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -30,8 +31,9 @@ var parameterFields = []string{
 
 // parametersREST is parameterREST of each of a ruleset's rules.
 func parametersREST(v any, present bool) (any, bool) {
-	out := []any{}
-	for _, r := range list(v) {
+	rules := list(v)
+	out := make([]any, 0, len(rules))
+	for _, r := range rules {
 		out = append(out, parameterREST(obj(r)["parameters"]))
 	}
 	return out, present
@@ -45,9 +47,7 @@ func parameterREST(v any) any {
 		return nil
 	}
 	out := map[string]any{}
-	for k, x := range p {
-		out[k] = x
-	}
+	maps.Copy(out, p)
 	if d := obj(p["dismissal_restriction"]); d != nil {
 		who := []any{}
 		for _, a := range list(d["allowed_actors"]) {
@@ -131,7 +131,7 @@ func dismisserOf(c *client, id string) string {
 // names, so an ID that named another rule would show.
 func rulesByNode(c *client, v world.Viewer, r result) result {
 	c.t.Helper()
-	if len(r.rows) == 0 {
+	if r.outcome != answered || len(r.rows) == 0 {
 		return r
 	}
 	var q strings.Builder

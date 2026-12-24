@@ -68,7 +68,7 @@ func TestConsumerMergesOnceChecksPass(t *testing.T) { //nolint:funlen // one wor
 	if got := graphqlMerge(alice, first.id); got != violations+"4 of 4 required status checks have not succeeded: 3 expected, 1 in progress.\n\n"+noMergeCommits {
 		t.Errorf("a merge commit: %q", got)
 	}
-	ci.object(ci.do(http.MethodPatch, checkRunPath(int64(run["id"].(float64))), `{"status":"completed","conclusion":"success"}`), http.StatusOK)
+	ci.object(ci.do(http.MethodPatch, checkRunsPath+"/"+fmt.Sprintf("%.0f", run["id"]), `{"status":"completed","conclusion":"success"}`), http.StatusOK)
 	report(first, "docs", "success")
 	squash(alice, first, held, violations+"2 of 4 required status checks are expected.")
 	report(first, "build", "success")

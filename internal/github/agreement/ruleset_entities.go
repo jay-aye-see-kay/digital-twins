@@ -205,10 +205,7 @@ func rulesetEntities() []entity {
 				if r.outcome == answered && strings.Contains(r.detail, `"ref":null`) {
 					return result{outcome: notFound, detail: r.detail}
 				}
-				if r.outcome == answered {
-					return rulesByNode(c, v, r)
-				}
-				return r
+				return rulesByNode(c, v, r)
 			},
 		},
 	}

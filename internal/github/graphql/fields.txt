@@ -2345,3 +2345,12 @@ RequiredStatusChecksParameters.strictRequiredStatusChecksPolicy
 StatusCheckConfiguration.context
 StatusCheckConfiguration.integrationId
 UpdateParameters.updateAllowsFetchAndMerge
+# Card 233: rulesets, written.
+Mutation.createRepositoryRuleset
+CreateRepositoryRulesetPayload.clientMutationId
+CreateRepositoryRulesetPayload.ruleset
+Mutation.updateRepositoryRuleset
+UpdateRepositoryRulesetPayload.clientMutationId
+UpdateRepositoryRulesetPayload.ruleset
+Mutation.deleteRepositoryRuleset
+DeleteRepositoryRulesetPayload.clientMutationId

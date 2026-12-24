@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
-	"strings"
 
 	"github.com/go-faster/jx"
 
@@ -29,12 +28,6 @@ import (
 // rulewrite.RulesetChange (rulesetChange), whole and faithfully, whether or not
 // the twin has built what it asks for: what it hasn't is the domain's refusal,
 // a 501 naming it.
-
-const (
-	msgRulesetName     = "Name must be unique"                                                           // T duplicate name; the body around it W
-	msgTooManyRulesets = "A repository can have at most 75 rulesets."                                    // W
-	fmtBypassApp       = "Actor %s integration must be part of the ruleset source or owner organization" // T orbital
-)
 
 // writesRuleset finds the repository for a write, or answers why it can't, in
 // branch protection's order.
@@ -161,20 +154,18 @@ func (s *service) rulesetRefusals(ctx context.Context, x *exchange, set prdomain
 	}
 	return refusals{cases: []refusalCase{
 		{err: prdomain.ErrRulesetUnmodelled, detail: x.unmodelledRuleset},
-		{err: eventlog.ErrExists, answer: func() error { return invalid(msgRulesetName) }},
-		{err: prdomain.ErrTooManyRulesets, answer: func() error { return invalid(msgTooManyRulesets) }},
+		{err: eventlog.ErrExists, answer: func() error { return invalid(rulewrite.MsgRulesetName) }},
+		{err: prdomain.ErrTooManyRulesets, answer: func() error { return invalid(rulewrite.MsgTooManyRulesets) }},
 		{err: prdomain.ErrBypassAppNotInstalled, detail: func(err error) error {
-			for _, b := range set.Bypass {
-				if b.App == "" || !strings.Contains(err.Error(), fmt.Sprintf("%q on ", b.App)) {
-					continue
-				}
-				a, err := s.reader.AppBySlug(ctx, b.App)
-				if err != nil {
-					return fmt.Errorf("bypass actor: %w", err)
-				}
-				return invalid(fmt.Sprintf(fmtBypassApp, a.Name))
+			slug, ok := rulewrite.BypassAppOf(err, set)
+			if !ok {
+				return named(err)
 			}
-			return named(err)
+			a, err := s.reader.AppBySlug(ctx, slug)
+			if err != nil {
+				return fmt.Errorf("bypass actor: %w", err)
+			}
+			return invalid(rulewrite.MsgBypassApp(a.Name))
 		}},
 		{err: eventlog.ErrReference, detail: named}, // an App that isn't there, of a required check
 		{err: eventlog.ErrInvalid, detail: named},   // a value the documents rule out

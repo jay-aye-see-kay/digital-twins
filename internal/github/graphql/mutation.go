@@ -362,6 +362,10 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"createBranchProtectionRule": {auth.BotAllowed, adminWrite},
 	"updateBranchProtectionRule": {auth.BotAllowed, adminWrite},
 	"deleteBranchProtectionRule": {auth.BotAllowed, adminWrite},
+	// Card 233: a repository's rulesets, as REST's rows.
+	"createRepositoryRuleset": {auth.BotAllowed, adminWrite},
+	"updateRepositoryRuleset": {auth.BotAllowed, adminWrite},
+	"deleteRepositoryRuleset": {auth.BotAllowed, adminWrite},
 }
 
 var (

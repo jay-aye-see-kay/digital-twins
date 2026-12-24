@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rulewrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -450,7 +451,7 @@ func TestRulesetRefusals(t *testing.T) { //nolint:funlen // a table
 		f.append(fmt.Sprintf(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"n%d","enforcement":"active","include":["~ALL"]}}}`, i))
 	}
 	r := f.send(http.MethodPost, world.Owner, apiRulesets, other)
-	if r.Status != http.StatusUnprocessableEntity || !strings.Contains(r.Raw, msgTooManyRulesets) {
+	if r.Status != http.StatusUnprocessableEntity || !strings.Contains(r.Raw, rulewrite.MsgTooManyRulesets) {
 		t.Errorf("one too many: %d %s", r.Status, r.Raw)
 	}
 }

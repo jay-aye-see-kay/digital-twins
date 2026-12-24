@@ -180,9 +180,9 @@ const (
 )
 
 // ChecksBlocked is the refusal's message for a gate that blocks: its first
-// blocking context, in protection's words (a ruleset's are rulesetChecks'), `Required status check "build" is expected.`, `... is
-// in progress.` or `... has failed.` (believed, C7). ok is false for a gate
-// that doesn't block.
+// blocking context, in protection's words (a ruleset's are rulesetChecks'):
+// `Required status check "build" is expected.`, `... is in progress.` or `...
+// has failed.` (believed, C7). ok is false for a gate that doesn't block.
 func ChecksBlocked(g ChecksGate) (message string, ok bool) {
 	if !g.Blocked() {
 		return "", false
