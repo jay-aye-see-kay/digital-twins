@@ -18,9 +18,10 @@
 #
 # Each script's capture goes to DRY_RUN_DIR/captures (default: a temporary
 # directory, kept and printed), with the twin's log. Per script it prints
-# whether it exited 0 and the invitation-type changes it made (member_invited
+# whether it exited 0, the invitation-type changes it made (member_invited
 # and member_role_changed events, which count against GitHub's 50 per org per
-# 24 hours), then the coverage of milestone 1 with these captures
+# 24 hours) and the answers it expected that the twin refused by name (a 501,
+# which lib.sh's `expect` goes on past in a dry run), then the coverage of milestone 1 with these captures
 # (`fidelity coverage`). DRY_INVITE_LIMIT (default 50) sets the twin's
 # invitation rate limit, so a sitting that would overrun fails here first.
 # DRY_SKIP_COVERAGE=1 runs just the loopback scripts, e.g. for an explicitly
@@ -128,7 +129,8 @@ for script in "$@"; do
     result="FAILED ($rc): see $WORK/$(basename "$script" .sh).log"
     status=1
   }
-  summary+=("$(printf '%-40s %s, %d invitation-type changes' "$(basename "$script")" "$result" $((after - before)))")
+  refused=$(grep -c '^DRY RUN: the twin answers 501' "$WORK/$(basename "$script" .sh).log" || true)
+  summary+=("$(printf '%-40s %s, %d invitation-type changes, %d expected answers the twin refused (501)' "$(basename "$script")" "$result" $((after - before)) "$refused")")
 done
 echo "dry run in $WORK" >&2
 printf '%s\n' "${summary[@]}" >&2
