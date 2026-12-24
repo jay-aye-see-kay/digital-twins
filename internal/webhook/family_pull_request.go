@@ -22,6 +22,10 @@ type AboutPull struct {
 	// Label is the name of labeled's or unlabeled's label, and Reviewer the
 	// login, or Team the slug, of a review request.
 	Label, Reviewer, Team string
+	// Assignee is the login assigned's or unassigned's is about, and Milestone
+	// the number of the milestone entered or left.
+	Assignee  string
+	Milestone int
 	// Reason is why auto-merge was disabled.
 	Reason string
 }
@@ -36,18 +40,21 @@ type PullChanges struct {
 // PullBase is the branch and commit a pull request was based on.
 type PullBase struct{ Ref, SHA string }
 
-const edited = "edited"
+const (
+	edited       = "edited"
+	demilestoned = "demilestoned"
+)
 
 // Why the twin can't make a pull_request delivery.
 const (
-	pullNotServed    = "not built: the twin doesn't make this pull_request action's payload"
-	pullEmptyBody    = "what changes.body.from is when there was no body isn't documented (open question W21)"
-	pullReopenedHead = "whether a pull request reopened with another head commit sends synchronize too isn't documented (open question W22)"
-	pullRenamed      = "what renaming the head or base branch of an open pull request sends isn't documented (open question W23)"
-	pullHeadDeleted  = "GitHub closes an open pull request whose head branch is deleted, and the twin doesn't (open question W24)"
-	pullLosesFacet   = "whether deleting a label or a milestone is announced for each pull request that has it isn't documented (open question W25)"
-	pullRetargeted   = "what the automatic change of a deleted base branch sends isn't documented (open question W7)"
-	pullAutoMergeOff = "who GitHub names as the sender when it disables auto-merge itself isn't documented (open question W72)"
+	pullEmptyBody      = "what changes.body.from is when there was no body isn't documented (open question W21)"
+	pullReopenedHead   = "whether a pull request reopened with another head commit sends synchronize too isn't documented (open question W22)"
+	pullRenamed        = "what renaming the head or base branch of an open pull request sends isn't documented (open question W23)"
+	pullHeadDeleted    = "GitHub closes an open pull request whose head branch is deleted, and the twin doesn't (open question W24)"
+	pullLosesFacet     = "whether deleting a label or a milestone is announced for each pull request that has it isn't documented (open question W25)"
+	pullRetargeted     = "what the automatic change of a deleted base branch sends isn't documented (open question W7)"
+	pullAutoMergeOff   = "who GitHub names as the sender when it disables auto-merge itself isn't documented (open question W72)"
+	pullOtherMilestone = "whether a pull request that goes from one milestone to another sends demilestoned too isn't documented (open question W100)"
 )
 
 // pullRequest is the pull_request event: what an event does to the pull request
@@ -77,16 +84,22 @@ func pullRequest() Family {
 		prdomain.TypeIssueUnlabeled: onPull(func(p prdomain.IssueUnlabeled, _, now prproj.PullState) []Notice {
 			return []Notice{pullNotice("unlabeled", AboutPull{Pull: now.ID, Label: p.Label})}
 		}),
-		prdomain.TypeIssueAssigned:     onPull(pullWithheld[prdomain.IssueAssigned]("assigned", pullNotServed)),
-		prdomain.TypeIssueUnassigned:   onPull(pullWithheld[prdomain.IssueUnassigned]("unassigned", pullNotServed)),
-		prdomain.TypeIssueMilestoned:   onPull(pullWithheld[prdomain.IssueMilestoned]("milestoned", pullNotServed)),
-		prdomain.TypeIssueDemilestoned: onPull(pullWithheld[prdomain.IssueDemilestoned]("demilestoned", pullNotServed)),
-		prdomain.TypeIssueLocked:       onPull(pullWithheld[prdomain.IssueLocked]("locked", pullNotServed)),
-		prdomain.TypeIssueUnlocked:     onPull(pullWithheld[prdomain.IssueUnlocked]("unlocked", pullNotServed)),
+		prdomain.TypeIssueAssigned: onPull(func(p prdomain.IssueAssigned, _, now prproj.PullState) []Notice {
+			return []Notice{pullNotice(assigned, AboutPull{Pull: now.ID, Assignee: p.User})}
+		}),
+		prdomain.TypeIssueUnassigned: onPull(func(p prdomain.IssueUnassigned, _, now prproj.PullState) []Notice {
+			return []Notice{pullNotice("unassigned", AboutPull{Pull: now.ID, Assignee: p.User})}
+		}),
+		prdomain.TypeIssueMilestoned: onPull(pullMilestoned),
+		prdomain.TypeIssueDemilestoned: onPull(func(_ prdomain.IssueDemilestoned, was, now prproj.PullState) []Notice {
+			return []Notice{pullNotice(demilestoned, AboutPull{Pull: now.ID, Milestone: was.Milestone})}
+		}),
+		prdomain.TypeIssueLocked:   onPull(pullAction[prdomain.IssueLocked]("locked")),
+		prdomain.TypeIssueUnlocked: onPull(pullAction[prdomain.IssueUnlocked]("unlocked")),
 		prdomain.TypeLabelDeleted: pullsLosing("unlabeled", func(p prdomain.LabelDeleted) prproj.PullStateFilter {
 			return prproj.PullStateFilter{Repo: p.Repo, Label: p.Label}
 		}),
-		prdomain.TypeMilestoneDeleted: pullsLosing("demilestoned", func(p prdomain.MilestoneDeleted) prproj.PullStateFilter {
+		prdomain.TypeMilestoneDeleted: pullsLosing(demilestoned, func(p prdomain.MilestoneDeleted) prproj.PullStateFilter {
 			return prproj.PullStateFilter{Repo: p.Repo, Milestone: p.Number}
 		}),
 		prdomain.TypeHeadRefDeleted: pullsMoved(),
@@ -110,10 +123,14 @@ func pullAction[P eventlog.Payload](action string) func(P, prproj.PullState, prp
 	}
 }
 
-func pullWithheld[P eventlog.Payload](action, reason string) func(P, prproj.PullState, prproj.PullState) []Notice {
-	return func(P, prproj.PullState, prproj.PullState) []Notice {
-		return []Notice{{Action: action, Withheld: reason}}
+// pullMilestoned announces the milestone entered, and by name the one it
+// replaces.
+func pullMilestoned(p prdomain.IssueMilestoned, was, now prproj.PullState) []Notice {
+	var out []Notice
+	if was.Milestone != 0 {
+		out = append(out, Notice{Action: demilestoned, Withheld: pullOtherMilestone})
 	}
+	return append(out, pullNotice(milestoned, AboutPull{Pull: now.ID, Milestone: p.Milestone}))
 }
 
 // pullEdited announces what an edit changed: nothing, for one that restates

@@ -25,25 +25,25 @@ func TestReorderedTurns(t *testing.T) {
 	reorder := rule(faultdomain.Reorder, faultdomain.WebhookMatch{})
 	pulls := rule(faultdomain.Reorder, faultdomain.WebhookMatch{Event: "pull_request"})
 	const pull, check = "pull_request", "check_suite"
-	const app, other = 1, 2
+	app, other := HookConfig{ID: 1}, HookConfig{ID: 2}
 	for name, c := range map[string]struct {
 		deliveries []Delivery
 		want       []int64
 	}{
-		"a pair":             {[]Delivery{{App: app, Fault: reorder}, {App: app}, {App: app}}, []int64{2, 1, 3}},
-		"two in a row":       {[]Delivery{{App: app, Fault: reorder}, {App: app, Fault: reorder}, {App: app}, {App: app}}, []int64{3, 2, 1, 4}},
-		"every one":          {[]Delivery{{App: app, Fault: reorder}, {App: app, Fault: reorder}, {App: app, Fault: reorder}}, []int64{3, 2, 1}},
-		"alone":              {[]Delivery{{App: app, Fault: reorder}, {App: other}, {App: other}}, []int64{2, 3, 1}},
-		"another App's next": {[]Delivery{{App: app, Fault: reorder}, {App: other}, {App: app}, {App: other}}, []int64{2, 3, 1, 4}},
-		"next of its rule":   {[]Delivery{{App: app, Event: pull, Fault: pulls}, {App: app, Event: check}, {App: app, Event: pull}, {App: app, Event: check}}, []int64{2, 3, 1, 4}},
-		"none of its rule":   {[]Delivery{{App: app, Event: pull, Fault: pulls}, {App: app, Event: check}, {App: app, Event: check}}, []int64{2, 3, 1}},
-		"next never sent": {[]Delivery{{App: app, Fault: reorder}, {App: app, State: Dropped}, {App: app, State: Withheld}, {App: app, State: Past, Reason: "W0"}, {App: app}, {App: app}},
+		"a pair":             {[]Delivery{{Hook: app, Fault: reorder}, {Hook: app}, {Hook: app}}, []int64{2, 1, 3}},
+		"two in a row":       {[]Delivery{{Hook: app, Fault: reorder}, {Hook: app, Fault: reorder}, {Hook: app}, {Hook: app}}, []int64{3, 2, 1, 4}},
+		"every one":          {[]Delivery{{Hook: app, Fault: reorder}, {Hook: app, Fault: reorder}, {Hook: app, Fault: reorder}}, []int64{3, 2, 1}},
+		"alone":              {[]Delivery{{Hook: app, Fault: reorder}, {Hook: other}, {Hook: other}}, []int64{2, 3, 1}},
+		"another App's next": {[]Delivery{{Hook: app, Fault: reorder}, {Hook: other}, {Hook: app}, {Hook: other}}, []int64{2, 3, 1, 4}},
+		"next of its rule":   {[]Delivery{{Hook: app, Event: pull, Fault: pulls}, {Hook: app, Event: check}, {Hook: app, Event: pull}, {Hook: app, Event: check}}, []int64{2, 3, 1, 4}},
+		"none of its rule":   {[]Delivery{{Hook: app, Event: pull, Fault: pulls}, {Hook: app, Event: check}, {Hook: app, Event: check}}, []int64{2, 3, 1}},
+		"next never sent": {[]Delivery{{Hook: app, Fault: reorder}, {Hook: app, State: Dropped}, {Hook: app, State: Withheld}, {Hook: app, State: Past, Reason: "W0"}, {Hook: app}, {Hook: app}},
 			[]int64{5, 1, 6}},
-		"next due later":     {[]Delivery{{App: app, Fault: reorder}, {App: app, Due: now.Add(time.Minute)}, {App: app}}, []int64{3, 0, 2, 1}},
-		"itself due later":   {[]Delivery{{App: app, Fault: reorder, Due: now.Add(time.Minute)}, {App: app}, {App: app}}, []int64{2, 3, 0, 1}},
-		"next has been":      {[]Delivery{{App: app, Fault: reorder}, {App: app, State: Attempted}, {App: app}}, []int64{1, 3}},
-		"next can't be":      {[]Delivery{{App: app, Fault: reorder}, {App: app, State: Blocked}, {App: app}}, []int64{1, 3}},
-		"other faults don't": {[]Delivery{{App: app, Fault: rule(faultdomain.Duplicate, faultdomain.WebhookMatch{})}, {App: app}}, []int64{1, 2}},
+		"next due later":     {[]Delivery{{Hook: app, Fault: reorder}, {Hook: app, Due: now.Add(time.Minute)}, {Hook: app}}, []int64{3, 0, 2, 1}},
+		"itself due later":   {[]Delivery{{Hook: app, Fault: reorder, Due: now.Add(time.Minute)}, {Hook: app}, {Hook: app}}, []int64{2, 3, 0, 1}},
+		"next has been":      {[]Delivery{{Hook: app, Fault: reorder}, {Hook: app, State: Attempted}, {Hook: app}}, []int64{1, 3}},
+		"next can't be":      {[]Delivery{{Hook: app, Fault: reorder}, {Hook: app, State: Blocked}, {Hook: app}}, []int64{1, 3}},
+		"other faults don't": {[]Delivery{{Hook: app, Fault: rule(faultdomain.Duplicate, faultdomain.WebhookMatch{})}, {Hook: app}}, []int64{1, 2}},
 	} {
 		o := &Outbox{deliveries: c.deliveries}
 		for i := range o.deliveries {

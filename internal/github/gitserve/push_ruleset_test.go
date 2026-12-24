@@ -97,6 +97,12 @@ func TestPushPastRulesets(t *testing.T) {
 	// Git puts deletions first.
 	p.says(alice, append(bypassed("old", "Cannot delete this branch"), bypassed("cut/a", "Cannot create ref due to creations being restricted.")...), ":old", "main:cut/a", "main:free")
 	p.says(owen, nil, "main:stable")
+	// Someone exempt is told nothing of that ruleset, and where whether they are isn't
+	// known, that.
+	g.ruleset("quiet", "refs/heads/quiet/*", `{"creation":true},"bypass":[{"user":"alice","mode":"exempt"}]`)
+	g.ruleset("maybe", "refs/heads/maybe", `{"creation":true},"bypass":[{"user":"alice","mode":"always"},{"user":"owen","mode":"always"},{"role":"write","mode":"exempt"}]`)
+	p.says(alice, nil, "main:quiet/a")
+	p.says(owen, []string{`remote: not implemented: whether the push of refs/heads/maybe bypassed a rule: branch protection: whether they are exempt isn't known: the ruleset "maybe" exempts the role write, and theirs is higher (R4)`}, "main:maybe")
 	p.refused(alice, append(ruled("merged", "merged", "Cannot create ref due to creations being restricted."), rejected("main -> merged", byRuleset)), "main:merged")
 	if got := refs(t, p.mirror("acme/api", alice)); got["refs/heads/kept"] != old || got["refs/heads/cut/a"] != next || got["refs/heads/old"] != "" {
 		t.Errorf("the refs after the pushes: %v", got)
@@ -249,6 +255,9 @@ func TestPushTagsUnderRulesets(t *testing.T) { //nolint:funlen // one repository
 	p.says(alice, append(past("cut/1", cannotCreate), past("signed/1", unsigned)...), "main:refs/tags/cut/1", "main:refs/tags/signed/1", "main:refs/heads/more")
 	p.says(alice, past("v1", cannotUpdate), "--force", "main:refs/tags/v1")
 	p.says(alice, past("v1", cannotDelete), ":refs/tags/v1")
+	g.ruleset("quiet", "refs/tags/quiet/*", `{"creation":true},"target":"tag","bypass":[{"user":"alice","mode":"exempt"}]`)
+	p.says(alice, nil, "main:refs/tags/quiet/1")
+	p.refused(bob, held("quiet/2", "main -> quiet/2", cannotCreate), "main:refs/tags/quiet/2")
 	p.git("tag", "--force", "-m", "Thrice", "free", fresh)
 	out, err := gitWith(t, p.dir, p.env, "push", "--force", p.remote("acme/api", bob), "free")
 	if err == nil || strings.Contains(out, "GH013") || !strings.Contains(out, "(R153)") {

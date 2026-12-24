@@ -105,6 +105,7 @@ type Layer struct {
 - **`layers(branch)`** is what every gate and check asks, protection's first. `effectiveRule(branch)` stays for what is protection's alone: the rule an API reads, and who may rename. `prproj.Reader.LayersFor` gives an API the same, with the viewer as the layers see them.
 - **`AsksOf(layers)`** is the strictest of each setting: the highest number, and whether any asks. A gate asks it of all the layers, or of some.
 - **`WhoPasses(actor, layer, block, atMerge)`** is asked of each layer. A ruleset's looks at `RulesetExtras.Bypass`, its bypass actors, only: no admin, `enforce_admins` or list of protection's counts there. Where the answer is R4's or R40's it is refused by name, and only then: a block nobody would hit is not asked.
+- **`Evaluated(actor, layers)`** are the layers that are there for an actor: all but the rulesets they are [exempt](#exempt) from. A merge, `MayDismiss`, `Bypassed` and the reads that foretell a write ask it first.
 - **A merge** asks each layer's blocks in turn ([merge_rules.go](../internal/eventlog/prdomain/merge_rules.go)): `mergeGates` says which hold it, whoever makes it, and `held` what each does to this actor. Protection alone is refused for its first. With a ruleset among them, `mergeRules` lists every violation, as `Violations` does for another update: one block from several layers is one, with the highest number of approvals that isn't met and [the checks counted together](#the-words), and where one of them isn't known the merge is refused by name. A ruleset whose requirements are met changes nothing of protection's own answer.
 - **`AsksOfMerge`** says whether a layer can ask anything of a merge. A ruleset about creations, deletions and force pushes alone can't, so it is left out of `viewerCanMergeAsAdmin`, and alone is nothing for auto-merge to wait for (R51). One with a pull request rule can, though it asks for no approval: with nothing to wait for, auto-merge is refused for a clean status, as under a protection rule (I).
 - **`Decide` and `Gate` know no layers.** `reviewAsks` and `gateRequirements` give them what the layers ask together, a context that several require in the same way once (`RequiredOnce`).
@@ -113,9 +114,9 @@ type Layer struct {
 - **`BlockUpdate` and `BlockCreation`** are a ruleset's. The merge methods aren't a block: `MethodAllowed` takes the layers, and comes before them.
 - **`MayDismiss`** wants a yes from every layer that restricts dismissals. An admin is held like anyone by a ruleset's; a bypass actor is R30.
 - **`merge-async` without `bypass_rules`** is refused by name where the viewer gets past any layer that asks for what isn't met, though another may hold them too. Each layer is asked for itself: an admin past a protection rule that is met, whom a ruleset holds, is told what the ruleset holds the merge for.
-- **`Bypassed`** is `Violations` for the rulesets that let the actor past, for [the notice](#the-words).
+- **`Bypassed`** is `Violations` for the rulesets that let the actor past, but don't exempt them, for [the notice](#the-words).
 
-`reviewDecision`, `mergeStateStatus` and auto-merge ask all the layers, whoever looks: a bypass actor still reads `REVIEW_REQUIRED` and `BLOCKED`, and auto-merge doesn't use a bypass (T _bypass by API_), as [protection](domain-branch-protection.md#who-gets-past) has it. Exempt is [the exception](#exempt).
+`reviewDecision`, `mergeStateStatus` and auto-merge ask all the layers, whoever looks: a bypass actor still reads `REVIEW_REQUIRED` and `BLOCKED`, and auto-merge doesn't use a bypass (T _bypass by API_), as [protection](domain-branch-protection.md#who-gets-past) has it. Someone [exempt](#exempt) is the exception.
 
 The number in a merge's refusal (`At least 2 approving reviews…`) is the highest of the layers that hold the merger, so one they get past doesn't raise it. `Reader.RequiredApprovals` is the highest of all the layers, whoever looks.
 
@@ -152,7 +153,17 @@ A `merge-async` without `bypass_rules` that needs a bypass stays refused by name
 
 ### Exempt
 
-An exempt actor's rules aren't evaluated, so the layer isn't there for them. That shows in a read: the same pull request read `mergeStateStatus: BLOCKED` to an admin under `pull_request` and `CLEAN` under `exempt` (T _spike_). The twin's merge state is nobody's own, so this needs the viewer in it: its own card, and until then a ruleset with an exempt actor is refused.
+An exempt actor's rules aren't evaluated (D spec), so the layer isn't there for them. Built. All believed; what isn't marked is inferred from that.
+
+- **Writes.** They get past at a merge, an update, a creation, a deletion and a rename, as `always` does. They may also merge by a method the ruleset doesn't allow and dismiss a review it keeps to others, which for a bypass actor are R7 and R30. `merge-async` needs no `bypass_rules` for that ruleset. Another ruleset, or protection, holds them all the same.
+- **The merge state** is the viewer's: the same pull request read `mergeStateStatus: BLOCKED` to an admin under `pull_request` and `CLEAN` under `exempt` (T _spike_). The systems keep everyone else's in the `pulls` row. Someone exempt has theirs worked out from the other layers when they read it, by the same rules ([read_exempt.go](../internal/projection/prproj/read_exempt.go)), over both APIs and before a push has reached the pull request too. A closed one's is as things are now, where everyone else's keeps what the checks were at the close. Nothing the twin serves filters by the merge state.
+- **Someone who may be exempt**, being above an exempt role (R4) or an App with as much access (R40), reads `UNKNOWN` where that makes a difference, as for [a review whose weight isn't known](domain-pull-requests.md#review-decision), and is refused by name where it decides a write.
+- **`reviewDecision`** is everyone's, and refused by name to someone exempt where it would be another without the ruleset (R161). `isRequired`, and `required` over REST, are about the branch, whoever asks (R163).
+- **Auto-merge** can't be enabled by someone who is, or may be, exempt from a ruleset that asks something of a merge: refused by name (R160). One enabled before they were exempt waits for every layer.
+- **`viewerCanMergeAsAdmin`** leaves the ruleset out: there is nothing to bypass.
+- **A webhook's `mergeable_state`** is nobody's own, so an exempt App is told `blocked` (R162).
+- **Stale approvals** are dismissed by an exempt person's push too, as [whoever pushes](#how-they-combine).
+- **The notice** of a push says nothing of the ruleset. For someone past it always who may be exempt as well, the push is taken and the notice says in the twin's words that it isn't known.
 
 ## What it holds
 
@@ -372,7 +383,7 @@ Built ([tag.go](../internal/eventlog/prdomain/tag.go)). A `tag` ruleset is one a
 
 - **Its conditions** start with `refs/tags/`. `~ALL` is every tag, and `~DEFAULT_BRANCH` is refused by name (R150). A ruleset about branches never holds a tag, nor one about tags a branch of the name.
 - **Its rules** are `creation`, `update`, `deletion`, `non_fast_forward` and `required_signatures`. `pull_request`, `required_status_checks` and `required_linear_history` are refused by name (R151).
-- **Its bypass** is `always`. `pull_request` "is only applicable to branch rulesets" (D spec), and is refused by name (R152).
+- **Its bypass** is `always` or [`exempt`](#exempt), whom the notice tells nothing. `pull_request` "is only applicable to branch rulesets" (D spec), and is refused by name (R152).
 - **`creation`, `update` and `deletion`** each hold that change alone, as for a branch.
 - **`non_fast_forward`** holds a tag moved to a commit that doesn't have the old one in its history. An annotated tag stands for the commit it names. One moved back is held; where either end is annotated and the commits go forward, whether GitHub calls it forced isn't known, and it is refused by name (R153), but only for someone the rule holds.
 - **`required_signatures`** asks about commits (D spec: "Commits pushed to matching refs must have verified signatures"), so an annotated tag's own signature is neither asked for nor read (R155). A move is asked about the commits it brings in. A new tag is asked about those that **no branch** reaches, whatever other tags do (R154), since the words are "the commits that aren't accessible from other branches" (D _available_). So a tag on what a branch has is taken, signed or not. One pushed together with the branch that brings its commits is held, for the branches are as they were before the push (R130). A tag of a tree or a blob brings none.
@@ -461,6 +472,10 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R153 | Is an annotated tag moved to one whose commit is ahead, or to another on the same commit, a force push to `non_fast_forward`? | refused by name where it holds them; named as not implemented to one who bypasses it |
 | R154 | Is a new tag asked for the signatures of the commits that no branch has, or that no ref has? | that no branch has |
 | R155 | Does `required_signatures` ask an annotated tag for a signature of its own? | no, of its commits only |
+| R160 | Does auto-merge enabled by someone exempt wait for the ruleset, and can they enable it where nothing else holds the merge? | refused by name; enabled before, it waits |
+| R161 | `reviewDecision` to someone exempt from the ruleset that asks for the reviews: everyone's, or what the other layers ask? | refused by name where they differ |
+| R162 | The `mergeable_state` in a webhook to an App that is exempt | as for anyone |
+| R163 | Is a check that only a ruleset requires `isRequired` to someone exempt from it? | it is |
 
 **Which matter most to an App that reviews and merges**: R10 and R3 (the words it matches on), R13 (whether it can read what holds it), R6 (whether its bypass works), and R18.
 

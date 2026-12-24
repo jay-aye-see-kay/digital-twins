@@ -4044,6 +4044,17 @@ func (UnimplementedHandler) ReposCreateUsingTemplate(ctx context.Context, req *R
 	return r, ht.ErrNotImplemented
 }
 
+// ReposCreateWebhook implements repos/create-webhook operation.
+//
+// Repositories can have multiple webhooks installed. Each webhook should have a unique `config`.
+// Multiple webhooks can share the same `config` as long as those webhooks do not have any `events`
+// that overlap.
+//
+// POST /repos/{owner}/{repo}/hooks
+func (UnimplementedHandler) ReposCreateWebhook(ctx context.Context, req OptNilReposCreateWebhookReq, params ReposCreateWebhookParams) (r ReposCreateWebhookRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposDeclineInvitationForAuthenticatedUser implements repos/decline-invitation-for-authenticated-user operation.
 //
 // Decline a repository invitation.
@@ -4187,6 +4198,18 @@ func (UnimplementedHandler) ReposDeletePullRequestReviewProtection(ctx context.C
 //
 // DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}
 func (UnimplementedHandler) ReposDeleteRepoRuleset(ctx context.Context, params ReposDeleteRepoRulesetParams) (r ReposDeleteRepoRulesetRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposDeleteWebhook implements repos/delete-webhook operation.
+//
+// Delete a webhook for an organization.
+//
+// The authenticated user must be a repository owner, or have admin access in the repository, to delete
+// the webhook.
+//
+// DELETE /repos/{owner}/{repo}/hooks/{hook_id}
+func (UnimplementedHandler) ReposDeleteWebhook(ctx context.Context, params ReposDeleteWebhookParams) (r ReposDeleteWebhookRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -4678,6 +4701,42 @@ func (UnimplementedHandler) ReposGetUsersWithAccessToProtectedBranch(ctx context
 	return r, ht.ErrNotImplemented
 }
 
+// ReposGetWebhook implements repos/get-webhook operation.
+//
+// Returns a webhook configured in a repository. To get only the webhook `config` properties, see
+// "[Get a webhook configuration for a repository].".
+//
+// [Get a webhook configuration for a repository]: /rest/webhooks/repo-config#get-a-webhook-configuration-for-a-repository
+//
+// GET /repos/{owner}/{repo}/hooks/{hook_id}
+func (UnimplementedHandler) ReposGetWebhook(ctx context.Context, params ReposGetWebhookParams) (r ReposGetWebhookRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetWebhookConfigForRepo implements repos/get-webhook-config-for-repo operation.
+//
+// Returns the webhook configuration for a repository. To get more information about the webhook,
+// including the `active` state and `events`, use "[Get a repository webhook]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `read:repo_hook` or `repo` scope to
+// use this endpoint.
+//
+// [Get a repository webhook]: /rest/webhooks/repos#get-a-repository-webhook
+//
+// GET /repos/{owner}/{repo}/hooks/{hook_id}/config
+func (UnimplementedHandler) ReposGetWebhookConfigForRepo(ctx context.Context, params ReposGetWebhookConfigForRepoParams) (r *WebhookConfig, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetWebhookDelivery implements repos/get-webhook-delivery operation.
+//
+// Returns a delivery for a webhook configured in a repository.
+//
+// GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}
+func (UnimplementedHandler) ReposGetWebhookDelivery(ctx context.Context, params ReposGetWebhookDeliveryParams) (r ReposGetWebhookDeliveryRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposListBranches implements repos/list-branches operation.
 //
 // List branches.
@@ -4909,12 +4968,51 @@ func (UnimplementedHandler) ReposListTeams(ctx context.Context, params ReposList
 	return r, ht.ErrNotImplemented
 }
 
+// ReposListWebhookDeliveries implements repos/list-webhook-deliveries operation.
+//
+// Returns a list of webhook deliveries for a webhook configured in a repository.
+//
+// GET /repos/{owner}/{repo}/hooks/{hook_id}/deliveries
+func (UnimplementedHandler) ReposListWebhookDeliveries(ctx context.Context, params ReposListWebhookDeliveriesParams) (r ReposListWebhookDeliveriesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListWebhooks implements repos/list-webhooks operation.
+//
+// Lists webhooks for a repository. `last response` may return null if there have not been any
+// deliveries within 30 days.
+//
+// GET /repos/{owner}/{repo}/hooks
+func (UnimplementedHandler) ReposListWebhooks(ctx context.Context, params ReposListWebhooksParams) (r ReposListWebhooksRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposMerge implements repos/merge operation.
 //
 // Merge a branch.
 //
 // POST /repos/{owner}/{repo}/merges
 func (UnimplementedHandler) ReposMerge(ctx context.Context, req *ReposMergeReq, params ReposMergeParams) (r ReposMergeRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposPingWebhook implements repos/ping-webhook operation.
+//
+// This will trigger a [ping event] to be sent to the hook.
+//
+// POST /repos/{owner}/{repo}/hooks/{hook_id}/pings
+//
+// [ping event]: https://docs.github.com/webhooks/#ping-event
+func (UnimplementedHandler) ReposPingWebhook(ctx context.Context, params ReposPingWebhookParams) (r ReposPingWebhookRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposRedeliverWebhookDelivery implements repos/redeliver-webhook-delivery operation.
+//
+// Redeliver a webhook delivery for a webhook configured in a repository.
+//
+// POST /repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts
+func (UnimplementedHandler) ReposRedeliverWebhookDelivery(ctx context.Context, params ReposRedeliverWebhookDeliveryParams) (r ReposRedeliverWebhookDeliveryRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -5243,6 +5341,34 @@ func (UnimplementedHandler) ReposUpdateRepoRuleset(ctx context.Context, req jx.R
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposUpdateStatusCheckProtection(ctx context.Context, req OptReposUpdateStatusCheckProtectionReq, params ReposUpdateStatusCheckProtectionParams) (r ReposUpdateStatusCheckProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposUpdateWebhook implements repos/update-webhook operation.
+//
+// Updates a webhook configured in a repository. If you previously had a `secret` set, you must provide
+// the same `secret` or set a new `secret` or the secret will be removed. If you are only updating
+// individual webhook `config` properties, use "[Update a webhook configuration for a repository].".
+//
+// [Update a webhook configuration for a repository]: /rest/webhooks/repo-config#update-a-webhook-configuration-for-a-repository
+//
+// PATCH /repos/{owner}/{repo}/hooks/{hook_id}
+func (UnimplementedHandler) ReposUpdateWebhook(ctx context.Context, req *ReposUpdateWebhookReq, params ReposUpdateWebhookParams) (r ReposUpdateWebhookRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposUpdateWebhookConfigForRepo implements repos/update-webhook-config-for-repo operation.
+//
+// Updates the webhook configuration for a repository. To update more information about the webhook,
+// including the `active` state and `events`, use "[Update a repository webhook]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `write:repo_hook` or `repo` scope to
+// use this endpoint.
+//
+// [Update a repository webhook]: /rest/webhooks/repos#update-a-repository-webhook
+//
+// PATCH /repos/{owner}/{repo}/hooks/{hook_id}/config
+func (UnimplementedHandler) ReposUpdateWebhookConfigForRepo(ctx context.Context, req OptReposUpdateWebhookConfigForRepoReq, params ReposUpdateWebhookConfigForRepoParams) (r *WebhookConfig, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

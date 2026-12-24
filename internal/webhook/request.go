@@ -10,7 +10,6 @@ import (
 	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // userAgent is GitHub's prefix, documented, and the suffix of its example.
@@ -21,19 +20,19 @@ const maxPayload = 25_000_000
 
 // request is what a delivery sends (docs/webhooks.md#the-request): the body in
 // the hook's content type, and its headers.
-func request(app orgproj.HookedApp, event, guid string, payload []byte) ([]Header, []byte) {
+func request(to Recipient, event, guid string, payload []byte) ([]Header, []byte) {
 	body := payload
-	if app.Hook.ContentType == orgdomain.HookForm {
+	if to.Hook.ContentType == orgdomain.HookForm {
 		body = []byte("payload=" + url.QueryEscape(string(payload)))
 	}
-	return requestHeaders(app, event, guid, body), body
+	return requestHeaders(to, event, guid, body), body
 }
 
 // requestHeaders are the headers of a delivery with the body, signed if the hook
 // has a secret.
-func requestHeaders(app orgproj.HookedApp, event, guid string, body []byte) []Header {
+func requestHeaders(to Recipient, event, guid string, body []byte) []Header {
 	contentType := "application/json"
-	if app.Hook.ContentType == orgdomain.HookForm {
+	if to.Hook.ContentType == orgdomain.HookForm {
 		contentType = "application/x-www-form-urlencoded"
 	}
 	headers := []Header{
@@ -41,15 +40,20 @@ func requestHeaders(app orgproj.HookedApp, event, guid string, body []byte) []He
 		{"User-Agent", userAgent},
 		{"X-GitHub-Delivery", guid},
 		{"X-GitHub-Event", event},
-		{"X-GitHub-Hook-ID", strconv.FormatInt(app.Hook.ID, 10)},
-		// Its companion, X-GitHub-Hook-Installation-Target-Type, is left out:
-		// open question W1.
-		{"X-GitHub-Hook-Installation-Target-ID", strconv.FormatInt(app.AppID, 10)},
+		{"X-GitHub-Hook-ID", strconv.FormatInt(to.Hook.ID, 10)},
 	}
-	if app.Hook.Secret != nil {
+	if to.RepoID != 0 {
 		headers = append(headers,
-			Header{"X-Hub-Signature", "sha1=" + sign(sha1.New, *app.Hook.Secret, body)},
-			Header{"X-Hub-Signature-256", "sha256=" + sign(sha256.New, *app.Hook.Secret, body)})
+			Header{"X-GitHub-Hook-Installation-Target-ID", strconv.FormatInt(to.RepoID, 10)},
+			Header{"X-GitHub-Hook-Installation-Target-Type", "repository"})
+	} else {
+		// What its companion, the Target-Type, is for an App is open question W1.
+		headers = append(headers, Header{"X-GitHub-Hook-Installation-Target-ID", strconv.FormatInt(to.AppID, 10)})
+	}
+	if to.Hook.Secret != nil {
+		headers = append(headers,
+			Header{"X-Hub-Signature", "sha1=" + sign(sha1.New, *to.Hook.Secret, body)},
+			Header{"X-Hub-Signature-256", "sha256=" + sign(sha256.New, *to.Hook.Secret, body)})
 	}
 	return headers
 }

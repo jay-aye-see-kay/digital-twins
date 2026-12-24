@@ -57,8 +57,8 @@ type AppRegistered struct {
 	Public      bool              `json:"public,omitempty"`
 	// Webhook is the App's webhook, nil for none, and Events the webhook events
 	// it subscribes to (WebhookEvents), which need one.
-	Webhook *AppWebhook `json:"webhook,omitempty"`
-	Events  []string    `json:"events,omitempty"`
+	Webhook *Webhook `json:"webhook,omitempty"`
+	Events  []string `json:"events,omitempty"`
 }
 
 // EventType implements eventlog.Payload.

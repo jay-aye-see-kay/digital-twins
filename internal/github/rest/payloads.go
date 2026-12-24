@@ -17,19 +17,23 @@ import (
 )
 
 // Webhook payloads (docs/webhooks.md#payloads): the objects REST serves, made
-// by the same code, as the App's installation reads them in 2022-11-28 (open
+// by the same code, as the App's installation reads them, or for a repository's
+// own webhook the repository's owner (open question W90), in 2022-11-28 (open
 // question W2), in the envelope of a webhook.
 
 // payloadBuilder makes one webhook event's own members, in GitHub's order: a
 // check_run event's is check_run. The frame around it (service.payload) adds
 // action and sender, and to an event about a repository the repository,
-// organization and installation members.
+// organization and, for an App, installation members.
 //
 // x is a request nobody made: its viewer and credential are p.Credential's,
 // so s's representations answer as a GET with that installation's token would.
 // What the twin can't render is x.notImplemented, which withholds the
 // delivery with the reason; any other error breaks the twin.
 type payloadBuilder func(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error)
+
+// actionEdited is the action whose payload has changes.
+const actionEdited = "edited"
 
 // payloadBuilders are the events whose payloads are built, each in its own
 // payload_<event>.go. The comments keep the lines apart, so that two cards
@@ -40,7 +44,7 @@ func payloadBuilders() map[string]payloadBuilder {
 		"installation": installationPayload,
 		// installation_repositories: likewise.
 		"installation_repositories": installationRepositoriesPayload,
-		// ping: about the hook itself, read as the App.
+		// ping: about the hook itself.
 		"ping": pingPayload,
 		// pull_request: the pull request as its own GET has it.
 		"pull_request": pullRequestPayload,
@@ -66,6 +70,12 @@ func payloadBuilders() map[string]payloadBuilder {
 		"registry_package": registryPackagePayload,
 		// repository_ruleset: the ruleset as its own GET has it, and what an edit changed.
 		"repository_ruleset": repositoryRulesetPayload,
+		// issues: the issue as its own GET has it, and what the action adds.
+		"issues": issuesPayload,
+		// label: the label as its own GET has it, and what an edit changed.
+		"label": labelPayload,
+		// milestone: likewise the milestone.
+		"milestone": milestonePayload,
 	}
 }
 
@@ -134,6 +144,9 @@ func (s *service) payload(ctx context.Context, x *exchange, p webhook.Payload, b
 		return nil, err
 	}
 	o.set("sender", sender)
+	if p.Installation == nil {
+		return o, nil
+	}
 	return o.set("installation", newObj().set("id", p.Installation.ID).set("node_id", ids.InstallationNode(p.Installation.ID))), nil
 }
 

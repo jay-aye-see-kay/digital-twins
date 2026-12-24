@@ -342,6 +342,28 @@ apps/list-webhook-deliveries          | (none)                         | - | jwt
 apps/get-webhook-delivery             | (none)                         | - | jwt
 apps/redeliver-webhook-delivery       | (none)                         | - | jwt            | own | webhook_redelivery_requested
 
+# A repository's own webhooks (card 251,
+# docs/webhooks.md#a-repositorys-own-webhooks)
+# Scopes: believed: the description gives read:repo_hook or repo for reading a
+# configuration and write:repo_hook or repo for changing one, and the others are
+# taken to be alike (W97). No recording has one.
+# Permissions: believed: the permission is the description's repository_hooks;
+# that a read needs read and every write write is inferred (W97).
+# App: an installation that covers the repository, with that permission.
+# Events: the webhook as it stands after. repos/test-push-webhook has no row: what
+# it sends isn't known (W94).
+repos/list-webhooks                   | read:repo_hook, repo           | - | repository_hooks=read
+repos/get-webhook                     | read:repo_hook, repo           | - | repository_hooks=read
+repos/create-webhook                  | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_created
+repos/update-webhook                  | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_edited
+repos/delete-webhook                  | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_deleted
+repos/get-webhook-config-for-repo     | read:repo_hook, repo           | - | repository_hooks=read
+repos/update-webhook-config-for-repo  | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_edited
+repos/ping-webhook                    | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_pinged
+repos/list-webhook-deliveries         | read:repo_hook, repo           | - | repository_hooks=read
+repos/get-webhook-delivery            | read:repo_hook, repo           | - | repository_hooks=read
+repos/redeliver-webhook-delivery      | write:repo_hook, repo          | - | repository_hooks=write | allowed | repository_webhook_redelivery_requested
+
 # Issue types (card 090): an organisation's, listed and written by its owners;
 # a repository's, inherited from its owner; and the viewer's own, GitHub's
 # recorded 403

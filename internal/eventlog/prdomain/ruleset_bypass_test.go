@@ -111,7 +111,7 @@ func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
 	for _, b := range blocks {
 		_, atMerge := b.p.(prdomain.PRMerged)
 		for _, l := range bypassing {
-			for _, mode := range []prdomain.BypassMode{prdomain.BypassAlways, prdomain.BypassPullRequest} {
+			for _, mode := range []prdomain.BypassMode{prdomain.BypassAlways, prdomain.BypassPullRequest, prdomain.BypassExempt} {
 				who := l.who
 				who.Mode = mode
 				ship.By("alice").Ruleset("set", set(b.rules, who))
@@ -136,7 +136,7 @@ func TestWhoGetsPastARuleset(t *testing.T) { //nolint:funlen // one table
 			}
 		}
 	}
-	if err := w.Err(); err != nil || asked != len(blocks)*len(bypassing)*2*2*len(bypassPeople()) {
+	if err := w.Err(); err != nil || asked != len(blocks)*len(bypassing)*3*2*len(bypassPeople()) {
 		t.Errorf("%d asked, %v", asked, err)
 	}
 }

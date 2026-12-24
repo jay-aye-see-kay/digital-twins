@@ -1,10 +1,10 @@
-// Package webhook derives the deliveries a GitHub App's webhook is owed from
-// the event log (docs/webhooks.md).
+// Package webhook derives the deliveries a webhook, a GitHub App's or a
+// repository's own, is owed from the event log (docs/webhooks.md).
 //
 // A delivery is an effect, so it isn't an event. The Outbox works each one out
 // in the tick of the event that causes it, payload included, and keeps it
 // frozen: a pure function of the log, the origin the payloads' URLs have, and
-// where the load of the log ended. What the App answered comes from outside, so
+// where the load of the log ended. What the consumer answered comes from outside, so
 // that is an event (internal/eventlog/hookdomain), which the Outbox puts with
 // its delivery. The Sender posts one, and touches nothing of the twin's.
 //
@@ -42,7 +42,7 @@ var (
 	// that wasn't to be sent. It fails the load of a log that has one.
 	ErrAttempt = errors.New("attempt at a webhook delivery")
 	// ErrRedelivery means a redelivery was asked for of a delivery that there
-	// isn't, that is another App's, or that can't be sent.
+	// isn't, that is another webhook's, or that can't be sent.
 	ErrRedelivery = errors.New("redelivery of a webhook delivery")
 	// ErrUndocumented means GitHub may allow what was asked, and no document
 	// says what it does then. It names the open question.
@@ -67,7 +67,17 @@ type Renderer interface {
 	Render(ctx context.Context, w World, p Payload) (body json.RawMessage, withheld string, err error)
 }
 
-// Payload is what a payload is rendered from: one notice, to one App.
+// Recipient is a webhook and whose it is: an App's, or one of a repository's own.
+type Recipient struct {
+	// AppID and AppSlug are the App's, 0 and empty for a repository's own.
+	AppID   int64
+	AppSlug string
+	// RepoID is the repository whose own webhook it is, 0 for an App's.
+	RepoID int64
+	Hook   orgproj.Webhook
+}
+
+// Payload is what a payload is rendered from: one notice, to one webhook.
 type Payload struct {
 	// Event is the webhook event's name; Action is empty for one without.
 	Event, Action string
@@ -76,12 +86,13 @@ type Payload struct {
 	At  time.Time
 	// Sender is the login of the event's actor.
 	Sender string
-	// App is the App it goes to, and Installation the installation it goes
-	// through, nil for a payload about the App's hook itself.
-	App          orgproj.HookedApp
+	// To is the webhook it goes to, and Installation the installation it goes
+	// through, nil for a payload about the App's hook itself and for a
+	// repository's own webhook.
+	To           Recipient
 	Installation *orgproj.Installation
-	// Credential is who the payload's objects are read as: the installation, or
-	// the App.
+	// Credential is who the payload's objects are read as: the installation, the
+	// App, or for a repository's own webhook the repository's owner.
 	Credential orgproj.Credential
 	// Repo is the ID of the repository it is about, 0 for none.
 	Repo int64
@@ -122,18 +133,21 @@ type HookConfig struct {
 // Header is one header of a delivery's request.
 type Header struct{ Name, Value string }
 
-// Delivery is one webhook event for one App, frozen when it was caused.
+// Delivery is one webhook event for one webhook, frozen when it was caused.
 type Delivery struct {
 	// ID is the delivery's own; GUID is X-GitHub-Delivery, the same for every
-	// App the webhook event goes to.
+	// webhook the event goes to.
 	ID   int64
 	GUID string
 	// Seq is the sequence of the event that caused it.
 	Seq int64
-	// App and AppSlug are who it goes to, Installation the installation it goes
-	// through (0 for ping) and Repo the repository it is about (0 for none).
-	App          int64
-	AppSlug      string
+	// App and AppSlug are the App it goes to, and HookRepo the repository whose
+	// own webhook it goes to: one or the other, 0 and empty for the one it isn't.
+	App      int64
+	AppSlug  string
+	HookRepo int64
+	// Installation is the installation it goes through (0 for ping and for a
+	// repository's own webhook) and Repo the repository it is about (0 for none).
 	Installation int64
 	Repo         int64
 	// Event and Action name it; Action is empty for an event without one.
@@ -144,7 +158,7 @@ type Delivery struct {
 	Headers []Header
 	Body    []byte
 	// RedeliveryOf is the ID of the delivery this one sends again, 0 for one that
-	// isn't a redelivery. Seq is then the sequence of the App's asking.
+	// isn't a redelivery. Seq is then the sequence of the asking.
 	RedeliveryOf int64
 	// DuplicateOf is the ID of the delivery a fault rule had this one repeat, 0
 	// for one that isn't a duplicate.

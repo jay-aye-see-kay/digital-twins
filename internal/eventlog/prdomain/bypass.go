@@ -48,7 +48,8 @@ type Passage int
 const (
 	// Applies is a block that holds them, like anyone.
 	Applies Passage = iota
-	// Skipped is a block they get past.
+	// Skipped is a block they get past, or of a ruleset that doesn't apply to them,
+	// being exempt (Evaluated).
 	Skipped
 	// AdminApp is a block an admin gets past, asked about an App with
 	// administration:write: whether GitHub counts it as one isn't known

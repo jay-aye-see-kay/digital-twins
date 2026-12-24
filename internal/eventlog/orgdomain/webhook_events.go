@@ -7,12 +7,15 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// WebhookEvent is a webhook event the twin serves to Apps
-// (docs/webhooks.md#who-gets-a-delivery) and what an App needs to get it.
+// WebhookEvent is a webhook event the twin serves
+// (docs/webhooks.md#who-gets-a-delivery) and what an App needs to get it. A
+// repository's own webhook needs nothing but to subscribe.
 type WebhookEvent struct {
 	Name string
 	// Permission is the App permission it needs, at read or above; "" for none.
 	Permission string
+	// Or is another permission that will do in its place, "" for none.
+	Or string
 	// Automatic is true for an event an App whose Permission is write gets
 	// without subscribing.
 	Automatic bool
@@ -24,16 +27,21 @@ type WebhookEvent struct {
 // WebhookEvents is the one table of the webhook events the twin serves, by
 // name. Believed, each row: GitHub's "Webhook events and payloads" (read
 // 2026-12-23), which gives each event's least permission. An event not here
-// can't be subscribed to, so no App waits for one the twin never sends.
+// can't be subscribed to, so nobody waits for one the twin never sends. Those
+// that can be are a repository's webhook's too (documented: the descriptions'
+// supported-webhook-types).
 func WebhookEvents() []WebhookEvent {
-	const checks, pulls = "checks", "pull_requests"
+	const checks, pulls, issues = "checks", "pull_requests", "issues"
 	return []WebhookEvent{
 		{Name: "branch_protection_rule", Permission: "administration"},
 		{Name: "check_run", Permission: checks, Automatic: true},
 		{Name: "check_suite", Permission: checks, Automatic: true},
 		{Name: "installation", Unsubscribable: true},
 		{Name: "installation_repositories", Unsubscribable: true},
-		{Name: "issue_comment", Permission: "issues"}, // on a pull request too
+		{Name: "issue_comment", Permission: issues}, // on a pull request too
+		{Name: issues, Permission: issues},
+		{Name: "label", Permission: "metadata"},
+		{Name: "milestone", Permission: issues, Or: pulls},
 		{Name: "ping", Unsubscribable: true},
 		{Name: "pull_request", Permission: pulls},
 		{Name: "pull_request_review", Permission: pulls},
@@ -49,7 +57,16 @@ func WebhookEvents() []WebhookEvent {
 // readableWith reports whether an App with the permissions may subscribe to
 // the event.
 func (e WebhookEvent) readableWith(permissions map[string]string) bool {
-	return !e.Unsubscribable && LevelRank(permissions[e.Permission]) >= LevelRank("read")
+	held := max(LevelRank(permissions[e.Permission]), LevelRank(permissions[e.Or]))
+	return !e.Unsubscribable && held >= LevelRank("read")
+}
+
+// needs is what readableWith asks for, in words.
+func (e WebhookEvent) needs() string {
+	if e.Or == "" {
+		return e.Permission + ": read"
+	}
+	return e.Permission + ": read or " + e.Or + ": read"
 }
 
 // SubscribableEvents are the names of the events an App with the permissions
@@ -108,9 +125,9 @@ func checkSubscriptions(events []string, permissions map[string]string) error {
 		case table[i].Unsubscribable:
 			return fmt.Errorf("%w: an App can't subscribe to the webhook event %q", eventlog.ErrInvalid, name)
 		case permissions == nil:
-			return fmt.Errorf("%w: the webhook event %q needs %s: read, and the App doesn't say what permissions it asks for", eventlog.ErrInvalid, name, table[i].Permission)
+			return fmt.Errorf("%w: the webhook event %q needs %s, and the App doesn't say what permissions it asks for", eventlog.ErrInvalid, name, table[i].needs())
 		case !table[i].readableWith(permissions):
-			return fmt.Errorf("%w: the webhook event %q needs %s: read, which the App doesn't ask for", eventlog.ErrInvalid, name, table[i].Permission)
+			return fmt.Errorf("%w: the webhook event %q needs %s, which the App doesn't ask for", eventlog.ErrInvalid, name, table[i].needs())
 		}
 	}
 	return nil

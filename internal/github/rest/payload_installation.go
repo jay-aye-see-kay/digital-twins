@@ -46,7 +46,7 @@ func installationRepositoriesPayload(_ context.Context, s *service, x *exchange,
 // (installationObj).
 func (s *service) payloadInstallation(x *exchange, p webhook.Payload) (*obj, error) {
 	app := *x
-	app.cred = orgproj.Credential{Viewer: x.viewer, App: p.App.Slug}
+	app.cred = orgproj.Credential{Viewer: x.viewer, App: p.To.AppSlug}
 	return s.installationObj(&app, *p.Installation)
 }
 

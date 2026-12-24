@@ -37,7 +37,7 @@ A ruleset about tags holds them, at `git push`, REST and GraphQL, with `creation
 - **A flake fixed on the way**: `TestArchiveSpendsOneCoreRequest` compared budgets in the base world it shares with the package's parallel tests, and failed once in a loaded `verify`. It takes `newBase` now, as `readBase` says such a test must.
 - **Event shapes**: none changed, and every log that loaded still loads.
 
-For card 237 (exempt): `BypassMode.passes` and `WhoPasses` are as they were. `doubt`, which `refusedBy` and `Bypassed` share, says what of a change isn't known; an exempt actor is told none of it.
+Merged after card 237: someone exempt from a tag's ruleset gets past it and is told nothing, R153's line included.
 
 **The agreement suite**: what it selects, samples and skips from the worlds is unchanged. `TestRulesetWritesReadBack` has one step more, a `PUT` that turns its ruleset to tags, so a target other than `branch` is compared.
 

@@ -203,9 +203,6 @@ func refusedParts() []refusedPart {
 		{"the target push", func(r Ruleset) bool { return r.Target == TargetPush }},
 		{"the target repository", func(r Ruleset) bool { return r.Target == TargetRepository }},
 		{"the enforcement evaluate", func(r Ruleset) bool { return r.Enforcement == EnforcementEvaluate }},
-		{"the bypass mode exempt", func(r Ruleset) bool {
-			return slices.ContainsFunc(r.Bypass, func(b BypassActor) bool { return b.Mode == BypassExempt })
-		}},
 		{"a deploy key as a bypass actor", func(r Ruleset) bool {
 			return slices.ContainsFunc(r.Bypass, func(b BypassActor) bool { return b.DeployKeys })
 		}},

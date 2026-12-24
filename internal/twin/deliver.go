@@ -330,18 +330,19 @@ type Deliveries struct{ t *Twin }
 // Deliveries is the API's way to the webhook deliveries.
 func (t *Twin) Deliveries() Deliveries { return Deliveries{t: t} }
 
-// Of are the App's deliveries, oldest first, whatever their state. ok is false if
+// Of are the deliveries of the webhook with the ID, an App's or a repository's
+// own, oldest first, whatever their state. ok is false if
 // the twin was made without a payload renderer, and so derives none. The outbox
 // isn't in the projection, so a request that reads it can't be verified by its
 // read trace.
-func (d Deliveries) Of(app int64) (of []webhook.Delivery, ok bool) {
+func (d Deliveries) Of(hook int64) (of []webhook.Delivery, ok bool) {
 	if d.t.outbox == nil {
 		return nil, false
 	}
 	if tr := d.t.recording(); tr != nil {
 		tr.Incomplete("the request read the webhook deliveries")
 	}
-	return slices.DeleteFunc(d.t.outbox.Deliveries(), func(x webhook.Delivery) bool { return x.App != app }), true
+	return slices.DeleteFunc(d.t.outbox.Deliveries(), func(x webhook.Delivery) bool { return x.Hook.ID != hook }), true
 }
 
 // redeliverable refuses the first draft, by its index, that asks for a
@@ -355,20 +356,24 @@ func (t *Twin) redeliverable(drafts ...eventlog.Draft) (failed int, err error) {
 	}
 	changed := false
 	for i, d := range drafts {
-		switch p := d.Payload.(type) {
-		case orgdomain.AppWebhookConfigured, orgdomain.AppWebhookChanged:
+		switch d.Payload.(type) {
+		case orgdomain.AppWebhookConfigured, orgdomain.AppWebhookChanged,
+			orgdomain.RepoWebhookEdited, orgdomain.RepoWebhookDeleted, orgdomain.RepoDeleted:
 			changed = true
-		case hookdomain.RedeliveryRequested:
-			if changed {
-				return i, fmt.Errorf("%w: %w: append a redelivery apart from the change of a webhook before it", webhook.ErrRedelivery, eventlog.ErrInvalid)
-			}
-			at := d.At
-			if at.IsZero() {
-				at = t.clock.Now()
-			}
-			if err := t.outbox.Redeliverable(context.Background(), d.Actor, p.Delivery, at); err != nil {
-				return i, err //nolint:wrapcheck // the outbox's refusal, which says what it is of
-			}
+		}
+		asking, ok := webhook.AskingOf(d.Actor, d.Payload)
+		if !ok {
+			continue
+		}
+		if changed {
+			return i, fmt.Errorf("%w: %w: append a redelivery apart from the change of a webhook before it", webhook.ErrRedelivery, eventlog.ErrInvalid)
+		}
+		at := d.At
+		if at.IsZero() {
+			at = t.clock.Now()
+		}
+		if err := t.outbox.Redeliverable(context.Background(), asking, at); err != nil {
+			return i, err //nolint:wrapcheck // the outbox's refusal, which says what it is of
 		}
 	}
 	return -1, nil

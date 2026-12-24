@@ -3,7 +3,6 @@ package rest
 import (
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -81,6 +80,9 @@ func orgSafe() []string {
 		"issue_type_created", "issue_type_updated", "issue_type_deleted",
 		// Card 181: an App's webhook is rows of its own, which events reads.
 		"app_webhook_configured", "app_webhook_changed",
+		// Card 251: and so is a repository's own.
+		"repository_webhook_created", "repository_webhook_edited", "repository_webhook_deleted",
+		"repository_webhook_pinged", "repository_webhook_redelivery_requested",
 	}
 }
 
@@ -304,27 +306,11 @@ func issueDependenciesSummary(l prproj.IssueLinks) *obj {
 		set("total_blocked_by", l.TotalBlockedBy).set("total_blocking", l.TotalBlocking)
 }
 
-// issueStatus is a plain issue's planning status, the organisation's default
-// statuses as the lab's Free-plan organisation has them (captured 2026-12-03,
-// issues-rest and new-repos). Closed, it follows the state reason: Done,
-// Not planned or Duplicate. Open, it is Todo with an assignee and Backlog
-// without: every capture fits that, but which change moves it is believed,
-// not known (GitHub may set Todo on the first assignment and leave it).
+// issueStatus is a plain issue's planning status (prproj.PlanningOf says how
+// sure that is).
 func issueStatus(is prproj.Issue, assignees int) *obj {
-	status := func(id int, name, category string) *obj {
-		return newObj().set("id", id).set("name", name).set("category", category)
-	}
-	switch {
-	case is.State != prdomain.Open && is.StateReason == prdomain.NotPlanned:
-		return status(6, "Not planned", "not_planned")
-	case is.State != prdomain.Open && is.StateReason == prdomain.Duplicate:
-		return status(7, "Duplicate", "duplicate")
-	case is.State != prdomain.Open:
-		return status(5, "Done", "completed")
-	case assignees > 0:
-		return status(3, "Todo", "planned")
-	}
-	return status(2, "Backlog", "backlog")
+	st := prproj.PlanningOf(is.State, is.StateReason, assignees)
+	return newObj().set("id", st.ID).set("name", st.Name).set("category", st.Category)
 }
 
 // commentMinimized is null for a comment that is shown (captured), and for

@@ -433,7 +433,6 @@ func TestRulesetRefusals(t *testing.T) { //nolint:funlen // a table
 		{actor(`{"actor_type":"User"}`), http.StatusNotImplemented, "without an actor_id"},
 		{actor(`{"actor_id":1,"actor_type":"Robot"}`), http.StatusNotImplemented, "Robot"},
 		{actor(`{"actor_id":null,"actor_type":"DeployKey"}`), http.StatusNotImplemented, "a deploy key as a bypass actor"},
-		{actor(`{"actor_id":5,"actor_type":"RepositoryRole","bypass_mode":"exempt"}`), http.StatusNotImplemented, "the bypass mode exempt"},
 		{actor(`{"actor_id":5,"actor_type":"RepositoryRole","mode":"always"}`), http.StatusNotImplemented, "mode"},
 		{rule(`{"type":"merge_queue","parameters":{"check_response_timeout_minutes":5}}`), http.StatusNotImplemented, "the rule merge_queue"},
 		{rule(`{"type":"deletion"},{"type":"deletion"}`), http.StatusNotImplemented, "R12"},

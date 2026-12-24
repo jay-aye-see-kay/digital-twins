@@ -176,6 +176,10 @@ type Pull struct {
 	// commits are to one that asks for verified signatures (card 174).
 	baseLocked bool
 	signatures prdomain.Signatures
+	// viewerState is what the base branch's layers leave of the merge state for a
+	// viewer who is exempt, or may be, from one of them, "" for anyone else
+	// (read_exempt.go).
+	viewerState string
 	// AutoMerge is nil unless enabled: a merged one keeps it.
 	AutoMerge *AutoMerge
 }
@@ -241,6 +245,9 @@ const (
 // non-passing commit status"). HAS_HOOKS and DRAFT need what the twin
 // doesn't model (pre-receive hooks; DRAFT is deprecated), so it never says
 // them.
+//
+// Card 237 (believed): it is the same for everyone but someone exempt from a
+// ruleset of the base, for whom that ruleset asks nothing.
 func (p Pull) MergeState() string {
 	known, ok := p.Mergeable()
 	switch {
@@ -248,6 +255,22 @@ func (p Pull) MergeState() string {
 		return MergeStateUnknown
 	case !ok:
 		return MergeStateDirty
+	case p.viewerState != "":
+		return p.viewerState
+	}
+	return p.layersState()
+}
+
+// ForAnyone is the pull request with the merge state of someone no ruleset exempts.
+func (p Pull) ForAnyone() Pull {
+	p.viewerState = ""
+	return p
+}
+
+// layersState is what the base's layers make of the merge state of a pull request
+// that doesn't conflict.
+func (p Pull) layersState() string {
+	switch {
 	case p.baseLocked, p.checksGate == "blocked", p.conversationsOpen, p.signatures == prdomain.SignaturesUnsigned,
 		p.RequiresReview && p.Decision != DecisionApproved && p.Decision != DecisionUnmodelled:
 		return MergeStateBlocked
@@ -431,6 +454,9 @@ type env struct {
 	// assoc are each repository's association sets (read_assoc.go), read
 	// when first needed.
 	assoc map[int64]*repoSets
+	// exempt are the layers of each base branch that exempts someone, as the viewer
+	// sees them (read_exempt.go).
+	exempt map[baseBranch]exemption
 }
 
 func (r *Reader) env(ctx context.Context, v Viewer) (*env, error) {
@@ -438,7 +464,7 @@ func (r *Reader) env(ctx context.Context, v Viewer) (*env, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read pull requests: %w", err)
 	}
-	return &env{r: r, v: v, db: db, accounts: map[int64]orgproj.Account{}, repos: map[int64]orgproj.Repo{}}, nil
+	return &env{r: r, v: v, db: db, accounts: map[int64]orgproj.Account{}, repos: map[int64]orgproj.Repo{}, exempt: map[baseBranch]exemption{}}, nil
 }
 
 // account is a user or bot by ID.
@@ -576,7 +602,8 @@ func (e *env) pull(ctx context.Context, x pullRow) (Pull, error) { //nolint:funl
 		return Pull{}, err
 	}
 	p.AuthorAssociation = assoc[x.authorID]
-	return p, nil
+	p.viewerState, err = e.viewerState(ctx, p)
+	return p, err
 }
 
 // head sets where the pull request's head is: its repository as the viewer

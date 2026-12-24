@@ -20,6 +20,8 @@ type PullState struct {
 	HeadDeleted         bool
 	// AutoMerge says auto-merge is enabled.
 	AutoMerge bool
+	// Milestone is the number of the milestone it is in, 0 for none.
+	Milestone int
 }
 
 // PullStateFilter picks pull requests, open or not. Each field set narrows it.
@@ -69,7 +71,7 @@ func (r *Reader) PullStates(ctx context.Context, f PullStateFilter) ([]PullState
 			s               PullState
 			body, base, sha sql.NullString
 		)
-		if err := rows.Scan(&s.ID, &s.RepoID, &s.Number, &s.Title, &body, &s.BaseBranch, &base, &s.HeadBranch, &sha, &s.HeadDeleted, &s.AutoMerge); err != nil {
+		if err := rows.Scan(&s.ID, &s.RepoID, &s.Number, &s.Title, &body, &s.BaseBranch, &base, &s.HeadBranch, &sha, &s.HeadDeleted, &s.AutoMerge, &s.Milestone); err != nil {
 			return s, scanErr(err)
 		}
 		if !base.Valid || !sha.Valid {
@@ -78,7 +80,8 @@ func (r *Reader) PullStates(ctx context.Context, f PullStateFilter) ([]PullState
 		s.Body, s.BaseSHA, s.HeadSHA = optional(body), base.String, sha.String
 		return s, nil
 	}, `SELECT p.id, p.repo_id, p.number, i.title, i.body, p.base_branch, p.base_sha, p.head_branch, p.head_sha, p.head_deleted,
-			EXISTS (SELECT 1 FROM auto_merges am WHERE am.pull_id = p.id)
+			EXISTS (SELECT 1 FROM auto_merges am WHERE am.pull_id = p.id),
+			COALESCE((SELECT m.number FROM milestones m WHERE m.id = i.milestone_id), 0)
 		FROM pulls p JOIN issues i ON i.pull_id = p.id JOIN repos r ON r.id = p.repo_id
 		WHERE `+where+` ORDER BY p.repo_id, p.number`, args...)
 }

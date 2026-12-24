@@ -476,7 +476,7 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 	tag := func(name, target string) string {
 		return fmt.Sprintf(`{name: "refs/tags/%s", afterOid: %q}`, name, target)
 	}
-	const suite, newRepo, moved = "check_suite requested", "installation_repositories W19", "moved" // from one commit to another
+	const suite, newRepo, labels, moved = "check_suite requested", "installation_repositories W19", "label created W86", "moved" // from one commit to another
 	for _, step := range []struct {
 		name string
 		do   func()
@@ -485,18 +485,18 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 		// its commits', as distincts has them.
 		compare, distinct string
 	}{
-		{"a repository without a commit", event("repo_created", `"owner":"acme","name":"bare","visibility":"private"`), []string{newRepo}, "", ""},
+		{"a repository without a commit", event("repo_created", `"owner":"acme","name":"bare","visibility":"private"`), []string{newRepo, labels}, "", ""},
 		{"its first push", event("commits_pushed", `"repo":"acme/bare","branch":"main",`+files), []string{"push refs/heads/main created", suite}, "<nil>", "++"},
-		{"a repository with one", event("repo_created", `"owner":"acme","name":"ready","visibility":"private","auto_init":true`), []string{newRepo, "push W55"}, "", ""},
+		{"a repository with one", event("repo_created", `"owner":"acme","name":"ready","visibility":"private","auto_init":true`), []string{newRepo, "push W55", labels}, "", ""},
 		{"a template", func() {
 			event("repo_settings_changed", `"repo":"acme/bare","is_template":true`)()
 		}, nil, "", ""},
 		{"a repository made from it", event("repo_generated", `"template":"acme/bare","owner":"acme","name":"made","visibility":"private"`),
-			[]string{newRepo, "push refs/heads/main created"}, "/commit/", "+"},
+			[]string{newRepo, "push refs/heads/main created", labels}, "/commit/", "+"},
 		{"another branch in it", event("commits_pushed", `"repo":"acme/bare","branch":"next","from":"main","commits":[{"message":"Next","files":[{"path":"n.txt","content":"n"}]}]`),
 			[]string{"push refs/heads/next created", suite}, "/compare/next", "+"},
 		{"every branch from it", event("repo_generated", `"template":"acme/bare","owner":"acme","name":"whole","visibility":"private","include_all_branches":true`),
-			[]string{newRepo, "push refs/heads/main created", "push W55"}, "/commit/", "+"},
+			[]string{newRepo, "push refs/heads/main created", "push W55", labels}, "/commit/", "+"},
 		{"a branch renamed", event("branch_renamed", `"repo":"acme/bare","branch":"next","new_name":"later"`), []string{"push W54"}, "", ""},
 		{"a branch from another branch", func() {
 			h.branch("stacked", "skip-voided")

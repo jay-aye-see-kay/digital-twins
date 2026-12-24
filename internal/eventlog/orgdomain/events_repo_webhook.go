@@ -1,0 +1,270 @@
+package orgdomain
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+)
+
+// A repository's own webhooks (card 251,
+// docs/webhooks.md#a-repositorys-own-webhooks): made, changed and removed by
+// someone who administers the repository, who can also have one pinged or a
+// delivery of it sent again.
+
+// The repository webhook event types.
+const (
+	TypeRepoWebhookCreated             eventlog.Type = "repository_webhook_created"
+	TypeRepoWebhookEdited              eventlog.Type = "repository_webhook_edited"
+	TypeRepoWebhookDeleted             eventlog.Type = "repository_webhook_deleted"
+	TypeRepoWebhookPinged              eventlog.Type = "repository_webhook_pinged"
+	TypeRepoWebhookRedeliveryRequested eventlog.Type = "repository_webhook_redelivery_requested"
+)
+
+func repoWebhookPayloads() []eventlog.Payload {
+	return []eventlog.Payload{RepoWebhookCreated{}, RepoWebhookEdited{}, RepoWebhookDeleted{}, RepoWebhookPinged{}, RepoWebhookRedeliveryRequested{}}
+}
+
+// AnyWebhookEvent subscribes a repository's webhook to every event.
+const AnyWebhookEvent = "*"
+
+// DefaultWebhookEvent is what a repository's webhook is subscribed to unless told
+// (documented).
+const DefaultWebhookEvent = "push"
+
+// ErrWebhookArchived means a webhook of an archived repository was to change
+// (open question W96).
+var ErrWebhookArchived = errors.New("a webhook of an archived repository (open question W96)")
+
+// RepoWebhookID is the database ID of the repository webhook made at sequence
+// seq. It is a child, as an App's is (AppWebhookID), so that no two webhooks
+// share an ID.
+func RepoWebhookID(seq int64) int64 { return ids.Child(seq, 1) }
+
+// RepoWebhookCreated is an admin giving a repository a webhook.
+type RepoWebhookCreated struct {
+	Repo    string  `json:"repo"`
+	Webhook Webhook `json:"webhook"`
+	// Events are what it is subscribed to, at least one, or AnyWebhookEvent
+	// alone.
+	Events []string `json:"events"`
+}
+
+// RepoWebhookEdited is an admin changing a webhook, which keeps its ID.
+type RepoWebhookEdited struct {
+	Repo string `json:"repo"`
+	ID   int64  `json:"id"`
+	// Webhook and Events are all of it as it stands after, not what changes.
+	Webhook Webhook  `json:"webhook"`
+	Events  []string `json:"events"`
+}
+
+// RepoWebhookDeleted is an admin removing a webhook.
+type RepoWebhookDeleted struct {
+	Repo string `json:"repo"`
+	ID   int64  `json:"id"`
+}
+
+// RepoWebhookPinged is an admin asking for a webhook to be sent a ping.
+type RepoWebhookPinged struct {
+	Repo string `json:"repo"`
+	ID   int64  `json:"id"`
+}
+
+// RepoWebhookRedeliveryRequested is an admin asking for one of a webhook's
+// deliveries to be sent again, which makes a new one. An App asks for its own
+// with hookdomain.RedeliveryRequested.
+type RepoWebhookRedeliveryRequested struct {
+	Repo string `json:"repo"`
+	ID   int64  `json:"id"`
+	// Delivery is the ID of the one to send again, itself a redelivery or not.
+	// The webhook outbox checks that it is this webhook's.
+	Delivery int64 `json:"delivery"`
+}
+
+// EventType implements eventlog.Payload.
+func (RepoWebhookCreated) EventType() eventlog.Type { return TypeRepoWebhookCreated }
+
+// EventType implements eventlog.Payload.
+func (RepoWebhookEdited) EventType() eventlog.Type { return TypeRepoWebhookEdited }
+
+// EventType implements eventlog.Payload.
+func (RepoWebhookDeleted) EventType() eventlog.Type { return TypeRepoWebhookDeleted }
+
+// EventType implements eventlog.Payload.
+func (RepoWebhookPinged) EventType() eventlog.Type { return TypeRepoWebhookPinged }
+
+// EventType implements eventlog.Payload.
+func (RepoWebhookRedeliveryRequested) EventType() eventlog.Type {
+	return TypeRepoWebhookRedeliveryRequested
+}
+
+// Unscheduled implements eventlog.Unscheduled: whether a delivery can be sent
+// again depends on what has become of it by then, which the log can't say.
+func (RepoWebhookRedeliveryRequested) Unscheduled() {}
+
+// repoWebhook is one of a repository's webhooks.
+type repoWebhook struct {
+	set    Webhook
+	events []string
+}
+
+func (p RepoWebhookCreated) check(d *Domain, ev eventlog.Event) error {
+	r, err := d.requireWebhookAdmin(p.Repo, ev)
+	if err != nil {
+		return err
+	}
+	return r.checkWebhook(0, p.Webhook, p.Events)
+}
+
+func (p RepoWebhookCreated) apply(d *Domain, ev eventlog.Event) {
+	d.setRepoWebhook(p.Repo, RepoWebhookID(ev.Seq), p.Webhook, p.Events)
+}
+
+func (p RepoWebhookEdited) check(d *Domain, ev eventlog.Event) error {
+	r, err := d.requireWebhook(p.Repo, p.ID, ev)
+	if err != nil {
+		return err
+	}
+	return r.checkWebhook(p.ID, p.Webhook, p.Events)
+}
+
+func (p RepoWebhookEdited) apply(d *Domain, _ eventlog.Event) {
+	d.setRepoWebhook(p.Repo, p.ID, p.Webhook, p.Events)
+}
+
+func (p RepoWebhookDeleted) check(d *Domain, ev eventlog.Event) error {
+	_, err := d.requireWebhook(p.Repo, p.ID, ev)
+	return err
+}
+
+func (p RepoWebhookDeleted) apply(d *Domain, _ eventlog.Event) {
+	delete(d.repos[fold(p.Repo)].webhooks, p.ID)
+}
+
+func (p RepoWebhookPinged) check(d *Domain, ev eventlog.Event) error {
+	_, err := d.requireWebhook(p.Repo, p.ID, ev)
+	return err
+}
+
+// apply records nothing: no rule of the domain reads a ping.
+func (RepoWebhookPinged) apply(*Domain, eventlog.Event) {}
+
+func (p RepoWebhookRedeliveryRequested) check(d *Domain, ev eventlog.Event) error {
+	if _, err := d.requireWebhook(p.Repo, p.ID, ev); err != nil {
+		return err
+	}
+	return CausedBefore(p.Delivery, ev)
+}
+
+// apply records nothing: the webhook outbox makes the delivery.
+func (RepoWebhookRedeliveryRequested) apply(*Domain, eventlog.Event) {}
+
+// CausedBefore refuses a webhook delivery that no event before ev can have
+// caused.
+func CausedBefore(delivery int64, ev eventlog.Event) error {
+	if cause := delivery / ids.ChildrenPerSequence; cause < 1 || cause >= ev.Seq {
+		return fmt.Errorf("%w: no event before this one caused webhook delivery %d", eventlog.ErrReference, delivery)
+	}
+	return nil
+}
+
+func (d *Domain) setRepoWebhook(repo string, id int64, set Webhook, events []string) {
+	r := d.repos[fold(repo)]
+	if r.webhooks == nil {
+		r.webhooks = map[int64]repoWebhook{}
+	}
+	r.webhooks[id] = repoWebhook{set: set, events: slices.Clone(events)}
+}
+
+// requireWebhookAdmin returns the repository, if ev's actor may change its
+// webhooks: a person with admin on it, or an App whose installation has
+// repository_hooks: write there (believed).
+func (d *Domain) requireWebhookAdmin(fullName string, ev eventlog.Event) (*repo, error) {
+	r, err := d.repo(fullName)
+	if err != nil {
+		return nil, err
+	}
+	if d.isBot(ev.Actor) {
+		if LevelRank(d.BotGrant(ev, fullName, "repository_hooks")) < LevelRank("write") {
+			return nil, fmt.Errorf("%w: %q has no repository_hooks: write on %s", eventlog.ErrNotAllowed, ev.Actor, r.fullName())
+		}
+	} else if _, err := d.requireRepoAdmin(fullName, ev); err != nil {
+		return nil, err
+	}
+	if r.archived {
+		return nil, fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrWebhookArchived, r.fullName())
+	}
+	return r, nil
+}
+
+// requireWebhook is requireWebhookAdmin for the webhook with the ID.
+func (d *Domain) requireWebhook(fullName string, id int64, ev eventlog.Event) (*repo, error) {
+	r, err := d.requireWebhookAdmin(fullName, ev)
+	if err != nil {
+		return nil, err
+	}
+	if _, ok := r.webhooks[id]; !ok {
+		return nil, fmt.Errorf("%w: webhook %d of %s", eventlog.ErrReference, id, r.fullName())
+	}
+	return r, nil
+}
+
+// checkWebhook refuses a webhook as it is to stand, its ID 0 for a new one.
+// Documented: several can share a configuration only if their events don't
+// overlap.
+func (r *repo) checkWebhook(id int64, set Webhook, events []string) error {
+	if err := set.check(); err != nil {
+		return err
+	}
+	if err := checkRepoSubscriptions(events); err != nil {
+		return err
+	}
+	for other, h := range r.webhooks {
+		if other != id && h.set.sameConfig(set) && overlap(h.events, events) {
+			return fmt.Errorf("%w: a webhook of %s with the same configuration and an event in common", eventlog.ErrExists, r.fullName())
+		}
+	}
+	return nil
+}
+
+// sameConfig reports whether two webhooks send the same request to the same
+// place, active or not.
+func (h Webhook) sameConfig(o Webhook) bool {
+	h.Active, o.Active = nil, nil
+	return h == o
+}
+
+func overlap(a, b []string) bool {
+	return slices.Contains(a, AnyWebhookEvent) || slices.Contains(b, AnyWebhookEvent) ||
+		slices.ContainsFunc(a, func(name string) bool { return slices.Contains(b, name) })
+}
+
+// checkRepoSubscriptions refuses, by name, what a repository's webhook can't be
+// subscribed to.
+func checkRepoSubscriptions(events []string) error {
+	if len(events) == 0 {
+		return fmt.Errorf("%w: a repository's webhook subscribed to no event (open question W92)", eventlog.ErrInvalid)
+	}
+	if slices.Equal(events, []string{AnyWebhookEvent}) {
+		return nil
+	}
+	table, seen := WebhookEvents(), map[string]bool{}
+	for _, name := range events {
+		i := slices.IndexFunc(table, func(e WebhookEvent) bool { return e.Name == name })
+		switch {
+		case seen[name]:
+			return fmt.Errorf("%w: webhook event %q listed twice (open question W92)", eventlog.ErrInvalid, name)
+		case name == AnyWebhookEvent:
+			return fmt.Errorf("%w: a webhook subscribed to %q and to others too (open question W92)", eventlog.ErrInvalid, name)
+		case i < 0:
+			return fmt.Errorf("%w: the twin doesn't send the webhook event %q", eventlog.ErrInvalid, name)
+		case table[i].Unsubscribable:
+			return fmt.Errorf("%w: a repository's webhook can't subscribe to the webhook event %q", eventlog.ErrInvalid, name)
+		}
+		seen[name] = true
+	}
+	return nil
+}

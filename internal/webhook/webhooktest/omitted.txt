@@ -13,12 +13,14 @@ webhook-installation-*.enterprise the twin has no enterprises
 webhook-installation-*.organization an installation's own events name no organization beside installation.account, in GitHub's published samples
 webhook-installation-*.repository an installation's own events are about no one repository
 ?webhook-installation-*.requester who asked an owner to install the App: nobody asks in the twin, and samples leave it out then; installation_repositories require it, as null
-webhook-ping.organization an App's hook is no organisation's
-webhook-ping.repository an App's hook is no repository's
-webhook-ping.hook.last_response of a repository's or an organisation's hook
-webhook-ping.hook.ping_url of a repository's or an organisation's hook
-webhook-ping.hook.test_url of a repository's or an organisation's hook
-webhook-ping.hook.url of a repository's or an organisation's hook
+?webhook-ping.organization an App's hook is no organisation's, and a user's repository has none
+?webhook-ping.repository an App's hook is no repository's
+webhook-ping.hook.last_response what it is isn't documented (docs/webhooks.md, open question W91), and an App's hook has none
+?webhook-ping.hook.ping_url an App's hook has none
+?webhook-ping.hook.test_url an App's hook has none
+?webhook-ping.hook.url an App's hook has none
+?webhook-ping.hook.app_id a repository's own webhook has no App
+?webhook-*.installation a repository's own webhook is no App's installation's
 ?webhook-ping.hook.config.secret left out when there is none, as in GET /app/hook/config
 installation.contact_email REST doesn't serve it: no capture has shown it
 ?app-permissions.* only the permissions the installation holds
@@ -57,6 +59,7 @@ repository.squash_merge_commit_message not in REST's pull request, whose head an
 repository.squash_merge_commit_title not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
 repository.use_squash_pr_title_as_default not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
 repository.temp_clone_token only on a repository read by itself, and not in REST's pull request
+?repository.permissions REST's pull request has them for an App's token alone, all false (observed: docs/rest-pull-requests.md), and a repository's own webhook's payload is read as a person
 repository.anonymous_access_enabled of GitHub Enterprise Server
 repository.master_branch only in push's own shape of the repository
 repository.code_search_index_status REST doesn't serve it: no capture has shown it
@@ -73,6 +76,12 @@ webhook-pull-request-review-requested.enterprise the twin has no enterprises
 webhook-pull-request-review-request-removed.enterprise the twin has no enterprises
 webhook-pull-request-labeled.enterprise the twin has no enterprises
 webhook-pull-request-unlabeled.enterprise the twin has no enterprises
+webhook-pull-request-assigned.enterprise the twin has no enterprises
+webhook-pull-request-unassigned.enterprise the twin has no enterprises
+webhook-pull-request-milestoned.enterprise the twin has no enterprises
+webhook-pull-request-demilestoned.enterprise the twin has no enterprises
+webhook-pull-request-locked.enterprise the twin has no enterprises
+webhook-pull-request-unlocked.enterprise the twin has no enterprises
 webhook-pull-request-auto-merge-enabled.enterprise the twin has no enterprises
 webhook-pull-request-auto-merge-disabled.enterprise the twin has no enterprises
 webhook-pull-request-auto-merge-enabled.reason what it would say of an enabling isn't documented (docs/webhooks.md, open question W71)
@@ -115,6 +124,36 @@ webhook-pull-request-*.*.requested_reviewer.name not sent for an account inside 
 webhook-pull-request-*.*.requested_reviewer.email not sent for an account inside another object, as over REST
 webhook-pull-request-*.*.requested_reviewers[].name not sent for an account inside another object, as over REST
 webhook-pull-request-*.*.requested_reviewers[].email not sent for an account inside another object, as over REST
+webhooks_pull_request_5.stack stacked pull requests aren't modelled
+webhooks_pull_request_5.*.repo.allow_auto_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.allow_merge_commit not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.allow_rebase_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.allow_squash_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.allow_update_branch not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.delete_branch_on_merge not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.merge_commit_message not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.merge_commit_title not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.squash_merge_commit_message not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.squash_merge_commit_title not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.use_squash_pr_title_as_default not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
+webhooks_pull_request_5.*.repo.master_branch only in push's own shape of the repository
+webhooks_pull_request_5.*.repo.organization only in push's own shape of the repository
+webhooks_pull_request_5.*.repo.public only in push's own shape of the repository
+webhooks_pull_request_5.*.repo.stargazers only in push's own shape of the repository
+webhooks_pull_request_5.*.repo.role_name only on a repository read by itself, and not in REST's pull request
+webhooks_pull_request_5.*.deleted REST doesn't serve it: no capture has shown it
+webhooks_pull_request_5.*.user.name not sent for an account inside another object, as over REST
+webhooks_pull_request_5.*.user.email not sent for an account inside another object, as over REST
+webhooks_pull_request_5.*.owner.name not sent for an account inside another object, as over REST
+webhooks_pull_request_5.*.owner.email not sent for an account inside another object, as over REST
+webhooks_pull_request_5.*.creator.name not sent for an account inside another object, as over REST
+webhooks_pull_request_5.*.creator.email not sent for an account inside another object, as over REST
+webhooks_user.name not sent for an account inside another object, as over REST
+webhooks_user.email not sent for an account inside another object, as over REST
+webhooks_user.deleted REST doesn't serve it: no capture has shown it
+webhooks_user_mannequin.name not sent for an account inside another object, as over REST
+webhooks_user_mannequin.email not sent for an account inside another object, as over REST
+webhooks_user_mannequin.deleted REST doesn't serve it: no capture has shown it
 nullable-simple-user.name not sent for an account inside another object, as over REST
 nullable-simple-user.email not sent for an account inside another object, as over REST
 nullable-simple-user.starred_at only in a list of stargazers
@@ -304,3 +343,55 @@ repository-rule-pull-request.parameters.required_reviewers a ruleset with one is
 ?repository-rule-required-status-checks.parameters.do_not_enforce_on_create what it reads back as when it wasn't sent isn't known (docs/rulesets.md, open question R16)
 ?repository-rule-params-status-check-configuration.integration_id only where the check is pinned to an App
 ?repository-rule-update.parameters what it reads back as when it wasn't sent isn't known (docs/rulesets.md, open question R16)
+webhook-issues-*.enterprise the twin has no enterprises
+webhook-label-*.enterprise the twin has no enterprises
+webhook-milestone-*.enterprise the twin has no enterprises
+webhook-issues-opened.changes only of an issue transferred from another repository, which is withheld (docs/webhooks.md, open question W82)
+webhook-issues-edited.label nothing says which label an edit of the title or the body has
+?webhook-issues-edited.changes.title only what the edit changed
+?webhook-issues-edited.changes.body only what the edit changed
+?webhook-label-edited.changes.name only what the edit changed
+?webhook-label-edited.changes.color only what the edit changed
+?webhook-label-edited.changes.description only what the edit changed
+?webhook-milestone-edited.changes.title only what the edit changed
+?webhook-milestone-edited.changes.description only what the edit changed
+?webhook-milestone-edited.changes.due_on only what the edit changed
+webhook-issues-*.*.user.name not sent for an account inside another object, as over REST
+webhook-issues-*.*.user.email not sent for an account inside another object, as over REST
+webhook-issues-*.*.assignee.name not sent for an account inside another object, as over REST
+webhook-issues-*.*.assignee.email not sent for an account inside another object, as over REST
+webhook-issues-*.*.assignees[].name not sent for an account inside another object, as over REST
+webhook-issues-*.*.assignees[].email not sent for an account inside another object, as over REST
+webhook-issues-*.*.creator.name not sent for an account inside another object, as over REST
+webhook-issues-*.*.creator.email not sent for an account inside another object, as over REST
+webhook-issues-*.*.deleted REST doesn't serve it: no capture has shown it
+webhooks_issue.*.user.name not sent for an account inside another object, as over REST
+webhooks_issue.*.user.email not sent for an account inside another object, as over REST
+webhooks_issue.*.assignee.name not sent for an account inside another object, as over REST
+webhooks_issue.*.assignee.email not sent for an account inside another object, as over REST
+webhooks_issue.*.assignees[].name not sent for an account inside another object, as over REST
+webhooks_issue.*.assignees[].email not sent for an account inside another object, as over REST
+webhooks_issue.*.creator.name not sent for an account inside another object, as over REST
+webhooks_issue.*.creator.email not sent for an account inside another object, as over REST
+webhooks_issue.*.deleted REST doesn't serve it: no capture has shown it
+webhooks_issue_2.*.user.name not sent for an account inside another object, as over REST
+webhooks_issue_2.*.user.email not sent for an account inside another object, as over REST
+webhooks_issue_2.*.assignee.name not sent for an account inside another object, as over REST
+webhooks_issue_2.*.assignee.email not sent for an account inside another object, as over REST
+webhooks_issue_2.*.assignees[].name not sent for an account inside another object, as over REST
+webhooks_issue_2.*.assignees[].email not sent for an account inside another object, as over REST
+webhooks_issue_2.*.creator.name not sent for an account inside another object, as over REST
+webhooks_issue_2.*.creator.email not sent for an account inside another object, as over REST
+webhooks_issue_2.*.deleted REST doesn't serve it: no capture has shown it
+webhook-issues-*.issue.pull_request only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhook-issues-*.issue.draft only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhooks_issue.pull_request only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhooks_issue.draft only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhooks_issue_2.pull_request only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhooks_issue_2.draft only a pull request's issue has it (captured: issues-rest), and that is pull_request's
+webhooks_milestone.creator.name not sent for an account inside another object, as over REST
+webhooks_milestone.creator.email not sent for an account inside another object, as over REST
+webhooks_milestone.creator.deleted REST doesn't serve it: no capture has shown it
+webhooks_milestone_3.creator.name not sent for an account inside another object, as over REST
+webhooks_milestone_3.creator.email not sent for an account inside another object, as over REST
+webhooks_milestone_3.creator.deleted REST doesn't serve it: no capture has shown it

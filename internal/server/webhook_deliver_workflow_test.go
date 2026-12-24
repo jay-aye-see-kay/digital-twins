@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -30,6 +31,8 @@ import (
 type hookApp struct {
 	t   *testing.T
 	srv *httptest.Server
+	// secret is the webhook's, world.ReviewerHookSecret if empty.
+	secret string
 
 	mu     sync.Mutex
 	got    []string
@@ -104,7 +107,7 @@ func (a *hookApp) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		a.t.Error(err)
 	}
-	mac := hmac.New(sha256.New, []byte(world.ReviewerHookSecret))
+	mac := hmac.New(sha256.New, []byte(cmp.Or(a.secret, world.ReviewerHookSecret)))
 	mac.Write(body)
 	if want := "sha256=" + hex.EncodeToString(mac.Sum(nil)); !hmac.Equal([]byte(want), []byte(r.Header.Get("X-Hub-Signature-256"))) {
 		a.t.Errorf("signature %q, want %q", r.Header.Get("X-Hub-Signature-256"), want)

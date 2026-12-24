@@ -142,6 +142,9 @@ func (p PRMerged) check(d *Domain, ev eventlog.Event) error {
 // repository: check's order from the method the settings allow.
 func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error {
 	layers := d.layers(a.rs, pr.base)
+	if !p.Auto { // which waits for them all, whoever enabled it (R160)
+		layers, _, _ = Evaluated(d.ruleActor(ev, a), layers)
+	}
 	if err := d.methodRefusal(ev, a, layers, p); err != nil {
 		return err
 	}

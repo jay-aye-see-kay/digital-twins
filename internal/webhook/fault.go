@@ -87,7 +87,7 @@ const (
 )
 
 // turnOf is the turn of the i-th of all the deliveries, in the order of their
-// IDs. A reordered one's next is the next delivery to the same App that its rule
+// IDs. A reordered one's next is the next delivery to the same webhook that its rule
 // matches and that is sent at all: so a rule that names synchronize swaps two of
 // those, whatever comes between. If that one is reordered too, it waits in its
 // turn, so several in a row come backwards.
@@ -98,7 +98,7 @@ func turnOf(all []Delivery, i int) turn {
 	}
 	for _, next := range all[i+1:] {
 		switch {
-		case next.App != d.App, !d.Fault.MatchesDelivery(next.named()), next.State == Dropped, next.State == Withheld, next.State == Past && next.Reason != "":
+		case next.Hook.ID != d.Hook.ID, !d.Fault.MatchesDelivery(next.named()), next.State == Dropped, next.State == Withheld, next.State == Past && next.Reason != "":
 			continue
 		case next.State == Owed:
 			return held

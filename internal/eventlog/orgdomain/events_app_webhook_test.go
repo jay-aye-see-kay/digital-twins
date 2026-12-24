@@ -15,12 +15,12 @@ import (
 func hooked(permissions map[string]string, events ...string) orgdomain.AppRegistered {
 	return orgdomain.AppRegistered{
 		Slug: "hooked", Name: "Hooked", Owner: "acme", Permissions: permissions, Events: events,
-		Webhook: &orgdomain.AppWebhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON, Secret: "s3cret"},
+		Webhook: &orgdomain.Webhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON, Secret: "s3cret"},
 	}
 }
 
 // changedHook is hooked's webhook with one change.
-func changedHook(change func(*orgdomain.AppWebhook)) orgdomain.AppRegistered {
+func changedHook(change func(*orgdomain.Webhook)) orgdomain.AppRegistered {
 	p := hooked(nil)
 	change(p.Webhook)
 	return p
@@ -51,12 +51,12 @@ func TestAppWebhookRegistrationRefusals(t *testing.T) {
 		says string
 	}{
 		{"events without a webhook", noHook, "no webhook"},
-		{"no URL", changedHook(func(h *orgdomain.AppWebhook) { h.URL = "" }), "http(s) URL"},
-		{"a URL that isn't http", changedHook(func(h *orgdomain.AppWebhook) { h.URL = "ftp://acme.test" }), `"ftp://acme.test"`},
-		{"a URL without a host", changedHook(func(h *orgdomain.AppWebhook) { h.URL = "http://:80/x" }), "http(s) URL"},
-		{"no content type", changedHook(func(h *orgdomain.AppWebhook) { h.ContentType = "" }), "json or form"},
-		{"an unknown content type", changedHook(func(h *orgdomain.AppWebhook) { h.ContentType = "xml" }), `"xml"`},
-		{"the mask as the secret", changedHook(func(h *orgdomain.AppWebhook) { h.Secret = orgdomain.HookSecretMask }), "mask"},
+		{"no URL", changedHook(func(h *orgdomain.Webhook) { h.URL = "" }), "http(s) URL"},
+		{"a URL that isn't http", changedHook(func(h *orgdomain.Webhook) { h.URL = "ftp://acme.test" }), `"ftp://acme.test"`},
+		{"a URL without a host", changedHook(func(h *orgdomain.Webhook) { h.URL = "http://:80/x" }), "http(s) URL"},
+		{"no content type", changedHook(func(h *orgdomain.Webhook) { h.ContentType = "" }), "json or form"},
+		{"an unknown content type", changedHook(func(h *orgdomain.Webhook) { h.ContentType = "xml" }), `"xml"`},
+		{"the mask as the secret", changedHook(func(h *orgdomain.Webhook) { h.Secret = orgdomain.HookSecretMask }), "mask"},
 		{"an event outside the table", hooked(reads, "issues"), `"issues"`},
 		{"an event no App subscribes to", hooked(reads, "installation"), `can't subscribe to the webhook event "installation"`},
 		{"ping", hooked(reads, "ping"), `can't subscribe to the webhook event "ping"`},
@@ -118,7 +118,7 @@ func TestAppWebhookConfiguredThroughAnInstallation(t *testing.T) {
 // The table's rules, believed (docs/webhooks.md#who-gets-a-delivery).
 func TestAppEvents(t *testing.T) {
 	t.Parallel()
-	pulls := []string{"pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread"}
+	pulls := []string{"label", "milestone", "pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread"}
 	if got := orgdomain.SubscribableEvents(map[string]string{"pull_requests": "read", "metadata": "read"}); !slices.Equal(got, pulls) {
 		t.Errorf("with pull_requests: read: %v, want %v", got, pulls)
 	}
@@ -134,6 +134,8 @@ func TestAppEvents(t *testing.T) {
 		{"what is held", []string{"push", "pull_request"}, map[string]string{"pull_requests": "read"}, []string{"pull_request"}},
 		{"checks: write adds its events", []string{"push"}, map[string]string{"checks": "write", "contents": "read"}, []string{"check_run", "check_suite", "push"}},
 		{"checks: read adds none", nil, map[string]string{"checks": "read"}, []string{}},
+		{"either of a milestone's two", []string{"milestone"}, map[string]string{"issues": "read"}, []string{"milestone"}},
+		{"neither of them", []string{"milestone"}, map[string]string{"metadata": "read"}, []string{}},
 		{"checks: read, subscribed to one", []string{"check_run"}, map[string]string{"checks": "read"}, []string{"check_run"}},
 	} {
 		if got := orgdomain.AppEvents(c.subscribed, c.permissions); got == nil || !slices.Equal(got, c.want) {

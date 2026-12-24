@@ -68,7 +68,7 @@ func AutoMergeCase(err error) string {
 // It is refused where GitHub refuses it, or isn't known to take it: a repository
 // that doesn't allow auto-merge or the method; a pull request that isn't open, is
 // a draft, conflicts or could be merged now; a base without a rule, or whose rule
-// doesn't let them push.
+// doesn't let them push, or has a ruleset they are exempt from.
 type AutoMergeEnabled struct {
 	Repo          string               `json:"repo"`
 	Number        int                  `json:"number"`
@@ -135,6 +135,9 @@ func (p AutoMergeEnabled) check(d *Domain, ev eventlog.Event) error {
 			return err
 		}
 	}
+	if ExemptFromMerge(d.ruleActor(ev, a), layers) {
+		return unmodelledAutoMerge(autoMergeExempt)
+	}
 	if p.Method == gitmodel.MergeCommit && AsksOf(layers).LinearHistory {
 		return unmodelledAutoMerge("a merge commit where the rule asks for a linear history")
 	}
@@ -149,6 +152,18 @@ func (p AutoMergeEnabled) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	return nil
+}
+
+// autoMergeExempt is auto-merge asked for by someone exempt: the merge GitHub makes
+// is theirs, and whether it waits for rules that aren't run for them isn't known.
+const autoMergeExempt = "enabling it as someone who is, or may be, exempt from a ruleset of the base branch (R160)"
+
+// ExemptFromMerge says whether the actor is exempt, or may be, from a layer that can
+// ask something of a merge.
+func ExemptFromMerge(a RuleActor, layers []Layer) bool {
+	asking := slices.DeleteFunc(slices.Clone(layers), func(l Layer) bool { return !l.AsksOfMerge() })
+	_, atLeast, _ := Evaluated(a, asking)
+	return len(atLeast) < len(asking)
 }
 
 // canWait says a merge refused with err is one auto-merge waits for: something
