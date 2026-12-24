@@ -166,6 +166,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-git](docs/domain-git.md): objects, refs, commits, contents
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
 - [actions](docs/actions.md): a proposal, not built: workflow runs and jobs, who reports them, workflow files
+- [buildkite](docs/buildkite.md): a proposal, not built: a second twin, of Buildkite's builds, jobs and agents, and its link to GitHub
 - [domain-branch-protection](docs/domain-branch-protection.md): rules by pattern, merges and pushes under them, bypass, CODEOWNERS
 - [rulesets](docs/rulesets.md): the design: how they combine with protection, bypass, refusals
 - [merge-queue](docs/merge-queue.md): entries, groups, required checks on a group, landing and timeouts, webhooks; by a ruleset or by protection
@@ -205,6 +206,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 **Plans and shipping**
 
 - [milestones-scope](docs/milestones-scope.md): what each milestone covers, and MET
+- [ci-plan](docs/ci-plan.md): a proposal: Actions and the Buildkite twin together, what they share, the decisions, an order
 - [writes-now](docs/writes-now.md), [organisation-domain-first](docs/organisation-domain-first.md): decisions
 - [tools-and-shipping](docs/tools-and-shipping.md), [releasing](docs/releasing.md)
 - [initial-brief](docs/initial-brief.md): the original intent, partly superseded (holdout scenarios, a one-pipeline v1): this file and later decisions win
