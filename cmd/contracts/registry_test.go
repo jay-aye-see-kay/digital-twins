@@ -1,11 +1,15 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -144,5 +148,158 @@ func TestNoRowsInGo(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no Go files checked")
+	}
+}
+
+func TestSettleMerge(t *testing.T) {
+	const (
+		head   = "# A group.\n"
+		one    = "One | TestOne | https://example.com/a | Limited.\n"
+		edited = "One | TestOne | https://example.com/a | Limited, less.\n"
+		again  = "One | TestOne | https://example.com/a | Not limited.\n"
+		other  = "One | TestOther | https://example.com/a | Limited.\n"
+		two    = "Two | TestTwo | https://example.com/b | Limited.\n"
+	)
+	for _, tc := range []struct {
+		name, table   string
+		bases         []string
+		want          string
+		dropped, left []string
+	}{
+		{name: "an edit beside an addition", table: head + edited + one + two, bases: []string{head + one}, want: head + edited + two, dropped: []string{"One"}},
+		{name: "the older row second, and indented", table: head + one + two + "  " + edited, bases: []string{head + one}, want: head + two + "  " + edited, dropped: []string{"One"}},
+		{name: "the older row in one of two bases", table: edited + one, bases: []string{head, one}, want: edited, dropped: []string{"One"}},
+		{name: "two edits of one row", table: head + edited + again, bases: []string{head + one}, want: head + edited + again, left: []string{"One"}},
+		{name: "two edits and the older", table: one + edited + again, bases: []string{one}, want: one + edited + again, left: []string{"One"}},
+		{name: "a row both sides added", table: one + one, bases: []string{head}, want: one + one, left: []string{"One"}},
+		{name: "both versions in the base", table: one + edited, bases: []string{one + edited}, want: one + edited, left: []string{"One"}},
+		{name: "a name given to another test", table: one + other, bases: []string{one}, want: one + other, left: []string{"One"}},
+		{name: "nothing listed twice", table: head + one + two, bases: []string{head + one}, want: head + one + two},
+		{name: "no base", table: edited + one, want: edited + one, left: []string{"One"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, dropped, left := settleMerge(tc.table, tc.bases)
+			if got != tc.want || !slices.Equal(dropped, tc.dropped) || !slices.Equal(left, tc.left) {
+				t.Fatalf("got %q, dropped %v, left %v", got, dropped, left)
+			}
+			// What is settled loads, and what is left is still refused.
+			if _, err := parseRegistry("x.txt", got); (err != nil) != (len(tc.left) > 0) {
+				t.Fatalf("the loader on the result: %v", err)
+			}
+		})
+	}
+}
+
+// mergeRepo is a repository whose table merges as a union, for TestSettleAMerge.
+type mergeRepo struct {
+	t   *testing.T
+	dir string
+}
+
+func (r mergeRepo) git(args ...string) (string, bool) {
+	cmd := exec.CommandContext(r.t.Context(), "git", append([]string{"-C", r.dir, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"}, args...)...) //nolint:gosec // the test's own arguments
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1",
+		"GIT_AUTHOR_DATE=2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE=2026-01-01T00:00:00Z")
+	out, err := cmd.Output()
+	return string(out), err == nil
+}
+
+func (r mergeRepo) must(args ...string) {
+	r.t.Helper()
+	if out, ok := r.git(args...); !ok {
+		r.t.Fatalf("git %v: %s", args, out)
+	}
+}
+
+func (r mergeRepo) write(name, data string) {
+	r.t.Helper()
+	path := filepath.Join(r.dir, name)
+	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+// commit writes the table, and a file of the message so that there is always
+// something to commit.
+func (r mergeRepo) commit(table, message string) {
+	r.t.Helper()
+	r.write(tablePath, table)
+	r.write("message.txt", message)
+	r.must("add", ".")
+	r.must("commit", "-q", "-m", message)
+}
+
+func (r mergeRepo) table() string {
+	r.t.Helper()
+	data, err := os.ReadFile(filepath.Join(r.dir, tablePath))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	return string(data)
+}
+
+// settled runs `contracts merged`, and is what it printed.
+func (r mergeRepo) settled() string {
+	r.t.Helper()
+	var out bytes.Buffer
+	if err := settle(&out, filepath.Join(r.dir, tablePath), r.git); err != nil {
+		r.t.Fatal(err)
+	}
+	return out.String()
+}
+
+// A merge as git makes it: one branch edits a row, the other adds one beside
+// it, and the union keeps both versions. `contracts merged` drops the older,
+// during the merge and after its commit, and without a merge changes nothing.
+func TestSettleAMerge(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	const (
+		head   = "# A group.\n"
+		one    = "One | TestOne | https://example.com/a | Limited.\n"
+		edited = "One | TestOne | https://example.com/a | Limited, less.\n"
+		two    = "Two | TestTwo | https://example.com/b | Limited.\n"
+		want   = head + edited + two
+	)
+	r := mergeRepo{t: t, dir: t.TempDir()}
+	r.must("init", "-q", "-b", "main")
+	r.write(".gitattributes", tablePath+" merge=union\n")
+	r.commit(head+one, "base")
+	if out := r.settled(); out != "" || r.table() != head+one {
+		t.Fatalf("without a merge: %q, %q", out, r.table())
+	}
+	r.must("checkout", "-q", "-b", "adds")
+	r.write(tablePath, head+one+two)
+	r.must("commit", "-q", "-am", "adds a row")
+	r.must("checkout", "-q", "main")
+	r.write(tablePath, head+edited)
+	r.must("commit", "-q", "-am", "edits a row")
+
+	r.must("merge", "-q", "--no-commit", "--no-ff", "adds")
+	merged := r.table()
+	if _, err := parseRegistry("x.txt", merged); err == nil || !strings.Contains(merged, one) || !strings.Contains(merged, edited) {
+		t.Fatalf("the union merge kept one version, so this tests nothing: %q", merged)
+	}
+	if out := r.settled(); !strings.Contains(out, `dropped the merge base's row of "One"`) || r.table() != want {
+		t.Fatalf("during the merge: %q, %q", out, r.table())
+	}
+
+	// Committed as the merge left it, the merge commit's parents say the same.
+	r.commit(merged, "merge")
+	if out := r.settled(); !strings.Contains(out, `"One"`) || r.table() != want {
+		t.Fatalf("after the merge: %q, %q", out, r.table())
+	}
+	if out := r.settled(); out != "" || r.table() != want {
+		t.Fatalf("a second run: %q, %q", out, r.table())
+	}
+
+	// A commit later it is no longer a merge's to settle: the loader refuses it.
+	r.commit(merged, "later")
+	if out := r.settled(); out != "" || r.table() != merged {
+		t.Fatalf("after a later commit: %q, %q", out, r.table())
 	}
 }

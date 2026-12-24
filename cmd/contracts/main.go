@@ -152,6 +152,15 @@ func report(w io.Writer, cases []contract, events []event, runErr, parseErr erro
 }
 
 func main() {
+	// `contracts merged` settles what a union merge left of the table, and
+	// runs nothing: the table this binary embeds may be the unsettled one.
+	if len(os.Args) == 2 && os.Args[1] == "merged" {
+		if err := settle(os.Stdout, tablePath, runGit); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	cases, err := registry()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

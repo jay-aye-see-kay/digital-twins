@@ -103,7 +103,8 @@ func (c contract) twice(first contract) string {
 		return ": remove one"
 	}
 	return fmt.Sprintf(", and they differ in %s: a merge kept both versions of the row; remove the older, which is the one "+
-		"`git show $(git merge-base HEAD^1 HEAD^2):cmd/contracts/contracts.txt` has (HEAD and MERGE_HEAD during a merge), or make one row of the two if it has neither",
+		"`git show $(git merge-base HEAD^1 HEAD^2):cmd/contracts/contracts.txt` has (HEAD and MERGE_HEAD during a merge) "+
+		"and `mise run verify` removes while the merge is HEAD or in progress, or make one row of the two if it has neither",
 		strings.Join(differ, " and "))
 }
 
