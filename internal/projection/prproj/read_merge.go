@@ -12,7 +12,8 @@ import (
 // MergeRequest is an asynchronous merge request (REST's merge-async, card
 // 121): what was sent, as its result echoes it, who asked, the merge commit
 // it made and when it last changed. The twin merges in the request's own
-// tick, so every request it keeps has merged.
+// tick, so every request it keeps has merged, or enqueued: that result never
+// changes, whatever the queue does later.
 type MergeRequest struct {
 	UUID string
 	// Requester is the login of who asked.
@@ -21,8 +22,9 @@ type MergeRequest struct {
 	// "default"; ExpectedHeadSHA is the head the merge was made at.
 	Method, Action, ExpectedHeadSHA string
 	BypassRules                     bool
-	MergeCommitSHA                  string
-	At                              time.Time
+	// MergeCommitSHA is "" for a request that enqueued.
+	MergeCommitSHA string
+	At             time.Time
 }
 
 // MergeRequest is the asynchronous merge request uuid of p, a pull request
@@ -40,7 +42,7 @@ func (r *Reader) MergeRequest(ctx context.Context, v Viewer, p Pull, uuid string
 	rows, err := queryAll(ctx, e.db, func(rs *sql.Rows) (row, error) {
 		var x row
 		return x, scanErr(rs.Scan(&x.m.UUID, &x.m.Requester, &x.m.Method, &x.m.Action, &x.m.ExpectedHeadSHA, &x.bypass, &x.m.MergeCommitSHA, &x.at))
-	}, `SELECT m.uuid, a.login, m.method, m.action, m.expected_head_sha, m.bypass_rules, m.merge_commit_sha, m.at
+	}, `SELECT m.uuid, a.login, m.method, m.action, m.expected_head_sha, m.bypass_rules, COALESCE(m.merge_commit_sha, ''), m.at
 		FROM merge_requests m JOIN actors a ON a.id = m.requester_id
 		WHERE m.pull_id = ? AND m.uuid = ?`, p.ID, uuid)
 	if err != nil {

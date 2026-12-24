@@ -125,7 +125,7 @@ Repository-level causes the PR domain needs: `label_created` (name, colour, desc
 | Decision | `reviewDecision` | **none** |
 | URLs | `url`, `resourcePath`, `permalink` | `html_url`, `url`, `diff_url`, `patch_url`, `issue_url`, `commits_url`, `comments_url`, `review_comments_url`, `review_comment_url`, `statuses_url`, `_links` (each a function of repository and number, as the repository's) |
 
-The REST list item has no `merged`, `mergeable`, `mergeable_state`, `merged_by`, `comments`, `review_comments`, `commits`, `additions`, `deletions`, `changed_files` or `maintainer_can_modify` (observed 2026-11-29, as the schema says). `merge_commit_sha` and the singular `assignee` go in `2026-03-10`, as [domain.md](domain.md#rest-api-versions) says. Not implemented: merge queue, `stack`, projects, hovercards, suggestions, the legacy `timeline`. A pull request's `participants` are an issue's ([issues](domain-issues.md)) plus whoever submitted a review, and its body, reviews' and review comments' edits are `userContentEdits` rows (believed). REST fields the schema requires that the twin has no cause for follow [the policy for REST bodies](rest-organisation.md#how-a-body-is-made): left out unless a documented constant is true for every PR the model can produce.
+The REST list item has no `merged`, `mergeable`, `mergeable_state`, `merged_by`, `comments`, `review_comments`, `commits`, `additions`, `deletions`, `changed_files` or `maintainer_can_modify` (observed 2026-11-29, as the schema says). `merge_commit_sha` and the singular `assignee` go in `2026-03-10`, as [domain.md](domain.md#rest-api-versions) says. Not implemented: `stack`, projects, hovercards, suggestions, the legacy `timeline`. A pull request's `participants` are an issue's ([issues](domain-issues.md)) plus whoever submitted a review, and its body, reviews' and review comments' edits are `userContentEdits` rows (believed). REST fields the schema requires that the twin has no cause for follow [the policy for REST bodies](rest-organisation.md#how-a-body-is-made): left out unless a documented constant is true for every PR the model can produce.
 
 **Endpoints**
 
@@ -567,6 +567,8 @@ Someone with write asks for a pull request to be merged as soon as its base bran
 | `auto_merge_disabled` | The author, or write [A1] | Neither |
 | `pr_merged` with `auto` | Made by the twin, for the enabler | The merge, as any other |
 
+Where the base has a merge queue, auto-merge [adds to the queue instead](merge-queue.md#getting-in-and-out): that says what differs from here.
+
 **Enabling** is decided in this order (`pullwrite.EnableAutoMerge`, and `AutoMergeEnabled` in the domain). A refusal is GraphQL's `UNPROCESSABLE`:
 
 | Case | Answer | Source |
@@ -741,7 +743,7 @@ GitHub's own differences, which the [agreement tests](api-agreement.md#declared-
 
 ## Not modelled
 
-Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): editing or deleting a pending review's comment; suggestions and "apply suggestion"; minimising a comment; locked-conversation rules beyond posting; merge queue; code owners; projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; webhooks.
+Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): editing or deleting a pending review's comment; suggestions and "apply suggestion"; minimising a comment; locked-conversation rules beyond posting; protection's own [merge queue](merge-queue.md#what-is-built); projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; webhooks.
 
 ## Open questions
 

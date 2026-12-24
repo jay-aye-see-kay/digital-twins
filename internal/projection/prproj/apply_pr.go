@@ -310,13 +310,14 @@ func applyPRMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomai
 
 // recordMergeRequest keeps an asynchronous merge's request (card 121) under
 // the UUID its event's sequence gives, for pulls/get-merge-async-result; a
-// merge that isn't one (a nil a) keeps nothing.
+// merge that isn't one (a nil a) keeps nothing. tip is "" for one that only added
+// the pull request to a merge queue.
 func recordMergeRequest(ctx context.Context, tx *sql.Tx, ev eventlog.Event, a *prdomain.AsyncMerge, pullID, requester int64, head, tip string) error {
 	if a == nil {
 		return nil
 	}
 	return execOne(ctx, tx, `INSERT INTO merge_requests (uuid, pull_id, requester_id, method, action, expected_head_sha, bypass_rules, merge_commit_sha, at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, ids.MergeRequestUUID(ev.Seq), pullID, requester, a.Method, a.Action, head, b2i(a.BypassRules), tip, ts(ev))
+		VALUES (?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?)`, ids.MergeRequestUUID(ev.Seq), pullID, requester, a.Method, a.Action, head, b2i(a.BypassRules), tip, ts(ev))
 }
 
 // markMerged records the merge on the pull request and closes its issue as

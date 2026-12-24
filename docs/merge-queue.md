@@ -1,16 +1,16 @@
 # GitHub merge queue domain
 
-> How the twin models a branch's merge queue (milestone 6): entries, the groups it builds and their branches, required checks on a group, what the queue does by itself and when on the simulated clock, webhooks, REST and GraphQL, refusals, and the open questions. Partly a design, which the [cards](../tasks/backlog/merge-queue-cards.md) build.
+> How the twin models a branch's merge queue (milestone 6): entries, the groups it builds and their branches, required checks on a group, what the queue does by itself and when on the simulated clock, webhooks, REST and GraphQL, refusals, and the open questions. Built for a ruleset's queue, and [a design](#what-is-built) for protection's own.
 
 It extends [branch protection](domain-branch-protection.md) and [rulesets](rulesets.md), whose layers and blocks it asks, [checks](domain-checks.md), and [auto-merge](domain-pull-requests.md#auto-merge), whose way of making an event it uses. The labels D, T, I and W are [branch protection's](domain-branch-protection.md#how-to-read-this); **Q*n*** is an [open question](#open-questions) here. Everything was read 2026-12-24 and is in [Sources](#sources). **Nothing about the merge queue is captured.**
 
 ## What is built
 
-- A ruleset's queue, `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing, with `jump` too, and dequeuing are GraphQL's two mutations, a seed's or `/_twin/events`'.
+- A ruleset's queue, `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing is GraphQL's mutation, with `jump` too, REST's [`merge-async`](#refusals), [auto-merge](#getting-in-and-out), a seed's or `/_twin/events`'; dequeuing, GraphQL's, a seed's or `/_twin/events`'.
 - What the rule [holds](#what-the-rule-holds) of a merge or a push, over every API and git.
 - The [reads](#reading-it) of both APIs, but for the two estimates.
-- Its [webhooks](#webhooks): an App that tests what `merge_group` asks for sees its pull request land.
-- The rest is a design, refused by name: `merge-async` and auto-merge on a branch with a queue; protection's own setting.
+- Its [webhooks](#webhooks), and with them [a CI and a merge bot](#a-worked-example) that run a queue by themselves.
+- The rest is a design, refused by name: [protection's own setting](../tasks/backlog/merge-queue-cards.md).
 
 ## The queue
 
@@ -68,7 +68,7 @@ Beside protection's own queue one report has a writer's `PUT /merge` go through 
 
 | Event | Actor | Cause |
 | --- | --- | --- |
-| `pr_enqueued{repo, number, sha, jump}`, later with `auto` and `async` | Who asked, or auto-merge's enabler | Added to the queue; `sha` is the head expected |
+| `pr_enqueued{repo, number, sha, jump, async, auto}` | Who asked, or auto-merge's enabler | Added to the queue; `sha` is the head expected, `async` what an asynchronous merge asked for. With `auto` it is made by the twin |
 | `pr_dequeued{repo, number}` | Who asked | Taken out by hand |
 | `merge_group_merged{repo, branch, numbers}` | `github-merge-queue[bot]`, made by the twin | The queue landed these entries |
 | `merge_group_timed_out{repo, number}` | `github-merge-queue[bot]`, made by the twin | The entry's checks didn't report in time |
@@ -171,7 +171,12 @@ Two things in a queue happen because time passed and nothing else did: a group's
 
 **Who.** Write on the repository (D _managing_), or an App with `contents:write` (T _chuggy_). `jump` is an admin's (D _generally available_, of Enterprise); a writer's is refused by name (Q7), as is an App's, whatever it may administer (Q92). Taking one out needs write (I); the author without it is refused by name (Q15).
 
-**Auto-merge** on a branch with a queue adds the pull request to the queue where it would have merged it (D _merging_): the follow-up is a `pr_enqueued` with `auto`, by the enabler. `autoMergeRequest` is null from then on (T _joust_), and one thrown out of the queue isn't enabled again (I). The method asked for is kept in the request until then and ignored by the queue (D schema; T _avoozl_). Enabling needs Allow auto-merge, as elsewhere (T _avoozl_, _cli_), though the web page's button doesn't (D _merging_). Enabling it on one that is ready is refused by name (Q16).
+**Auto-merge** on a branch with a queue adds the pull request to the queue where it would have merged it (D _merging_): the follow-up is a `pr_enqueued` with `auto`, by the enabler. `autoMergeRequest` is null from then on (T _joust_), and one thrown out of the queue isn't enabled again (I). The method asked for is kept in the request until then and ignored by the queue (D schema; T _avoozl_), so one the repository or a rule doesn't allow is taken (I). Enabling needs Allow auto-merge, as elsewhere (T _avoozl_, _cli_), though the web page's button doesn't (D _merging_).
+
+- **On one that is ready**, enabling adds it to the queue there and then (D _gh_; Q16): a `pr_enqueued` by who asked, and no auto-merge event. So `gh pr merge` is one call, ready or not. `viewerCanEnableAutoMerge` is true for it.
+- It is ready when the queue would take it: `BEHIND` holds nothing, and what is refused by name when enqueuing is when enabling.
+- Nothing on the timeline says that auto-merge ended (I), and [the webhook](#webhooks) that would is withheld by name (Q83).
+- **The queue turned off** while one waits leaves an ordinary auto-merge, with the method asked for, which waits if that isn't allowed (I, Q84).
 
 **After it lands** the pull request is merged as by hand: `mergedBy` is **who enqueued it**, never the bot (T _avoozl_, _joust_), while the push to the base is the bot's (D _bot_). The head branch is deleted where the repository says so.
 
@@ -191,16 +196,19 @@ Two things in a queue happen because time passed and nothing else did: a group's
 | Either mutation, by a user without write | by name | Q62 |
 | … into the head of a queued pull request, or from a branch with a queue of its own; a head that couldn't be deleted after the landing | by name | Q50, Q51 |
 | `mergePullRequest`, queued already | by name | Q54 |
-| Auto-merge enabled onto a branch with a queue, or a queue given to a branch that auto-merge waits for | by name | Q52 |
+| A queue given to a branch that auto-merge waits for; one that waits given a base with a queue | by name | Q52 |
+| Auto-merge enabled on one queued already | by name | Q82 |
+| Enqueuing, by hand, a ready one whose auto-merge still waits, as its enabler can't write any more | by name | Q42 |
 | `dequeuePullRequest`, not queued | by name | Q15 |
 | `git push` to a queued head | GH006, `A pull request for this branch has been added to a merge queue. Branches that are queued for merging cannot be updated. To modify this branch, dequeue the associated pull request.` | T _chuggy_, _joust_, _avoozl_ |
 | The same over an API: contents, refs, `update-branch`, a merge into it | by name | Q13 |
 
 **`merge-async`** is how REST enqueues (D spec), with `merge_action` `merge_queue`, or `default` where the branch has a queue:
 
-- 202 `pending` with `merge_method` `default`, then the result `enqueued`, which never changes after (D spec). Its message is `Pull request was added to the merge queue.` (T _avoozl_), where the description's example has `Pull request is in the merge queue.` (Q18).
+- 202 `pending`, with `merge_method` and `merge_action` as sent, or `default` (D spec; Q80), then the result `enqueued`, which never changes after (D spec), and is gone after 24 hours as any. Its message is `Pull request was added to the merge queue.` (T _avoozl_), where the description's example has `Pull request is in the merge queue.` (Q18).
 - Queued already: 200, `enqueued`, `Pull request is already in the merge queue.` (D spec).
 - One that can't be queued is a 202 and then `failed`, `Pull request could not be added to the merge queue: …` (T _avoozl_). A refused attempt is no event, so it is refused by name, as [every failing asynchronous merge](rest-pull-requests.md#writes) is.
+- `bypass_rules` with one that would enqueue is refused by name (Q81).
 - `direct_merge` on such a branch merges for whoever bypasses the rule and says so with `bypass_rules`, and is refused by name for the rest. `merge_queue` on a branch without one is refused by name (Q18).
 
 ## Reading it
@@ -241,7 +249,7 @@ Built (`webhook/family_merge_group.go`), as [any event's](webhooks.md) are, what
 | --- | --- | --- |
 | `merge_group` | `checks_requested` | One for each group built, and built again. Needs Merge queues: read, and is an App's alone: no repository's or organisation's own webhook can subscribe (D spec) |
 |  | `destroyed`, with `reason` | One for each group that goes: `merged` as it lands, `dequeued` as its pull request leaves for any other reason, `invalidated` as that stays and is built again or not (D spec; what else but an entry ahead leaving, I, Q71) |
-| `pull_request` | `enqueued` |  |
+| `pull_request` | `enqueued` | Sent by who asked, or by auto-merge's enabler, whoever's report or approval let it through (I). The `auto_merge_disabled` that may come with the latter is withheld (Q83) |
 |  | `dequeued`, with [`reason`](#what-takes-an-entry-out) | Every exit, **a merge too** (D _generally available_). Then the pull request in it is merged already (T _legion merge_) |
 |  | `closed` | A landing, as any merge |
 | `push` | (none) | One for each branch of a group made or deleted (T _buildkite_; the deletion I), and **one for a landing**, whatever it lands. That a group's branch is made is withheld where it has commits another branch had, [W51](webhooks.md#open-questions): behind another group, and with the method `MERGE`, whose commits are the head's too |
@@ -253,6 +261,16 @@ Built (`webhook/family_merge_group.go`), as [any event's](webhooks.md) are, what
 - **A landing's commits** aren't `distinct` in its `push`, as their groups' branches brought them (I, from the schema's description; Q72).
 - **A group that comes and goes in one event** is never seen, and nothing is sent of it (twin): one whose commit already has a failed check, for example.
 - The `check_suite` that the push of a group's branch makes for an App is withheld by name with W36's, [any branch's made without a push](webhooks.md#open-questions).
+
+## A worked example
+
+`TestAppsRunAMergeQueue` is a queue run by two Apps, on GitHub's word alone: a CI that tests heads and groups with git, and a merge bot that queues what is ready, mends what is thrown out and queues it again. What each has to get right:
+
+- **The CI** subscribes to `merge_group`, for which it needs Merge queues: read, and reports with Checks: write. Its check has to pass twice: on the pull request's head, or that can't be queued, and on the group's `head_sha`. Hearing `push` instead isn't enough: a group behind another has its push [withheld](#webhooks).
+- It drops what it was to test when that is `destroyed`, as the branch is gone. One removal, timeout or jump has every group behind it tested again, on another commit.
+- **The bot** needs Contents: write to queue and to push, and reads the `reason` of `dequeued`: `CI_TIMEOUT` is worth queuing again as it is, `CI_FAILURE` and `MERGE_CONFLICT` aren't, though the pull request may well read `CLEAN`, since its own head passed. A push that mends it is a new head: it needs its check, and its approval where the rule dismisses stale ones, before it can be queued.
+- With `HEADGREEN` a pull request that lands may have failed its own check, and one that failed may stay in the queue, `UNMERGEABLE`, for a while.
+- **What reads pushes** to deploy gets one for each landing, however many pull requests that has, from a webhook as from [the events feed](events-feed.md). It has to look at `ref`: a webhook sends the groups' branches too.
 
 ## Open questions
 
@@ -275,7 +293,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | Q13 | Closing, drafting or retargeting a queued pull request, a push to its head in a fork, a write to its head over an API, a branch renamed, the parameters edited | refused by name |
 | Q14 | From when a group's timeout counts: its building, or the first check's start? | its building |
 | Q15 | Who may dequeue: the author too? And the answer for one that isn't queued | write; by name |
-| Q16 | Enabling auto-merge on one that is ready: queued, or refused as in clean status? | refused by name |
+| Q16 | Enabling auto-merge on one that is ready: queued, or refused as in clean status? | queued, from `gh`'s manual |
 | Q17 | The words of each refusal to enqueue: when `Pull request ` leads, how several are joined (one report has `has failing required statuses and Pull request …`), a draft, a closed one, no queue | [as listed](#refusals), else by name |
 | Q18 | The two messages of an `enqueued` result; `merge_action: merge_queue` without a queue, `direct_merge` with one | the reported; by name |
 | Q19 | `enqueuer` on the timeline when it was an App, and on a removal nobody asked for (one report has the bot) | refused by name |
@@ -285,13 +303,13 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | Q23 | Does a landing close the issues its commits and descriptions name, and as whom? One report doubts it (T _bot feedback_) | it does, as any merge |
 | Q40 | A new default branch while pull requests are in the queue of a ruleset for `~DEFAULT_BRANCH` | refused by name while any is queued |
 | Q41 | `REBASE`, and an entry whose commits can't be replayed on what is ahead, or are all there already | no group, as a conflict; one that can't be rebased onto the base isn't enqueued, by name |
-| Q42 | Enqueuing one that has auto-merge enabled: is that disabled? | refused by name |
+| Q42 | Enqueuing by hand one that has auto-merge enabled: is that disabled? | refused as any that isn't ready; by name when it is |
 | Q43 | A queue whose `merge_method` the repository's settings, or a ruleset's `allowed_merge_methods`, don't allow | the ruleset is taken; enqueuing is refused by name |
 | Q44 | Whom a restriction on who may push is asked of when enqueuing: the one who asks or the queue? | who asks |
 | Q45 | A fork made while groups exist: does it have their branches? | it does, as any branch |
 | Q50 | Stacks: a landing into a branch that is a queued pull request's head, or one of a pull request whose head has a queue of its own | enqueuing is refused by name |
 | Q51 | A head to be deleted after the landing that a rule keeps, or that who enqueued it can't push to | refused by name when enqueuing; later, the queue stands still |
-| Q52 | Auto-merge enabled on a branch before it has a queue | the queue is refused by name while one waits; enabling is too, until [its card](../tasks/backlog/merge-queue-cards.md) |
+| Q52 | Auto-merge enabled on a branch before it has a queue | the queue is refused by name while one waits, and so is a new base with a queue |
 | Q53 | What is asked again at the landing: the head's own checks too, if one has failed since? | every requirement but the head's checks and `BEHIND` |
 | Q54 | `mergePullRequest`'s words for one that is queued | refused by name |
 | Q60 | The timeline events' `mergeQueue` once the queue was turned off, or its branch deleted | that field is refused by name |
@@ -301,6 +319,11 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | Q70 | Is `create`, or `delete`, sent beside the push of a group's branch? | withheld, one for each |
 | Q71 | `destroyed`'s `reason` when the base has moved under the queue, or a bypass or the queue's end took the pull request out. The schema has only an entry ahead being dequeued for `invalidated` | `invalidated` for a group whose pull request stays, `dequeued` for one whose leaves |
 | Q72 | Are the commits of a landing's push `distinct`? | they aren't |
+| Q80 | What the 202 says of a `merge_method` sent with a request that enqueues, as the queue has its own | as sent |
+| Q81 | `bypass_rules` with a request that enqueues: ignored, or a merge past the queue? | refused by name |
+| Q82 | Enabling auto-merge on one in the queue already | refused by name |
+| Q83 | Does the timeline, or a webhook, say that auto-merge was disabled when it enqueues? | the timeline doesn't; the webhook's `auto_merge_disabled` is withheld |
+| Q84 | What auto-merge does once the queue it waited for is turned off | merges with the method asked for |
 | Q90 | `HEADGREEN`, and an entry between that conflicts with those ahead: do those around it land together? | nothing lands past it; a failure in front of it is removed |
 | Q91 | `HEADGREEN`, and the one that passed, or one between, can't land for its requirements: is it thrown out, or the failure in front of it? | it is, at once |
 | Q92 | May an App `jump`, and with which permission? | refused by name |
@@ -320,6 +343,7 @@ GitHub's:
 | _bot_ | [Merges attributed to the merge queue bot](https://github.blog/changelog/2023-06-21-merges-by-pull-request-merge-queue-now-attributed-to-the-github-merge-queue-bot/) (GitHub, 2023) |
 | _staff_ | [Community discussion 46757](https://github.com/orgs/community/discussions/46757), GitHub's staff in the beta |
 | spec, schema | `specs/github/`: the `merge_queue` rule, `merge-async` and the webhooks, the same in both API versions, and the GraphQL schema |
+| gh | `gh pr merge --help`, pinned CLI 2.106.1, as in [its manual](https://cli.github.com/manual/gh_pr_merge): a branch with a queue enables auto-merge if the required checks haven't passed, and adds to the queue if they have. It sends `enablePullRequestAutoMerge` for both |
 
 Third parties, each one party's report and not GitHub's word. The pages, GitHub's too, were read through a tool that summarises and quotes, so exact words are to be checked against the page before a card relies on them:
 

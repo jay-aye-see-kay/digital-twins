@@ -265,24 +265,27 @@ func mergeOverGraphQL(c lifecycleClient, head string, ask mergeAsk) string {
 }
 
 // TestMergeAnswersToUnmodelledInput: input the twin doesn't model is refused
-// by the API that takes it: authorEmail before anything else, and a merge
-// queue after a caller without write but before the pull request's state.
+// by the API that takes it: authorEmail before anything else, and an
+// asynchronous merge for a queue the branch hasn't got after a caller without
+// write and the pull request's state, which are answered as for any action.
 func TestMergeAnswersToUnmodelledInput(t *testing.T) {
 	t.Parallel()
 	c, tw := newLifecycleTwin(t)
-	const queue = `{"merge_action":"merge_queue"}`
-	for _, ask := range []struct{ as, path, want string }{
-		{world.Dana, "/repos/acme/api/pulls/7/merge-async", "GitHub's answer to an asynchronous merge without write"},
-		{world.Alice, "/repos/acme/api/pulls/7/merge-async", "a merge queue (merge_action merge_queue)"},
-		{world.Alice, "/repos/acme/api/pulls/5/merge-async", "a merge queue (merge_action merge_queue)"}, // closed
-		{world.Alice, "/repos/acme/api/pulls/1/merge-async", "a merge queue (merge_action merge_queue)"}, // merged
+	for _, ask := range []struct {
+		as, path string
+		status   int
+		want     string
+	}{
+		{world.Dana, "/repos/acme/api/pulls/7/merge-async", http.StatusNotImplemented, "GitHub's answer to an asynchronous merge without write"},
+		{world.Alice, "/repos/acme/api/pulls/7/merge-async", http.StatusNotImplemented, "into a branch without a merge queue (docs/merge-queue.md Q18)"},
+		{world.Alice, "/repos/acme/api/pulls/5/merge-async", http.StatusBadRequest, "Pull request is closed."},
+		{world.Alice, "/repos/acme/api/pulls/1/merge-async", http.StatusOK, "Pull request is already merged."},
 	} {
 		as := c
 		as.token = world.Token(ask.as)
 		twintest.WantNothingAppended(t, tw, func() {
-			r := as.do(http.MethodPut, ask.path, queue)
-			if got := as.object(r, http.StatusNotImplemented)["message"]; got != "not implemented: "+ask.want {
-				t.Errorf("%s asks %s for a queue: %v, want %s", ask.as, ask.path, got, ask.want)
+			if r := as.do(http.MethodPut, ask.path, `{"merge_action":"merge_queue"}`); r.status != ask.status || !strings.Contains(r.body, ask.want) {
+				t.Errorf("%s asks %s for a queue: %d %s, want %d %s", ask.as, ask.path, r.status, r.body, ask.status, ask.want)
 			}
 		})
 	}

@@ -118,24 +118,143 @@ func TestQueueNeedsItsPlan(t *testing.T) {
 	}
 }
 
-// TestQueueWithoutAutoMerge: auto-merge and a queue on one branch are refused by name,
-// whichever comes last (Q52).
-func TestQueueWithoutAutoMerge(t *testing.T) {
+// allowing is the world of queues where auto-merge is allowed and merge commits aren't.
+func allowing() *story.World {
+	return queues().Do("alice", settings(orgdomain.RepoSettingsChange{AllowAutoMerge: new(true), AllowMergeCommit: new(false)}))
+}
+
+// TestAutoMergeEnqueues: on a branch with a queue, what auto-merge waits for adds the
+// pull request to the queue, by who enabled it and whatever method they asked for, once.
+func TestAutoMergeEnqueues(t *testing.T) {
 	t.Parallel()
-	enabled := prdomain.AutoMergeEnabled{Repo: "acme/api", Number: 1, Method: gitmodel.Squash}
-	allow := settings(orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)})
-	if err := refusedIn(t, queues().Do("alice", allow), "bob", enabled); !strings.Contains(err.Error(), "(Q52)") {
-		t.Errorf("auto-merge onto a branch with a queue: %v", err)
+	w := allowing()
+	api := w.Repo("acme/api")
+	w.Do("bob", enabling(1, gitmodel.MergeCommit))
+	w.Do("alice", settings(orgdomain.RepoSettingsChange{AllowUpdateBranch: new(true)})) // nothing of its is turned off
+	if err := refusedIn(t, w, "alice", prdomain.PREnqueued{Repo: "acme/api", Number: 1}); !strings.Contains(err.Error(), "ci") {
+		t.Errorf("enqueued by hand before its check: %v", err)
 	}
-	w := forked().Do("alice", allow)
-	checks := queueing(queueRule(), "refs/heads/main")
+	if n := len(prDomain(t, w).MergeQueue("acme/api", "main")); n != 0 {
+		t.Fatalf("%d queued before the check", n)
+	}
+	passes(w, "acme/api", "feature")
+	d := prDomain(t, w)
+	pr, _ := d.Pull("acme/api", 1)
+	if q := d.MergeQueue("acme/api", "main"); len(q) != 1 || q[0].By != "bob" || pr.AutoMerge != "" {
+		t.Fatalf("once it passed: %+v, auto-merge %q", q, pr.AutoMerge)
+	}
+	queue := api.Queue("main").By("bob")
+	queue.Report(1, "ci", prdomain.StatusFailure)
+	passes(w, "acme/api", "feature")
+	if n := len(prDomain(t, w).MergeQueue("acme/api", "main")); n != 0 {
+		t.Error("thrown out, and queued again by itself")
+	}
+	queue.Enqueue(1)
+	queue.Report(1, "ci", prdomain.StatusSuccess)
+	if pr, _ := prDomain(t, w).Pull("acme/api", 1); pr.State != prdomain.Merged {
+		t.Errorf("landed: %+v", pr)
+	}
+	w.Check(t)
+}
+
+// TestAutoMergeOutlivesItsQueue: with the queue gone it is merged as asked, where the
+// method is still allowed.
+func TestAutoMergeOutlivesItsQueue(t *testing.T) {
+	t.Parallel()
+	for method, want := range map[gitmodel.MergeMethod][]string{gitmodel.Squash: {"bob auto squash"}, gitmodel.MergeCommit: nil} {
+		w := allowing()
+		w.Do("bob", enabling(1, method))
+		w.Repo("acme/api").By("alice").DeleteRuleset("queue")
+		w.Do("alice", settings(orgdomain.RepoSettingsChange{AllowUpdateBranch: new(true)}))
+		if got := merges(t, w); !slices.Equal(got, want) {
+			t.Errorf("a %s: merged %q, want %q", method, got, want)
+		}
+		w.Check(t)
+	}
+}
+
+// TestAutoMergeBesideAQueueRefused: what enabling it on a branch with a queue, or
+// bringing one that waits to such a branch, is refused for.
+func TestAutoMergeBesideAQueueRefused(t *testing.T) {
+	t.Parallel()
+	ready := func(w *story.World) { passes(w, "acme/api", "feature") }
+	auto := prdomain.PREnqueued{Repo: "acme/api", Number: 1, Auto: true}
+	for name, c := range map[string]struct {
+		do    func(*story.World)
+		actor string
+		p     eventlog.Payload
+		says  string
+	}{
+		"nothing to wait for": {ready, "bob", enabling(1, gitmodel.Squash), prdomain.ErrAutoMergeReady.Error()},
+		"queued already":      {func(w *story.World) { ready(w); w.Repo("acme/api").By("bob").Queue("main").Enqueue(1) }, "bob", enabling(1, gitmodel.Squash), "(Q82)"},
+		"the queue's method off": {func(w *story.World) {
+			w.Do("alice", settings(orgdomain.RepoSettingsChange{AllowSquashMerge: new(false)}))
+		}, "bob", enabling(1, gitmodel.Rebase), "(Q43)"},
+		"a head that can't be deleted": {func(w *story.World) {
+			w.Do("alice", settings(orgdomain.RepoSettingsChange{DeleteBranchOnMerge: new(true)}))
+			w.Repo("acme/api").By("alice").Ruleset("kept", prdomain.Ruleset{
+				Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/feature"}, Rules: prdomain.RulesetRules{Deletion: true},
+			})
+		}, "bob", enabling(1, gitmodel.Squash), "(Q51)"},
+		"made up":   {ready, "bob", auto, prdomain.ErrAutoMergeNone.Error()},
+		"another's": {func(w *story.World) { w.Do("bob", enabling(1, gitmodel.Squash)) }, "alice", auto, prdomain.ErrAutoMergeNone.Error()},
+		"too soon":  {func(w *story.World) { w.Do("bob", enabling(1, gitmodel.Squash)) }, "bob", auto, "ci"},
+		"by another while its enabler can't": {func(w *story.World) {
+			w.Do("bob", enabling(1, gitmodel.Squash))
+			w.Do("alice", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "bob", Permission: orgdomain.Read})
+			w.Repo("acme/api").Status(w.Repo("acme/api").RefSHA("feature"), "ci").By("alice").Success()
+		}, "alice", prdomain.PREnqueued{Repo: "acme/api", Number: 1}, "(Q42)"},
+	} {
+		w := allowing()
+		c.do(w)
+		if err := refusedIn(t, w, c.actor, c.p); !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v, want %q", name, err, c.says)
+		}
+	}
+
+	// The queue comes last (Q52).
+	w := forked().Do("alice", settings(orgdomain.RepoSettingsChange{AllowAutoMerge: new(true)}))
+	checks := queueing(queueRule(), "refs/heads/main", "refs/heads/v1")
 	checks.Rules.MergeQueue = nil
-	w.Repo("acme/api").By("alice").Ruleset("checks", checks)
-	w.Do("bob", enabled)
+	api := w.Repo("acme/api").By("alice")
+	api.Branch("v1").From("main").Push(story.Commit("V1").File("v1.txt", "1\n"))
+	api.Ruleset("checks", checks)
+	w.Do("bob", enabling(1, gitmodel.Squash))
 	queue := prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: queueing(queueRule(), "refs/heads/main")}
 	queue.Ruleset.Name = "queue"
 	if err := refusedIn(t, w, "alice", queue); !strings.Contains(err.Error(), "(Q52)") {
 		t.Errorf("a queue on a branch that auto-merge waits for: %v", err)
+	}
+	api.Ruleset("line", queueing(queueRule(), "refs/heads/v1"))
+	if err := refusedIn(t, w, "bob", prdomain.PREdited{Repo: "acme/api", Number: 1, Base: new("v1")}); !strings.Contains(err.Error(), "(Q52)") {
+		t.Errorf("a base with a queue: %v", err)
+	}
+}
+
+// TestAsyncEnqueueChecks: an asynchronous merge that enqueues is one that asked to, or
+// left it to the branch.
+func TestAsyncEnqueueChecks(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		async prdomain.AsyncMerge
+		says  string
+	}{
+		"left to the branch":     {prdomain.AsyncMerge{Method: prdomain.AsyncDefault, Action: prdomain.AsyncDefault}, ""},
+		"asked for, by a method": {prdomain.AsyncMerge{Method: "rebase", Action: prdomain.AsyncActionQueue}, ""},
+		"a direct merge":         {prdomain.AsyncMerge{Method: prdomain.AsyncDefault, Action: prdomain.AsyncActionDirect}, "doesn't enqueue"},
+		"no method":              {prdomain.AsyncMerge{Method: "fold", Action: prdomain.AsyncDefault}, "fold"},
+		"bypass_rules":           {prdomain.AsyncMerge{Method: prdomain.AsyncDefault, Action: prdomain.AsyncDefault, BypassRules: true}, "(Q81)"},
+	} {
+		w := queues()
+		passes(w, "acme/api", "feature")
+		p := prdomain.PREnqueued{Repo: "acme/api", Number: 1, Async: &c.async}
+		if c.says == "" {
+			w.Do("bob", p).Check(t)
+			continue
+		}
+		if err := refusedIn(t, w, "bob", p); !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%s: %v, want %q", name, err, c.says)
+		}
 	}
 }
 

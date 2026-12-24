@@ -277,7 +277,9 @@ func revertable(p prproj.Pull) string {
 // when it isn't given, and commitHeadline and commitBody are the merge's title and
 // message. Enabling it again changes nothing. pullwrite.EnableAutoMerge says what
 // is refused, in GitHub's words where a source shows them
-// (docs/domain-pull-requests.md#auto-merge). Also not implemented: authorEmail,
+// (docs/domain-pull-requests.md#auto-merge). On a branch with a merge queue the twin
+// adds it to the queue instead of merging it, at once where nothing holds it (gh pr
+// merge sends this for either). Also not implemented: authorEmail,
 // includeStack, and an expectedHeadOid that isn't the head.
 func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input model.EnablePullRequestAutoMergeInput) (*model.EnablePullRequestAutoMergePayload, error) {
 	const mutation, field = "EnablePullRequestAutoMerge", "enablePullRequestAutoMerge"
@@ -309,7 +311,12 @@ func (m mutationResolver) EnablePullRequestAutoMerge(ctx context.Context, input 
 	case input.ExpectedHeadOid != nil && *input.ExpectedHeadOid != p.HeadSHA:
 		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to an expectedHeadOid that isn't the head")
 	}
-	if !answer.On {
+	switch {
+	case answer.Enqueue:
+		if err := m.r.command(ctx, "Mutation."+field, prdomain.PREnqueued{Repo: ev.Repo, Number: ev.Number, SHA: deref(input.ExpectedHeadOid)}, queueRefusals(ctx, mutation, input.PullRequestID)); err != nil {
+			return nil, err
+		}
+	case !answer.On:
 		if err := m.r.command(ctx, "Mutation."+field, ev, autoMergeRefusals(ctx, mutation, input.PullRequestID)); err != nil {
 			return nil, err
 		}

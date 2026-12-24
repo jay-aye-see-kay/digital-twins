@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -47,12 +48,17 @@ import (
 // "Pull request is closed."}}; the result's 200 {"status": "merged",
 // "details": {"message": "Pull request was merged.", "sha"}}, and its 404
 // for a UUID the pull request doesn't have or kept longer than 24 hours
-// after it last changed. A merge with no method sent is a merge commit, as
-// pulls/merge's. An archived repository is the 403 every pull request write
-// gives.
+// after it last changed. Where the base has a merge queue, or merge_action is
+// "merge_queue", the pull request is added to the queue instead
+// (pullwrite.EnqueueAsync, docs/merge-queue.md#refusals): the same 202, then the
+// result {"status": "enqueued", "details": {"message"}} for good, whatever the queue
+// does with it; one queued already is a 200 with that status. A merge with no
+// method sent is a merge commit, as pulls/merge's. An archived repository is the
+// 403 every pull request write gives.
 //
-// Not implemented, as the twin can't say what GitHub would: a merge queue
-// (merge_action "merge_queue"); a caller without write; a draft; and every
+// Not implemented, as the twin can't say what GitHub would: a request to enqueue
+// what can't be, with bypass_rules, or into a branch without a queue; a caller
+// without write; a draft; and every
 // merge the background run would fail (a sha that isn't the head, a
 // conflict, the review rule or the checks rule unmet, including an admin's
 // merge past either without bypass_rules), whose failed result's message only the
@@ -68,12 +74,14 @@ const (
 	asyncPending           = "pending"
 	asyncMerged            = "merged"
 	asyncFailed            = "failed"
+	asyncEnqueued          = "enqueued"
 	msgMergeEnqueued       = "Merge request enqueued."
 	msgAlreadyMerged       = "Pull request is already merged."
 	msgPullClosed          = "Pull request is closed."
 	msgPullMerged          = "Pull request was merged."
+	msgPullEnqueued        = "Pull request was added to the merge queue." // a third party's report (Q18)
+	msgPullQueuedAlready   = "Pull request is already in the merge queue."
 	asyncMergeRetention    = 24 * time.Hour
-	asyncMergeQueue        = "merge_queue"
 	asyncMergeDetailsUnset = prdomain.AsyncDefault
 )
 
@@ -120,17 +128,33 @@ func (s *service) PullsMergeAsync(ctx context.Context, req oas.OptNilPullsMergeA
 		return nil, err
 	}
 	body, _ := req.Get()
-	if a, ok := body.MergeAction.Get(); ok && string(a) == asyncMergeQueue && p.Repository.Permission.AtLeast(orgdomain.Write) {
-		// Input the twin doesn't model; without write, the command refuses
-		// first.
-		return nil, x.notImplemented("a merge queue (merge_action merge_queue)")
-	}
 	merge := asyncMergeSent(p, body)
+	queued, err := pullwrite.EnqueueAsync(ctx, s.pulls, v, p, merge, s.appender(x, v))
+	if err != nil {
+		return nil, fmt.Errorf("asynchronous merge: %w", err)
+	}
+	switch queued.Result {
+	case pullwrite.Enqueued:
+		return nil, x.asyncAccepted(queued.Event, merge)
+	case pullwrite.EnqueuedAlready:
+		return nil, x.asyncJSON(http.StatusOK, asyncResult{Status: asyncEnqueued, Details: asyncDetails{Message: msgPullQueuedAlready}})
+	case pullwrite.EnqueueUnsupported:
+		return nil, x.unsupported(queued.Unsupported)
+	case pullwrite.NotForTheQueue:
+	}
 	out, err := pullwrite.Merge(ctx, s.pulls, v, p, merge, s.appender(x, v))
 	if err != nil {
 		return nil, fmt.Errorf("asynchronous merge: %w", err)
 	}
 	return nil, x.asyncMergeAnswer(p, merge, out)
+}
+
+// asyncAccepted is the 202 for a request whose event is ev.
+func (x *exchange) asyncAccepted(ev eventlog.Event, merge prdomain.PRMerged) error {
+	return x.asyncJSON(http.StatusAccepted, asyncResult{Status: asyncPending, Details: asyncDetails{
+		Message: msgMergeEnqueued, UUID: ids.MergeRequestUUID(ev.Seq),
+		MergeMethod: merge.Async.Method, MergeAction: merge.Async.Action, ExpectedHeadSHA: merge.SHA,
+	}})
 }
 
 // asyncMergeAnswer is pulls/merge-async's answer to what came of the merge.
@@ -140,10 +164,7 @@ func (s *service) PullsMergeAsync(ctx context.Context, req oas.OptNilPullsMergeA
 func (x *exchange) asyncMergeAnswer(p prproj.Pull, merge prdomain.PRMerged, out pullwrite.MergeOutcome) error {
 	switch out.Result {
 	case pullwrite.Merged:
-		return x.asyncJSON(http.StatusAccepted, asyncResult{Status: asyncPending, Details: asyncDetails{
-			Message: msgMergeEnqueued, UUID: ids.MergeRequestUUID(out.Event.Seq),
-			MergeMethod: merge.Async.Method, MergeAction: merge.Async.Action, ExpectedHeadSHA: merge.SHA,
-		}})
+		return x.asyncAccepted(out.Event, merge)
 	case pullwrite.MergedAlready:
 		if p.MergeCommit == nil {
 			return x.unrecorded("an asynchronous merge of a merged pull request whose merge commit isn't read")()
@@ -202,7 +223,7 @@ func asyncMergeSent(p prproj.Pull, body oas.PullsMergeAsyncReq) prdomain.PRMerge
 
 // PullsGetMergeAsyncResult is GET
 // /repos/{owner}/{repo}/pulls/{pull_number}/merge-async/{uuid}: the
-// request's result, merged with its merge commit.
+// request's result, merged with its merge commit, or enqueued.
 func (s *service) PullsGetMergeAsyncResult(ctx context.Context, params oas.PullsGetMergeAsyncResultParams) (oas.PullsGetMergeAsyncResultRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	p, err := s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber)
@@ -221,6 +242,9 @@ func (s *service) PullsGetMergeAsyncResult(ctx context.Context, params oas.Pulls
 	}
 	if orgdomain.Fold(string(v)) != orgdomain.Fold(m.Requester) {
 		return nil, x.unrecorded("another caller's asynchronous merge result")()
+	}
+	if m.MergeCommitSHA == "" {
+		return nil, x.asyncJSON(http.StatusOK, asyncResult{Status: asyncEnqueued, Details: asyncDetails{Message: msgPullEnqueued}})
 	}
 	return nil, x.asyncJSON(http.StatusOK, asyncResult{Status: asyncMerged, Details: asyncDetails{Message: msgPullMerged, SHA: m.MergeCommitSHA}})
 }

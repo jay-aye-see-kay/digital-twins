@@ -49,14 +49,15 @@ const (
 
 // Why the twin can't make a pull_request delivery.
 const (
-	pullEmptyBody      = "what changes.body.from is when there was no body isn't documented (open question W21)"
-	pullReopenedHead   = "whether a pull request reopened with another head commit sends synchronize too isn't documented (open question W22)"
-	pullRenamed        = "what renaming the head or base branch of an open pull request sends isn't documented (open question W23)"
-	pullHeadDeleted    = "GitHub closes an open pull request whose head branch is deleted, and the twin doesn't (open question W24)"
-	pullLosesFacet     = "whether deleting a label or a milestone is announced for each pull request that has it isn't documented (open question W25)"
-	pullRetargeted     = "what the automatic change of a deleted base branch sends isn't documented (open question W7)"
-	pullAutoMergeOff   = "who GitHub names as the sender when it disables auto-merge itself isn't documented (open question W72)"
-	pullOtherMilestone = "whether a pull request that goes from one milestone to another sends demilestoned too isn't documented (open question W100)"
+	pullEmptyBody       = "what changes.body.from is when there was no body isn't documented (open question W21)"
+	pullReopenedHead    = "whether a pull request reopened with another head commit sends synchronize too isn't documented (open question W22)"
+	pullRenamed         = "what renaming the head or base branch of an open pull request sends isn't documented (open question W23)"
+	pullHeadDeleted     = "GitHub closes an open pull request whose head branch is deleted, and the twin doesn't (open question W24)"
+	pullLosesFacet      = "whether deleting a label or a milestone is announced for each pull request that has it isn't documented (open question W25)"
+	pullRetargeted      = "what the automatic change of a deleted base branch sends isn't documented (open question W7)"
+	pullAutoMergeOff    = "who GitHub names as the sender when it disables auto-merge itself isn't documented (open question W72)"
+	pullAutoMergeQueued = "whether auto-merge is announced as disabled when it adds the pull request to a merge queue isn't documented (open question Q83)"
+	pullOtherMilestone  = "whether a pull request that goes from one milestone to another sends demilestoned too isn't documented (open question W100)"
 )
 
 // pullRequest is the pull_request event: what an event does to the pull request
@@ -249,7 +250,8 @@ func pullsMoved() Rule {
 	})
 }
 
-// pullEnqueued announces a pull request added to a merge queue.
+// pullEnqueued announces a pull request added to a merge queue, by name with the end
+// of the auto-merge that added it.
 func pullEnqueued(ctx context.Context, t *Tick, p prdomain.PREnqueued) error {
 	now, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{Repo: p.Repo, Number: p.Number})
 	if err != nil {
@@ -258,6 +260,9 @@ func pullEnqueued(ctx context.Context, t *Tick, p prdomain.PREnqueued) error {
 	notices := make([]pullOwed, 0, len(now))
 	for _, pr := range now {
 		notices = append(notices, pullOwed{pull: pr, notice: pullNotice("enqueued", AboutPull{Pull: pr.ID})})
+		if p.Auto {
+			notices = append(notices, pullOwed{pull: pr, notice: Notice{Action: autoMergeDisabled, Withheld: pullAutoMergeQueued}})
+		}
 	}
 	return t.oweInOrder(ctx, notices)
 }
