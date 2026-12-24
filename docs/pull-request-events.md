@@ -43,6 +43,7 @@ The actor is always recorded and must exist and be able to see the repository (a
 | `pr_merged` (method, `sha`, commit title and message) | write | a known method; open, not a draft; `sha`, if given, the head; no conflict with the base (an admin too); the base's review rule met unless an admin. Refused in GitHub's order with its answers (`prdomain.MergeRefusal`, [Mergeability](domain-pull-requests.md#mergeability)); makes the merge in git |
 | `pr_ready_for_review`, `pr_converted_to_draft` | author or write |  |
 | `auto_merge_enabled` (method, commit title and message), `auto_merge_disabled` | write; author or write | [auto-merge](domain-pull-requests.md#auto-merge). Enabling needs something of the base's rule to wait for. The merge that follows is a `pr_merged` with `auto`, which the log appends [itself](event-log.md#an-event-the-twin-makes) |
+| `pr_enqueued` (`sha`, `jump`), `pr_dequeued` | write | [the merge queue](merge-queue.md#causes): ready, whoever asks. Groups, positions and who is thrown out are derived |
 | `issue_labeled`, `issue_unlabeled`, `issue_milestoned`, `issue_demilestoned`, `issue_assigned`, `issue_unassigned` (on a pull request or a plain issue: [issues](domain-issues.md)) | triage | the label, milestone and assignee must exist and be readable |
 | `pr_review_requested`, `pr_review_request_removed` | write | a user (`reviewer`), not the author, or a team (`team`, by slug) the actor sees with access to the repository |
 | `issue_locked`, `issue_unlocked` | write | a locked pull request takes comments and reviews only from write |

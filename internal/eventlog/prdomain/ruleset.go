@@ -78,6 +78,8 @@ type RulesetRules struct {
 	// merge too.
 	Creation bool        `json:"creation,omitempty"`
 	Update   *UpdateRule `json:"update,omitempty"`
+	// MergeQueue has pull requests merged by a queue (ruleset_queue.go).
+	MergeQueue *MergeQueueRule `json:"merge_queue,omitempty"`
 	// Unmodelled are the types of the other rules it has, as GitHub's API
 	// names them (UnmodelledRuleTypes). A seed gives one its own key, like the
 	// rest. A ruleset with any is refused, so no log holds one.
@@ -144,7 +146,7 @@ const (
 func UnmodelledRuleTypes() []string {
 	return []string{
 		"branch_name_pattern", "tag_name_pattern", "commit_message_pattern", "commit_author_email_pattern", "committer_email_pattern",
-		"merge_queue", "workflows", "required_deployments", "code_scanning", "code_quality", "code_coverage", "copilot_code_review",
+		"workflows", "required_deployments", "code_scanning", "code_quality", "code_coverage", "copilot_code_review",
 		"license_compliance_scanning", "file_path_restriction", "max_file_path_length", "file_extension_restriction", "max_file_size",
 	}
 }
@@ -209,23 +211,31 @@ func refusedParts() []refusedPart {
 		{"required_reviewers", func(r Ruleset) bool {
 			return r.Rules.PullRequest != nil && r.Rules.PullRequest.RequiredReviewers != nil
 		}},
+		{refusedMergeQueue, func(r Ruleset) bool { return r.Rules.MergeQueue != nil }},
+		{"the grouping strategy HEADGREEN of the rule merge_queue", func(r Ruleset) bool {
+			return r.Rules.MergeQueue != nil && r.Rules.MergeQueue.Grouping == HeadGreen
+		}},
 	}
 }
 
 // none says there are no rules.
 func (r RulesetRules) none() bool {
-	return r.PullRequest == nil && r.Checks == nil && r.Update == nil && len(r.Unmodelled) == 0 &&
+	return r.PullRequest == nil && r.Checks == nil && r.Update == nil && r.MergeQueue == nil && len(r.Unmodelled) == 0 &&
 		!r.Deletion && !r.NonFastForward && !r.LinearHistory && !r.Signatures && !r.Creation
 }
 
+// refusedMergeQueue is the merge queue's line of refusedParts, which
+// Domain.AllowMergeQueue lifts.
+const refusedMergeQueue = "the rule merge_queue"
+
 // refused is ErrRulesetUnmodelled for the first thing a ruleset says that the
 // twin refuses, active or disabled: a disabled one could be switched on.
-func (r Ruleset) refused() error {
+func (d *Domain) refused(r Ruleset) error {
 	if len(r.Rules.Unmodelled) > 0 {
 		return unmodelledRuleset("the rule %s", r.Rules.Unmodelled[0])
 	}
 	for _, p := range refusedParts() {
-		if p.in(r) {
+		if p.in(r) && (p.what != refusedMergeQueue || !d.queueAllowed) {
 			return unmodelledRuleset("%s", p.what)
 		}
 	}
@@ -254,6 +264,7 @@ func (r Ruleset) clone() Ruleset {
 	if p := r.Rules.Update; p != nil {
 		r.Rules.Update = &UpdateRule{FetchAndMerge: clonePtr(p.FetchAndMerge)}
 	}
+	r.Rules.MergeQueue = clonePtr(r.Rules.MergeQueue)
 	return r
 }
 

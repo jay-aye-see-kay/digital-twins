@@ -27,6 +27,9 @@ func (d *Domain) checkRetarget(a access, from, to string) error {
 		if pr.state != Open || pr.base != from {
 			continue
 		}
+		if err := pr.whileQueued("a new base"); err != nil {
+			return err
+		}
 		edit := PREdited{Repo: a.rs.fullName, Number: n, Base: &to}
 		err := d.checkNewBase(a, pr, edit)
 		if err == nil && !pr.draft {

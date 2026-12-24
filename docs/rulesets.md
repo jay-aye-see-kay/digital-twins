@@ -57,7 +57,7 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 | `required_signatures` | first slice, its own card | `Signatures`, and creations too |
 | `pull_request` with `required_reviewers` | refused; later | its own team and file pattern matching, beside CODEOWNERS |
 | `branch_name_pattern`, `tag_name_pattern`, `commit_message_pattern`, `commit_author_email_pattern`, `committer_email_pattern` | refused; later | their own matching on names, messages and emails, regular expressions included |
-| `merge_queue` | refused | the [merge queue](merge-queue.md) |
+| `merge_queue` | refused until the queue [lands](merge-queue.md#what-is-built) what it builds, though its parameters are read, checked and kept | the [merge queue](merge-queue.md) |
 | `workflows`, `required_deployments`, `code_scanning`, `code_quality`, `code_coverage`, `copilot_code_review`, `license_compliance_scanning` | refused | no domain |
 | `file_path_restriction`, `max_file_path_length`, `file_extension_restriction`, `max_file_size` | refused | push rulesets, private and internal repositories only (D _available_) |
 
@@ -283,7 +283,7 @@ They are the webhook's three actions. Each carries the whole ruleset, for [the r
 }
 ```
 
-A bypass actor is one of `role`, `org_admins`, `team`, `app`, `user` and `deploy_keys`. `target` is left out for `branch`. A rule left out isn't there, and a parameter GitHub's request may leave out (`methods`, `extra_approval`, `not_on_create`, `fetch_and_merge`) is left out where it was (R16). A rule with no model has GitHub's own key (`"merge_queue": {…}`), and is refused by it. Rules are keyed by type, so a type given twice can't be written; an API request with one is refused by name (R12). The order in which the API shows them is fixed (I, R12).
+A bypass actor is one of `role`, `org_admins`, `team`, `app`, `user` and `deploy_keys`. `target` is left out for `branch`. A rule left out isn't there, and a parameter GitHub's request may leave out (`methods`, `extra_approval`, `not_on_create`, `fetch_and_merge`) is left out where it was (R16). A rule with no model has GitHub's own key (`"workflows": {…}`), and is refused by it. Rules are keyed by type, so a type given twice can't be written; an API request with one is refused by name (R12). The order in which the API shows them is fixed (I, R12).
 
 The actor needs admin, or an App's installation `administration:write` (D _permissions_). The story builder has `Ruleset(name, …)`, which makes one or edits it, and `DeleteRuleset(name)`. A ruleset changes no `updatedAt` but its own (I).
 
@@ -382,7 +382,7 @@ GitHub keeps every evaluation: a push, merge or API write, with `pass`, `fail` o
 Built ([tag.go](../internal/eventlog/prdomain/tag.go)). A `tag` ruleset is one about `refs/tags/`, and all that ever holds a tag: protection has no rule for one. `Violations`, `WhoPasses`, the [words](#the-words) (T _GH013_, a tag's creation) and each door's answer are the branch's, over `git push`, REST's `git/refs` and GraphQL's `createRef`, `updateRef`, `updateRefs` and `deleteRef`. Each line here is inferred unless it says otherwise.
 
 - **Its conditions** start with `refs/tags/`. `~ALL` is every tag, and `~DEFAULT_BRANCH` is refused by name (R150). A ruleset about branches never holds a tag, nor one about tags a branch of the name.
-- **Its rules** are `creation`, `update`, `deletion`, `non_fast_forward` and `required_signatures`. `pull_request`, `required_status_checks` and `required_linear_history` are refused by name (R151).
+- **Its rules** are `creation`, `update`, `deletion`, `non_fast_forward` and `required_signatures`. `pull_request`, `required_status_checks`, `required_linear_history` and `merge_queue` are refused by name (R151).
 - **Its bypass** is `always` or [`exempt`](#exempt), whom the notice tells nothing. `pull_request` "is only applicable to branch rulesets" (D spec), and is refused by name (R152).
 - **`creation`, `update` and `deletion`** each hold that change alone, as for a branch.
 - **`non_fast_forward`** holds a tag moved to a commit that doesn't have the old one in its history. An annotated tag stands for the commit it names. One moved back is held; where either end is annotated and the commits go forward, whether GitHub calls it forced isn't known, and it is refused by name (R153), but only for someone the rule holds.
@@ -467,7 +467,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | R131 | Whether a bypassed push is told of commits whose signatures the twin can't verify | taken; named as not implemented, beside the rest of the notice |
 | R140 | Does `check_suite.app.events`, in a `check_suite` webhook, name `repository_ruleset` for an App subscribed to it? The schemas' lists of its values lack it, where the description's own schema of an App takes any | it does |
 | R150 | What `~DEFAULT_BRANCH` means in a ruleset about tags, which the description gives for branches alone | refused by name |
-| R151 | `pull_request`, `required_status_checks` and `required_linear_history` in a ruleset about tags: taken, and what do they hold? | refused by name |
+| R151 | `pull_request`, `required_status_checks`, `required_linear_history` and `merge_queue` in a ruleset about tags: taken, and what do they hold? | refused by name |
 | R152 | The answer to a bypass actor with `pull_request` in a ruleset about tags | refused by name |
 | R153 | Is an annotated tag moved to one whose commit is ahead, or to another on the same commit, a force push to `non_fast_forward`? | refused by name where it holds them; named as not implemented to one who bypasses it |
 | R154 | Is a new tag asked for the signatures of the commits that no branch has, or that no ref has? | that no branch has |

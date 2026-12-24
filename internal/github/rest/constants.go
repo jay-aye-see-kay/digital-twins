@@ -197,6 +197,9 @@ func prSafe() []string {
 		"issue_subscription_set",
 		// Card 222: a pull request's auto-merge is its own.
 		"auto_merge_enabled", "auto_merge_disabled",
+		// Card 255: a merge queue's entries are its own, and its groups' branches
+		// are git rows as any other.
+		"pr_enqueued", "pr_dequeued",
 	}
 }
 

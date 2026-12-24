@@ -338,6 +338,9 @@ func TestRulesetScopes(t *testing.T) {
 	}
 }
 
+// queue is a merge_queue rule.
+const queue = `{"type":"merge_queue","parameters":{"check_response_timeout_minutes":60,"grouping_strategy":"ALLGREEN","max_entries_to_build":5,"max_entries_to_merge":4,"merge_method":"SQUASH","min_entries_to_merge":1,"min_entries_to_merge_wait_minutes":3}}`
+
 // TestRulesetPlan: a private repository's rulesets need Team, and a user's
 // private one is refused by name.
 func TestRulesetPlan(t *testing.T) {
@@ -355,6 +358,13 @@ func TestRulesetPlan(t *testing.T) {
 	f.wantNamed(f.get(world.Frank, "/repos/frank/notes/rulesets"), "whose plan the twin doesn't know")
 	f.append(onTeam)
 	f.madeRuleset("acme/ops", trunk)
+	// A merge queue there needs Enterprise Cloud.
+	twintest.WantNothingAppended(t, f.tw, func() {
+		r = f.send(http.MethodPost, world.Owner, ops, `{"name":"queue","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[`+queue+`]}`)
+	})
+	if r.Status != http.StatusUnprocessableEntity || !strings.Contains(r.Raw, `"errors":["Invalid rule 'merge_queue': "]`) {
+		t.Errorf("a merge queue on Team: %d %s", r.Status, r.Raw)
+	}
 	f.append(`{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/ops"}}`)
 	wantStatus(t, f.send(http.MethodPost, world.Owner, ops, trunk), http.StatusForbidden, msgArchived)
 }
@@ -434,7 +444,11 @@ func TestRulesetRefusals(t *testing.T) { //nolint:funlen // a table
 		{actor(`{"actor_id":1,"actor_type":"Robot"}`), http.StatusNotImplemented, "Robot"},
 		{actor(`{"actor_id":null,"actor_type":"DeployKey"}`), http.StatusNotImplemented, "a deploy key as a bypass actor"},
 		{actor(`{"actor_id":5,"actor_type":"RepositoryRole","mode":"always"}`), http.StatusNotImplemented, "mode"},
-		{rule(`{"type":"merge_queue","parameters":{"check_response_timeout_minutes":5}}`), http.StatusNotImplemented, "the rule merge_queue"},
+		{rule(`{"type":"merge_queue","parameters":{"check_response_timeout_minutes":5}}`), http.StatusNotImplemented, "R43"},
+		{rule(queue), http.StatusNotImplemented, "the rule merge_queue"},
+		{rule(strings.Replace(queue, `build":5`, `build":0`, 1)), http.StatusNotImplemented, "(Q1)"},
+		{rule(strings.Replace(queue, `build":5`, `build":101`, 1)), http.StatusNotImplemented, "want 0 to 100"},
+		{rule(strings.Replace(queue, "SQUASH", "squash", 1)), http.StatusNotImplemented, "merge_method"},
 		{rule(`{"type":"deletion"},{"type":"deletion"}`), http.StatusNotImplemented, "R12"},
 		{rule(`{"type":"required_status_checks"}`), http.StatusNotImplemented, "R43"},
 		{rule(`{}`), http.StatusNotImplemented, "without a type"},

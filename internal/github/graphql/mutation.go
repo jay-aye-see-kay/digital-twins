@@ -411,6 +411,9 @@ func (r *Resolver) commandEvent(ctx context.Context, field string, p eventlog.Pa
 	if errors.Is(err, prdomain.ErrOwnersUnmodelled) {
 		return eventlog.Event{}, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // whatever the mutation
 	}
+	if errors.Is(err, prdomain.ErrQueueUnmodelled) {
+		return eventlog.Event{}, notImplementedArg(field + ": " + prdomain.QueueCase(err))
+	}
 	k := orgdomain.RefusalOf(err)
 	if k == orgdomain.NotRefused {
 		return eventlog.Event{}, fmt.Errorf("twin: %w", err)

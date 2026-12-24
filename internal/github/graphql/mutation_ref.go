@@ -328,6 +328,8 @@ func (r *Resolver) appender(ctx context.Context, field string) pullwrite.AppendA
 			return nil, -1, integrationForbidden() // as commandEvent
 		case errors.Is(err, prdomain.ErrOwnersUnmodelled):
 			return nil, -1, notImplementedArg(field + ": " + prdomain.OwnersCase(err)) // as commandEvent
+		case errors.Is(err, prdomain.ErrQueueUnmodelled):
+			return nil, -1, notImplementedArg(field + ": " + prdomain.QueueCase(err))
 		case orgdomain.RefusalOf(err) == orgdomain.NotRefused || failed < 0 || failed >= len(ps):
 			return nil, -1, fmt.Errorf("twin: %w", err)
 		}

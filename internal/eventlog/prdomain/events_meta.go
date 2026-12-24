@@ -70,7 +70,7 @@ func (p PRConvertedToDraft) check(d *Domain, ev eventlog.Event) error {
 	case pr.state == Merged:
 		return fmt.Errorf("%w: #%d is merged", eventlog.ErrNotAllowed, p.Number)
 	}
-	return nil
+	return pr.whileQueued("making it a draft")
 }
 
 func (p PRConvertedToDraft) apply(d *Domain, _ eventlog.Event) {

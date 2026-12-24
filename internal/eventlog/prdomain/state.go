@@ -19,6 +19,8 @@ type Domain struct {
 	// waiting are the open pull requests with auto-merge enabled, in the order
 	// it was (auto_merge.go).
 	waiting []waitingPull
+	// queueAllowed is AllowMergeQueue's.
+	queueAllowed bool
 }
 
 // repoState is what the domain knows of one repository. It is created the
@@ -57,6 +59,9 @@ type repoState struct {
 	// writing is the write of several refs whose events are being applied, nil
 	// for none (writing.go).
 	writing *refsWrite
+	// queue are the pull requests in its merge queues, of every branch, in the
+	// order they were added (queue.go).
+	queue []*pull
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
@@ -152,6 +157,8 @@ type pull struct {
 	moves []HeadMove
 	// auto is the auto-merge enabled, nil for none.
 	auto *autoMerge
+	// queued is its entry in its base's merge queue, nil for none.
+	queued *queued
 
 	requested map[string]bool
 	// requestedTeams are the teams asked to review, by ID.
@@ -208,7 +215,7 @@ type reactionKey struct {
 // branches from its source when org applies the fork (orgdomain.OnForked),
 // and tells org which branches exist (orgdomain.KnowBranches) and which
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
-// waiting to be merged (orgdomain.KnowAutoMerges).
+// waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
 func New(org *orgdomain.Domain) *Domain {
 	d := &Domain{org: org, repos: map[string]*repoState{}}
 	org.OnForked(d.forked)
@@ -221,6 +228,12 @@ func New(org *orgdomain.Domain) *Domain {
 			d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.LinearHistory })
 	})
 	org.KnowAutoMerges(d.strandsAutoMerge)
+	org.KnowQueues(func(repo string) bool {
+		return d.anyRuleset(repo, func(r Ruleset) bool { return r.Rules.MergeQueue != nil })
+	}, func(repo string) bool {
+		rs := d.current(repo)
+		return rs != nil && len(rs.queue) > 0
+	})
 	return d
 }
 
@@ -324,6 +337,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		issueSubscriptionPayloads(),
 		prPayloads(),
 		autoMergePayloads(),
+		queuePayloads(),
 		commentPayloads(),
 		issueCommentPayloads(),
 		pendingPayloads(),
@@ -348,7 +362,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 }
 
 // Apply implements eventlog.Domain. A push also makes check suites
-// (pushSuites), in the same tick.
+// (pushSuites), in the same tick, and the merge queues run last.
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
 		d.trackWrite(ev)
@@ -357,6 +371,7 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		d.autoMergeEnded(ev)
 		d.askMovedOwners(ev)
 		d.pushSuites(ev)
+		d.runQueues(ev)
 	}
 }
 

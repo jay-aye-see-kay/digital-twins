@@ -17,7 +17,7 @@ import (
 // is read back over REST alone.
 func TestRepoWebhookReadsBack(t *testing.T) {
 	t.Parallel()
-	en := newEnvFor(t, t, webhooktest.Checked(t, rest.NewPayloads("http://twin.test")))
+	en := newEnvFor(t, t, withWebhooks(webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))))
 	cl := en.client(t, "", 100)
 	send := func(method, path, body string, want int) string {
 		t.Helper()

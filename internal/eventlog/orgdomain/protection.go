@@ -30,6 +30,11 @@ func PlanProtectsPrivate(plan string) bool {
 	return false
 }
 
+// PlanQueuesPrivate says whether an organisation on the plan can have merge queues
+// in its private repositories (GitHub's docs, "Managing a merge queue": Enterprise
+// Cloud).
+func PlanQueuesPrivate(plan string) bool { return plan == "enterprise" || plan == "business_plus" }
+
 // ErrRulesStranded is a change that would leave a private repository with
 // protection rules on a plan that doesn't have them there: what GitHub does
 // with the rules isn't known (B5). It is wrapped with eventlog.ErrInvalid, and
@@ -53,6 +58,25 @@ var ErrAutoMergeStranded = errors.New("turning off auto-merge, or its merge meth
 // (prdomain.New registers it).
 func (d *Domain) KnowAutoMerges(strands func(repo string, s RepoSettings) bool) {
 	d.strandsAutoMerge = strands
+}
+
+// ErrQueueStranded is another default branch for a repository with pull requests in
+// a merge queue, whose ruleset may be the default branch's. What becomes of them
+// isn't known. It is wrapped with eventlog.ErrInvalid, and is the twin's refusal,
+// not GitHub's.
+var ErrQueueStranded = errors.New("another default branch while pull requests are in a merge queue isn't modelled (Q40)")
+
+// KnowQueues registers has, which says whether a repository has a ruleset with a
+// merge queue, and waiting, whether a pull request is in one (prdomain.New registers
+// it).
+func (d *Domain) KnowQueues(has, waiting func(repo string) bool) {
+	d.hasQueue, d.queueWaiting = has, waiting
+}
+
+// strandsQueue says a private repository on the plan has a ruleset with a merge
+// queue and couldn't.
+func (d *Domain) strandsQueue(repo, plan string) bool {
+	return d.hasQueue != nil && !PlanQueuesPrivate(plan) && d.hasQueue(repo)
 }
 
 // KnowRules registers has, which says whether a repository has protection
@@ -82,7 +106,7 @@ func (d *Domain) checkVisibilityKeepsRules(r *repo, vis Visibility) error {
 	if o := d.orgs[fold(r.owner)]; o != nil && r.ownerIsOrg {
 		plan = o.plan
 	}
-	if vis != Private || d.hasRules == nil || PlanProtectsPrivate(plan) || !d.hasRules(r.fullName()) {
+	if vis != Private || !d.strandsQueue(r.fullName(), plan) && (d.hasRules == nil || PlanProtectsPrivate(plan) || !d.hasRules(r.fullName())) {
 		return nil
 	}
 	return fmt.Errorf("%w: %w: %s, on plan %q", eventlog.ErrInvalid, ErrRulesStranded, r.fullName(), plan)
@@ -91,12 +115,12 @@ func (d *Domain) checkVisibilityKeepsRules(r *repo, vis Visibility) error {
 // checkPlanKeepsRules refuses a plan that a private repository's rules
 // couldn't stay on.
 func (d *Domain) checkPlanKeepsRules(p OrgPlanSet) error {
-	if d.hasRules == nil || PlanProtectsPrivate(p.Name) {
-		return nil
+	strands := func(repo string) bool {
+		return d.strandsQueue(repo, p.Name) || d.hasRules != nil && !PlanProtectsPrivate(p.Name) && d.hasRules(repo)
 	}
 	for _, k := range slices.Sorted(maps.Keys(d.repos)) {
 		r := d.repos[k]
-		if r.ownerIsOrg && fold(r.owner) == fold(p.Org) && r.visibility == Private && d.hasRules(r.fullName()) {
+		if r.ownerIsOrg && fold(r.owner) == fold(p.Org) && r.visibility == Private && strands(r.fullName()) {
 			return fmt.Errorf("%w: %w: %s, on plan %q", eventlog.ErrInvalid, ErrRulesStranded, r.fullName(), p.Name)
 		}
 	}

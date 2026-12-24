@@ -235,13 +235,14 @@ func (x *exchange) rulesetBody(r orgproj.Repo, rs prproj.Ruleset, show rulesetSh
 
 // The keys of a ruleset that both a body and an answer have, beside its name.
 const (
-	keyTarget       = "target"
-	keyEnforcement  = "enforcement"
-	keyBypassActors = "bypass_actors"
-	keyConditions   = "conditions"
-	keyRules        = "rules"
-	keyParameters   = "parameters"
-	fieldType       = "type"
+	keyTarget        = "target"
+	keyEnforcement   = "enforcement"
+	keyBypassActors  = "bypass_actors"
+	keyConditions    = "conditions"
+	keyRules         = "rules"
+	keyParameters    = "parameters"
+	fieldType        = "type"
+	fieldMergeMethod = "merge_method"
 )
 
 // rulesetSourceRepo is the kind of source a repository's ruleset has.
@@ -319,9 +320,21 @@ func rulesShown(rules prdomain.RulesetRules, dismissers dismissersOf) ([]*obj, e
 			if allows := r.Update.FetchAndMerge; allows != nil {
 				out[i].set(keyParameters, newObj().set("update_allows_fetch_and_merge", *allows))
 			}
+		case rulewrite.RuleMergeQueue:
+			out[i].set(keyParameters, queueParameters(*r.MergeQueue))
 		}
 	}
 	return out, nil
+}
+
+func queueParameters(q prdomain.MergeQueueRule) *obj {
+	return newObj().set("check_response_timeout_minutes", q.CheckTimeout).
+		set("grouping_strategy", q.Grouping).
+		set("max_entries_to_build", q.MaxBuild).
+		set("max_entries_to_merge", q.MaxMerge).
+		set(fieldMergeMethod, strings.ToUpper(string(q.Method))).
+		set("min_entries_to_merge", q.MinMerge).
+		set("min_entries_to_merge_wait_minutes", q.MinMergeWait)
 }
 
 func checksParameters(c prdomain.RulesetChecks) *obj {

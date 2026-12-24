@@ -7,6 +7,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
 // What the base branch's layers hold a merge for (cards 169 to 179 and 228,
@@ -84,11 +85,6 @@ func (d *Domain) heldBy(ev eventlog.Event, a access, pr *pull, l Layer, p PRMerg
 // first (R10), as any other update's is (RulesetWords); and by name where one of
 // them isn't known.
 func (d *Domain) mergeRules(ev eventlog.Event, a access, pr *pull, layers []Layer, p PRMerged) error {
-	type heldLayer struct {
-		Layer
-
-		gates []mergeGate
-	}
 	var held []heldLayer
 	ruleset := false
 	for _, l := range layers {
@@ -103,33 +99,9 @@ func (d *Domain) mergeRules(ev eventlog.Event, a access, pr *pull, layers []Laye
 		}
 		return held[0].gates[0].refusal
 	}
-	var out []Violation
-	approvals := 0 // the most that a layer whose number isn't met asks for
-	for _, l := range held {
-		for _, g := range l.gates {
-			if g.block == BlockReviews {
-				approvals = max(approvals, l.Rule.reviews().Approvals)
-			}
-			_, words, known := MergeRefusal(g.refusal, p.Method, approvals)
-			if !known {
-				return g.refusal
-			}
-			i := slices.IndexFunc(out, func(was Violation) bool { return was.Block == g.block })
-			if i < 0 {
-				out = append(out, Violation{Block: g.block, Words: words, From: []RuleSource{l.Source}})
-				continue
-			}
-			out[i].From = append(out[i].From, l.Source)
-			if g.block == BlockReviews {
-				out[i].Words = words
-			}
-		}
-	}
-	if i := slices.IndexFunc(out, func(v Violation) bool { return v.Block == BlockChecks }); i >= 0 {
-		var err error
-		if out[i].Words, err = d.mergeChecksWords(ev, a, pr, layers); err != nil {
-			return err
-		}
+	out, err := mergeViolations(held, p.Method, func() (string, error) { return d.mergeChecksWords(ev, a, pr, layers) })
+	if err != nil {
+		return err
 	}
 	return fmt.Errorf("%w: #%d into %q in %s: %w", eventlog.ErrNotAllowed, pr.number, pr.base, a.rs.fullName, &protectedError{kind: BranchUpdate, violations: out})
 }
@@ -145,4 +117,46 @@ func (d *Domain) mergeChecksWords(ev eventlog.Event, a access, pr *pull, layers 
 		}
 		return false, err
 	})
+}
+
+// heldLayer is a layer and what of it holds a merge.
+type heldLayer struct {
+	Layer
+
+	gates []mergeGate
+}
+
+// mergeViolations are what holds a merge by method, each block once, with its
+// words: checks says those of the checks. The error is the refusal of the first
+// that has none, being the twin's own.
+func mergeViolations(held []heldLayer, method gitmodel.MergeMethod, checks func() (string, error)) ([]Violation, error) {
+	var out []Violation
+	approvals := 0 // the most that a layer whose number isn't met asks for
+	for _, l := range held {
+		for _, g := range l.gates {
+			if g.block == BlockReviews {
+				approvals = max(approvals, l.Rule.reviews().Approvals)
+			}
+			_, words, known := MergeRefusal(g.refusal, method, approvals)
+			if !known {
+				return nil, g.refusal
+			}
+			i := slices.IndexFunc(out, func(was Violation) bool { return was.Block == g.block })
+			if i < 0 {
+				out = append(out, Violation{Block: g.block, Words: words, From: []RuleSource{l.Source}})
+				continue
+			}
+			out[i].From = append(out[i].From, l.Source)
+			if g.block == BlockReviews {
+				out[i].Words = words
+			}
+		}
+	}
+	if i := slices.IndexFunc(out, func(v Violation) bool { return v.Block == BlockChecks }); i >= 0 {
+		var err error
+		if out[i].Words, err = checks(); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }

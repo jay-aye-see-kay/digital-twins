@@ -88,7 +88,7 @@ func writeRulesetLayers(ctx context.Context, tx *sql.Tx) error {
 		var x layerRuleset
 		return x, scanErr(r.Scan(&x.id, &x.repo, &x.defaultBranch, &x.says.Target, &x.says.Enforcement))
 	}, `SELECT s.id, s.repo_id, r.default_branch, s.target, s.enforcement FROM rulesets s JOIN repos r ON r.id = s.repo_id
-		WHERE s.enforcement = 'active' AND (s.pull_request OR s.checks OR s.deletion OR s.non_fast_forward OR s.linear_history OR s.signatures OR s.creation OR s.updates)
+		WHERE s.enforcement = 'active' AND (s.pull_request OR s.checks OR s.deletion OR s.non_fast_forward OR s.linear_history OR s.signatures OR s.creation OR s.updates OR s.queue_method IS NOT NULL)
 		ORDER BY s.id`)
 	if err != nil {
 		return err

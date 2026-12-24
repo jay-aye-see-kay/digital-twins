@@ -65,9 +65,9 @@ func newEnv(t *testing.T) *env {
 }
 
 // newEnvFor is newEnv reporting a failure to t, with the twin closed when
-// owner (t or a test it runs under) is done. webhooks renders the payloads Apps'
-// webhooks are owed, for a test of them; without it the twin derives none.
-func newEnvFor(t, owner *testing.T, webhooks ...webhook.Renderer) *env {
+// owner (t or a test it runs under) is done, and what a test changes of the
+// twin's configuration.
+func newEnvFor(t, owner *testing.T, changes ...func(*twin.Config)) *env {
 	t.Helper()
 	clk, err := clock.NewManual(epoch())
 	if err != nil {
@@ -80,8 +80,8 @@ func newEnvFor(t, owner *testing.T, webhooks ...webhook.Renderer) *env {
 		// TestRateLimitAgrees and the rest and graphql packages test budgets.
 		RateLimits: ratelimit.Raised(1 << 30),
 	}
-	for _, r := range webhooks {
-		cfg.Webhooks = r
+	for _, change := range changes {
+		change(&cfg)
 	}
 	tw, err := twin.New(cfg)
 	if err != nil {
@@ -103,6 +103,12 @@ func newEnvFor(t, owner *testing.T, webhooks ...webhook.Renderer) *env {
 		tellRulesets(en)
 	}
 	return en
+}
+
+// withWebhooks has the twin derive the deliveries webhooks are owed, their
+// payloads rendered by r. Without it a twin here derives none.
+func withWebhooks(r webhook.Renderer) func(*twin.Config) {
+	return func(cfg *twin.Config) { cfg.Webhooks = r }
 }
 
 // twins lends out twins of the base world, each after the first n of a list

@@ -53,6 +53,8 @@ type RulesetExtras struct {
 	ChecksNotOnCreate bool
 	// Bypass is who gets past it, and when (WhoPasses).
 	Bypass []BypassActor
+	// MergeQueue is the queue it asks for, nil for none (QueueOf).
+	MergeQueue *MergeQueueRule
 }
 
 // ProtectionLayer is the layer of a protection rule.
@@ -70,7 +72,7 @@ func RulesetLayer(id int64, r Ruleset) Layer {
 			LinearHistory: rules.LinearHistory, Signatures: rules.Signatures,
 			ForcePushes: !rules.NonFastForward, Deletions: !rules.Deletion,
 		},
-		Ruleset: &RulesetExtras{Creation: rules.Creation, Update: rules.Update != nil, Bypass: r.Bypass},
+		Ruleset: &RulesetExtras{Creation: rules.Creation, Update: rules.Update != nil, Bypass: r.Bypass, MergeQueue: rules.MergeQueue},
 	}
 	if p := rules.PullRequest; p != nil {
 		out.Rule.Reviews, out.Rule.Conversations, out.Ruleset.Methods = &p.Reviews, p.Conversations, p.Methods
@@ -93,7 +95,7 @@ func (r Ruleset) Holds(defaultBranch, ref string) bool {
 // ruleset may be about creations, deletions and force pushes alone.
 func (l Layer) AsksOfMerge() bool {
 	r, x := l.Rule, l.Ruleset
-	return x == nil || x.Update || r.Reviews != nil || r.Checks != nil || r.Conversations || r.LinearHistory || r.Signatures
+	return x == nil || x.Update || x.MergeQueue != nil || r.Reviews != nil || r.Checks != nil || r.Conversations || r.LinearHistory || r.Signatures
 }
 
 // layers are a branch's, there or not: its protection rule, then its rulesets

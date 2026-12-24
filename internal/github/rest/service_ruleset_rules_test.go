@@ -108,6 +108,10 @@ func TestRulesetRulesBothWays(t *testing.T) { //nolint:funlen // a table
 			sent: `[{"type":"required_status_checks","parameters":{"required_status_checks":[],"strict_required_status_checks_policy":false}}]`,
 			want: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{}}},
 		},
+		{
+			sent: `[{"type":"merge_queue","parameters":{"check_response_timeout_minutes":60,"grouping_strategy":"ALLGREEN","max_entries_to_build":5,"max_entries_to_merge":4,"merge_method":"SQUASH","min_entries_to_merge":1,"min_entries_to_merge_wait_minutes":3}}]`,
+			want: prdomain.RulesetRules{MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 1, MinMergeWait: 3, MaxMerge: 4, CheckTimeout: 60}},
+		},
 		{sent: pullRule(""), want: prdomain.RulesetRules{PullRequest: &prdomain.PullRequestRule{}}},
 		{
 			sent: `[{"type":"pull_request","parameters":{"allowed_merge_methods":["squash","merge"],"dismiss_stale_reviews_on_push":true,` +
@@ -156,8 +160,8 @@ func TestRulesetRulesBothWays(t *testing.T) { //nolint:funlen // a table
 func TestRulesetRulesPassedOn(t *testing.T) {
 	t.Parallel()
 	tr := newTranslator(t)
-	got, err := tr.read(`[{"type":"merge_queue","parameters":{"max_entries_to_build":5}},{"type":"workflows"}]`)
-	if err != nil || !reflect.DeepEqual(got, prdomain.RulesetRules{Unmodelled: []string{"merge_queue", "workflows"}}) {
+	got, err := tr.read(`[{"type":"lock_branch","parameters":{"max_entries_to_build":5}},{"type":"workflows"}]`)
+	if err != nil || !reflect.DeepEqual(got, prdomain.RulesetRules{Unmodelled: []string{"lock_branch", "workflows"}}) {
 		t.Errorf("%+v, %v", got, err)
 	}
 	const reviewer = `{"file_patterns":["*"],"minimum_approvals":1,"reviewer":{"id":1,"type":"Team"}}`

@@ -167,7 +167,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
 - [domain-branch-protection](docs/domain-branch-protection.md): rules by pattern, merges and pushes under them, bypass, CODEOWNERS
 - [rulesets](docs/rulesets.md): the design: how they combine with protection, bypass, refusals
-- [merge-queue](docs/merge-queue.md): the design: entries, groups, required checks on a group, timeouts
+- [merge-queue](docs/merge-queue.md): entries, groups, required checks on a group; landing and timeouts, designed
 - [app-writers](docs/app-writers.md): what an App's token may write
 
 **APIs**: fields, operations, quirks, refusals

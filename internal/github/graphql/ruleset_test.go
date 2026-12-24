@@ -331,6 +331,14 @@ func TestRuleParameters(t *testing.T) { //nolint:funlen // a table
 		{name: "an update that says nothing", rules: prdomain.RulesetRules{Update: &prdomain.UpdateRule{}}},
 		{name: "an update", rules: prdomain.RulesetRules{Update: &prdomain.UpdateRule{FetchAndMerge: &no}}, want: &model.UpdateParameters{}},
 		{name: "an update that lets a fork sync", rules: prdomain.RulesetRules{Update: &prdomain.UpdateRule{FetchAndMerge: &yes}}, want: &model.UpdateParameters{UpdateAllowsFetchAndMerge: true}},
+		{
+			name:  "a merge queue",
+			rules: prdomain.RulesetRules{MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.MergeCommit, Grouping: prdomain.AllGreen, MaxBuild: 2, MinMerge: 4, MinMergeWait: 5, MaxMerge: 3, CheckTimeout: 1}},
+			want: &model.MergeQueueParameters{
+				CheckResponseTimeoutMinutes: 1, GroupingStrategy: model.MergeQueueGroupingStrategyAllgreen, MaxEntriesToBuild: 2, MaxEntriesToMerge: 3,
+				MergeMethod: model.MergeQueueMergeMethodMerge, MinEntriesToMerge: 4, MinEntriesToMergeWaitMinutes: 5,
+			},
+		},
 		{name: "no checks", rules: prdomain.RulesetRules{Checks: &prdomain.RulesetChecks{}}, want: &model.RequiredStatusChecksParameters{RequiredStatusChecks: []*model.StatusCheckConfiguration{}}},
 		{
 			name: "checks",

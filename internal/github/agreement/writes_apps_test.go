@@ -132,7 +132,7 @@ func hookedJWT(t *testing.T, slug string) string {
 // no App webhooks, so it is read back over REST alone.
 func TestAppRedeliveryReadsBack(t *testing.T) {
 	t.Parallel()
-	en := newEnvFor(t, t, webhooktest.Checked(t, rest.NewPayloads("http://twin.test")))
+	en := newEnvFor(t, t, withWebhooks(webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))))
 	cl := en.client(t, "", 100)
 	const slug = "acme-down"
 	en.appendEvents(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%q,"name":"Acme Down","owner":"acme","client_id":%q,"public_key":%q,"permissions":{"metadata":"read"},"webhook":{"url":"http://127.0.0.1:1/hook","content_type":"json"}}}`,
