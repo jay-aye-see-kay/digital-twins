@@ -16,6 +16,8 @@ The [reviewer App](webhooks.md#a-worked-example) is another, registered the same
 
 [Rulesets](rulesets.md) have two, registered the same way: an App that reviews and merges under two of them (`TestAppUnderRulesets/...`), and a branch moved from its protection rule to one (`TestMoveFromProtectionToARuleset/...`). Each row says what the twin refused by name on the way.
 
+The [merge queue](merge-queue.md#a-worked-example) has one, registered the same way (`TestAppsRunAMergeQueue/...`): a CI and a merge bot, two Apps that take five pull requests through it.
+
 ## Adding an example
 
 Add an offline test with meaningful assertions, then one line to `cmd/contracts/contracts.txt`, at the end of its group (a comment heads each group, and the report is in the order of the rows):

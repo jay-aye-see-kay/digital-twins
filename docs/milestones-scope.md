@@ -141,7 +141,7 @@ GraphQL: `Commit.status`, `statusCheckRollup` and `checkSuites`, `PullRequest.st
 
 ## Milestone 6: branch protection
 
-The models are [branch protection](domain-branch-protection.md), whose cards are 166 to 179, [rulesets](rulesets.md), whose cards are [listed](../tasks/backlog/ruleset-cards.md), and the [merge queue](merge-queue.md), a design whose cards are [listed](../tasks/backlog/merge-queue-cards.md) too.
+The models are [branch protection](domain-branch-protection.md), whose cards are 166 to 179, [rulesets](rulesets.md), whose cards are [listed](../tasks/backlog/ruleset-cards.md), and the [merge queue](merge-queue.md), whose cards are [listed](../tasks/backlog/merge-queue-cards.md) too.
 
 | Group | Status | Why |
 | --- | --- | --- |

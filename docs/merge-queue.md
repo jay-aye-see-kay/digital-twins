@@ -1,6 +1,6 @@
 # GitHub merge queue domain
 
-> How the twin models a branch's merge queue (milestone 6): entries, the groups it builds and their branches, required checks on a group, what the queue does by itself and when on the simulated clock, webhooks, REST and GraphQL, refusals, and the open questions. Partly a design, which the [cards](../tasks/backlog/merge-queue-cards.md) build.
+> How the twin models a branch's merge queue (milestone 6): entries, the groups it builds and their branches, required checks on a group, what the queue does by itself and when on the simulated clock, webhooks, REST and GraphQL, refusals, and the open questions. Built for a ruleset's queue, and [a design](#what-is-built) for protection's own.
 
 It extends [branch protection](domain-branch-protection.md) and [rulesets](rulesets.md), whose layers and blocks it asks, [checks](domain-checks.md), and [auto-merge](domain-pull-requests.md#auto-merge), whose way of making an event it uses. The labels D, T, I and W are [branch protection's](domain-branch-protection.md#how-to-read-this); **Q*n*** is an [open question](#open-questions) here. Everything was read 2026-12-24 and is in [Sources](#sources). **Nothing about the merge queue is captured.**
 
@@ -9,8 +9,8 @@ It extends [branch protection](domain-branch-protection.md) and [rulesets](rules
 - A ruleset's queue, `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing is GraphQL's mutation, with `jump` too, REST's [`merge-async`](#refusals), [auto-merge](#getting-in-and-out), a seed's or `/_twin/events`'; dequeuing, GraphQL's, a seed's or `/_twin/events`'.
 - What the rule [holds](#what-the-rule-holds) of a merge or a push, over every API and git.
 - The [reads](#reading-it) of both APIs, but for the two estimates.
-- Its [webhooks](#webhooks): an App that tests what `merge_group` asks for sees its pull request land.
-- The rest is a design, refused by name: protection's own setting.
+- Its [webhooks](#webhooks), and with them [a CI and a merge bot](#a-worked-example) that run a queue by themselves.
+- The rest is a design, refused by name: [protection's own setting](../tasks/backlog/merge-queue-cards.md).
 
 ## The queue
 
@@ -175,7 +175,7 @@ Two things in a queue happen because time passed and nothing else did: a group's
 
 - **On one that is ready**, enabling adds it to the queue there and then (D _gh_; Q16): a `pr_enqueued` by who asked, and no auto-merge event. So `gh pr merge` is one call, ready or not. `viewerCanEnableAutoMerge` is true for it.
 - It is ready when the queue would take it: `BEHIND` holds nothing, and what is refused by name when enqueuing is when enabling.
-- Nothing on the timeline says that auto-merge ended (I, Q83).
+- Nothing on the timeline says that auto-merge ended (I), and [the webhook](#webhooks) that would is withheld by name (Q83).
 - **The queue turned off** while one waits leaves an ordinary auto-merge, with the method asked for, which waits if that isn't allowed (I, Q84).
 
 **After it lands** the pull request is merged as by hand: `mergedBy` is **who enqueued it**, never the bot (T _avoozl_, _joust_), while the push to the base is the bot's (D _bot_). The head branch is deleted where the repository says so.
@@ -249,7 +249,7 @@ Built (`webhook/family_merge_group.go`), as [any event's](webhooks.md) are, what
 | --- | --- | --- |
 | `merge_group` | `checks_requested` | One for each group built, and built again. Needs Merge queues: read, and is an App's alone: no repository's or organisation's own webhook can subscribe (D spec) |
 |  | `destroyed`, with `reason` | One for each group that goes: `merged` as it lands, `dequeued` as its pull request leaves for any other reason, `invalidated` as that stays and is built again or not (D spec; what else but an entry ahead leaving, I, Q71) |
-| `pull_request` | `enqueued` |  |
+| `pull_request` | `enqueued` | Sent by who asked, or by auto-merge's enabler, whoever's report or approval let it through (I). The `auto_merge_disabled` that may come with the latter is withheld (Q83) |
 |  | `dequeued`, with [`reason`](#what-takes-an-entry-out) | Every exit, **a merge too** (D _generally available_). Then the pull request in it is merged already (T _legion merge_) |
 |  | `closed` | A landing, as any merge |
 | `push` | (none) | One for each branch of a group made or deleted (T _buildkite_; the deletion I), and **one for a landing**, whatever it lands. That a group's branch is made is withheld where it has commits another branch had, [W51](webhooks.md#open-questions): behind another group, and with the method `MERGE`, whose commits are the head's too |
@@ -261,6 +261,16 @@ Built (`webhook/family_merge_group.go`), as [any event's](webhooks.md) are, what
 - **A landing's commits** aren't `distinct` in its `push`, as their groups' branches brought them (I, from the schema's description; Q72).
 - **A group that comes and goes in one event** is never seen, and nothing is sent of it (twin): one whose commit already has a failed check, for example.
 - The `check_suite` that the push of a group's branch makes for an App is withheld by name with W36's, [any branch's made without a push](webhooks.md#open-questions).
+
+## A worked example
+
+`TestAppsRunAMergeQueue` is a queue run by two Apps, on GitHub's word alone: a CI that tests heads and groups with git, and a merge bot that queues what is ready, mends what is thrown out and queues it again. What each has to get right:
+
+- **The CI** subscribes to `merge_group`, for which it needs Merge queues: read, and reports with Checks: write. Its check has to pass twice: on the pull request's head, or that can't be queued, and on the group's `head_sha`. Hearing `push` instead isn't enough: a group behind another has its push [withheld](#webhooks).
+- It drops what it was to test when that is `destroyed`, as the branch is gone. One removal, timeout or jump has every group behind it tested again, on another commit.
+- **The bot** needs Contents: write to queue and to push, and reads the `reason` of `dequeued`: `CI_TIMEOUT` is worth queuing again as it is, `CI_FAILURE` and `MERGE_CONFLICT` aren't, though the pull request may well read `CLEAN`, since its own head passed. A push that mends it is a new head: it needs its check, and its approval where the rule dismisses stale ones, before it can be queued.
+- With `HEADGREEN` a pull request that lands may have failed its own check, and one that failed may stay in the queue, `UNMERGEABLE`, for a while.
+- **What reads pushes** to deploy gets one for each landing, however many pull requests that has, from a webhook as from [the events feed](events-feed.md). It has to look at `ref`: a webhook sends the groups' branches too.
 
 ## Open questions
 
@@ -312,7 +322,7 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | Q80 | What the 202 says of a `merge_method` sent with a request that enqueues, as the queue has its own | as sent |
 | Q81 | `bypass_rules` with a request that enqueues: ignored, or a merge past the queue? | refused by name |
 | Q82 | Enabling auto-merge on one in the queue already | refused by name |
-| Q83 | Does the timeline, or a webhook, say that auto-merge was disabled when it enqueues? | neither |
+| Q83 | Does the timeline, or a webhook, say that auto-merge was disabled when it enqueues? | the timeline doesn't; the webhook's `auto_merge_disabled` is withheld |
 | Q84 | What auto-merge does once the queue it waited for is turned off | merges with the method asked for |
 | Q90 | `HEADGREEN`, and an entry between that conflicts with those ahead: do those around it land together? | nothing lands past it; a failure in front of it is removed |
 | Q91 | `HEADGREEN`, and the one that passed, or one between, can't land for its requirements: is it thrown out, or the failure in front of it? | it is, at once |

@@ -76,7 +76,12 @@ type hookPayload struct {
 		HeadSHA string `json:"head_sha"`
 		HeadRef string `json:"head_ref"`
 	} `json:"merge_group"`
-	Reason          string `json:"reason"`
+	Reason string `json:"reason"`
+	// Ref, Before, After and Commits are a push's.
+	Ref             string     `json:"ref"`
+	Before          string     `json:"before"`
+	After           string     `json:"after"`
+	Commits         []struct{} `json:"commits"`
 	RequestedAction struct {
 		Identifier string `json:"identifier"`
 	} `json:"requested_action"`
