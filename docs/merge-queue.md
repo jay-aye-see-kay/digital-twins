@@ -6,10 +6,10 @@ It extends [branch protection](domain-branch-protection.md) and [rulesets](rules
 
 ## What is built
 
-- A ruleset's queue with `ALLGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. No API enqueues yet: a seed or `/_twin/events` does.
+- A ruleset's queue with `ALLGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing and dequeuing are GraphQL's two mutations, a seed's or `/_twin/events`'.
 - What the rule [holds](#what-the-rule-holds) of a merge or a push, over every API and git.
-- Of the [reads](#reading-it), REST's, `isMergeQueueEnabled` and `isInMergeQueue`.
-- The rest is a design, refused by name: GraphQL's other fields, timeline items and mutations; `merge-async` and auto-merge on a branch with a queue; webhooks, which are withheld; protection's own setting; `jump` and `HEADGREEN`.
+- The [reads](#reading-it) of both APIs, but for the two estimates.
+- The rest is a design, refused by name: `merge-async` and auto-merge on a branch with a queue; webhooks, which are withheld; protection's own setting; `jump` and `HEADGREEN`.
 
 ## The queue
 
@@ -187,6 +187,7 @@ Two things in a queue happen because time passed and nothing else did: a group's
 | … a rule that isn't met | `UNPROCESSABLE`, `Pull request `, then the words, parted by a space: `Pull request Cannot update this protected ref. Waiting on code owner review from acme/devs.` | T _bypass ignored_, _hive_; some reports lack the prefix (Q17) |
 | … an App without `contents:write` | `FORBIDDEN`, `Resource not accessible by integration` | T _chuggy_ |
 | … a branch without a queue, a draft, a closed one, a member of a stack | by name | Q17 |
+| Either mutation, by a user without write | by name | Q62 |
 | … into the head of a queued pull request, or from a branch with a queue of its own; a head that couldn't be deleted after the landing | by name | Q50, Q51 |
 | `mergePullRequest`, queued already | by name | Q54 |
 | Auto-merge enabled onto a branch with a queue, or a queue given to a branch that auto-merge waits for | by name | Q52 |
@@ -216,17 +217,20 @@ There is no operation for a queue (D spec). It shows in the ruleset's rule and `
 | `configuration` | The rule's parameters |
 | `entries` | By position |
 | `url`, `resourcePath` | `/acme/api/queue/main` (W) |
-| `position` | From 1 (T _avoozl_) |
+| `position` | From 1 (T _avoozl_), of the entries there now. A cursor of `entries` is of the entry instead, so the next page skips nothing when one ahead has left (I) |
 | `state` | `QUEUED` without a group, `AWAITING_CHECKS`, `MERGEABLE` when passed and waiting (D schema), `UNMERGEABLE` [as above](#how-it-runs). `LOCKED` never: a landing takes no time here |
 | `headCommit`, `baseCommit` | The group's commit and its parent (T _avoozl_); null without a group |
 | `solo` | False: nothing in either API asks for it (D schema) |
 | `estimatedTimeToMerge`, `nextEntryEstimatedTimeToMerge` | Not implemented: GitHub's own forecast, whose rule no document gives. Out of the first slice in [scope](scope/graphql.txt) |
 | `AddedToMergeQueueEvent` | `actor` and `enqueuer` are who asked (I). `enqueuer` is a `User`, so for an App it is refused by name (Q19) |
-| `RemovedFromMergeQueueEvent` | [`reason`](#what-takes-an-entry-out); there for **every** exit, a merge too (T _axiom_, _aether_). `actor` is who dequeued it, else the bot (T _avoozl_). `beforeCommit` is the group's commit, null where there was none (T _chuggy_ for the null; I). `enqueuer` is refused by name but for a `manual` one (Q19) |
+| Both events' `mergeQueue` | The queue of the branch it was then, whatever base the pull request has now; refused by name where that branch has none any more (Q60) |
+| `RemovedFromMergeQueueEvent` | [`reason`](#what-takes-an-entry-out); there for **every** exit, a merge too (T _axiom_, _aether_). `actor` is who dequeued it, else the bot (T _avoozl_). `beforeCommit` is the group's commit, null where there was none (T _chuggy_ for the null; I). `enqueuer` is who took it out, by the schema's description (D), and not who enqueued it: refused by name but for a `manual` one by a user (Q19) |
 
+- **The mutations' answers.** `enqueuePullRequest` has the entry [as it was asked for](#the-group): `QUEUED`, no commits, even where nothing had to be waited for and `pullRequest` in the same answer reads merged. `dequeuePullRequest` has it as it last stood, with its position, state and commits (Q61).
 - **`mergeStateStatus`** says nothing of the queue: one that is ready reads `CLEAN` (T _pitboss_, _fabrikant_), a queued one what it would otherwise, `BEHIND` included (T _cfagent_). Two reports expect `BLOCKED` (Q20).
 - **`updatedAt`** isn't moved by entering or leaving (T _kenn_), but is by the merge.
-- Node IDs, `MQ_` and `MQE_`, are the twin's own (W).
+- **Node IDs** are the twin's own: `MQ_` of the repository and the branch, `MQE_` of the repository and the event that added it. `node(id:)` finds a queue while the branch has one, an entry while it is queued, and the two events always; else `NOT_FOUND`.
+- **An App** reads the queue as anyone who sees the repository, but for a pull request, which needs its own permission (I, Q63).
 
 ## Webhooks
 
@@ -284,6 +288,10 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | Q52 | Auto-merge enabled on a branch before it has a queue | the queue is refused by name while one waits; enabling is too, until [its card](../tasks/backlog/merge-queue-cards.md) |
 | Q53 | What is asked again at the landing: the head's own checks too, if one has failed since? | every requirement but the head's checks and `BEHIND` |
 | Q54 | `mergePullRequest`'s words for one that is queued | refused by name |
+| Q60 | The timeline events' `mergeQueue` once the queue was turned off, or its branch deleted | that field is refused by name |
+| Q61 | The entry `dequeuePullRequest` answers: its state, position and commits once it is out | as it last stood |
+| Q62 | The answer to either mutation for a user who may read the pull request and not write | refused by name |
+| Q63 | Does an App need Merge queues: read for GraphQL's queue, as for the webhook? | it doesn't |
 
 **Which matter most to a consumer**: Q21, for a CI that compares with the base; Q9 and Q11, for a bot that re-queues or repairs what is thrown out; Q13, since a queued pull request can be closed by anyone; Q16 and Q20, for one that decides between merging, enabling and enqueuing.
 

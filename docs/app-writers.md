@@ -324,6 +324,7 @@ GitHub Actions' bot, which only a seed can make review, is unknown throughout: w
 | `pulls/merge` | `mergePullRequest` | 200; the payload | no-grant, no-reach; what the base's rule holds, in a person's words | Merged by the bot, in both APIs and a clone |
 | `pulls/merge-async`, `pulls/get-merge-async-result` | none | 202, then `merged` | the same; another caller's result | As above |
 | `pulls/update-branch` | `updatePullRequestBranch` | 202; the payload | no-grant, no-reach; what is refused to people | The head is a merge commit by the bot |
+| none | `enqueuePullRequest`, `dequeuePullRequest` | the entry, its `enqueuer` the bot | no-grant; what is refused to people ([merge queue](merge-queue.md#refusals)) | Merged by the bot once it lands |
 
 `TestAppMergesPull` ([app_merge_workflow_test.go](../internal/server/app_merge_workflow_test.go)) updates, approves, checks and merges a pull request over each API; `TestAppMergeAccess` and its GraphQL twin have the grants. All of it is I but the grants. To know:
 

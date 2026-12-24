@@ -126,6 +126,8 @@ models:
       # Card 231: its rulesets.
       ruleset: { resolver: true }
       rulesets: { resolver: true }
+      # Card 257: a branch's merge queue.
+      mergeQueue: { resolver: true }
       object: { resolver: true }
       submodules: { resolver: true }
       owner: { resolver: true }
@@ -388,6 +390,46 @@ models:
       # Card 142 (gh's pr view): the pull request's Projects items, empty
       # while no cause puts one in a project.
       projectItems: { resolver: true }
+      # Card 257: its base's merge queue, and its place in it.
+      mergeQueue: { resolver: true }
+      mergeQueueEntry: { resolver: true }
+  # Card 257: a merge queue, its entries, and coming and going on the timeline.
+  MergeQueue:
+    fields:
+      entries: { resolver: true }
+      repository: { resolver: true }
+  MergeQueueEntry:
+    extraFields:
+      PullID:
+        type: int64
+        description: The database ID of the pull request.
+        overrideTags: 'json:"-"'
+      Branch:
+        type: string
+        description: The queue's branch.
+        overrideTags: 'json:"-"'
+      Head:
+        type: string
+        description: The SHA of headCommit, empty without a group.
+        overrideTags: 'json:"-"'
+      Base:
+        type: string
+        description: The SHA of baseCommit, empty without a group.
+        overrideTags: 'json:"-"'
+    fields:
+      baseCommit: { resolver: true }
+      headCommit: { resolver: true }
+      mergeQueue: { resolver: true }
+      pullRequest: { resolver: true }
+  AddedToMergeQueueEvent:
+    fields:
+      enqueuer: { resolver: true }
+      mergeQueue: { resolver: true }
+  RemovedFromMergeQueueEvent:
+    fields:
+      enqueuer: { resolver: true }
+      mergeQueue: { resolver: true }
+      reason: { resolver: true }
   # Card 128b: a dismissal's message, rendered only when it is plain text.
   # Card 222: a code no source shows is not implemented.
   AutoMergeDisabledEvent:

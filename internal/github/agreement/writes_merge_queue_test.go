@@ -1,0 +1,108 @@
+package agreement
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+)
+
+// TestMergeQueueWritesReadBackAcrossAPIs (card 257): alice queues two pull requests
+// with enqueuePullRequest, takes one out with dequeuePullRequest and queues it again,
+// and the checks reported on their groups land the front one and throw the other out.
+// After each step the pull requests, their timelines, and the repository's refs
+// agree through both APIs for every kind of viewer, and the queue's
+// configuration is what REST says of the branch's rule.
+func TestMergeQueueWritesReadBackAcrossAPIs(t *testing.T) { //nolint:funlen // one queue, step by step
+	t.Parallel()
+	w := newIssueWriter(t)
+	push := func(branch, from string) string {
+		return fmt.Sprintf(`{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":%q,"from":%q,"commits":[{"message":"Add %[1]s","files":[{"path":"%[1]s.txt","content":"x\n"}]}]}}`+"\n", branch, from)
+	}
+	opened := `{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"In line","base":"line","head":%q}}` + "\n"
+	w.en.appendEvents(push("line", "main") + push("one", "line") + push("two", "line") + fmt.Sprintf(opened, "one") + fmt.Sprintf(opened, "two"))
+	pulls := readCast(w.en).pulls
+	pulls = pulls[len(pulls)-2:]
+	ids := make([]string, len(pulls))
+	report := func(sha any, state string) {
+		t.Helper()
+		w.send("a check", http.MethodPost, fmt.Sprintf("/repos/acme/api/statuses/%v", sha), `{"context":"ci","state":"`+state+`"}`, http.StatusCreated)
+	}
+	for i, subject := range pulls {
+		p := w.send("the pull request", http.MethodGet, pullREST(subject, ""), "", http.StatusOK)
+		ids[i] = str(p["node_id"])
+		report(obj(p["head"])["sha"], "success")
+	}
+	w.en.appendEvents(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"line","enforcement":"active","include":["refs/heads/line"],"rules":{` +
+		`"checks":{"required":[{"context":"ci"}]},"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":3,"max_merge":4,"check_timeout":60}}}}}` + "\n")
+
+	agree := func() {
+		t.Helper()
+		who := []string{"owen", "alice", "dana", "erin", ""}
+		for _, subject := range pulls {
+			for _, e := range []string{"pull request", "pull request as an issue", "pull request timeline"} {
+				entityAgrees(t, w.en, entityNamed(t, e), subject, who...)
+			}
+		}
+		for _, e := range []string{"repository refs", "repository pull requests"} {
+			entityAgrees(t, w.en, entityNamed(t, e), "acme/api", who...)
+		}
+	}
+	mutate := func(mutation, input string) map[string]any {
+		t.Helper()
+		g := w.cl.graphql(w.alice, fmt.Sprintf(`mutation { %s(input: {%s}) { mergeQueueEntry { state position } } }`, mutation, input))
+		if len(g.errors) > 0 {
+			t.Fatalf("%s: %s", mutation, g.raw)
+		}
+		return obj(obj(g.data[mutation])["mergeQueueEntry"])
+	}
+	// group is the commit of a pull request's group, which REST has as the tip of
+	// the queue's branch, named after its parent.
+	group := func(i int) any {
+		t.Helper()
+		g := w.cl.graphql(w.alice, fmt.Sprintf(`{ node(id: %q) { ... on PullRequest { number mergeQueueEntry { headCommit { oid } baseCommit { oid } } } } }`, ids[i]))
+		n := obj(g.data["node"])
+		head, base := pathOf(n, "mergeQueueEntry.headCommit.oid"), pathOf(n, "mergeQueueEntry.baseCommit.oid")
+		ref := w.send("the group", http.MethodGet, fmt.Sprintf("/repos/acme/api/git/ref/heads/gh-readonly-queue/line/pr-%v-%v", n["number"], base), "", http.StatusOK)
+		if sha := obj(ref["object"])["sha"]; sha != head {
+			t.Errorf("the group of %s: GraphQL %v, REST %v", pulls[i], head, sha)
+		}
+		return head
+	}
+
+	rules := w.cl.get(w.alice, "/repos/acme/api/rules/branches/line")
+	var rest map[string]any
+	for _, r := range list(rules.body) {
+		if obj(r)["type"] == "merge_queue" {
+			rest = obj(obj(r)["parameters"])
+		}
+	}
+	gql := obj(pathOf(w.cl.graphql(w.alice, `{ repository(owner: "acme", name: "api") { mergeQueue(branch: "line") { configuration {
+		checkResponseTimeout maximumEntriesToBuild maximumEntriesToMerge mergeMethod mergingStrategy minimumEntriesToMerge minimumEntriesToMergeWaitTime } } } }`).data, "repository.mergeQueue.configuration"))
+	for key, field := range map[string]string{
+		"check_response_timeout_minutes": "checkResponseTimeout", "max_entries_to_build": "maximumEntriesToBuild", "max_entries_to_merge": "maximumEntriesToMerge",
+		"merge_method": "mergeMethod", "grouping_strategy": "mergingStrategy", "min_entries_to_merge": "minimumEntriesToMerge", "min_entries_to_merge_wait_minutes": "minimumEntriesToMergeWaitTime",
+	} {
+		if rest[key] == nil || rest[key] != gql[field] {
+			t.Errorf("%s: REST %v, GraphQL %v", key, rest[key], gql[field])
+		}
+	}
+
+	for i, id := range ids {
+		if e := mutate("enqueuePullRequest", fmt.Sprintf(`pullRequestId: %q`, id)); e["state"] != "QUEUED" || e["position"] != float64(i+1) {
+			t.Errorf("queued %s: %v", pulls[i], e)
+		}
+	}
+	agree()
+	mutate("dequeuePullRequest", fmt.Sprintf(`id: %q`, ids[0]))
+	mutate("enqueuePullRequest", fmt.Sprintf(`pullRequestId: %q`, ids[0]))
+	agree()
+	front, behind := group(1), group(0)
+	report(front, "success")
+	report(behind, "failure")
+	agree()
+	for i, merged := range []bool{false, true} {
+		if p := w.send("the outcome", http.MethodGet, pullREST(pulls[i], ""), "", http.StatusOK); p["merged"] != merged || merged && p["merge_commit_sha"] != front {
+			t.Errorf("%s: merged %v at %v", pulls[i], p["merged"], p["merge_commit_sha"])
+		}
+	}
+}

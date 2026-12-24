@@ -697,6 +697,7 @@ Only the pull request's current commits are listed (a force push takes the repla
 | `ready_for_review`, `convert_to_draft` | `pr_ready_for_review`, `pr_converted_to_draft` | believed |
 | `head_ref_deleted` | `head_ref_deleted` | believed |
 | `auto_merge_enabled`, `auto_squash_enabled`, `auto_rebase_enabled`, `auto_merge_disabled` | `auto_merge_enabled` by its method; `auto_merge_disabled`, or [what else ends it](#auto-merge) | believed: public timelines |
+| `added_to_merge_queue`, `removed_from_merge_queue` | `pr_enqueued`; `pr_dequeued`, or [what else takes it out](merge-queue.md#what-takes-an-entry-out) | believed: public timelines |
 | `base_ref_changed` (previous and current names) | `pr_edited` with a new base | believed: no capture |
 | `automatic_base_change_succeeded` (old and new base names; actor: the deleter) on each open pull request based on the branch | `head_ref_deleted` of a merged pull request ([retargets](#retargets)) | believed: no capture |
 | `base_ref_changed` (old and new names; actor: the renamer) on each open pull request based on the branch | `branch_renamed` ([retargets](#retargets)) | believed: no capture |
@@ -710,7 +711,7 @@ Deleting a branch that is another open pull request's base is refused (`events_m
 **Not implemented, each with its reason** (`prproj.ErrUnmodelled`, `NOT_IMPLEMENTED` over GraphQL, 501 over REST):
 
 - More than 249 threads in one review: the key leaves room for 249 between a cause's review and its events.
-- `itemTypes` naming a type with no cause in any milestone (projects, merge queue, deployments, cross-references and the like), and an empty list (whether GitHub reads it as every type or none isn't recorded).
+- `itemTypes` naming a type with no cause in any milestone (projects, deployments, cross-references and the like), and an empty list (whether GitHub reads it as every type or none isn't recorded).
 - The legacy `PullRequest.timeline` (deprecated), `PullRequestTimelineItemsConnection.updatedAt` (whether it is the pull request's `updatedAt` or the latest item's isn't recorded), `ReviewDismissedEvent.dismissalMessageHTML` for a message the twin's renderer can't render as plain text, and `AddCommentPayload.timelineEdge` for a pull request.
 
 `ReviewDismissedEvent.dismissalMessageHTML` is the message rendered as a comment body is; `pullRequestCommit` is the dismissal's commit as a `PullRequestCommit` while the pull request still has it, else null (believed). Captures to take: [backlog](../tasks/backlog/capture-pull-timeline.md).

@@ -30,6 +30,7 @@ var pullTimelineKinds = func() map[string]string {
 		"PullRequestReviewThread":           "line-commented",
 		"AutoMergeEnabledEvent":             "auto_merge_enabled", "AutoSquashEnabledEvent": "auto_squash_enabled",
 		"AutoRebaseEnabledEvent": "auto_rebase_enabled", "AutoMergeDisabledEvent": "auto_merge_disabled",
+		"AddedToMergeQueueEvent": "added_to_merge_queue", "RemovedFromMergeQueueEvent": "removed_from_merge_queue",
 	})
 	return m
 }()

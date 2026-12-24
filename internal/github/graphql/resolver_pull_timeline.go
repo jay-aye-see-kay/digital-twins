@@ -35,6 +35,7 @@ import (
 
 // The REST kinds the resolver tells apart.
 const (
+	kindMerged             = "merged"
 	kindReviewRequested    = "review_requested"
 	kindHeadRefForcePushed = "head_ref_force_pushed"
 	kindAutoMergeEnabled   = "auto_merge_enabled"
@@ -47,20 +48,22 @@ const (
 // request has; one with no kind never happens in the twin, as the refusals
 // its causes meet prove (docs/domain-pull-requests.md#the-timeline).
 var pullTimelineKinds = map[model.PullRequestTimelineItemsItemType][]string{ //nolint:gochecknoglobals // a constant table
-	model.PullRequestTimelineItemsItemTypeMergedEvent:               {"merged"},
-	model.PullRequestTimelineItemsItemTypeReviewRequestedEvent:      {kindReviewRequested},
-	model.PullRequestTimelineItemsItemTypeReviewRequestRemovedEvent: {"review_request_removed"},
-	model.PullRequestTimelineItemsItemTypeReviewDismissedEvent:      {"review_dismissed"},
-	model.PullRequestTimelineItemsItemTypeReadyForReviewEvent:       {"ready_for_review"},
-	model.PullRequestTimelineItemsItemTypeConvertToDraftEvent:       {"convert_to_draft"},
-	model.PullRequestTimelineItemsItemTypeBaseRefChangedEvent:       {"base_ref_changed"},
-	model.PullRequestTimelineItemsItemTypeHeadRefForcePushedEvent:   {kindHeadRefForcePushed},
-	model.PullRequestTimelineItemsItemTypeBaseRefForcePushedEvent:   {"base_ref_force_pushed"},
-	model.PullRequestTimelineItemsItemTypeHeadRefDeletedEvent:       {"head_ref_deleted"},
-	model.PullRequestTimelineItemsItemTypeAutoMergeEnabledEvent:     {kindAutoMergeEnabled},
-	model.PullRequestTimelineItemsItemTypeAutoSquashEnabledEvent:    {kindAutoSquashEnabled},
-	model.PullRequestTimelineItemsItemTypeAutoRebaseEnabledEvent:    {kindAutoRebaseEnabled},
-	model.PullRequestTimelineItemsItemTypeAutoMergeDisabledEvent:    {kindAutoMergeDisabled},
+	model.PullRequestTimelineItemsItemTypeMergedEvent:                {kindMerged},
+	model.PullRequestTimelineItemsItemTypeReviewRequestedEvent:       {kindReviewRequested},
+	model.PullRequestTimelineItemsItemTypeReviewRequestRemovedEvent:  {"review_request_removed"},
+	model.PullRequestTimelineItemsItemTypeReviewDismissedEvent:       {"review_dismissed"},
+	model.PullRequestTimelineItemsItemTypeReadyForReviewEvent:        {"ready_for_review"},
+	model.PullRequestTimelineItemsItemTypeConvertToDraftEvent:        {"convert_to_draft"},
+	model.PullRequestTimelineItemsItemTypeBaseRefChangedEvent:        {"base_ref_changed"},
+	model.PullRequestTimelineItemsItemTypeHeadRefForcePushedEvent:    {kindHeadRefForcePushed},
+	model.PullRequestTimelineItemsItemTypeBaseRefForcePushedEvent:    {"base_ref_force_pushed"},
+	model.PullRequestTimelineItemsItemTypeHeadRefDeletedEvent:        {"head_ref_deleted"},
+	model.PullRequestTimelineItemsItemTypeAutoMergeEnabledEvent:      {kindAutoMergeEnabled},
+	model.PullRequestTimelineItemsItemTypeAutoSquashEnabledEvent:     {kindAutoSquashEnabled},
+	model.PullRequestTimelineItemsItemTypeAutoRebaseEnabledEvent:     {kindAutoRebaseEnabled},
+	model.PullRequestTimelineItemsItemTypeAutoMergeDisabledEvent:     {kindAutoMergeDisabled},
+	model.PullRequestTimelineItemsItemTypeAddedToMergeQueueEvent:     {kindAddedToQueue}, // card 257
+	model.PullRequestTimelineItemsItemTypeRemovedFromMergeQueueEvent: {kindRemovedFromQueue},
 	// A merged pull request's head deleted retargets the open pull
 	// requests based on it (card 133c); a retarget the twin can't make is
 	// refused, as is deleting a branch another open pull request is based
@@ -191,7 +194,7 @@ func (c *timelineConverter) pullItem(it prproj.TimelineItem) (model.PullRequestT
 func (c *timelineConverter) pullEvent(ev prproj.IssueEvent, h eventHead) (any, error) {
 	url, path := eventURL(ev)
 	switch ev.Kind {
-	case "merged":
+	case kindMerged:
 		return c.mergedEvent(ev, h, url, path)
 	case kindReviewRequested, "review_request_removed":
 		who, err := c.requested(ev)
@@ -227,6 +230,8 @@ func (c *timelineConverter) pullEvent(ev prproj.IssueEvent, h eventHead) (any, e
 		return &model.HeadRefDeletedEvent{ID: h.id, CreatedAt: h.at, Actor: h.actor, PullRequest: c.pull, HeadRefName: c.pr.HeadBranch, HeadRef: ref}, nil
 	case kindAutoMergeEnabled, kindAutoSquashEnabled, kindAutoRebaseEnabled, kindAutoMergeDisabled:
 		return c.autoMergeEvent(ev, h)
+	case kindAddedToQueue, kindRemovedFromQueue:
+		return c.queueEvent(ev, h)
 	}
 	return nil, notImplementedArg("PullRequest.timelineItems of a " + ev.Kind + " event")
 }

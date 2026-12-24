@@ -41,6 +41,12 @@ func (r *Resolver) checkNode(ctx context.Context, id string) (found model.Node, 
 		found, err = r.rulesetRuleNode(ctx, id)
 	case ids.RulesetBypassActor:
 		found, err = r.rulesetBypassNode(ctx, id)
+	case ids.MergeQueue: // card 257
+		found, err = r.mergeQueueNode(ctx, id)
+	case ids.MergeQueueEntry:
+		found, err = r.queueEntryNode(ctx, id)
+	case ids.EventAddedToMergeQueue, ids.EventRemovedFromMergeQueue:
+		found, err = r.queueEventNode(ctx, ids.Kind(prefix), id)
 	default:
 		return nil, false, nil
 	}

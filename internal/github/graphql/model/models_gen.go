@@ -12672,6 +12672,14 @@ type MergeQueueEntry struct {
 	Solo bool `json:"solo"`
 	// The state of this entry in the queue
 	State MergeQueueEntryState `json:"state"`
+	// The SHA of baseCommit, empty without a group.
+	Base string `json:"-"`
+	// The queue's branch.
+	Branch string `json:"-"`
+	// The SHA of headCommit, empty without a group.
+	Head string `json:"-"`
+	// The database ID of the pull request.
+	PullID int64 `json:"-"`
 }
 
 func (MergeQueueEntry) IsNode() {}

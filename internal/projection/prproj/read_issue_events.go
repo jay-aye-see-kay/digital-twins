@@ -37,7 +37,7 @@ type IssueEvent struct {
 	Other   *Issue
 	// Name is the label's name, the milestone's title, the type's name, the
 	// lock reason, a rename's new title, a dismissal's message or why auto-merge
-	// was disabled; Color the
+	// was disabled, or the branch of a merge queue; Color the
 	// label's or the type's colour; Prev a rename's old title or a type
 	// change's old type; Reason a close's state_reason ("" for null), a
 	// dismissed review's state or auto-merge's reason code ("" where it isn't
