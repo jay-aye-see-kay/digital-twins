@@ -60,7 +60,7 @@ func TestRulesetMatches(t *testing.T) {
 	} {
 		var got []string
 		for _, b := range branches {
-			if prdomain.RulesetMatches(strings.Fields(c.include), strings.Fields(c.exclude), "main", b) {
+			if prdomain.RulesetMatches(strings.Fields(c.include), strings.Fields(c.exclude), "main", gitmodel.HeadsPrefix+b) {
 				got = append(got, b)
 			}
 		}
@@ -98,7 +98,15 @@ func TestRulesetRefusedByNameFromASeed(t *testing.T) {
 	}
 	bypass := func(who, want string) refusal { return refusal{`"bypass":[{` + who + `,"mode":"always"}]`, want} }
 	cases := []refusal{
-		{`"target":"tag"`, "the target tag"},
+		{`"target":"tag","include":["refs/heads/v1"]`, "R1"},
+		{`"target":"tag","include":["v1"]`, "R1"},
+		{`"target":"tag","include":["refs/tags/v[^1]"]`, "R1"},
+		{`"target":"tag","exclude":["~DEFAULT_BRANCH"]`, "R150"},
+		{`"target":"tag","rules":{"pull_request":{"reviews":{}}}`, "R151"},
+		{`"target":"tag","rules":{"checks":{"required":[{"context":"ci"}]}}`, "R151"},
+		{`"target":"tag","rules":{"linear_history":true}`, "R151"},
+		{`"target":"tag","rules":{"tag_name_pattern":{}}`, "the rule tag_name_pattern"},
+		{`"target":"tag","bypass":[{"role":"admin","mode":"pull_request"}]`, "R152"},
 		{`"target":"push"`, "the target push"},
 		{`"target":"repository"`, "the target repository"},
 		{`"enforcement":"evaluate"`, "the enforcement evaluate"},
@@ -360,7 +368,7 @@ func TestMatchingRulesets(t *testing.T) {
 		Ruleset("off", on(prdomain.EnforcementDisabled, "~ALL"))
 	want := func(branch string, want ...string) {
 		t.Helper()
-		matching := domainOf(t, w).MatchingRulesets(rulesetRepo, branch)
+		matching := domainOf(t, w).MatchingRulesets(rulesetRepo, gitmodel.HeadsPrefix+branch)
 		got := make([]string, len(matching))
 		for i, r := range matching {
 			got[i] = r.Ruleset.Name

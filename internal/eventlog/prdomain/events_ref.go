@@ -268,7 +268,7 @@ func (p RefCreated) check(d *Domain, ev eventlog.Event) error {
 		}
 		return d.unmodelledBranch(a, b)
 	}
-	return nil
+	return d.checkTag(ev, a, store, p.Ref, "", p.SHA)
 }
 
 func (p RefCreated) apply(d *Domain, ev eventlog.Event) {
@@ -313,7 +313,7 @@ func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
 	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
 		return d.checkMove(ev, a, store, b, p.SHA)
 	}
-	return nil
+	return d.checkTag(ev, a, store, p.Ref, old, p.SHA)
 }
 
 func (p RefUpdated) apply(d *Domain, ev eventlog.Event) {
@@ -330,7 +330,8 @@ func (p RefDeleted) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if _, ok := d.git(a.rs).Ref(p.Ref); !ok {
+	old, ok := d.git(a.rs).Ref(p.Ref)
+	if !ok {
 		return fmt.Errorf("%w: %s in %s", eventlog.ErrReference, p.Ref, p.Repo)
 	}
 	if err := p.Together.check(p.Ref); err != nil {
@@ -347,7 +348,7 @@ func (p RefDeleted) check(d *Domain, ev eventlog.Event) error {
 		}
 		return d.unmodelledBranch(a, b)
 	}
-	return nil
+	return d.checkTag(ev, a, d.git(a.rs), p.Ref, old, "")
 }
 
 func (p RefDeleted) apply(d *Domain, _ eventlog.Event) {

@@ -74,7 +74,7 @@ func TestContentsCanonicalReplayURLs(t *testing.T) {
 
 func TestArchiveSpendsOneCoreRequest(t *testing.T) {
 	t.Parallel()
-	f := readBase(t)
+	f := newBase(t)
 	first := f.get(world.Bob, "/repos/acme/ops/tarball/main")
 	loc := first.Header.Get("Location")
 	if first.Status != http.StatusFound || loc == "" {

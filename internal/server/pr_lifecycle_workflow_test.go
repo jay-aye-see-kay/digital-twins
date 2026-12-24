@@ -75,7 +75,7 @@ func newLifecycleClient(t *testing.T) lifecycleClient {
 
 // newLifecycleTwin is newLifecycleClient with the twin behind it, for a test
 // that asks what its writes appended.
-func newLifecycleTwin(t *testing.T) (lifecycleClient, *twin.Twin) {
+func newLifecycleTwin(t *testing.T, opts ...Option) (lifecycleClient, *twin.Twin) {
 	t.Helper()
 	clk, err := clock.NewStep(time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC), time.Second)
 	if err != nil {
@@ -90,7 +90,7 @@ func newLifecycleTwin(t *testing.T) (lifecycleClient, *twin.Twin) {
 			t.Error(err)
 		}
 	})
-	h, err := New(tw)
+	h, err := New(tw, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

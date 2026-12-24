@@ -206,10 +206,10 @@ func (d *Domain) Rulesets(repo string) []RulesetInfo {
 	return d.rulesetsWhere(repo, func(orgdomain.RepoInfo, Ruleset) bool { return true })
 }
 
-// MatchingRulesets are the active rulesets of a repository that match a branch,
-// existing or not, by ID.
-func (d *Domain) MatchingRulesets(repo, branch string) []RulesetInfo {
-	return d.rulesetsWhere(repo, func(info orgdomain.RepoInfo, r Ruleset) bool { return r.AppliesTo(info.DefaultBranch, branch) })
+// MatchingRulesets are the active rulesets of a repository that match a branch
+// or a tag, named in full, existing or not, by ID.
+func (d *Domain) MatchingRulesets(repo, ref string) []RulesetInfo {
+	return d.rulesetsWhere(repo, func(info orgdomain.RepoInfo, r Ruleset) bool { return r.AppliesTo(info.DefaultBranch, ref) })
 }
 
 func (d *Domain) rulesetsWhere(repo string, in func(orgdomain.RepoInfo, Ruleset) bool) []RulesetInfo {

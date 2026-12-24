@@ -282,6 +282,13 @@ func TestRefRules(t *testing.T) {
 	f.append(`{"actor":"owen","type":"ref_created","payload":{"repo":"acme/api","ref":"refs/tags/v9","sha":"` + f.mainOf() + `"}}`)
 	f.ask("erin", `{ `+apiRepo+`tag: ref(qualifiedName: "refs/tags/v9") { rules(first: 5) { totalCount } } rework: ref(qualifiedName: "rework-config") { rules(first: 5) { nodes { type } } } } }`).
 		want(t, `{"repository":{"tag":{"rules":{"totalCount":0}},"rework":{"rules":{"nodes":[{"type":"CREATION"}]}}}}`)
+	// Until a ruleset is about it.
+	rule := `{ ` + apiRepo + `tag: ref(qualifiedName: "refs/tags/v9") { refUpdateRule { pattern } } } }`
+	f.ask("erin", rule).want(t, `{"repository":{"tag":{"refUpdateRule":null}}}`)
+	f.append(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"tags","target":"tag","enforcement":"active","include":["refs/tags/v*"],"rules":{"update":{}}}}}`)
+	f.ask("erin", `{ `+apiRepo+`tag: ref(qualifiedName: "refs/tags/v9") { rules(first: 5) { nodes { type repositoryRuleset { target } } } } } }`).
+		want(t, `{"repository":{"tag":{"rules":{"nodes":[{"type":"UPDATE","repositoryRuleset":{"target":"TAG"}}]}}}}`)
+	wantUnder(t, f.ask("erin", rule), typeNotImplemented, "R18")
 
 	// The rule is a node, by its type.
 	id := str(obj(arr(lookup(f.ask("erin", `{ `+mainRef+`rules(first: 1) { nodes { id } } } } }`).Data, "repository", "ref", "rules", "nodes"))[0])["id"])

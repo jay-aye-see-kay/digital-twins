@@ -33,7 +33,7 @@ const (
 	BranchDeletion ChangeKind = "deletion"
 )
 
-// BranchChange is a change asked of a branch. A creation has the checks, the
+// BranchChange is a change asked of a branch, or of a tag (TagChange). A creation has the checks, the
 // commits and the signatures, an update all of it and a deletion none.
 type BranchChange struct {
 	Kind ChangeKind
@@ -42,6 +42,9 @@ type BranchChange struct {
 	Commits []string
 	// FastForward says the new tip has the old one in its history.
 	FastForward bool
+	// MaybeForced says that whether it is a fast-forward isn't known, with
+	// FastForward false: an annotated tag moved forward (R153).
+	MaybeForced bool
 	// Checks is each layer's required checks on the new tip, or, for a creation,
 	// on the commit the branch is made at.
 	Checks map[RuleSource]ChecksGate
@@ -65,7 +68,7 @@ func (c BranchChange) Brings(store *gitmodel.Store, from, to string) BranchChang
 	return c
 }
 
-// Starts is the change making a branch at a commit of the store, beside branches
+// Starts is the change making a branch or a tag at a commit of the store, beside branches
 // with these tips. Its commits are those none of them reaches, all that a ruleset
 // asks the signatures of: "we check only the commits that aren't accessible from
 // other branches" (docs/rulesets.md#what-it-holds).
@@ -149,9 +152,9 @@ func (c BranchChange) countChecks(vs []Violation, layers []Layer, counts func(La
 // protection lets past isn't there: what GitHub says of it isn't known (R11). Nor is
 // one they are exempt from, whose rules aren't run; where that isn't known, nothing
 // is, and the error is ErrExemptUnknown.
-// Beside them the error is ErrProtectionUnmodelled where the change also goes
-// against signatures that the twin can't verify, so whether it is told of those
-// isn't known (R131).
+// Beside them the error is ErrProtectionUnmodelled where whether the change also goes
+// against another rule isn't known (doubt), so whether it is told of that isn't
+// either (R131).
 func Bypassed(a RuleActor, layers []Layer, c BranchChange) ([]Violation, error) {
 	past := func(l Layer) (bool, error) {
 		return l.Ruleset != nil && WhoPasses(a, l, BlockUpdate, false) == Skipped, nil
@@ -171,10 +174,27 @@ func Bypassed(a RuleActor, layers []Layer, c BranchChange) ([]Violation, error) 
 	if err := c.countChecks(out, layers, past); err != nil {
 		return nil, err
 	}
-	if i := slices.IndexFunc(out, func(v Violation) bool { return v.Block == BlockSignatures }); i >= 0 && c.Signatures == SignaturesUnverifiable {
-		return slices.Delete(out, i, i+1), unverifiable()
+	var unknown error
+	out = slices.DeleteFunc(out, func(v Violation) bool {
+		err := c.doubt(v.Block)
+		if unknown == nil {
+			unknown = err
+		}
+		return err != nil
+	})
+	return out, unknown
+}
+
+// doubt refuses by name a block that the change goes against as far as is known,
+// where GitHub's answer turns on what the twin can't tell.
+func (c BranchChange) doubt(b Block) error {
+	switch {
+	case b == BlockSignatures && c.Signatures == SignaturesUnverifiable:
+		return unverifiable()
+	case b == BlockForcePush && c.MaybeForced:
+		return unmodelledRule("an annotated tag moved forward where force pushes are forbidden (R153)")
 	}
-	return out, nil
+	return nil
 }
 
 // checksHold says whether the layer's required checks, met or not, are asked of
@@ -207,14 +227,14 @@ func (c BranchChange) refusedBy(a RuleActor, l Layer) ([]Violation, error) {
 		if p != Applies {
 			continue
 		}
-		switch {
-		case v.Block == BlockReviews:
+		if v.Block == BlockReviews {
 			needsPull = l.Ruleset == nil
 			if err := c.landsPull(); err != nil {
 				return nil, err
 			}
-		case v.Block == BlockSignatures && c.Signatures == SignaturesUnverifiable:
-			return nil, unverifiable()
+		}
+		if err := c.doubt(v.Block); err != nil {
+			return nil, err
 		}
 		out = append(out, v)
 	}
@@ -369,14 +389,14 @@ func CreationRefused(err error) bool {
 	return ok && e.kind == BranchCreation
 }
 
-// refuseChange refuses the event's change of a branch if the branch's layers
+// refuseChange refuses the event's change of a branch, or of a tag, if its layers
 // do.
-func (d *Domain) refuseChange(ev eventlog.Event, a access, branch string, layers []Layer, c BranchChange) error {
+func (d *Domain) refuseChange(ev eventlog.Event, a access, ref string, layers []Layer, c BranchChange) error {
 	vs, err := Violations(d.ruleActor(ev, a), layers, c)
 	if err != nil || len(vs) == 0 {
 		return err
 	}
-	return fmt.Errorf("%w: %s of %q in %s: %w", eventlog.ErrNotAllowed, c.Kind, branch, a.rs.fullName, &protectedError{kind: c.Kind, violations: vs})
+	return fmt.Errorf("%w: %s of %q in %s: %w", eventlog.ErrNotAllowed, c.Kind, ref, a.rs.fullName, &protectedError{kind: c.Kind, violations: vs})
 }
 
 // checkUpdate refuses a move of a branch to a commit its layers don't let the

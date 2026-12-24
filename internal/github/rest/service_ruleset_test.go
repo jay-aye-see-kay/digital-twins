@@ -391,7 +391,7 @@ func TestRulesetPages(t *testing.T) {
 
 // TestRulesetRefusals: a body GitHub refuses, and one whose answer isn't known.
 // None appends anything.
-func TestRulesetRefusals(t *testing.T) {
+func TestRulesetRefusals(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	f := newBase(t)
 	f.append(`{"actor":"frank","type":"app_registered","payload":{"slug":"stray","name":"Stray App","owner":"frank","permissions":{"metadata":"read"}}}`)
@@ -423,7 +423,8 @@ func TestRulesetRefusals(t *testing.T) {
 		{`{"name":"other","enforcement":"active"}`, http.StatusNotImplemented, "R1"},
 		{strings.Replace(other, `"active"`, `"on"`, 1), http.StatusNotImplemented, "on"},
 		{strings.Replace(other, `"active"`, `"evaluate"`, 1), http.StatusNotImplemented, "the enforcement evaluate"},
-		{with(`"target":"tag"`), http.StatusNotImplemented, "the target tag"},
+		{with(`"target":"push"`), http.StatusNotImplemented, "the target push"},
+		{with(`"target":"tag"`), http.StatusNotImplemented, "R1"},
 		{strings.Replace(other, `"ref_name"`, `"repository_name"`, 1), http.StatusNotImplemented, "repository_name"},
 		{actor(`{"actor_id":1,"actor_type":"RepositoryRole"}`), http.StatusNotImplemented, "R5"},
 		{actor(`{"actor_id":999999,"actor_type":"User"}`), http.StatusNotImplemented, "R5"},

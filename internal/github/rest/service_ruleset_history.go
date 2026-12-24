@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -31,7 +32,7 @@ func (s *service) ReposGetBranchRules(ctx context.Context, params oas.ReposGetBr
 	if strings.ContainsAny(params.Branch, "*?[") {
 		return nil, x.notImplemented(fmt.Sprintf("GitHub's answer to the rules of %q, a branch name with a wildcard character (R62)", params.Branch))
 	}
-	matching, err := s.pulls.MatchingRulesets(ctx, v, who.repo.ID, params.Branch)
+	matching, err := s.pulls.MatchingRulesets(ctx, v, who.repo.ID, gitmodel.HeadsPrefix+params.Branch)
 	if err != nil {
 		return nil, fmt.Errorf("rulesets of the branch %s: %w", params.Branch, err)
 	}

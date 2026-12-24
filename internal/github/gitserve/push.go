@@ -323,40 +323,35 @@ func refusedMessage(repo string, refused []refusedRef) string {
 }
 
 // bypassNotice is what a push that got past rulesets is told, after the log took
-// it: a line for each branch, and what it would have been refused for, as a
+// it: a line for each branch and tag, and what it would have been refused for, as a
 // refusal has it (docs/rulesets.md#the-words, believed). Protection's own
 // exemptions print nothing (R11). Where part of it isn't known, the twin says so in
 // its own words: the push is taken all the same (R131). One exempt from a ruleset is
 // told nothing of it.
 func (h *Handler) bypassNotice(ctx context.Context, c auth.Credential, repo orgproj.Repo, cmds []command) (string, error) {
-	var (
-		b      strings.Builder
-		pushed []prproj.PushedBranch
-	)
+	var b strings.Builder
+	pushed := make([]prproj.PushedRef, 0, len(cmds))
 	sha := func(s string) string { return strings.TrimPrefix(s, zeroSHA) }
 	for _, cmd := range cmds {
-		if branch, ok := strings.CutPrefix(cmd.ref, gitmodel.HeadsPrefix); ok {
-			pushed = append(pushed, prproj.PushedBranch{Branch: branch, Old: sha(cmd.old), New: sha(cmd.new)})
-		}
+		pushed = append(pushed, prproj.PushedRef{Ref: cmd.ref, Old: sha(cmd.old), New: sha(cmd.new)})
 	}
 	for _, p := range pushed {
-		ref := gitmodel.HeadsPrefix + p.Branch
 		past, err := h.pulls.Bypassed(ctx, c.Viewer, repo, p, pushed)
 		unknown := errors.Is(err, prdomain.ErrProtectionUnmodelled)
 		if err != nil && !unknown {
-			return "", fmt.Errorf("%w: what the push of %s got past: %w", ErrServe, ref, err)
+			return "", fmt.Errorf("%w: what the push of %s got past: %w", ErrServe, p.Ref, err)
 		}
 		if len(past) > 0 {
-			b.WriteString("Bypassed rule violations for " + ref + ":\n")
+			b.WriteString("Bypassed rule violations for " + p.Ref + ":\n")
 		}
 		for _, v := range past {
 			b.WriteString("\n- " + v.Words + "\n")
 		}
 		switch {
 		case errors.Is(err, prdomain.ErrExemptUnknown):
-			b.WriteString("not implemented: whether the push of " + ref + " bypassed a rule: " + prdomain.ProtectionCase(err) + "\n")
+			b.WriteString("not implemented: whether the push of " + p.Ref + " bypassed a rule: " + prdomain.ProtectionCase(err) + "\n")
 		case unknown:
-			b.WriteString("not implemented: whether the push of " + ref + " bypassed a rule about signatures: " + prdomain.ProtectionCase(err) + " (R131)\n")
+			b.WriteString("not implemented: whether the push of " + p.Ref + " bypassed another rule: " + prdomain.ProtectionCase(err) + " (R131)\n")
 		}
 	}
 	return b.String(), nil
@@ -457,7 +452,7 @@ func (h *Handler) pushEvents(ctx context.Context, repo, repoDir string, cmds []c
 		}
 		carried := objs
 		objs = nil
-		force := c.old != zeroSHA && !h.isAncestor(ctx, repoDir, c.old, c.new)
+		force := c.old != zeroSHA && !h.fastForwards(ctx, repoDir, c.old, c.new)
 		switch b, isBranch := strings.CutPrefix(c.ref, gitmodel.HeadsPrefix); {
 		case isBranch:
 			out = append(out, prdomain.CommitsPushed{Repo: repo, Branch: b, SHA: c.new, Force: force, Objects: carried})
@@ -517,12 +512,26 @@ func (h *Handler) pushedObjects(ctx context.Context, snap prproj.GitSnapshot, re
 	}
 }
 
-// isAncestor asks git whether a ref's move is a fast-forward, with the
-// pushed objects beside the repository's.
-func (h *Handler) isAncestor(ctx context.Context, repoDir, old, sha string) bool {
-	cmd := exec.CommandContext(ctx, h.git, "merge-base", "--is-ancestor", old, sha) //nolint:gosec // G204: the git binary found on PATH, given SHAs
-	cmd.Env = append(gitEnv(h.dir), "GIT_DIR="+repoDir, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(h.pushDir(), "objects"))
-	return cmd.Run() == nil
+// fastForwards asks git whether a ref's move is a fast-forward, with the pushed
+// objects beside the repository's: from a commit to one that has it in its history.
+// An annotated tag moved is none (prdomain.RefUpdated), though merge-base would look
+// through it.
+func (h *Handler) fastForwards(ctx context.Context, repoDir, old, sha string) bool {
+	git := func(args ...string) (string, error) {
+		cmd := exec.CommandContext(ctx, h.git, args...) //nolint:gosec // G204: the git binary found on PATH, given SHAs
+		cmd.Env = append(gitEnv(h.dir), "GIT_DIR="+repoDir, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(h.pushDir(), "objects"))
+		out, err := cmd.Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	if _, err := git("merge-base", "--is-ancestor", old, sha); err != nil {
+		return false
+	}
+	for _, x := range []string{old, sha} {
+		if kind, err := git("cat-file", "-t", x); err != nil || kind != gitmodel.KindCommit {
+			return false
+		}
+	}
+	return true
 }
 
 // gitEnv is the environment every git the handler runs gets: no system or

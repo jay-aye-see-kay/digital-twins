@@ -44,9 +44,9 @@ func rulesetWorld() *story.World {
 	return w
 }
 
-// checkRulesets compares a repository's rulesets, and those that match each
-// branch, with the domain's.
-func (w *twin) checkRulesets(step string, repo string, branches ...string) {
+// checkRulesets compares a repository's rulesets, and those that match each ref,
+// named in full, with the domain's.
+func (w *twin) checkRulesets(step string, repo string, refs ...string) {
 	w.t.Helper()
 	r := prproj.NewReader(w.proj, orgproj.NewReader(w.proj))
 	id := repoID(w.t, w, repo)
@@ -62,7 +62,7 @@ func (w *twin) checkRulesets(step string, repo string, branches ...string) {
 	}
 	got, err := r.Rulesets(w.t.Context(), "alice", id)
 	same("the rulesets", got, err, w.pr.Rulesets(repo))
-	for _, b := range branches {
+	for _, b := range refs {
 		got, err := r.MatchingRulesets(w.t.Context(), "alice", id, b)
 		same("those that match "+b, got, err, w.pr.MatchingRulesets(repo, b))
 	}
@@ -78,6 +78,7 @@ func TestRulesetsAgreeWithDomain(t *testing.T) {
 	api.Ruleset("named", prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefAll}, Bypass: []prdomain.BypassActor{
 		{Team: "crew", Mode: prdomain.BypassAlways}, {App: "mender", Mode: prdomain.BypassPullRequest},
 	}})
+	api.Ruleset("tags", prdomain.Ruleset{Target: prdomain.TargetTag, Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefAll}, Exclude: []string{"refs/tags/m*"}})
 	night := "Night"
 	w.Do("alice", orgdomain.TeamChanged{Org: "acme", Team: "crew", Name: &night})
 	api.RenameBranch("main", "trunk")
@@ -89,11 +90,11 @@ func TestRulesetsAgreeWithDomain(t *testing.T) {
 	tw := newTwin(t)
 	tw.replay(events, func(_ int, ev eventlog.Event) {
 		if _, ok := tw.org.Repo(rulesetRepo); ok {
-			tw.checkRulesets(string(ev.Type()), rulesetRepo, "main", "trunk", "release/1.0", "release/0.1")
+			tw.checkRulesets(string(ev.Type()), rulesetRepo, "refs/heads/main", "refs/heads/trunk", "refs/heads/release/1.0", "refs/heads/release/0.1", "refs/tags/main", "refs/tags/v1", "refs/notes/v1")
 		}
 	})
 	got := tw.strings(`SELECT name || ' ' || (updated_at > created_at) FROM rulesets ORDER BY id`)
-	if want := []string{"trunk 1", "named 0"}; !slices.Equal(got, want) {
+	if want := []string{"trunk 1", "named 0", "tags 0"}; !slices.Equal(got, want) {
 		t.Errorf("rulesets: %v, want %v", got, want)
 	}
 	before := tw.dump()
@@ -155,7 +156,7 @@ func TestWholeRulesetIsStored(t *testing.T) { //nolint:funlen // everything a ru
 	if err := tw.proj.Rebuild(events); err != nil {
 		t.Fatal(err)
 	}
-	tw.checkRulesets("whole", rulesetRepo, "main")
+	tw.checkRulesets("whole", rulesetRepo, "refs/heads/main")
 	tw.checkLayers("whole") // what each rule asks, before it can be asked
 	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 	for id, want := range map[int64]prdomain.Ruleset{seq - 1: whole, seq: bare} {

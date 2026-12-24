@@ -47,6 +47,10 @@ func TestRulesetWritesReadBack(t *testing.T) { //nolint:funlen // one ruleset ov
 	agree(id)
 	send(http.MethodPut, one, `{"rules":[],"bypass_actors":[{"actor_id":5,"actor_type":"RepositoryRole"},{"actor_id":null,"actor_type":"OrganizationAdmin"}],"enforcement":"active"}`, http.StatusOK)
 	agree(id)
+	// About tags, it is none of main's.
+	send(http.MethodPut, one, `{"target":"tag","conditions":{"ref_name":{"include":["refs/tags/v*"],"exclude":["refs/tags/v0.*"]}},"rules":[{"type":"update"},{"type":"creation"}],"bypass_actors":[]}`, http.StatusOK)
+	w.want("the PUT about tags", one, map[string]any{"target": "tag"})
+	agree(id)
 	send(http.MethodDelete, one, "", http.StatusNoContent)
 	agree(id)
 	if r := w.cl.get(w.owen, one); r.status != http.StatusNotFound {

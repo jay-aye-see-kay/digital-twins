@@ -189,9 +189,82 @@ func TestPushUnderSignedRulesets(t *testing.T) {
 	p.taken(bob, "signed/a", next, "main:signed/a")
 	p.says(alice, bypassed("main", unsigned), "main")
 	unknown := func(branch string) string {
-		return "remote: not implemented: whether the push of refs/heads/" + branch + " bypassed a rule about signatures: branch protection: a signed commit where signatures are required, as the twin can't verify it (R131)"
+		return "remote: not implemented: whether the push of refs/heads/" + branch + " bypassed another rule: branch protection: a signed commit where signatures are required, as the twin can't verify it (R131)"
 	}
 	p.says(alice, []string{unknown("cut/s")}, copied+":refs/heads/cut/s")
 	g.ruleset("forced", "refs/heads/main", `{"non_fast_forward":true},"bypass":[{"user":"alice","mode":"always"}]`)
 	p.says(alice, append(bypassed("main", "Cannot force-push to this branch"), unknown("main")), "--force", copied+":refs/heads/main")
+}
+
+// TestPushTagsUnderRulesets: real pushes of tags that rulesets about tags refuse,
+// each in a ruleset's words and with the tag's full name, beside a branch of the
+// same name that nothing holds; and those a bypass actor makes, which are taken and
+// told. A tag is asked about the commits no branch had before the push, though the
+// push brings a branch with them.
+func TestPushTagsUnderRulesets(t *testing.T) { //nolint:funlen // one repository, push by push
+	t.Parallel()
+	g := newGitTwin(t)
+	alice, bob, owen := world.Token(world.Alice), world.Token(world.Bob), world.Token(world.Owner)
+	p := g.pusher()
+	old := p.git("rev-parse", "HEAD")
+	next := p.commit("one.txt")
+	p.git("push", "--quiet", p.remote("acme/api", alice), "main:refs/heads/work")
+	for _, name := range []string{"v1", "free"} { // annotated, each at the commit before
+		p.git("tag", "-m", "First", name, old)
+		p.git("push", "--quiet", p.remote("acme/api", alice), name)
+	}
+	// An annotated tag moved forward, which git asks a force of and a server can't see.
+	p.git("tag", "--force", "-m", "Again", "free", next)
+	p.git("push", "--quiet", "--force", p.remote("acme/api", alice), "free")
+
+	tags := func(name, include, rules string) {
+		t.Helper()
+		g.ruleset(name, include, rules+`,"target":"tag","bypass":[{"user":"alice","mode":"always"}]`)
+	}
+	tags("cut", "refs/tags/cut/*", `{"creation":true}`)
+	tags("kept", "refs/tags/v*", `{"update":{},"deletion":true}`)
+	tags("still", "refs/tags/free", `{"non_fast_forward":true}`)
+	tags("signed", "refs/tags/signed/*", `{"signatures":true}`)
+	const cannotCreate, cannotUpdate, cannotDelete = "Cannot create ref due to creations being restricted.", "Cannot update this protected ref.", "Cannot delete this branch"
+	const cannotForce, unsigned = "Cannot force-push to this branch", "Commits must have verified signatures."
+	held := func(tag, change string, words ...string) []string {
+		out := append(ruled(tag, strings.ReplaceAll(tag, "/", "%2F"), words...), rejected(change, byRuleset))
+		for i, line := range out {
+			out[i] = strings.NewReplacer("refs/heads/", "refs/tags/", "refs%2Fheads%2F", "refs%2Ftags%2F").Replace(line)
+		}
+		return out
+	}
+	for _, token := range []string{bob, owen} { // an admin too
+		p.refused(token, held("cut/1", "main -> cut/1", cannotCreate), "main:refs/tags/cut/1")
+		p.refused(token, held("v1", "main -> v1", cannotUpdate), "--force", "main:refs/tags/v1")
+		p.refused(token, held("v1", "v1", cannotDelete), ":refs/tags/v1")
+		p.refused(token, held("free", old+" -> free", cannotForce), "--force", old+":refs/tags/free")
+	}
+	p.taken(bob, "cut/1", next, "main:refs/heads/cut/1")
+	p.taken(bob, "v1", next, "main:refs/heads/v1")
+
+	fresh := p.commit("two.txt")
+	p.refused(bob, append(held("signed/1", "main -> signed/1", unsigned)[:3], rejected("main -> more", "(pre-receive hook declined)"), rejected("main -> signed/1", byRuleset)), "main:refs/heads/more", "main:refs/tags/signed/1")
+	p.git("push", "--quiet", p.remote("acme/api", bob), next+":refs/tags/signed/0") // a branch has it
+
+	past := func(tag string, words ...string) []string {
+		out := bypassed(tag, words...)
+		out[0] = strings.Replace(out[0], "refs/heads/", "refs/tags/", 1)
+		return out
+	}
+	p.says(alice, append(past("cut/1", cannotCreate), past("signed/1", unsigned)...), "main:refs/tags/cut/1", "main:refs/tags/signed/1", "main:refs/heads/more")
+	p.says(alice, past("v1", cannotUpdate), "--force", "main:refs/tags/v1")
+	p.says(alice, past("v1", cannotDelete), ":refs/tags/v1")
+	g.ruleset("quiet", "refs/tags/quiet/*", `{"creation":true},"target":"tag","bypass":[{"user":"alice","mode":"exempt"}]`)
+	p.says(alice, nil, "main:refs/tags/quiet/1")
+	p.refused(bob, held("quiet/2", "main -> quiet/2", cannotCreate), "main:refs/tags/quiet/2")
+	p.git("tag", "--force", "-m", "Thrice", "free", fresh)
+	out, err := gitWith(t, p.dir, p.env, "push", "--force", p.remote("acme/api", bob), "free")
+	if err == nil || strings.Contains(out, "GH013") || !strings.Contains(out, "(R153)") {
+		t.Errorf("an annotated tag moved forward: %v\n%s", err, out)
+	}
+	p.says(alice, []string{"remote: not implemented: whether the push of refs/tags/free bypassed another rule: branch protection: an annotated tag moved forward where force pushes are forbidden (R153) (R131)"}, "--force", "free")
+	if got := refs(t, p.mirror("acme/api", alice)); got["refs/tags/cut/1"] != fresh || got["refs/tags/v1"] != "" || got["refs/tags/signed/1"] != fresh {
+		t.Errorf("the refs after the pushes: %v", got)
+	}
 }
