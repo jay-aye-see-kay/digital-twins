@@ -8,7 +8,7 @@ import (
 
 const testSchemas = `{"bodies": {"thing made": "thing-made"}, "schemas": {
 "thing-made": {"type": "object", "required": ["action", "thing", "count"], "properties": {
-	"action": {"type": "string", "enum": ["made"]}, "count": {"type": "integer", "minimum": 0, "maximum": 10}, "note": {"type": "string"},
+	"action": {"type": "string", "enum": ["made"]}, "tags": {"type": "array", "items": {"type": "string", "enum": ["old"]}}, "count": {"type": "integer", "minimum": 0, "maximum": 10}, "note": {"type": "string"},
 	"at": {"type": "string", "format": "date-time", "nullable": true}, "thing": {"$ref": "thing"},
 	"owner": {"nullable": true, "anyOf": [{"$ref": "thing"}, {"type": "string"}]},
 	"when": {"oneOf": [{"type": "integer"}, {"type": "string"}]},
@@ -27,6 +27,7 @@ thing-*.*.by.email at any depth
 const testCorrected = `# a comment
 thing-made.deep.more extra captured
 thing-made.*.by.id null captured
+thing-made.tags[] value:new the list is behind
 `
 
 // TestValidatorFindsWhatIsWrong: a payload that breaks its schema fails, and so
@@ -37,12 +38,13 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const good = `{"action":"made","count":1,"at":null,"thing":{"url":"http://a.test/"},"owner":null,"when":1,"both":{"a":"x","b":"y","in":{"c":"x","d":"y"}},"things":[{"url":"http://a.test/","extra":"e"}],"deep":{"id":1,"undescribed":true,"more":1,"by":{"id":null}},"free":{"any":"s"},"may":{"write":"w","in":{"it":"i"}}}`
+	const good = `{"action":"made","tags":["old","new"],"count":1,"at":null,"thing":{"url":"http://a.test/"},"owner":null,"when":1,"both":{"a":"x","b":"y","in":{"c":"x","d":"y"}},"things":[{"url":"http://a.test/","extra":"e"}],"deep":{"id":1,"undescribed":true,"more":1,"by":{"id":null}},"free":{"any":"s"},"may":{"write":"w","in":{"it":"i"}}}`
 	if got := v.Payload("thing made", []byte(good)); len(got) != 0 {
 		t.Fatalf("a good payload: %q", got)
 	}
 	for _, tc := range []struct{ from, to, want string }{
 		{`"action":"made"`, `"action":"lost"`, "action: is lost, not one of"},
+		{`"old","new"`, `"newer"`, "tags[0]: is newer, not one of"},
 		{`"count":1,`, ``, "count: is required and missing"},
 		{`"when":1,`, ``, "when: is in GitHub's schema and missing"},
 		{`"when":1`, `"when":true`, "when: is true, not of type"},
@@ -117,6 +119,8 @@ func TestOmittedListIsChecked(t *testing.T) {
 		"thing.url extra why":                            "a field a schema lacks",
 		"thing.more null why":                            "one there is",
 		"thing.url other why":                            "want extra",
+		"thing.url value: why":                           "want extra",
+		"thing-made.count[] value:new why":               "want extra",
 		"thing.more extra why\nthing.more extra why too": "twice",
 	} {
 		if _, err := newValidator([]byte(testSchemas), "", line); !errors.Is(err, errSchemas) || !strings.Contains(err.Error(), want) {
