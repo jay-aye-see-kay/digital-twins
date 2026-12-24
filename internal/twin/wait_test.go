@@ -28,10 +28,16 @@ const (
 // onWall is a twin on a wall clock that begins at start, in a bubble.
 func onWall(t *testing.T) *Twin {
 	t.Helper()
+	return onWallWith(t, nil)
+}
+
+// onWallWith is onWall with the log's domains, nil for GitHub's.
+func onWallWith(t *testing.T, domains eventlog.Factory) *Twin {
+	t.Helper()
 	began := time.Now()                                                                              //nolint:forbidigo // the bubble's
 	clk := clock.NewWallFrom(func() time.Time { return start().Add(time.Hour + time.Since(began)) }) //nolint:forbidigo // the bubble's
 	past := seed[:strings.LastIndex(strings.TrimSpace(seed), "\n")+1]
-	tw, err := New(Config{Clock: clk, Rand: rng.New(7), Seed: strings.NewReader(past),
+	tw, err := New(Config{Clock: clk, Rand: rng.New(7), Seed: strings.NewReader(past), domains: domains,
 		Webhooks: renderFunc(func(webhook.Payload) (json.RawMessage, string, error) { return json.RawMessage(`{}`), "", nil })})
 	if err != nil {
 		t.Fatal(err)

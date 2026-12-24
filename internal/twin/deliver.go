@@ -110,8 +110,9 @@ func (t *Twin) Deliver(ctx context.Context, opts DeliverOptions) (Delivered, err
 // KeepDelivering sends the deliveries of a twin on a wall clock as they fall
 // due, one at a time, until ctx ends, and sleeps while none is. It is the twin's
 // only goroutine, and the caller's to start and to wait for
-// (docs/server.md#concurrency). It also releases the scheduled events as the
-// clock reaches them, which on a wall clock nobody else may come to do.
+// (docs/server.md#concurrency). It also releases the scheduled events and
+// makes the deadlines (eventlog.Waker) as the clock reaches them, which on a wall
+// clock nobody else may come to do.
 //
 // It returns nil once ctx has ended: a delivery that was in flight is then owed
 // again, with no attempt recorded, though its consumer may have acted on it. It

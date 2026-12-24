@@ -121,6 +121,10 @@ type Config struct {
 	// Logger gets the twin's own diagnostics (a dropped scheduled event, the
 	// twin breaking). Nil discards them.
 	Logger *slog.Logger
+
+	// domains replaces the log's domains, for this package's tests. Nil is
+	// GitHub's.
+	domains eventlog.Factory
 }
 
 // Twin is the assembled twin. Create one with New.
@@ -183,7 +187,10 @@ func New(cfg Config) (*Twin, error) {
 	if cfg.Blobs != nil {
 		blobs = cfg.Blobs
 	}
-	build := domains.With(blobs)
+	build := cfg.domains
+	if build == nil {
+		build = domains.With(blobs)
+	}
 	var (
 		l   *eventlog.Log
 		err error
@@ -384,8 +391,9 @@ type Status struct {
 	// Seq is the sequence number of the last event recorded, 0 for none.
 	Seq   int64
 	Clock ClockState
-	// Pending is the number of scheduled events, and NextDue when the first
-	// is due (nil if none).
+	// Pending is the number of scheduled events. NextDue is when the first of
+	// them is due, or a deadline (eventlog.Waker) before it: nil if there is
+	// neither.
 	Pending int
 	NextDue *time.Time
 	// Dropped is how many scheduled events were refused when due.

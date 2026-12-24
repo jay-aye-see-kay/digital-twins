@@ -195,3 +195,18 @@ type Follower interface {
 	// its own Check accepts. The draft's time is the log's to set: last's.
 	Follow(last Event) (Draft, bool)
 }
+
+// Waker is a Domain in which time alone can bring on an event: something GitHub
+// does because nothing else happened first (the merge queue gives up on a group
+// whose checks never reported). It is an event like a Follower's, but for having
+// a time of its own (docs/event-log.md#a-deadline).
+type Waker interface {
+	Domain
+	// Wake is the next such event, and when, if nothing else is recorded before
+	// then. The log asks again after every event and keeps no answer, so there is
+	// nothing to cancel. It must be decided by the events applied and nothing else,
+	// not even what time it is, change no state, and return only a draft its own
+	// Check accepts at that time, after which it isn't called for any more. The
+	// draft's At is ignored. A time already past means at once.
+	Wake() (at time.Time, d Draft, ok bool)
+}

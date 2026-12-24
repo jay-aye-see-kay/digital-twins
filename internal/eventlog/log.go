@@ -30,6 +30,7 @@ type Log struct {
 	build     Factory
 	types     map[Type]registration
 	followers []Follower // in the factory's order
+	wakers    []Waker    // in the factory's order
 	events    []Event
 	scheduled []Event // future-dated, Seq 0, in release order
 	dropped   []Dropped
@@ -39,8 +40,8 @@ type Log struct {
 	// events (a prefix of events) on domains of its own, nil until the first
 	// batch and after a rehearsal that can't be kept (batch.go).
 	rehearsal *Log
-	// made are the events the last one asked for brought on that nobody has
-	// appended again (repeated).
+	// made are the events the log made itself since the last that it didn't, that
+	// nobody has appended again (repeated).
 	made []Event
 }
 
@@ -66,6 +67,9 @@ func New(clock Clock, build Factory) (*Log, error) {
 	for _, d := range build() {
 		if f, ok := d.(Follower); ok {
 			l.followers = append(l.followers, f)
+		}
+		if w, ok := d.(Waker); ok {
+			l.wakers = append(l.wakers, w)
 		}
 		for _, p := range d.Payloads() {
 			typ := p.EventType()
@@ -103,6 +107,10 @@ func (l *Log) Subscribe(o Observer) { l.observers = append(l.observers, o) }
 // caller's error: it goes to Dropped. Append fails only for the draft itself,
 // or because the log is broken.
 //
+// So are deadlines (Waker), but a draft with its own At brings only those before
+// that time: at the deadline's own second it is in time. That holds without a
+// clock too, where the drafts say what time it is.
+//
 // What the event brings on by itself (Follower) is recorded right after it, at
 // its time; Append returns the event asked for alone. A log's events appended
 // again one by one, each at its own time, include those: such a draft is answered
@@ -128,10 +136,12 @@ func (l *Log) Append(d Draft) (Event, error) {
 			return made, nil
 		}
 	}
-	if hasClock {
-		if _, err := l.release(now); err != nil {
-			return Event{}, err
-		}
+	before := at
+	if hasClock && (stamped || at.After(now)) {
+		before = secondAfter(now)
+	}
+	if _, err := l.release(now, before); err != nil {
+		return Event{}, err
 	}
 	if hasClock && at.After(now) {
 		if err := checkSchedulable(ev, now); err != nil {
@@ -160,7 +170,9 @@ func (l *Log) Append(d Draft) (Event, error) {
 
 // Release admits every scheduled event the clock has reached, in time order
 // (ties in the order they were scheduled), giving each the next sequence
-// number, and returns the events dropped on the way (also kept in Dropped).
+// number, and returns the events dropped on the way (also kept in Dropped). The
+// deadlines the clock has reached (Waker) are made among them, each at its own
+// time, and after the scheduled events of the same second.
 // Append, Visible, SetClock and AdvanceClock release by themselves, so a
 // caller rarely needs it; a wall clock moves without anyone telling the log,
 // which is why reads go through Visible.
@@ -179,7 +191,7 @@ func (l *Log) Release() ([]Dropped, error) {
 	if !ok {
 		return nil, nil
 	}
-	return l.release(now)
+	return l.release(now, secondAfter(now))
 }
 
 // SetClock moves the clock to t and releases what became due. The log owns
@@ -250,13 +262,15 @@ func (l *Log) Dropped() []Dropped { return slices.Clone(l.dropped) }
 // will be released.
 func (l *Log) Pending() []Event { return slices.Clone(l.scheduled) }
 
-// NextDue is when the next scheduled event is due, so a harness can advance
-// the clock to it. The second result is false if nothing is scheduled.
+// NextDue is when the next scheduled event or deadline (Waker) is due, so a
+// harness can advance the clock to it. The second result is false if there is
+// neither.
 func (l *Log) NextDue() (time.Time, bool) {
-	if len(l.scheduled) == 0 {
-		return time.Time{}, false
+	deadline, ok := l.deadline()
+	if next := first(l.scheduled); next != nil && (!ok || next.At.Before(deadline.At)) {
+		return next.At, true
 	}
-	return l.scheduled[0].At, true
+	return deadline.At, ok
 }
 
 func (l *Log) broken() error {
@@ -290,7 +304,8 @@ func (l *Log) withScheduled(ev Event) []Event {
 // first scheduled event that is refused. Live writes between now and then can
 // still make an event fail when due (that is what Dropped is for), but a
 // seed or a scheduled write that is wrong by itself fails now. What the scheduled
-// events bring on (Follower) is admitted too, and isn't counted by the index.
+// events bring on (Follower) and the deadlines before each (Waker) are admitted
+// too, and aren't counted by the index.
 func (l *Log) dryRun(schedule []Event) (int, error) {
 	scratch, err := New(nil, l.build)
 	if err != nil {
@@ -302,6 +317,9 @@ func (l *Log) dryRun(schedule []Event) (int, error) {
 		}
 	}
 	for i, ev := range schedule {
+		if err := scratch.wake(ev.At, &ev); err != nil {
+			return i, err
+		}
 		ev.Seq = int64(len(scratch.events)) + 1
 		if err := scratch.admit(ev); err != nil {
 			return i, err
@@ -321,26 +339,84 @@ func (l *Log) dryRun(schedule []Event) (int, error) {
 // It is called wherever an event is admitted for the first time, after every
 // one, so a log and its reload settle alike. Recorded events that are replayed
 // (a rehearsal's, a dry run's) are admitted without it: theirs are among them.
-//
-// One that is refused is the twin's fault and nobody's write, and the event that
-// brought it on is recorded, so it breaks the log.
 func (l *Log) settle(next *Event) error {
 	l.made = nil
+	return l.followUp(next)
+}
+
+// followUp is settle after an event the log made itself.
+func (l *Log) followUp(next *Event) error {
 	for len(l.events) > 0 {
 		last := l.events[len(l.events)-1]
 		ev, ok := l.follow(last)
 		if !ok || next != nil && sameEvent(ev, *next) {
 			return nil
 		}
-		ev.Seq = last.Seq + 1
-		if err := l.admit(ev); err != nil {
-			if l.fatal == nil {
-				l.fatal = fmt.Errorf("what event %d (%s) brings on: %w", last.Seq, last.Type(), err)
-			}
-			return l.broken()
+		if err := l.admitOwn(ev); err != nil {
+			return err
 		}
-		l.made = append(l.made, ev)
 	}
+	return nil
+}
+
+// wake makes the deadlines before the given time (Waker), the earliest first,
+// each at its own time and with what it brings on by itself, which can be a
+// deadline that has passed too. next is as for settle.
+//
+// It is called before an event is admitted for the first time, with that event's
+// time, so a log and its reload agree: a saved deadline is a line of its own
+// time, and never before it. The clock's now is the limit only when nothing else
+// comes (release).
+func (l *Log) wake(before time.Time, next *Event) error {
+	for {
+		ev, ok := l.deadline()
+		if !ok || !ev.At.Before(before) {
+			return nil
+		}
+		if err := l.admitOwn(ev); err != nil {
+			return err
+		}
+		if err := l.followUp(next); err != nil {
+			return err
+		}
+	}
+}
+
+// deadline is the event that time alone brings on next, unnumbered: the
+// earliest, and of two at one time the first domain's. One whose time is before
+// the last event, which only then called for it, is late and takes that event's.
+func (l *Log) deadline() (Event, bool) {
+	var (
+		next  Event
+		found bool
+	)
+	for _, w := range l.wakers {
+		at, d, ok := w.Wake()
+		if !ok {
+			continue
+		}
+		if n := len(l.events); n > 0 && at.Before(l.events[n-1].At) {
+			at = l.events[n-1].At
+		}
+		if !found || at.Before(next.At) {
+			next, found = Event{At: at, Actor: d.Actor, Installation: d.Installation, Payload: d.Payload}, true
+		}
+	}
+	return next, found
+}
+
+// admitOwn numbers and records an event the log makes itself. One that is
+// refused is the twin's fault and nobody's write, and what brought it on is
+// recorded, so it breaks the log.
+func (l *Log) admitOwn(ev Event) error {
+	ev.Seq = int64(len(l.events)) + 1
+	if err := l.admit(ev); err != nil {
+		if l.fatal == nil {
+			l.fatal = fmt.Errorf("an event the twin makes itself, after event %d: %w", ev.Seq-1, err)
+		}
+		return l.broken()
+	}
+	l.made = append(l.made, ev)
 	return nil
 }
 
@@ -377,9 +453,26 @@ func first(events []Event) *Event {
 	return &events[0]
 }
 
-func (l *Log) release(now time.Time) ([]Dropped, error) {
+// secondAfter is the limit that lets in a deadline at now: times are whole seconds.
+func secondAfter(now time.Time) time.Time { return now.Add(time.Second) }
+
+// release admits the scheduled events up to now, and makes the deadlines before
+// each of them and then those before the given time.
+func (l *Log) release(now, before time.Time) ([]Dropped, error) {
 	var dropped []Dropped
-	for len(l.scheduled) > 0 && !l.scheduled[0].At.After(now) {
+	for {
+		next := first(l.scheduled)
+		due := next != nil && !next.At.After(now)
+		until := before
+		if due {
+			until = next.At
+		}
+		if err := l.wake(until, next); err != nil {
+			return dropped, err
+		}
+		if !due {
+			return dropped, nil
+		}
 		ev := l.scheduled[0]
 		ev.Seq = int64(len(l.events)) + 1
 		err := l.admit(ev)
@@ -397,7 +490,6 @@ func (l *Log) release(now time.Time) ([]Dropped, error) {
 			return dropped, err
 		}
 	}
-	return dropped, nil
 }
 
 // scheduledForm is ev as it was scheduled, without the sequence number the

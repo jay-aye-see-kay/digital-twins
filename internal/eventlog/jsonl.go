@@ -60,6 +60,8 @@ func (l *Log) Save(w io.Writer) error {
 // What an event brings on by itself (Follower) needn't be in the file: if the
 // next line isn't it, the log records it there, and the events after it are
 // numbered one higher than their lines. A saved log has it, so its numbers stay.
+// The same goes for a deadline (Waker) before the next line's time. One after the
+// last line waits for the clock.
 //
 // An event dated after the clock's now (read once, at the start) is scheduled,
 // not admitted; see Log.Release. The file is time ordered, so the events
@@ -179,6 +181,9 @@ func (l *Log) admitOrSchedule(ev Event, position int64, now time.Time, hasClock 
 	}
 	if !hasClock || !ev.At.After(now) {
 		if err := l.settle(&ev); err != nil {
+			return false, err
+		}
+		if err := l.wake(ev.At, &ev); err != nil {
 			return false, err
 		}
 		ev.Seq = int64(len(l.events)) + 1

@@ -135,24 +135,7 @@ Refused by name while a pull request is queued, before anything is appended (Q13
 
 Two things in a queue happen because time passed and nothing else did: a group's checks time out, and the wait for a minimum ends. [Auto-merge's hook](event-log.md#an-event-the-twin-makes) can't say either, as it is asked only after an event.
 
-**Decision: a deadline is a follow-up with a time of its own.** A second optional interface of a domain, beside `eventlog.Follower`:
-
-```go
-// Waker is a Domain in which time alone can bring on an event: the next one, and
-// when, if nothing else happens first.
-type Waker interface {
-	Wake() (at time.Time, d Draft, ok bool)
-}
-```
-
-The log treats that draft as an event scheduled for `at`, but asks again after every event instead of keeping it, so there is nothing to cancel.
-
-- **When.** Wherever scheduled events are released: a move of the clock, a live append, a read. The deadline has come once the clock reads its second.
-- **Order.** In time order with the schedule. At one second, scheduled events first: a check seeded for the deadline's own second is in time (twin).
-- **Its time is the deadline's**, not the clock's. A harness that jumps three hours gets each timeout at its own minute, and the groups built by the first can time out within the same jump.
-- **Made once.** `Wake` is a pure function of the events admitted, as `Follow` is. `Load` makes the deadlines that fall before the next line's time, unless that line is the very event, so a saved log loads byte for byte the same, and a seed may leave a timeout out. Those after the last line wait for the clock. An append with a time of its own likewise brings only those before it.
-- **`next_due`** in the control plane counts deadlines, so a harness can move the clock to the next one. On a wall clock the server's background sender wakes for it, as it does for scheduled events.
-- **Not a visibility rule**, as `mergeable`'s delay or a stale check run is: a timeout builds other groups and lets others land, so it has to be in the log.
+**Decision: a deadline is a follow-up with a time of its own**, made by the log: [how, in what order and why once](event-log.md#a-deadline) (built, `eventlog.Waker`). The queue's `Wake`, not built yet, answers with the earliest of these:
 
 | Deadline | Counted from | Then |
 | --- | --- | --- |

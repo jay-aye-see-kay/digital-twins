@@ -73,7 +73,26 @@ Some of GitHub's events have no caller: [auto-merge](domain-pull-requests.md#aut
 
 **Not in the log**: that an event was made this way, except where GitHub shows it. A `pr_merged` says `"auto": true`, because it is checked differently ([what holds it](domain-pull-requests.md#auto-merge)); no API can set it.
 
-The merge queue can use the same hook for what follows from an event: a group whose checks passed is merged in the tick of the last one. What it can't express is something that happens because time passed (a check timeout), which needs an event at a time nothing else happened: [designed](merge-queue.md#time), not built.
+What a follow-up can't express is something that happens because time passed and nothing else did: that is a deadline.
+
+## A deadline
+
+The merge queue gives up on a group whose checks [never reported](merge-queue.md#time). That is an event the twin makes too, but at a time when nothing else happened. A deadline is a follow-up with a time of its own.
+
+**The mechanism.** A domain that implements `eventlog.Waker` is asked `Wake() (at, Draft, bool)`: what is the next event that time alone brings on, and when, if nothing is recorded first? The log makes it when its time has come, through the same path (`Log.wake`), then its follow-ups at the same time, and asks again. It keeps no answer, so an event before the deadline cancels or moves it by changing what the domain says next. No domain implements it yet.
+
+- **When.** Wherever scheduled events are released: a move of the clock, a live append, a read. The deadline has come once the clock reads its second. There is no timer: on a wall clock the [background sender](server.md#concurrency) wakes for the next one, as it does for a scheduled event.
+- **Its time is the deadline's**, not the clock's, and a step clock doesn't step for it. One jump over several makes each at its own second, and those they bring on. One whose time is before the event that called for it is made at that event's time, since timestamps never decrease.
+- **Order.** In time order with the schedule. At one second, scheduled events first: a check seeded for the deadline's own second is in time. A live write at that second is late, and comes after. Of two domains' deadlines at one second, the first domain's in the factory's order.
+- **An append with a time of its own**, now or past, brings only the deadlines before that time, so at the deadline's own second it is in time too. That holds without a clock, where the drafts say what time it is; one that is then refused leaves the deadlines before it made. A write of several events from an API is a live one, and is preceded by what is due (`twin.Writer.AppendAll`).
+- **Refusal** breaks the log, as a follow-up's does.
+- **`next_due`** in `GET /_twin/status` (`Log.NextDue`) is the sooner of the next scheduled event and the next deadline, so a harness can move the clock to it. `pending` counts scheduled events only.
+
+**Why it is made once.** `Wake` is a pure function of the events admitted, as `Follow` is, and is given no clock. Before an event is admitted for the first time, the deadlines before its time are made, whichever way it came: so between two events of a log there is never one missing, and `Load`, which does the same before each line, has nothing to add to a saved log. It loads to the same log, byte for byte. The dry run of the schedule does it before each scheduled event, and a batch's rehearsal as the batch will. A log appended event by event is answered with a deadline just made, as with a follow-up.
+
+**A seed may leave it out**, as a follow-up: it is made before the first line of a later time. One after the last line waits for the clock, even if the clock is past it already: the first read makes it, and it is then news, to webhooks too.
+
+**Not a visibility rule**, as `mergeable`'s delay or a stale check run is: what it brings on can bring on more, so it has to be in the log.
 
 ## Events from outside
 
