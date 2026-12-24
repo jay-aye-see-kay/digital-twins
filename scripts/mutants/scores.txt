@@ -62,7 +62,7 @@ Notes:
   rest-permissions-maintain: a role mapped to the wrong level, for a role no persona holds.
     failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/collaborators/before_the_changes; TestAgreementAtTheSameClockTime/organization_repositories/before_the_changes; TestAgreementAtTheSameClockTime/repository/before_the_changes; and 12 more.
   rest-pr-updated: the wrong timestamp rendered: a derived field read from its neighbour.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/commit_pull_requests/before_the_changes; TestAgreementAtTheSameClockTime/pull_request/before_the_changes; TestAgreementAtTheSameClockTime/repository_pull_requests/before_the_changes; and 26 more.
+    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/commit_pull_requests/before_the_changes; TestAgreementAtTheSameClockTime/pull_request/before_the_changes; TestAgreementAtTheSameClockTime/repository_pull_requests/before_the_changes; and 27 more.
   rest-private-readers: a field that depends on the viewer when it shouldn't: wrong for one permission level.
     failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/collaborator_permission/before_the_changes; TestAgreementAtTheSameClockTime/collaborators/before_the_changes; TestAgreementAtTheSameClockTime/installation_repositories/before_the_changes; and 20 more.
   rest-review-association: one value of an enum mapped wrong in one rendering.
@@ -72,7 +72,7 @@ Notes:
   gql-archived-readers: a field that depends on the viewer when it shouldn't, wrong for readers after a change.
     failed outside the matrix (every tier): TestRepoSettingsWritesReadBackAcrossAPIs.
   gql-association: one value of an enum mapped wrong in one rendering.
-    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/comments_of_each_review/before_the_changes; TestAgreementAtTheSameClockTime/commit_pull_requests/before_the_changes; TestAgreementAtTheSameClockTime/issue/before_the_changes; and 43 more.
+    failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/comments_of_each_review/before_the_changes; TestAgreementAtTheSameClockTime/commit_pull_requests/before_the_changes; TestAgreementAtTheSameClockTime/issue/before_the_changes; and 44 more.
   gql-can-administer-write: a permission threshold one level too low: a capability granted to writers.
     failed outside the matrix (every tier): TestAgreementAtTheSameClockTime/organization_repositories/before_the_changes; TestAgreementAtTheSameClockTime/repository/before_the_changes; TestAgreementAtTheSameClockTime/repository_teams/before_the_changes; and 18 more.
   gql-cross-repo-private: a relation resolved to the wrong object in a case only a private fork reaches.
