@@ -21,14 +21,8 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 		reason string
 		types  []eventlog.Type
 	}{
-		{outside + "`sub_issues`", []eventlog.Type{
-			prdomain.TypeSubIssueAdded,
-			prdomain.TypeSubIssueRemoved,
+		{"`sub_issues` has no action for a sub-issue's place in its parent's list", []eventlog.Type{
 			prdomain.TypeSubIssueReprioritized,
-		}},
-		{outside + "`issue_dependencies`", []eventlog.Type{
-			prdomain.TypeBlockedByAdded,
-			prdomain.TypeBlockedByRemoved,
 		}},
 		{outside + "`meta`", []eventlog.Type{
 			orgdomain.TypeRepoWebhookDeleted,

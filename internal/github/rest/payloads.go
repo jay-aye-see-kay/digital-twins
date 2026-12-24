@@ -74,6 +74,10 @@ func payloadBuilders() map[string]payloadBuilder {
 		"repository_ruleset": repositoryRulesetPayload,
 		// issues: the issue as its own GET has it, and what the action adds.
 		"issues": issuesPayload,
+		// sub_issues: the sub-issue and its parent, each as its own GET has it.
+		"sub_issues": subIssuesPayload,
+		// issue_dependencies: likewise the blocked issue and the one that blocks it.
+		"issue_dependencies": issueDependenciesPayload,
 		// label: the label as its own GET has it, and what an edit changed.
 		"label": labelPayload,
 		// milestone: likewise the milestone.

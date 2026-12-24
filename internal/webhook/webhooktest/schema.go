@@ -166,8 +166,13 @@ func (v *Validator) correct(corrected string) error {
 		o := omission{reason: strings.TrimSpace(reason), value: value}
 		o.named(field)
 		some, lacks := v.has(o)
+		// A list of values can lack several, each a line of its own.
+		once := field
+		if kind == "value" {
+			once += ":" + value
+		}
 		switch {
-		case seen[field]:
+		case seen[once]:
 			return fmt.Errorf("%w: corrected.txt lists %s twice", errSchemas, field)
 		case o.reason == "":
 			return fmt.Errorf("%w: corrected.txt gives no reason for %s", errSchemas, field)
@@ -180,7 +185,7 @@ func (v *Validator) correct(corrected string) error {
 		default:
 			return fmt.Errorf("%w: corrected.txt's %s: want extra and a field a schema lacks, or null or value:one and one there is", errSchemas, line)
 		}
-		seen[field] = true
+		seen[once] = true
 	}
 	return nil
 }
@@ -331,7 +336,8 @@ func (v *Validator) check(s *node, value any, p place) result {
 		return r
 	}
 	if s.Enum != nil && !slices.ContainsFunc(s.Enum, func(e any) bool { return reflect.DeepEqual(e, value) }) {
-		if o, corrected := listed(v.values, p); !corrected || value != o.value {
+		lacked := slices.DeleteFunc(slices.Clone(v.values), func(o omission) bool { return o.value != value })
+		if _, corrected := listed(lacked, p); !corrected {
 			r.problemf(p, "is %v, not one of %v", value, s.Enum)
 		}
 	}
