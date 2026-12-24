@@ -33,7 +33,7 @@ Parallel: with 251, 252.
 
 ## Outcome
 
-An App is told of a repository's issues, labels and milestones: 17 `issues` actions, `label`'s three and `milestone`'s five. Everything about GitHub here is believed: from the pinned schemas and the summaries beside them, which are GitHub's docs. How it works is in [webhooks](../../docs/webhooks.md#payloads).
+An App is told of a repository's issues, labels and milestones: 16 `issues` actions, `label`'s three and `milestone`'s five. Everything about GitHub here is believed: from the pinned schemas and the summaries beside them, which are GitHub's docs. How it works is in [webhooks](../../docs/webhooks.md#payloads).
 
 **Built**
 
