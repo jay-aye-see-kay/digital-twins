@@ -127,7 +127,7 @@ func MovedBranchOf(p any) (repo, branch string, ok bool) {
 // yet (card 258).
 func MovesRefs(p eventlog.Payload) bool {
 	switch p.(type) {
-	case BranchMove, RefCreated, RefDeleted, HeadRefDeleted, BranchRenamed, CommitReverted, PRMerged,
+	case BranchMove, RefCreated, RefDeleted, HeadRefDeleted, BranchRenamed, CommitReverted, PRMerged, MergeGroupMerged,
 		orgdomain.RepoCreated, orgdomain.RepoForked, orgdomain.RepoGenerated:
 		return true
 	}

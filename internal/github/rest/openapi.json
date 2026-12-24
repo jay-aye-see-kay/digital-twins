@@ -478,6 +478,70 @@
         }
       }
     },
+    "/app/installations/{installation_id}/suspended": {
+      "put": {
+        "summary": "Suspend an app installation",
+        "description": "Suspends a GitHub App on a user, organization, or enterprise account, which blocks the app from accessing the account's resources. When a GitHub App is suspended, the app's access to the GitHub API or webhook events is blocked for that account.\n\nYou must use a [JWT](https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app) to access this endpoint.",
+        "tags": [
+          "apps"
+        ],
+        "operationId": "apps/suspend-installation",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/apps/apps#suspend-an-app-installation"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/installation-id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "apps",
+          "subcategory": "apps"
+        }
+      },
+      "delete": {
+        "summary": "Unsuspend an app installation",
+        "description": "Removes a GitHub App installation suspension.\n\nYou must use a [JWT](https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app) to access this endpoint.",
+        "tags": [
+          "apps"
+        ],
+        "operationId": "apps/unsuspend-installation",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/apps/apps#unsuspend-an-app-installation"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/installation-id"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Response"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": false,
+          "category": "apps",
+          "subcategory": "apps"
+        }
+      }
+    },
     "/apps/{app_slug}": {
       "get": {
         "summary": "Get an app",
@@ -29334,7 +29398,6 @@
           },
           "suspended_at": {
             "type": "string",
-            "format": "date-time",
             "nullable": true
           }
         },

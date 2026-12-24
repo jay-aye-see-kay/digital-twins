@@ -340,6 +340,28 @@ type Handler interface {
 	//
 	// DELETE /installation/token
 	AppsRevokeInstallationAccessToken(ctx context.Context) error
+	// AppsSuspendInstallation implements apps/suspend-installation operation.
+	//
+	// Suspends a GitHub App on a user, organization, or enterprise account, which blocks the app from
+	// accessing the account's resources. When a GitHub App is suspended, the app's access to the GitHub
+	// API or webhook events is blocked for that account.
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// PUT /app/installations/{installation_id}/suspended
+	AppsSuspendInstallation(ctx context.Context, params AppsSuspendInstallationParams) (AppsSuspendInstallationRes, error)
+	// AppsUnsuspendInstallation implements apps/unsuspend-installation operation.
+	//
+	// Removes a GitHub App installation suspension.
+	//
+	// You must use a [JWT] to access this endpoint.
+	//
+	// [JWT]: https://docs.github.com/apps/building-github-apps/authenticating-with-github-apps/#authenticating-as-a-github-app
+	//
+	// DELETE /app/installations/{installation_id}/suspended
+	AppsUnsuspendInstallation(ctx context.Context, params AppsUnsuspendInstallationParams) (AppsUnsuspendInstallationRes, error)
 	// AppsUpdateWebhookConfigForApp implements apps/update-webhook-config-for-app operation.
 	//
 	// Updates the webhook configuration for a GitHub App. For more information about configuring a webhook

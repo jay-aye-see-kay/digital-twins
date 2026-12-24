@@ -69,8 +69,6 @@
 1 out   op:apps/create-from-manifest    | a browser flow with a one-time code
 1 out   op:apps/scope-token             | needs an OAuth App's client secret
 1 out   op:apps/delete-installation     | would uninstall an App that only Jack can reinstall, by hand
-1 out   op:apps/suspend-installation    | would suspend an App that only Jack can restore, by hand
-1 out   op:apps/unsuspend-installation  | the pair of suspend-installation
 1 later op:apps/list-installation-requests-for-authenticated-app | installation requests need an org that requests; later with App auth
 1 in    apps/installations
 1 out   op:apps/list-installations-for-authenticated-user                | needs a GitHub App user access token, which no capture actor has
@@ -217,6 +215,8 @@
 # table is orgdomain.WebhookEvents. GraphQL has nothing for an App's webhook.
 
 7 in    apps/webhooks viewers=app
+7 in    op:apps/suspend-installation viewers=app
+7 in    op:apps/unsuspend-installation viewers=app
 7 in    repos/webhooks
 7 later op:repos/test-push-webhook      | sending a webhook the latest push: no document says what it is when there is none, whose it is or of which moment (docs/webhooks.md, W94)
 7 in    orgs/webhooks

@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -13,7 +15,16 @@ import (
 
 // The merge queues (card 255, docs/merge-queue.md#how-it-runs): GraphQL's MergeQueue
 // and MergeQueueEntry. The events add a row and take it away; the merge_queue system
-// keeps the rest, by prdomain.PlanQueue, as the domain's index does.
+// keeps the rest, by prdomain.PlanQueue, as the domain's index does. That an entry
+// came and went, and why, is on its pull request's timeline.
+
+// The timeline's events. The one of a removal has the reason (prdomain.QueueExit) as
+// its reason, the commit of the last group, if there was one, and who enqueued it as
+// its user; its actor is the queue's bot unless someone dequeued it themselves.
+const (
+	evAddedToQueue     = "added_to_merge_queue"
+	evRemovedFromQueue = "removed_from_merge_queue"
+)
 
 func mergeQueueFeature() feature {
 	const source = "merge-queue.md graphql: updatedAt isn't moved by entering or leaving"
@@ -35,16 +46,34 @@ func mergeQueueFeature() feature {
 		group_sha TEXT,
 		parent_sha TEXT,
 		built_at TEXT,
+		-- whether that group's checks ran out of time
+		timed_out INTEGER NOT NULL DEFAULT 0,
 		CHECK ((group_sha IS NULL) = (parent_sha IS NULL) AND (group_sha IS NULL) = (built_at IS NULL))
 	) STRICT`,
 		},
 		Handlers: map[eventlog.Type]handler{
-			prdomain.TypePREnqueued: handle(applyPREnqueued),
-			prdomain.TypePRDequeued: handle(applyPRDequeued),
+			prdomain.TypePREnqueued:         handle(applyPREnqueued),
+			prdomain.TypePRDequeued:         handle(applyPRDequeued),
+			prdomain.TypeMergeGroupMerged:   handle(applyMergeGroupMerged),
+			prdomain.TypeMergeGroupRefused:  handle(applyMergeGroupRefused),
+			prdomain.TypeMergeGroupTimedOut: handle(applyMergeGroupTimedOut),
 		},
 		Bumps: map[eventlog.Type]rule{
-			prdomain.TypePREnqueued: none(projection.Believed, source),
-			prdomain.TypePRDequeued: none(projection.Believed, source),
+			prdomain.TypePREnqueued:         none(projection.Believed, source),
+			prdomain.TypePRDequeued:         none(projection.Believed, source),
+			prdomain.TypeMergeGroupRefused:  none(projection.Believed, source),
+			prdomain.TypeMergeGroupTimedOut: none(projection.Believed, source),
+			prdomain.TypeMergeGroupMerged: {
+				Bumps: "each pull request it lands; and the open pull requests whose head is its branch, as for pr_merged", Status: projection.Believed,
+				Source: "merge-queue.md graphql: updatedAt is moved by the merge",
+				rows: rowsOf(func(p prdomain.MergeGroupMerged) []bump {
+					out := make([]bump, 0, 1+len(p.Numbers))
+					for _, n := range p.Numbers {
+						out = append(out, pullBump(p.Repo, n))
+					}
+					return append(out, headPullsBump(p.Repo, p.Branch))
+				}),
+			},
 		},
 	}
 }
@@ -58,24 +87,119 @@ func applyPREnqueued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdom
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `INSERT INTO merge_queue_entries (pull_id, seq, enqueuer_id, enqueued_at, jumped) VALUES (?, ?, ?, ?, ?)`, id, ev.Seq, by, ts(ev), b2i(p.Jump))
+	if err := execOne(ctx, tx, `INSERT INTO merge_queue_entries (pull_id, seq, enqueuer_id, enqueued_at, jumped) VALUES (?, ?, ?, ?, ?)`, id, ev.Seq, by, ts(ev), b2i(p.Jump)); err != nil {
+		return err
+	}
+	return addPullEvent(ctx, tx, ev, id, issueEventRow{kind: evAddedToQueue, user: by})
 }
 
-func applyPRDequeued(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.PRDequeued) error {
+func applyPRDequeued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.PRDequeued) error {
 	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
 	if err != nil {
 		return err
 	}
-	entries, err := queuedPulls(ctx, tx, `p.id = ?`, id)
+	return leaveQueue(ctx, tx, ev, id, prdomain.ExitManual)
+}
+
+// applyMergeGroupMerged lands the pull requests: each is merged as by hand
+// (applyPRMerged), by the commit its group made already and as who enqueued it, and
+// their branch moves once.
+func applyMergeGroupMerged(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.MergeGroupMerged) error {
+	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		if err := e.deleteBranch(ctx, tx); err != nil {
+	rule, err := queueRule(ctx, tx, repo, p.Branch)
+	if err != nil {
+		return err
+	}
+	var tip string
+	for _, n := range p.Numbers {
+		entries, err := queuedPulls(ctx, tx, `p.repo_id = ? AND p.number = ?`, repo, n)
+		if err != nil {
+			return err
+		}
+		if rule == nil || len(entries) != 1 || entries[0].Group == nil {
+			return fmt.Errorf("%w: #%d has no group to land", projection.ErrApply, n)
+		}
+		e := entries[0]
+		tip = e.Group.Commit
+		if err := freeze(ctx, tx, e.id); err != nil {
+			return err
+		}
+		if err := markMerged(ctx, tx, ev, e.id, e.enqueuer, tip, rule.Method); err != nil {
+			return err
+		}
+		if err := leaveQueue(ctx, tx, ev, e.id, prdomain.ExitMerged); err != nil {
 			return err
 		}
 	}
-	return execOne(ctx, tx, `DELETE FROM merge_queue_entries WHERE pull_id = ?`, id)
+	if err := moveBranch(ctx, tx, ev, repo, p.Branch, tip); err != nil {
+		return err
+	}
+	if err := fetchForkHeads(ctx, tx, repo, p.Branch); err != nil {
+		return err
+	}
+	return recordPush(ctx, tx, repo, ev)
+}
+
+func applyMergeGroupRefused(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.MergeGroupRefused) error {
+	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
+	if err != nil {
+		return err
+	}
+	return leaveQueue(ctx, tx, ev, id, prdomain.ExitProtections)
+}
+
+func applyMergeGroupTimedOut(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.MergeGroupTimedOut) error {
+	id, err := pullIDOf(ctx, tx, p.Repo, p.Number)
+	if err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `UPDATE merge_queue_entries SET timed_out = 1 WHERE pull_id = ?`, id)
+}
+
+// leaveQueue takes a pull request out of its queue, with its group's branch, and puts
+// that on its timeline.
+func leaveQueue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pull int64, why prdomain.QueueExit) error {
+	entries, err := queuedPulls(ctx, tx, `p.id = ?`, pull)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 1 {
+		return fmt.Errorf("%w: pull request %d has %d merge queue entries", projection.ErrApply, pull, len(entries))
+	}
+	if err := entries[0].deleteBranch(ctx, tx); err != nil {
+		return err
+	}
+	return entries[0].removed(ctx, tx, ev, why)
+}
+
+// removed takes the entry's row away and puts that on its pull request's timeline.
+func (x queuedPull) removed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, why prdomain.QueueExit) error {
+	if err := execOne(ctx, tx, `DELETE FROM merge_queue_entries WHERE pull_id = ?`, x.id); err != nil {
+		return err
+	}
+	row := issueEventRow{kind: evRemovedFromQueue, user: x.enqueuer, reason: string(why)}
+	if x.Group != nil {
+		row.sha = x.Group.Commit
+	}
+	if why != prdomain.ExitManual {
+		row.actor = orgdomain.MergeQueueAppID
+	}
+	return addPullEvent(ctx, tx, ev, x.id, row)
+}
+
+// addPullEvent writes an event of a pull request after those the cause made already.
+func addPullEvent(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pull int64, row issueEventRow) error {
+	made, err := one[int](ctx, tx, `SELECT count(*) FROM issue_events WHERE seq = ?`, ev.Seq)
+	if err != nil {
+		return err
+	}
+	if row.issueID, err = one[int64](ctx, tx, `SELECT id FROM issues WHERE pull_id = ?`, pull); err != nil {
+		return err
+	}
+	return (&eventWriter{ctx: ctx, tx: tx, ev: ev, n: made}).add(row)
 }
 
 // queuedPull is an entry of a merge queue, as the system reads it.
@@ -89,17 +213,37 @@ type queuedPull struct {
 func queuedPulls(ctx context.Context, q projection.Querier, where string, args ...any) ([]queuedPull, error) {
 	return queryAll(ctx, q, func(rows *sql.Rows) (queuedPull, error) {
 		var (
-			x             queuedPull
-			group, parent sql.NullString
+			x        queuedPull
+			enqueued string
+			group    groupColumns
 		)
-		err := rows.Scan(&x.id, &x.repo, &x.base, &x.Number, &x.Merged, &x.Seq, &x.Jumped, &x.enqueuer, &x.login, &group, &parent)
-		if group.Valid {
-			x.Group = &prdomain.QueueGroup{Parent: parent.String, Commit: group.String}
+		err := scanErr(rows.Scan(&x.id, &x.repo, &x.base, &x.Number, &x.Merged, &x.Seq, &x.Jumped, &x.enqueuer, &x.login, &enqueued,
+			&group.commit, &group.parent, &group.built, &group.timedOut))
+		if err != nil {
+			return x, err
 		}
-		return x, scanErr(err)
-	}, `SELECT p.id, p.repo_id, p.base_branch, p.number, i.state = 'merged', e.seq, e.jumped, a.id, a.login, e.group_sha, e.parent_sha
+		return x, readQueued(&x.QueueEntry, enqueued, group)
+	}, `SELECT p.id, p.repo_id, p.base_branch, p.number, i.state = 'merged', e.seq, e.jumped, a.id, a.login, e.enqueued_at, `+groupSelect+`
 		FROM merge_queue_entries e JOIN pulls p ON p.id = e.pull_id JOIN issues i ON i.pull_id = p.id JOIN actors a ON a.id = e.enqueuer_id
 		WHERE `+where+` ORDER BY p.repo_id, p.base_branch, e.seq`, args...)
+}
+
+// groupColumns are an entry's group as its row (e) has it, by groupSelect.
+type groupColumns struct {
+	commit, parent, built sql.NullString
+	timedOut              bool
+}
+
+const groupSelect = `e.group_sha, e.parent_sha, e.built_at, e.timed_out`
+
+// readQueued fills in an entry's times and its group.
+func readQueued(x *prdomain.QueueEntry, enqueued string, g groupColumns) (err error) {
+	if x.At, err = parseTime(enqueued, "merge queue entry enqueued_at", x.Seq); err != nil || !g.commit.Valid {
+		return err
+	}
+	x.Group = &prdomain.QueueGroup{Parent: g.parent.String, Commit: g.commit.String, TimedOut: g.timedOut}
+	x.Group.Built, err = parseTime(g.built.String, "merge queue entry built_at", x.Seq)
+	return err
 }
 
 // deleteBranch deletes the branch of the entry's group, if it has one.
@@ -118,8 +262,8 @@ func runMergeQueues(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	_, dequeued := ev.Payload.(prdomain.PRDequeued)
-	if len(entries) == 0 && !dequeued {
+	left := []eventlog.Type{prdomain.TypePRDequeued, prdomain.TypeMergeGroupMerged, prdomain.TypeMergeGroupRefused} // their branches are gone already
+	if len(entries) == 0 && !slices.Contains(left, ev.Type()) {
 		return nil
 	}
 	for len(entries) > 0 {
@@ -159,6 +303,7 @@ func runMergeQueue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, entries [
 		byNumber[e.Number], asked[i] = e, e.QueueEntry
 	}
 	plan, err := prdomain.PlanQueue(rule, tip.SHA, asked, prdomain.QueueWork{
+		At: ev.At,
 		Build: func(e prdomain.QueueEntry, parent string) (string, error) {
 			return byNumber[e.Number].build(ctx, tx, ev, store, rule.Method, parent)
 		},
@@ -176,12 +321,14 @@ func runMergeQueue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, entries [
 		}
 	}
 	for _, e := range plan.Removed {
-		if err := execOne(ctx, tx, `DELETE FROM merge_queue_entries WHERE pull_id = ?`, byNumber[e.Number].id); err != nil {
+		out := byNumber[e.Number]
+		out.QueueEntry = e.QueueEntry
+		if err := out.removed(ctx, tx, ev, e.Reason); err != nil {
 			return err
 		}
 	}
 	for _, e := range plan.Entries {
-		if err := writeQueued(ctx, tx, ev, byNumber[e.Number], e); err != nil {
+		if err := writeQueued(ctx, tx, byNumber[e.Number], e); err != nil {
 			return err
 		}
 	}
@@ -189,16 +336,12 @@ func runMergeQueue(ctx context.Context, tx *sql.Tx, ev eventlog.Event, entries [
 }
 
 // writeQueued writes an entry as the plan has it, and its group's branch.
-func writeQueued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, was queuedPull, e prdomain.PlannedEntry) error {
+func writeQueued(ctx context.Context, tx *sql.Tx, was queuedPull, e prdomain.PlannedEntry) error {
 	if e.Group == nil {
-		return execOne(ctx, tx, `UPDATE merge_queue_entries SET position = ?, state = ?, group_sha = NULL, parent_sha = NULL, built_at = NULL WHERE pull_id = ?`, e.Position, string(e.State), was.id)
+		return execOne(ctx, tx, `UPDATE merge_queue_entries SET position = ?, state = ?, group_sha = NULL, parent_sha = NULL, built_at = NULL, timed_out = 0 WHERE pull_id = ?`, e.Position, string(e.State), was.id)
 	}
-	var built any // NULL for one kept
-	if was.Group == nil || *was.Group != *e.Group {
-		built = ts(ev)
-	}
-	if err := execOne(ctx, tx, `UPDATE merge_queue_entries SET position = ?, state = ?, group_sha = ?, parent_sha = ?, built_at = COALESCE(?, built_at) WHERE pull_id = ?`,
-		e.Position, string(e.State), e.Group.Commit, e.Group.Parent, built, was.id); err != nil {
+	if err := execOne(ctx, tx, `UPDATE merge_queue_entries SET position = ?, state = ?, group_sha = ?, parent_sha = ?, built_at = ?, timed_out = ? WHERE pull_id = ?`,
+		e.Position, string(e.State), e.Group.Commit, e.Group.Parent, projection.FormatTime(e.Group.Built), b2i(e.Group.TimedOut), was.id); err != nil {
 		return err
 	}
 	return setBranch(ctx, tx, was.repo, prdomain.QueueBranch(was.base, e.Number, e.Group.Parent), e.Group.Commit)

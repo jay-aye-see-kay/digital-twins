@@ -191,11 +191,10 @@ func pullModel(p prproj.Pull, viewer orgproj.Viewer) (*model.PullRequest, error)
 		URL: webURL + strings.TrimPrefix(p.WebPath(), "/"), ResourcePath: p.WebPath(), Permalink: webURL + strings.TrimPrefix(p.WebPath(), "/"),
 		// Card 130: the web pages of its checks and of reverting it (the
 		// pull request's page and /checks or /revert, believed: GitHub's web
-		// routes, which no capture read through GraphQL), and no merge queue,
-		// which the twin doesn't model (no cause enables one).
+		// routes, which no capture read through GraphQL).
 		ChecksURL: webURL + strings.TrimPrefix(p.WebPath(), "/") + "/checks", ChecksResourcePath: p.WebPath() + "/checks",
 		RevertURL: webURL + strings.TrimPrefix(p.WebPath(), "/") + "/revert", RevertResourcePath: p.WebPath() + "/revert",
-		IsMergeQueueEnabled: false,
+		IsMergeQueueEnabled: p.HasMergeQueue, IsInMergeQueue: p.Queued,
 	}
 	if m.AutoMergeRequest, err = autoMergeRequest(p, m); err != nil {
 		return nil, err

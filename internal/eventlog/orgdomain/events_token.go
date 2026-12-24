@@ -86,7 +86,7 @@ func (p TokenIssued) check(d *Domain, ev eventlog.Event) error {
 		if p.Installation != 0 || p.Repositories != nil || p.Permissions != nil || p.ExpiresAt != nil {
 			return fmt.Errorf("%w: a user's token has no installation, repositories, permissions or expiry", eventlog.ErrInvalid)
 		}
-	case IsActions(p.Login):
+	case IsActions(p.Login), IsMergeQueue(p.Login):
 		return fmt.Errorf("%w: no token acts as %s", ErrBuiltinApp, p.Login)
 	case d.isBot(p.Login):
 		if err := p.checkInstallationToken(d, ev); err != nil {
@@ -129,6 +129,9 @@ func (p TokenIssued) checkInstallationToken(d *Domain, ev eventlog.Event) error 
 	}
 	if fold(in.app+BotSuffix) != fold(p.Login) {
 		return fmt.Errorf("%w: installation %d is not %s's", eventlog.ErrNotAllowed, p.Installation, p.Login)
+	}
+	if in.suspended != nobody && ev.Actor != HarnessActor {
+		return fmt.Errorf("%w: %w", ErrInstallationSuspended, eventlog.ErrNotAllowed)
 	}
 	seen := map[string]bool{}
 	for _, name := range p.Repositories {

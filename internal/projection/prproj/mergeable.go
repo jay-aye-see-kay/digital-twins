@@ -126,6 +126,8 @@ func mergeMoves(ctx context.Context, tx *sql.Tx, ev eventlog.Event) ([]movedPull
 		if repo, branch, ok = prdomain.MovedBranchOf(p); !ok {
 			return nil, nil
 		}
+	case prdomain.MergeGroupMerged:
+		repo, branch = p.Repo, p.Branch
 	case prdomain.PRMerged:
 		base, err := one[string](ctx, tx, `SELECT base_branch FROM pulls WHERE number = ? AND repo_id = (SELECT id FROM repos WHERE full_name_key = ?)`, p.Number, key(p.Repo))
 		if err != nil {

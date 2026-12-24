@@ -12,15 +12,17 @@ import (
 
 // Event types for Apps and their installations.
 const (
-	TypeAppRegistered          eventlog.Type = "app_registered"
-	TypeAppInstalled           eventlog.Type = "app_installed"
-	TypeAppInstallationChanged eventlog.Type = "app_installation_changed"
-	TypeAppUninstalled         eventlog.Type = "app_uninstalled"
-	TypeAppPermissionsChanged  eventlog.Type = "app_permissions_changed"
+	TypeAppRegistered              eventlog.Type = "app_registered"
+	TypeAppInstalled               eventlog.Type = "app_installed"
+	TypeAppInstallationChanged     eventlog.Type = "app_installation_changed"
+	TypeAppInstallationSuspended   eventlog.Type = "app_installation_suspended"
+	TypeAppInstallationUnsuspended eventlog.Type = "app_installation_unsuspended"
+	TypeAppUninstalled             eventlog.Type = "app_uninstalled"
+	TypeAppPermissionsChanged      eventlog.Type = "app_permissions_changed"
 )
 
 func appPayloads() []eventlog.Payload {
-	return []eventlog.Payload{AppRegistered{}, AppInstalled{}, AppInstallationChanged{}, AppUninstalled{}, AppPermissionsChanged{}}
+	return []eventlog.Payload{AppRegistered{}, AppInstalled{}, AppInstallationChanged{}, AppInstallationSuspended{}, AppInstallationUnsuspended{}, AppUninstalled{}, AppPermissionsChanged{}}
 }
 
 // AppRegistered is a user registering a GitHub App, for themselves or for an
@@ -256,7 +258,7 @@ func (p AppInstallationChanged) check(d *Domain, ev eventlog.Event) error {
 func (p AppInstallationChanged) apply(d *Domain, _ eventlog.Event) {
 	old := d.installations[installKey(p.Org, p.App)]
 	in := d.newInstallation(p.Org, p.Selection, p.Repos, p.Permissions)
-	in.id, in.org, in.app = old.id, old.org, old.app
+	in.id, in.org, in.app, in.suspended = old.id, old.org, old.app, old.suspended
 	d.installations[installKey(p.Org, p.App)] = in
 }
 

@@ -61,13 +61,14 @@ func (d *Domain) KnowAutoMerges(strands func(repo string, s RepoSettings) bool) 
 }
 
 // ErrQueueStranded is another default branch for a repository with pull requests in
-// a merge queue, whose ruleset may be the default branch's. What becomes of them
+// a merge queue, whose ruleset may be the default branch's, or with a queue and
+// auto-merges that could come to wait beside it. What becomes of them
 // isn't known. It is wrapped with eventlog.ErrInvalid, and is the twin's refusal,
 // not GitHub's.
-var ErrQueueStranded = errors.New("another default branch while pull requests are in a merge queue isn't modelled (Q40)")
+var ErrQueueStranded = errors.New("another default branch while pull requests are in a merge queue, or have auto-merge enabled beside one, isn't modelled (Q40)")
 
 // KnowQueues registers has, which says whether a repository has a ruleset with a
-// merge queue, and waiting, whether a pull request is in one (prdomain.New registers
+// merge queue, and waiting, whether a pull request is in one or could come to wait beside one (prdomain.New registers
 // it).
 func (d *Domain) KnowQueues(has, waiting func(repo string) bool) {
 	d.hasQueue, d.queueWaiting = has, waiting

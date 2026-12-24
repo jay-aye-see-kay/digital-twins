@@ -103,6 +103,21 @@ func (a *App) InstallOn(permissions map[string]string, repos ...string) *App {
 	return a
 }
 
+// Suspend has an owner suspend the installation, from the organisation's
+// settings.
+func (a *App) Suspend() *App {
+	a.org.w.settle()
+	a.org.w.emit(a.org.actor, orgdomain.AppInstallationSuspended{App: a.registered.Slug, Org: a.org.login})
+	return a
+}
+
+// Unsuspend has an owner lift that suspension.
+func (a *App) Unsuspend() *App {
+	a.org.w.settle()
+	a.org.w.emit(a.org.actor, orgdomain.AppInstallationUnsuspended{App: a.registered.Slug, Org: a.org.login})
+	return a
+}
+
 // Uninstall removes the App from the organisation.
 func (a *App) Uninstall() *App {
 	a.org.w.settle()

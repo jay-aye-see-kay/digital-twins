@@ -36,6 +36,8 @@ type bumpCase struct {
 	// event returns the JSONL of the event under test; it may read the twin
 	// to find IDs. watch adds subjects to the watch list first.
 	event func(b *bumpRun) string
+	// wait has the clock bring the event instead of sending it.
+	wait  time.Duration
 	watch []string
 	// want are the subjects whose updatedAt must become the event's time.
 	want func(b *bumpRun) []string
@@ -83,7 +85,7 @@ func subjects(s ...string) func(*bumpRun) []string { return func(*bumpRun) []str
 // request), as a story does.
 func TestBumpRulesThroughTheAPIs(t *testing.T) {
 	t.Parallel()
-	en := newEnvFor(t, t, func(cfg *twin.Config) { cfg.MergeQueue = true })
+	en := newEnvFor(t, t, func(*twin.Config) {})
 	b := &bumpRun{
 		t: t, en: en, cl: en.client(t, "", 100), owner: viewerNamed("owen"), now: epoch(),
 		watch: []string{"acme/api#3", "acme/api#11", "org acme", "repo acme/api", "user alice"},
@@ -116,9 +118,18 @@ func (b *bumpRun) run(c bumpCase) {
 	b.en.advance(time.Hour)
 	b.now = b.now.Add(time.Hour)
 	b.watch = append(b.watch, c.watch...)
-	event := c.event(b)
+	event := ""
+	if c.event != nil {
+		event = c.event(b)
+	}
 	before := b.snapshot()
-	b.en.appendEvents(event)
+	if event != "" {
+		b.en.appendEvents(event)
+	}
+	if c.wait != 0 {
+		b.en.advance(c.wait)
+		b.now = b.now.Add(c.wait)
+	}
 	after := b.snapshot()
 
 	now := b.now.Add(c.late).Format(time.RFC3339)
@@ -878,6 +889,8 @@ func appCases() []bumpCase {
 		{name: "App installed", typ: "app_installed", event: fixed(`{"actor":"owen","type":"app_installed","payload":{"app":"acme-writer","org":"acme","repository_selection":"all","permissions":{"metadata":"read"}}}`), want: nothing},
 		{name: "App installation changed", typ: "app_installation_changed", event: fixed(`{"actor":"owen","type":"app_installation_changed","payload":{"app":"acme-writer","org":"acme","repository_selection":"selected","repositories":["api"],"permissions":{"metadata":"read"}}}`), want: nothing},
 		{name: "App permissions changed", typ: "app_permissions_changed", event: fixed(`{"actor":"owen","type":"app_permissions_changed","payload":{"app":"acme-writer","permissions":{"metadata":"read","contents":"read"}}}`), want: nothing},
+		{name: "App installation suspended", typ: "app_installation_suspended", event: fixed(`{"actor":"owen","type":"app_installation_suspended","payload":{"app":"acme-writer","org":"acme"}}`), want: nothing},
+		{name: "App installation unsuspended", typ: "app_installation_unsuspended", event: fixed(`{"actor":"owen","type":"app_installation_unsuspended","payload":{"app":"acme-writer","org":"acme"}}`), want: nothing},
 		{name: "App uninstalled", typ: "app_uninstalled", event: fixed(`{"actor":"owen","type":"app_uninstalled","payload":{"app":"acme-writer","org":"acme"}}`), want: nothing},
 		{name: "App webhook configured", typ: "app_webhook_configured",
 			setup: `{"actor":"owen","type":"app_registered","payload":{"slug":"acme-hooked","name":"Acme Hooked","owner":"acme","webhook":{"url":"http://localhost:8181/hook","content_type":"json"}}}`,
@@ -924,28 +937,64 @@ func issueTypeBumpCases() []bumpCase {
 	}
 }
 
-// queueBumpCases are the merge queue's (card 255, believed): a pull request of its
-// own into a branch with a queue.
+// queueBumpCases are the merge queue's (cards 255 and 256, believed): two pull
+// requests of its own into a branch with a queue, which lands two at a time and waits
+// 90 minutes for the second.
 func queueBumpCases() []bumpCase {
-	const setup = `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"line","from":"main","commits":[{"message":"Line","files":[{"path":"line.txt","content":"a\n"}]}]}}
+	const (
+		rule  = `"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":2,"min_merge_wait":90,"max_merge":5,"check_timeout":90}`
+		pull  = `{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","base":"line","head":%q,"title":"In line"}}`
+		setup = `{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"line","from":"main","commits":[{"message":"Line","files":[{"path":"line.txt","content":"a\n"}]}]}}
 {"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"in-line","from":"line","commits":[{"message":"In line","files":[{"path":"in-line.txt","content":"b\n"}]}]}}
-{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"line","enforcement":"active","include":["refs/heads/line"],"rules":{"merge_queue":{"method":"squash","grouping":"ALLGREEN","max_build":5,"min_merge":1,"min_merge_wait":5,"max_merge":5,"check_timeout":60}}}}}
-{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","base":"line","head":"in-line","title":"In line"}}`
-	event := func(typ string) func(*bumpRun) string {
+{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"next","from":"line","commits":[{"message":"Next","files":[{"path":"next.txt","content":"c\n"}]}]}}
+{"actor":"alice","type":"commits_pushed","payload":{"repo":"acme/api","branch":"last","from":"line","commits":[{"message":"Last","files":[{"path":"last.txt","content":"d\n"}]}]}}
+`
+	)
+	ruleset := func(name, rules string) string {
+		return `{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":{"name":"` + name + `","enforcement":"active","include":["refs/heads/line"],"rules":{` + rules + `}}}}`
+	}
+	number := func(b *bumpRun, head string) string {
+		n := ""
+		for _, pr := range b.restList("/repos/acme/api/pulls?base=line&state=all") {
+			if obj(pr["head"])["ref"] == head {
+				n = fmt.Sprintf("%.0f", pr["number"])
+			}
+		}
+		if s := "acme/api#" + n; !slices.Contains(b.watch, s) {
+			b.watch = append(b.watch, s)
+		}
+		return n
+	}
+	event := func(typ, head string) func(*bumpRun) string {
 		return func(b *bumpRun) string {
-			number := ""
-			for _, pr := range b.restList("/repos/acme/api/pulls?base=line") {
-				number = fmt.Sprintf("%.0f", pr["number"])
-			}
-			if s := "acme/api#" + number; !slices.Contains(b.watch, s) {
-				b.watch = append(b.watch, s)
-			}
-			return `{"actor":"alice","type":"` + typ + `","payload":{"repo":"acme/api","number":` + number + `}}`
+			return `{"actor":"alice","type":"` + typ + `","payload":{"repo":"acme/api","number":` + number(b, head) + `}}`
 		}
 	}
 	return []bumpCase{
-		{name: "enqueued", typ: "pr_enqueued", setup: setup, event: event("pr_enqueued"), want: nothing},
-		{name: "dequeued", typ: "pr_dequeued", event: event("pr_dequeued"), want: nothing},
+		{
+			name: "enqueued", typ: "pr_enqueued", event: event("pr_enqueued", "in-line"), want: nothing,
+			setup: setup + ruleset("line", rule) + "\n" + fmt.Sprintf(pull, "in-line") + "\n" + fmt.Sprintf(pull, "next") + "\n" + fmt.Sprintf(pull, "last"),
+		},
+		{name: "dequeued", typ: "pr_dequeued", event: event("pr_dequeued", "in-line"), want: nothing},
+		{name: "enqueued again", typ: "pr_enqueued", event: event("pr_enqueued", "in-line"), want: nothing},
+		{name: "landed by the second", typ: "merge_group_merged", event: event("pr_enqueued", "next"), want: func(b *bumpRun) []string {
+			return []string{"acme/api#" + number(b, "in-line"), "acme/api#" + number(b, "next")}
+		}},
+		{
+			name: "refused as it comes to land", typ: "merge_group_refused", wait: 90 * time.Minute, want: nothing,
+			event: func(b *bumpRun) string {
+				b.en.appendEvents(event("pr_enqueued", "last")(b))
+				return ruleset("reviews", `"pull_request":{"reviews":{"approvals":1}}`)
+			},
+		},
+		{
+			name: "out of time", typ: "merge_group_timed_out", wait: 90 * time.Minute, want: nothing,
+			event: func(b *bumpRun) string {
+				b.en.appendEvents(`{"actor":"owen","type":"review_submitted","payload":{"repo":"acme/api","number":` + number(b, "last") + `,"state":"approved"}}`)
+				b.en.appendEvents(event("pr_enqueued", "last")(b))
+				return ruleset("checks", `"checks":{"required":[{"context":"ci"}]}`)
+			},
+		},
 	}
 }
 

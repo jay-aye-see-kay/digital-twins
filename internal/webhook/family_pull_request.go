@@ -54,6 +54,7 @@ const (
 	pullLosesFacet     = "whether deleting a label or a milestone is announced for each pull request that has it isn't documented (open question W25)"
 	pullRetargeted     = "what the automatic change of a deleted base branch sends isn't documented (open question W7)"
 	pullAutoMergeOff   = "who GitHub names as the sender when it disables auto-merge itself isn't documented (open question W72)"
+	pullLanded         = "what a merge queue announces isn't built (docs/merge-queue.md#webhooks)"
 	pullOtherMilestone = "whether a pull request that goes from one milestone to another sends demilestoned too isn't documented (open question W100)"
 )
 
@@ -102,8 +103,9 @@ func pullRequest() Family {
 		prdomain.TypeMilestoneDeleted: pullsLosing(demilestoned, func(p prdomain.MilestoneDeleted) prproj.PullStateFilter {
 			return prproj.PullStateFilter{Repo: p.Repo, Milestone: p.Number}
 		}),
-		prdomain.TypeHeadRefDeleted: pullsMoved(),
-		prdomain.TypeBranchRenamed:  pullsMoved(),
+		prdomain.TypeMergeGroupMerged: pullsLanded(),
+		prdomain.TypeHeadRefDeleted:   pullsMoved(),
+		prdomain.TypeBranchRenamed:    pullsMoved(),
 	}
 	// Whatever moves a branch may move a head, a type added later included.
 	for _, p := range new(prdomain.Domain).Payloads() {
@@ -237,6 +239,28 @@ func pullsMoved() Rule {
 		}
 		return func(ctx context.Context) error { return t.owePulls(ctx, open, nil) }, nil
 	})
+}
+
+// pullsLanded is pullsMoved for a merge queue's landing, which closes pull requests:
+// that is withheld until the queue's own deliveries are built (card 258).
+func pullsLanded() Rule {
+	moved, lands := pullsMoved(), withheld("closed", pullLanded)
+	return func(ctx context.Context, t *Tick) (After, error) {
+		move, err := moved(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		land, err := lands(ctx, t)
+		if err != nil {
+			return nil, err
+		}
+		return func(ctx context.Context) error {
+			if err := move(ctx); err != nil {
+				return err
+			}
+			return land(ctx)
+		}, nil
+	}
 }
 
 // pullsLosing withholds the action for every pull request that has what the

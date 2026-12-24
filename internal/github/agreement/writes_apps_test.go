@@ -166,3 +166,48 @@ func TestAppRedeliveryReadsBack(t *testing.T) {
 		t.Errorf("after: %+v, was %+v", got, first)
 	}
 }
+
+// TestInstallationSuspensionReadsBack: an App suspends its installation with its
+// JWT and unsuspends it (card 266). GraphQL has no installations, so that is
+// read back over REST alone; its token is refused and taken by both alike.
+func TestInstallationSuspensionReadsBack(t *testing.T) {
+	t.Parallel()
+	en := newEnv(t)
+	cl := en.client(t, "", 100)
+	const slug, token = "acme-paused", "paused-token"
+	en.appendEvents(fmt.Sprintf(`{"actor":"owen","type":"app_registered","payload":{"slug":%[1]q,"name":"Acme Paused","owner":"acme","client_id":%[2]q,"public_key":%[3]q,"permissions":{"metadata":"read"}}}
+{"actor":"owen","type":"app_installed","payload":{"app":%[1]q,"org":"acme","repository_selection":"all","permissions":{"metadata":"read"}}}
+{"actor":"twin","type":"token_issued","payload":{"token":%[4]q,"login":"%[1]s[bot]"}}`,
+		slug, world.WriterClientID(slug), appkey.PublicPEM(appkey.For(slug)), token))
+	jwt := hookedJWT(t, slug)
+	type installation struct {
+		ID          int64   `json:"id"`
+		SuspendedAt *string `json:"suspended_at"`
+	}
+	read := func() (in installation) {
+		t.Helper()
+		if r := cl.send(http.MethodGet, "/orgs/acme/installation", jwt, "", ""); r.status != http.StatusOK || json.Unmarshal([]byte(r.raw), &in) != nil {
+			t.Fatalf("GET /orgs/acme/installation: %d %s", r.status, r.raw)
+		}
+		return in
+	}
+	path := fmt.Sprintf("/app/installations/%d/suspended", read().ID)
+	for _, step := range []struct {
+		method    string
+		suspended bool
+		token     int
+	}{{http.MethodPut, true, http.StatusNotImplemented}, {http.MethodDelete, false, http.StatusOK}} {
+		if r := cl.send(step.method, path, jwt, "", ""); r.status != http.StatusNoContent {
+			t.Fatalf("%s %s: %d %s", step.method, path, r.status, r.raw)
+		}
+		if in := read(); (in.SuspendedAt != nil) != step.suspended {
+			t.Errorf("after %s: suspended_at %v", step.method, in.SuspendedAt)
+		}
+		if r := cl.send(http.MethodGet, "/repos/acme/ops", token, "", ""); r.status != step.token {
+			t.Errorf("REST after %s: %d %s", step.method, r.status, r.raw)
+		}
+		if r := cl.send(http.MethodPost, "/graphql", token, "", `{"query":"{ repository(owner: \"acme\", name: \"ops\") { name } }"}`); r.status != step.token {
+			t.Errorf("GraphQL after %s: %d %s", step.method, r.status, r.raw)
+		}
+	}
+}

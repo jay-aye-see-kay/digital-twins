@@ -9,7 +9,7 @@ import "github.com/jay-aye-see-kay/digital-twins/internal/msgpack"
 // PIRE and ME. Believed (GraphQL's names for the same events, no capture
 // lists them): ITCE, PE, UPE, RRE, RRRE, RFRE, CTDE, HRDE and RDE, and card
 // 128's BRCE, HRFPE and BRFPE, card 133c's ABCSE, and card 222's AMEE, ASEE,
-// AREE and AMDE.
+// AREE and AMDE, and card 256's ATMQE and RFMQE.
 const (
 	EventClosed               Kind = "CE"
 	EventReopened             Kind = "REE"
@@ -60,6 +60,9 @@ const (
 	EventAutoSquashEnabled Kind = "ASEE"
 	EventAutoRebaseEnabled Kind = "AREE"
 	EventAutoMergeDisabled Kind = "AMDE"
+	// EventAddedToMergeQueue and the next are card 256's, believed likewise.
+	EventAddedToMergeQueue     Kind = "ATMQE"
+	EventRemovedFromMergeQueue Kind = "RFMQE"
 )
 
 // NodeEvent is an issue event's node ID: the kind's prefix and the

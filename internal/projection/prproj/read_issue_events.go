@@ -28,7 +28,8 @@ type IssueEvent struct {
 	// Actor is who did it (the user mentioned or subscribed, for those).
 	Actor orgproj.Account
 	At    time.Time
-	// User is the assignee or the requested reviewer, nil for other kinds.
+	// User is the assignee, the requested reviewer or who enqueued it, nil for
+	// other kinds.
 	User *orgproj.Account
 	// OtherID is the other issue of a link event (0 for other kinds), and
 	// Other that issue as the viewer sees it: nil when they can't read it.
@@ -40,8 +41,8 @@ type IssueEvent struct {
 	// label's or the type's colour; Prev a rename's old title or a type
 	// change's old type; Reason a close's state_reason ("" for null), a
 	// dismissed review's state or auto-merge's reason code ("" where it isn't
-	// known); TypeID the type's database ID; CommitSHA a
-	// merge's commit; ReviewID the dismissed review's ID.
+	// known), or why it left a merge queue (prdomain.QueueExit); TypeID the type's database ID; CommitSHA a
+	// merge's commit, or that of the group one had in a merge queue; ReviewID the dismissed review's ID.
 	Name, Color, Prev, Reason string
 	TypeID, ReviewID          int64
 	CommitSHA                 string
@@ -68,6 +69,7 @@ var nodeKinds = map[string]ids.Kind{ //nolint:gochecknoglobals // a constant tab
 	evBaseRefChanged: ids.EventBaseRefChanged, evHeadRefForcePushed: ids.EventHeadRefForcePushed, evBaseRefForcePushed: ids.EventBaseRefForcePushed,
 	evAutoMergeEnabled: ids.EventAutoMergeEnabled, evAutoSquashEnabled: ids.EventAutoSquashEnabled,
 	evAutoRebaseEnabled: ids.EventAutoRebaseEnabled, evAutoMergeDisabled: ids.EventAutoMergeDisabled,
+	evAddedToQueue: ids.EventAddedToMergeQueue, evRemovedFromQueue: ids.EventRemovedFromMergeQueue,
 	evAutoBaseChanged: ids.EventAutomaticBaseChangeSucceeded,
 }
 

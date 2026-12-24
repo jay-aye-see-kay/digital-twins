@@ -28,21 +28,41 @@ type twin struct {
 	// now is the moment reads are made at, if set; otherwise the time of the
 	// last event (the log has no clock).
 	now time.Time
+	// after is called with each event once it is applied, and before what it brings on
+	// by itself is (watcher).
+	after func(ev eventlog.Event)
+}
+
+// watcher is a domain with no events of its own, which tells the twin of every one.
+type watcher struct{ w *twin }
+
+func (watcher) Payloads() []eventlog.Payload { return nil }
+func (watcher) Check(eventlog.Event) error   { return nil }
+func (watcher) Apply(eventlog.Event)         {}
+
+// Follow implements eventlog.Follower, and brings on nothing.
+func (o watcher) Follow(last eventlog.Event) (eventlog.Draft, bool) {
+	if o.w.after != nil {
+		o.w.after(last)
+	}
+	return eventlog.Draft{}, false
 }
 
 func newTwin(t *testing.T) *twin {
 	t.Helper()
 	var org *orgdomain.Domain
 	var pr *prdomain.Domain
+	w := &twin{t: t}
 	l, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.WithMergeQueue() // the rest is domains.All's
-		if org == nil {                // the log's own; later calls are dry runs
+		ds := domains.All()
+		if org == nil { // the log's own; later calls are dry runs
 			var ok1, ok2 bool
 			org, ok1 = ds[0].(*orgdomain.Domain)
 			pr, ok2 = ds[1].(*prdomain.Domain)
 			if !ok1 || !ok2 {
-				t.Fatal("domains.WithMergeQueue is not the organisation domain and the pull request domain")
+				t.Fatal("domains.All is not the organisation domain and the pull request domain")
 			}
+			return append([]eventlog.Domain{watcher{w}}, ds...)
 		}
 		return ds
 	})
@@ -59,7 +79,7 @@ func newTwin(t *testing.T) *twin {
 		}
 	})
 	l.Subscribe(p)
-	w := &twin{t: t, log: l, org: org, pr: pr, proj: p}
+	w.log, w.org, w.pr, w.proj = l, org, pr, p
 	p.Bind(func() (time.Time, error) {
 		if !w.now.IsZero() {
 			return w.now, nil
@@ -77,16 +97,23 @@ func newTwin(t *testing.T) *twin {
 // each, with their own timestamps.
 func (w *twin) replay(events []eventlog.Event, after func(i int, ev eventlog.Event)) {
 	w.t.Helper()
-	for i, ev := range events {
+	if after != nil && len(events) > 0 {
+		last := events[0].Seq - 1
+		w.after = func(ev eventlog.Event) {
+			if ev.Seq > last {
+				last = ev.Seq
+				after(int(ev.Seq-events[0].Seq), ev)
+			}
+		}
+		defer func() { w.after = nil }()
+	}
+	for _, ev := range events {
 		got, err := w.log.Append(eventlog.Draft{Actor: ev.Actor, At: ev.At, Payload: ev.Payload})
 		if err != nil {
-			w.t.Fatalf("event %d (%s by %s): %v", i+1, ev.Type(), ev.Actor, err)
+			w.t.Fatalf("event %d (%s by %s): %v", ev.Seq, ev.Type(), ev.Actor, err)
 		}
 		if got.Seq != ev.Seq {
 			w.t.Fatalf("event %d got sequence %d", ev.Seq, got.Seq)
-		}
-		if after != nil {
-			after(i, ev)
 		}
 	}
 }

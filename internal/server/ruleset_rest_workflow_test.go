@@ -31,8 +31,8 @@ func TestConsumerManagesARuleset(t *testing.T) {
 	body := func(rules string) string {
 		return fmt.Sprintf(`{"name":"trunk","target":"branch","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[%s],"bypass_actors":[{"actor_id":%.0f,"actor_type":"Team","bypass_mode":"always"}]}`, rules, team)
 	}
-	if r := admin.do(http.MethodPost, path, body(`{"type":"merge_queue"}`)); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "merge_queue") {
-		t.Errorf("a merge queue: %d %s", r.status, r.body)
+	if r := admin.do(http.MethodPost, path, body(`{"type":"merge_queue"}`)); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "R43") {
+		t.Errorf("a merge queue without parameters: %d %s", r.status, r.body)
 	}
 	bob.object(bob.do(http.MethodPost, path, body("")), http.StatusForbidden)
 	made := admin.object(admin.do(http.MethodPost, path, body("")), http.StatusCreated)

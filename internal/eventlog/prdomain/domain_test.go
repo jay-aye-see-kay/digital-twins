@@ -21,8 +21,8 @@ func t0() time.Time { return time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC) }
 // base is alice (owner), bob (write on acme/api), carol (member, base read),
 // dave (not a member), the App's bot (write), acme/api (public) with pull
 // request 1 from bob's feature branch, and the private acme/secret.
-func base(opts ...story.Option) *story.World {
-	w := story.New(t0(), opts...)
+func base() *story.World {
+	w := story.New(t0())
 	for _, u := range []string{"alice", "bob", "carol", "dave"} {
 		w.User(u)
 	}

@@ -13,6 +13,10 @@ import (
 // installation: the repositories it covers.
 type AboutInstallation struct{ Repos []orgproj.InstalledRepo }
 
+// actionSuspend is the one action a suspended installation is told of: that it
+// is. When it is told that it no longer is, it isn't.
+const actionSuspend = "suspend"
+
 // installation is the installation event: an App hears of its own
 // installations, whatever it subscribed to.
 func installation() Family {
@@ -34,6 +38,12 @@ func installation() Family {
 				}
 				return nil
 			}, nil
+		}),
+		orgdomain.TypeAppInstallationSuspended: after(func(ctx context.Context, t *Tick, p orgdomain.AppInstallationSuspended) error {
+			return t.oweInstallation(ctx, actionSuspend, p.App, p.Org)
+		}),
+		orgdomain.TypeAppInstallationUnsuspended: after(func(ctx context.Context, t *Tick, p orgdomain.AppInstallationUnsuspended) error {
+			return t.oweInstallation(ctx, "unsuspend", p.App, p.Org)
 		}),
 		// Before it is gone: the payload has the installation as it was.
 		orgdomain.TypeAppUninstalled: before(func(ctx context.Context, t *Tick, p orgdomain.AppUninstalled) (After, error) {

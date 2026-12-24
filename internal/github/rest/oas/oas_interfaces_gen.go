@@ -73,6 +73,14 @@ type AppsRedeliverWebhookDeliveryRes interface {
 	appsRedeliverWebhookDeliveryRes()
 }
 
+type AppsSuspendInstallationRes interface {
+	appsSuspendInstallationRes()
+}
+
+type AppsUnsuspendInstallationRes interface {
+	appsUnsuspendInstallationRes()
+}
+
 type ChecksCreateSuiteRes interface {
 	checksCreateSuiteRes()
 }

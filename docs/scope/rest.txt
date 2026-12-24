@@ -3,7 +3,7 @@
 #
 # status  viewers  operationId  METHOD /path  [# reason]
 
-## Milestone 1: Organisations and users (139 in, 72 out, 93 later)
+## Milestone 1: Organisations and users (139 in, 70 out, 93 later)
 
 ### activity/feeds
 out    read   activity/get-feeds  GET /feeds  # not a consumer surface
@@ -46,8 +46,6 @@ in     app    apps/list-installations  GET /app/installations
 out    app    apps/delete-installation  DELETE /app/installations/{installation_id}  # would uninstall an App that only Jack can reinstall, by hand
 in     app    apps/get-installation  GET /app/installations/{installation_id}
 in     app    apps/create-installation-access-token  POST /app/installations/{installation_id}/access_tokens
-out    app    apps/unsuspend-installation  DELETE /app/installations/{installation_id}/suspended  # the pair of suspend-installation
-out    app    apps/suspend-installation  PUT /app/installations/{installation_id}/suspended  # would suspend an App that only Jack can restore, by hand
 out    app    apps/scope-token  POST /applications/{client_id}/token/scoped  # needs an OAuth App's client secret
 in     read   apps/get-by-slug  GET /apps/{app_slug}
 in     app    apps/get-org-installation  GET /orgs/{org}/installation
@@ -770,7 +768,7 @@ in     write  repos/update-repo-ruleset  PUT /repos/{owner}/{repo}/rulesets/{rul
 in     read   repos/get-repo-ruleset-history  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history
 in     read   repos/get-repo-ruleset-version  GET /repos/{owner}/{repo}/rulesets/{ruleset_id}/history/{version_id}
 
-## Milestone 7: Webhooks (32 in, 0 out, 5 later)
+## Milestone 7: Webhooks (34 in, 0 out, 5 later)
 
 ### activity/events
 in     read   activity/list-public-events  GET /events
@@ -782,6 +780,10 @@ later  read   activity/list-org-events-for-authenticated-user  GET /users/{usern
 in     read   activity/list-public-events-for-user  GET /users/{username}/events/public
 later  read   activity/list-received-events-for-user  GET /users/{username}/received_events  # what a user received by watching and following: which of their own it has, and since when, isn't documented (docs/events-feed.md, E13)
 later  read   activity/list-received-public-events-for-user  GET /users/{username}/received_events/public  # what a user received by watching and following: which of their own it has, and since when, isn't documented (docs/events-feed.md, E13)
+
+### apps/apps
+in     app    apps/unsuspend-installation  DELETE /app/installations/{installation_id}/suspended
+in     app    apps/suspend-installation  PUT /app/installations/{installation_id}/suspended
 
 ### apps/webhooks
 in     app    apps/get-webhook-config-for-app  GET /app/hook/config

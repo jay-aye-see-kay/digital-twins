@@ -130,6 +130,9 @@ func (p AutoMergeEnabled) check(d *Domain, ev eventlog.Event) error {
 	if len(layers) == 0 {
 		return fmt.Errorf("%w: %w: %q", eventlog.ErrNotAllowed, ErrAutoMergeNoRule, pr.base)
 	}
+	if err := d.noAutoMergeInto(a.rs, pr.base); err != nil {
+		return err
+	}
 	for _, l := range layers {
 		if err := d.held(ev, a, l, BlockRestricted, restrictedRefusal(pr, l)); err != nil {
 			return err
@@ -228,21 +231,31 @@ func (d *Domain) autoMergeable(ev eventlog.Event, a access, pr *pull) error {
 	if _, ok := d.liveHead(a.rs, pr); !ok {
 		return unmodelledAutoMerge("a pull request whose head branch is gone")
 	}
+	if why := d.undeletableHead(ev, a, pr); why != "" {
+		return unmodelledAutoMerge(why)
+	}
+	return nil
+}
+
+// undeletableHead says why merging the pull request couldn't delete its head branch
+// as the repository asks, "" where it could or doesn't have to: a rule keeps it, or
+// another open pull request needs it.
+func (d *Domain) undeletableHead(ev eventlog.Event, a access, pr *pull) string {
 	if !d.deletesHead(a.info, pr) {
-		return nil
+		return ""
 	}
 	const where = "where head branches are deleted on merge (delete_branch_on_merge), a pull request whose head branch "
-	if err := d.checkDeletion(ev, a, pr.head); err != nil {
-		return unmodelledAutoMerge(where + "a rule keeps from deletion")
+	if err := d.refuseChange(ev, a, pr.head, d.layers(a.rs, pr.head), BranchChange{Kind: BranchDeletion}); err != nil {
+		return where + "a rule keeps from deletion"
 	}
 	for _, other := range d.branchPulls(a.rs.fullName, pr.head) {
 		if other != pr && other.state == Open && !other.headDeleted {
-			return unmodelledAutoMerge(where + "another open pull request also heads")
+			return where + "another open pull request also heads"
 		}
 	}
 	const based = "is the base of an open pull request that can't be retargeted onto its base (GitHub's automatic_base_change_failed)"
 	if err := d.checkRetarget(a, pr.head, pr.base); err != nil {
-		return unmodelledAutoMerge(where + based)
+		return where + based
 	}
 	// Once merged, the new base has all of this head's commits.
 	head, _ := d.liveHead(a.rs, pr)
@@ -251,10 +264,10 @@ func (d *Domain) autoMergeable(ev eventlog.Event, a access, pr *pull) error {
 			continue
 		}
 		if tip, _, ok := d.span(a.rs, other); ok && len(d.git(a.rs).Between(head.SHA, tip)) == 0 {
-			return unmodelledAutoMerge(where + based)
+			return where + based
 		}
 	}
-	return nil
+	return ""
 }
 
 // deletesHead says merging the pull request deletes its head branch, as
@@ -269,29 +282,35 @@ var _ eventlog.Follower = (*Domain)(nil)
 // auto-merge was enabled first, of those nothing holds any more, by its enabler;
 // and after such a merge, the deletion of its head branch where the repository
 // asks for it, as after a merge by hand. Who can merge, and what holds it, is
-// PRMerged's check, asked of the enabler; whoever caused last doesn't matter.
+// PRMerged's check, asked of the enabler; whoever caused last doesn't matter. What
+// the merge queues do comes after (followQueues).
 func (d *Domain) Follow(last eventlog.Event) (eventlog.Draft, bool) {
-	allowed := func(actor string, p eventlog.Payload) (eventlog.Draft, bool) {
-		err := d.Check(eventlog.Event{Seq: last.Seq + 1, At: last.At, Actor: actor, Payload: p})
-		return eventlog.Draft{Actor: actor, Payload: p}, err == nil
-	}
 	if m, ok := last.Payload.(PRMerged); ok && m.Auto {
 		rs := d.state(m.Repo)
 		if info, _ := d.org.Repo(m.Repo); d.deletesHead(info, rs.prs[m.Number]) {
-			if next, ok := allowed(last.Actor, HeadRefDeleted{Repo: m.Repo, Number: m.Number}); ok {
+			if next, ok := d.allowed(last, last.Actor, HeadRefDeleted{Repo: m.Repo, Number: m.Number}); ok {
 				return next, true
 			}
 		}
+	}
+	if next, ok := d.landedDeletion(last); ok {
+		return next, true
 	}
 	for _, w := range d.waiting {
 		if d.current(w.rs.fullName) != w.rs {
 			continue // deleted
 		}
-		if next, ok := allowed(w.pr.auto.enabler, w.pr.auto.merge); ok {
+		if next, ok := d.allowed(last, w.pr.auto.enabler, w.pr.auto.merge); ok {
 			return next, true
 		}
 	}
-	return eventlog.Draft{}, false
+	return d.followQueues(last)
+}
+
+// allowed is an event right after the last by an actor, if it can be recorded.
+func (d *Domain) allowed(last eventlog.Event, actor string, p eventlog.Payload) (eventlog.Draft, bool) {
+	err := d.Check(eventlog.Event{Seq: last.Seq + 1, At: last.At, Actor: actor, Payload: p})
+	return eventlog.Draft{Actor: actor, Payload: p}, err == nil
 }
 
 // AutoMergeEnd is why a pull request's auto-merge was disabled, in GitHub's words
@@ -341,6 +360,9 @@ func (d *Domain) pushedWithoutWrite(ev eventlog.Event, w waitingPull) bool {
 	n := len(w.pr.moves)
 	if n < 2 || w.pr.moves[n-1].Seq != ev.Seq || w.pr.moves[n-1].Head == w.pr.moves[n-2].Head || d.current(w.rs.fullName) != w.rs {
 		return false
+	}
+	if orgdomain.IsMergeQueue(ev.Actor) {
+		return false // the queue landed on the head
 	}
 	return d.voter(ev.Actor, w.rs.fullName) != VoterWriter
 }

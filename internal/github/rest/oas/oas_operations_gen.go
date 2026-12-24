@@ -39,6 +39,8 @@ const (
 	AppsListWebhookDeliveriesOperation                                       OperationName = "AppsListWebhookDeliveries"
 	AppsRedeliverWebhookDeliveryOperation                                    OperationName = "AppsRedeliverWebhookDelivery"
 	AppsRevokeInstallationAccessTokenOperation                               OperationName = "AppsRevokeInstallationAccessToken"
+	AppsSuspendInstallationOperation                                         OperationName = "AppsSuspendInstallation"
+	AppsUnsuspendInstallationOperation                                       OperationName = "AppsUnsuspendInstallation"
 	AppsUpdateWebhookConfigForAppOperation                                   OperationName = "AppsUpdateWebhookConfigForApp"
 	ChecksCreateOperation                                                    OperationName = "ChecksCreate"
 	ChecksCreateSuiteOperation                                               OperationName = "ChecksCreateSuite"

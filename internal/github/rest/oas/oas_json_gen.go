@@ -29926,7 +29926,7 @@ func (s *Installation) encodeFields(e *jx.Encoder) {
 	}
 	{
 		e.FieldStart("suspended_at")
-		s.SuspendedAt.Encode(e, json.EncodeDateTime)
+		s.SuspendedAt.Encode(e)
 	}
 }
 
@@ -30194,7 +30194,7 @@ func (s *Installation) Decode(d *jx.Decoder) error {
 		case "suspended_at":
 			requiredBitSet[2] |= 1 << 3
 			if err := func() error {
-				if err := s.SuspendedAt.Decode(d, json.DecodeDateTime); err != nil {
+				if err := s.SuspendedAt.Decode(d); err != nil {
 					return err
 				}
 				return nil
