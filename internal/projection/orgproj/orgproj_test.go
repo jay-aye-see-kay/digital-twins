@@ -24,11 +24,12 @@ import (
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 type world struct {
-	t     *testing.T
-	log   *eventlog.Log
-	org   *orgdomain.Domain
-	proj  *projection.Projection
-	clock *clock.Clock
+	t       *testing.T
+	log     *eventlog.Log
+	org     *orgdomain.Domain
+	proj    *projection.Projection
+	scratch *projection.Projection // rebuilt's
+	clock   *clock.Clock
 }
 
 // newWorld builds a log whose clock steps by step per event, with the
@@ -277,22 +278,27 @@ func (w *world) dump() string {
 	return s
 }
 
-// rebuilt returns the dump of a fresh projection built from the log's events.
+// rebuilt returns the dump of a fresh projection built from the log's events. It
+// is one projection's Rebuild each time, which makes a database of its own from
+// nothing: a projection apiece would only make every table twice.
 func (w *world) rebuilt() string {
 	w.t.Helper()
-	p, err := projection.New(orgproj.New(), consistproj.New())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	defer func() {
-		if err := p.Close(); err != nil {
-			w.t.Error(err)
+	if w.scratch == nil {
+		p, err := projection.New(orgproj.New(), consistproj.New())
+		if err != nil {
+			w.t.Fatal(err)
 		}
-	}()
-	if err := p.Rebuild(w.log.Events()); err != nil {
+		w.t.Cleanup(func() {
+			if err := p.Close(); err != nil {
+				w.t.Error(err)
+			}
+		})
+		w.scratch = p
+	}
+	if err := w.scratch.Rebuild(w.log.Events()); err != nil {
 		w.t.Fatal(err)
 	}
-	s, err := p.Dump(context.Background())
+	s, err := w.scratch.Dump(context.Background())
 	if err != nil {
 		w.t.Fatal(err)
 	}
