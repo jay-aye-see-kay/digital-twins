@@ -129,6 +129,9 @@ type draft struct {
 // payload now: call it before the event is applied for what the event removes,
 // and after for everything else.
 func (t *Tick) Owe(ctx context.Context, n Notice) error {
+	if t.hear != nil && n.To.own != 0 {
+		return nil // one webhook's own business, and no news
+	}
 	if t.hear != nil {
 		return t.hear(ctx, Announced{Notice: n, Event: t.event, Cause: t.Event, Repo: cmp.Or(n.To.repo, n.To.beside)})
 	}
@@ -239,7 +242,13 @@ func (a Audience) has(event string, h orgproj.OwnWebhook) bool {
 	if a.own != 0 {
 		return h.ID == a.own
 	}
-	return h.Active && (slices.Contains(h.Events, event) || slices.Contains(h.Events, orgdomain.AnyWebhookEvent))
+	return h.Active && Subscribed(h, event)
+}
+
+// Subscribed reports whether an own webhook is subscribed to the event, active or
+// not.
+func Subscribed(h orgproj.OwnWebhook, event string) bool {
+	return slices.Contains(h.Events, event) || slices.Contains(h.Events, orgdomain.AnyWebhookEvent)
 }
 
 func (t *Tick) ownerCredential(ctx context.Context, h orgproj.OwnWebhook) (orgproj.Credential, error) {

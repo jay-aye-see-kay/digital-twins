@@ -7560,6 +7560,7 @@ func (*BasicError) reposRemoveCollaboratorRes()                     {}
 func (*BasicError) reposRemoveStatusCheckContextsRes()              {}
 func (*BasicError) reposReplaceAllTopicsRes()                       {}
 func (*BasicError) reposSetStatusCheckContextsRes()                 {}
+func (*BasicError) reposTestPushWebhookRes()                        {}
 func (*BasicError) reposUpdateStatusCheckProtectionRes()            {}
 func (*BasicError) reposUpdateWebhookRes()                          {}
 func (*BasicError) teamsCreateRes()                                 {}
@@ -60339,6 +60340,11 @@ func (*ReposSetTeamAccessRestrictionsOKApplicationJSON) reposSetTeamAccessRestri
 type ReposSetUserAccessRestrictionsOKApplicationJSON jx.Raw
 
 func (*ReposSetUserAccessRestrictionsOKApplicationJSON) reposSetUserAccessRestrictionsRes() {}
+
+// ReposTestPushWebhookNoContent is response for ReposTestPushWebhook operation.
+type ReposTestPushWebhookNoContent struct{}
+
+func (*ReposTestPushWebhookNoContent) reposTestPushWebhookRes() {}
 
 type ReposUpdateBranchProtectionForbidden BasicError
 

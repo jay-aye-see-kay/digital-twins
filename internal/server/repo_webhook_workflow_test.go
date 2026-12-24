@@ -197,7 +197,11 @@ func checkWebhookReplayStates(t *testing.T, f *fixture) {
 		t.Fatalf("replayed, %d deliveries, want %d", len(is), len(was))
 	}
 	for i := range was {
-		if was[i].Body != is[i].Body || was[i].ID != is[i].ID || was[i].State != is[i].State {
+		state := was[i].State
+		if state == "owed" || state == "withheld" {
+			state = "past"
+		}
+		if was[i].Body != is[i].Body || was[i].ID != is[i].ID || was[i].Reason != is[i].Reason || is[i].State != state {
 			t.Errorf("replayed: %+v\nwas %+v", is[i], was[i])
 		}
 	}

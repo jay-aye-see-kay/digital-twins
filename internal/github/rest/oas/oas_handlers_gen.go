@@ -33702,6 +33702,102 @@ func (s *Server) handleReposSetUserAccessRestrictionsRequest(args [3]string, arg
 	}
 }
 
+// handleReposTestPushWebhookRequest handles repos/test-push-webhook operation.
+//
+// This will trigger the hook with the latest push to the current repository if the hook is subscribed
+// to `push` events. If the hook is not subscribed to `push` events, the server will respond with 204
+// but no test POST will be generated.
+//
+//	[!NOTE] Previously `/repos/:owner/:repo/hooks/:hook_id/test`.
+//
+// POST /repos/{owner}/{repo}/hooks/{hook_id}/tests
+func (s *Server) handleReposTestPushWebhookRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposTestPushWebhookOperation,
+			ID:   "repos/test-push-webhook",
+		}
+	)
+	params, err := decodeReposTestPushWebhookParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ReposTestPushWebhookRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposTestPushWebhookOperation,
+			OperationSummary: "Test the push repository webhook",
+			OperationID:      "repos/test-push-webhook",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "hook_id",
+					In:   "path",
+				}: params.HookID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ReposTestPushWebhookParams
+			Response = ReposTestPushWebhookRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposTestPushWebhookParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposTestPushWebhook(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposTestPushWebhook(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposTestPushWebhookResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposUpdateRequest handles repos/update operation.
 //
 // Note: To edit a repository's topics, use the [Replace all repository topics] endpoint.

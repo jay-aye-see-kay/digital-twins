@@ -80,7 +80,7 @@ func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	}
 	for _, p := range payloads() {
 		for _, r := range c.rules[p.EventType()] {
-			if r.event == "installation" || r.event == "installation_repositories" || r.event == "ping" || r.event == "registry_package" ||
+			if r.event == "installation" || r.event == "installation_repositories" || r.event == "ping" || r.event == "registry_package" || r.event == "package" ||
 				p.EventType() == orgdomain.TypeIssueTypeDeleted || r.event == "star" ||
 				slices.Contains([]string{"organization", "team", "membership", "team_add", "member", "org_block"}, r.event) {
 				continue

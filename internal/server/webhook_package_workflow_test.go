@@ -31,7 +31,7 @@ const (
 	ledgerImage   = "acme/ledger/web"
 	withheldAgain = "whether publishing the same thing again sends anything isn't documented (open question K6 in docs/packages.md)"
 	withheldTag   = "what a tag put on a version that was there already sends, published or updated, isn't documented (open question K17 in docs/packages.md)"
-	withheldAlone = "which installations hear of a package linked to no repository isn't documented (open question K17 in docs/packages.md)"
+	withheldAlone = "who hears of a package linked to no repository isn't documented (open question K17 in docs/packages.md)"
 	withheldApart = "whether an App hears of a package that doesn't inherit its repository's access (K5 in docs/packages.md)"
 )
 

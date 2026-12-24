@@ -24,8 +24,11 @@ func gitTables() []string {
 		committer_name TEXT NOT NULL,
 		committer_email TEXT NOT NULL,
 		committed_at TEXT NOT NULL,
+		-- the event the repository got it with, set by the latest_push system
+		seq INTEGER,
 		PRIMARY KEY (repo_id, sha)
 	) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX git_commits_new ON git_commits (repo_id) WHERE seq IS NULL`,
 		`CREATE TABLE git_parents (
 		repo_id INTEGER NOT NULL,
 		sha TEXT NOT NULL,

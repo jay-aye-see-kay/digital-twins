@@ -985,6 +985,10 @@ type ReposSetUserAccessRestrictionsRes interface {
 	reposSetUserAccessRestrictionsRes()
 }
 
+type ReposTestPushWebhookRes interface {
+	reposTestPushWebhookRes()
+}
+
 type ReposUpdateBranchProtectionRes interface {
 	reposUpdateBranchProtectionRes()
 }

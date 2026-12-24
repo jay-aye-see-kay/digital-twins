@@ -70,6 +70,8 @@ func payloadBuilders() map[string]payloadBuilder {
 		"branch_protection_rule": branchProtectionRulePayload,
 		// registry_package: a published version in its package, in a shape of the webhook's own.
 		"registry_package": registryPackagePayload,
+		// package: likewise, by its other name.
+		"package": registryPackagePayload,
 		// repository_ruleset: the ruleset as its own GET has it, and what an edit changed.
 		"repository_ruleset": repositoryRulesetPayload,
 		// issues: the issue as its own GET has it, and what the action adds.

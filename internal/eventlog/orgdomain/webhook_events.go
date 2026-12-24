@@ -28,6 +28,9 @@ type WebhookEvent struct {
 	// AppsOnly is true for an event that no repository's or organisation's own
 	// webhook can subscribe to, nor gets by subscribing to all.
 	AppsOnly bool
+	// OwnOnly is true for an event that no App can subscribe to, only a
+	// repository's or an organisation's own webhook.
+	OwnOnly bool
 }
 
 // WebhookEvents is the one table of the webhook events the twin serves, by
@@ -35,8 +38,8 @@ type WebhookEvent struct {
 // 2026-12-23), which gives each event's least permission. An event not here
 // can't be subscribed to, so nobody waits for one the twin never sends. Those
 // that can be are an organisation's webhook's too, and but for those marked
-// Organizations a repository's, unless marked AppsOnly (documented: the descriptions'
-// supported-webhook-types).
+// Organizations a repository's, unless marked AppsOnly, and no App's if marked OwnOnly
+// (documented: the descriptions' supported-webhook-types).
 func WebhookEvents() []WebhookEvent {
 	const checks, pulls, issues, contents, metadata, members = "checks", "pull_requests", "issues", "contents", "metadata", "members"
 	return []WebhookEvent{
@@ -58,6 +61,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "milestone", Permission: issues, Or: pulls},
 		{Name: "org_block", Permission: "organization_administration", Organizations: true},
 		{Name: "organization", Permission: members, Organizations: true},
+		{Name: "package", OwnOnly: true},
 		{Name: "ping", Unsubscribable: true},
 		{Name: "public", Permission: metadata},
 		{Name: "pull_request", Permission: pulls},
@@ -81,7 +85,7 @@ func WebhookEvents() []WebhookEvent {
 // the event.
 func (e WebhookEvent) readableWith(permissions map[string]string) bool {
 	held := max(LevelRank(permissions[e.Permission]), LevelRank(permissions[e.Or]))
-	return !e.Unsubscribable && held >= LevelRank("read")
+	return !e.Unsubscribable && !e.OwnOnly && held >= LevelRank("read")
 }
 
 // needs is what readableWith asks for, in words.
@@ -145,7 +149,7 @@ func checkSubscriptions(events []string, permissions map[string]string) error {
 		switch {
 		case i < 0:
 			return fmt.Errorf("%w: the twin doesn't send the webhook event %q", eventlog.ErrInvalid, name)
-		case table[i].Unsubscribable:
+		case table[i].Unsubscribable, table[i].OwnOnly:
 			return fmt.Errorf("%w: an App can't subscribe to the webhook event %q", eventlog.ErrInvalid, name)
 		case permissions == nil:
 			return fmt.Errorf("%w: the webhook event %q needs %s, and the App doesn't say what permissions it asks for", eventlog.ErrInvalid, name, table[i].needs())

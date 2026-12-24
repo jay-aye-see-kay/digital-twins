@@ -44,6 +44,7 @@ func ownWebhookFeature() feature {
 			}),
 			// The deliveries these cause are the webhook outbox's.
 			orgdomain.TypeRepoWebhookPinged:              handle(changesNothing[orgdomain.RepoWebhookPinged]),
+			orgdomain.TypeRepoWebhookTested:              handle(changesNothing[orgdomain.RepoWebhookTested]),
 			orgdomain.TypeRepoWebhookRedeliveryRequested: handle(changesNothing[orgdomain.RepoWebhookRedeliveryRequested]),
 			orgdomain.TypeOrgWebhookPinged:               handle(changesNothing[orgdomain.OrgWebhookPinged]),
 			orgdomain.TypeOrgWebhookRedeliveryRequested:  handle(changesNothing[orgdomain.OrgWebhookRedeliveryRequested]),
@@ -55,6 +56,7 @@ func ownWebhookFeature() feature {
 			}),
 			orgdomain.TypeRepoWebhookDeleted:             none("the webhook is gone"),
 			orgdomain.TypeRepoWebhookPinged:              none("a ping changes nothing"),
+			orgdomain.TypeRepoWebhookTested:              none("a test changes nothing"),
 			orgdomain.TypeRepoWebhookRedeliveryRequested: none("a redelivery changes nothing"),
 			orgdomain.TypeOrgWebhookCreated:              none("no document says a webhook moves its organisation's updated_at"),
 			orgdomain.TypeOrgWebhookEdited: on("the webhook", means, func(p orgdomain.OrgWebhookEdited) bump {

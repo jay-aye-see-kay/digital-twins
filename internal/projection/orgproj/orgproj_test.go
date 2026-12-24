@@ -174,7 +174,7 @@ func story() []step {
 	})
 	// The issue type steps' creation's sequence, after base's and head's.
 	return slices.Concat(head, issueTypeSteps(int64(len(baseSteps())+len(head)+1)), repoWebhookSteps(int64(len(baseSteps())+len(head)+5)),
-		orgWebhookSteps(int64(len(baseSteps())+len(head)+10)), membershipSteps(), []step{
+		orgWebhookSteps(int64(len(baseSteps())+len(head)+11)), membershipSteps(), []step{
 			// Tokens: a user's own, one the harness issues for a user, and a bot's.
 			{"bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}},
 			{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
@@ -942,7 +942,7 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 }
 
 // repoWebhookSteps are story's repository webhook (card 251): made at sequence
-// seq, edited, pinged, a delivery asked for again, and deleted.
+// seq, edited, pinged, tested, a delivery asked for again, and deleted.
 func repoWebhookSteps(seq int64) []step {
 	const repo = "acme/api"
 	id := orgdomain.RepoWebhookID(seq)
@@ -951,6 +951,7 @@ func repoWebhookSteps(seq int64) []step {
 		{"alice", orgdomain.RepoWebhookCreated{Repo: repo, Webhook: hook, Events: []string{"push", "pull_request"}}},
 		{"alice", orgdomain.RepoWebhookEdited{Repo: repo, ID: id, Webhook: hook, Events: []string{orgdomain.AnyWebhookEvent}}},
 		{"alice", orgdomain.RepoWebhookPinged{Repo: repo, ID: id}},
+		{"alice", orgdomain.RepoWebhookTested{Repo: repo, ID: id}},
 		{"alice", orgdomain.RepoWebhookRedeliveryRequested{Repo: repo, ID: id, Delivery: ids.Child(seq, 1)}},
 		{"alice", orgdomain.RepoWebhookDeleted{Repo: repo, ID: id}},
 	}

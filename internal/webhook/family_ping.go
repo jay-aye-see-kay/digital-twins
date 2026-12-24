@@ -72,11 +72,11 @@ func (t *Tick) ownOfRepo(repo string, id int64) own {
 	return func(ctx context.Context) (Audience, orgproj.OwnWebhook, error) {
 		on, err := t.Orgs.RepoID(ctx, repo)
 		if err != nil {
-			return Audience{}, orgproj.OwnWebhook{}, fmt.Errorf("ping: %w", err)
+			return Audience{}, orgproj.OwnWebhook{}, fmt.Errorf("own webhook: %w", err)
 		}
 		h, err := t.Orgs.RepoWebhook(ctx, on, id)
 		if err != nil {
-			return Audience{}, h, fmt.Errorf("ping: %w", err)
+			return Audience{}, h, fmt.Errorf("own webhook: %w", err)
 		}
 		return RepoHook(on, id), h, nil
 	}
@@ -86,11 +86,11 @@ func (t *Tick) ownOfOrg(org string, id int64) own {
 	return func(ctx context.Context) (Audience, orgproj.OwnWebhook, error) {
 		o, err := t.Orgs.Owner(ctx, org)
 		if err != nil {
-			return Audience{}, orgproj.OwnWebhook{}, fmt.Errorf("ping: %w", err)
+			return Audience{}, orgproj.OwnWebhook{}, fmt.Errorf("own webhook: %w", err)
 		}
 		h, err := t.Orgs.OrgWebhook(ctx, o.ID, id)
 		if err != nil {
-			return Audience{}, h, fmt.Errorf("ping: %w", err)
+			return Audience{}, h, fmt.Errorf("own webhook: %w", err)
 		}
 		return OrgHook(o.Login, id), h, nil
 	}

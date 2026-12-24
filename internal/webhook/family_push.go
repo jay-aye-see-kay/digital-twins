@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -41,10 +42,77 @@ const (
 	pushTogether  = "whether GitHub's caps on refs pushed at once count those GraphQL's updateRefs writes isn't documented (open question W58)"
 )
 
+// Why the twin can't make a test push.
+const (
+	testNoPush   = "what a test push sends in a repository nobody has pushed to isn't documented (open question W200)"
+	testWithheld = "what a test push sends when the latest push is one the twin can't tell of isn't documented (open question W200): "
+	testSeveral  = "which of the refs one write pushed is the latest push isn't documented (open question W201)"
+	testGroup    = "whether the branch of a merge queue's group is the latest push isn't documented (open question W201)"
+	testInactive = "whether an inactive webhook is sent a test push isn't documented (open question W202)"
+)
+
 // push is the push event: every branch and tag that an event moves, makes or
 // deletes, whatever the event, found in the refs before it and after, and then those
-// of a merge queue's groups.
-func push() Family { return Family{Event: "push", Causes: refCauses(pushes, groupPushes)} }
+// of a merge queue's groups. And a repository's own webhook hears of the latest again
+// when it is tested.
+func push() Family {
+	causes := refCauses(func(p eventlog.Payload, was, now prproj.PushState) []Notice {
+		return pushes(p.EventType(), prdomain.WrittenTogether(p), was, now)
+	}, groupPushes)
+	causes[orgdomain.TypeRepoWebhookTested] = after(func(ctx context.Context, t *Tick, p orgdomain.RepoWebhookTested) error {
+		to, h, err := t.ownOfRepo(p.Repo, p.ID)(ctx)
+		if err != nil {
+			return err
+		}
+		if !Subscribed(h, t.event) {
+			return nil // documented: "no test POST will be generated"
+		}
+		n, err := TestPush(ctx, t.Pulls, p.Repo, h)
+		if err != nil {
+			return err
+		}
+		n.To = to
+		return t.Owe(ctx, n)
+	})
+	return Family{Event: "push", Causes: causes}
+}
+
+// TestPush is what testing a repository's own webhook that is subscribed to pushes
+// owes it, but for its audience: "the latest push to the current repository"
+// (documented), of any branch or tag, by whoever pushed it. It is Withheld where
+// no document says which that is.
+func TestPush(ctx context.Context, pulls *prproj.Reader, repo string, h orgproj.OwnWebhook) (Notice, error) {
+	if !h.Active {
+		return Notice{Withheld: testInactive}, nil
+	}
+	last, ok, err := pulls.LatestPush(ctx, repo)
+	if err != nil {
+		return Notice{}, fmt.Errorf("test push: %w", err)
+	}
+	if !ok {
+		return Notice{Withheld: testNoPush}, nil
+	}
+	refs, sent := movedRefs(last.Was, last.Now), pushes(last.Type, last.Together, last.Was, last.Now)
+	switch {
+	case last.Together != nil:
+		return Notice{Withheld: testSeveral}, nil
+	case len(sent) == 1 && sent[0].Withheld != "":
+		return Notice{Withheld: testWithheld + sent[0].Withheld}, nil
+	case len(refs) > 1:
+		return Notice{Withheld: testSeveral}, nil
+	case len(sent) == 0: // pushes leaves out a group's branch alone
+		return Notice{Withheld: testGroup}, nil
+	}
+	sent[0].Sender = last.Actor
+	return sent[0], nil
+}
+
+// movedRefs are the refs that differ between two states, by name.
+func movedRefs(was, now prproj.PushState) []string {
+	all := maps.Clone(now.Refs)
+	maps.Copy(all, was.Refs)
+	return slices.DeleteFunc(slices.Sorted(maps.Keys(all)), func(ref string) bool { return was.Refs[ref] == now.Refs[ref] })
+}
 
 // refCauses are the events that can move a ref, each owing what owes says of
 // the refs before it and after, and what groups says of a merge queue's own.
@@ -90,20 +158,19 @@ func refsMoved(owes refRule) Rule {
 	})
 }
 
-// pushes are what an event owes for the refs it moved, by name.
-func pushes(p eventlog.Payload, was, now prproj.PushState) []Notice {
-	all := maps.Clone(now.Refs)
-	maps.Copy(all, was.Refs)
-	moved := slices.DeleteFunc(slices.Sorted(maps.Keys(all)), func(ref string) bool { return was.Refs[ref] == now.Refs[ref] || isGroupRef(ref) })
+// pushes are what an event of the type owes for the refs it moved, by name.
+// together is the write of several refs it came in, nil if it came alone.
+func pushes(typ eventlog.Type, together *prdomain.RefsTogether, was, now prproj.PushState) []Notice {
+	moved := slices.DeleteFunc(movedRefs(was, now), isGroupRef)
 	if len(moved) == 0 {
 		return nil
 	}
-	switch p.(type) {
-	case prdomain.BranchRenamed:
+	switch typ {
+	case prdomain.TypeBranchRenamed:
 		return []Notice{{Withheld: pushRenamed}}
-	case orgdomain.RepoCreated, orgdomain.RepoForked:
+	case orgdomain.TypeRepoCreated, orgdomain.TypeRepoForked:
 		return []Notice{{Withheld: pushNewRepo}}
-	case orgdomain.RepoGenerated:
+	case orgdomain.TypeRepoGenerated:
 		// Documented: "or when a repository is created from a template".
 		first := gitmodel.HeadsPrefix + now.DefaultBranch
 		out := []Notice{{About: AboutPush{Ref: first, After: now.Refs[first].SHA, Was: was}}}
@@ -112,7 +179,6 @@ func pushes(p eventlog.Payload, was, now prproj.PushState) []Notice {
 		}
 		return out
 	}
-	together := prdomain.WrittenTogether(p)
 	out := make([]Notice, 0, len(moved))
 	for _, ref := range moved {
 		tag := strings.HasPrefix(ref, gitmodel.TagsPrefix)

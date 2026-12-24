@@ -856,7 +856,7 @@ var operations = []operation{
 	{method: "GET", path: "/repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}", id: "repos/get-webhook-delivery", docs: "https://docs.github.com/rest/repos/webhooks#get-a-delivery-for-a-repository-webhook", generated: true},
 	{method: "POST", path: "/repos/{owner}/{repo}/hooks/{hook_id}/deliveries/{delivery_id}/attempts", id: "repos/redeliver-webhook-delivery", docs: "https://docs.github.com/rest/repos/webhooks#redeliver-a-delivery-for-a-repository-webhook", generated: true},
 	{method: "POST", path: "/repos/{owner}/{repo}/hooks/{hook_id}/pings", id: "repos/ping-webhook", docs: "https://docs.github.com/rest/repos/webhooks#ping-a-repository-webhook", generated: true},
-	{method: "POST", path: "/repos/{owner}/{repo}/hooks/{hook_id}/tests", id: "repos/test-push-webhook", docs: "https://docs.github.com/rest/repos/webhooks#test-the-push-repository-webhook", generated: false},
+	{method: "POST", path: "/repos/{owner}/{repo}/hooks/{hook_id}/tests", id: "repos/test-push-webhook", docs: "https://docs.github.com/rest/repos/webhooks#test-the-push-repository-webhook", generated: true},
 	{method: "GET", path: "/repos/{owner}/{repo}/immutable-releases", id: "repos/check-immutable-releases", docs: "https://docs.github.com/rest/repos/repos#check-if-immutable-releases-are-enabled-for-a-repository", generated: false},
 	{method: "PUT", path: "/repos/{owner}/{repo}/immutable-releases", id: "repos/enable-immutable-releases", docs: "https://docs.github.com/rest/repos/repos#enable-immutable-releases", generated: false},
 	{method: "DELETE", path: "/repos/{owner}/{repo}/immutable-releases", id: "repos/disable-immutable-releases", docs: "https://docs.github.com/rest/repos/repos#disable-immutable-releases", generated: false},

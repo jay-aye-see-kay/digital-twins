@@ -54,6 +54,9 @@ func TestRepoWebhookRefusals(t *testing.T) {
 		{"an unknown webhook edited", "alice", orgdomain.RepoWebhookEdited{Repo: "acme/api", ID: 1, Webhook: set, Events: []string{"push"}}, eventlog.ErrReference, "webhook 1"},
 		{"another repository's deleted", "alice", orgdomain.RepoWebhookDeleted{Repo: "acme/api", ID: old}, eventlog.ErrReference, "acme/api"},
 		{"an unknown webhook pinged", "alice", orgdomain.RepoWebhookPinged{Repo: "acme/api", ID: 1}, eventlog.ErrReference, "webhook 1"},
+		{"an unknown webhook tested", "alice", orgdomain.RepoWebhookTested{Repo: "acme/api", ID: 1}, eventlog.ErrReference, "webhook 1"},
+		{"tested by someone who isn't an admin", "dave", orgdomain.RepoWebhookTested{Repo: "acme/api", ID: id}, eventlog.ErrNotAllowed, "dave"},
+		{"an archived repository's tested", "alice", orgdomain.RepoWebhookTested{Repo: "acme/old", ID: old}, orgdomain.ErrWebhookArchived, "W96"},
 		{"a delivery to come sent again", "alice", orgdomain.RepoWebhookRedeliveryRequested{Repo: "acme/api", ID: id, Delivery: 1 << 40}, eventlog.ErrReference, "no event before"},
 	} {
 		w.refuses(t, c.name, c.actor, c.p, c.want, c.says)

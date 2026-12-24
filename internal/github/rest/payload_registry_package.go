@@ -18,7 +18,8 @@ import (
 // twin's own origin, as nothing asks a client to follow it (docs/packages.md#origins).
 const containerHost = "ghcr.io"
 
-// registryPackagePayload is a published version in its package, in a shape of the
+// registryPackagePayload is registry_package's and package's, whose schemas differ in
+// an npm manifest's members alone (npmMembers): a published version in its package, in a shape of the
 // webhook's own: what it shares with REST has REST's values. What no document
 // gives a value for is left out (webhooktest/omitted.txt, open question K34).
 func registryPackagePayload(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error) {
@@ -46,7 +47,7 @@ func registryPackagePayload(ctx context.Context, s *service, x *exchange, p webh
 		set("owner", x.simpleUser(pkg.Owner))
 	version := x.packageVersionPayload(o, pkg, v)
 	if pkg.Kind == pkgdomain.NPM {
-		err = s.npmVersionPayload(ctx, x, version, pkg, v)
+		err = s.npmVersionPayload(ctx, x, version, pkg, v, p.Event)
 	} else {
 		b.set("registry", containerRegistry(pkg.Owner.Login))
 		err = s.containerVersionPayload(ctx, x, version, pkg, v, about.Tag)
@@ -54,7 +55,7 @@ func registryPackagePayload(ctx context.Context, s *service, x *exchange, p webh
 	if err != nil {
 		return nil, err
 	}
-	return newObj().set("registry_package", b.set("package_version", version)), nil
+	return newObj().set(p.Event, b.set("package_version", version)), nil
 }
 
 // packageVersionPayload is what a payload's package_version has of any kind.
