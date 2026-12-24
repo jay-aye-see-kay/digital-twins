@@ -85,6 +85,28 @@ func (h *pushHooks) owed(step func()) []deliveryJSON {
 	return owedAfter(h.t, h.f, seq)
 }
 
+// watch adds the events a step's names are of to the set: a name starts with
+// its event.
+func watch(set map[string]bool, names []string) {
+	for _, name := range names {
+		event, _, _ := strings.Cut(strings.ReplaceAll(name, ":", " "), " ")
+		set[event] = true
+	}
+}
+
+// ofEvents are the deliveries of the events in the set, in order. A table of
+// steps checks every delivery of the events it names, and leaves another
+// family's, which the same causes may come to make, to that family's tests.
+func ofEvents(ds []deliveryJSON, set map[string]bool) []deliveryJSON {
+	out := make([]deliveryJSON, 0, len(ds))
+	for _, d := range ds {
+		if set[d.Event] {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
 // pushNames are deliveries as "event action", a push as "push ref" with what
 // it says it did, and a withheld one with the open question it names.
 func pushNames(t *testing.T, ds []deliveryJSON) []string {
@@ -254,7 +276,7 @@ func TestPushWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
 	const alice, nobody = "4+alice@users.noreply.github.com", "someone@example.com"
 	const suite = "check_suite requested"
 	var all []deliveryJSON
-	for _, step := range []struct {
+	steps := []struct {
 		name     string
 		do       func()
 		want     []string
@@ -326,8 +348,13 @@ func TestPushWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
 			post(h.token, `{"state":"pending"}`)
 			post(world.Token(world.Bob), `{"state":"failure","context":"ci/build","description":"2 of 9 failed","target_url":"https://ci.acme.test/7"}`)
 		}, []string{"status pending by reviewer[bot]", "status failure by bob"}, ""},
-	} {
-		got := h.owed(step.do)
+	}
+	watched := map[string]bool{}
+	for _, step := range steps {
+		watch(watched, step.want)
+	}
+	for _, step := range steps {
+		got := ofEvents(h.owed(step.do), watched)
 		if !slices.Equal(pushNames(t, got), step.want) {
 			t.Fatalf("%s: owed %q\nwant %q", step.name, pushNames(t, got), step.want)
 		}
@@ -355,7 +382,11 @@ func TestPushWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
 	for _, d := range all {
 		want = append(want, strings.TrimSpace(d.Event+" "+d.Action))
 	}
-	if sent := app.received(); !out.Settled || len(sent) < len(want) || !slices.Equal(sent[len(sent)-len(want):], want) {
+	sent := slices.DeleteFunc(app.received(), func(name string) bool {
+		event, _, _ := strings.Cut(name, " ")
+		return !watched[event]
+	})
+	if !out.Settled || len(sent) < len(want) || !slices.Equal(sent[len(sent)-len(want):], want) {
 		t.Errorf("the App got %q, want at the end %q (settled %v)", sent, want, out.Settled)
 	}
 }
@@ -480,7 +511,7 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 	}
 	const suite, newRepo, labels, moved = "check_suite requested", "installation_repositories W19", "label created W86", "moved" // from one commit to another
 	const repo, firsts, four = "repository created", "create W111", "create W112"
-	for _, step := range []struct {
+	steps := []struct {
 		name string
 		do   func()
 		want []string
@@ -542,8 +573,13 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 		{"among 5000 branches", event("ref_created", fmt.Sprintf(`"repo":"acme/ledger","ref":"refs/heads/most","sha":%q,"together":{"branches":5000}`, h.tip("main"))),
 			[]string{"push refs/heads/most created", "create branch most"}, "/compare/most", ""},
 		{"among 5001", event("ref_created", fmt.Sprintf(`"repo":"acme/ledger","ref":"refs/heads/more","sha":%q,"together":{"branches":5001}`, h.tip("main"))), []string{four}, "", ""},
-	} {
-		got := h.owed(step.do)
+	}
+	watched := map[string]bool{}
+	for _, step := range steps {
+		watch(watched, step.want)
+	}
+	for _, step := range steps {
+		got := ofEvents(h.owed(step.do), watched)
 		if !slices.Equal(pushNames(t, got), step.want) {
 			t.Fatalf("%s: owed %q\nwant %q", step.name, pushNames(t, got), step.want)
 		}

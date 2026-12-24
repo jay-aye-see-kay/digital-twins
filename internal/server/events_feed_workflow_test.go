@@ -333,6 +333,25 @@ func TestEventsFeedLimits(t *testing.T) {
 	wantFeed(t, "6 hours later", readFeed(t, f, "/events", ""), "WatchEvent started")
 }
 
+// TestEventsFeedOfALoadedLog: a saved log loaded later has the events of its
+// last 30 days, as they were, and none from before (the feed doesn't render
+// those: feed.New).
+func TestEventsFeedOfALoadedLog(t *testing.T) {
+	t.Parallel()
+	f := newFeeds(t)
+	star(t, f, world.Erin, "frank/dotfiles")
+	was := readFeed(t, f, "/events", "")
+	wantFeed(t, "as it happened", was, "WatchEvent started")
+	saved := []byte(f.do(http.MethodGet, "/_twin/events", "", "").body)
+
+	within := readFeed(t, serveEventsAs(t, "", saved, time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC)), "/events", "")
+	wantFeed(t, "loaded just under 30 days later", within, "WatchEvent started")
+	if len(within) == 1 && len(was) == 1 && (within[0].ID != was[0].ID || !within[0].CreatedAt.Equal(was[0].CreatedAt)) {
+		t.Errorf("loaded, the event is %+v, was %+v", within[0], was[0])
+	}
+	wantFeed(t, "loaded after 30 days", readFeed(t, serveEventsAs(t, "", saved, time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)), "/events", ""))
+}
+
 // feedOmitted are the fields of the feed's schemas that the twin leaves out.
 const feedOmitted = `
 ?actor.display_login not in the description's examples of an organisation, nor known for a bot (E8)

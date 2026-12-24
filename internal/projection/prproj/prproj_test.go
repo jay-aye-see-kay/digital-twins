@@ -20,11 +20,12 @@ import (
 // twin is a log with both domains and a projection of both, subscribed as the
 // server does it, and the log's own domain instances for comparison.
 type twin struct {
-	t    *testing.T
-	log  *eventlog.Log
-	org  *orgdomain.Domain
-	pr   *prdomain.Domain
-	proj *projection.Projection
+	t       *testing.T
+	log     *eventlog.Log
+	org     *orgdomain.Domain
+	pr      *prdomain.Domain
+	proj    *projection.Projection
+	scratch *projection.Projection // rebuilt's
 	// now is the moment reads are made at, if set; otherwise the time of the
 	// last event (the log has no clock).
 	now time.Time
@@ -136,22 +137,27 @@ func (w *twin) db() projection.ReadDB {
 	return db
 }
 
-// rebuilt is the dump of a fresh projection built from the log's events.
+// rebuilt is the dump of a fresh projection built from the log's events. It
+// is one projection's Rebuild each time, which makes a database of its own from
+// nothing: a projection apiece would only make every table twice.
 func (w *twin) rebuilt() string {
 	w.t.Helper()
-	p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New())
-	if err != nil {
-		w.t.Fatal(err)
-	}
-	defer func() {
-		if err := p.Close(); err != nil {
-			w.t.Error(err)
+	if w.scratch == nil {
+		p, err := projection.New(orgproj.New(), consistproj.New(), prproj.New(), faultproj.New())
+		if err != nil {
+			w.t.Fatal(err)
 		}
-	}()
-	if err := p.Rebuild(w.log.Events()); err != nil {
+		w.t.Cleanup(func() {
+			if err := p.Close(); err != nil {
+				w.t.Error(err)
+			}
+		})
+		w.scratch = p
+	}
+	if err := w.scratch.Rebuild(w.log.Events()); err != nil {
 		w.t.Fatal(err)
 	}
-	s, err := p.Dump(context.Background())
+	s, err := w.scratch.Dump(context.Background())
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -226,23 +232,27 @@ func TestStoryCoversEveryEventType(t *testing.T) {
 func TestIncrementalAndRebuildAgree(t *testing.T) {
 	t.Parallel()
 
+	// A subtest each, side by side: the test is the package's longest by far.
 	for _, step := range []time.Duration{0, time.Second} {
-		events, err := tellStory(step).Events()
-		if err != nil {
-			t.Fatal(err)
-		}
-		w := newTwin(t)
-		w.replay(events, func(i int, ev eventlog.Event) {
-			if got, want := w.dump(), w.rebuilt(); got != want {
-				t.Fatalf("event %d (%s, step %v): incremental and rebuilt databases differ\nincremental:\n%s\nrebuilt:\n%s", i+1, ev.Type(), step, got, want)
+		t.Run(step.String(), func(t *testing.T) {
+			t.Parallel()
+			events, err := tellStory(step).Events()
+			if err != nil {
+				t.Fatal(err)
+			}
+			w := newTwin(t)
+			w.replay(events, func(i int, ev eventlog.Event) {
+				if got, want := w.dump(), w.rebuilt(); got != want {
+					t.Fatalf("event %d (%s, step %v): incremental and rebuilt databases differ\nincremental:\n%s\nrebuilt:\n%s", i+1, ev.Type(), step, got, want)
+				}
+			})
+			before := w.dump()
+			if err := w.proj.Rebuild(w.log.Events()); err != nil {
+				t.Fatal(err)
+			}
+			if after := w.dump(); after != before {
+				t.Error("Rebuild in place changed the database")
 			}
 		})
-		before := w.dump()
-		if err := w.proj.Rebuild(w.log.Events()); err != nil {
-			t.Fatal(err)
-		}
-		if after := w.dump(); after != before {
-			t.Error("Rebuild in place changed the database")
-		}
 	}
 }

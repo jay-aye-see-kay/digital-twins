@@ -34,7 +34,7 @@ func parseRegistry(file, data string) ([]contract, error) {
 		cases []contract
 		errs  []error
 	)
-	names, tests := map[string]string{}, map[string]string{}
+	names, tests := map[string]contract{}, map[string]string{}
 	n := 0
 	for line := range strings.Lines(data) {
 		n++
@@ -45,7 +45,7 @@ func parseRegistry(file, data string) ([]contract, error) {
 		c, err := parseRow(line, fmt.Sprintf("%s:%d", file, n))
 		if err == nil {
 			if first, dup := names[c.name]; dup {
-				err = c.bad("listed twice (first at %s): remove one", first)
+				err = c.bad("listed twice (first at %s)%s", first.at, c.twice(first))
 			} else if first, dup := tests[c.test]; dup {
 				err = c.bad("the test %s is listed twice (first at %s): remove one", c.test, first)
 			}
@@ -54,7 +54,7 @@ func parseRegistry(file, data string) ([]contract, error) {
 			errs = append(errs, err)
 			continue
 		}
-		names[c.name], tests[c.test] = c.at, c.at
+		names[c.name], tests[c.test] = c, c.at
 		cases = append(cases, c)
 	}
 	if len(errs) == 0 && len(cases) == 0 {
@@ -85,6 +85,26 @@ func parseRow(line, at string) (contract, error) {
 		return c, c.bad("the source %q isn't a link", c.source)
 	}
 	return c, nil
+}
+
+// twice says what to do about a row whose name an earlier one has. Two that
+// differ are what a union merge leaves of a row one branch edited beside the
+// other's change: both sides' versions, the older being the merge base's.
+func (c contract) twice(first contract) string {
+	var differ []string
+	for _, cell := range []struct{ name, a, b string }{
+		{"test", first.test, c.test}, {"source", first.source, c.source}, {"limitations", first.limitations, c.limitations},
+	} {
+		if cell.a != cell.b {
+			differ = append(differ, cell.name)
+		}
+	}
+	if len(differ) == 0 {
+		return ": remove one"
+	}
+	return fmt.Sprintf(", and they differ in %s: a merge kept both versions of the row; remove the older, which is the one "+
+		"`git show $(git merge-base HEAD^1 HEAD^2):cmd/contracts/contracts.txt` has (HEAD and MERGE_HEAD during a merge), or make one row of the two if it has neither",
+		strings.Join(differ, " and "))
 }
 
 func (c contract) bad(format string, args ...any) error {

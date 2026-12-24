@@ -249,7 +249,7 @@ func TestWebhooksThatCantBeMade(t *testing.T) {
 		return fmt.Sprintf(`{"actor":"owen","type":"app_installation_changed","payload":{"app":"reviewer","org":"acme",%s,"permissions":%s}}`, selection, permissions)
 	}
 	const onLedger, onAll = `"repository_selection":"selected","repositories":["ledger"]`, `"repository_selection":"all"`
-	for _, step := range []struct {
+	steps := []struct {
 		name, line string
 		want       []string // what is owed, or the withheld one's reason
 	}{
@@ -268,10 +268,15 @@ func TestWebhooksThatCantBeMade(t *testing.T) {
 		{"changed while inactive", reviewer(onLedger, string(permissions)), nil},
 		{"made active", `{"actor":"owen","type":"app_webhook_changed","payload":{"app":"reviewer","active":true}}`, []string{"ping: W9"}},
 		{"uninstalled", `{"actor":"owen","type":"app_uninstalled","payload":{"app":"reviewer","org":"acme"}}`, []string{"installation deleted"}},
-	} {
+	}
+	watched := map[string]bool{}
+	for _, step := range steps {
+		watch(watched, step.want)
+	}
+	for _, step := range steps {
 		seq := f.twin.Status().Seq
 		tell(t, f, step.line)
-		got := owedAfter(t, f, seq)
+		got := ofEvents(owedAfter(t, f, seq), watched)
 		ok := len(got) == len(step.want)
 		for i := 0; ok && i < len(got); i++ {
 			d := got[i]

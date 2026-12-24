@@ -248,7 +248,7 @@ func (t *Twin) follow(webhooks webhook.Renderer, items feed.Renderer) error {
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
 	if items != nil {
 		var err error
-		if t.feed, err = feed.New(t.proj, world, items); err != nil {
+		if t.feed, err = feed.New(t.proj, world, items, t.clock.Now()); err != nil {
 			return err //nolint:wrapcheck // it says what it is
 		}
 		observers = []eventlog.Observer{t.feed.Before(), t.proj, t.feed.After()}

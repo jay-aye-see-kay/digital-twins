@@ -142,7 +142,17 @@ func eventsOf(t *testing.T, r reply) []string {
 func TestAppWebhookEvents(t *testing.T) {
 	f, apps := newAppReviewer(t)
 	jwt := "token:" + apps.JWT(world.Reviewer)
-	all := []string{"check_run", "check_suite", "create", "delete", "fork", "issue_comment", "issue_dependencies", "issues", "label", "milestone", "public", "pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread", "push", "repository", "star", "sub_issues", "watch"}
+	// Every event its permissions let it have (the story subscribes to them
+	// all), from the table, so that a new family's event needs no edit here.
+	all := orgdomain.AppEvents(orgdomain.SubscribableEvents(world.ReviewerPermissions()), world.ReviewerPermissions())
+	for _, name := range []string{"check_run", "issue_comment", "pull_request", "push"} {
+		if !slices.Contains(all, name) {
+			t.Fatalf("the reviewer's events %v lack %s", all, name)
+		}
+	}
+	if slices.Contains(all, "installation") || slices.Contains(all, "status") {
+		t.Fatalf("the reviewer's events %v have one every App gets, or one it may not read", all)
+	}
 	check := func(when string, app, installation []string) {
 		t.Helper()
 		if got := eventsOf(t, f.get(jwt, "/app")); !slices.Equal(got, app) {

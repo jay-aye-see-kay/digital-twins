@@ -392,12 +392,24 @@ func (s *reviewerStory) settled() {
 	}
 }
 
-// told are the deliveries since it was last asked, but for those of what the App
-// did itself, which it is told of too.
+// storyEvents are the events the story follows: what the App acts on, and the
+// push and create of the same causes. It is subscribed to every event its
+// permissions allow (docs/base-world.md#app-reviewer), so each family built
+// tells it more, which is that family's tests' to check, not the story's.
+func storyEvents() []string {
+	return []string{
+		"check_run", "check_suite", "create", "issue_comment", "pull_request", "pull_request_review",
+		"pull_request_review_comment", "pull_request_review_thread", "push",
+	}
+}
+
+// told are the deliveries of the story's events since it was last asked, but for
+// those of what the App did itself, which it is told of too.
 func (s *reviewerStory) told() []string {
 	var out []string
 	for _, d := range s.host.heard[s.news:] {
-		if d.body.Sender.Login != reviewerBot {
+		event, _, _ := strings.Cut(d.name, " ")
+		if d.body.Sender.Login != reviewerBot && slices.Contains(storyEvents(), event) {
 			out = append(out, d.name)
 		}
 	}
