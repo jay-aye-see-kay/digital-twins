@@ -22,6 +22,9 @@ type Capture struct {
 	// Name is the directory's name, "<run>-<scenario>".
 	Name  string
 	Files []CaptureFile
+	// Synthetic is a capture of the twin itself, made by a test and never read
+	// from a directory: it is no evidence, and its recording says so.
+	Synthetic bool
 }
 
 // CaptureFile is one numbered file of a capture: a note or an exchange.

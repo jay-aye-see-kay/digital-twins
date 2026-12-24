@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 )
 
 // ErrRecording means a recording file isn't what docs/fidelity.md describes.
@@ -30,6 +31,9 @@ type RecordingHeader struct {
 	Recording string `json:"recording"` // the capture's name, "<run>-<scenario>"
 	Capture   string `json:"capture"`   // the capture's directory, from the repository root
 	Version   int    `json:"version"`
+	// Synthetic is a recording of the twin's own answers, which exercises the
+	// replay and is evidence of nothing: loadRecording refuses it.
+	Synthetic bool `json:"synthetic,omitempty"`
 }
 
 // Step is one exchange of a recording.
@@ -47,7 +51,11 @@ type Step struct {
 	Kind string `json:"kind"`
 	// At is when GitHub answered (its Date header), in RFC 3339. It is an
 	// input, not a compared value: the replay sets the twin's clock to it.
-	At       string       `json:"at"`
+	At string `json:"at"`
+	// Origin is what the request was sent to: nothing for the API, or the
+	// registry's (OriginContainer, OriginNPM). A download that a registry
+	// redirected to another host is that registry's.
+	Origin   string       `json:"origin,omitempty"`
 	Request  StepRequest  `json:"request"`
 	Response StepResponse `json:"response"`
 }
@@ -60,10 +68,12 @@ const (
 
 // StepRequest is the request, with IDs, node IDs, SHAs and cursors that GitHub
 // gave earlier replaced by their placeholders, so the replay can put the
-// twin's values in. Authorization is left out: the persona says who sent it.
+// twin's values in. The API's has no Authorization, as the persona says who sent
+// it. A registry's has one if it sent one: {{credential}} is the persona's GitHub
+// token, and {{token:12}} the registry token that step 12 gave.
 type StepRequest struct {
 	Method  string      `json:"method"`
-	Path    string      `json:"path"` // path and query, without the origin
+	Path    string      `json:"path"` // path and query, without the origin; or {{location:12}} and more of a query, for the URL step 12 gave
 	Headers [][2]string `json:"headers"`
 	Body    any         `json:"body"`
 }
@@ -97,6 +107,29 @@ func (r *Recording) JSONL() ([]byte, error) {
 		return nil, err
 	}
 	return b.Bytes(), nil
+}
+
+// ErrSynthetic means a recording of the twin itself stands where one of GitHub
+// belongs.
+var ErrSynthetic = errors.New("a synthetic recording is not evidence")
+
+// loadRecording reads a scenario's recording under root. Everything that scores
+// or counts recordings reads them here, so none of them is of the twin itself.
+func loadRecording(root string, s Scenario) (*Recording, error) {
+	path := s.RecordingPath(root)
+	f, err := os.Open(path) //nolint:gosec // G304: a repository file
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRecording, err)
+	}
+	defer func() { _ = f.Close() }()
+	rec, err := ReadRecording(f)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	if rec.Header.Synthetic {
+		return nil, fmt.Errorf("%w: %s", ErrSynthetic, path)
+	}
+	return rec, nil
 }
 
 // ReadRecording reads a recording written by WriteJSONL.

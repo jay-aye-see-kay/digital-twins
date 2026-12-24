@@ -13,10 +13,14 @@ type Scenario struct {
 	Skip    string // why it isn't replayed; empty if it is
 
 	// Milestone is the milestone (tasks/milestones.md) whose values this
-	// scenario scores: 1 to 4, or 0 for the foundations' captures, which
+	// scenario scores, or 0 for the foundations' captures, which
 	// predate the plan. Recordings count towards any milestone's operation
 	// coverage whatever their scenario's milestone.
 	Milestone int
+
+	// Packages replays against the lab world with packages told on top of it
+	// (lab.NewPackagesPlan), and the personas' tokens with their scopes.
+	Packages bool
 
 	// SkipPaths are request path prefixes whose reads aren't replayed, for a
 	// scenario that also reads outside the lab world; SkipWhy says why.
@@ -144,8 +148,12 @@ func (s Scenario) RecordingPath(root string) string {
 	return filepath.Join(root, "recordings", s.Name+".jsonl")
 }
 
-// API is "GraphQL" or "REST": which API a step reads.
+// API is "GraphQL" or "REST", which API a step reads, or the name of the registry
+// it was sent to.
 func API(s Step) string {
+	if s.Origin != OriginAPI {
+		return originName(s.Origin)
+	}
 	if strings.HasPrefix(s.Request.Path, "/graphql") {
 		return "GraphQL"
 	}

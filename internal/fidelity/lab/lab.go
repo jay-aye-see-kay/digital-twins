@@ -224,9 +224,11 @@ type planAct struct {
 }
 
 // NewPlan tells the whole lab.
-func NewPlan() (*Plan, error) {
+func NewPlan() (*Plan, error) { return plan(sorted()) }
+
+func plan(all []tagged) (*Plan, error) {
 	p := &Plan{}
-	w, acts, err := tell(sorted())
+	w, acts, err := tell(all)
 	if err != nil {
 		return nil, err
 	}

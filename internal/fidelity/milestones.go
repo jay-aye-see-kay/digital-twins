@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
@@ -37,7 +38,7 @@ type Call struct{ Method, Path, Version string }
 func calls(rec *Recording) []Call {
 	var out []Call
 	for _, st := range rec.Steps {
-		if strings.HasPrefix(st.Request.Path, "/graphql") {
+		if st.Origin != OriginAPI || strings.HasPrefix(st.Request.Path, "/graphql") {
 			continue
 		}
 		v := Versions()[0]
@@ -79,6 +80,9 @@ type MilestoneResult struct {
 
 	// The values of the write steps among them, and how many matched.
 	WriteCompared, WriteMatched int
+
+	// Protocols are the registries', for the milestone they belong to.
+	Protocols []ProtocolResult
 }
 
 // Remaining is the values still to fix: everything that diverges except what
@@ -87,8 +91,9 @@ func (m MilestoneResult) Remaining() int { return m.NotImpl + m.Fixable + m.Unex
 
 // Met says whether the milestone is at 100%: every in-scope operation and
 // field implemented, every operation recorded in both API versions, every
-// GraphQL coordinate selected in a recording, and no divergence left but
-// ones nothing can fix.
+// GraphQL coordinate selected in a recording, every request of its registries'
+// protocols recorded as a viewer who may and one who may not, and no divergence
+// left but ones nothing can fix.
 func (m MilestoneResult) Met() bool {
 	if m.Operations == 0 || m.Scenarios == 0 || m.Compared == 0 {
 		return false
@@ -97,6 +102,9 @@ func (m MilestoneResult) Met() bool {
 		if m.Recorded[v] < m.Operations {
 			return false
 		}
+	}
+	if slices.ContainsFunc(m.Protocols, func(p ProtocolResult) bool { return !p.recorded() }) {
+		return false
 	}
 	return m.Implemented == m.Operations && m.FieldsDone == m.Fields && m.MutDone == m.Mutations &&
 		m.FieldsRecorded == m.Fields && m.MutRecorded == m.Mutations && m.Unsupported == 0 && m.Remaining() == 0
@@ -168,8 +176,8 @@ func recordedVersions(ops []scope.Op, recorded []Call) map[string]map[string]boo
 }
 
 // milestones builds the results from the scope, what the twin implements and
-// the recorded calls, and the scored scenarios.
-func milestones(root string, recorded []Call, scenarios []ScenarioResult) ([]MilestoneResult, error) {
+// the recorded calls and registry requests, and the scored scenarios.
+func milestones(root string, recorded []Call, protocol []ProtocolCall, scenarios []ScenarioResult) ([]MilestoneResult, error) {
 	sf, err := loadScope(root)
 	if err != nil {
 		return nil, err
@@ -188,6 +196,9 @@ func milestones(root string, recorded []Call, scenarios []ScenarioResult) ([]Mil
 				r.Scenarios++
 				r = r.withValues(sc)
 			}
+		}
+		if m == protocolMilestone {
+			r.Protocols = protocolResults(protocol, scenarios)
 		}
 		out = append(out, r)
 	}
@@ -282,6 +293,9 @@ func (m MilestoneResult) write(p func(string, ...any)) {
 	p("      REST operations   %d in scope: %d implemented, recorded %s\n", m.Operations, m.Implemented, strings.Join(rec, ", "))
 	p("      GraphQL           %d fields: %d implemented, %d recorded; %d mutations: %d implemented, %d recorded\n", m.Fields, m.FieldsDone, m.FieldsRecorded, m.Mutations, m.MutDone, m.MutRecorded)
 	p("      GraphQL evidence  %d fields and %d mutations returned non-null data at least once\n", m.FieldsNonNull, m.MutNonNull)
+	for _, r := range m.Protocols {
+		r.write(p)
+	}
 	if m.Scenarios == 0 {
 		p("      values            no scenario belongs to it yet\n")
 		return

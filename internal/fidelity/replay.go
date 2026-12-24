@@ -78,19 +78,19 @@ type StepResult struct {
 const WhereRequest = "request"
 
 // Replay runs a recording's steps against a fresh twin over HTTP, in order,
-// with the twin's clock set to the moment GitHub answered each, and compares
+// each to the origin it names, with the twin's clock set to the moment GitHub
+// answered it, and compares
 // every response with GitHub's. A write is sent like a read, as its persona,
 // at its time: if the twin implements it, it makes the event; if not, it
 // answers "not implemented" and the world's seed holds the event the lab
 // told in its place (docs/fidelity.md#writes). topic names a step's area from
 // its cause.
-
 func Replay(ctx context.Context, rec *Recording, world World, topic func(Step) string) ([]StepResult, error) {
 	first, ok := firstStep(rec)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s has no steps", ErrReplay, rec.Header.Recording)
 	}
-	r, err := newReplayer(world, first) //nolint:contextcheck // building a twin and its server takes no context: nothing in it is cancellable
+	r, err := newReplayer(world, first, rec) //nolint:contextcheck // building a twin and its server takes no context: nothing in it is cancellable
 	if err != nil {
 		return nil, err
 	}
@@ -150,6 +150,10 @@ type replayer struct {
 	later      []feedLine // lab lines held back, in order (World.Feed)
 	implements func(op string) bool
 	refused    map[int]string // World.Refused
+
+	registries  map[string]*httptest.Server // by origin, those the recording uses
+	removeBlobs func()                      // the registries' bytes
+	declined    map[int]string              // by step, what a registry said it doesn't implement
 }
 
 // A feedLine is one seed line held back until the clock reaches its time.
@@ -166,18 +170,18 @@ var ErrOffline = errors.New("the replay only talks to the twin")
 // The twin's URLs name api.github.com, so a client that followed one would
 // otherwise call real GitHub.
 type twinOnly struct {
-	host string
-	next http.RoundTripper
+	hosts []string
+	next  http.RoundTripper
 }
 
 func (t twinOnly) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.URL.Host != t.host {
+	if !slices.Contains(t.hosts, req.URL.Host) {
 		return nil, fmt.Errorf("%w: %s", ErrOffline, req.URL)
 	}
 	return t.next.RoundTrip(req) //nolint:wrapcheck // the twin's own answer, passed through
 }
 
-func newReplayer(world World, start time.Time) (*replayer, error) {
+func newReplayer(world World, start time.Time, rec *Recording) (*replayer, error) {
 	clk, err := clock.NewManual(start)
 	if err != nil {
 		return nil, fmt.Errorf("%w: clock: %w", ErrReplay, err)
@@ -186,40 +190,60 @@ func newReplayer(world World, start time.Time) (*replayer, error) {
 	if err != nil {
 		return nil, err
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	blobs, removeBlobs, err := openBlobs(rec)
 	if err != nil {
+		return nil, err
+	}
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: blobs})
+	if err != nil {
+		removeBlobs()
 		return nil, fmt.Errorf("%w: twin: %w", ErrReplay, err)
 	}
 	h, err := server.New(tw, server.WithAPIURL(githubAPI))
 	if err != nil {
-		return nil, errors.Join(fmt.Errorf("%w: server: %w", ErrReplay, err), tw.Close())
+		err = errors.Join(fmt.Errorf("%w: server: %w", ErrReplay, err), tw.Close())
+		removeBlobs()
+		return nil, err
 	}
 	if world.Wrap != nil {
 		h = world.Wrap(h)
 	}
 	srv := httptest.NewServer(h)
 	base := srv.Client()
+	hosts := []string{srv.Listener.Addr().String()}
+	registries := serveRegistries(tw, rec)
+	for _, s := range registries {
+		hosts = append(hosts, s.Listener.Addr().String())
+	}
 	// A recording compares the twin's own answer, so redirects (a 302 to
 	// public_members) are compared, never followed.
 	client := &http.Client{
-		Transport:     twinOnly{host: srv.Listener.Addr().String(), next: base.Transport},
+		Transport:     twinOnly{hosts: hosts, next: base.Transport},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return &replayer{
 		tw: tw, srv: srv, client: client, tokens: world.Tokens, jwts: world.JWTs, minted: world.Minted,
 		now: start, later: later, implements: world.Implements, refused: world.Refused,
+		registries: registries, removeBlobs: removeBlobs, declined: map[int]string{},
 	}, nil
 }
 
 func (r *replayer) close() {
 	r.srv.Close()
+	for _, s := range r.registries {
+		s.Close()
+	}
 	_ = r.tw.Close()
+	r.removeBlobs()
 }
 
 func (r *replayer) step(ctx context.Context, b *binder, s Step) (StepResult, error) {
 	res := StepResult{Step: s}
 	if err := r.setClock(ctx, s.At); err != nil {
 		return res, err
+	}
+	if s.Origin != OriginAPI {
+		return r.registryStep(ctx, b, s)
 	}
 	req, missing, err := r.request(ctx, b, s, false)
 	if err != nil {
@@ -250,13 +274,10 @@ func (r *replayer) step(ctx context.Context, b *binder, s Step) (StepResult, err
 		}
 	}
 	if missing != "" && req == nil {
-		n := 1 + len(s.Response.Headers) + leaves(s.Response.Body)
-		res.Compared = n
-		d := Divergence{Where: WhereRequest, Kind: DivUnbound, GitHub: missing, Values: n}
+		res = unboundStep(s, missing)
 		if got.status != 0 {
-			d.Twin = fmt.Sprintf("asked with 1 instead: %d %s", got.status, clip(string(raw)))
+			res.Divergences[0].Twin = fmt.Sprintf("asked with 1 instead: %d %s", got.status, clip(string(raw)))
 		}
-		res.Divergences = []Divergence{d}
 		return res, nil
 	}
 	if missing == "" {
@@ -282,11 +303,18 @@ func (r *replayer) step(ctx context.Context, b *binder, s Step) (StepResult, err
 	return comparedStep(res, b, got, raw, first), nil
 }
 
+// unboundStep is a step that wasn't sent, as the twin never gave what a
+// placeholder of its request stands for: every value of the answer diverges.
+func unboundStep(s Step, missing string) StepResult {
+	n := 1 + len(s.Response.Headers) + leaves(s.Response.Body)
+	return StepResult{Step: s, Compared: n, Divergences: []Divergence{{Where: WhereRequest, Kind: DivUnbound, GitHub: missing, Values: n}}}
+}
+
 func comparedStep(res StepResult, b *binder, got answer, raw, first []byte) StepResult {
 	s := res.Step
 	res.Unsupported = first != nil || got.status == http.StatusNotImplemented ||
 		(strings.HasPrefix(s.Request.Path, graphQLPath) && len(notImplementedPaths(raw)) > 0)
-	c := &comparison{b: b, stepAt: fmt.Sprintf("step %03d", s.N), bestMatch: bestMatch(s.Request.Path)}
+	c := &comparison{b: b, step: s, stepAt: fmt.Sprintf("step %03d", s.N), bestMatch: bestMatch(s.Request.Path)}
 	compareResponse(c, s.Response, got, raw, first)
 	res.Compared, res.Divergences, res.Twin = c.compared, c.divs, raw
 	return res

@@ -98,6 +98,9 @@ type binder struct {
 	// failed: the same time at the same rank later is a repeat of that
 	// divergence, not a new one (a moment shown on every later read).
 	failed map[int]boundTime
+	// gave is, per class (clsToken, clsLocation), what a registry of the twin's
+	// gave at each step.
+	gave map[string]map[int]string
 }
 
 // repeatPrefix starts the message of a divergence that repeats an earlier
@@ -114,6 +117,7 @@ func newBinder() *binder {
 	return &binder{
 		strict: map[string]map[int]string{}, owner: map[string]map[string]int{},
 		firstAt: map[string]string{}, cursors: map[int]string{}, etags: map[int]string{}, failed: map[int]boundTime{},
+		gave: map[string]map[int]string{},
 	}
 }
 
@@ -141,6 +145,9 @@ func (b *binder) bind(class string, key int, twin, where string) string {
 // lookup is the twin's value for a placeholder, for a request.
 func (b *binder) lookup(p placeholder) (string, bool) {
 	switch p.class {
+	case clsToken, clsLocation:
+		v, ok := b.gave[p.class][p.key]
+		return v, ok
 	case clsCursor:
 		v, ok := b.cursors[p.key]
 		return v, ok
@@ -211,6 +218,7 @@ func iso(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 // divergences and counting the values compared.
 type comparison struct {
 	b        *binder
+	step     Step   // its request, and the origin it went to
 	stepAt   string // "step 017" for binding messages
 	compared int
 	divs     []Divergence
@@ -397,7 +405,7 @@ func (c *comparison) bindOne(where string, p placeholder, s string) (string, str
 		return "not in the format of " + p.String(), DivFormat
 	}
 	switch p.class {
-	case clsID, clsSHA:
+	case clsID, clsSHA, clsUpload:
 		return c.b.bind(p.class, p.key, s, c.at(where)), DivIdentity
 	case clsNode:
 		if !isNode(s) || nodeTag(s) != p.tag {
@@ -407,6 +415,10 @@ func (c *comparison) bindOne(where string, p placeholder, s string) (string, str
 			return "not a node ID with the prefix " + p.tag, DivFormat
 		}
 		return c.b.bind(p.class, p.key, s, c.at(where)), DivIdentity
+	case clsToken:
+		if s == "" {
+			return "an empty token", DivFormat
+		}
 	case clsCursor:
 		if s == "" {
 			return "an empty cursor", DivFormat
@@ -453,6 +465,8 @@ func (c *comparison) template(where, rec, twin string) string {
 			re.WriteString(`(\d+)`)
 		case clsSHA:
 			re.WriteString(`([0-9a-f]{40})`)
+		case clsUpload:
+			re.WriteString(`([^/?#]+)`)
 		case clsCursor:
 			re.WriteString(`([^&>]+)`) // in a URL's query
 		default:

@@ -192,9 +192,8 @@ GraphQL: nothing in. `Package` and the types around it, the `packages` fields of
 | The [npm registry](packages.md#the-npm-registry): packuments, tarballs, publishes, dist-tags | in | the same, for npm |
 | Maven, Gradle, NuGet, RubyGems, the legacy Docker registry | [later](packages.md#later) | other permission models and protocols |
 
-**A registry's requests aren't operations** in GitHub's description, so the block doesn't count them, as it doesn't count git's. MET would say that the 24 REST operations are recorded and replay, and nothing about a pull or a publish. The milestone isn't at 100% until these hold too:
+**A registry's requests aren't operations** in GitHub's description, so the block counts them [on lines of their own](fidelity.md#registry-protocols). MET needs each request the design has `in` recorded from `ghcr.io` or `npm.pkg.github.com`, as a viewer who may and one who may not, and the twin answering the same. It says nothing of one thing more that 100% needs:
 
-- Each request the design has `in` is recorded from `ghcr.io` or `npm.pkg.github.com`, as a viewer who may and one who may not, and the twin answers the same.
 - The [`registry_package`](packages.md#webhooks) deliveries are recorded, as [milestone 7](#milestone-7-webhooks) asks of any payload.
 
 Until then the protocols are believed. `docker`, `crane` or `npm` working against the twin isn't evidence: it shows that the client accepts the answers, not that GitHub gives them. An anonymous probe of a public package is evidence only of what such a caller sees.
@@ -251,6 +250,7 @@ A milestone is at **100%** when its block reads **MET**, which means all of:
 | Every `in` field and mutation is implemented | `internal/github/graphql/fields.txt` against `graphql.txt` |
 | Every `in` GraphQL field and mutation is selected by a valid recorded operation | [GraphQL coverage](fidelity.md#graphql-selection-coverage); non-null evidence is reported separately |
 | No request in the milestone's scenarios needs pruning or gets an unsupported answer | the original requests, before any partial credit for reduced queries |
+| Every `in` request of a registry's protocol is recorded as a viewer who may and one who may not (milestone 8) | [the protocols' lines](fidelity.md#registry-protocols) |
 | Every `in` operation has a recorded call in **both** API versions | the recordings' requests, matched to operations by method and path template |
 | Every scenario belonging to the milestone (its `Milestone` in `Scenarios()`) replays with no unexplained divergence, no value the twin calls not implemented, and no divergence under a cause the twin could fix | the replay |
 

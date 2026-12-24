@@ -30,6 +30,15 @@ import (
 //	{{int}}            an integer that varies per request (format only)
 //	{{request-id}}     GitHub's request ID (format only)
 //
+// and, on a registry's origin (normalise_registry.go):
+//
+//	{{upload:1}}       the 1st distinct upload session's ID
+//	{{signed}}         a part of a signed URL, or of an upload's state (any text)
+//	{{token}}          the registry token /token gave (any); {{token:12}} in a
+//	                   request, the one step 12 gave
+//	{{credential}}     in a request, the persona's GitHub token
+//	{{location:12}}    in a request, the URL in step 12's Location
+//
 // Keys of id, node, sha, cursor and etag are numbered by first appearance in the
 // capture, so "the same ID in two places" survives normalisation. Time keys
 // are dense ranks, so order and equality survive and values don't.
@@ -51,8 +60,15 @@ const (
 	clsInt       = "int"
 	clsRequestID = "request-id"
 	clsIP        = "ip" // the capture library's "<client ip>" redaction
-	tagNum       = "num"
-	tagPred      = "pred" // one less than the ID, in a request's since
+	// The registries'.
+	clsUpload     = "upload"
+	clsSigned     = "signed"
+	clsToken      = "token"
+	clsCredential = "credential"
+	clsLocation   = "location"
+
+	tagNum  = "num"
+	tagPred = "pred" // one less than the ID, in a request's since
 )
 
 // Timestamp formats a time placeholder records.

@@ -41,7 +41,7 @@ A series of matching exchanges need not make a working client. The ordinary HTTP
 
 ## Recordings
 
-A recording, `recordings/<scenario>.jsonl`, is one capture normalised. Its first line is a header (`recording`, `capture`, `version`), then one step per exchange: the capture file's number and name, the **cause** (the text of the last `note` before it), the persona, whether it's a `read` or a `write` (any method but GET, or a GraphQL mutation; a POST to `/graphql` that isn't a mutation, such as validation's malformed bodies, is a read), `at` (GitHub's `Date`, the moment it answered), the request and the response.
+A recording, `recordings/<scenario>.jsonl`, is one capture normalised. Its first line is a header (`recording`, `capture`, `version`), then one step per exchange: the capture file's number and name, the **cause** (the text of the last `note` before it), the persona, whether it's a `read` or a `write` (any method but GET, or a GraphQL mutation; a POST to `/graphql` that isn't a mutation, such as validation's malformed bodies, is a read), `at` (GitHub's `Date`, the moment it answered), the request and the response. A step sent to a package registry also has its `origin` ([below](#a-registrys-exchanges)); one with none was sent to the API.
 
 Recordings are generated, never edited. A capture that looks wrong is re-captured, or raised with the human. `RecordingVersion` changes when the normaliser does.
 
@@ -62,9 +62,42 @@ Values GitHub chose become placeholders `{{class:key:tag}}`, numbered by first a
 
 Requests get the same placeholders, so a request that sends back a GitHub ID, SHA, cursor, ETag or `Last-Modified` sends the twin's. A `per_page` or `page` value, and a `since` that is a timestamp, are kept as written, in the path and in `Link` headers alike: they are the request's numbers, not IDs, and binding a small one to an ID would rewrite it wherever that ID shows (recording version 5). A numeric `since` is still an ID (`/users?since=`, `/organizations?since=`); one that is no known ID but one less than a known one becomes `{{id:K:pred}}`, sent and matched as that ID minus 1 (`/users?since=` alpha's ID minus 1, to list from alpha; recording version 7). `GET /meta`'s body is GitHub-wide constants (keys, address ranges, host names), so only its `<client ip>` redactions become placeholders: its digits are never IDs, though many spell one, such as `pipelinesghubeus2` (recording version 6). The request ID a message quotes ("please include the request ID CE8C:1AE56A:...") is a `request-id` placeholder, format only, as the header is (recording version 11). A SHA in a request body that an earlier answer gave becomes its placeholder, as one in a path does, so a ref made at main's tip is made at the twin's tip; a SHA no answer gave, one the client worked out, stays as sent (recording version 12). A SHA a request sends before any answer gives it, one the capture made up (`git-rest`'s `0123456789abcdef...` for an object that doesn't exist), stays as sent in the path, the body and the answers that quote it, so the twin is asked about the same SHA (recording version 14). A user's noreply address (`<id>+<login>@users.noreply.github.com`) in a request body, once an answer has given that ID, becomes the twin's address for that user (recording version 13). A string under `color`, `client_id`, `temp_clone_token` or `documentation_url` is kept as GitHub wrote it: a colour, an App's client ID, a random clone credential and a documentation URL hold no ID, though their digits may spell one (the 3 of `https://docs.github.com/v3/search` is the API's version, not GitHub's account 3; recording version 8). A number in a request's path is bound to an ID only once an earlier answer has given that ID: a request can't send back what GitHub hasn't said yet, so `org-users` 022's `organization-roles/1`, sent before `GET /users` gives mojombo (user 1), is the request's own 1, and `issues-rest` 062's issue 6 a number (recording version 9). `content-length` and `x-github-edge-region` are dropped. A capture that already contains `{{` fails loudly.
 
+### A registry's exchanges
+
+A capture can mix the API, the container registry (`https://ghcr.io`) and the npm registry (`https://npm.pkg.github.com`). The URL says which, and the step's `origin` is `container`, `npm` or nothing. A URL on any other host is an error, unless a registry's `Location` led there: it is then that registry's step.
+
+Nearly all a registry says is what somebody pushed, so its rules (`normalise_registry.go`) are the reverse of the API's: everything is kept and compared by value, but for this.
+
+| Placeholder | What |
+| --- | --- |
+| `{{token}}` | The registry token `/token` gave. In a request, `{{token:12}}` is the one step 12 gave |
+| `{{credential}}` | In a request, the persona's own GitHub token. For `Basic` it is the password |
+| `{{signed}}` | The parts of a redirect's `Location` that aren't its scheme or a digest, its host and ticket among them; and the query of an upload's |
+| `{{upload:1}}` | An upload session's ID, in `Docker-Upload-UUID` and `Location`: a bijection, as IDs are |
+| `{{location:12}}` | In a request, the URL that step 12's `Location` gave for a download or an upload, before what the client added to its query |
+| `time`, `etag`, `date`, `request-id` | As the API's, for GitHub's own: a packument's `modified` and `time`, `Last-Modified`, and an `ETag` that isn't a digest's |
+
+- **A digest is content**, over the API too: `sha256:…` is never searched for IDs. So is npm's `shasum`, which the API's rules would take for a commit's SHA, and a date in an image's config.
+- **`Content-Length`** is kept for a `HEAD` of what a digest names, which says its size nowhere else.
+- **A redirect's host isn't compared**, as the twin's downloads are [on its own origin](packages.md#where-blobs-come-from). A capture should follow the redirect, for the bytes to be.
+
+What a capture has to write down for this:
+
+| In | Write |
+| --- | --- |
+| A request's `authorization` | `Basic <alpha token>` or `Bearer <alpha token>` for the persona's own, `Bearer <an invalid token>` for `invalid`'s, and `Bearer <the token of 012>` for what exchange 012 gave. Nothing, if nothing was sent. Anything else is refused, without repeating it |
+| A request's `body` | Its text as a JSON string, or `{"base64": "…"}`. Never parsed: a manifest's digest is of its exact bytes |
+| A ticket or a token | Any stand-in, the same one in the `Location` and in the URL of the request that follows it |
+
+The replay serves the registries' origins beside the API's, for a recording that uses them, at GitHub's addresses as far as the twin can tell. A 501 in a registry's shape is "not implemented" like the API's. So is a step that can't be sent because the one that should have given its token or `Location` was a 501.
+
+**The seed.** A scenario with `Packages` set replays against the lab with packages told on top (`lab/packages.go`): one for each way of being read, and tokens with the packages scopes. The test org has none of them: they are what a capture reads and no API can make. Tell there what the organisation held when a capture began. What the capture itself pushes needs no act. If a chapter tells it for later captures' sake, the replayed request claims its event as a REST write does ([writes](#writes)).
+
+**The synthetic recording.** `internal/fidelity/testdata/synthetic/registries.jsonl` is made by a test from the twin itself, and replayed against another one with other tokens, tickets and sessions. It exercises all of this and is evidence of nothing. Its header says `synthetic`, and whatever scores or counts recordings refuses one that does. `SYNTHETIC=write mise run t -- ./internal/fidelity -run TestSyntheticRecording` makes it again when the twin's answers change.
+
 ## Replaying
 
-Each recording replays against **one fresh twin**, seeded with the [lab world](#the-lab-world), with a manual clock. Before each step the replay sets the clock to the step's `at` through `POST /_twin/clock` (it never moves back). **Writes are sent too**, as the recorded persona at the recorded time, and compared like reads ([writes](#writes)). Each persona sends its lab token, with the persona's real scopes and gh's client ID; `anon` sends none, `invalid` a token the twin doesn't know. The replay never follows a redirect (a 302 is compared as the twin's answer) and refuses any host but the twin's, so it can't call GitHub through a URL the twin wrote. A request body the capture kept as a string, because it wasn't JSON, is sent as it was.
+Each recording replays against **one fresh twin**, seeded with the [lab world](#the-lab-world), with a manual clock. Before each step the replay sets the clock to the step's `at` through `POST /_twin/clock` (it never moves back). **Writes are sent too**, as the recorded persona at the recorded time, and compared like reads ([writes](#writes)). Each persona sends its lab token, with the persona's real scopes and gh's client ID; `anon` sends none, `invalid` a token the twin doesn't know. The replay never follows a redirect (a 302 is compared as the twin's answer) and refuses any host but the twin's own origins, so it can't call GitHub through a URL the twin wrote. A request body the capture kept as a string, because it wasn't JSON, is sent as it was.
 
 **Matching.** A shared binder carries what each placeholder stood for through the recording:
 
@@ -173,6 +206,10 @@ The gh CLI is checked against the same world separately, as a consumer: [gh agai
 ## Milestones
 
 After the scenarios and causes, `mise run fidelity` prints a block per milestone ([milestones-scope](milestones-scope.md#how-a-milestone-is-scored)): the in-scope REST operations implemented (the operations table) and recorded in each API version, the in-scope GraphQL fields and mutations implemented (`fields.txt`), and the values of the scenarios whose `Milestone` is set, split into matched, not implemented, fixable, nothing to fix (`nothingToFix` in `internal/fidelity/milestones.go`) and unexplained. A milestone reads MET only when everything is implemented and recorded (including each in-scope GraphQL field and mutation selected in a recording) and nothing fixable remains. The operations table is the one source of truth for what is implemented: `GET /rate_limit` (`rate-limit/get`) is in it and served through ogen like the rest, so the scorer has no exceptions. Existing scenarios have `Milestone` 0 and aren't scored under one; their recorded requests still count towards operation coverage.
+
+### Registry protocols
+
+Milestone 8's block also has a line for each registry: the requests of its protocol that are in scope (`protocolRequests` in `internal/fidelity/protocol.go`, as no description of GitHub's lists them), how many are recorded as a viewer who may and how many as one who may not, and the values of the milestone's scenarios. It names what is missing once anything is recorded. A refusal is a 401 or a 403, or npm's 404. A few requests are refused to nobody, such as a download with its ticket. The milestone isn't MET while a line has a gap.
 
 ### GraphQL selection coverage
 

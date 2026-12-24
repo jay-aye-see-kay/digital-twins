@@ -48,12 +48,7 @@ func RecordedGraphQL(root string) (*GraphQLCoverage, error) {
 		if s.Skip != "" {
 			continue
 		}
-		f, err := os.Open(s.RecordingPath(root))
-		if err != nil {
-			return nil, fmt.Errorf("graphql coverage: %w", err)
-		}
-		rec, err := ReadRecording(f)
-		_ = f.Close()
+		rec, err := loadRecording(root, s)
 		if err != nil {
 			return nil, err
 		}
