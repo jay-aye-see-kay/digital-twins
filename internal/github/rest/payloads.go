@@ -23,8 +23,8 @@ import (
 
 // payloadBuilder makes one webhook event's own members, in GitHub's order: a
 // check_run event's is check_run. The frame around it (service.payload) adds
-// action and sender, and to an event about a repository the repository,
-// organization and, for an App, installation members.
+// action and sender, to an event about a repository or an organisation the
+// repository, organization and, for an App, installation members.
 //
 // x is a request nobody made: its viewer and credential are p.Credential's,
 // so s's representations answer as a GET with that installation's token would.
@@ -90,6 +90,18 @@ func payloadBuilders() map[string]payloadBuilder {
 		"star": starPayload,
 		// watch: nothing beside the envelope.
 		"watch": repositoryPayload,
+		// organization: an invitation, or a membership as its own GET has it.
+		"organization": organizationPayload,
+		// team: the team, and what an edit changed.
+		"team": teamPayload,
+		// membership: who, and the team.
+		"membership": membershipPayload,
+		// team_add: the team, beside the repository it is given to.
+		"team_add": teamPayload,
+		// member: the collaborator, and what they may do.
+		"member": memberPayload,
+		// org_block: who.
+		"org_block": orgBlockPayload,
 	}
 }
 
@@ -151,10 +163,15 @@ func (s *service) payload(ctx context.Context, x *exchange, p webhook.Payload, b
 	for _, k := range own.keys {
 		o.set(k, own.vals[k])
 	}
-	if p.Repo == 0 {
+	switch {
+	case p.Repo != 0:
+		err = s.payloadRepo(ctx, x, p, o)
+	case p.Org != "":
+		err = s.payloadOrg(ctx, x, p.Org, o)
+	default: // about the App itself
 		return o.set("sender", sender), nil
 	}
-	if err := s.payloadRepo(ctx, x, p, o); err != nil {
+	if err != nil {
 		return nil, err
 	}
 	o.set("sender", sender)
@@ -185,7 +202,12 @@ func (s *service) payloadRepo(ctx context.Context, x *exchange, p webhook.Payloa
 		return nil
 	}
 	repo.set("custom_properties", customProperties(r))
-	org, err := s.reader.Owner(ctx, r.Owner.Login)
+	return s.payloadOrg(ctx, x, r.Owner.Login, o)
+}
+
+// payloadOrg sets a payload's organisation.
+func (s *service) payloadOrg(ctx context.Context, x *exchange, login string, o *obj) error {
+	org, err := s.reader.Owner(ctx, login)
 	if err != nil {
 		return fmt.Errorf("payload organization: %w", err)
 	}

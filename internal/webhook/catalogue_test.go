@@ -2,6 +2,7 @@ package webhook
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -69,7 +70,8 @@ func TestEveryEventTypeHasARow(t *testing.T) {
 // TestUnbuiltCausesNameTheirRepository: every type a family withholds is about
 // a repository, so its Apps can be found. A package's is the one it is linked to,
 // which its event doesn't name, an issue type's are
-// those of its issues, and a lost star's those its user had starred.
+// those of its issues, a lost star's those its user had starred, a lost
+// collaborator's those they reached, and an organisation's event has none.
 func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	t.Parallel()
 	c, err := newCatalogue(families(), silent(), eventTypes())
@@ -79,7 +81,8 @@ func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	for _, p := range payloads() {
 		for _, r := range c.rules[p.EventType()] {
 			if r.event == "installation" || r.event == "installation_repositories" || r.event == "ping" || r.event == "registry_package" ||
-				p.EventType() == orgdomain.TypeIssueTypeDeleted || r.event == "star" {
+				p.EventType() == orgdomain.TypeIssueTypeDeleted || r.event == "star" ||
+				slices.Contains([]string{"organization", "team", "membership", "team_add", "member", "org_block"}, r.event) {
 				continue
 			}
 			if _, err := repoOf(p); err != nil {

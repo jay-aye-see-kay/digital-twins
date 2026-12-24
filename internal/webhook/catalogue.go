@@ -63,6 +63,12 @@ func families() []Family {
 		deletion(),
 		star(),
 		watch(),
+		organization(),
+		team(),
+		membership(),
+		teamAdd(),
+		member(),
+		orgBlock(),
 	}
 }
 

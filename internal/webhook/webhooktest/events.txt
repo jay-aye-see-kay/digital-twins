@@ -93,3 +93,18 @@ delete
 star created
 star deleted
 watch started
+organization member_invited
+organization member_added
+team created
+team edited
+team deleted
+team added_to_repository
+team removed_from_repository
+membership added
+membership removed
+team_add
+member added
+member edited
+member removed
+org_block blocked
+org_block unblocked

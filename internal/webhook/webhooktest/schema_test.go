@@ -8,7 +8,7 @@ import (
 
 const testSchemas = `{"bodies": {"thing made": "thing-made"}, "schemas": {
 "thing-made": {"type": "object", "required": ["action", "thing", "count"], "properties": {
-	"action": {"type": "string", "enum": ["made"]}, "tags": {"type": "array", "items": {"type": "string", "enum": ["old"]}}, "count": {"type": "integer", "minimum": 0, "maximum": 10}, "note": {"type": "string"},
+	"action": {"type": "string", "enum": ["made"]}, "tags": {"type": "array", "maxItems": 2, "items": {"type": "string", "enum": ["old"]}}, "count": {"type": "integer", "minimum": 0, "maximum": 10}, "note": {"type": "string"},
 	"at": {"type": "string", "format": "date-time", "nullable": true}, "thing": {"$ref": "thing"},
 	"owner": {"nullable": true, "anyOf": [{"$ref": "thing"}, {"type": "string"}]},
 	"when": {"oneOf": [{"type": "integer"}, {"type": "string"}]},
@@ -45,6 +45,7 @@ func TestValidatorFindsWhatIsWrong(t *testing.T) {
 	for _, tc := range []struct{ from, to, want string }{
 		{`"action":"made"`, `"action":"lost"`, "action: is lost, not one of"},
 		{`"old","new"`, `"newer"`, "tags[0]: is newer, not one of"},
+		{`"old","new"`, `"old","old","old"`, "tags: has 3 items, more than the schema's 2"},
 		{`"count":1,`, ``, "count: is required and missing"},
 		{`"when":1,`, ``, "when: is in GitHub's schema and missing"},
 		{`"when":1`, `"when":true`, "when: is true, not of type"},

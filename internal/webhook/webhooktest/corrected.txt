@@ -54,3 +54,15 @@ webhook-issues-*.issue.assignees[].user_view_type extra every recorded account h
 webhook-fork.forkee.has_discussions extra every recorded GET of a repository has it, and the schema's repository beside does
 webhook-fork.forkee.has_pull_requests extra every recorded GET of a repository has it, and the schema's repository beside does
 webhook-fork.forkee.pull_request_creation_policy extra every recorded GET of a repository has it, and the schema's repository beside does
+webhook-team-added-to-repository.repository.has_discussions extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-added-to-repository.repository.has_pull_requests extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-added-to-repository.repository.pull_request_creation_policy extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-edited.repository.has_discussions extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-edited.repository.has_pull_requests extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-edited.repository.pull_request_creation_policy extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-removed-from-repository.repository.has_discussions extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-removed-from-repository.repository.has_pull_requests extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-removed-from-repository.repository.pull_request_creation_policy extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-added-to-repository.repository.web_commit_signoff_required extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-edited.repository.web_commit_signoff_required extra every recorded GET of a repository has it, and the schema's repository in other events does
+webhook-team-removed-from-repository.repository.web_commit_signoff_required extra every recorded GET of a repository has it, and the schema's repository in other events does

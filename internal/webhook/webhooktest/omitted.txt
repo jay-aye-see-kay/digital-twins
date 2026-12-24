@@ -421,3 +421,80 @@ webhook-fork.forkee.public the schema has no word on it, and private and visibil
 webhook-fork.forkee.owner.email which of an account's addresses it is isn't documented (docs/webhooks.md, open question W57)
 webhook-fork.forkee.owner.name only in push's own shape of the repository
 webhook-fork.forkee.owner.deleted REST doesn't serve it: no capture has shown it
+webhook-member-*.enterprise the twin has no enterprises
+webhook-membership-*.enterprise the twin has no enterprises
+webhook-organization-member-*.enterprise the twin has no enterprises
+webhook-team-*.enterprise the twin has no enterprises
+webhook-org-block-*.enterprise the twin has no enterprises
+webhook-membership-*.repository the event is an organisation's, about no repository
+webhook-organization-member-*.repository the event is an organisation's, about no repository
+webhook-org-block-*.repository the event is an organisation's, about no repository
+webhook-team-created.repository the event is an organisation's, about no repository
+webhook-team-deleted.repository the event is an organisation's, about no repository
+?webhook-team-edited.repository only when what the team may do on one changed
+?webhook-organization-member-invited.user an address invited is no user's
+?webhook-team-edited.changes.name only what the edit changed
+?webhook-team-edited.changes.description only what the edit changed
+?webhook-team-edited.changes.privacy only what the edit changed
+?webhook-team-edited.changes.notification_setting only what the edit changed
+?webhook-team-edited.changes.repository only what the edit changed
+webhook-organization-member-invited.invitation.inviter.name not sent for an account inside another object, as over REST
+webhook-organization-member-invited.invitation.inviter.email not sent for an account inside another object, as over REST
+webhook-organization-member-invited.invitation.inviter.deleted REST doesn't serve it: no capture has shown it
+webhooks_membership.user.name not sent for an account inside another object, as over REST
+webhooks_membership.user.email not sent for an account inside another object, as over REST
+webhooks_membership.user.deleted REST doesn't serve it: no capture has shown it
+webhook-membership-*.sender.name not sent for an account inside another object, as over REST
+webhook-membership-*.sender.email not sent for an account inside another object, as over REST
+webhook-membership-*.sender.deleted REST doesn't serve it: no capture has shown it
+webhooks_team.deleted REST doesn't serve it: no capture has shown it
+webhooks_team.enterprise_id the twin has no enterprises
+webhooks_team.parent.enterprise_id the twin has no enterprises
+webhooks_team_1.deleted REST doesn't serve it: no capture has shown it
+webhooks_team_1.enterprise_id the twin has no enterprises
+webhooks_team_1.parent.enterprise_id the twin has no enterprises
+webhook-team-added-to-repository.repository.allow_auto_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-added-to-repository.repository.allow_merge_commit only on a repository read by itself, never inside a payload in the published samples
+webhook-team-added-to-repository.repository.allow_rebase_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-added-to-repository.repository.allow_squash_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-added-to-repository.repository.allow_update_branch only on a repository read by itself, never inside a payload in the published samples
+webhook-team-added-to-repository.repository.delete_branch_on_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-added-to-repository.repository.master_branch only in push's own shape of the repository
+webhook-team-added-to-repository.repository.organization only in push's own shape of the repository
+webhook-team-added-to-repository.repository.stargazers only in push's own shape of the repository
+webhook-team-added-to-repository.repository.owner.name only in push's own shape of the repository
+webhook-team-added-to-repository.repository.permissions whose they are, the team's or nobody's, isn't documented (docs/webhooks.md, open question W149)
+webhook-team-added-to-repository.repository.role_name whose it is, the team's or nobody's, isn't documented (docs/webhooks.md, open question W149)
+webhook-team-added-to-repository.repository.public the schema has no word on it, and private and visibility say it (docs/webhooks.md, open question W117)
+webhook-team-added-to-repository.repository.owner.email which of an account's addresses it is isn't documented (docs/webhooks.md, open question W57)
+webhook-team-added-to-repository.repository.owner.deleted REST doesn't serve it: no capture has shown it
+webhook-team-edited.repository.allow_auto_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-edited.repository.allow_merge_commit only on a repository read by itself, never inside a payload in the published samples
+webhook-team-edited.repository.allow_rebase_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-edited.repository.allow_squash_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-edited.repository.allow_update_branch only on a repository read by itself, never inside a payload in the published samples
+webhook-team-edited.repository.delete_branch_on_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-edited.repository.master_branch only in push's own shape of the repository
+webhook-team-edited.repository.organization only in push's own shape of the repository
+webhook-team-edited.repository.stargazers only in push's own shape of the repository
+webhook-team-edited.repository.owner.name only in push's own shape of the repository
+webhook-team-edited.repository.permissions whose they are, the team's or nobody's, isn't documented (docs/webhooks.md, open question W149)
+webhook-team-edited.repository.role_name whose it is, the team's or nobody's, isn't documented (docs/webhooks.md, open question W149)
+webhook-team-edited.repository.public the schema has no word on it, and private and visibility say it (docs/webhooks.md, open question W117)
+webhook-team-edited.repository.owner.email which of an account's addresses it is isn't documented (docs/webhooks.md, open question W57)
+webhook-team-edited.repository.owner.deleted REST doesn't serve it: no capture has shown it
+webhook-team-removed-from-repository.repository.allow_auto_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-removed-from-repository.repository.allow_merge_commit only on a repository read by itself, never inside a payload in the published samples
+webhook-team-removed-from-repository.repository.allow_rebase_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-removed-from-repository.repository.allow_squash_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-removed-from-repository.repository.allow_update_branch only on a repository read by itself, never inside a payload in the published samples
+webhook-team-removed-from-repository.repository.delete_branch_on_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-team-removed-from-repository.repository.master_branch only in push's own shape of the repository
+webhook-team-removed-from-repository.repository.organization only in push's own shape of the repository
+webhook-team-removed-from-repository.repository.stargazers only in push's own shape of the repository
+webhook-team-removed-from-repository.repository.owner.name only in push's own shape of the repository
+webhook-team-removed-from-repository.repository.permissions whose they are, the team's or nobody's, isn't documented (docs/webhooks.md, open question W149)
+webhook-team-removed-from-repository.repository.role_name whose it is, the team's or nobody's, isn't documented (docs/webhooks.md, open question W149)
+webhook-team-removed-from-repository.repository.public the schema has no word on it, and private and visibility say it (docs/webhooks.md, open question W117)
+webhook-team-removed-from-repository.repository.owner.email which of an account's addresses it is isn't documented (docs/webhooks.md, open question W57)
+webhook-team-removed-from-repository.repository.owner.deleted REST doesn't serve it: no capture has shown it
