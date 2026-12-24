@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -804,7 +805,7 @@ func orgCases() []bumpCase {
 		{name: "repository invitation accepted", typ: "collaborator_invitation_accepted",
 			setup: `{"actor":"owen","type":"collaborator_invited","payload":{"repo":"acme/web","user":"frank","permission":"write"}}`,
 			event: fixed(`{"actor":"frank","type":"collaborator_invitation_accepted","payload":{"repo":"acme/web","user":"frank"}}`), want: nothing},
-	}, appCases(), []bumpCase{
+	}, appCases(), repoWebhookCases(), []bumpCase{
 		{name: "two-factor set", typ: "user_two_factor_set", event: fixed(`{"actor":"zed","type":"user_two_factor_set","payload":{"login":"zed","method":"sms"}}`), watch: []string{"user zed"}, want: nothing},
 		// Flagging zed would refuse his later accepts: yan joins only to be flagged.
 		{name: "flagged", typ: "user_flagged", setup: `{"actor":"yan","type":"user_created","payload":{"login":"yan","name":"Yan"}}`,
@@ -833,6 +834,34 @@ func orgCases() []bumpCase {
 		// Last, as later cases would need the repository.
 		{name: "repository deleted", typ: "repo_deleted", event: fixed(`{"actor":"owen","type":"repo_deleted","payload":{"repo":"acme/web"}}`), want: nothing},
 	})
+}
+
+// repoWebhookCases are a repository's own webhooks' events (card 251): none moves
+// what both APIs serve; the webhook's own updated_at is REST's alone
+// (TestRepoWebhook in internal/projection/orgproj).
+func repoWebhookCases() []bumpCase {
+	const hook = `{"url":"http://localhost:8182/hook","content_type":"json"}`
+	of := func(typ, more string) func(*bumpRun) string {
+		return func(b *bumpRun) string {
+			if b.ids[hook] == 0 { // just made
+				seq, err := strconv.ParseInt(b.lastSeq(), 10, 64)
+				if err != nil {
+					b.t.Fatal(err)
+				}
+				b.ids[hook] = orgdomain.RepoWebhookID(seq)
+			}
+			// Its first delivery, the ping, has its own ID.
+			return fmt.Sprintf(`{"actor":"owen","type":"repository_webhook_%s","payload":{"repo":"acme/api","id":%d%s}}`,
+				typ, b.ids[hook], strings.ReplaceAll(more, "ID", strconv.FormatInt(b.ids[hook], 10)))
+		}
+	}
+	return []bumpCase{
+		{name: "repository webhook created", typ: "repository_webhook_created", event: fixed(`{"actor":"owen","type":"repository_webhook_created","payload":{"repo":"acme/api","webhook":` + hook + `,"events":["push"]}}`), want: nothing},
+		{name: "repository webhook edited", typ: "repository_webhook_edited", event: of("edited", `,"webhook":`+hook+`,"events":["*"]`), want: nothing},
+		{name: "repository webhook pinged", typ: "repository_webhook_pinged", event: of("pinged", ""), want: nothing},
+		{name: "repository webhook redelivery requested", typ: "repository_webhook_redelivery_requested", event: of("redelivery_requested", `,"delivery":ID`), want: nothing},
+		{name: "repository webhook deleted", typ: "repository_webhook_deleted", event: of("deleted", ""), want: nothing},
+	}
 }
 
 // appCases are the App events.

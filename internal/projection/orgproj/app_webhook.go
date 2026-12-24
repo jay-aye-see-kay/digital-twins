@@ -140,9 +140,10 @@ func applyAppWebhookChanged(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p
 	return subscribe(ctx, tx, p.App, p.Events)
 }
 
-// AppWebhook is an App's webhook as the twin holds it: the APIs mask the
-// secret (orgdomain.HookSecretMask), and a delivery is signed with it.
-type AppWebhook struct {
+// Webhook is a webhook as the twin holds it, an App's or a repository's own:
+// the APIs mask the secret (orgdomain.HookSecretMask), and a delivery is signed
+// with it.
+type Webhook struct {
 	// ID is the hook's own, not its App's.
 	ID          int64
 	URL         string
@@ -156,20 +157,20 @@ type AppWebhook struct {
 // AppWebhook is the App's webhook, or ErrNotFound for an App without one.
 // What it is subscribed to is App.Events, or for what an installation gets,
 // Installation.Events.
-func (r *Reader) AppWebhook(ctx context.Context, slug string) (AppWebhook, error) {
+func (r *Reader) AppWebhook(ctx context.Context, slug string) (Webhook, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
-		return AppWebhook{}, fmt.Errorf("read App webhook: %w", err)
+		return Webhook{}, fmt.Errorf("read App webhook: %w", err)
 	}
-	var h AppWebhook
+	var h Webhook
 	var secret sql.NullString
 	err = db.QueryRowContext(ctx, `SELECT id, url, content_type, secret, insecure_ssl, active FROM app_webhooks WHERE app_id = `+appIDOf, key(slug)).
 		Scan(&h.ID, &h.URL, &h.ContentType, &secret, &h.InsecureSSL, &h.Active)
 	if errors.Is(err, sql.ErrNoRows) {
-		return AppWebhook{}, fmt.Errorf("%w: a webhook of App %q", ErrNotFound, slug)
+		return Webhook{}, fmt.Errorf("%w: a webhook of App %q", ErrNotFound, slug)
 	}
 	if err != nil {
-		return AppWebhook{}, queryErr(err)
+		return Webhook{}, queryErr(err)
 	}
 	h.Secret = nullable(secret)
 	return h, nil
@@ -179,7 +180,7 @@ func (r *Reader) AppWebhook(ctx context.Context, slug string) (AppWebhook, error
 type HookedApp struct {
 	AppID int64
 	Slug  string
-	Hook  AppWebhook
+	Hook  Webhook
 }
 
 const hookedAppColumns = `ap.id, ap.slug, h.id, h.url, h.content_type, h.secret, h.insecure_ssl, h.active

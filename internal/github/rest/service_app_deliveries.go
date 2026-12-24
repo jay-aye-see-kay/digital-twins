@@ -18,9 +18,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
-// An App's webhook deliveries (card 189, docs/webhooks.md#the-deliveries-api),
-// with the App's JWT. Believed, from GitHub's description, which gives each
-// operation its success alone: what it doesn't say is a 501 by name.
+// A webhook's deliveries (cards 189 and 251, docs/webhooks.md#the-deliveries-api):
+// an App's, with its JWT, and as every webhook's are shown. A repository's own are
+// in service_repo_webhook.go. Believed, from GitHub's description, which says no
+// more than each operation's success: what it doesn't say is a 501 by name.
 
 const (
 	deliveriesPath = "/app/hook/deliveries"
@@ -36,35 +37,51 @@ func (s *service) appDeliveries(ctx context.Context, x *exchange) ([]webhook.Del
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.appWebhook(ctx, x, a, "the webhook deliveries"); err != nil {
+	h, err := s.appWebhook(ctx, x, a, "the webhook deliveries")
+	if err != nil {
 		return nil, err
 	}
+	return s.deliveriesOf(x, h.ID)
+}
+
+// deliveriesOf are the deliveries of the webhook with the ID, an App's or a
+// repository's own.
+func (s *service) deliveriesOf(x *exchange, hook int64) ([]webhook.Delivery, error) {
 	if s.deliveries != nil {
-		if ds, ok := s.deliveries.Of(a.ID); ok {
+		if ds, ok := s.deliveries.Of(hook); ok {
 			return ds, nil
 		}
 	}
 	return nil, x.notImplemented("webhook deliveries, as the twin was made without a payload renderer")
 }
 
-// AppsListWebhookDeliveries is GET /app/hook/deliveries: what was attempted in
-// the past 3 days, newest first, a page from the cursor on.
+// AppsListWebhookDeliveries is GET /app/hook/deliveries.
 func (s *service) AppsListWebhookDeliveries(ctx context.Context, params oas.AppsListWebhookDeliveriesParams) (oas.AppsListWebhookDeliveriesRes, error) {
 	x := exchangeFrom(ctx)
 	all, err := s.appDeliveries(ctx, x)
 	if err != nil {
 		return nil, err
 	}
+	items, err := s.deliveryPage(x, all, deliveriesPath, params.PerPage.Value, params.Cursor.Value, params.Status.Value)
+	if err != nil {
+		return nil, err
+	}
+	return new(oas.AppsListWebhookDeliveriesOKApplicationJSON(items)), nil
+}
+
+// deliveryPage is a page of a webhook's deliveries, listed at path: what was
+// attempted in the past 3 days, newest first, from the cursor on.
+func (s *service) deliveryPage(x *exchange, all []webhook.Delivery, path, perPage, cursor, status string) ([]oas.HookDeliveryItem, error) {
 	all = slices.DeleteFunc(all, func(d webhook.Delivery) bool { return d.Attempt == nil })
 	// By when they were attempted, so that delivered_at never rises: GitHub's
 	// script stops at the first that is too old for it.
 	slices.SortFunc(all, func(a, b webhook.Delivery) int { return cmp.Compare(b.Attempt.Seq, a.Attempt.Seq) })
 	start := 0
-	from, err := x.cursorDelivery(all, params.Cursor.Value)
+	from, err := x.cursorDelivery(all, cursor)
 	if err != nil {
 		return nil, err
 	}
-	listed, err := x.deliveriesOfStatus(all, params.Status.Value)
+	listed, err := x.deliveriesOfStatus(all, status)
 	if err != nil {
 		return nil, err
 	}
@@ -76,7 +93,7 @@ func (s *service) AppsListWebhookDeliveries(ctx context.Context, params oas.Apps
 			start = len(listed)
 		}
 	}
-	pg, err := x.paginate(params.PerPage.Value, "")
+	pg, err := x.paginate(perPage, "")
 	if err != nil {
 		return nil, err
 	}
@@ -93,8 +110,8 @@ func (s *service) AppsListWebhookDeliveries(ctx context.Context, params oas.Apps
 	if err != nil {
 		return nil, err
 	}
-	x.pageLink = x.deliveriesLink(listed, start, size)
-	return new(oas.AppsListWebhookDeliveriesOKApplicationJSON(items)), nil
+	x.pageLink = x.deliveriesLink(path, listed, start, size)
+	return items, nil
 }
 
 // cursorDelivery is the delivery a cursor names, the first of its page: its ID,
@@ -139,11 +156,11 @@ func (x *exchange) deliveriesOfStatus(ds []webhook.Delivery, status string) ([]w
 // deliveriesLink is the Link of the page of size from start: next and prev, each
 // the request's query with the cursor of the first delivery of that page. The
 // description says that much and no more (open question W38).
-func (x *exchange) deliveriesLink(listed []webhook.Delivery, start, size int) string {
+func (x *exchange) deliveriesLink(path string, listed []webhook.Delivery, start, size int) string {
 	var rels []string
 	add := func(rel string, first int) {
 		q := x.queryWith([][2]string{{paramCursor, strconv.FormatInt(listed[first].ID, 10)}})
-		rels = append(rels, fmt.Sprintf("<%s>; rel=%q", x.api+deliveriesPath+"?"+q, rel))
+		rels = append(rels, fmt.Sprintf("<%s>; rel=%q", x.api+path+"?"+q, rel))
 	}
 	if start+size < len(listed) {
 		add("next", start+size)
@@ -175,15 +192,20 @@ func deliveryObj(d webhook.Delivery) *obj {
 		set("installation_id", orNull(d.Installation)).set("repository_id", orNull(d.Repo)).set("throttled_at", nil)
 }
 
-// AppsGetWebhookDelivery is GET /app/hook/deliveries/{delivery_id}: a delivery
-// with its request and the App's response.
+// AppsGetWebhookDelivery is GET /app/hook/deliveries/{delivery_id}.
 func (s *service) AppsGetWebhookDelivery(ctx context.Context, params oas.AppsGetWebhookDeliveryParams) (oas.AppsGetWebhookDeliveryRes, error) {
 	x := exchangeFrom(ctx)
 	all, err := s.appDeliveries(ctx, x)
 	if err != nil {
 		return nil, err
 	}
-	i := slices.IndexFunc(all, func(d webhook.Delivery) bool { return d.ID == int64(params.DeliveryID) })
+	return s.wholeDelivery(x, all, params.DeliveryID)
+}
+
+// wholeDelivery is one of a webhook's deliveries, with its request and the
+// consumer's response.
+func (s *service) wholeDelivery(x *exchange, all []webhook.Delivery, id int) (*oas.HookDelivery, error) {
+	i := slices.IndexFunc(all, func(d webhook.Delivery) bool { return d.ID == int64(id) })
 	if i < 0 || all[i].State == webhook.Dropped { // GitHub has no sign of that one
 		return nil, x.notFound()
 	}
@@ -230,7 +252,7 @@ func requestPayload(d webhook.Delivery) (json.RawMessage, error) {
 	return json.RawMessage(form.Get("payload")), nil
 }
 
-// deliveryResponse is what the App answered: nulls, which the schema allows, if
+// deliveryResponse is what the consumer answered: nulls, which the schema allows, if
 // it didn't, and an empty string for an empty body (open question W40).
 func (x *exchange) deliveryResponse(d webhook.Delivery) (*obj, error) {
 	r := d.Attempt.Response
@@ -268,14 +290,19 @@ func (s *service) AppsRedeliverWebhookDelivery(ctx context.Context, params oas.A
 		return nil, err
 	}
 	bot := auth.Viewer(auth.CredentialFrom(ctx).App + orgdomain.BotSuffix)
-	if err := s.command(x, bot, hookdomain.RedeliveryRequested{Delivery: int64(params.DeliveryID)}, refusals{
-		reference:  x.notFound,
-		notAllowed: x.notFound, // another App's
-		cases: []refusalCase{{err: webhook.ErrUndocumented, detail: func(err error) error {
-			return x.notImplemented(err.Error())
-		}}},
-	}); err != nil {
+	if err := s.command(x, bot, hookdomain.RedeliveryRequested{Delivery: int64(params.DeliveryID)}, x.redeliveryRefusals()); err != nil {
 		return nil, err
 	}
 	return &oas.Accepted{}, nil
+}
+
+// redeliveryRefusals answer a redelivery that can't be: a delivery there isn't,
+// or another webhook's, and what no document says GitHub does.
+func (x *exchange) redeliveryRefusals() refusals {
+	return refusals{reference: x.notFound, notAllowed: x.notFound, cases: []refusalCase{x.named(webhook.ErrUndocumented)}}
+}
+
+// named answers a refusal that wraps err with a 501 of its own words.
+func (x *exchange) named(err error) refusalCase {
+	return refusalCase{err: err, detail: func(err error) error { return x.notImplemented(err.Error()) }}
 }

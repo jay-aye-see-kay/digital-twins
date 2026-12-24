@@ -18,14 +18,14 @@ func hookedWorld(t *testing.T) (w *world, app int64) {
 	app = w.do("alice", orgdomain.AppRegistered{
 		Slug: "hooked", Name: "Hooked", Owner: "acme",
 		Permissions: map[string]string{"checks": "write", "contents": "write", "pull_requests": "read"},
-		Webhook:     &orgdomain.AppWebhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON, Secret: "s3cret"},
+		Webhook:     &orgdomain.Webhook{URL: "http://localhost:8181/hook", ContentType: orgdomain.HookJSON, Secret: "s3cret"},
 		Events:      []string{"push", "pull_request"},
 	}).Seq
 	w.do("alice", orgdomain.AppInstalled{App: "hooked", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "read"}})
 	return w, app
 }
 
-func (w *world) hook() orgproj.AppWebhook {
+func (w *world) hook() orgproj.Webhook {
 	w.t.Helper()
 	h, err := orgproj.NewReader(w.proj).AppWebhook(w.t.Context(), "hooked")
 	if err != nil {

@@ -13,12 +13,14 @@ webhook-installation-*.enterprise the twin has no enterprises
 webhook-installation-*.organization an installation's own events name no organization beside installation.account, in GitHub's published samples
 webhook-installation-*.repository an installation's own events are about no one repository
 ?webhook-installation-*.requester who asked an owner to install the App: nobody asks in the twin, and samples leave it out then; installation_repositories require it, as null
-webhook-ping.organization an App's hook is no organisation's
-webhook-ping.repository an App's hook is no repository's
-webhook-ping.hook.last_response of a repository's or an organisation's hook
-webhook-ping.hook.ping_url of a repository's or an organisation's hook
-webhook-ping.hook.test_url of a repository's or an organisation's hook
-webhook-ping.hook.url of a repository's or an organisation's hook
+?webhook-ping.organization an App's hook is no organisation's, and a user's repository has none
+?webhook-ping.repository an App's hook is no repository's
+webhook-ping.hook.last_response what it is isn't documented (docs/webhooks.md, open question W91), and an App's hook has none
+?webhook-ping.hook.ping_url an App's hook has none
+?webhook-ping.hook.test_url an App's hook has none
+?webhook-ping.hook.url an App's hook has none
+?webhook-ping.hook.app_id a repository's own webhook has no App
+?webhook-*.installation a repository's own webhook is no App's installation's
 ?webhook-ping.hook.config.secret left out when there is none, as in GET /app/hook/config
 installation.contact_email REST doesn't serve it: no capture has shown it
 ?app-permissions.* only the permissions the installation holds
@@ -57,6 +59,7 @@ repository.squash_merge_commit_message not in REST's pull request, whose head an
 repository.squash_merge_commit_title not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
 repository.use_squash_pr_title_as_default not in REST's pull request, whose head and base the payload follows (docs/webhooks.md, open question W26)
 repository.temp_clone_token only on a repository read by itself, and not in REST's pull request
+?repository.permissions REST's pull request has them for an App's token alone, all false (observed: docs/rest-pull-requests.md), and a repository's own webhook's payload is read as a person
 repository.anonymous_access_enabled of GitHub Enterprise Server
 repository.master_branch only in push's own shape of the repository
 repository.code_search_index_status REST doesn't serve it: no capture has shown it

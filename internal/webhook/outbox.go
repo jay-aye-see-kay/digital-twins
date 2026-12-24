@@ -30,8 +30,8 @@ type Outbox struct {
 	settings *consistproj.Reader
 	hits     faultproj.Counts
 
-	// hooked is false until the log registers an App with a webhook. Until
-	// then an event costs two type assertions.
+	// hooked is false until the log has a webhook, an App's or a repository's. Until
+	// then an event costs a few type assertions.
 	hooked bool
 	// loading is true until Loaded: what an event causes meanwhile is past.
 	loading    bool
@@ -80,14 +80,14 @@ func (o *Outbox) Before() eventlog.Observer { return observer(o.before) }
 func (o *Outbox) After() eventlog.Observer { return observer(o.after) }
 
 func (o *Outbox) before(ev eventlog.Event) error {
-	switch p := ev.Payload.(type) {
-	case hookdomain.DeliveryAttempted:
+	if p, ok := ev.Payload.(hookdomain.DeliveryAttempted); ok {
 		return o.attempted(ev, p)
-	case hookdomain.RedeliveryRequested:
-		return o.redeliver(ev, p)
+	}
+	if a, ok := AskingOf(ev.Actor, ev.Payload); ok {
+		return o.redeliver(ev, a)
 	}
 	if !o.hooked {
-		if p, ok := ev.Payload.(orgdomain.AppRegistered); !ok || p.Webhook == nil {
+		if !makesWebhook(ev.Payload) {
 			return nil
 		}
 		o.hooked = true
@@ -110,6 +110,17 @@ func (o *Outbox) before(ev eventlog.Event) error {
 		}
 		return nil
 	})
+}
+
+// makesWebhook reports whether an event gives an App or a repository a webhook.
+func makesWebhook(p eventlog.Payload) bool {
+	switch p := p.(type) {
+	case orgdomain.AppRegistered:
+		return p.Webhook != nil
+	case orgdomain.RepoWebhookCreated:
+		return true
+	}
+	return false
 }
 
 func (o *Outbox) after(ev eventlog.Event) error {
@@ -144,10 +155,10 @@ func (o *Outbox) pinned(ev eventlog.Event, fn func(ctx context.Context) error) e
 	return nil
 }
 
-// number puts a tick's deliveries in order, by family, notice and App, and
+// number puts a tick's deliveries in order, by family, notice and webhook, and
 // gives them their IDs, GUIDs and requests, and what the harness has go wrong. A
 // notice's place counts even when it goes to nobody, so a GUID doesn't depend on
-// which Apps there are.
+// which webhooks there are.
 func (o *Outbox) number(ctx context.Context, t *Tick) ([]Delivery, error) {
 	if !slices.ContainsFunc(t.notices, func(n notice) bool { return len(n.deliveries) > 0 }) {
 		return nil, nil
@@ -170,15 +181,15 @@ func (o *Outbox) number(ctx context.Context, t *Tick) ([]Delivery, error) {
 	return out, nil
 }
 
-func hookConfig(h orgproj.AppWebhook) HookConfig {
+func hookConfig(h orgproj.Webhook) HookConfig {
 	return HookConfig{ID: h.ID, URL: h.URL, ContentType: string(h.ContentType), InsecureSSL: h.InsecureSSL}
 }
 
 func (o *Outbox) delivery(id int64, guid string, d draft) Delivery {
 	p := d.payload
 	out := Delivery{
-		ID: id, GUID: guid, Seq: p.Seq, App: p.App.AppID, AppSlug: p.App.Slug, Repo: p.Repo, Event: p.Event, Action: p.Action,
-		Hook: hookConfig(p.App.Hook),
+		ID: id, GUID: guid, Seq: p.Seq, App: p.To.AppID, AppSlug: p.To.AppSlug, HookRepo: p.To.RepoID, Repo: p.Repo, Event: p.Event, Action: p.Action,
+		Hook: hookConfig(p.To.Hook),
 		Due:  p.At, State: Owed, Reason: d.withheld,
 	}
 	if p.Installation != nil {
@@ -191,7 +202,7 @@ func (o *Outbox) delivery(id int64, guid string, d draft) Delivery {
 	case out.Reason != "":
 		out.State = Withheld
 	default:
-		out.Headers, out.Body = request(p.App, p.Event, guid, d.body)
+		out.Headers, out.Body = request(p.To, p.Event, guid, d.body)
 	}
 	if o.loading {
 		out.State = Past

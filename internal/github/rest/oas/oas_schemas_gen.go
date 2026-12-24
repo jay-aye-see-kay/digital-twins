@@ -387,7 +387,8 @@ func (s *APIOverviewSSHKeyFingerprints) SetSHA256ED25519(val OptString) {
 
 type Accepted struct{}
 
-func (*Accepted) appsRedeliverWebhookDeliveryRes() {}
+func (*Accepted) appsRedeliverWebhookDeliveryRes()  {}
+func (*Accepted) reposRedeliverWebhookDeliveryRes() {}
 
 type ActivityCheckRepoIsStarredByAuthenticatedUserForbidden BasicError
 
@@ -7499,6 +7500,7 @@ func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
 func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
 func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
+func (*BasicError) reposDeleteWebhookRes()                          {}
 func (*BasicError) reposGetAccessRestrictionsRes()                  {}
 func (*BasicError) reposGetAllStatusCheckContextsRes()              {}
 func (*BasicError) reposGetAllTopicsRes()                           {}
@@ -7512,6 +7514,8 @@ func (*BasicError) reposGetReadmeRes()                              {}
 func (*BasicError) reposGetStatusChecksProtectionRes()              {}
 func (*BasicError) reposGetTeamsWithAccessToProtectedBranchRes()    {}
 func (*BasicError) reposGetUsersWithAccessToProtectedBranchRes()    {}
+func (*BasicError) reposGetWebhookDeliveryRes()                     {}
+func (*BasicError) reposGetWebhookRes()                             {}
 func (*BasicError) reposListBranchesForHeadCommitRes()              {}
 func (*BasicError) reposListBranchesRes()                           {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
@@ -7520,12 +7524,17 @@ func (*BasicError) reposListForksRes()                              {}
 func (*BasicError) reposListIssueTypesRes()                         {}
 func (*BasicError) reposListPullRequestsAssociatedWithCommitRes()   {}
 func (*BasicError) reposListTeamsRes()                              {}
+func (*BasicError) reposListWebhookDeliveriesRes()                  {}
+func (*BasicError) reposListWebhooksRes()                           {}
 func (*BasicError) reposMergeRes()                                  {}
+func (*BasicError) reposPingWebhookRes()                            {}
+func (*BasicError) reposRedeliverWebhookDeliveryRes()               {}
 func (*BasicError) reposRemoveCollaboratorRes()                     {}
 func (*BasicError) reposRemoveStatusCheckContextsRes()              {}
 func (*BasicError) reposReplaceAllTopicsRes()                       {}
 func (*BasicError) reposSetStatusCheckContextsRes()                 {}
 func (*BasicError) reposUpdateStatusCheckProtectionRes()            {}
+func (*BasicError) reposUpdateWebhookRes()                          {}
 func (*BasicError) teamsCreateRes()                                 {}
 func (*BasicError) teamsGetByNameRes()                              {}
 func (*BasicError) teamsListRes()                                   {}
@@ -15901,6 +15910,150 @@ func (s *GitUpdateRefReq) SetForce(val OptBool) {
 	s.Force = val
 }
 
+// Webhooks for repositories.
+// Ref: #/components/schemas/hook
+type Hook struct {
+	Type string `json:"type"`
+	// Unique identifier of the webhook.
+	ID int `json:"id"`
+	// The name of a valid service, use 'web' for a webhook.
+	Name string `json:"name"`
+	// Determines whether the hook is actually triggered on pushes.
+	Active bool `json:"active"`
+	// Determines what events the hook is triggered for. Default: ['push'].
+	Events        []string      `json:"events"`
+	Config        WebhookConfig `json:"config"`
+	UpdatedAt     time.Time     `json:"updated_at"`
+	CreatedAt     time.Time     `json:"created_at"`
+	URL           string        `json:"url"`
+	TestURL       string        `json:"test_url"`
+	PingURL       string        `json:"ping_url"`
+	DeliveriesURL OptString     `json:"deliveries_url"`
+}
+
+// GetType returns the value of Type.
+func (s *Hook) GetType() string {
+	return s.Type
+}
+
+// GetID returns the value of ID.
+func (s *Hook) GetID() int {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *Hook) GetName() string {
+	return s.Name
+}
+
+// GetActive returns the value of Active.
+func (s *Hook) GetActive() bool {
+	return s.Active
+}
+
+// GetEvents returns the value of Events.
+func (s *Hook) GetEvents() []string {
+	return s.Events
+}
+
+// GetConfig returns the value of Config.
+func (s *Hook) GetConfig() WebhookConfig {
+	return s.Config
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *Hook) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Hook) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetURL returns the value of URL.
+func (s *Hook) GetURL() string {
+	return s.URL
+}
+
+// GetTestURL returns the value of TestURL.
+func (s *Hook) GetTestURL() string {
+	return s.TestURL
+}
+
+// GetPingURL returns the value of PingURL.
+func (s *Hook) GetPingURL() string {
+	return s.PingURL
+}
+
+// GetDeliveriesURL returns the value of DeliveriesURL.
+func (s *Hook) GetDeliveriesURL() OptString {
+	return s.DeliveriesURL
+}
+
+// SetType sets the value of Type.
+func (s *Hook) SetType(val string) {
+	s.Type = val
+}
+
+// SetID sets the value of ID.
+func (s *Hook) SetID(val int) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *Hook) SetName(val string) {
+	s.Name = val
+}
+
+// SetActive sets the value of Active.
+func (s *Hook) SetActive(val bool) {
+	s.Active = val
+}
+
+// SetEvents sets the value of Events.
+func (s *Hook) SetEvents(val []string) {
+	s.Events = val
+}
+
+// SetConfig sets the value of Config.
+func (s *Hook) SetConfig(val WebhookConfig) {
+	s.Config = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *Hook) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Hook) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetURL sets the value of URL.
+func (s *Hook) SetURL(val string) {
+	s.URL = val
+}
+
+// SetTestURL sets the value of TestURL.
+func (s *Hook) SetTestURL(val string) {
+	s.TestURL = val
+}
+
+// SetPingURL sets the value of PingURL.
+func (s *Hook) SetPingURL(val string) {
+	s.PingURL = val
+}
+
+// SetDeliveriesURL sets the value of DeliveriesURL.
+func (s *Hook) SetDeliveriesURL(val OptString) {
+	s.DeliveriesURL = val
+}
+
+func (*Hook) reposGetWebhookRes()    {}
+func (*Hook) reposUpdateWebhookRes() {}
+
 // Delivery made by a webhook.
 // Ref: #/components/schemas/hook-delivery
 type HookDelivery struct {
@@ -16085,7 +16238,8 @@ func (s *HookDelivery) SetResponse(val HookDeliveryResponse) {
 	s.Response = val
 }
 
-func (*HookDelivery) appsGetWebhookDeliveryRes() {}
+func (*HookDelivery) appsGetWebhookDeliveryRes()  {}
+func (*HookDelivery) reposGetWebhookDeliveryRes() {}
 
 // Delivery made by a webhook, without request and response information.
 // Ref: #/components/schemas/hook-delivery-item
@@ -16326,6 +16480,34 @@ func (s *HookDeliveryResponseHeaders) init() HookDeliveryResponseHeaders {
 	}
 	return m
 }
+
+// HookHeaders wraps Hook with response headers.
+type HookHeaders struct {
+	Location OptString
+	Response Hook
+}
+
+// GetLocation returns the value of Location.
+func (s *HookHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *HookHeaders) GetResponse() Hook {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *HookHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *HookHeaders) SetResponse(val Hook) {
+	s.Response = val
+}
+
+func (*HookHeaders) reposCreateWebhookRes() {}
 
 // Hovercard.
 // Ref: #/components/schemas/hovercard
@@ -39528,6 +39710,74 @@ func (o OptNilReposCreateForkReq) Or(d ReposCreateForkReq) ReposCreateForkReq {
 	return d
 }
 
+// NewOptNilReposCreateWebhookReq returns new OptNilReposCreateWebhookReq with value set to v.
+func NewOptNilReposCreateWebhookReq(v ReposCreateWebhookReq) OptNilReposCreateWebhookReq {
+	return OptNilReposCreateWebhookReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilReposCreateWebhookReq is optional nullable ReposCreateWebhookReq.
+type OptNilReposCreateWebhookReq struct {
+	Value ReposCreateWebhookReq
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilReposCreateWebhookReq was set.
+func (o OptNilReposCreateWebhookReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilReposCreateWebhookReq) Reset() {
+	var v ReposCreateWebhookReq
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilReposCreateWebhookReq) SetTo(v ReposCreateWebhookReq) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilReposCreateWebhookReq) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilReposCreateWebhookReq) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v ReposCreateWebhookReq
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilReposCreateWebhookReq) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilReposCreateWebhookReq) Get() (v ReposCreateWebhookReq, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilReposCreateWebhookReq) Or(d ReposCreateWebhookReq) ReposCreateWebhookReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilReposUpdateReqSecurityAndAnalysis returns new OptNilReposUpdateReqSecurityAndAnalysis with value set to v.
 func NewOptNilReposUpdateReqSecurityAndAnalysis(v ReposUpdateReqSecurityAndAnalysis) OptNilReposUpdateReqSecurityAndAnalysis {
 	return OptNilReposUpdateReqSecurityAndAnalysis{
@@ -42098,6 +42348,52 @@ func (o OptReposCreateUsingTemplateReqCustomProperties) Or(d ReposCreateUsingTem
 	return d
 }
 
+// NewOptReposCreateWebhookReqConfig returns new OptReposCreateWebhookReqConfig with value set to v.
+func NewOptReposCreateWebhookReqConfig(v ReposCreateWebhookReqConfig) OptReposCreateWebhookReqConfig {
+	return OptReposCreateWebhookReqConfig{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposCreateWebhookReqConfig is optional ReposCreateWebhookReqConfig.
+type OptReposCreateWebhookReqConfig struct {
+	Value ReposCreateWebhookReqConfig
+	Set   bool
+}
+
+// IsSet returns true if OptReposCreateWebhookReqConfig was set.
+func (o OptReposCreateWebhookReqConfig) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposCreateWebhookReqConfig) Reset() {
+	var v ReposCreateWebhookReqConfig
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposCreateWebhookReqConfig) SetTo(v ReposCreateWebhookReqConfig) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposCreateWebhookReqConfig) Get() (v ReposCreateWebhookReqConfig, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposCreateWebhookReqConfig) Or(d ReposCreateWebhookReqConfig) ReposCreateWebhookReqConfig {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptReposDeleteFileReqAuthor returns new OptReposDeleteFileReqAuthor with value set to v.
 func NewOptReposDeleteFileReqAuthor(v ReposDeleteFileReqAuthor) OptReposDeleteFileReqAuthor {
 	return OptReposDeleteFileReqAuthor{
@@ -43348,6 +43644,52 @@ func (o OptReposUpdateStatusCheckProtectionReq) Get() (v ReposUpdateStatusCheckP
 
 // Or returns value if set, or given parameter if does not.
 func (o OptReposUpdateStatusCheckProtectionReq) Or(d ReposUpdateStatusCheckProtectionReq) ReposUpdateStatusCheckProtectionReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptReposUpdateWebhookConfigForRepoReq returns new OptReposUpdateWebhookConfigForRepoReq with value set to v.
+func NewOptReposUpdateWebhookConfigForRepoReq(v ReposUpdateWebhookConfigForRepoReq) OptReposUpdateWebhookConfigForRepoReq {
+	return OptReposUpdateWebhookConfigForRepoReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposUpdateWebhookConfigForRepoReq is optional ReposUpdateWebhookConfigForRepoReq.
+type OptReposUpdateWebhookConfigForRepoReq struct {
+	Value ReposUpdateWebhookConfigForRepoReq
+	Set   bool
+}
+
+// IsSet returns true if OptReposUpdateWebhookConfigForRepoReq was set.
+func (o OptReposUpdateWebhookConfigForRepoReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposUpdateWebhookConfigForRepoReq) Reset() {
+	var v ReposUpdateWebhookConfigForRepoReq
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposUpdateWebhookConfigForRepoReq) SetTo(v ReposUpdateWebhookConfigForRepoReq) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposUpdateWebhookConfigForRepoReq) Get() (v ReposUpdateWebhookConfigForRepoReq, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposUpdateWebhookConfigForRepoReq) Or(d ReposUpdateWebhookConfigForRepoReq) ReposUpdateWebhookConfigForRepoReq {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -44866,6 +45208,52 @@ func (o OptVerification) Get() (v Verification, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptVerification) Or(d Verification) Verification {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptWebhookConfig returns new OptWebhookConfig with value set to v.
+func NewOptWebhookConfig(v WebhookConfig) OptWebhookConfig {
+	return OptWebhookConfig{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptWebhookConfig is optional WebhookConfig.
+type OptWebhookConfig struct {
+	Value WebhookConfig
+	Set   bool
+}
+
+// IsSet returns true if OptWebhookConfig was set.
+func (o OptWebhookConfig) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptWebhookConfig) Reset() {
+	var v WebhookConfig
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptWebhookConfig) SetTo(v WebhookConfig) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptWebhookConfig) Get() (v WebhookConfig, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptWebhookConfig) Or(d WebhookConfig) WebhookConfig {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -58071,6 +58459,116 @@ func (s *ReposCreateUsingTemplateReqCustomProperties) init() ReposCreateUsingTem
 	return m
 }
 
+type ReposCreateWebhookForbidden BasicError
+
+func (*ReposCreateWebhookForbidden) reposCreateWebhookRes() {}
+
+type ReposCreateWebhookNotFound BasicError
+
+func (*ReposCreateWebhookNotFound) reposCreateWebhookRes() {}
+
+type ReposCreateWebhookReq struct {
+	// Use `web` to create a webhook. Default: `web`. This parameter only accepts the value `web`.
+	Name OptString `json:"name"`
+	// Key/value pairs to provide settings for this webhook.
+	Config OptReposCreateWebhookReqConfig `json:"config"`
+	// Determines what [events] the hook is triggered for.
+	//
+	// [events]: https://docs.github.com/webhooks/event-payloads
+	Events []string `json:"events"`
+	// Determines if notifications are sent when the webhook is triggered. Set to `true` to send
+	// notifications.
+	Active OptBool `json:"active"`
+}
+
+// GetName returns the value of Name.
+func (s *ReposCreateWebhookReq) GetName() OptString {
+	return s.Name
+}
+
+// GetConfig returns the value of Config.
+func (s *ReposCreateWebhookReq) GetConfig() OptReposCreateWebhookReqConfig {
+	return s.Config
+}
+
+// GetEvents returns the value of Events.
+func (s *ReposCreateWebhookReq) GetEvents() []string {
+	return s.Events
+}
+
+// GetActive returns the value of Active.
+func (s *ReposCreateWebhookReq) GetActive() OptBool {
+	return s.Active
+}
+
+// SetName sets the value of Name.
+func (s *ReposCreateWebhookReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetConfig sets the value of Config.
+func (s *ReposCreateWebhookReq) SetConfig(val OptReposCreateWebhookReqConfig) {
+	s.Config = val
+}
+
+// SetEvents sets the value of Events.
+func (s *ReposCreateWebhookReq) SetEvents(val []string) {
+	s.Events = val
+}
+
+// SetActive sets the value of Active.
+func (s *ReposCreateWebhookReq) SetActive(val OptBool) {
+	s.Active = val
+}
+
+// Key/value pairs to provide settings for this webhook.
+type ReposCreateWebhookReqConfig struct {
+	URL         OptWebhookConfigURL         `json:"url"`
+	ContentType OptWebhookConfigContentType `json:"content_type"`
+	Secret      OptWebhookConfigSecret      `json:"secret"`
+	InsecureSsl OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+}
+
+// GetURL returns the value of URL.
+func (s *ReposCreateWebhookReqConfig) GetURL() OptWebhookConfigURL {
+	return s.URL
+}
+
+// GetContentType returns the value of ContentType.
+func (s *ReposCreateWebhookReqConfig) GetContentType() OptWebhookConfigContentType {
+	return s.ContentType
+}
+
+// GetSecret returns the value of Secret.
+func (s *ReposCreateWebhookReqConfig) GetSecret() OptWebhookConfigSecret {
+	return s.Secret
+}
+
+// GetInsecureSsl returns the value of InsecureSsl.
+func (s *ReposCreateWebhookReqConfig) GetInsecureSsl() OptWebhookConfigInsecureSsl {
+	return s.InsecureSsl
+}
+
+// SetURL sets the value of URL.
+func (s *ReposCreateWebhookReqConfig) SetURL(val OptWebhookConfigURL) {
+	s.URL = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *ReposCreateWebhookReqConfig) SetContentType(val OptWebhookConfigContentType) {
+	s.ContentType = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *ReposCreateWebhookReqConfig) SetSecret(val OptWebhookConfigSecret) {
+	s.Secret = val
+}
+
+// SetInsecureSsl sets the value of InsecureSsl.
+func (s *ReposCreateWebhookReqConfig) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
+	s.InsecureSsl = val
+}
+
 type ReposDeclineInvitationForAuthenticatedUserConflict BasicError
 
 func (*ReposDeclineInvitationForAuthenticatedUserConflict) reposDeclineInvitationForAuthenticatedUserRes() {
@@ -58301,6 +58799,11 @@ func (*ReposDeleteRepoRulesetNotFound) reposDeleteRepoRulesetRes() {}
 type ReposDeleteTemporaryRedirect BasicError
 
 func (*ReposDeleteTemporaryRedirect) reposDeleteRes() {}
+
+// ReposDeleteWebhookNoContent is response for ReposDeleteWebhook operation.
+type ReposDeleteWebhookNoContent struct{}
+
+func (*ReposDeleteWebhookNoContent) reposDeleteWebhookRes() {}
 
 // ReposDownloadTarballArchiveFound is response for ReposDownloadTarballArchive operation.
 type ReposDownloadTarballArchiveFound struct {
@@ -58981,6 +59484,38 @@ func (s *ReposListTeamsOKHeaders) SetResponse(val []Team) {
 
 func (*ReposListTeamsOKHeaders) reposListTeamsRes() {}
 
+type ReposListWebhookDeliveriesOKApplicationJSON []HookDeliveryItem
+
+func (*ReposListWebhookDeliveriesOKApplicationJSON) reposListWebhookDeliveriesRes() {}
+
+// ReposListWebhooksOKHeaders wraps []Hook with response headers.
+type ReposListWebhooksOKHeaders struct {
+	Link     OptString
+	Response []Hook
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListWebhooksOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListWebhooksOKHeaders) GetResponse() []Hook {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListWebhooksOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListWebhooksOKHeaders) SetResponse(val []Hook) {
+	s.Response = val
+}
+
+func (*ReposListWebhooksOKHeaders) reposListWebhooksRes() {}
+
 // ReposMergeConflict is response for ReposMerge operation.
 type ReposMergeConflict struct{}
 
@@ -59034,6 +59569,11 @@ func (s *ReposMergeReq) SetHead(val string) {
 func (s *ReposMergeReq) SetCommitMessage(val OptString) {
 	s.CommitMessage = val
 }
+
+// ReposPingWebhookNoContent is response for ReposPingWebhook operation.
+type ReposPingWebhookNoContent struct{}
+
+func (*ReposPingWebhookNoContent) reposPingWebhookRes() {}
 
 type ReposRemoveAppAccessRestrictionsOKApplicationJSON jx.Raw
 
@@ -61014,6 +61554,118 @@ func (s *ReposUpdateStatusCheckProtectionReqChecksItem) SetAppID(val OptInt) {
 type ReposUpdateTemporaryRedirect BasicError
 
 func (*ReposUpdateTemporaryRedirect) reposUpdateRes() {}
+
+type ReposUpdateWebhookConfigForRepoReq struct {
+	URL         OptWebhookConfigURL         `json:"url"`
+	ContentType OptWebhookConfigContentType `json:"content_type"`
+	Secret      OptWebhookConfigSecret      `json:"secret"`
+	InsecureSsl OptWebhookConfigInsecureSsl `json:"insecure_ssl"`
+}
+
+// GetURL returns the value of URL.
+func (s *ReposUpdateWebhookConfigForRepoReq) GetURL() OptWebhookConfigURL {
+	return s.URL
+}
+
+// GetContentType returns the value of ContentType.
+func (s *ReposUpdateWebhookConfigForRepoReq) GetContentType() OptWebhookConfigContentType {
+	return s.ContentType
+}
+
+// GetSecret returns the value of Secret.
+func (s *ReposUpdateWebhookConfigForRepoReq) GetSecret() OptWebhookConfigSecret {
+	return s.Secret
+}
+
+// GetInsecureSsl returns the value of InsecureSsl.
+func (s *ReposUpdateWebhookConfigForRepoReq) GetInsecureSsl() OptWebhookConfigInsecureSsl {
+	return s.InsecureSsl
+}
+
+// SetURL sets the value of URL.
+func (s *ReposUpdateWebhookConfigForRepoReq) SetURL(val OptWebhookConfigURL) {
+	s.URL = val
+}
+
+// SetContentType sets the value of ContentType.
+func (s *ReposUpdateWebhookConfigForRepoReq) SetContentType(val OptWebhookConfigContentType) {
+	s.ContentType = val
+}
+
+// SetSecret sets the value of Secret.
+func (s *ReposUpdateWebhookConfigForRepoReq) SetSecret(val OptWebhookConfigSecret) {
+	s.Secret = val
+}
+
+// SetInsecureSsl sets the value of InsecureSsl.
+func (s *ReposUpdateWebhookConfigForRepoReq) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
+	s.InsecureSsl = val
+}
+
+type ReposUpdateWebhookReq struct {
+	Config OptWebhookConfig `json:"config"`
+	// Determines what [events] the hook is triggered for. This replaces the entire array of events.
+	//
+	// [events]: https://docs.github.com/webhooks/event-payloads
+	Events []string `json:"events"`
+	// Determines a list of events to be added to the list of events that the Hook triggers for.
+	AddEvents []string `json:"add_events"`
+	// Determines a list of events to be removed from the list of events that the Hook triggers for.
+	RemoveEvents []string `json:"remove_events"`
+	// Determines if notifications are sent when the webhook is triggered. Set to `true` to send
+	// notifications.
+	Active OptBool `json:"active"`
+}
+
+// GetConfig returns the value of Config.
+func (s *ReposUpdateWebhookReq) GetConfig() OptWebhookConfig {
+	return s.Config
+}
+
+// GetEvents returns the value of Events.
+func (s *ReposUpdateWebhookReq) GetEvents() []string {
+	return s.Events
+}
+
+// GetAddEvents returns the value of AddEvents.
+func (s *ReposUpdateWebhookReq) GetAddEvents() []string {
+	return s.AddEvents
+}
+
+// GetRemoveEvents returns the value of RemoveEvents.
+func (s *ReposUpdateWebhookReq) GetRemoveEvents() []string {
+	return s.RemoveEvents
+}
+
+// GetActive returns the value of Active.
+func (s *ReposUpdateWebhookReq) GetActive() OptBool {
+	return s.Active
+}
+
+// SetConfig sets the value of Config.
+func (s *ReposUpdateWebhookReq) SetConfig(val OptWebhookConfig) {
+	s.Config = val
+}
+
+// SetEvents sets the value of Events.
+func (s *ReposUpdateWebhookReq) SetEvents(val []string) {
+	s.Events = val
+}
+
+// SetAddEvents sets the value of AddEvents.
+func (s *ReposUpdateWebhookReq) SetAddEvents(val []string) {
+	s.AddEvents = val
+}
+
+// SetRemoveEvents sets the value of RemoveEvents.
+func (s *ReposUpdateWebhookReq) SetRemoveEvents(val []string) {
+	s.RemoveEvents = val
+}
+
+// SetActive sets the value of Active.
+func (s *ReposUpdateWebhookReq) SetActive(val OptBool) {
+	s.Active = val
+}
 
 // A repository on GitHub.
 // Ref: #/components/schemas/repository
@@ -63345,8 +63997,11 @@ func (*ScimError) issuesRemoveDependencyBlockedByRes() {}
 func (*ScimError) issuesRemoveSubIssueRes()            {}
 func (*ScimError) reposCreateForAuthenticatedUserRes() {}
 func (*ScimError) reposCreateForkRes()                 {}
+func (*ScimError) reposGetWebhookDeliveryRes()         {}
 func (*ScimError) reposListCommitsRes()                {}
 func (*ScimError) reposListForksRes()                  {}
+func (*ScimError) reposListWebhookDeliveriesRes()      {}
+func (*ScimError) reposRedeliverWebhookDeliveryRes()   {}
 
 type SearchCommitsOK struct {
 	TotalCount        int                      `json:"total_count"`
@@ -69155,14 +69810,18 @@ func (*ValidationError) reposCreateForkRes()                                    
 func (*ValidationError) reposCreateInOrgRes()                                   {}
 func (*ValidationError) reposCreateOrUpdateFileContentsRes()                    {}
 func (*ValidationError) reposCreateRepoRulesetRes()                             {}
+func (*ValidationError) reposCreateWebhookRes()                                 {}
 func (*ValidationError) reposDeleteFileRes()                                    {}
 func (*ValidationError) reposGetCommitRes()                                     {}
 func (*ValidationError) reposGetReadmeInDirectoryRes()                          {}
 func (*ValidationError) reposGetReadmeRes()                                     {}
+func (*ValidationError) reposGetWebhookDeliveryRes()                            {}
 func (*ValidationError) reposListBranchesForHeadCommitRes()                     {}
 func (*ValidationError) reposListCommitsRes()                                   {}
 func (*ValidationError) reposListForAuthenticatedUserRes()                      {}
+func (*ValidationError) reposListWebhookDeliveriesRes()                         {}
 func (*ValidationError) reposMergeRes()                                         {}
+func (*ValidationError) reposRedeliverWebhookDeliveryRes()                      {}
 func (*ValidationError) reposRemoveAppAccessRestrictionsRes()                   {}
 func (*ValidationError) reposRemoveCollaboratorRes()                            {}
 func (*ValidationError) reposRemoveStatusCheckContextsRes()                     {}
@@ -69177,6 +69836,7 @@ func (*ValidationError) reposUpdatePullRequestReviewProtectionRes()             
 func (*ValidationError) reposUpdateRepoRulesetRes()                             {}
 func (*ValidationError) reposUpdateRes()                                        {}
 func (*ValidationError) reposUpdateStatusCheckProtectionRes()                   {}
+func (*ValidationError) reposUpdateWebhookRes()                                 {}
 func (*ValidationError) searchIssuesAndPullRequestsRes()                        {}
 func (*ValidationError) searchLabelsRes()                                       {}
 func (*ValidationError) searchReposRes()                                        {}

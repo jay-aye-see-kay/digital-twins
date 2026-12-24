@@ -192,7 +192,8 @@ type repo struct {
 	origin        *Origin   // the initial commit's facts, nil if the repository is empty
 	setUpAt       time.Time // when GitHub finished creating it (SetupTime); zero for a fork
 	settings      RepoSettings
-	isTemplate    bool // a template repository (is_template), which RepoGenerated copies
+	isTemplate    bool                  // a template repository (is_template), which RepoGenerated copies
+	webhooks      map[int64]repoWebhook // its own, by ID (events_repo_webhook.go)
 }
 
 type app struct {
@@ -283,6 +284,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		invitationPayloads(),
 		appPayloads(),
 		appWebhookPayloads(),
+		repoWebhookPayloads(),
 		tokenPayloads(),
 		teamPayloads(),
 		blockPayloads(),

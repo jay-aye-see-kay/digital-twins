@@ -38,29 +38,34 @@ type Notice struct {
 	Withheld string
 }
 
-// Audience is which Apps a notice goes to: always only ones whose webhook is
-// active. Make one with Repository, Owner, Installation or Hook.
+// Audience is which webhooks a notice goes to: always only active ones, but for
+// RepoHook. Make one with Repository, Owner, Installation, Hook or RepoHook.
 type Audience struct {
 	repo, installation, hook int64
-	owner                    string
-	app                      int64
-	write                    bool
+	// own narrows repo to its own webhook with this ID.
+	own   int64
+	owner string
+	app   int64
+	write bool
 }
 
 // Repository is every App subscribed to the event, or that gets it
 // automatically, with an installation that covers the repository and holds the
-// event's permission.
+// event's permission, and then each of the repository's own webhooks that is
+// subscribed to it.
 func Repository(id int64) Audience { return Audience{repo: id} }
 
 // Owner is every App that gets the event with an installation on the account,
 // whichever repositories it covers: for what is about no repository.
 func Owner(login string) Audience { return Audience{owner: login} }
 
-// Only narrows a Repository audience to one App: the one a check belongs to.
+// Only narrows a Repository audience to one App: the one a check belongs to. No
+// webhook of the repository's own is told (documented: those "only receive
+// payloads for the created and completed event types").
 func (a Audience) Only(app int64) Audience { a.app = app; return a }
 
 // Writing narrows a Repository audience to installations that hold the event's
-// permission at write.
+// permission at write, and so to Apps, as Only does.
 func (a Audience) Writing() Audience { a.write = true; return a }
 
 // Installation is the App of the installation, whatever it subscribed to.
@@ -69,8 +74,12 @@ func Installation(id int64) Audience { return Audience{installation: id} }
 // Hook is the App itself, about its webhook.
 func Hook(app int64) Audience { return Audience{hook: app} }
 
+// RepoHook is one of the repository's own webhooks, about itself, active or not:
+// the rule withholds what an inactive one gets.
+func RepoHook(repo, id int64) Audience { return Audience{repo: repo, own: id} }
+
 type recipient struct {
-	app          orgproj.HookedApp
+	Recipient
 	installation *orgproj.Installation
 	credential   orgproj.Credential
 }
@@ -100,7 +109,7 @@ func (t *Tick) Owe(ctx context.Context, n Notice) error {
 	for _, r := range to {
 		d := draft{withheld: n.Withheld, payload: Payload{
 			Event: t.event, Action: n.Action, Seq: t.Event.Seq, At: t.Event.At, Sender: t.Event.Actor,
-			App: r.app, Installation: r.installation, Credential: r.credential, Repo: n.To.repo, About: n.About,
+			To: r.Recipient, Installation: r.installation, Credential: r.credential, Repo: n.To.repo, About: n.About,
 		}}
 		if d.withheld == "" {
 			body, withheld, err := t.renderer.Render(ctx, t.World, d.payload)
@@ -122,16 +131,57 @@ func (t *Tick) Owe(ctx context.Context, n Notice) error {
 	return nil
 }
 
-// recipients are the audience, by App ID.
+// recipients are the audience: Apps by ID, then the repository's own webhooks by
+// ID.
 func (t *Tick) recipients(ctx context.Context, a Audience) ([]recipient, error) {
+	if a.own != 0 {
+		return t.repoWebhooks(ctx, a)
+	}
+	out, err := t.appRecipients(ctx, a)
+	if err != nil || a.repo == 0 || a.app != 0 || a.write {
+		return out, err
+	}
+	own, err := t.repoWebhooks(ctx, a)
+	return append(out, own...), err
+}
+
+// repoWebhooks are the repository's own webhooks that the event goes to, each
+// payload read as the repository's owner (open question W90).
+func (t *Tick) repoWebhooks(ctx context.Context, a Audience) ([]recipient, error) {
+	hooks, err := t.Orgs.RepoWebhooks(ctx, a.repo)
+	if err != nil {
+		return nil, fmt.Errorf("webhook audience: %w", err)
+	}
+	hooks = slices.DeleteFunc(hooks, func(h orgproj.RepoWebhook) bool {
+		if a.own != 0 {
+			return h.ID != a.own
+		}
+		return !h.Active || !slices.Contains(h.Events, t.event) && !slices.Contains(h.Events, orgdomain.AnyWebhookEvent)
+	})
+	if len(hooks) == 0 {
+		return nil, nil
+	}
+	c, err := t.Orgs.RepoOwnerCredential(ctx, a.repo)
+	if err != nil {
+		return nil, fmt.Errorf("webhook audience: %w", err)
+	}
+	out := make([]recipient, len(hooks))
+	for i, h := range hooks {
+		out[i] = recipient{RepoID: a.repo, Hook: h.Webhook, credential: c}
+	}
+	return out, nil
+}
+
+// appRecipients are the Apps of the audience, by ID.
+func (t *Tick) appRecipients(ctx context.Context, a Audience) ([]recipient, error) {
 	apps, err := t.Orgs.HookedApps(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("webhook audience: %w", err)
 	}
-	active := map[int64]orgproj.HookedApp{}
+	active := map[int64]Recipient{}
 	for _, app := range apps {
 		if app.Hook.Active {
-			active[app.AppID] = app
+			active[app.AppID] = Recipient{AppID: app.AppID, AppSlug: app.Slug, Hook: app.Hook}
 		}
 	}
 	var ins []orgproj.Installation
@@ -141,7 +191,7 @@ func (t *Tick) recipients(ctx context.Context, a Audience) ([]recipient, error) 
 		if !ok {
 			return nil, nil
 		}
-		return []recipient{{app: app, credential: orgproj.Credential{Viewer: orgproj.Viewer(app.Slug + orgdomain.BotSuffix), App: app.Slug}}}, nil
+		return []recipient{{Recipient: app, credential: orgproj.Credential{Viewer: orgproj.Viewer(app.AppSlug + orgdomain.BotSuffix), App: app.AppSlug}}}, nil
 	case a.installation != 0:
 		in, err := t.Orgs.InstallationByID(ctx, a.installation)
 		if err != nil {
@@ -171,9 +221,9 @@ func (t *Tick) recipients(ctx context.Context, a Audience) ([]recipient, error) 
 		if err != nil {
 			return nil, fmt.Errorf("webhook audience: %w", err)
 		}
-		out = append(out, recipient{app: app, installation: &in, credential: c})
+		out = append(out, recipient{Recipient: app, installation: &in, credential: c})
 	}
-	slices.SortStableFunc(out, func(x, y recipient) int { return cmp.Compare(x.app.AppID, y.app.AppID) })
+	slices.SortStableFunc(out, func(x, y recipient) int { return cmp.Compare(x.AppID, y.AppID) })
 	return out, nil
 }
 

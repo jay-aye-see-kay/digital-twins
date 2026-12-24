@@ -48,7 +48,7 @@ func TestSendIsGitHubsExample(t *testing.T) {
 	t.Parallel()
 	secret := "It's a Secret to Everybody"
 	for _, contentType := range []orgdomain.HookContentType{orgdomain.HookJSON, orgdomain.HookForm} {
-		headers, body := request(orgproj.HookedApp{AppID: 7, Hook: orgproj.AppWebhook{ID: 7001, ContentType: contentType, Secret: &secret}}, "ping", "guid", []byte("Hello, World!"))
+		headers, body := request(Recipient{AppID: 7, Hook: orgproj.Webhook{ID: 7001, ContentType: contentType, Secret: &secret}}, "ping", "guid", []byte("Hello, World!"))
 		var (
 			got     []byte
 			header  http.Header

@@ -689,6 +689,10 @@ type ReposCreateRepoRulesetRes interface {
 	reposCreateRepoRulesetRes()
 }
 
+type ReposCreateWebhookRes interface {
+	reposCreateWebhookRes()
+}
+
 type ReposDeclineInvitationForAuthenticatedUserRes interface {
 	reposDeclineInvitationForAuthenticatedUserRes()
 }
@@ -719,6 +723,10 @@ type ReposDeleteRepoRulesetRes interface {
 
 type ReposDeleteRes interface {
 	reposDeleteRes()
+}
+
+type ReposDeleteWebhookRes interface {
+	reposDeleteWebhookRes()
 }
 
 type ReposGetAccessRestrictionsRes interface {
@@ -809,6 +817,14 @@ type ReposGetUsersWithAccessToProtectedBranchRes interface {
 	reposGetUsersWithAccessToProtectedBranchRes()
 }
 
+type ReposGetWebhookDeliveryRes interface {
+	reposGetWebhookDeliveryRes()
+}
+
+type ReposGetWebhookRes interface {
+	reposGetWebhookRes()
+}
+
 type ReposListBranchesForHeadCommitRes interface {
 	reposListBranchesForHeadCommitRes()
 }
@@ -857,8 +873,24 @@ type ReposListTeamsRes interface {
 	reposListTeamsRes()
 }
 
+type ReposListWebhookDeliveriesRes interface {
+	reposListWebhookDeliveriesRes()
+}
+
+type ReposListWebhooksRes interface {
+	reposListWebhooksRes()
+}
+
 type ReposMergeRes interface {
 	reposMergeRes()
+}
+
+type ReposPingWebhookRes interface {
+	reposPingWebhookRes()
+}
+
+type ReposRedeliverWebhookDeliveryRes interface {
+	reposRedeliverWebhookDeliveryRes()
 }
 
 type ReposRemoveAppAccessRestrictionsRes interface {
@@ -923,6 +955,10 @@ type ReposUpdateRes interface {
 
 type ReposUpdateStatusCheckProtectionRes interface {
 	reposUpdateStatusCheckProtectionRes()
+}
+
+type ReposUpdateWebhookRes interface {
+	reposUpdateWebhookRes()
 }
 
 type SearchCommitsRes interface {

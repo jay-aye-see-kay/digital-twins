@@ -29,7 +29,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 56 | 30 | 0 | 0 |
 | 5 Checks and statuses | 15 | 0 | 30 | 171 | 1 | 13 | 5 | 0 | 0 |
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
-| 7 Webhooks | 5 | 0 | 32 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 7 Webhooks | 16 | 0 | 21 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
 | In no milestone yet | 0 | 0 | 648 | 0 | 0 | 0 | 0 | 0 | 131 |
 
@@ -163,12 +163,13 @@ The model is [webhooks](webhooks.md); the cards are 180 to 192, for the App's pa
 | Group | Status | Why |
 | --- | --- | --- |
 | `apps/webhooks` (5 operations: the App's webhook, its deliveries, a redelivery) | in | the domain, as an App needs it. Recorded as `app`, with the App's JWT |
-| `repos/webhooks`, `orgs/webhooks` | later | hooks of a repository or an organisation. An App needs neither: it has [one webhook of its own](webhooks.md#configuration) ([the rest of the milestone](../tasks/backlog/webhooks.md)) |
+| `repos/webhooks` (11 of 12 operations) | in | [a repository's own webhooks](webhooks.md#a-repositorys-own-webhooks), for consumers that aren't Apps. Sending a test push is later: what it sends isn't documented |
+| `orgs/webhooks` | later | an organisation's hooks ([the rest of the milestone](../tasks/backlog/webhooks.md)) |
 | `activity/events` | later | the events feed, another view of the same causes; it needs a consumer first |
 
-GraphQL has nothing here: no type, field or mutation for an App's webhook or its deliveries. So the block counts 0 fields and 0 mutations, and only REST and the scenarios' values can hold it back.
+GraphQL has nothing here: no type, field or mutation for a webhook or its deliveries. So the block counts 0 fields and 0 mutations, and only REST and the scenarios' values can hold it back.
 
-**Deliveries aren't operations**, so the block doesn't count them: MET would say that the five operations are recorded and replay, and nothing about the [events](webhooks.md#events) an App is sent. The milestone isn't at 100% until those are recorded too. A payload is evidence only when a delivery recorded from GitHub, of the same cause, matched what the twin renders. Agreeing with GitHub's schema, with the published samples or with the twin's own `GET` isn't, so every payload is believed until [the captures](../tasks/backlog/capture-app-webhooks.md), which read deliveries back through `GET /app/hook/deliveries/{id}`.
+**Deliveries aren't operations**, so the block doesn't count them: MET would say that the operations are recorded and replay, and nothing about the [events](webhooks.md#events) a webhook is sent. The milestone isn't at 100% until those are recorded too. A payload is evidence only when a delivery recorded from GitHub, of the same cause, matched what the twin renders. Agreeing with GitHub's schema, with the published samples or with the twin's own `GET` isn't, so every payload is believed until [the captures](../tasks/backlog/capture-app-webhooks.md), which read deliveries back through `GET /app/hook/deliveries/{id}`.
 
 ## Milestone 8: packages
 

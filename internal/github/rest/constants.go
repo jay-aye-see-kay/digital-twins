@@ -80,6 +80,9 @@ func orgSafe() []string {
 		"issue_type_created", "issue_type_updated", "issue_type_deleted",
 		// Card 181: an App's webhook is rows of its own, which events reads.
 		"app_webhook_configured", "app_webhook_changed",
+		// Card 251: and so is a repository's own.
+		"repository_webhook_created", "repository_webhook_edited", "repository_webhook_deleted",
+		"repository_webhook_pinged", "repository_webhook_redelivery_requested",
 	}
 }
 

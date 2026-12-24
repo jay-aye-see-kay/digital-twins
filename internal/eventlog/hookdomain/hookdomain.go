@@ -1,6 +1,7 @@
 // Package hookdomain is the event-log domain of webhook deliveries (cards 183
-// and 189): what an App answered when the twin called it, and an App asking for
-// a delivery again. That a delivery is owed is derived (internal/webhook), but
+// and 189): what a consumer answered when the twin called it, and an App asking
+// for a delivery again (a repository's admin does with
+// orgdomain.RepoWebhookRedeliveryRequested). That a delivery is owed is derived (internal/webhook), but
 // these come from outside, so they are causes, and are recorded here. The answer
 // is the harness's event, not GitHub's; the asking is the App's.
 //
@@ -18,7 +19,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
 // TypeDeliveryAttempted is the type of DeliveryAttempted.
@@ -185,8 +185,8 @@ func (d *Domain) Check(ev eventlog.Event) error {
 		if ev.Actor != orgdomain.HarnessActor {
 			return fmt.Errorf("%w: only the harness (%q) records a webhook delivery's attempt, not %q", eventlog.ErrNotAllowed, orgdomain.HarnessActor, ev.Actor)
 		}
-		if err := caused(p.Delivery, ev); err != nil {
-			return err
+		if err := orgdomain.CausedBefore(p.Delivery, ev); err != nil {
+			return err //nolint:wrapcheck // the log names the event
 		}
 		if d.attempted[p.Delivery] {
 			return fmt.Errorf("%w: webhook delivery %d has had its one attempt", eventlog.ErrExists, p.Delivery)
@@ -199,15 +199,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 		if ev.Installation != 0 {
 			return fmt.Errorf("%w: an App asks for a webhook delivery again as itself, not through an installation", eventlog.ErrNotAllowed)
 		}
-		return caused(p.Delivery, ev)
-	}
-	return nil
-}
-
-// caused refuses a delivery that no event before ev can have caused.
-func caused(delivery int64, ev eventlog.Event) error {
-	if cause := delivery / ids.ChildrenPerSequence; cause < 1 || cause >= ev.Seq {
-		return fmt.Errorf("%w: no event before this one caused webhook delivery %d", eventlog.ErrReference, delivery)
+		return orgdomain.CausedBefore(p.Delivery, ev) //nolint:wrapcheck // the log names the event
 	}
 	return nil
 }
