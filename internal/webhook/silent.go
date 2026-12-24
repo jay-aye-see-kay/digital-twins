@@ -1,6 +1,8 @@
 package webhook
 
 import (
+	"fmt"
+
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
 )
@@ -13,7 +15,7 @@ import (
 func silent() (map[eventlog.Type]string, error) {
 	t, err := typetable.Load()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", ErrCatalogue, err)
 	}
 	return t.Silent(), nil
 }
