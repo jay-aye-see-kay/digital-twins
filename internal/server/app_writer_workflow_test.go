@@ -1,7 +1,6 @@
 package server
 
 import (
-	"bytes"
 	"fmt"
 	"maps"
 	"net/http"
@@ -17,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -74,9 +74,10 @@ func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts
 	if origin == "" {
 		origin = "http://" + srv.Listener.Addr().String()
 	}
-	cfg.Rand, cfg.Seed, cfg.Webhooks = rng.New(1), bytes.NewReader(events), webhooktest.Checked(t, rest.NewPayloads(origin))
+	cfg.Rand, cfg.Webhooks = rng.New(1), webhooktest.Checked(t, rest.NewPayloads(origin))
 	cfg.Feed = rest.NewFeedItems()
-	tw, err := twin.New(cfg)
+	// Most stories begin with the base world, and are loaded from there.
+	tw, err := twintest.SeededOn(cfg, world.BaseJSONL(), events)
 	if err != nil {
 		t.Fatal(err)
 	}

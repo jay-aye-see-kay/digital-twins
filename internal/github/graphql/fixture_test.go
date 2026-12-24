@@ -1,7 +1,6 @@
 package graphql
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -67,7 +67,7 @@ func seeded(limits *ratelimit.Limiter, seed []byte) (*twin.Twin, http.Handler, e
 	if err != nil {
 		return nil, nil, fmt.Errorf("clock: %w", err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twintest.SeededOn(twin.Config{Clock: clk, Rand: rng.New(1)}, world.BaseJSONL(), seed)
 	if err != nil {
 		return nil, nil, fmt.Errorf("twin: %w", err)
 	}
