@@ -2,11 +2,11 @@
 
 Measured on 2026-12-24 on the 10-core laptop, each package alone with `mise run t -- -count=1` (2 cores a binary), with other agents' work on the machine (load average 3 to 6; it was 30 an hour before, when cards reported two to three times these numbers).
 
-| Package                      | Wall  | CPU (user + sys) | Where it goes                                             |
-| ---------------------------- | ----- | ---------------- | --------------------------------------------------------- |
-| `internal/projection/prproj` | 116 s | 169 s            | `TestIncrementalAndRebuildAgree` alone was 74 s            |
-| `internal/server`            | 211 s | 473 s            | 310 tests; half the CPU is `twin.New` loading a seed       |
-| `internal/github/rest`       | 91 s  | 145 s            | 494 tests, none over 7 s                                   |
+| Package | Wall | CPU (user + sys) | Where it goes |
+| --- | --- | --- | --- |
+| `internal/projection/prproj` | 116 s | 169 s | `TestIncrementalAndRebuildAgree` alone was 74 s |
+| `internal/server` | 211 s | 473 s | 310 tests; half the CPU is `twin.New` loading a seed |
+| `internal/github/rest` | 91 s | 145 s | 494 tests, none over 7 s |
 
 Taken: the rebuild oracle of the two projection packages made every table twice per event, and its two clocks ran one after the other (`prproj` to 83 s); the events feed rendered every event of a loaded log, however old (4.5% of `internal/server`'s CPU, all of it the base world's events of months before). The second is by the profile's share: the package's run after it was at a load average of 70 and says nothing.
 
