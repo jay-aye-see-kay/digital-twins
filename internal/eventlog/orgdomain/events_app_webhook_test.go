@@ -118,7 +118,7 @@ func TestAppWebhookConfiguredThroughAnInstallation(t *testing.T) {
 // The table's rules, believed (docs/webhooks.md#who-gets-a-delivery).
 func TestAppEvents(t *testing.T) {
 	t.Parallel()
-	pulls := []string{"label", "milestone", "pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread"}
+	pulls := []string{"label", "milestone", "public", "pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread", "repository", "star", "watch"}
 	if got := orgdomain.SubscribableEvents(map[string]string{"pull_requests": "read", "metadata": "read"}); !slices.Equal(got, pulls) {
 		t.Errorf("with pull_requests: read: %v, want %v", got, pulls)
 	}

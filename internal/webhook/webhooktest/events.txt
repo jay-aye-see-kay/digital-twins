@@ -80,3 +80,16 @@ milestone edited
 milestone closed
 milestone opened
 milestone deleted
+repository created
+repository edited
+repository archived
+repository unarchived
+repository publicized
+repository privatized
+public
+fork
+create
+delete
+star created
+star deleted
+watch started

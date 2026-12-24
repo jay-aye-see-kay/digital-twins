@@ -76,6 +76,20 @@ func payloadBuilders() map[string]payloadBuilder {
 		"label": labelPayload,
 		// milestone: likewise the milestone.
 		"milestone": milestonePayload,
+		// repository: the repository is the envelope's; an edit has what it changed.
+		subjectRepository: repositoryPayload,
+		// public: nothing beside the envelope.
+		"public": repositoryPayload,
+		// fork: the fork, beside the repository it is of.
+		"fork": forkPayload,
+		// create: a branch or tag by its short name.
+		"create": refPayload,
+		// delete: likewise.
+		"delete": refPayload,
+		// star: when it was made.
+		"star": starPayload,
+		// watch: nothing beside the envelope.
+		"watch": repositoryPayload,
 	}
 }
 

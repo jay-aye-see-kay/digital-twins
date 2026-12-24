@@ -30,23 +30,10 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			prdomain.TypeBlockedByAdded,
 			prdomain.TypeBlockedByRemoved,
 		}},
-		{outside + "`repository`", []eventlog.Type{
-			orgdomain.TypeRepoSettingsChanged,
-			orgdomain.TypeRepoTopicsReplaced,
-			orgdomain.TypeRepoArchived,
-			orgdomain.TypeRepoUnarchived,
-			orgdomain.TypeRepoVisibilityChanged,
-		}},
-		{outside + "`star`", []eventlog.Type{
-			orgdomain.TypeRepoStarred,
-			orgdomain.TypeRepoUnstarred,
-		}},
 		{outside + "`member`", []eventlog.Type{
 			orgdomain.TypeCollaboratorAdded,
-			orgdomain.TypeCollaboratorRemoved,
 			orgdomain.TypeCollaboratorPermissionChanged,
 			orgdomain.TypeCollaboratorInvitationAccepted,
-			orgdomain.TypeOutsideCollaboratorRemoved,
 		}},
 		{outside + "`organization`", []eventlog.Type{
 			orgdomain.TypeMemberInvited,
@@ -72,7 +59,6 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			orgdomain.TypeRepoWebhookDeleted,
 		}},
 		{outside + "`org_block`", []eventlog.Type{
-			orgdomain.TypeUserBlocked,
 			orgdomain.TypeUserUnblocked,
 		}},
 		{"whether a dist-tag moved or removed sends `registry_package`'s `updated` isn't documented (open question K17 in docs/packages.md)", []eventlog.Type{
@@ -101,7 +87,6 @@ func silent() map[eventlog.Type]string { //nolint:funlen // a table
 			prdomain.TypePRFileViewed,
 			prdomain.TypePRFileUnviewed,
 			prdomain.TypeIssueSubscriptionSet,
-			orgdomain.TypeRepoSubscriptionSet,
 			prdomain.TypeCheckSuitePreferencesSet,
 			orgdomain.TypeCollaboratorInvited,
 			orgdomain.TypeCollaboratorInvitationChanged,

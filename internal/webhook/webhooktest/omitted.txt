@@ -395,3 +395,29 @@ webhooks_milestone.creator.deleted REST doesn't serve it: no capture has shown i
 webhooks_milestone_3.creator.name not sent for an account inside another object, as over REST
 webhooks_milestone_3.creator.email not sent for an account inside another object, as over REST
 webhooks_milestone_3.creator.deleted REST doesn't serve it: no capture has shown it
+webhook-repository-*.enterprise the twin has no enterprises
+webhook-public.enterprise the twin has no enterprises
+webhook-fork.enterprise the twin has no enterprises
+webhook-create.enterprise the twin has no enterprises
+webhook-delete.enterprise the twin has no enterprises
+webhook-star-*.enterprise the twin has no enterprises
+webhook-watch-*.enterprise the twin has no enterprises
+?webhook-repository-edited.changes.default_branch only what the edit changed
+?webhook-repository-edited.changes.description only what the edit changed
+?webhook-repository-edited.changes.homepage only what the edit changed
+?webhook-repository-edited.changes.topics only what the edit changed
+webhook-fork.forkee.allow_auto_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-fork.forkee.allow_merge_commit only on a repository read by itself, never inside a payload in the published samples
+webhook-fork.forkee.allow_rebase_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-fork.forkee.allow_squash_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-fork.forkee.allow_update_branch only on a repository read by itself, never inside a payload in the published samples
+webhook-fork.forkee.delete_branch_on_merge only on a repository read by itself, never inside a payload in the published samples
+webhook-fork.forkee.permissions a payload has no viewer whose permissions they would be
+webhook-fork.forkee.role_name a payload has no viewer whose role it would be
+webhook-fork.forkee.master_branch only in push's own shape of the repository
+webhook-fork.forkee.organization only in push's own shape of the repository
+webhook-fork.forkee.stargazers only in push's own shape of the repository
+webhook-fork.forkee.public the schema has no word on it, and private and visibility say it (docs/webhooks.md, open question W117)
+webhook-fork.forkee.owner.email which of an account's addresses it is isn't documented (docs/webhooks.md, open question W57)
+webhook-fork.forkee.owner.name only in push's own shape of the repository
+webhook-fork.forkee.owner.deleted REST doesn't serve it: no capture has shown it

@@ -1,6 +1,6 @@
 # Webhooks
 
-> How the twin calls a consumer back, a GitHub App's webhook or a repository's own: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration) and [a repository's own webhooks](#a-repositorys-own-webhooks), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads, `issue_comment`, `check_run`, `check_suite`, `push`, `status`, `branch_protection_rule`, `registry_package`, `repository_ruleset`, `issues`, `label` and `milestone`, [sending](#sending-and-settling) on every clock, the [deliveries API](#the-deliveries-api) with redelivery, and scripted [faults and disorder](#faults-and-disorder). The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
+> How the twin calls a consumer back, a GitHub App's webhook or a repository's own: which causes make which deliveries, how they are sent with a single writer, how a test waits for quiet, what a replay does, and what stays refused. Built so far: the App's [configuration](#configuration) and [a repository's own webhooks](#a-repositorys-own-webhooks), the outbox with the payloads of the App's own events, `pull_request`, reviews, review comments, threads, `issue_comment`, `check_run`, `check_suite`, `push`, `status`, `branch_protection_rule`, `registry_package`, `repository_ruleset`, `issues`, `label`, `milestone`, `repository`, `public`, `fork`, `create`, `delete`, `star` and `watch`, [sending](#sending-and-settling) on every clock, the [deliveries API](#the-deliveries-api) with redelivery, and scripted [faults and disorder](#faults-and-disorder). The rest is a design, whose cards are in [`tasks/ready/`](../tasks/ready).
 
 Nothing here is captured. Every rule is **believed**: from GitHub's docs and published schemas ([sources](#sources), all read 2026-12-23, cited as [S1] and so on), or the twin's own choice, marked **(twin)**. What no document settles is refused by name and numbered under [open questions](#open-questions), W1 onwards. Nothing falls back to a plausible value.
 
@@ -259,7 +259,9 @@ An App whose hook is active, with an installation that reaches the repository, h
 | `milestone` | Issues: read **or** Pull requests: read | Likewise |
 | `check_run`, `check_suite` | Checks: read | An App with Checks: **write** is subscribed automatically. `requested`, `rerequested` and `requested_action` need write, and go only to the App concerned |
 | `status` | Commit statuses: read |  |
-| `push` | Contents: read |  |
+| `push`, `create`, `delete` | Contents: read |  |
+| `fork` | Contents: read | Of the repository that was forked, not where the fork is |
+| `repository`, `public`, `star`, `watch` | Metadata: read | One is `created` where the installation is on all of the organisation's repositories ([W120](#open-questions)). **No App and no repository's own webhook hears of one deleted**: GitHub's docs say so, and only an organisation's own does |
 | `branch_protection_rule` | Administration: read |  |
 | `registry_package` | Packages: read | Of the package's [linked repository](packages.md#webhooks) |
 | `repository_ruleset` | Administration: read | It has the bypass actors, which reading a ruleset over REST needs write for ([R72](rulesets.md#open-questions)) |
@@ -302,7 +304,12 @@ An installation event goes to its App whatever that subscribed to.
 - **A repository's ruleset** is its own `GET`'s object, with the bypass actors whoever is told and without `current_user_can_bypass`; [rulesets](rulesets.md#webhooks) has its `changes`.
 - **`issues`** has the issue as `GET /issues/{n}` answers it, `closed_by` included, which the schema lacks (W26). Beside it: the `label`, `assignee`, `milestone` or `type` put on or taken off, or an edit's `changes`, the old title and body of what really changed. One a bot opened is `withheld`, as REST can't serve it.
 - **A label and a milestone** are their own `GET`'s objects, and `changes` has the old value of each field that differs, `due_on` as REST writes it (W85).
-- **`deleted`**, for the three, has the thing as it was just before, as a comment's.
+- **What happens to a repository** says little beside the `repository` of the envelope, which is as it is just after.
+  - `repository`'s `edited` has in `changes` the old value of each of the four fields its description names: `default_branch`, `description` and `homepage` (null for none, as over REST) and `topics`, in name order.
+  - `create` and `delete` have the branch's or tag's short name as `ref`, as in the published samples [S12], its `ref_type`, and `pusher_type` `user` ([W121](#open-questions)). `create` has the default branch as `master_branch`, and the repository's `description`.
+  - `fork` has the new repository as `forkee`, in the shape of the `repository` beside it ([W117](#open-questions)).
+  - `star` has `starred_at`, null for one taken back.
+- **`deleted`**, for the issue, the label and the milestone, has the thing as it was just before, as a comment's.
 - **`ping`** of a repository's own webhook has the `hook` as its `GET` does, with `repository`, `organization` and `sender`; an App's has only the `hook`. Its `zen` is GitHub's random choice, and here follows from the sequence: a payload draws nothing at random.
 - **Checked against GitHub's schemas.** The pinned descriptions have every webhook, under `x-webhooks`, not 3.1's `webhooks`; the bodies are the same as the 3.1 descriptions' at that commit, so there is no new pin. `mise run gen` trims those of the events served into a committed file, and every payload any test renders is validated ([how](#adding-an-event)). A field the schema has and the twin leaves out, optional or required, is in one list, [`omitted.txt`](../internal/webhook/webhooktest/omitted.txt), with its reason. Where the schema contradicts what REST is recorded to send for the same object, a field it doesn't have or a null it doesn't allow, the payload follows REST, and [`corrected.txt`](../internal/webhook/webhooktest/corrected.txt) says so. So does a value missing from a list of values that the description's own schema of the same object doesn't have.
 - **Can't be rendered** (an App with no homepage in a check run, say): `withheld`, with the reason. Any other failure to render breaks the twin, as a failed tick does.
@@ -357,10 +364,19 @@ An installation event goes to its App whatever that subscribed to.
 | `registry_package` (built) | `published` | `container_manifest_pushed` that makes a version: each platform's manifest, then the index. `npm_version_published`. A dist-tag set or removed sends nothing [K17](packages.md#open-questions) |
 |  | `withheld` | The same push again [K6](packages.md#open-questions), a tag put on a version that was there [K17](packages.md#open-questions), a package linked to nothing [K17](packages.md#open-questions), or one that is private and doesn't inherit [K5](packages.md#open-questions) |
 | `repository_ruleset` (built) | `created`, `edited` (`changes`), `deleted` | [Its own events](rulesets.md#causes), one for each. An edit that `changes` has no place for, as one of the bypass actors alone, is [R19](rulesets.md#open-questions) |
+| `repository` (built) | `created` | `repo_created` and `repo_generated`. A fork is [W113](#open-questions) |
+|  | `archived`, `unarchived`, `publicized`, `privatized` | [Its own events](domain.md) |
+|  | `edited` (`changes`) | `repo_settings_changed` and `repo_topics_replaced`, when the default branch, description, homepage or topics changed: GitHub's docs name those four, so another setting sends nothing. The first topics are [W114](#open-questions), the default branch renamed [W115](#open-questions) |
+| `public` (built) | (no action) | A private repository made public, after its `publicized` |
+| `fork` (built) | (no action) | `repo_forked`. One the installation can't read is [W116](#open-questions) |
+| `create`, `delete` (built) | (no action) | One per branch and tag that the event made or deleted, whatever the event, by the comparison `push` makes; an annotated tag as any other, and no other ref. A git push of over three tags sends none for its tags; other caps are [W112](#open-questions). A repository deleted sends none for its refs |
+|  | `withheld` | A renamed branch, one of each [W110](#open-questions), a new repository's first branches [W111](#open-questions) |
+| `star` (built) | `created`, `deleted` | `repo_starred`, `repo_unstarred`. A star that goes with its user's access is [W118](#open-questions) |
+| `watch` (built) | `started` | `repo_starred`: **it means a star**, whatever its name [S16]. Subscribing to the repository is [W119](#open-questions) |
 
-**One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: that of the list `families` in `catalogue.go`: the App's own events, `push`, then `pull_request` by number, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `issues`, `issue_comment`, `label`, `milestone`, `check_run`, `check_suite`, `status`, `branch_protection_rule`, `registry_package`, `repository_ruleset`; within each, notices in the order the rule owes them, then Apps by ID.
+**One cause, several deliveries.** Fixed order (twin), one GitHub allows since it promises none: that of the list `families` in `catalogue.go`: the App's own events, `push`, then `pull_request` by number, `pull_request_review`, `pull_request_review_comment`, `pull_request_review_thread`, `issues`, `issue_comment`, `label`, `milestone`, `check_run`, `check_suite`, `status`, `branch_protection_rule`, `registry_package`, `repository_ruleset`, `repository`, `public`, `fork`, `create`, `delete`, `star`, `watch`; within each, notices in the order the rule owes them, then Apps by ID.
 
-**Later**, `withheld` by name where the App has the event: `pull_request`'s `enqueued`, `dequeued`, `stacked` (not modelled); `issues`' `field_added` and `field_removed`, and `label`'s `archived` and `unarchived`, which no event causes here (neither is modelled); `issue_comment`'s `pinned` and `unpinned`; `installation`'s `suspend` and `unsuspend` (suspension isn't modelled). Every other webhook event can't be subscribed to yet: `sub_issues`, `issue_dependencies`, `create`, `delete`, `workflow_run`, the organisation's and the rest.
+**Later**, `withheld` by name where the App has the event: `pull_request`'s `enqueued`, `dequeued`, `stacked` (not modelled); `issues`' `field_added` and `field_removed`, and `label`'s `archived` and `unarchived`, which no event causes here (neither is modelled); `issue_comment`'s `pinned` and `unpinned`; `installation`'s `suspend` and `unsuspend` (suspension isn't modelled); `repository`'s `renamed` and `transferred`, which no event causes here. Every other webhook event can't be subscribed to yet: `sub_issues`, `issue_dependencies`, `workflow_run`, the organisation's and the rest.
 
 ### Adding an event
 
@@ -465,6 +481,18 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W97 | Who gets a 403 and who a 404 from `repos/webhooks`? Which scopes and which level of `repository_hooks` do operations other than the config's need, `pings` and redelivery above all? | A 404 for a person or a token that may not, the integration 403 for an App; every write needs `write` |
 | W100 | Does a pull request that goes from one milestone straight to another send `demilestoned` as well as `milestoned`? The [events list](domain-issues.md) has both, the `demilestoned` first (captured); no webhook document says | `milestoned` is sent, `demilestoned` is `withheld` |
 | W101 | Which moment are the counts and `updated_at` of the `milestone` in `milestoned` and `demilestoned` of: before the pull request or issue went in or out, or after? | Just after, as a `GET` then |
+| W110 | Does renaming a branch send `delete` for the old name and `create` for the new one? | One of each, `withheld` |
+| W111 | Does a repository made with a first commit, from a template or by forking send `create` for its branches? | One `withheld` for all of them |
+| W112 | Is "more than three tags created at once" counted over the tags a push makes, or over all it writes, as `push`'s cap has it? Does it count those of one `updateRefs`? And does `push`'s cap of 5000 branches hold for `create` and `delete`, whose docs name only the tags'? | Over all the tags of the push, made, moved and deleted, so a push that makes two and deletes two sends neither, and nothing shows it. The other two are `withheld`, one for each ref |
+| W113 | Does a fork send `repository` `created` where it is made? | `withheld` |
+| W114 | What is `changes.topics.from` when a repository had no topics: null or an empty list? The schema allows both | `withheld`, the whole `edited` |
+| W115 | Does renaming the default branch send `repository` `edited`, with the old name? | `withheld` |
+| W116 | What does a private fork's `fork` have for an App that can't read the fork? | `withheld` |
+| W117 | Is `forkee` a `GET`'s whole object, as its description says, with its `parent` and `source`? The schema has neither, and has a `public` it says nothing of | As the `repository` beside it, without them |
+| W118 | Does a star that GitHub takes back, as its user loses their access or is blocked, send `star` `deleted`? Who is its `sender`? | `withheld`, for each |
+| W119 | Does subscribing to a repository send `watch` `started`? The event's description speaks of "watching, or subscribing to, a repository"; the docs of the workflow trigger of the same name, of a star [S16] | A star sends it. A subscription is `withheld` |
+| W120 | Does an installation on selected repositories hear of one created beside them, which it doesn't cover? | Nothing is sent, and nothing shows it |
+| W121 | What is `pusher_type` when an App makes the ref? The description has `user` or a deploy key | `user` |
 
 ## Sources
 
@@ -485,3 +513,4 @@ GitHub's public docs and the pinned specs, read 2026-12-23.
 - [S13] [Events that trigger workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#running-a-workflow-when-a-pull-request-is-approved)
 - [S14] [A community discussion](https://github.com/orgs/community/discussions/124396) of `pull_request_review` triggered by a reply: users' reports, weaker than GitHub's docs
 - [S15] [Automatically redelivering failed deliveries for a GitHub App webhook](https://docs.github.com/en/webhooks/using-webhooks/automatically-redelivering-failed-deliveries-for-a-github-app-webhook): the script asks for `per_page` 100 and nothing else
+- [S16] [Events that trigger workflows: `watch`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#watch): it runs "when the workflow's repository is starred". From memory, as it isn't in the pinned specs: to be read again
