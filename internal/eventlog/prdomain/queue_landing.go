@@ -34,9 +34,10 @@ type MergeGroupMerged struct {
 	Numbers []int `json:"numbers"`
 }
 
-// MergeGroupRefused is the queue throwing out the entry in front as it comes to land
-// it, for a requirement of the branch that isn't met any more. It is a cause because
-// what is asked then can have changed by anything, or by time alone.
+// MergeGroupRefused is the queue throwing out an entry as it comes to land it, for a
+// requirement of the branch that isn't met any more: the one in front, or with HEADGREEN
+// one that those ahead of it, none of which has passed, can't land without. It is a
+// cause because what is asked then can have changed by anything, or by time alone.
 type MergeGroupRefused struct {
 	Repo   string `json:"repo"`
 	Number int    `json:"number"`
@@ -63,14 +64,25 @@ func (MergeGroupTimedOut) EventType() eventlog.Type { return TypeMergeGroupTimed
 // from when the front entry was enqueued (Q10). The maximum is of one landing, so it
 // doesn't lessen what counts for the minimum.
 func ReadyToLand(rule MergeQueueRule, entries []PlannedEntry) (n int, from time.Time) {
-	n = slices.IndexFunc(entries, func(e PlannedEntry) bool { return e.State != QueueMergeable })
-	if n < 0 {
-		n = len(entries)
-	}
-	if n > 0 && n < rule.MinMerge {
+	if n = rule.ready(groupedFront(entries)); n > 0 && n < rule.MinMerge {
 		from = entries[0].At.Add(time.Duration(rule.MinMergeWait) * time.Minute)
 	}
-	return min(n, rule.MaxMerge), from
+	return rule.ready(rule.landsOnce(entries)), from
+}
+
+// ready is how many of these entries from the front, each with a group, the checks let
+// land: with ALLGREEN those before the first that hasn't passed, and with HEADGREEN
+// those up to the last that has, whatever became of the ones ahead of it.
+func (q MergeQueueRule) ready(entries []PlannedEntry) (n int) {
+	for i, e := range entries {
+		switch {
+		case e.State == QueueMergeable:
+			n = i + 1
+		case q.Grouping != HeadGreen:
+			return n
+		}
+	}
+	return n
 }
 
 // TimesOut is the entry whose group's checks run out of time first, and when: the
@@ -136,9 +148,10 @@ func (d *Domain) standingQueues() []standingQueue {
 }
 
 // landing is what the queue does with the entries that are ready, and from when
-// (ReadyToLand): it lands those in front whose requirements are still met, or throws
-// out the first if its own aren't. ok is false when none is ready, or whether the
-// first may land isn't known (stillMet): the queue then stands still.
+// (ReadyToLand): it lands those in front whose requirements are still met, or, where
+// that leaves none the checks let land, throws out the one whose own aren't (Q91). ok is
+// false when none is ready, or whether that one may land isn't known (stillMet): the
+// queue then stands still.
 func (d *Domain) landing(q standingQueue) (next eventlog.Payload, from time.Time, ok bool) {
 	n, from := ReadyToLand(q.rule, q.entries)
 	for i, e := range q.entries[:n] {
@@ -146,10 +159,9 @@ func (d *Domain) landing(q standingQueue) (next eventlog.Payload, from time.Time
 		if known && met {
 			continue
 		}
-		if i == 0 {
+		if n = q.rule.ready(q.entries[:i]); n == 0 {
 			return MergeGroupRefused{Repo: q.rs.fullName, Number: e.Number}, from, known
 		}
-		n = i
 		break
 	}
 	if n == 0 || d.checkHeadOwners(q.access, d.git(q.rs), q.base, q.entries[n-1].Group.Commit) != nil {

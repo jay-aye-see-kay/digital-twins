@@ -211,9 +211,6 @@ func refusedParts() []refusedPart {
 		{"required_reviewers", func(r Ruleset) bool {
 			return r.Rules.PullRequest != nil && r.Rules.PullRequest.RequiredReviewers != nil
 		}},
-		{"the grouping strategy HEADGREEN of the rule merge_queue", func(r Ruleset) bool {
-			return r.Rules.MergeQueue != nil && r.Rules.MergeQueue.Grouping == HeadGreen
-		}},
 	}
 }
 

@@ -72,7 +72,7 @@ type PREnqueued struct {
 	Number int    `json:"number"`
 	// SHA, if set, is the head expected (GraphQL's expectedHeadOid).
 	SHA string `json:"sha,omitempty"`
-	// Jump asks for the front of the queue.
+	// Jump asks for the front of the queue, which is an admin's to ask.
 	Jump bool `json:"jump,omitempty"`
 }
 
@@ -102,8 +102,10 @@ func (p PREnqueued) check(d *Domain, ev eventlog.Event) error {
 		return unmodelledQueue("enqueuing a draft (Q17)")
 	case pr.auto != nil:
 		return unmodelledQueue("enqueuing a pull request that has auto-merge enabled (Q42)")
-	case p.Jump:
-		return unmodelledQueue("jumping the queue (Q7)")
+	case p.Jump && strings.HasSuffix(ev.Actor, orgdomain.BotSuffix):
+		return unmodelledQueue("an App jumping the queue (Q92)")
+	case p.Jump && !a.perm.AtLeast(orgdomain.Admin):
+		return unmodelledQueue("jumping the queue without being an admin (Q7)")
 	}
 	layers := d.layers(a.rs, pr.base)
 	rule, err := QueueOf(layers)

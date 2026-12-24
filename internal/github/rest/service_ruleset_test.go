@@ -445,7 +445,6 @@ func TestRulesetRefusals(t *testing.T) { //nolint:funlen // a table
 		{actor(`{"actor_id":null,"actor_type":"DeployKey"}`), http.StatusNotImplemented, "a deploy key as a bypass actor"},
 		{actor(`{"actor_id":5,"actor_type":"RepositoryRole","mode":"always"}`), http.StatusNotImplemented, "mode"},
 		{rule(`{"type":"merge_queue","parameters":{"check_response_timeout_minutes":5}}`), http.StatusNotImplemented, "R43"},
-		{rule(strings.Replace(queue, "ALLGREEN", "HEADGREEN", 1)), http.StatusNotImplemented, "HEADGREEN"},
 		{rule(strings.Replace(queue, `build":5`, `build":0`, 1)), http.StatusNotImplemented, "(Q1)"},
 		{rule(strings.Replace(queue, `build":5`, `build":101`, 1)), http.StatusNotImplemented, "want 0 to 100"},
 		{rule(strings.Replace(queue, "SQUASH", "squash", 1)), http.StatusNotImplemented, "merge_method"},

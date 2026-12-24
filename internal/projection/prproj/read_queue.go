@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -65,9 +66,13 @@ func (r *Reader) MergeQueue(ctx context.Context, v Viewer, repoID int64, branch 
 	return e.queueEntries(ctx, repoID, `p.repo_id = ? AND p.base_branch = ?`, repoID, branch)
 }
 
+// queueOrderKey sorts entries as the queue does (prdomain's queueOrder), by what never
+// changes of them: those that jumped by their sequence below zero, so the later first
+// and all before the rest. The cast makes SQLite compare a cursor's key as a number.
+const queueOrderKey = `CAST(iif(e.jumped, -e.seq, e.seq) AS INTEGER)`
+
 // QueueEntries is a page of MergeQueue. Its cursors are of the entry and not of its
-// position, which moves as those ahead leave: the order is that of the enqueuing, as
-// nothing jumps yet (Q7).
+// position, which moves as those ahead leave, or another jumps in front.
 func (r *Reader) QueueEntries(ctx context.Context, v Viewer, repoID int64, branch string, page projection.PageArgs) (projection.Paged[QueueEntry], error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
@@ -78,12 +83,18 @@ func (r *Reader) QueueEntries(ctx context.Context, v Viewer, repoID int64, branc
 	}
 	paged, err := projection.Paginate(ctx, e.db, projection.Spec[QueueEntry]{
 		Select: queueEntryColumns, From: queueEntryFrom, Where: []string{`p.repo_id = ? AND p.base_branch = ?`}, Args: []any{repoID, branch},
-		ID: `e.seq`, Page: page, Scan: scanQueueEntry,
+		Key: queueOrderKey, ID: `e.seq`, CheckKey: isSequence, Page: page, Scan: scanQueueEntry,
 	})
 	if err != nil {
 		return projection.Paged[QueueEntry]{}, fmt.Errorf("list merge queue entries: %w", err)
 	}
 	return mapPaged(paged, func(x QueueEntry) (QueueEntry, error) { return e.queueEntry(ctx, x) })
+}
+
+// isSequence says a cursor's key is one of queueOrderKey's.
+func isSequence(key string) bool {
+	_, err := strconv.ParseInt(key, 10, 64)
+	return err == nil
 }
 
 // QueueEntry is the entry that the event seq added to a queue of the repository, or

@@ -94,18 +94,6 @@ func TestQueueRuleChecked(t *testing.T) {
 	}
 }
 
-// TestHeadGreenRefused: a merge queue that lands a group whatever those ahead of it
-// did is refused (card 260).
-func TestHeadGreenRefused(t *testing.T) {
-	t.Parallel()
-	p := prdomain.RepositoryRulesetCreated{Repo: "acme/api", Ruleset: queueing(queueRule(), "refs/heads/main")}
-	p.Ruleset.Name = "queue"
-	p.Ruleset.Rules.MergeQueue.Grouping = prdomain.HeadGreen
-	if err := refusedIn(t, forked(), "alice", p); !errors.Is(err, prdomain.ErrRulesetUnmodelled) || !strings.Contains(err.Error(), "HEADGREEN") {
-		t.Errorf("HEADGREEN: %v", err)
-	}
-}
-
 // TestQueueNeedsItsPlan: a private repository has a queue only on Enterprise Cloud,
 // and neither its plan nor its visibility can take that away under one.
 func TestQueueNeedsItsPlan(t *testing.T) {
