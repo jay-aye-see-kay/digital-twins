@@ -32,7 +32,8 @@ func TestParseRegistryRefuses(t *testing.T) {
 		name, table, want string
 	}{
 		{"a row listed twice", row + "# a comment\n" + row, `x.txt:3: "One": listed twice (first at x.txt:1): remove one`},
-		{"a name listed twice", row + "One | TestOther | https://example.com/a | Limited.\n", `x.txt:2: "One": listed twice (first at x.txt:1)`},
+		{"a name listed twice", row + "One | TestOther | https://example.com/a | Limited.\n", `x.txt:2: "One": listed twice (first at x.txt:1), and they differ in test: a merge kept both versions of the row; remove the older`},
+		{"a row edited beside another's change", row + "One | TestOne | https://example.com/a | Limited, less.\n", `x.txt:2: "One": listed twice (first at x.txt:1), and they differ in limitations: a merge kept both versions`},
 		{"a test listed twice", row + "Other | TestOne | https://example.com/a | Limited.\n", `x.txt:2: "Other": the test TestOne is listed twice (first at x.txt:1)`},
 		{"too few columns", "One | TestOne | https://example.com/a\n", `x.txt:1: "One": 3 columns, not 4`},
 		{"too many columns", "One | TestOne | https://example.com/a | Limited | more.\n", `x.txt:1: "One": 5 columns, not 4`},
