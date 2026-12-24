@@ -33,7 +33,7 @@ type Stream struct {
 
 // NewStream is a stream of the named webhook events.
 func NewStream(proj *projection.Projection, world World, events []string, hear func(ctx context.Context, a Announced) error) (*Stream, error) {
-	c, err := newCatalogue(families(), silent(), proj.EventTypes())
+	c, err := catalogueOf(proj.EventTypes())
 	if err != nil {
 		return nil, err
 	}

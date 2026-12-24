@@ -173,7 +173,7 @@ func newCatalogue(families []Family, silent map[eventlog.Type]string, types []ev
 		case owes && quiet:
 			refuse("event type %s is both in a family and silent", typ)
 		case !owes && !quiet:
-			refuse("event type %s has no row: add it to the families it causes, or to silent with a reason (docs/webhooks.md#adding-an-event)", typ)
+			refuse("event type %s has no row: add it to the families it causes and say family in its row of internal/eventlog/typetable, or say silent: there with the reason (docs/webhooks.md#adding-an-event)", typ)
 		case quiet && reason == "":
 			refuse("event type %s is silent without a reason", typ)
 		}

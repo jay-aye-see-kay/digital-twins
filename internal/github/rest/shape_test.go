@@ -15,10 +15,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 )
 
-// TestConstantsNameTheirLimit fails on any event type that isn't on the lists
-// of reviewed ones (constants.go), so a cause added to a domain (commits
-// pushed, a pull request opened, a comment posted, a review submitted) can't
-// silently invalidate a constant: whoever adds it decides, and lists it.
+// TestConstantsNameTheirLimit fails on any event type that isn't in the table
+// of reviewed ones (constants.go, internal/eventlog/typetable), so a cause
+// added to a domain (commits pushed, a pull request opened, a comment posted,
+// a review submitted) can't silently invalidate a constant: whoever adds it
+// decides, and adds its row.
 func TestConstantsNameTheirLimit(t *testing.T) {
 	t.Parallel()
 	for group, safe := range map[string][]string{"account": accountSafe(), "repository": repoSafe()} {
@@ -28,7 +29,7 @@ func TestConstantsNameTheirLimit(t *testing.T) {
 				typ := string(p.EventType())
 				seen[typ] = true
 				if !slices.Contains(safe, typ) {
-					t.Errorf("event %q is not on the list of events reviewed against the %s constants (constants.go): decide whether it changes one, and list it", typ, group)
+					t.Errorf("event %q has no row in the table of events reviewed against the %s constants (constants.go, internal/eventlog/typetable): decide whether it changes one, and add its row", typ, group)
 				}
 			}
 		}

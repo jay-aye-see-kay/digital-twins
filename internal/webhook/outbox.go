@@ -41,7 +41,7 @@ type Outbox struct {
 // New is an empty outbox over the projection. It fails if the catalogue doesn't
 // cover the projection's event types. Every delivery is past until Loaded.
 func New(proj *projection.Projection, world World, r Renderer) (*Outbox, error) {
-	c, err := newCatalogue(families(), silent(), proj.EventTypes())
+	c, err := catalogueOf(proj.EventTypes())
 	if err != nil {
 		return nil, err
 	}

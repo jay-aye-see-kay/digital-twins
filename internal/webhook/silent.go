@@ -1,123 +1,31 @@
 package webhook
 
 import (
+	"fmt"
+
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
 )
 
 // silent are the event types that cause none of the webhook events the twin
-// serves, each with why. Believed, from the list on GitHub's "Webhook events
-// and payloads" (docs/webhooks.md, [S1]). One whose reason names another
-// webhook event moves to that event's family when the twin serves it.
-func silent() map[eventlog.Type]string { //nolint:funlen // a table
-	const outside = "announced by an event nobody can subscribe to here yet: "
-	out := map[eventlog.Type]string{}
-	for _, g := range []struct {
-		reason string
-		types  []eventlog.Type
-	}{
-		{"`sub_issues` has no action for a sub-issue's place in its parent's list", []eventlog.Type{
-			prdomain.TypeSubIssueReprioritized,
-		}},
-		{outside + "`meta`", []eventlog.Type{
-			orgdomain.TypeRepoWebhookDeleted,
-			orgdomain.TypeOrgWebhookDeleted,
-		}},
-		{"whether a dist-tag moved or removed sends `registry_package`'s `updated` isn't documented (open question K17 in docs/packages.md)", []eventlog.Type{
-			pkgdomain.TypeNPMTagSet,
-			pkgdomain.TypeNPMTagRemoved,
-		}},
-		{"a pending review is seen by its author alone; its comments are announced when it is submitted", []eventlog.Type{
-			prdomain.TypeReviewStarted,
-			prdomain.TypeReviewDeleted,
-			prdomain.TypeReviewCommentDrafted,
-		}},
-		{"an App hears of new permissions as each installation accepts them", []eventlog.Type{
-			orgdomain.TypeAppPermissionsChanged,
-		}},
-		{"an object no ref reaches yet", []eventlog.Type{
-			prdomain.TypeBlobCreated,
-			prdomain.TypeTreeCreated,
-			prdomain.TypeCommitCreated,
-			prdomain.TypeTagCreated,
-		}},
-		{"GitHub documents no webhook for it", []eventlog.Type{
-			prdomain.TypeReactionAdded,
-			prdomain.TypeReactionRemoved,
-			prdomain.TypeCommentMinimized,
-			prdomain.TypeCommentUnminimized,
-			prdomain.TypePRFileViewed,
-			prdomain.TypePRFileUnviewed,
-			prdomain.TypeIssueSubscriptionSet,
-			prdomain.TypeCheckSuitePreferencesSet,
-			// organization and membership have no action for a role, or for an
-			// invitation that comes to nothing (open question W144).
-			orgdomain.TypeMemberRoleChanged,
-			orgdomain.TypeOrgInvitationCancelled,
-			orgdomain.TypeCollaboratorInvited,
-			orgdomain.TypeCollaboratorInvitationChanged,
-			orgdomain.TypeCollaboratorInvitationDeclined,
-			orgdomain.TypeCollaboratorInvitationRemoved,
-			orgdomain.TypeMembershipConcealed,
-			orgdomain.TypeMembershipPublicised,
-			orgdomain.TypeOrgCreated,
-			orgdomain.TypeOrgPlanSet,
-			orgdomain.TypeOrgProfileChanged,
-			orgdomain.TypeOrgSettingChanged,
-			orgdomain.TypeTeamReviewAssignmentChanged,
-			orgdomain.TypeIssueTypeCreated,
-			orgdomain.TypeIssueTypeUpdated,
-			orgdomain.TypeTokenIssued,
-			orgdomain.TypeTokenRevoked,
-			orgdomain.TypeSSHKeyAdded,
-			orgdomain.TypeSSHKeyRemoved,
-			orgdomain.TypeSocialAccountAdded,
-			orgdomain.TypeSocialAccountRemoved,
-			orgdomain.TypeUserCreated,
-			orgdomain.TypeUserEmailSet,
-			orgdomain.TypeUserEmailVisibilitySet,
-			orgdomain.TypeUserFlagged,
-			orgdomain.TypeUserFollowed,
-			orgdomain.TypeUserUnfollowed,
-			orgdomain.TypeUserProfileChanged,
-			orgdomain.TypeUserStatusChanged,
-			orgdomain.TypeUserTwoFactorSet,
-			pkgdomain.TypePackageLinked,
-			pkgdomain.TypePackageUnlinked,
-			pkgdomain.TypePackageVisibilityChanged,
-			pkgdomain.TypePackageAccessGranted,
-			pkgdomain.TypePackageAccessRemoved,
-			pkgdomain.TypePackageInheritanceChanged,
-			pkgdomain.TypeOrgPackageSettingsChanged,
-			pkgdomain.TypePackageDeleted, // a package is only `published` or `updated`
-			pkgdomain.TypePackageRestored,
-			pkgdomain.TypePackageVersionDeleted,
-			pkgdomain.TypePackageVersionRestored,
-		}},
-		{"the harness's own, nothing on GitHub", []eventlog.Type{
-			faultdomain.TypeFaultScripted,
-			faultdomain.TypeFaultsCleared,
-			consistdomain.TypeConsistencySet,
-			orgdomain.TypeInvitationLimitsSet,
-			pkgdomain.TypePackageDownloadsRecorded,
-		}},
-		{"what a consumer answered to a delivery: GitHub keeps it in the deliveries API and announces it to nobody", []eventlog.Type{
-			hookdomain.TypeDeliveryAttempted,
-		}},
-		{"it makes a delivery of its own, of the event it names, and is announced to nobody", []eventlog.Type{
-			hookdomain.TypeRedeliveryRequested,
-			orgdomain.TypeRepoWebhookRedeliveryRequested,
-			orgdomain.TypeOrgWebhookRedeliveryRequested,
-		}},
-	} {
-		for _, typ := range g.types {
-			out[typ] = g.reason
-		}
+// serves, each with why: the rows of the event type table that say so
+// (internal/eventlog/typetable, where a new type's row goes). One whose reason
+// names another webhook event moves to that event's family when the twin
+// serves it.
+func silent() (map[eventlog.Type]string, error) {
+	t, err := typetable.Load()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrCatalogue, err)
 	}
-	return out
+	return t.Silent(), nil
+}
+
+// catalogueOf is the catalogue of the twin's families and silent types, for a
+// log of these event types.
+func catalogueOf(types []eventlog.Type) (*catalogue, error) {
+	quiet, err := silent()
+	if err != nil {
+		return nil, err
+	}
+	return newCatalogue(families(), quiet, types)
 }

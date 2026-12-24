@@ -429,7 +429,7 @@ An installation event goes to its App whatever that subscribed to.
 
 ### Adding an event
 
-An event type in the log needs a row whether or not GitHub announces it. If it does, add the type to the family of each webhook event it can cause, with a rule; if not, to `silent` (`silent.go`) with the reason. Without either `twin.New` fails, naming it.
+An event type in the log needs a row whether or not GitHub announces it. Its row in the [event type table](event-log.md#adding-an-event-type) says which: `family` if it does, with the type in the family of each webhook event it can cause, with a rule; `silent:` and the reason if not. Without either `twin.New` fails, naming it.
 
 To build a webhook event's payloads, a card touches only that event's own files and one line in each list:
 

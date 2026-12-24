@@ -521,23 +521,21 @@ func (h *Handler) pushedObjects(ctx context.Context, snap prproj.GitSnapshot, re
 // fastForwards asks git whether a ref's move is a fast-forward, with the pushed
 // objects beside the repository's: from a commit to one that has it in its history.
 // An annotated tag moved is none (prdomain.RefUpdated), though merge-base would look
-// through it.
+// through it, so one cat-file says what kind each end is: a line each, which
+// for an object that isn't there is not a kind.
 func (h *Handler) fastForwards(ctx context.Context, repoDir, old, sha string) bool {
-	git := func(args ...string) (string, error) {
+	git := func(stdin string, args ...string) (string, error) {
 		cmd := exec.CommandContext(ctx, h.git, args...) //nolint:gosec // G204: the git binary found on PATH, given SHAs
 		cmd.Env = append(gitEnv(h.dir), "GIT_DIR="+repoDir, "GIT_ALTERNATE_OBJECT_DIRECTORIES="+filepath.Join(h.pushDir(), "objects"))
+		cmd.Stdin = strings.NewReader(stdin)
 		out, err := cmd.Output()
-		return strings.TrimSpace(string(out)), err
+		return string(out), err
 	}
-	if _, err := git("merge-base", "--is-ancestor", old, sha); err != nil {
+	if _, err := git("", "merge-base", "--is-ancestor", old, sha); err != nil {
 		return false
 	}
-	for _, x := range []string{old, sha} {
-		if kind, err := git("cat-file", "-t", x); err != nil || kind != gitmodel.KindCommit {
-			return false
-		}
-	}
-	return true
+	kinds, err := git(old+"\n"+sha+"\n", "cat-file", "--batch-check=%(objecttype)")
+	return err == nil && kinds == gitmodel.KindCommit+"\n"+gitmodel.KindCommit+"\n"
 }
 
 // gitEnv is the environment every git the handler runs gets: no system or

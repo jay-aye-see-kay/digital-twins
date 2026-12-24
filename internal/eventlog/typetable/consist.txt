@@ -1,0 +1,7 @@
+# The consistency domain's event types (internal/eventlog/consistdomain).
+# One row per event type; typetable.go says what each column means.
+#   type | constants | webhook
+
+# The consistency settings (card 023) delay only pull request fields, and
+# change nothing GitHub stores.
+consistency_set                           | safe | silent: the harness's own, nothing on GitHub

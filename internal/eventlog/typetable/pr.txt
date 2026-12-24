@@ -1,0 +1,161 @@
+# The pull request domain's event types (internal/eventlog/prdomain).
+# One row per event type; typetable.go says what each column means.
+#   type | constants | webhook
+
+# The pull request domain's event types, reviewed for both groups of constants
+# (rest/constants.go's repoSafe says what was decided for open_issues, language,
+# size and license).
+label_created                             | safe | family
+label_changed                             | safe | family
+label_deleted                             | safe | family
+milestone_created                         | safe | family
+milestone_changed                         | safe | family
+commits_pushed                            | safe | family
+issue_opened                              | safe | family
+issue_edited                              | safe | family
+issue_closed                              | safe | family
+issue_reopened                            | safe | family
+pr_opened                                 | safe | family
+pr_edited                                 | safe | family
+pr_closed                                 | safe | family
+pr_reopened                               | safe | family
+pr_merged                                 | safe | family
+pr_ready_for_review                       | safe | family
+pr_converted_to_draft                     | safe | family
+issue_labeled                             | safe | family
+issue_unlabeled                           | safe | family
+issue_milestoned                          | safe | family
+issue_demilestoned                        | safe | family
+issue_assigned                            | safe | family
+issue_unassigned                          | safe | family
+pr_review_requested                       | safe | family
+pr_review_request_removed                 | safe | family
+issue_locked                              | safe | family
+issue_unlocked                            | safe | family
+head_ref_deleted                          | safe | family
+issue_comment_posted                      | safe | family
+issue_comment_edited                      | safe | family
+issue_comment_deleted                     | safe | family
+review_submitted                          | safe | family
+review_started                            | safe | silent: a pending review is seen by its author alone; its comments are announced when it is submitted
+review_deleted                            | safe | silent: a pending review is seen by its author alone; its comments are announced when it is submitted
+review_comment_drafted                    | safe | silent: a pending review is seen by its author alone; its comments are announced when it is submitted
+review_dismissed                          | safe | family
+review_edited                             | safe | family
+review_thread_resolved                    | safe | family
+review_thread_unresolved                  | safe | family
+review_comment_edited                     | safe | family
+review_comment_deleted                    | safe | family
+reaction_added                            | safe | silent: GitHub documents no webhook for it
+reaction_removed                          | safe | silent: GitHub documents no webhook for it
+
+# Card 125: a viewer's mark on a changed file is their own state.
+pr_file_viewed                            | safe | silent: GitHub documents no webhook for it
+pr_file_unviewed                          | safe | silent: GitHub documents no webhook for it
+
+# Card 139: a commit status is the commit's, not the repository's or
+# an account's.
+status_posted                             | safe | family
+
+# Card 140: checks change run and suite rows, not account or
+# repository constants.
+check_run_created                         | safe | family
+check_run_updated                         | safe | family
+
+# Card 186: a check run's button pressed changes nothing.
+check_run_action_requested                | safe | family
+
+# Card 141: suite commands change suites and preference rows.
+check_suite_created                       | safe | family
+check_suite_rerequested                   | safe | family
+check_run_rerequested                     | safe | family
+check_suite_preferences_set               | safe | silent: GitHub documents no webhook for it
+
+# Card 166: a branch protection rule is rows of its own; which
+# branches it protects reads the projection.
+branch_protection_rule_created            | safe | family
+branch_protection_rule_edited             | safe | family
+branch_protection_rule_deleted            | safe | family
+
+# Card 224: a ruleset is rows of its own, which no repository or
+# account body reads.
+repository_ruleset_created                | safe | family
+repository_ruleset_edited                 | safe | family
+repository_ruleset_deleted                | safe | family
+
+# Card 091: a closed issue's reason and an issue's type are the issue's.
+issue_reason_changed                      | safe | family
+issue_type_changed                        | safe | family
+
+# Card 092: an issue deleted or transferred is the issues' rows;
+# a transfer changes both repositories' open_issues, which read
+# the projection.
+issue_deleted                             | safe | family
+issue_transferred                         | safe | family
+
+# Card 094: a comment pinned or minimized changes nothing a
+# repository reads.
+issue_comment_pinned                      | safe | family
+issue_comment_unpinned                    | safe | family
+comment_minimized                         | safe | silent: GitHub documents no webhook for it
+comment_unminimized                       | safe | silent: GitHub documents no webhook for it
+
+# Card 095: a milestone deleted is a row of the projection.
+milestone_deleted                         | safe | family
+
+# Card 107: refs are the projection's git rows; a branch's moves
+# are the repository's pushed_at and size, which read it too.
+ref_created                               | safe | family
+ref_updated                               | safe | family
+ref_deleted                               | safe | family
+
+# Card 108: objects made directly are rows no repository or
+# account body reads (a repository's size counts what refs reach).
+blob_created                              | safe | silent: an object no ref reaches yet
+tree_created                              | safe | silent: an object no ref reaches yet
+commit_created                            | safe | silent: an object no ref reaches yet
+tag_created                               | safe | silent: an object no ref reaches yet
+
+# Card 110: a branch renamed or merged is the projection's git rows,
+# read as card 107's ref moves are.
+branch_renamed                            | safe | family
+branches_merged                           | safe | family
+
+# Card 274: a fork's sync is a push to it.
+fork_synced                               | safe | family
+
+# Card 124: a revert is a new branch with one commit, read as card
+# 107's ref moves are.
+commit_reverted                           | safe | family
+
+# Card 111: a file committed or deleted is a push, read as card
+# 107's ref moves are (a LICENSE file still detects no license).
+file_committed                            | safe | family
+file_deleted                              | safe | family
+branch_committed                          | safe | family
+
+# Card 097: links and pins are rows between issues, which a
+# repository doesn't read (and none bumps an issue).
+sub_issue_added                           | safe | family
+sub_issue_removed                         | safe | family
+sub_issue_reprioritized                   | safe | silent: `sub_issues` has no action for a sub-issue's place in its parent's list
+blocked_by_added                          | safe | family
+blocked_by_removed                        | safe | family
+issue_pinned                              | safe | family
+issue_unpinned                            | safe | family
+
+# Card 101: a thread subscription is a row of its own, which no
+# repository or account body reads.
+issue_subscription_set                    | safe | silent: GitHub documents no webhook for it
+
+# Card 222: a pull request's auto-merge is its own.
+auto_merge_enabled                        | safe | family
+auto_merge_disabled                       | safe | family
+
+# Card 255: a merge queue's entries are its own, and its groups' branches
+# are git rows as any other.
+pr_enqueued                               | safe | family
+pr_dequeued                               | safe | family
+merge_group_merged                        | safe | family
+merge_group_refused                       | safe | family
+merge_group_timed_out                     | safe | family

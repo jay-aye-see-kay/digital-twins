@@ -1,0 +1,121 @@
+# The organisation domain's event types (internal/eventlog/orgdomain).
+# One row per event type; typetable.go says what each column means.
+#   type | constants | webhook
+
+# The team events (cards 070 and 077), reviewed for both groups of constants: a team
+# sets no account's profile fields, and no repository's stars, topics or
+# pages. Nor do they turn off an organisation's projects (team-organization's
+# has_organization_projects and has_repository_projects, rep_team.go).
+team_created                              | safe | family
+team_changed                              | safe | family
+team_deleted                              | safe | family
+team_member_added                         | safe | family
+team_member_removed                       | safe | family
+
+# Card 077.
+team_repo_added                           | safe | family
+team_repo_removed                         | safe | family
+team_review_assignment_changed            | safe | silent: GitHub documents no webhook for it
+teams_repo_granted                        | safe | family
+
+# Accounts, memberships, repositories, collaborators, Apps and tokens: what each
+# sets is read from the projection, and is no constant (rest/constants.go's
+# accountSafe and repoSafe say which). `organization` and `membership` have no
+# action for a role, or for an invitation that comes to nothing (open question
+# W144 of docs/webhooks.md), so those are silent.
+user_created                              | safe | silent: GitHub documents no webhook for it
+user_profile_changed                      | safe | silent: GitHub documents no webhook for it
+org_created                               | safe | silent: GitHub documents no webhook for it
+org_profile_changed                       | safe | silent: GitHub documents no webhook for it
+org_setting_changed                       | safe | silent: GitHub documents no webhook for it
+org_plan_set                              | safe | silent: GitHub documents no webhook for it
+member_invited                            | safe | family
+invitation_accepted                       | safe | family
+member_role_changed                       | safe | silent: GitHub documents no webhook for it
+membership_publicised                     | safe | silent: GitHub documents no webhook for it
+membership_concealed                      | safe | silent: GitHub documents no webhook for it
+member_removed                            | safe | family
+repo_created                              | safe | family
+repo_settings_changed                     | safe | family
+repo_visibility_changed                   | safe | family
+repo_archived                             | safe | family
+repo_unarchived                           | safe | family
+repo_forked                               | safe | family
+repo_deleted                              | safe | family
+repo_topics_replaced                      | safe | family
+
+# Card 112: a repository from a template is a create, whose language
+# stays null as an auto-initialised one's does.
+repo_generated                            | safe | family
+collaborator_added                        | safe | family
+collaborator_permission_changed           | safe | family
+collaborator_removed                      | safe | family
+collaborator_invited                      | safe | silent: GitHub documents no webhook for it
+collaborator_invitation_accepted          | safe | family
+collaborator_invitation_removed           | safe | silent: GitHub documents no webhook for it
+collaborator_invitation_changed           | safe | silent: GitHub documents no webhook for it
+collaborator_invitation_declined          | safe | silent: GitHub documents no webhook for it
+app_registered                            | safe | family
+app_installed                             | safe | family
+app_installation_changed                  | safe | family
+app_installation_suspended                | safe | family
+app_installation_unsuspended              | safe | family
+app_uninstalled                           | safe | family
+app_permissions_changed                   | safe | silent: an App hears of new permissions as each installation accepts them
+token_issued                              | safe | silent: GitHub documents no webhook for it
+token_revoked                             | safe | silent: GitHub documents no webhook for it
+user_two_factor_set                       | safe | silent: GitHub documents no webhook for it
+user_email_set                            | safe | silent: GitHub documents no webhook for it
+user_flagged                              | safe | silent: GitHub documents no webhook for it
+
+# Card 078: they take grants and invitations, which no constant reads
+user_blocked                              | safe | family
+user_unblocked                            | safe | family
+user_followed                             | safe | silent: GitHub documents no webhook for it
+user_unfollowed                           | safe | silent: GitHub documents no webhook for it
+ssh_key_added                             | safe | silent: GitHub documents no webhook for it
+ssh_key_removed                           | safe | silent: GitHub documents no webhook for it
+social_account_added                      | safe | silent: GitHub documents no webhook for it
+social_account_removed                    | safe | silent: GitHub documents no webhook for it
+
+# Card 069: stars and subscriptions change the star and subscriber
+# counts, which read the projection, and no constant.
+repo_starred                              | safe | family
+repo_unstarred                            | safe | family
+repo_subscription_set                     | safe | family
+
+# Card 076: invitations and membership; an invitation's email,
+# failure and teams read the projection, not a constant.
+org_invitation_cancelled                  | safe | silent: GitHub documents no webhook for it
+member_converted_to_outside_collaborator  | safe | family
+outside_collaborator_removed              | safe | family
+invitation_limits_set                     | safe | silent: the harness's own, nothing on GitHub
+
+# Card 080: the primary address's visibility is GET /user/emails',
+# and a status is GraphQL's alone.
+user_email_visibility_set                 | safe | silent: GitHub documents no webhook for it
+user_status_changed                       | safe | silent: GitHub documents no webhook for it
+
+# Card 090: an organisation's issue types are rows of their own.
+issue_type_created                        | safe | silent: GitHub documents no webhook for it
+issue_type_updated                        | safe | silent: GitHub documents no webhook for it
+issue_type_deleted                        | safe | family
+
+# Card 181: an App's webhook is rows of its own, which events reads.
+app_webhook_configured                    | safe | family
+app_webhook_changed                       | safe | family
+
+# Card 251: and so is a repository's own.
+repository_webhook_created                | safe | family
+repository_webhook_edited                 | safe | family
+repository_webhook_deleted                | safe | silent: announced by an event nobody can subscribe to here yet: `meta`
+repository_webhook_pinged                 | safe | family
+repository_webhook_tested                 | safe | family
+repository_webhook_redelivery_requested   | safe | silent: it makes a delivery of its own, of the event it names, and is announced to nobody
+
+# Card 263: and an organisation's.
+organization_webhook_created              | safe | family
+organization_webhook_edited               | safe | family
+organization_webhook_deleted              | safe | silent: announced by an event nobody can subscribe to here yet: `meta`
+organization_webhook_pinged               | safe | family
+organization_webhook_redelivery_requested | safe | silent: it makes a delivery of its own, of the event it names, and is announced to nobody

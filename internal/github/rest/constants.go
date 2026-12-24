@@ -1,8 +1,7 @@
 package rest
 
 import (
-	"slices"
-
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -16,14 +15,15 @@ import (
 // read the projection. Every other field is modelled, derived from identity
 // (a URL), or not served at all: see fields.txt.
 
-// The guard on the constants is a list of the event types reviewed and known
-// not to change them, and TestConstantsNameTheirLimit fails on any event type
-// that isn't on it: a new cause (commits pushed, a pull request opened, a
-// comment posted, a review submitted, a file written) could silently make
+// The guard on the constants is the event type table
+// (internal/eventlog/typetable): a row per event type, saying it was reviewed
+// and known not to change them, and TestConstantsNameTheirLimit fails on any
+// event type without one: a new cause (commits pushed, a pull request opened,
+// a comment posted, a review submitted, a file written) could silently make
 // language, size, open_issues or a count wrong, and an unknown name can't be
 // judged by a keyword. Whoever adds an event type reads this file, decides
 // whether it changes a constant (then the field must read the projection) and
-// adds it to the group it is safe for.
+// adds its row, under a comment that says why it is safe.
 
 // accountSafe are the event types known not to change the account constants.
 // A user's profile (company, blog, Twitter name, bio, hireable flag: card 067)
@@ -35,59 +35,7 @@ import (
 // pins an item to a profile, makes a sponsors listing or sponsors anyone, so
 // GraphQL's pins and sponsors constants (card 083, graphql's
 // resolver_account.go) hold too.
-func accountSafe() []string {
-	return slices.Concat(orgSafe(), teamSafe(), prSafe(), packageSafe(), faultSafe())
-}
-
-// teamSafe are the team events (cards 070 and 077), reviewed for both groups: a team
-// sets no account's profile fields, and no repository's stars, topics or
-// pages. Nor do they turn off an organisation's projects (team-organization's
-// has_organization_projects and has_repository_projects, rep_team.go).
-func teamSafe() []string {
-	return []string{
-		"team_created", "team_changed", "team_deleted", "team_member_added", "team_member_removed",
-		"team_repo_added", "team_repo_removed", "team_review_assignment_changed", "teams_repo_granted", // card 077
-	}
-}
-
-func orgSafe() []string {
-	return []string{
-		"user_created", "user_profile_changed", "org_created", "org_profile_changed", "org_setting_changed", "org_plan_set",
-		"member_invited", "invitation_accepted", "member_role_changed", "membership_publicised", "membership_concealed", "member_removed",
-		"repo_created", "repo_settings_changed", "repo_visibility_changed", "repo_archived", "repo_unarchived", "repo_forked", "repo_deleted",
-		"repo_topics_replaced",
-		// Card 112: a repository from a template is a create, whose language
-		// stays null as an auto-initialised one's does.
-		"repo_generated",
-		"collaborator_added", "collaborator_permission_changed", "collaborator_removed",
-		"collaborator_invited", "collaborator_invitation_accepted", "collaborator_invitation_removed",
-		"collaborator_invitation_changed", "collaborator_invitation_declined",
-		"app_registered", "app_installed", "app_installation_changed", "app_installation_suspended", "app_installation_unsuspended", "app_uninstalled", "app_permissions_changed", "token_issued", "token_revoked",
-		"user_two_factor_set", "user_email_set", "user_flagged",
-		"user_blocked", "user_unblocked", // card 078: they take grants and invitations, which no constant reads
-		"user_followed", "user_unfollowed", "ssh_key_added", "ssh_key_removed", "social_account_added", "social_account_removed",
-		// Card 069: stars and subscriptions change the star and subscriber
-		// counts, which read the projection, and no constant.
-		"repo_starred", "repo_unstarred", "repo_subscription_set",
-		// Card 076: invitations and membership; an invitation's email,
-		// failure and teams read the projection, not a constant.
-		"org_invitation_cancelled", "member_converted_to_outside_collaborator", "outside_collaborator_removed",
-		"invitation_limits_set",
-		// Card 080: the primary address's visibility is GET /user/emails',
-		// and a status is GraphQL's alone.
-		"user_email_visibility_set", "user_status_changed",
-		// Card 090: an organisation's issue types are rows of their own.
-		"issue_type_created", "issue_type_updated", "issue_type_deleted",
-		// Card 181: an App's webhook is rows of its own, which events reads.
-		"app_webhook_configured", "app_webhook_changed",
-		// Card 251: and so is a repository's own.
-		"repository_webhook_created", "repository_webhook_edited", "repository_webhook_deleted",
-		"repository_webhook_pinged", "repository_webhook_tested", "repository_webhook_redelivery_requested",
-		// Card 263: and an organisation's.
-		"organization_webhook_created", "organization_webhook_edited", "organization_webhook_deleted",
-		"organization_webhook_pinged", "organization_webhook_redelivery_requested",
-	}
-}
+func accountSafe() []string { return tableSafe() }
 
 // repoSafe are the event types known not to change the repository constants
 // (language, pages, mirror, and GraphQL's in convert.go's repoConstants:
@@ -112,100 +60,18 @@ func orgSafe() []string {
 // a LICENSE file, which the twin does not do, and no lab repository has one
 // (card 066). custom_properties is empty: no event defines a custom property
 // (later milestones).
-func repoSafe() []string {
-	return slices.Concat(orgSafe(), teamSafe(), prSafe(), packageSafe(), faultSafe())
-}
+func repoSafe() []string { return tableSafe() }
 
-// packageSafe are the package domain's events (cards 201, 208 and 212), reviewed for
-// both groups: a package is no account's or repository's field, and its link to a
-// repository is the package's.
-func packageSafe() []string {
-	return []string{
-		"container_manifest_pushed", "npm_version_published", "npm_tag_set", "npm_tag_removed", "package_linked", "package_unlinked", "package_visibility_changed",
-		"package_access_granted", "package_access_removed", "package_inheritance_changed", "org_package_settings_changed",
-		"package_deleted", "package_restored", "package_version_deleted", "package_version_restored", "package_downloads_recorded",
+// tableSafe is every event type the table has: a row says the type is safe
+// for both groups, which have never differed, and can say nothing else. The
+// guard is a test's, so a table that doesn't load fails it.
+func tableSafe() []string {
+	types := typetable.Must().ConstantsSafe()
+	out := make([]string, 0, len(types))
+	for _, typ := range types {
+		out = append(out, string(typ))
 	}
-}
-
-// faultSafe are the harness's event types that change how the twin answers
-// but nothing GitHub stores: the fault domain's rules (card 021) and the
-// consistency settings (card 023), which delay only pull request fields; and
-// those of webhook deliveries, an App's answer to one (card 183) and its asking
-// for one again (card 189), which change no field.
-func faultSafe() []string {
-	return []string{"fault_scripted", "faults_cleared", "consistency_set", "webhook_delivery_attempted", "webhook_redelivery_requested"}
-}
-
-// prSafe are the pull request domain's event types, reviewed for both groups.
-func prSafe() []string {
-	return []string{
-		"label_created", "label_changed", "label_deleted", "milestone_created", "milestone_changed", "commits_pushed",
-		"issue_opened", "issue_edited", "issue_closed", "issue_reopened",
-		"pr_opened", "pr_edited", "pr_closed", "pr_reopened", "pr_merged", "pr_ready_for_review", "pr_converted_to_draft",
-		"issue_labeled", "issue_unlabeled", "issue_milestoned", "issue_demilestoned", "issue_assigned", "issue_unassigned",
-		"pr_review_requested", "pr_review_request_removed", "issue_locked", "issue_unlocked", "head_ref_deleted",
-		"issue_comment_posted", "issue_comment_edited", "issue_comment_deleted",
-		"review_submitted", "review_started", "review_deleted", "review_comment_drafted", "review_dismissed", "review_edited", "review_thread_resolved", "review_thread_unresolved",
-		"review_comment_edited", "review_comment_deleted", "reaction_added", "reaction_removed",
-		// Card 125: a viewer's mark on a changed file is their own state.
-		"pr_file_viewed", "pr_file_unviewed",
-		// Card 139: a commit status is the commit's, not the repository's or
-		// an account's.
-		"status_posted",
-		// Card 140: checks change run and suite rows, not account or
-		// repository constants.
-		"check_run_created", "check_run_updated",
-		// Card 186: a check run's button pressed changes nothing.
-		"check_run_action_requested",
-		// Card 141: suite commands change suites and preference rows.
-		"check_suite_created", "check_suite_rerequested", "check_run_rerequested", "check_suite_preferences_set",
-		// Card 166: a branch protection rule is rows of its own; which
-		// branches it protects reads the projection.
-		"branch_protection_rule_created", "branch_protection_rule_edited", "branch_protection_rule_deleted",
-		// Card 224: a ruleset is rows of its own, which no repository or
-		// account body reads.
-		"repository_ruleset_created", "repository_ruleset_edited", "repository_ruleset_deleted",
-		// Card 091: a closed issue's reason and an issue's type are the issue's.
-		"issue_reason_changed", "issue_type_changed",
-		// Card 092: an issue deleted or transferred is the issues' rows;
-		// a transfer changes both repositories' open_issues, which read
-		// the projection.
-		"issue_deleted", "issue_transferred",
-		// Card 094: a comment pinned or minimized changes nothing a
-		// repository reads.
-		"issue_comment_pinned", "issue_comment_unpinned", "comment_minimized", "comment_unminimized",
-		// Card 095: a milestone deleted is a row of the projection.
-		"milestone_deleted",
-		// Card 107: refs are the projection's git rows; a branch's moves
-		// are the repository's pushed_at and size, which read it too.
-		"ref_created", "ref_updated", "ref_deleted",
-		// Card 108: objects made directly are rows no repository or
-		// account body reads (a repository's size counts what refs reach).
-		"blob_created", "tree_created", "commit_created", "tag_created",
-		// Card 110: a branch renamed or merged is the projection's git rows,
-		// read as card 107's ref moves are.
-		"branch_renamed", "branches_merged",
-		// Card 274: a fork's sync is a push to it.
-		"fork_synced",
-		// Card 124: a revert is a new branch with one commit, read as card
-		// 107's ref moves are.
-		"commit_reverted",
-		// Card 111: a file committed or deleted is a push, read as card
-		// 107's ref moves are (a LICENSE file still detects no license).
-		"file_committed", "file_deleted", "branch_committed",
-		// Card 097: links and pins are rows between issues, which a
-		// repository doesn't read (and none bumps an issue).
-		"sub_issue_added", "sub_issue_removed", "sub_issue_reprioritized", "blocked_by_added", "blocked_by_removed",
-		"issue_pinned", "issue_unpinned",
-		// Card 101: a thread subscription is a row of its own, which no
-		// repository or account body reads.
-		"issue_subscription_set",
-		// Card 222: a pull request's auto-merge is its own.
-		"auto_merge_enabled", "auto_merge_disabled",
-		// Card 255: a merge queue's entries are its own, and its groups' branches
-		// are git rows as any other.
-		"pr_enqueued", "pr_dequeued", "merge_group_merged", "merge_group_refused", "merge_group_timed_out",
-	}
+	return out
 }
 
 const (

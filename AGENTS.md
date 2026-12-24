@@ -140,7 +140,7 @@ Codegen and cold builds take minutes: run long commands in the background and ke
 
 `mise run gen` skips gqlgen and ogen while their inputs are unchanged; `mise run -f gen` regenerates everything. A new input to a generator goes in its task's `sources`.
 
-Generated files on conflict: take either side and run `mise run -f gen`. The lists every card appends to (the operations table, `internal/github/optable/*.txt`, both `fields.txt`, and the contract registry, `cmd/contracts/contracts.txt`) merge as a union of both sides' lines, and a line listed twice is refused, by name: remove one.
+Generated files on conflict: take either side and run `mise run -f gen`. The lists every card appends to (the operations table, `internal/github/optable/*.txt`, both `fields.txt`, the event type table, `internal/eventlog/typetable/*.txt`, and the contract registry, `cmd/contracts/contracts.txt`) merge as a union of both sides' lines, and a line listed twice is refused, by name: remove one.
 
 Lint is strict (`.golangci.yml` says why each linter is off). Determinism is enforced: `time.Now`, `time.Since`, `time.Until`, sleeps, timers and tickers are banned outside `internal/clock`, and `math/rand`, `math/rand/v2` and `crypto/rand` outside `internal/rng`. Take a clock or a seeded source as a parameter instead. A `//nolint` must name the linter and say why.
 
