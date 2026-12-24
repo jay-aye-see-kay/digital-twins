@@ -306,7 +306,7 @@ An installation event goes to its App whatever that subscribed to.
 - **A label and a milestone** are their own `GET`'s objects, and `changes` has the old value of each field that differs, `due_on` as REST writes it (W85).
 - **What happens to a repository** says little beside the `repository` of the envelope, which is as it is just after.
   - `repository`'s `edited` has in `changes` the old value of each of the four fields its description names: `default_branch`, `description` and `homepage` (null for none, as over REST) and `topics`, in name order.
-  - `create` and `delete` have the branch's or tag's short name as `ref`, as in the published samples [S12], its `ref_type`, and `pusher_type` `user` ([W121](#open-questions)). `create` has the default branch as `master_branch`, and the repository's `description`.
+  - `create` and `delete` have the branch's or tag's short name as `ref`, as in the published samples [S12] (from memory, as they aren't pinned: to be read again), its `ref_type`, and `pusher_type` `user` ([W121](#open-questions)). `create` has the default branch as `master_branch`, and the repository's `description`.
   - `fork` has the new repository as `forkee`, in the shape of the `repository` beside it ([W117](#open-questions)).
   - `star` has `starred_at`, null for one taken back.
 - **`deleted`**, for the issue, the label and the milestone, has the thing as it was just before, as a comment's.
