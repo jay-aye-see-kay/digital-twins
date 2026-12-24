@@ -25,6 +25,7 @@ import (
 	"github.com/ogen-go/ogen/openapi"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
@@ -79,6 +80,13 @@ type Deliveries interface {
 	Of(hook int64) (of []webhook.Delivery, ok bool)
 }
 
+// Feed is the twin's events feed (twin.Feed), which the projection doesn't hold:
+// the items a read may have now, whoever makes it, newest first. ok is false for
+// a twin that derives none.
+type Feed interface {
+	Seen() (items []feed.Item, ok bool)
+}
+
 // Option is what a handler may be given besides what every one needs.
 type Option func(*service)
 
@@ -89,6 +97,10 @@ func WithDeliveries(d Deliveries) Option { return func(s *service) { s.deliverie
 // WithPackages serves the packages domain. Without it those operations are not
 // implemented, for a handler that is given the other two domains only.
 func WithPackages(r *pkgproj.Reader) Option { return func(s *service) { s.packages = r } }
+
+// WithFeed serves the events feed. Without it its operations are not
+// implemented, as for a twin that derives none.
+func WithFeed(f Feed) Option { return func(s *service) { s.feed = f } }
 
 // Handler is the REST API as an http.Handler.
 type Handler struct {

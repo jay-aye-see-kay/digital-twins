@@ -48,6 +48,45 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/stargazers/history
 	ActivityGetStargazerHistoryForRepo(ctx context.Context, params ActivityGetStargazerHistoryForRepoParams) (ActivityGetStargazerHistoryForRepoRes, error)
+	// ActivityListEventsForAuthenticatedUser implements activity/list-events-for-authenticated-user operation.
+	//
+	// If you are authenticated as the given user, you will see your private events. Otherwise, you'll only
+	// see public events. Optional: use the fine-grained token with following permission set to view
+	// private events: "Events" user permissions (read).
+	//
+	// 	[!NOTE] This API is not built to serve real-time use cases. Depending on the time of day, event
+	// 	latency can be anywhere from 30s to 6h.
+	//
+	// GET /users/{username}/events
+	ActivityListEventsForAuthenticatedUser(ctx context.Context, params ActivityListEventsForAuthenticatedUserParams) (jx.Raw, error)
+	// ActivityListPublicEvents implements activity/list-public-events operation.
+	//
+	// 	[!NOTE] This API is not built to serve real-time use cases. Depending on the time of day, event
+	// 	latency can be anywhere from 30s to 6h.
+	//
+	// GET /events
+	ActivityListPublicEvents(ctx context.Context, params ActivityListPublicEventsParams) (ActivityListPublicEventsRes, error)
+	// ActivityListPublicEventsForUser implements activity/list-public-events-for-user operation.
+	//
+	// 	[!NOTE] This API is not built to serve real-time use cases. Depending on the time of day, event
+	// 	latency can be anywhere from 30s to 6h.
+	//
+	// GET /users/{username}/events/public
+	ActivityListPublicEventsForUser(ctx context.Context, params ActivityListPublicEventsForUserParams) (jx.Raw, error)
+	// ActivityListPublicOrgEvents implements activity/list-public-org-events operation.
+	//
+	// 	[!NOTE] This API is not built to serve real-time use cases. Depending on the time of day, event
+	// 	latency can be anywhere from 30s to 6h.
+	//
+	// GET /orgs/{org}/events
+	ActivityListPublicOrgEvents(ctx context.Context, params ActivityListPublicOrgEventsParams) (jx.Raw, error)
+	// ActivityListRepoEvents implements activity/list-repo-events operation.
+	//
+	// 	[!NOTE] This API is not built to serve real-time use cases. Depending on the time of day, event
+	// 	latency can be anywhere from 30s to 6h.
+	//
+	// GET /repos/{owner}/{repo}/events
+	ActivityListRepoEvents(ctx context.Context, params ActivityListRepoEventsParams) (jx.Raw, error)
 	// ActivityListReposStarredByAuthenticatedUser implements activity/list-repos-starred-by-authenticated-user operation.
 	//
 	// Lists repositories the authenticated user has starred.

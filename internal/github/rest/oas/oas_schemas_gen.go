@@ -464,6 +464,10 @@ func (s *ActivityGetStargazerHistoryForRepoOKHeaders) SetResponse(val []Stargaze
 
 func (*ActivityGetStargazerHistoryForRepoOKHeaders) activityGetStargazerHistoryForRepoRes() {}
 
+type ActivityListPublicEventsOKApplicationJSON jx.Raw
+
+func (*ActivityListPublicEventsOKApplicationJSON) activityListPublicEventsRes() {}
+
 type ActivityListReposStarredByAuthenticatedUserForbidden BasicError
 
 func (*ActivityListReposStarredByAuthenticatedUserForbidden) activityListReposStarredByAuthenticatedUserRes() {
@@ -7442,6 +7446,7 @@ func (s *BasicError) SetStatus(val OptString) {
 
 func (*BasicError) activityGetRepoSubscriptionRes()                 {}
 func (*BasicError) activityGetStargazerCountForRepoRes()            {}
+func (*BasicError) activityListPublicEventsRes()                    {}
 func (*BasicError) appsGetInstallationRes()                         {}
 func (*BasicError) appsGetWebhookDeliveryRes()                      {}
 func (*BasicError) appsListWebhookDeliveriesRes()                   {}
@@ -27589,6 +27594,7 @@ func (o NilString) Or(d string) string {
 type NotModified struct{}
 
 func (*NotModified) activityCheckRepoIsStarredByAuthenticatedUserRes()      {}
+func (*NotModified) activityListPublicEventsRes()                           {}
 func (*NotModified) activityListReposStarredByAuthenticatedUserRes()        {}
 func (*NotModified) activityListWatchedReposForAuthenticatedUserRes()       {}
 func (*NotModified) activityStarRepoForAuthenticatedUserRes()               {}
@@ -65426,6 +65432,7 @@ func (s *ServiceUnavailable) SetDocumentationURL(val OptString) {
 	s.DocumentationURL = val
 }
 
+func (*ServiceUnavailable) activityListPublicEventsRes()    {}
 func (*ServiceUnavailable) issuesCreateRes()                {}
 func (*ServiceUnavailable) issuesReprioritizeSubIssueRes()  {}
 func (*ServiceUnavailable) issuesUnpinCommentRes()          {}

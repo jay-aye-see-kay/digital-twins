@@ -57,6 +57,11 @@ var orgRESTUnmatched = []reasoned{
 	{"users/list-ssh-signing-keys-for-authenticated-user", "GraphQL serves no signing keys (User.publicKeys are authentication keys); tested by TestKeys in internal/github/rest"},
 	{"users/get-ssh-signing-key-for-authenticated-user", "GraphQL serves no signing keys; tested by TestKeys in internal/github/rest"},
 	{"users/list-ssh-signing-keys-for-user", "GraphQL serves no signing keys; tested by TestKeys in internal/github/rest"},
+	{"activity/list-repo-events", "REST only: GraphQL has no events feed (TestPollEvents and TestEventsFeeds in internal/server)"},
+	{"activity/list-public-events", "REST only: GraphQL has no events feed (TestPollEvents and TestEventsFeeds in internal/server)"},
+	{"activity/list-public-org-events", "REST only: GraphQL has no events feed (TestPollEvents and TestEventsFeeds in internal/server)"},
+	{"activity/list-events-for-authenticated-user", "REST only: GraphQL has no events feed (TestPollEvents and TestEventsFeeds in internal/server)"},
+	{"activity/list-public-events-for-user", "REST only: GraphQL has no events feed (TestPollEvents and TestEventsFeeds in internal/server)"},
 	{"activity/get-stargazer-history-for-repo", "REST only: GraphQL has no star history; its weeks are the stars the stargazers entity compares, tested by TestStargazerHistory in internal/github/rest"},
 }
 

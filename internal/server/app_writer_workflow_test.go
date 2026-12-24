@@ -75,6 +75,7 @@ func serveTwin(t *testing.T, origin string, events []byte, cfg twin.Config, opts
 		origin = "http://" + srv.Listener.Addr().String()
 	}
 	cfg.Rand, cfg.Seed, cfg.Webhooks = rng.New(1), bytes.NewReader(events), webhooktest.Checked(t, rest.NewPayloads(origin))
+	cfg.Feed = rest.NewFeedItems()
 	tw, err := twin.New(cfg)
 	if err != nil {
 		t.Fatal(err)

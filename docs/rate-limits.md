@@ -59,6 +59,7 @@ Every successful REST `GET` (`internal/github/rest/conditional.go`):
 | --- | --- |
 | `ETag` | A hash of the body, the viewer, the API version and `Accept`. It changes exactly when the body does and differs between viewers, as GitHub's does. Weak (`W/`) where GitHub's is (below), strong otherwise |
 | `Last-Modified` | The resource's `updated_at`: a pull request (also on its `/files` and `/commits`), a repository (not `pushed_at`), a user (`/user`, `/users/{user}`) and an organisation (captured 2026-12-01); a ref and the refs lists, the repository's, with `X-Poll-Interval: 300` (captured, `git-rest`). Other lists have none |
+| `X-Poll-Interval` | 60 on the [events feed](events-feed.md#reading-it) (believed), and 300 on the lists of refs, above |
 | `Cache-Control` | `private, max-age=60, s-maxage=60`; `public, ...` anonymous; `no-cache` on `/rate_limit`, which has no ETag |
 | `Vary` | `Accept, Authorization, Cookie, X-GitHub-OTP, Accept-Encoding, Accept, X-Requested-With`; anonymous `Accept, Accept-Encoding, Accept, X-Requested-With` |
 | `Accept-Ranges` | `bytes`, anonymous only (from GitHub's shared cache) |

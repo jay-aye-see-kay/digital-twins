@@ -61,9 +61,9 @@ type exchange struct {
 	// immutable says the read names an object by its SHA, so it can never
 	// change: a blob or tree, cached for a day (conditional.go's cacheDay).
 	immutable bool
-	// pollInterval says the answer carries X-Poll-Interval: 300, whatever
-	// its status (the git refs reads: refRead).
-	pollInterval bool
+	// pollInterval is the answer's X-Poll-Interval in seconds, whatever its
+	// status (the git refs reads' 300: refRead; the events feeds' 60), 0 for none.
+	pollInterval int
 	// everyRef says matching-refs was asked with an empty prefix, which
 	// ogen's router can't route (everyRefStandIn).
 	everyRef bool

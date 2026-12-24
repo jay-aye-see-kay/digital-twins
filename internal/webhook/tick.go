@@ -17,6 +17,8 @@ type Tick struct {
 	World
 
 	renderer Renderer
+	// hear, if not nil, is told of each notice in place of its audience (Stream).
+	hear func(ctx context.Context, a Announced) error
 	// family is the running rule's place in the catalogue, and event its
 	// webhook event.
 	family  int
@@ -119,6 +121,9 @@ type draft struct {
 // payload now: call it before the event is applied for what the event removes,
 // and after for everything else.
 func (t *Tick) Owe(ctx context.Context, n Notice) error {
+	if t.hear != nil {
+		return t.hear(ctx, Announced{Notice: n, Event: t.event, Cause: t.Event, Repo: cmp.Or(n.To.repo, n.To.beside)})
+	}
 	to, err := t.recipients(ctx, n.To)
 	if err != nil {
 		return err

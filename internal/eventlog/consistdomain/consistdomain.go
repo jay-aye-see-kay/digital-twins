@@ -26,6 +26,10 @@ const TypeConsistencySet eventlog.Type = "consistency_set"
 // rather than hiding a pull request's updates for a day.
 const MaxDelay = 3600
 
+// MaxEventsDelay is EventsDelay's own: GitHub's docs give the events feed a
+// latency of up to 6 hours.
+const MaxEventsDelay = 6 * 3600
+
 // Settings are the inconsistencies in force. Zero is consistent: every
 // value is readable in the tick that computes it.
 type Settings struct {
@@ -82,6 +86,10 @@ type Settings struct {
 	// is due (card 190, docs/webhooks.md#faults-and-disorder). Fixed in the tick
 	// that derives the delivery, like the other delays. 0 is due at once.
 	WebhookDelay int `json:"webhook_delay"`
+	// EventsDelay is how many seconds after its cause an event reaches the events
+	// feed (card 265, docs/events-feed.md#reading-it), up to MaxEventsDelay. Fixed
+	// in the tick, like the other delays. 0 is at once.
+	EventsDelay int `json:"events_delay"`
 }
 
 // ConsistencySet changes the settings. A field left out keeps its value.
@@ -98,6 +106,8 @@ type ConsistencySet struct {
 	AnonymousCache *int `json:"anonymous_cache,omitempty"`
 	// WebhookDelay is Settings'.
 	WebhookDelay *int `json:"webhook_delay,omitempty"`
+	// EventsDelay is Settings'.
+	EventsDelay *int `json:"events_delay,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -126,6 +136,7 @@ func (c ConsistencySet) fields(s *Settings) []struct {
 		{"search_delay", c.SearchDelay, &s.SearchDelay},
 		{"anonymous_cache", c.AnonymousCache, &s.AnonymousCache},
 		{"webhook_delay", c.WebhookDelay, &s.WebhookDelay},
+		{"events_delay", c.EventsDelay, &s.EventsDelay},
 	}
 }
 
@@ -151,12 +162,16 @@ func (c ConsistencySet) Validate() error {
 			continue
 		}
 		given = true
-		if *f.v < 0 || *f.v > MaxDelay {
-			return fmt.Errorf("%w: consistency_set: %s must be 0 to %d seconds, not %d", eventlog.ErrInvalid, f.name, MaxDelay, *f.v)
+		limit := MaxDelay
+		if f.v == c.EventsDelay {
+			limit = MaxEventsDelay
+		}
+		if *f.v < 0 || *f.v > limit {
+			return fmt.Errorf("%w: consistency_set: %s must be 0 to %d seconds, not %d", eventlog.ErrInvalid, f.name, limit, *f.v)
 		}
 	}
 	if !given {
-		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache, webhook_delay and issue_lists_exclude_pulls", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache, webhook_delay, events_delay and issue_lists_exclude_pulls", eventlog.ErrInvalid)
 	}
 	return nil
 }

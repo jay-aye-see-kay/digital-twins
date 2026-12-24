@@ -258,6 +258,10 @@ func notRequiredOnly(branch any) bool {
 // the body past the encoder (docs/rest-codegen.md) from the event table.
 var anyResponses = []string{ //nolint:gochecknoglobals // a constant list
 	"issues/list-events", "issues/get-event", "issues/list-events-for-repo", "issues/list-events-for-timeline",
+	// The events feed (card 265): an item's payload is a oneOf of sixteen
+	// objects.
+	"activity/list-public-events", "activity/list-repo-events", "activity/list-public-org-events",
+	"activity/list-events-for-authenticated-user", "activity/list-public-events-for-user",
 	// A file, a directory's list, a symlink or a submodule (card 111),
 	// written past the encoder as its media type asks.
 	"repos/get-content",

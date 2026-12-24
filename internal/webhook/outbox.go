@@ -20,7 +20,7 @@ import (
 // rule reads the world before its event and after it. Like the projection, it
 // belongs to the twin's single writer.
 type Outbox struct {
-	proj      *projection.Projection
+	pass      pass
 	world     World
 	renderer  Renderer
 	catalogue *catalogue
@@ -35,15 +35,7 @@ type Outbox struct {
 	hooked bool
 	// loading is true until Loaded: what an event causes meanwhile is past.
 	loading    bool
-	tick       *Tick
-	afters     []pending
 	deliveries []Delivery
-}
-
-// pending is the part of a rule still to run once its event is applied.
-type pending struct {
-	rule rule
-	run  After
 }
 
 // New is an empty outbox over the projection. It fails if the catalogue doesn't
@@ -54,7 +46,7 @@ func New(proj *projection.Projection, world World, r Renderer) (*Outbox, error) 
 		return nil, err
 	}
 	return &Outbox{
-		proj: proj, world: world, renderer: r, catalogue: c,
+		pass: pass{proj: proj}, world: world, renderer: r, catalogue: c,
 		rules: faultproj.NewReader(proj), settings: consistproj.NewReader(proj), hits: faultproj.Counts{},
 		loading: true,
 	}, nil
@@ -92,24 +84,7 @@ func (o *Outbox) before(ev eventlog.Event) error {
 		}
 		o.hooked = true
 	}
-	rules := o.catalogue.rules[ev.Type()]
-	if len(rules) == 0 {
-		return nil
-	}
-	o.tick, o.afters = &Tick{Event: ev, World: o.world, renderer: o.renderer}, nil
-	return o.pinned(ev, func(ctx context.Context) error {
-		for _, r := range rules {
-			o.tick.family, o.tick.event = r.family, r.event
-			run, err := r.run(ctx, o.tick)
-			if err != nil {
-				return err
-			}
-			if run != nil {
-				o.afters = append(o.afters, pending{rule: r, run: run})
-			}
-		}
-		return nil
-	})
+	return o.pass.before(&Tick{Event: ev, World: o.world, renderer: o.renderer}, o.catalogue.rules[ev.Type()])
 }
 
 // makesWebhook reports whether an event gives an App, a repository or an
@@ -125,35 +100,11 @@ func makesWebhook(p eventlog.Payload) bool {
 }
 
 func (o *Outbox) after(ev eventlog.Event) error {
-	if o.tick == nil {
-		return nil
-	}
-	err := o.pinned(ev, func(ctx context.Context) error {
-		for _, p := range o.afters {
-			o.tick.family, o.tick.event = p.rule.family, p.rule.event
-			if err := p.run(ctx); err != nil {
-				return err
-			}
-		}
-		made, err := o.number(ctx, o.tick)
+	return o.pass.after(ev, func(ctx context.Context, t *Tick) error {
+		made, err := o.number(ctx, t)
 		o.deliveries = append(o.deliveries, made...)
 		return err
 	})
-	if err != nil {
-		return err
-	}
-	o.tick, o.afters = nil, nil
-	return nil
-}
-
-// pinned runs fn reading the world at the event's time.
-func (o *Outbox) pinned(ev eventlog.Event, fn func(ctx context.Context) error) error {
-	// An eventlog.Observer has no context to take, as the projection's has none.
-	err := o.proj.Pinned(ev.At, func() error { return fn(context.Background()) })
-	if err != nil {
-		return fmt.Errorf("webhooks of event %d (%s): %w", ev.Seq, ev.Type(), err)
-	}
-	return nil
 }
 
 // number puts a tick's deliveries in order, by family, notice and webhook, and

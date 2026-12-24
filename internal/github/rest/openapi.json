@@ -585,6 +585,53 @@
         }
       }
     },
+    "/events": {
+      "get": {
+        "summary": "List public events",
+        "description": "> [!NOTE]\n> This API is not built to serve real-time use cases. Depending on the time of day, event latency can be anywhere from 30s to 6h.",
+        "tags": [
+          "activity"
+        ],
+        "operationId": "activity/list-public-events",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/activity/events#list-public-events"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/public-events-per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/not_modified"
+          },
+          "403": {
+            "$ref": "#/components/responses/forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/service_unavailable"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "activity",
+          "subcategory": "events"
+        }
+      }
+    },
     "/installation/repositories": {
       "get": {
         "summary": "List repositories accessible to the app installation",
@@ -1339,6 +1386,47 @@
           "enabledForGitHubApps": true,
           "category": "orgs",
           "subcategory": "blocking"
+        }
+      }
+    },
+    "/orgs/{org}/events": {
+      "get": {
+        "summary": "List public organization events",
+        "description": "> [!NOTE]\n> This API is not built to serve real-time use cases. Depending on the time of day, event latency can be anywhere from 30s to 6h.",
+        "tags": [
+          "activity"
+        ],
+        "operationId": "activity/list-public-org-events",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/activity/events#list-public-organization-events"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "activity",
+          "subcategory": "events"
         }
       }
     },
@@ -9917,6 +10005,50 @@
           "enabledForGitHubApps": true,
           "category": "repos",
           "subcategory": "repos"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/events": {
+      "get": {
+        "summary": "List repository events",
+        "description": "> [!NOTE]\n> This API is not built to serve real-time use cases. Depending on the time of day, event latency can be anywhere from 30s to 6h.",
+        "tags": [
+          "activity"
+        ],
+        "operationId": "activity/list-repo-events",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/activity/events#list-repository-events"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "activity",
+          "subcategory": "events"
         }
       }
     },
@@ -23450,6 +23582,88 @@
         }
       }
     },
+    "/users/{username}/events": {
+      "get": {
+        "summary": "List events for the authenticated user",
+        "description": "If you are authenticated as the given user, you will see your private events. Otherwise, you'll only see public events. _Optional_: use the fine-grained token with following permission set to view private events: \"Events\" user permissions (read).\n\n> [!NOTE]\n> This API is not built to serve real-time use cases. Depending on the time of day, event latency can be anywhere from 30s to 6h.",
+        "tags": [
+          "activity"
+        ],
+        "operationId": "activity/list-events-for-authenticated-user",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/activity/events#list-events-for-the-authenticated-user"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/username"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "activity",
+          "subcategory": "events"
+        }
+      }
+    },
+    "/users/{username}/events/public": {
+      "get": {
+        "summary": "List public events for a user",
+        "description": "> [!NOTE]\n> This API is not built to serve real-time use cases. Depending on the time of day, event latency can be anywhere from 30s to 6h.",
+        "tags": [
+          "activity"
+        ],
+        "operationId": "activity/list-public-events-for-user",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/activity/events#list-public-events-for-a-user"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/username"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "activity",
+          "subcategory": "events"
+        }
+      }
+    },
     "/users/{username}/followers": {
       "get": {
         "summary": "List followers of a user",
@@ -24870,6 +25084,14 @@
         }
       },
       "per-page": {
+        "name": "per_page",
+        "description": "The number of results per page (max 100). For more information, see \"[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api).\"",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "public-events-per-page": {
         "name": "per_page",
         "description": "The number of results per page (max 100). For more information, see \"[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api).\"",
         "in": "query",

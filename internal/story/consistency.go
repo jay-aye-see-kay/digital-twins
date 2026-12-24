@@ -13,6 +13,6 @@ func (w *World) Delays(s consistdomain.Settings) *World {
 	return w.Do(orgdomain.HarnessActor, consistdomain.ConsistencySet{
 		UpdatedAtDelay: &s.UpdatedAtDelay, MergeableDelay: &s.MergeableDelay, MergeablePushDelay: &s.MergeablePushDelay,
 		PushVisibilityDelay: &s.PushVisibilityDelay, SearchDelay: &s.SearchDelay, IssueListsExcludePulls: &s.IssueListsExcludePulls,
-		AnonymousCache: &s.AnonymousCache, WebhookDelay: &s.WebhookDelay,
+		AnonymousCache: &s.AnonymousCache, WebhookDelay: &s.WebhookDelay, EventsDelay: &s.EventsDelay,
 	})
 }

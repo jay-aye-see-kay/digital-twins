@@ -220,7 +220,10 @@
 7 in    repos/webhooks
 7 later op:repos/test-push-webhook      | sending a webhook the latest push: no document says what it is when there is none, whose it is or of which moment (docs/webhooks.md, W94)
 7 in    orgs/webhooks
-7 later activity/events                 | the events feed: another view of the same causes, which needs a consumer first (tasks/backlog/webhooks.md)
+7 in    activity/events
+7 later op:activity/list-received-*      | what a user received by watching and following: which of their own it has, and since when, isn't documented (docs/events-feed.md, E13)
+7 later op:activity/list-org-events-for-authenticated-user | the user's organisation dashboard: what is on it isn't documented (docs/events-feed.md, E13)
+7 later op:activity/list-public-events-for-repo-network | which repositories are in a network, from a fork's side, isn't documented (docs/events-feed.md, E13)
 
 # ---------------------------------------------------------------- milestone 8
 # Packages (card 199, docs/packages.md): packages and their versions, read, deleted
