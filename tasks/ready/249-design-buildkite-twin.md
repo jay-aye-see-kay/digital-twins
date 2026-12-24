@@ -27,3 +27,27 @@ Code, moving packages, any change to the GitHub twin. Slack.
 - [ ] The human's decisions are a numbered list at the top of the doc, each with a recommendation.
 - [ ] Every fact about Buildkite names its page and the day it was read; nothing is called captured.
 - [ ] `mise run verify` passes.
+
+## Outcome
+
+Not reviewed by the owner, so the card stays in `ready/`. Nothing was built and no package moved.
+
+**Written**
+
+- [The Buildkite twin](../../docs/buildkite.md): a proposal. Ten decisions at the top, each with its options, a recommendation and what changing it later costs; the surfaces; builds and jobs as causes and derived state; follow-ups and deadlines; a first slice; refusals; where the shape comes from; the accounts and tokens evidence needs, by role; what the GitHub twin must have first; 16 open questions.
+- [The CI plan](../../docs/ci-plan.md): Actions and Buildkite together. What is one piece of engine (the shell, the outbox, runner rules) and what only looks alike (the plan of jobs, the file, the executors), the link between the twins, both designs' decisions in one list of 20, nine waves of work, and what needs the owner's hands.
+- [Buildkite cards](../backlog/buildkite-cards.md): three for the engine and ten for the first slice.
+
+**Recommended** ([with reasons](../../docs/buildkite.md#decisions-to-make)): the same repository with a binary for each twin; two event logs on one clock, in one process when linked; twins that talk only over HTTP; the engine opened by parameter without moving GitHub's packages; jobs run by the story or a runner rule, a real agent late; a REST description written from the documentation; REST before GraphQL; jobs derived, not events.
+
+**Found**
+
+- Buildkite publishes no OpenAPI description of its REST API but for `/v2/analytics`. Its documentation repository does have a `schema.graphql`; the file and its licence weren't read.
+- The Agent API is not public beyond metrics and stacks, and its documentation says it may change unannounced. The Stacks API is fully documented.
+- Buildkite documents no API for a webhook's past deliveries, so capturing payloads needs a receiver that answers.
+- A repository webhook subscribed to `deployment`, which Buildkite's setup asks for, is refused by the GitHub twin today.
+- The plan of jobs is better not shared with Actions: the two differ in everything a consumer can see.
+
+**Evidence.** Buildkite's public documentation, 55 pages read on 2026-12-25 through a summarising fetch, each named where it is used; two GitHub pages read again for Actions. No account, no credential, no API call. Nothing is captured, and the pages not read are listed.
+
+**For other cards.** [Actions' list](../backlog/actions-cards.md) would change if the plan is accepted: [the changes](../../docs/ci-plan.md#what-would-change-in-the-actions-cards) are listed, not made. `docs/actions.md` still says the plan's function might be shared. [The older backlog note](../backlog/buildkite-twin.md) is superseded by the design.
