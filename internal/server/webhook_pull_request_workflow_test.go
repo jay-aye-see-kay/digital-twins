@@ -163,7 +163,7 @@ func samePull(t *testing.T, d deliveryJSON, rest map[string]any) {
 	if d.Action == "closed" && want["rebaseable"] == false {
 		want["rebaseable"] = true // as it closed: a read a second later says false (recorded, prproj's lag.go)
 	}
-	if !slices.Contains([]string{"synchronize", "labeled", "unlabeled", "review_requested", "review_request_removed"}, d.Action) {
+	if slices.Contains([]string{"opened", "edited", "closed", "reopened", "ready_for_review", "converted_to_draft"}, d.Action) {
 		maps.Copy(want, mergeSettings())
 	}
 	got := asObject(decodeBody(t, d)["pull_request"])
@@ -360,6 +360,114 @@ func checkPullMembers(t *testing.T, h *pullHooks, all []deliveryJSON, moves map[
 	}
 }
 
+// TestPullRequestFacetWebhooks: who a pull request is assigned to, its milestone
+// and its lock, changed over REST and GraphQL, are each told of once, with the
+// pull request as the App reads it then; what changes nothing, or is a plain
+// issue's, isn't. Offline and believed, not a recording:
+// https://docs.github.com/en/webhooks/webhook-events-and-payloads#pull_request
+func TestPullRequestFacetWebhooks(t *testing.T) { //nolint:funlen // one pull request, step by step
+	t.Parallel()
+	app := newHookApp(t)
+	h := newPullHooks(t, app.srv.URL)
+	const issue, lock = ledgerAPI + "/issues/1", ledgerAPI + "/issues/1/lock"
+	node := fmt.Sprint(h.pull(world.RepoLedger, world.LedgerPull)["node_id"])
+	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/milestones", `{"title":"Close"}`)
+	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/issues", `{"title":"An issue"}`) // 2
+	milestone := func() map[string]any {
+		t.Helper()
+		return h.rest(world.Alice, http.MethodGet, ledgerAPI+"/milestones/1", "")
+	}
+	user := func(login string) func(map[string]any) {
+		return func(body map[string]any) {
+			t.Helper()
+			if got := asObject(body["assignee"]); got["login"] != login || got["type"] != "User" {
+				t.Errorf("%v %v, want %s", body["action"], got, login)
+			}
+		}
+	}
+	inMilestone := func(open float64) func(map[string]any) {
+		return func(body map[string]any) {
+			t.Helper()
+			if got := asObject(body["milestone"]); got["open_issues"] != open || !reflect.DeepEqual(got, milestone()) {
+				t.Errorf("%v %v, want REST's %v with %v open", body["action"], got, milestone(), open)
+			}
+		}
+	}
+	isLocked := func(locked bool, reason any) func(map[string]any) {
+		return func(body map[string]any) {
+			t.Helper()
+			if p := asObject(body["pull_request"]); p["locked"] != locked || p["active_lock_reason"] != reason {
+				t.Errorf("%v: locked %v for %v, want %v for %v", body["action"], p["locked"], p["active_lock_reason"], locked, reason)
+			}
+		}
+	}
+	var want []string
+	for _, step := range []struct {
+		name, action string // no action: nothing is owed
+		do           func()
+		check        func(body map[string]any)
+	}{
+		{"one", "assigned", func() { h.rest(world.Alice, http.MethodPost, issue+"/assignees", `{"assignees":["bob"]}`) }, user("bob")},
+		{"again", "", func() { h.rest(world.Alice, http.MethodPost, issue+"/assignees", `{"assignees":["bob"]}`) }, nil},
+		{"a second", "assigned", func() { h.rest(world.Alice, http.MethodPatch, issue, `{"assignees":["bob","alice"]}`) }, user("alice")},
+		{"one taken off", "unassigned", func() {
+			h.mutate(fmt.Sprintf(`updatePullRequest(input: {pullRequestId: %q, assigneeIds: [%q]})`, node, h.rest(world.Alice, http.MethodGet, "/users/bob", "")["node_id"]))
+		}, user("alice")},
+		{"the last", "unassigned", func() { h.rest(world.Alice, http.MethodDelete, issue+"/assignees", `{"assignees":["bob"]}`) }, user("bob")},
+		{"in a milestone", "milestoned", func() { h.rest(world.Alice, http.MethodPatch, issue, `{"milestone":1}`) }, inMilestone(1)},
+		{"in it still", "", func() { h.rest(world.Alice, http.MethodPatch, issue, `{"milestone":1}`) }, nil},
+		{"out of it", "demilestoned", func() {
+			h.mutate(fmt.Sprintf(`updatePullRequest(input: {pullRequestId: %q, milestoneId: null})`, node))
+		}, inMilestone(0)},
+		{"locked", "locked", func() { h.rest(world.Alice, http.MethodPut, lock, `{"lock_reason":"too heated"}`) }, isLocked(true, "too heated")},
+		{"for another reason", "", func() { h.rest(world.Alice, http.MethodPut, lock, `{"lock_reason":"spam"}`) }, nil},
+		{"unlocked", "unlocked", func() { h.mutate(fmt.Sprintf(`unlockLockable(input: {lockableId: %q})`, node)) }, isLocked(false, nil)},
+		{"for no reason", "locked", func() { h.mutate(fmt.Sprintf(`lockLockable(input: {lockableId: %q})`, node)) }, isLocked(true, nil)},
+		{"unlocked again", "unlocked", func() { h.rest(world.Alice, http.MethodDelete, lock, "") }, isLocked(false, nil)},
+		{"a plain issue", "", func() {
+			h.rest(world.Alice, http.MethodPatch, ledgerAPI+"/issues/2", `{"assignees":["bob"],"milestone":1}`)
+			h.rest(world.Alice, http.MethodPatch, ledgerAPI+"/issues/2", `{"assignees":[],"milestone":null}`)
+			h.rest(world.Alice, http.MethodPut, ledgerAPI+"/issues/2/lock", "")
+			h.rest(world.Alice, http.MethodDelete, ledgerAPI+"/issues/2/lock", "")
+		}, nil},
+	} {
+		got := h.after(step.do)
+		if step.action == "" {
+			if len(got) != 0 {
+				t.Errorf("%s: owed %q, want nothing", step.name, briefs(t, got))
+			}
+			continue
+		}
+		if !slices.Equal(briefs(t, got), []string{"#1 " + step.action}) {
+			t.Fatalf("%s: owed %q, want one %s", step.name, briefs(t, got), step.action)
+		}
+		samePull(t, got[0], h.pull(world.RepoLedger, world.LedgerPull))
+		body := decodeBody(t, got[0])
+		if asObject(body["sender"])["login"] != world.Alice {
+			t.Errorf("%s: sent by %v", step.name, body["sender"])
+		}
+		step.check(body)
+		want = append(want, "pull_request "+step.action)
+	}
+	// Two at once are one each, in the order REST assigns them.
+	two := h.after(func() { h.rest(world.Alice, http.MethodPost, issue+"/assignees", `{"assignees":["bob","alice"]}`) })
+	if !slices.Equal(briefs(t, two), []string{"#1 assigned", "#1 assigned"}) {
+		t.Fatalf("two assigned: %q", briefs(t, two))
+	}
+	user("alice")(decodeBody(t, two[0]))
+	user("bob")(decodeBody(t, two[1]))
+	want = append(want, "pull_request assigned", "pull_request assigned")
+	checkWebhookReplay(t, h.f)
+
+	app.on(nil)
+	app.received()
+	out := deliver(t, h.f, "")
+	sent := slices.DeleteFunc(app.received(), func(name string) bool { return !strings.HasPrefix(name, "pull_request ") })
+	if !out.Settled || !slices.Equal(sent, want) {
+		t.Errorf("the App got %q, want %q (settled %v)", sent, want, out.Settled)
+	}
+}
+
 // TestPullRequestWebhookMoment: a payload is of its cause's moment, whatever
 // happens before it is read, and where a consistency setting hides something
 // from REST it hides it from the payload too. before and after are the push's
@@ -481,8 +589,8 @@ func TestPullRequestWebhookAudience(t *testing.T) {
 	}
 }
 
-// TestPullRequestWebhooksWithheld: what no document settles and what isn't
-// served is owed by name, on a pull request alone. Not a recording.
+// TestPullRequestWebhooksWithheld: what no document settles is owed by name,
+// beside what is sent, on a pull request alone. Not a recording.
 func TestPullRequestWebhooksWithheld(t *testing.T) {
 	t.Parallel()
 	h := newPullHooks(t, world.ReviewerHookURL)
@@ -493,6 +601,7 @@ func TestPullRequestWebhooksWithheld(t *testing.T) {
 	}
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/issues", `{"title":"An issue","labels":["bug"]}`) // 2
 	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/milestones", `{"title":"Close"}`)
+	h.rest(world.Alice, http.MethodPost, ledgerAPI+"/milestones", `{"title":"Audit"}`)
 	tell(t, h.f, ownerEvent("team_repo_added", `{"org":"acme","team":"engineering","repo":"acme/ledger","permission":"write"}`))
 	for _, step := range []struct {
 		name string
@@ -502,14 +611,15 @@ func TestPullRequestWebhooksWithheld(t *testing.T) {
 		{"a team it can't see", func() {
 			h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls/1/requested_reviewers", `{"team_reviewers":["engineering"]}`)
 		}, []string{"review_requested W27"}},
-		{"assigned", event("issue_assigned", `"number":1,"user":"bob"`), []string{"assigned not built"}},
+		{"assigned", event("issue_assigned", `"number":1,"user":"bob"`), []string{"assigned"}},
 		{"an issue assigned", event("issue_assigned", `"number":2,"user":"bob"`), nil},
-		{"unassigned", event("issue_unassigned", `"number":1,"user":"bob"`), []string{"unassigned not built"}},
-		{"milestoned", event("issue_milestoned", `"number":1,"milestone":1`), []string{"milestoned not built"}},
+		{"unassigned", event("issue_unassigned", `"number":1,"user":"bob"`), []string{"unassigned"}},
+		{"milestoned", event("issue_milestoned", `"number":1,"milestone":2`), []string{"milestoned"}},
+		{"another milestone", event("issue_milestoned", `"number":1,"milestone":1`), []string{"demilestoned W100", "milestoned"}},
 		{"an issue milestoned", event("issue_milestoned", `"number":2,"milestone":1`), nil},
 		{"its milestone deleted", event("milestone_deleted", `"number":1`), []string{"demilestoned W25"}},
-		{"locked", event("issue_locked", `"number":1`), []string{"locked not built"}},
-		{"unlocked", event("issue_unlocked", `"number":1`), []string{"unlocked not built"}},
+		{"locked", event("issue_locked", `"number":1`), []string{"locked"}},
+		{"unlocked", event("issue_unlocked", `"number":1`), []string{"unlocked"}},
 		{"labeled", event("issue_labeled", `"number":1,"label":"bug"`), []string{"labeled"}},
 		{"its label deleted", event("label_deleted", `"label":"bug"`), []string{"unlabeled W25"}},
 		{"an issue closed", event("issue_closed", `"number":2,"reason":"completed"`), nil},
