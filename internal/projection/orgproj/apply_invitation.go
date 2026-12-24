@@ -42,9 +42,13 @@ func repoInvitationBumpRules() map[eventlog.Type]rule {
 }
 
 func applyCollaboratorInvited(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.CollaboratorInvited) error {
-	return execOne(ctx, tx, `INSERT INTO repo_invitations (id, repo_id, invitee_id, inviter_id, permission, created_at)
+	if err := execOne(ctx, tx, `INSERT INTO repo_invitations (id, repo_id, invitee_id, inviter_id, permission, created_at)
 		VALUES (?, `+repoID+`, `+userID+`, (SELECT id FROM actors WHERE login_key = ?), ?, ?)`,
-		ids.Database(ev.Seq), key(p.Repo), key(p.User), key(ev.Actor), string(p.Permission), ts(ev))
+		ids.Database(ev.Seq), key(p.Repo), key(p.User), key(ev.Actor), string(p.Permission), ts(ev)); err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `INSERT INTO repo_invitations_sent (seq, repo_id, ends_at) VALUES (?, `+repoID+`, ?)`,
+		ev.Seq, key(p.Repo), projection.FormatTime(ev.At.Add(invitationWindow)))
 }
 
 func applyCollaboratorInvitationAccepted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.CollaboratorInvitationAccepted) error {

@@ -25,6 +25,9 @@ type Team struct {
 	Privacy     orgdomain.TeamPrivacy
 	// Notifications is the team's notification setting.
 	Notifications orgdomain.TeamNotifications
+	// DefaultPermission is what a repository is given to the team at when
+	// none is said (REST's permission attribute; GraphQL has none).
+	DefaultPermission orgdomain.Permission
 	// ParentID is the parent team's, nil for a top-level team.
 	ParentID             *int64
 	CreatedAt, UpdatedAt time.Time
@@ -67,7 +70,7 @@ func (t Team) CanAdminister() bool {
 const (
 	teamIDColumn = "t.id" // the teams' keyset column
 	viewerUser   = `(SELECT id FROM actors WHERE login_key = ? AND kind = 'User')`
-	teamColumns  = `t.id, o.id, o.kind, o.login, ` + legacyOwner + `, t.name, t.slug, t.description, t.privacy, t.notification_setting,
+	teamColumns  = `t.id, o.id, o.kind, o.login, ` + legacyOwner + `, t.name, t.slug, t.description, t.privacy, t.notification_setting, t.default_permission,
 		t.parent_id, t.created_at, t.updated_at,
 		t.review_enabled, t.review_algorithm, t.review_member_count, t.review_notify_team,
 		(SELECT COUNT(*) FROM team_members c WHERE c.team_id = t.id),
@@ -125,7 +128,7 @@ func scanTeam(scan func(dest ...any) error, extra ...any) (Team, error) {
 		owner                 int
 		algorithm             string
 	)
-	dest := append([]any{&t.ID, &t.Org.ID, &t.Org.Kind, &t.Org.Login, &t.Org.Legacy, &t.Name, &t.Slug, &desc, &privacy, &notify,
+	dest := append([]any{&t.ID, &t.Org.ID, &t.Org.Kind, &t.Org.Login, &t.Org.Legacy, &t.Name, &t.Slug, &desc, &privacy, &notify, &t.DefaultPermission,
 		&parent, &created, &updated, &t.Review.Enabled, &algorithm, &t.Review.MemberCount, &t.Review.NotifyTeam,
 		&t.MembersCount, &t.ReposCount, &role, &owner}, extra...)
 	if err := scan(dest...); err != nil {

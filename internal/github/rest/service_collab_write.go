@@ -30,6 +30,12 @@ const msgOwnerNotCollaborator = "Repository owner cannot be a collaborator"
 // captured.
 const msgBlockedCollaborator = "User is blocked"
 
+// msgBelowBaseFmt is GitHub's refusal of a permission below the
+// organisation's base one, for a member (add-collaborator's description:
+// "Cannot assign {member} permission of {role name}"). Believed: that the
+// member is named by login and the role as role_name has it.
+const msgBelowBaseFmt = "Cannot assign %s permission of %s"
+
 // permPull is read as REST names it, and permPush write: add-collaborator's
 // default (GitHub's description).
 const (
@@ -108,6 +114,13 @@ func (s *service) targetUser(ctx context.Context, x *exchange, login string) (or
 //   - anyone else: invited, 201 with the invitation and its URL in Location
 //     (captured: org-reads 056, admin inviting charlie).
 //
+// An active member can't be given less than the organisation's base
+// permission: 422 (GitHub's description; believed). An invitation past
+// orgdomain.RepoInvitationLimit in 24 hours is 422 too (the same: "You are
+// limited to sending 50 invitations to a repository per 24 hour period", and
+// its 422 "validation failed, or the endpoint has been spammed"; the wording
+// is believed).
+//
 // The permission is only read on an organisation's repository (GitHub's
 // description); a user's repository has write collaborators only, so it is
 // write there whatever was sent (believed).
@@ -136,6 +149,8 @@ func (s *service) ReposAddCollaborator(ctx context.Context, req oas.OptReposAddC
 	}
 	full := r.FullName()
 	switch {
+	case st.Member && orgdomain.BelowBase(perm, st.Base):
+		return nil, x.validationFailed(fmt.Sprintf(msgBelowBaseFmt, u.Login, roleName(perm)))
 	case st.Direct != orgdomain.None:
 		if st.Direct != perm {
 			p := orgdomain.CollaboratorPermissionChanged{Repo: full, User: u.Login, Permission: perm}
@@ -151,6 +166,13 @@ func (s *service) ReposAddCollaborator(ctx context.Context, req oas.OptReposAddC
 			return nil, err
 		}
 		return &oas.ReposAddCollaboratorNoContent{}, nil
+	}
+	sent, err := s.reader.RepoInvitationsSent(ctx, r.ID)
+	if err != nil {
+		return nil, fmt.Errorf("invitations sent: %w", err)
+	}
+	if sent >= orgdomain.RepoInvitationLimit {
+		return nil, x.validationFailed(msgValidationFailed)
 	}
 	if err := s.command(x, v, orgdomain.CollaboratorInvited{Repo: full, User: u.Login, Permission: perm}, ref); err != nil {
 		return nil, err
@@ -233,7 +255,10 @@ func (s *service) invitationBody(ctx context.Context, x *exchange, v auth.Viewer
 // repository gets the 404 (captured: org-writes repo-2 032, alpha with read). Removing a user who isn't a
 // collaborator is 204 with nothing changed (believed: org-writes.sh asks it);
 // one with a pending invitation instead isn't modelled, because whether
-// GitHub cancels it wasn't captured.
+// GitHub cancels it wasn't captured. Nor is one with a fork of a private
+// repository, which GitHub deletes ("If the user had their own fork of the
+// repository, the fork will be deleted", the description; a public one's fork
+// is kept, believed from GitHub's docs on forks).
 func (s *service) ReposRemoveCollaborator(ctx context.Context, params oas.ReposRemoveCollaboratorParams) (oas.ReposRemoveCollaboratorRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -262,6 +287,13 @@ func (s *service) ReposRemoveCollaborator(ctx context.Context, params oas.ReposR
 		return nil, x.notImplemented("removing a pending invitee as a collaborator (cancel the invitation)")
 	default:
 		return &oas.ReposRemoveCollaboratorNoContent{}, nil
+	}
+	forked, err := s.reader.HasForkOfPrivate(ctx, r.ID, u.ID)
+	if err != nil {
+		return nil, fmt.Errorf("forks: %w", err)
+	}
+	if forked {
+		return nil, x.notImplemented("removing a collaborator who has a fork of the private repository (GitHub deletes it)")
 	}
 	if err := s.command(x, v, orgdomain.CollaboratorRemoved{Repo: r.FullName(), User: u.Login}, refusals{notAllowed: needAdmin}); err != nil {
 		return nil, err

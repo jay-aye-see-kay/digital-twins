@@ -54,6 +54,7 @@ const (
 	pullRenamed         = "what renaming the head or base branch of an open pull request sends isn't documented (open question W23)"
 	pullHeadDeleted     = "GitHub closes an open pull request whose head branch is deleted, and the twin doesn't (open question W24)"
 	pullLosesFacet      = "whether deleting a label or a milestone is announced for each pull request that has it isn't documented (open question W25)"
+	pullLosesUser       = "whether unassigning a collaborator as they are removed is announced for each pull request isn't documented (open question W205)"
 	pullRetargeted      = "what the automatic change of a deleted base branch sends isn't documented (open question W7)"
 	pullAutoMergeOff    = "who GitHub names as the sender when it disables auto-merge itself isn't documented (open question W72)"
 	pullAutoMergeQueued = "whether auto-merge is announced as disabled when it adds the pull request to a merge queue isn't documented (open question Q83)"
@@ -92,7 +93,7 @@ func pullRequest() Family {
 			return []Notice{pullNotice(assigned, AboutPull{Pull: now.ID, Assignee: p.User})}
 		}),
 		prdomain.TypeIssueUnassigned: onPull(func(p prdomain.IssueUnassigned, _, now prproj.PullState) []Notice {
-			return []Notice{pullNotice("unassigned", AboutPull{Pull: now.ID, Assignee: p.User})}
+			return []Notice{pullNotice(unassigned, AboutPull{Pull: now.ID, Assignee: p.User})}
 		}),
 		prdomain.TypeIssueMilestoned: onPull(pullMilestoned),
 		prdomain.TypeIssueDemilestoned: onPull(func(_ prdomain.IssueDemilestoned, was, now prproj.PullState) []Notice {
@@ -100,16 +101,17 @@ func pullRequest() Family {
 		}),
 		prdomain.TypeIssueLocked:   onPull(pullAction[prdomain.IssueLocked]("locked")),
 		prdomain.TypeIssueUnlocked: onPull(pullAction[prdomain.IssueUnlocked]("unlocked")),
-		prdomain.TypeLabelDeleted: pullsLosing("unlabeled", func(p prdomain.LabelDeleted) prproj.PullStateFilter {
+		prdomain.TypeLabelDeleted: pullsLosing("unlabeled", pullLosesFacet, func(p prdomain.LabelDeleted) prproj.PullStateFilter {
 			return prproj.PullStateFilter{Repo: p.Repo, Label: p.Label}
 		}),
-		prdomain.TypeMilestoneDeleted: pullsLosing(demilestoned, func(p prdomain.MilestoneDeleted) prproj.PullStateFilter {
+		prdomain.TypeMilestoneDeleted: pullsLosing(demilestoned, pullLosesFacet, func(p prdomain.MilestoneDeleted) prproj.PullStateFilter {
 			return prproj.PullStateFilter{Repo: p.Repo, Milestone: p.Number}
 		}),
-		prdomain.TypePREnqueued:       after(pullEnqueued),
-		prdomain.TypeMergeGroupMerged: pullsLanded(),
-		prdomain.TypeHeadRefDeleted:   pullsMoved(),
-		prdomain.TypeBranchRenamed:    pullsMoved(),
+		orgdomain.TypeCollaboratorRemoved: pullsLosing(unassigned, pullLosesUser, pullsAssigned),
+		prdomain.TypePREnqueued:           after(pullEnqueued),
+		prdomain.TypeMergeGroupMerged:     pullsLanded(),
+		prdomain.TypeHeadRefDeleted:       pullsMoved(),
+		prdomain.TypeBranchRenamed:        pullsMoved(),
 	}
 	// Whatever moves a branch may move a head, a type added later included.
 	for _, p := range new(prdomain.Domain).Payloads() {
@@ -291,9 +293,14 @@ func pullsLanded() Rule {
 	})
 }
 
+// pullsAssigned are a removed collaborator's pull requests in the repository.
+func pullsAssigned(p orgdomain.CollaboratorRemoved) prproj.PullStateFilter {
+	return prproj.PullStateFilter{Repo: p.Repo, Assignee: p.User}
+}
+
 // pullsLosing withholds the action for every pull request that has what the
-// event deletes.
-func pullsLosing[P eventlog.Payload](action string, has func(P) prproj.PullStateFilter) Rule {
+// event deletes or takes from it.
+func pullsLosing[P eventlog.Payload](action, reason string, has func(P) prproj.PullStateFilter) Rule {
 	return before(func(ctx context.Context, t *Tick, p P) (After, error) {
 		losing, err := t.Pulls.PullStates(ctx, has(p))
 		if err != nil {
@@ -301,7 +308,7 @@ func pullsLosing[P eventlog.Payload](action string, has func(P) prproj.PullState
 		}
 		return func(ctx context.Context) error {
 			for _, pr := range losing {
-				if err := t.Owe(ctx, Notice{Action: action, To: Repository(pr.RepoID), Withheld: pullLosesFacet}); err != nil {
+				if err := t.Owe(ctx, Notice{Action: action, To: Repository(pr.RepoID), Withheld: reason}); err != nil {
 					return err
 				}
 			}

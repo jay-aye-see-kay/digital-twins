@@ -816,11 +816,11 @@ func TestPermissionFollowsTheRulesInDomainMD(t *testing.T) {
 	if got, _ := w.org.Permission("bob", "acme/api"); got != orgdomain.None {
 		t.Errorf("bob with base none = %q, want none", got)
 	}
+	w.do("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "bob", Permission: orgdomain.Write})
 	w.do("alice", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.Admin)})
 	if got, _ := w.org.Permission("bob", "acme/api"); got != orgdomain.Admin {
 		t.Errorf("bob with base admin = %q, want admin", got)
 	}
-	w.do("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "bob", Permission: orgdomain.Write})
 	w.do("alice", orgdomain.MemberRemoved{Org: "acme", Member: "bob"})
 	if got, _ := w.org.Permission("bob", "acme/api"); got != orgdomain.Write {
 		t.Errorf("removed bob keeps his direct grant: got %q, want write", got)
@@ -1070,4 +1070,42 @@ func TestRepoDeleted(t *testing.T) {
 	if w.org.CanRead("builder[bot]", "acme/api") {
 		t.Error("the App can read a recreated repository its installation never selected")
 	}
+}
+
+// TestMemberGrantsStartAtTheBase (card 272): a member is given no less than
+// the organisation's base permission, added or changed. One they already have
+// stays when the base goes above it, and an outside collaborator has no floor.
+func TestMemberGrantsStartAtTheBase(t *testing.T) {
+	t.Parallel()
+	w := base(t)
+	w.do("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "bob", Permission: orgdomain.Triage})
+	w.do("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "carol", Permission: orgdomain.Read})
+	w.do("alice", orgdomain.OrgSettingChanged{Org: "acme", DefaultRepositoryPermission: new(orgdomain.Write)})
+	for name, p := range map[string]eventlog.Payload{
+		"changed": orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "bob", Permission: orgdomain.Read},
+		"added":   orgdomain.CollaboratorAdded{Repo: "acme/web", User: "bob", Permission: orgdomain.Read},
+	} {
+		if _, err := w.log.Append(eventlog.Draft{Actor: "alice", Payload: p}); !errors.Is(err, eventlog.ErrInvalid) {
+			t.Errorf("%s below the base: %v, want ErrInvalid", name, err)
+		}
+	}
+	w.do("alice", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "bob", Permission: orgdomain.Write})
+	w.do("alice", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "carol", Permission: orgdomain.Triage})
+}
+
+// TestTeamDefaultPermissionValues: a team's default is read unless it is made
+// with another, and only pull, push and admin have one.
+func TestTeamDefaultPermissionValues(t *testing.T) {
+	t.Parallel()
+	w := base(t)
+	ev := w.do("alice", orgdomain.TeamCreated{Org: "acme", Name: "Plain"})
+	if p, _ := ev.Payload.(orgdomain.TeamCreated); p.Defaults().DefaultPermission != orgdomain.Read {
+		t.Errorf("the default of a team made without one: %q", p.Defaults().DefaultPermission)
+	}
+	for _, p := range []orgdomain.Permission{orgdomain.Triage, orgdomain.Maintain, orgdomain.None} {
+		if _, err := w.log.Append(eventlog.Draft{Actor: "alice", Payload: orgdomain.TeamChanged{Org: "acme", Team: "plain", DefaultPermission: new(p)}}); !errors.Is(err, eventlog.ErrInvalid) {
+			t.Errorf("a default of %q: %v, want ErrInvalid", p, err)
+		}
+	}
+	w.do("alice", orgdomain.TeamChanged{Org: "acme", Team: "plain", DefaultPermission: new(orgdomain.Admin)})
 }

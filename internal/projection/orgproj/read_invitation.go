@@ -165,6 +165,9 @@ type Standing struct {
 	// Member is whether the user is an active member of the organisation
 	// that owns it (never, for a user's repository).
 	Member bool
+	// Base is the organisation's base permission for a Member, else None: they
+	// can't be given less (orgdomain.BelowBase).
+	Base orgdomain.Permission
 }
 
 // Standing is the user's Standing on the repository with the database ID,
@@ -179,19 +182,23 @@ func (r *Reader) Standing(ctx context.Context, repoID int64, user Account) (Stan
 			s      Standing
 			direct string
 		)
-		err := rows.Scan(&direct, &s.Invitation, &s.Member)
+		err := rows.Scan(&direct, &s.Invitation, &s.Base)
 		s.Direct = orgdomain.Permission(direct)
+		s.Member = s.Base != ""
 		return s, scanErr(err)
 	}, `SELECT
 		coalesce((SELECT permission FROM collaborations WHERE repo_id = ?1 AND user_id = ?2), ''),
 		coalesce((SELECT id FROM repo_invitations WHERE repo_id = ?1 AND invitee_id = ?2), 0),
-		EXISTS (SELECT 1 FROM memberships m JOIN repos r ON r.owner_id = m.org_id
-			WHERE r.id = ?1 AND m.user_id = ?2 AND m.state = 'active')`, repoID, user.ID)
+		coalesce((SELECT o.base_permission FROM memberships m JOIN repos r ON r.owner_id = m.org_id JOIN orgs o ON o.actor_id = m.org_id
+			WHERE r.id = ?1 AND m.user_id = ?2 AND m.state = 'active'), '')`, repoID, user.ID)
 	if err != nil {
 		return Standing{}, err
 	}
 	if out[0].Direct == "" {
 		out[0].Direct = orgdomain.None
+	}
+	if out[0].Base == "" {
+		out[0].Base = orgdomain.None
 	}
 	return out[0], nil
 }

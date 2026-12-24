@@ -162,6 +162,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //  10. issue_types_cleared: an organisation's issue type deleted
 //     (orgdomain's issue_type_deleted) leaves the issues that had it with
 //     none (card 091).
+//     collaborator_unassigned: a repository's removed collaborator (orgdomain's
+//     collaborator_removed) is no longer assigned to its issues (card 272).
 //  11. deleted_milestones: removes a milestone milestone_deleted marked,
 //     after the updated_at system has bumped the issues in it (card 095).
 //  12. mentions: the users an issue's, pull request's or comment's text
@@ -199,6 +201,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "deleted_labels", Run: ifOwn(own, runDeletedLabels)},
 		{Name: "deleted_milestones", Run: ifOwn(own, runDeletedMilestones)},
 		{Name: "issue_types_cleared", Run: runIssueTypesCleared},
+		{Name: "collaborator_unassigned", Run: runCollaboratorUnassigned},
 		{Name: "mentions", Run: ifOwn(own, runMentions)},
 		{Name: "closing_refs", Run: ifOwn(own, runClosingRefs)},
 		{Name: "on_behalf_of", Run: ifOwn(own, runOnBehalf)},

@@ -51,9 +51,18 @@ func invitationTables() []string {
 	) STRICT`,
 		`CREATE INDEX invitation_changes_by_org ON invitation_changes (org_id, ends_at)`,
 
+		// The same for a repository (card 272): each invitation sent to it,
+		// whatever became of it since.
+		`CREATE TABLE repo_invitations_sent (
+		seq INTEGER PRIMARY KEY,
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		ends_at TEXT NOT NULL
+	) STRICT`,
+		`CREATE INDEX repo_invitations_sent_by_repo ON repo_invitations_sent (repo_id, ends_at)`,
+
 		// The invitation limits the harness set (invitation_limits_set): the
 		// rate limit and the lifetime in seconds (0 never expires); NULL, or
-		// no row, is GitHub's (orgdomain.DefaultInvitationLimit and
+		// no row, is GitHub's (invitationLimit and
 		// OrgInvitationLifetime).
 		`CREATE TABLE invitation_settings (
 		only INTEGER PRIMARY KEY CHECK (only = 1),

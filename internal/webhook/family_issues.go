@@ -31,6 +31,7 @@ const (
 	opened     = "opened"
 	labeled    = "labeled"
 	assigned   = "assigned"
+	unassigned = "unassigned"
 	milestoned = "milestoned"
 	typed      = "typed"
 	untyped    = "untyped"
@@ -40,6 +41,7 @@ const (
 const (
 	issueEmptyBody   = "what changes.body.from is when there was no body isn't documented (open question W21)"
 	issueLosesFacet  = "whether deleting a label or a milestone is announced for each issue that has it isn't documented (open question W25)"
+	issueLosesUser   = "whether unassigning a collaborator as they are removed is announced for each issue isn't documented (open question W205)"
 	issueOpenedWith  = "whether what an issue is opened with is announced besides its opening isn't documented (open question W80)"
 	issueOtherStone  = "whether moving an issue to another milestone announces its leaving the first isn't documented (open question W81)"
 	issueOtherType   = "whether another type for an issue that has one is typed, untyped or both isn't documented (open question W81)"
@@ -80,7 +82,7 @@ func issues() Family {
 			return []Notice{issueNotice(assigned, AboutIssue{Issue: now.ID, Assignee: p.User})}
 		}),
 		prdomain.TypeIssueUnassigned: onIssue(func(p prdomain.IssueUnassigned, _, now prproj.IssueState) []Notice {
-			return []Notice{issueNotice("unassigned", AboutIssue{Issue: now.ID, Assignee: p.User})}
+			return []Notice{issueNotice(unassigned, AboutIssue{Issue: now.ID, Assignee: p.User})}
 		}),
 		prdomain.TypeIssueLabeled: onIssue(func(p prdomain.IssueLabeled, _, now prproj.IssueState) []Notice {
 			return []Notice{issueNotice(labeled, AboutIssue{Issue: now.ID, Label: p.Label})}
@@ -102,6 +104,9 @@ func issues() Family {
 		}),
 		prdomain.TypeMilestoneDeleted: issuesWithheld(demilestoned, issueLosesFacet, func(p prdomain.MilestoneDeleted) prproj.IssueStateFilter {
 			return prproj.IssueStateFilter{Repo: p.Repo, Milestone: p.Number}
+		}),
+		orgdomain.TypeCollaboratorRemoved: issuesWithheld(unassigned, issueLosesUser, func(p orgdomain.CollaboratorRemoved) prproj.IssueStateFilter {
+			return prproj.IssueStateFilter{Repo: p.Repo, Assignee: p.User}
 		}),
 		orgdomain.TypeIssueTypeDeleted: issuesWithheld(untyped, issueTypeGone, func(p orgdomain.IssueTypeDeleted) prproj.IssueStateFilter {
 			return prproj.IssueStateFilter{TypeID: p.ID}

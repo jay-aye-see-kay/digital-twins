@@ -56,7 +56,7 @@ const (
 )
 
 // invitationWindow is how long an invitation-type change counts against the
-// organisation's invitation rate limit (orgdomain.DefaultInvitationLimit).
+// organisation's invitation rate limit, or a repository's.
 const invitationWindow = 24 * time.Hour
 
 // applyMemberInvited records the invitation, replacing a failed one to the

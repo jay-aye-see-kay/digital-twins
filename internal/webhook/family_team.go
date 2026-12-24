@@ -27,6 +27,7 @@ type AboutTeam struct {
 const (
 	teamBornWith  = "whether the repositories a team is made with are announced as added isn't documented (open question W146)"
 	teamReparent  = "what changes says of another parent team isn't documented (open question W147)"
+	teamDefault   = "what changes says of another permission for repositories given without one isn't documented (open question W206)"
 	teamChildGone = "whether a team deleted with its parent is announced isn't documented (open question W148)"
 )
 
@@ -96,10 +97,14 @@ func teamChanged(ctx context.Context, t *Tick, p orgdomain.TeamChanged) (After, 
 			about.Notifications = new(string(was.Notifications))
 		}
 		if about == (AboutTeam{ID: was.ID}) && reason == "" {
-			if was.Parent == now.Parent {
+			switch {
+			case was.Parent != now.Parent:
+				reason = teamReparent
+			case was.Default != now.Default:
+				reason = teamDefault
+			default:
 				return nil // the same again, which no API makes an event of
 			}
-			reason = teamReparent
 		}
 		return t.Owe(ctx, Notice{Action: edited, To: Owner(p.Org), About: about, Withheld: reason})
 	}, nil

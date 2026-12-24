@@ -218,9 +218,13 @@ func (d *Domain) checkTeamName(orgLogin, name string, self *team) error {
 //
 // Maintainers are made maintainers beside the creator, each an active member
 // of the organisation, and Repos, repositories of the organisation, are given
-// to the team at read (card 077: teams/create's maintainers and repo_names,
-// at its permission's default "pull"; an actor who isn't an owner needs
-// admin on each, as TeamRepoAdded's).
+// to the team (card 077: teams/create's maintainers and repo_names,
+// at the team's DefaultPermission; an actor who isn't an owner needs admin on
+// each, as TeamRepoAdded's).
+//
+// DefaultPermission is REST's closing-down permission attribute: "the
+// permission that new repositories will be added to the team with when none
+// is specified" (teams/create's description), read unless given (card 272).
 type TeamCreated struct {
 	Org                 string            `json:"org"`
 	Name                string            `json:"name"`
@@ -228,9 +232,10 @@ type TeamCreated struct {
 	Privacy             TeamPrivacy       `json:"privacy,omitempty"`
 	NotificationSetting TeamNotifications `json:"notification_setting,omitempty"`
 	// Parent is the slug of the parent team, empty for none.
-	Parent      string   `json:"parent,omitempty"`
-	Maintainers []string `json:"maintainers,omitempty"`
-	Repos       []string `json:"repos,omitempty"`
+	Parent            string     `json:"parent,omitempty"`
+	Maintainers       []string   `json:"maintainers,omitempty"`
+	Repos             []string   `json:"repos,omitempty"`
+	DefaultPermission Permission `json:"default_permission,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -246,6 +251,9 @@ func (p TeamCreated) Defaults() TeamCreated {
 	}
 	if p.NotificationSetting == "" {
 		p.NotificationSetting = TeamNotificationsEnabled
+	}
+	if p.DefaultPermission == "" {
+		p.DefaultPermission = Read
 	}
 	return p
 }
@@ -273,6 +281,9 @@ func (p TeamCreated) check(d *Domain, ev eventlog.Event) error {
 	}
 	if !p.NotificationSetting.valid() {
 		return fmt.Errorf("%w: notification setting %q", eventlog.ErrInvalid, p.NotificationSetting)
+	}
+	if err := checkTeamDefault(p.DefaultPermission); err != nil {
+		return err
 	}
 	if err := d.checkNewTeamGrants(o, p, ev); err != nil {
 		return err
@@ -306,9 +317,18 @@ func (p TeamCreated) apply(d *Domain, ev eventlog.Event) {
 		t.members[fold(m)] = TeamMaintainer
 	}
 	for _, name := range p.Repos {
-		t.repos[d.repos[fold(name)].id] = Read
+		t.repos[d.repos[fold(name)].id] = p.DefaultPermission
 	}
 	d.teams[teamKey(p.Org, t.slug)] = t
+}
+
+// checkTeamDefault refuses a team's default permission that isn't one of the
+// three teams/update-in-org's description lists: pull, push and admin.
+func checkTeamDefault(p Permission) error {
+	if p != Read && p != Write && p != Admin {
+		return fmt.Errorf("%w: a team's default permission %q (want read, write or admin)", eventlog.ErrInvalid, p)
+	}
+	return nil
 }
 
 // checkNewTeamGrants refuses a new team's maintainer who isn't an active
@@ -337,7 +357,9 @@ func (d *Domain) checkNewTeamGrants(o *org, p TeamCreated, ev eventlog.Event) er
 // fields change. A new name gives a new slug (believed: GitHub's docs on
 // renaming a team say the old links stop working). Parent "" makes it a
 // top-level team. A team can't be its own ancestor, and a secret team can't
-// have a parent or children.
+// have a parent or children. A new DefaultPermission is for repositories given
+// to the team later: those it has keep theirs ("new repositories", the
+// description).
 type TeamChanged struct {
 	Org                 string             `json:"org"`
 	Team                string             `json:"team"` // the slug
@@ -346,6 +368,7 @@ type TeamChanged struct {
 	Privacy             *TeamPrivacy       `json:"privacy,omitempty"`
 	NotificationSetting *TeamNotifications `json:"notification_setting,omitempty"`
 	Parent              *string            `json:"parent,omitempty"`
+	DefaultPermission   *Permission        `json:"default_permission,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -356,7 +379,7 @@ func (p TeamChanged) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if p.Name == nil && p.Description == nil && p.Privacy == nil && p.NotificationSetting == nil && p.Parent == nil {
+	if p.Name == nil && p.Description == nil && p.Privacy == nil && p.NotificationSetting == nil && p.Parent == nil && p.DefaultPermission == nil {
 		return fmt.Errorf("%w: changes nothing", eventlog.ErrInvalid)
 	}
 	if p.Name != nil {
@@ -366,6 +389,11 @@ func (p TeamChanged) check(d *Domain, ev eventlog.Event) error {
 	}
 	if p.NotificationSetting != nil && !p.NotificationSetting.valid() {
 		return fmt.Errorf("%w: notification setting %q", eventlog.ErrInvalid, *p.NotificationSetting)
+	}
+	if p.DefaultPermission != nil {
+		if err := checkTeamDefault(*p.DefaultPermission); err != nil {
+			return err
+		}
 	}
 	privacy := t.privacy
 	if p.Privacy != nil {

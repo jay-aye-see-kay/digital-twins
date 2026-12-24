@@ -268,7 +268,7 @@ Membership is concealed (private) by default, so `orgs/ghtwin-lab/public_members
 | Member removed | Owner, or the member leaving | Removes the membership, a pending one's invitation, and their team memberships. Their direct grants survive, so they are an outside collaborator (believed: GitHub's description says they lose "access to the organization's repositories" through the organisation) |
 | Member converted to an outside collaborator | Owner | What their teams gave them on each of the organisation's repositories becomes a direct grant (unless a direct one is higher); then removed as above |
 | Outside collaborator removed | Owner | Takes every grant and pending repository invitation the user has on the organisation's repositories, and their stars of the private ones. Refused for an active member |
-| Invitation limits set | The harness | The invitation rate limit and lifetime ([rate limits](rate-limits.md#organisation-invitations)) |
+| Invitation limits set | The harness | The invitation rate limit and lifetime ([rate limits](rate-limits.md#invitations)) |
 
 An invitation expires `OrgInvitationLifetime` (7 days) after it was made, a rule on the clock with the lifetime in force read when asked: it then leaves the pending list for `failed_invitations`, and its invitee has no membership. Removing or converting a user who has forks of the organisation's private repositories isn't modelled (GitHub deletes the forks). `billing_manager` and reinstating a former member aren't modelled.
 
@@ -362,14 +362,14 @@ The spec says there is "presently not a way to differentiate between an organiza
 
 | Event | Actor | Effect |
 | --- | --- | --- |
-| Collaborator added (with level) | Repo admin, or org owner | A direct grant. For a member, GitHub's `PUT repos/<repo>/collaborators/<login>` grants at once; the twin also takes it for a non-member, as a seeding shortcut for an accepted invitation |
+| Collaborator added (with level) | Repo admin, or org owner | A direct grant. For a member, GitHub's `PUT repos/<repo>/collaborators/<login>` grants at once; the twin also takes it for a non-member, as a seeding shortcut for an accepted invitation. A member can't be given less than the organisation's base permission ([GitHub's description](https://docs.github.com/en/rest/collaborators/collaborators#add-a-repository-collaborator); believed); a grant they have stays when the base goes above it |
 | Collaborator invited (`collaborator_invited`) | Repo admin | For a non-member, `PUT .../collaborators/<login>` is a 201 with a pending invitation, not a grant (captured: `org-reads`). Refused for an active member (that is collaborator added), a collaborator or someone already invited |
 | Invitation accepted (`collaborator_invitation_accepted`) | The invitee | The invitation becomes the direct grant at its level, which makes a non-member an outside collaborator (captured). Refused once it has expired, 7 days after (believed) |
 | Invitation changed (`collaborator_invitation_changed`) | Repo admin | The permission it will grant, by the rules of a grant; its ID, time and expiry stay (believed) |
 | Invitation removed (`collaborator_invitation_removed`) | A repo admin (cancelling) | The invitation is gone, expired or not (believed: not captured) |
 | Invitation declined (`collaborator_invitation_declined`) | The invitee | The invitation is gone, expired or not, and nothing is granted (believed). Its own event, not a reason on removal: a different cause by a different actor, which later webhooks tell apart |
-| Collaborator level changed | Repo admin | Changes the grant |
-| Collaborator removed | Repo admin, or the collaborator themselves (GitHub's description) | Removes it, and cancels the invitations to the repository they sent (GitHub's description; believed) |
+| Collaborator level changed | Repo admin | Changes the grant, for a member to no less than the base permission |
+| Collaborator removed | Repo admin, or the collaborator themselves (GitHub's description) | Removes it, cancels the invitations to the repository they sent, takes back their star and [unassigns them](domain-issues.md#assignees-and-reactions) from its issues and pull requests (GitHub's description; believed). It also deletes their fork of a private repository, which isn't modelled: REST answers 501 for a collaborator who has one |
 | Base permission changed | Owner | Changes every member's baseline |
 | Member added or removed, role changed | Owner | See membership |
 | Team given or denied a repository, member added or removed, team nested, moved or deleted | See [Teams](#teams) | Changes the grants of the team's members and its descendants' members |
@@ -404,7 +404,8 @@ A team belongs to one organisation and groups its members; it may have a parent 
 - **Members.** A team's members include its child teams' members (REST: "Team members will include the members of child teams"), each with their role in the team itself, or else their highest role in the child teams. `members_count` counts the team's own members only. A membership is `active`, or `pending` for someone invited to the organisation with the team (the invitation add-membership makes for a non-member); an owner's reads as `maintainer` ("The role for organization owners is set to maintainer").
 - **Repositories.** A team's list holds the repositories given to the team itself, with the team's permission (`role_name`, `permissions`), which the viewer can see; `repos_count` counts them all. The permission check (`teams/check-permissions-for-repo-in-org`) includes the ancestors' grants ("Repositories inherited through a parent team will also be checked"): 204 or 404. A repository's teams (`GET /repos/{owner}/{repo}/teams`) are those given it themselves, for its admins only (captured: `org-users` 486 to 561, a 404 to members with read).
 - **Permissions.** Rule 5 of [effective permission](#repository-permissions): a team's grant reaches its members and every member of its descendants. GraphQL's `permissionSources` lists each team whose grant reaches the user, after the organisation's and the repository's.
-- **updatedAt.** Creating a team sets it; editing the team (name, description, privacy, notifications, parent) bumps it. Whether members, repositories, child teams or review assignment bump it is open: nothing does until a capture says so.
+- **Default permission.** A team has a permission for repositories given to it without one: `pull` unless it is made or edited with another (`pull`, `push` or `admin`; REST's closing-down `permission`: "The permission that new repositories will be added to the team with when none is specified"). Changing it leaves the grants the team has. GraphQL has no such field. Whether an edit that leaves it out resets it to the description's default, `pull`, is open; the twin keeps it (believed).
+- **updatedAt.** Creating a team sets it; editing the team (name, description, privacy, notifications, parent, default permission) bumps it. Whether members, repositories, child teams or review assignment bump it is open: nothing does until a capture says so.
 - **Review assignment** (GraphQL's `updateTeamReviewAssignment`): an owner or the team's maintainer turns it on or off and sets the algorithm (round robin or load balance), how many members, whether the team is notified, whether members already requested count, whether child teams' members are included, whether the team's request is removed, and members never assigned (each in the team or a child team). Unset ones take the input's defaults. The settings are stored and read back on `Team.reviewRequestDelegation*` (the algorithm and count are null while it is off, believed); assigning reviewers is milestone 4's.
 
 **Causes**
@@ -412,7 +413,7 @@ A team belongs to one organisation and groups its members; it may have a parent 
 | Event | Actor | Effect |
 | --- | --- | --- |
 | `team_created` | An owner, or an active member while `members_can_create_teams` is on | A team, with the creator as maintainer |
-| `team_changed` | Owner or the team's maintainer | Name (and so slug), description, privacy, notification setting, parent (`""` for top-level) |
+| `team_changed` | Owner or the team's maintainer | Name (and so slug), description, privacy, notification setting, parent (`""` for top-level), default permission |
 | `team_deleted` | Owner or the team's maintainer; only an owner for a team with child teams (believed) | The team and its descendants are gone |
 | `team_member_added` (member or maintainer) | Owner or the team's maintainer | Joins, or changes role |
 | `team_member_removed` | The member, an owner or the team's maintainer | Leaves |
@@ -421,9 +422,9 @@ A team belongs to one organisation and groups its members; it may have a parent 
 | `teams_repo_granted` (several teams, one permission) | As `team_repo_added`, for every team | Grants each team, or changes its grant (GraphQL's `updateTeamsRepository`: one write, one event) |
 | `team_review_assignment_changed` | Owner or the team's maintainer | The review assignment settings, replaced |
 
-`team_created` can also name `maintainers` (active members) and `repos` (the organisation's, given at read; an actor who isn't an owner needs admin on each), as REST's create does. Whether the actor may create a team is checked first, so a refusal doesn't depend on the maintainers' membership.
+`team_created` can also name `maintainers` (active members) and `repos` (the organisation's, given at the team's default permission; an actor who isn't an owner needs admin on each), as REST's create does. Whether the actor may create a team is checked first, so a refusal doesn't depend on the maintainers' membership.
 
-**Core fields.** REST `team`: `id`, `node_id` (`T_`, MessagePack `[0, organisation ID, team ID]`, captured), `name`, `slug`, `description`, `privacy`, `notification_setting`, `permission` (`pull`, or the team's grant in a repository's teams), `url` (`/organizations/{org id}/team/{team id}`, captured), `html_url`, `members_url`, `repositories_url`, `type` (`organization`), `organization_id`, `parent`. `team-full` adds `members_count`, `repos_count`, `created_at`, `updated_at` and `organization` (the organisation's public profile with `has_organization_projects` and `has_repository_projects`, captured). GraphQL `Team`: the same facts, its web URLs, `combinedSlug`, `viewerCanAdminister`, `organization`, `parentTeam`, `ancestors`, `childTeams`, `members` (edge `role`) and `repositories` (edge `permission`).
+**Core fields.** REST `team`: `id`, `node_id` (`T_`, MessagePack `[0, organisation ID, team ID]`, captured), `name`, `slug`, `description`, `privacy`, `notification_setting`, `permission` (the default permission, or the team's grant in a repository's teams), `url` (`/organizations/{org id}/team/{team id}`, captured), `html_url`, `members_url`, `repositories_url`, `type` (`organization`), `organization_id`, `parent`. `team-full` adds `members_count`, `repos_count`, `created_at`, `updated_at` and `organization` (the organisation's public profile with `has_organization_projects` and `has_repository_projects`, captured). GraphQL `Team`: the same facts, its web URLs, `combinedSlug`, `viewerCanAdminister`, `organization`, `parentTeam`, `ancestors`, `childTeams`, `members` (edge `role`) and `repositories` (edge `permission`).
 
 **Endpoints**
 

@@ -244,7 +244,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `DELETE /_twin/faults` | Clear the rules: a `faults_cleared` event |
 | `GET /_twin/consistency` | The [consistency settings](consistency.md) in force: `updated_at_delay`, `mergeable_delay`, `mergeable_push_delay`, `push_visibility_delay`, `search_delay`, `issue_lists_exclude_pulls`, `anonymous_cache`, `webhook_delay`, `events_delay` |
 | `POST /_twin/consistency` | Change some of them (`at` optional): a `consistency_set` event, appended and answered as `POST /_twin/events` does |
-| `GET /_twin/limits` | GitHub's limits the harness may set: `invitation_rate_limit` (default 50) and `invitation_lifetime` in seconds (default 604800, 0 for never) ([rate limits](rate-limits.md#organisation-invitations)) |
+| `GET /_twin/limits` | GitHub's limits the harness may set: `invitation_rate_limit` (null, GitHub's 50 or 500 by organisation, until it is set) and `invitation_lifetime` in seconds (default 604800, 0 for never) ([rate limits](rate-limits.md#invitations)) |
 | `POST /_twin/limits` | Change one or both (`at` optional): an `invitation_limits_set` event, appended and answered as `POST /_twin/events` does |
 | `GET /_twin/webhooks` | The deliveries webhooks are owed, Apps', repositories' own and organisations' own, each with its request, or why the twin can't make it, and what the consumer answered ([webhooks](webhooks.md#driving-it)) |
 | `POST /_twin/webhooks/deliver` | Send what is due, one by one, until nothing is: `{"max", "from_sequence"}`, both optional. Answers what was sent and whether all is `settled`; 409 on a wall clock or while another runs, 503 if it was cut short ([webhooks](webhooks.md#driving-it)) |

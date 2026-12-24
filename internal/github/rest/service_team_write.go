@@ -137,14 +137,12 @@ func (s *service) teamFullBody(ctx context.Context, x *exchange, v auth.Viewer, 
 	return decodeInto(o, out)
 }
 
-// pullOnly answers the closing-down permission attribute: a team's
-// permission for repositories given without one. The twin's is always pull
-// (teamPermission), so another is not implemented.
-func (x *exchange) pullOnly(sent string, set bool) error {
-	if set && sent != permPull {
-		return x.notImplemented(fmt.Sprintf("a team's default repository permission %q (the twin's is pull)", sent))
-	}
-	return nil
+// teamDefault is the closing-down permission attribute as the domain's: "the
+// permission that new repositories will be added to the team with when none
+// is specified" (teams/create's and teams/update-in-org's descriptions).
+func teamDefault(sent string) orgdomain.Permission {
+	p, _ := addPermission(sent) // one of the enum's: the generated decoder checked it
+	return p
 }
 
 // parentTeam is the slug of the parent a body names by ID (which wins) or
@@ -177,8 +175,8 @@ func (s *service) parentTeam(ctx context.Context, x *exchange, v auth.Viewer, o 
 // organisation lets members create teams, making a team, 201 with it and its
 // URL in Location (captured: graphql-shape 002, the owner's). The creator is
 // its maintainer (captured: members_count 1), as are the maintainers named,
-// each an organisation member; repo_names are given to it at pull (the
-// closing-down permission's default; another is not implemented). A name
+// each an organisation member; repo_names are given to it at its permission
+// attribute, pull unless sent (the description). A name
 // whose slug another team has, a parent that isn't a team of the
 // organisation, a secret team with a parent, a maintainer who isn't a
 // member and a repository that isn't the organisation's are each a 422; a
@@ -195,11 +193,10 @@ func (s *service) TeamsCreate(ctx context.Context, req *oas.TeamsCreateReq, para
 	if err := x.requireScope(x.notFound, teamScopes...); err != nil {
 		return nil, err
 	}
-	perm, ok := req.Permission.Get()
-	if err := x.pullOnly(string(perm), ok); err != nil {
-		return nil, err
-	}
 	p := orgdomain.TeamCreated{Org: o.Login, Name: req.Name, Description: req.Description.Value}
+	if perm, ok := req.Permission.Get(); ok && perm != oas.TeamsCreateReqPermissionPull {
+		p.DefaultPermission = teamDefault(string(perm))
+	}
 	if pr, ok := req.Privacy.Get(); ok {
 		p.Privacy = orgdomain.TeamPrivacy(pr)
 	}
@@ -309,8 +306,13 @@ func (s *service) newTeamRepos(ctx context.Context, x *exchange, v auth.Viewer, 
 
 // TeamsUpdateInOrg is PATCH /orgs/{org}/teams/{team_slug}: an owner or the
 // team's maintainer editing its name (and so its slug), description,
-// privacy, notification setting or parent; parent_team_id null makes it a
-// top-level team. 200 with the team. Only what differs from the team as it
+// privacy, notification setting, parent or permission attribute;
+// parent_team_id null makes it a top-level team. The team, with 201, or 200
+// if the edit changed nothing (the description: 200 is "Response when the
+// updated information already exists", 201 "Response"; believed, no edit that
+// was accepted is captured). A permission left out stays as it is (believed:
+// the description gives it a default, pull, and says of privacy and
+// notification_setting alone that they stay intact). Only what differs from the team as it
 // is changes, and a body that changes nothing appends nothing (the PATCH
 // rule, docs/event-log.md). A secret team with a parent or children, a
 // parent under the team itself, and a name taken are 422 (believed).
@@ -321,10 +323,6 @@ func (s *service) TeamsUpdateInOrg(ctx context.Context, req oas.OptTeamsUpdateIn
 		return nil, err
 	}
 	body := req.Or(oas.TeamsUpdateInOrgReq{})
-	perm, ok := body.Permission.Get()
-	if err := x.pullOnly(string(perm), ok); err != nil {
-		return nil, err
-	}
 	p, field, err := s.teamChange(ctx, x, v, t, body)
 	if err != nil {
 		return nil, err
@@ -338,12 +336,15 @@ func (s *service) TeamsUpdateInOrg(ctx context.Context, req oas.OptTeamsUpdateIn
 			slug = orgdomain.TeamSlug(*p.Name)
 		}
 	}
-	var out oas.TeamsUpdateInOrgOK
+	var out oas.TeamFull
 	if err := s.teamFullBody(ctx, x, v, t.Org.Login, slug, &out); err != nil {
 		return nil, err
 	}
-	x.location = ""
-	return &out, nil
+	x.location = "" // captured only on the create
+	if p == nil {
+		return (*oas.TeamsUpdateInOrgOK)(&out), nil
+	}
+	return (*oas.TeamsUpdateInOrgCreated)(&out), nil
 }
 
 // teamChange is the TeamChanged an edit's body causes, nil for none, and the
@@ -366,6 +367,10 @@ func (s *service) teamChange(ctx context.Context, x *exchange, v auth.Viewer, t 
 	if n, ok := body.NotificationSetting.Get(); ok && orgdomain.TeamNotifications(n) != t.Notifications {
 		ns := orgdomain.TeamNotifications(n)
 		p.NotificationSetting, changed = &ns, true
+	}
+	if perm, ok := body.Permission.Get(); ok && teamDefault(string(perm)) != t.DefaultPermission {
+		d := teamDefault(string(perm))
+		p.DefaultPermission, changed = &d, true
 	}
 	parent, set, err := s.newParent(ctx, x, v, t, body)
 	if err != nil {
@@ -616,10 +621,13 @@ func (s *service) ownTeamRole(ctx context.Context, t orgproj.Team, u orgproj.Acc
 
 // teamGrant is a team repository permission as the domain's: REST's legacy
 // pull and push, or the name of a role; none sent is the team's own
-// permission attribute, pull (the description). Another role ("moderate",
+// permission attribute (the description). Another role ("moderate",
 // or an organisation's custom role) isn't modelled.
-func (x *exchange) teamGrant(sent oas.OptString) (orgdomain.Permission, error) {
-	switch p := sent.Or(permPull); p {
+func (x *exchange) teamGrant(t orgproj.Team, sent oas.OptString) (orgdomain.Permission, error) {
+	if !sent.Set {
+		return t.DefaultPermission, nil
+	}
+	switch p := sent.Value; p {
 	case permPull, string(orgdomain.Read):
 		return orgdomain.Read, nil
 	case permPush, string(orgdomain.Write):
@@ -648,7 +656,7 @@ func (s *service) TeamsAddOrUpdateRepoPermissionsInOrg(ctx context.Context, req 
 	if err != nil {
 		return err
 	}
-	perm, err := x.teamGrant(req.Or(oas.TeamsAddOrUpdateRepoPermissionsInOrgReq{}).Permission)
+	perm, err := x.teamGrant(t, req.Or(oas.TeamsAddOrUpdateRepoPermissionsInOrgReq{}).Permission)
 	if err != nil {
 		return err
 	}

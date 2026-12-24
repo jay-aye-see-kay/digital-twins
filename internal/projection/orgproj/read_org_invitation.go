@@ -240,10 +240,21 @@ func (r *Reader) invitations(ctx context.Context, conds []string, args []any, pa
 	return out, nil
 }
 
+// invitationLimit is SQL for the invitation rate limit in force for the
+// organisation o: the harness's, or GitHub's (set-membership-for-user's
+// description: 50, or 500 "if the organization is more than one month old or
+// on a paid plan"). No plan set reads as the free one.
+func invitationLimit() string {
+	return fmt.Sprintf(`COALESCE((SELECT rate_limit FROM invitation_settings),
+	CASE WHEN COALESCE(o.plan_name, 'free') <> 'free'
+		OR (SELECT datetime(a.created_at, '+1 month') < datetime(%s) FROM actors a WHERE a.id = o.actor_id)
+	THEN %d ELSE %d END)`, projection.ReadNow, orgdomain.RaisedInvitationLimit, orgdomain.DefaultInvitationLimit)
+}
+
 // InvitationBudget is the organisation's invitation rate limit at the read's
-// now: the limit the harness set (orgdomain.DefaultInvitationLimit if none)
-// and how many invitation-type changes of the last 24 hours count against it
-// (card 076; the window slides on the simulated clock).
+// now (invitationLimit) and how many invitation-type changes of the last 24
+// hours count against it (card 076; the window slides on the simulated
+// clock).
 func (r *Reader) InvitationBudget(ctx context.Context, orgID int64) (used, limit int, err error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
@@ -253,28 +264,53 @@ func (r *Reader) InvitationBudget(ctx context.Context, orgID int64) (used, limit
 	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (budget, error) {
 		var b budget
 		return b, scanErr(rows.Scan(&b.used, &b.limit))
-	}, `SELECT (SELECT COUNT(*) FROM invitation_changes WHERE org_id = ? AND ends_at > `+projection.ReadNow+`),
-		COALESCE((SELECT rate_limit FROM invitation_settings), ?)`, orgID, orgdomain.DefaultInvitationLimit)
+	}, `SELECT (SELECT COUNT(*) FROM invitation_changes c WHERE c.org_id = o.actor_id AND c.ends_at > `+projection.ReadNow+`),
+		`+invitationLimit()+` FROM orgs o WHERE o.actor_id = ?`, orgID)
 	if err != nil {
 		return 0, 0, err
+	}
+	if len(rows) == 0 {
+		return 0, 0, fmt.Errorf("%w: organisation %d", ErrNotFound, orgID)
 	}
 	return rows[0].used, rows[0].limit, nil
 }
 
-// InvitationLimits are the invitation rate limit and lifetime (in seconds, 0
-// for never) in force.
-func (r *Reader) InvitationLimits(ctx context.Context) (rateLimit, lifetimeSeconds int, err error) {
+// RepoInvitationsSent is how many invitations sent to the repository in the
+// last 24 hours count against orgdomain.RepoInvitationLimit, accepted and
+// cancelled ones included (believed, as the organisation's).
+func (r *Reader) RepoInvitationsSent(ctx context.Context, repoID int64) (int, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
-		return 0, 0, fmt.Errorf("read invitation limits: %w", err)
+		return 0, fmt.Errorf("read repository invitations sent: %w", err)
 	}
-	type limits struct{ rate, life int }
+	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
+		var n int
+		return n, scanErr(rows.Scan(&n))
+	}, `SELECT COUNT(*) FROM repo_invitations_sent WHERE repo_id = ? AND ends_at > `+projection.ReadNow, repoID)
+	if err != nil {
+		return 0, err
+	}
+	return n[0], nil
+}
+
+// InvitationLimits are the invitation rate limit the harness set, nil while
+// GitHub's applies (it differs by organisation), and the lifetime in force (in
+// seconds, 0 for never).
+func (r *Reader) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int, err error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, 0, fmt.Errorf("read invitation limits: %w", err)
+	}
+	type limits struct {
+		rate *int
+		life int
+	}
 	n, err := queryAll(ctx, db, func(rows *sql.Rows) (limits, error) {
 		var l limits
 		return l, scanErr(rows.Scan(&l.rate, &l.life))
-	}, `SELECT COALESCE((SELECT rate_limit FROM invitation_settings), ?), `+lifetime, orgdomain.DefaultInvitationLimit)
+	}, `SELECT (SELECT rate_limit FROM invitation_settings), `+lifetime)
 	if err != nil {
-		return 0, 0, err
+		return nil, 0, err
 	}
 	return n[0].rate, n[0].life, nil
 }
@@ -292,6 +328,25 @@ func (r *Reader) HasPrivateForkOf(ctx context.Context, orgID, userID int64) (boo
 		return n, scanErr(rows.Scan(&n))
 	}, `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
 		WHERE f.owner_id = ? AND s.owner_id = ? AND s.visibility = 'private')`, userID, orgID)
+	if err != nil {
+		return false, err
+	}
+	return n[0] != 0, nil
+}
+
+// HasForkOfPrivate reports whether the user owns a fork of the repository, a
+// private one (what removing them as its collaborator would take away: card
+// 272).
+func (r *Reader) HasForkOfPrivate(ctx context.Context, repoID, userID int64) (bool, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read forks: %w", err)
+	}
+	n, err := queryAll(ctx, db, func(rows *sql.Rows) (int, error) {
+		var n int
+		return n, scanErr(rows.Scan(&n))
+	}, `SELECT EXISTS (SELECT 1 FROM repos f JOIN repos s ON s.id = f.parent_id
+		WHERE f.owner_id = ? AND s.id = ? AND s.visibility = 'private')`, userID, repoID)
 	if err != nil {
 		return false, err
 	}

@@ -66,7 +66,7 @@ var teamFullCols = append(append([]column{}, teamCols...),
 var teamOnlyREST = []reasoned{
 	{"url", "the API URL"},
 	{"*_url", "API URL templates"},
-	{"permission", "documented constant (pull) outside a repository's teams"},
+	{"permission", "outside a repository's teams, the team's default for repositories given without one; GraphQL has no such field"},
 	{"type", "REST-only: every team is an organisation's"},
 	{"repos_count", "REST counts every repository given to the team; GraphQL lists those the viewer can see, compared by the team repositories entity"},
 }

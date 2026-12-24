@@ -24,20 +24,19 @@ func teamPath(t orgproj.Team, suffix string) string {
 	return fmt.Sprintf("/organizations/%d/team/%d%s", t.Org.ID, t.ID, suffix)
 }
 
-// teamPermission is a team's permission attribute where no repository is in
-// question: "pull" (captured on a new team), the permission a team is created
-// with on the repositories it is given ("pull", teams/create).
-const teamPermission = permPull
-
 // teamSimple is the fields every team representation starts with, and a
 // team's parent (nullable-team-simple).
+//
+// Its permission is the team's own attribute, what a repository is given to
+// it at when none is said (captured: pull on a new team), except beside a
+// repository (team).
 func (x *exchange) teamSimple(t orgproj.Team) *obj {
 	api := x.teamAPI(t)
 	return newObj().
 		set("id", t.ID).set("node_id", t.NodeID()).set("url", api).
 		set("members_url", api+"/members{/member}").
 		set("name", t.Name).set("description", optString(t.Description)).
-		set("permission", teamPermission).
+		set("permission", legacyTeamPermission(t.DefaultPermission)).
 		set("privacy", string(t.Privacy)).set("notification_setting", string(t.Notifications)).
 		set("html_url", webURL+"orgs/"+t.Org.Login+"/teams/"+t.Slug).
 		set("repositories_url", api+"/repos").set("slug", t.Slug).
@@ -46,7 +45,7 @@ func (x *exchange) teamSimple(t orgproj.Team) *obj {
 
 // team is a team in a list, with its parent. perm is the team's permission on
 // a repository, for a repository's teams (with the permissions flags,
-// believed from the description's example), or "" for the constant.
+// believed from the description's example), or "" for its own.
 func (x *exchange) team(t orgproj.Team, parent *orgproj.Team, perm orgdomain.Permission) *obj {
 	o := x.teamSimple(t)
 	if perm != "" {

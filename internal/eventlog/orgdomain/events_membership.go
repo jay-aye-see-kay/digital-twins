@@ -437,7 +437,9 @@ func (p MemberConvertedToOutsideCollaborator) apply(d *Domain, _ eventlog.Event)
 // /orgs/{org}/outside_collaborators/{username}; GitHub's description:
 // "remove them from all the organization's repositories"). On each
 // repository they had a grant on, it does what CollaboratorRemoved does
-// (the grant, the invitations they sent there, their star); their own
+// (the grant, the invitations they sent there, their star), but leaves them
+// assigned to issues, which only remove-collaborator's description speaks
+// of (open: docs/domain-issues.md#assignees-and-reactions); their own
 // pending repository invitations there are cancelled too (believed). An
 // active member is refused (the description's 422), and so is a user with
 // nothing to remove.
@@ -508,11 +510,19 @@ func (d *Domain) orgRepos(o *org) []*repo {
 // DefaultInvitationLimit is how many invitation-type changes (invitations
 // made, and role changes) an organisation may make in 24 hours (captured:
 // GitHub's 403 "You have exceeded the organization invitation rate limit of
-// 50 per 24 hours", docs/raw-captures.md#card-049-progress). GitHub's
-// set-membership-for-user description raises it to 500 for an organisation
-// over a month old or on a paid plan; the twin keeps one limit, which the
-// harness sets (InvitationLimitsSet).
-const DefaultInvitationLimit = 50
+// 50 per 24 hours", docs/raw-captures.md#card-049-progress).
+// RaisedInvitationLimit is that of an organisation "more than one month old or
+// on a paid plan" (set-membership-for-user's description, believed; card 272).
+// The harness may set one limit for all (InvitationLimitsSet).
+const (
+	DefaultInvitationLimit = 50
+	RaisedInvitationLimit  = 500
+)
+
+// RepoInvitationLimit is how many invitations may be sent to one repository
+// in 24 hours (add-collaborator's description: "You are limited to sending 50
+// invitations to a repository per 24 hour period", believed; card 272).
+const RepoInvitationLimit = 50
 
 // MaxInvitationLimit is the highest rate limit the harness may set, and
 // MaxInvitationLifetime the longest lifetime, in seconds (a year).
@@ -526,7 +536,7 @@ const (
 //
 //   - RateLimit is how many invitation-type changes the API lets an
 //     organisation make in a sliding 24 hours on the simulated clock
-//     (DefaultInvitationLimit). The REST handlers read it; seeded events
+//     (DefaultInvitationLimit or RaisedInvitationLimit until set). The REST handlers read it; seeded events
 //     aren't refused by it, so a story can invite as many members as it
 //     likes, but they count.
 //   - Lifetime is how many seconds an invitation stays pending

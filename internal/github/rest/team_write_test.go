@@ -70,16 +70,15 @@ func TestTeamCreate(t *testing.T) { // POST /orgs/{org}/teams
 		login, body string
 		status      int
 	}{
-		"a name taken":              {world.Owner, `{"name":"capture SHAPE"}`, http.StatusUnprocessableEntity},
-		"a non-member":              {world.Erin, `{"name":"Erins"}`, http.StatusForbidden},
-		"a secret child":            {world.Owner, fmt.Sprintf(`{"name":"S","privacy":"secret","parent_team_id":%d}`, eng), http.StatusUnprocessableEntity},
-		"a child of a secret team":  {world.Owner, `{"name":"S","parent_team_slug":"security"}`, http.StatusUnprocessableEntity},
-		"no such parent":            {world.Owner, `{"name":"S","parent_team_id":999999}`, http.StatusUnprocessableEntity},
-		"a maintainer non-member":   {world.Owner, `{"name":"S","maintainers":["erin"]}`, http.StatusUnprocessableEntity},
-		"another account's repo":    {world.Owner, `{"name":"S","repo_names":["frank/dotfiles"]}`, http.StatusUnprocessableEntity},
-		"a repo she doesn't admin":  {world.Alice, `{"name":"S","repo_names":["acme/api"]}`, http.StatusForbidden},
-		"a default permission push": {world.Owner, `{"name":"S","permission":"push"}`, http.StatusNotImplemented},
-		"anonymous":                 {"", `{"name":"S"}`, http.StatusUnauthorized},
+		"a name taken":             {world.Owner, `{"name":"capture SHAPE"}`, http.StatusUnprocessableEntity},
+		"a non-member":             {world.Erin, `{"name":"Erins"}`, http.StatusForbidden},
+		"a secret child":           {world.Owner, fmt.Sprintf(`{"name":"S","privacy":"secret","parent_team_id":%d}`, eng), http.StatusUnprocessableEntity},
+		"a child of a secret team": {world.Owner, `{"name":"S","parent_team_slug":"security"}`, http.StatusUnprocessableEntity},
+		"no such parent":           {world.Owner, `{"name":"S","parent_team_id":999999}`, http.StatusUnprocessableEntity},
+		"a maintainer non-member":  {world.Owner, `{"name":"S","maintainers":["erin"]}`, http.StatusUnprocessableEntity},
+		"another account's repo":   {world.Owner, `{"name":"S","repo_names":["frank/dotfiles"]}`, http.StatusUnprocessableEntity},
+		"a repo she doesn't admin": {world.Alice, `{"name":"S","repo_names":["acme/api"]}`, http.StatusForbidden},
+		"anonymous":                {"", `{"name":"S"}`, http.StatusUnauthorized},
 	} {
 		t.Run(name, func(t *testing.T) { f.refused(t, http.MethodPost, c.login, "/orgs/acme/teams", c.body, c.status) })
 	}
@@ -106,9 +105,9 @@ func TestTeamUpdate(t *testing.T) { // PATCH /orgs/{org}/teams/{team_slug}
 	twintest.WantAppended(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Alice, "/orgs/acme/teams/engineering", `{"name":"Eng","description":"Builds it.","privacy":"closed"}`)
 	}, twintest.Want{Actor: world.Alice, Payload: orgdomain.TeamChanged{Org: world.Org, Team: "engineering", Name: new("Eng"), Description: new("Builds it.")}})
-	wantStatus(t, r, http.StatusOK, "")
+	wantStatus(t, r, http.StatusCreated, "")
 	if got := r.object(t); got["slug"] != "eng" || got["description"] != "Builds it." {
-		t.Errorf("the 200: %s", r.Raw)
+		t.Errorf("the 201: %s", r.Raw)
 	}
 	if r.Header.Get("Location") != "" {
 		t.Errorf("an edit's Location: %q", r.Header.Get("Location"))
@@ -122,7 +121,7 @@ func TestTeamUpdate(t *testing.T) { // PATCH /orgs/{org}/teams/{team_slug}
 	twintest.WantAppended(t, f.tw, func() {
 		r = f.send(http.MethodPatch, world.Owner, "/orgs/acme/teams/platform", `{"parent_team_id":null}`)
 	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamChanged{Org: world.Org, Team: "platform", Parent: new("")}})
-	wantStatus(t, r, http.StatusOK, "")
+	wantStatus(t, r, http.StatusCreated, "")
 	if r.object(t)["parent"] != nil {
 		t.Errorf("platform's parent: %s", r.Raw)
 	}
@@ -137,9 +136,57 @@ func TestTeamUpdate(t *testing.T) { // PATCH /orgs/{org}/teams/{team_slug}
 		"a name taken":                    {world.Owner, "/orgs/acme/teams/eng", `{"name":"Security"}`, http.StatusUnprocessableEntity},
 		"a secret team nested":            {world.Owner, "/orgs/acme/teams/platform", `{"parent_team_slug":"eng"}`, http.StatusUnprocessableEntity},
 		"nested under a secret team":      {world.Owner, "/orgs/acme/teams/eng", `{"parent_team_slug":"security"}`, http.StatusUnprocessableEntity},
-		"a default permission":            {world.Owner, "/orgs/acme/teams/eng", `{"permission":"push"}`, http.StatusNotImplemented},
 	} {
 		t.Run(name, func(t *testing.T) { f.refused(t, http.MethodPatch, c.login, c.path, c.body, c.status) })
+	}
+}
+
+// TestTeamDefaultPermission (card 272): a team's permission attribute is what
+// a repository is given to it at when none is said, from its creation on. A
+// change of it leaves the repositories it has, and an edit that doesn't
+// mention it leaves it.
+func TestTeamDefaultPermission(t *testing.T) {
+	f := newBase(t)
+	const path = "/orgs/acme/teams/release"
+	role := func(repo string) any {
+		t.Helper()
+		for _, r := range f.get(world.Owner, path+"/repos").list(t) {
+			if r["full_name"] == repo {
+				return r["role_name"]
+			}
+		}
+		return nil
+	}
+	var r reply
+	twintest.WantAppended(t, f.tw, func() {
+		r = f.send(http.MethodPost, world.Owner, "/orgs/acme/teams", `{"name":"Release","permission":"push","repo_names":["acme/ops"]}`)
+	}, twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamCreated{
+		Org: world.Org, Name: "Release", Repos: []string{"acme/ops"}, DefaultPermission: orgdomain.Write,
+	}})
+	wantStatus(t, r, http.StatusCreated, "")
+	if got := r.object(t)["permission"]; got != "push" {
+		t.Errorf("the new team's permission: %v", got)
+	}
+	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPut, world.Owner, path+"/repos/acme/api", "") },
+		twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamRepoAdded{Org: world.Org, Team: "release", Repo: "acme/api", Permission: orgdomain.Write}})
+	wantStatus(t, r, http.StatusNoContent, "")
+
+	twintest.WantAppended(t, f.tw, func() { r = f.send(http.MethodPatch, world.Owner, path, `{"permission":"admin"}`) },
+		twintest.Want{Actor: world.Owner, Payload: orgdomain.TeamChanged{Org: world.Org, Team: "release", DefaultPermission: new(orgdomain.Admin)}})
+	wantStatus(t, r, http.StatusCreated, "")
+	r = f.send(http.MethodPatch, world.Owner, path, `{"description":"Ships it."}`)
+	if got := r.object(t)["permission"]; got != "admin" {
+		t.Errorf("the permission after an edit of the description: %v", got)
+	}
+	wantStatus(t, f.send(http.MethodPut, world.Owner, path+"/repos/acme/billing", ""), http.StatusNoContent, "")
+	if ops, api, billing := role("acme/ops"), role("acme/api"), role("acme/billing"); ops != "write" || api != "write" || billing != "admin" {
+		t.Errorf("roles: ops %v, api %v, billing %v; want write, admin", ops, api, billing)
+	}
+	// Beside a repository, permission is the team's there.
+	for _, team := range f.get(world.Owner, "/repos/acme/api/teams").list(t) {
+		if team["slug"] == "release" && team["permission"] != "push" {
+			t.Errorf("among the repository's teams: %v", team["permission"])
+		}
 	}
 }
 
