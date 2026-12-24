@@ -51,3 +51,6 @@ webhook-issues-*.issue.labels[].archived_at extra every recorded issue's labels 
 webhook-issues-*.issue.labels[].archived_by extra every recorded issue's labels have it
 webhook-issues-*.issue.assignee.user_view_type extra every recorded account has it, and the schema's other accounts do
 webhook-issues-*.issue.assignees[].user_view_type extra every recorded account has it, and the schema's other accounts do
+webhook-fork.forkee.has_discussions extra every recorded GET of a repository has it, and the schema's repository beside does
+webhook-fork.forkee.has_pull_requests extra every recorded GET of a repository has it, and the schema's repository beside does
+webhook-fork.forkee.pull_request_creation_policy extra every recorded GET of a repository has it, and the schema's repository beside does

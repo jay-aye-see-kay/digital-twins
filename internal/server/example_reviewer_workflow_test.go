@@ -510,7 +510,7 @@ func (s *reviewerStory) opens() {
 	s.pushes(roundTODO, "Fee")
 	s.number = int(s.does(world.Alice, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Charge a fee","head":"fees","base":"main"}`)["number"].(float64)) //nolint:forcetypeassert,revive // the test's own server
 	s.settled()
-	s.wantTold("push", "check_suite requested", "pull_request opened")
+	s.wantTold("push", "check_suite requested", "create", "pull_request opened")
 	blocked := scene{Merge: "blocked", Runs: []string{"failure"}, Says: "1 to settle in HEAD.", Threads: []string{"open"}}
 	s.wantScene(blocked)
 	s.wantHeld(world.Bob, "At least 1 approving review is required")

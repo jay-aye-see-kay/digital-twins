@@ -43,17 +43,25 @@ const (
 
 // push is the push event: every branch and tag that an event moves, makes or
 // deletes, whatever the event, found in the refs before it and after.
-func push() Family {
+func push() Family { return Family{Event: "push", Causes: refCauses(pushes)} }
+
+// refCauses are the events that can move a ref, each owing what owes says of
+// the refs before it and after.
+func refCauses(owes refRule) map[eventlog.Type]Rule {
 	causes := map[eventlog.Type]Rule{}
 	for _, p := range append(new(prdomain.Domain).Payloads(), orgdomain.RepoCreated{}, orgdomain.RepoForked{}, orgdomain.RepoGenerated{}) {
 		if prdomain.MovesRefs(p) {
-			causes[p.EventType()] = refsMoved()
+			causes[p.EventType()] = refsMoved(owes)
 		}
 	}
-	return Family{Event: "push", Causes: causes}
+	return causes
 }
 
-func refsMoved() Rule {
+// refRule is what an event owes, given the repository's refs before it and
+// after.
+type refRule func(p eventlog.Payload, was, now prproj.PushState) []Notice
+
+func refsMoved(owes refRule) Rule {
 	return before(func(ctx context.Context, t *Tick, p eventlog.Payload) (After, error) {
 		repo, err := repoOf(p)
 		if err != nil {
@@ -68,7 +76,7 @@ func refsMoved() Rule {
 			if err != nil {
 				return fmt.Errorf("%s: %w", t.event, err)
 			}
-			for _, n := range pushes(p, was, now) {
+			for _, n := range owes(p, was, now) {
 				if err := t.oweIn(ctx, repo, n); err != nil {
 					return err
 				}

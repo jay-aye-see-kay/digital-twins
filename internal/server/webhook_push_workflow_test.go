@@ -108,6 +108,8 @@ func pushNames(t *testing.T, ds []deliveryJSON) []string {
 				}
 			}
 			name = strings.Join(parts, " ")
+		case "create", "delete":
+			name += fmt.Sprintf(" %v %v", body["ref_type"], body["ref"])
 		case "status":
 			name += fmt.Sprintf(" %v by %v", body["state"], asObject(body["sender"])["login"])
 		}
@@ -263,7 +265,7 @@ func TestPushWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
 			h.commit(alice, "fees.go", "rates.go")
 			h.commit(nobody, "-rates.go", "fees.go", "table.go")
 			h.git("push", "--quiet", "origin", "fees/flat")
-		}, []string{"push refs/heads/fees/flat created", suite}, "++"},
+		}, []string{"push refs/heads/fees/flat created", suite, "create branch fees/flat"}, "++"},
 		{"its pull request", func() {
 			h.rest(world.Alice, http.MethodPost, ledgerAPI+"/pulls", `{"title":"Fees","head":"fees/flat","base":"main"}`)
 		}, []string{"pull_request opened"}, ""},
@@ -290,27 +292,27 @@ func TestPushWebhooks(t *testing.T) { //nolint:funlen // one life, step by step
 			h.git("fetch", "--quiet", "origin")
 			h.git("tag", "v1", "origin/main")
 			h.git("push", "--quiet", "origin", "v1")
-		}, []string{"push refs/tags/v1 created"}, ""},
+		}, []string{"push refs/tags/v1 created", "create tag v1"}, ""},
 		{"the tag moved", func() {
 			h.git("tag", "--force", "v1", "origin/main~1")
 			h.git("push", "--quiet", "--force", "origin", "v1")
 		}, []string{"push refs/tags/v1 forced"}, ""},
-		{"the tag deleted", func() { h.git("push", "--quiet", "origin", "--delete", "v1") }, []string{"push refs/tags/v1 deleted"}, ""},
-		{"a branch over the refs API", func() { h.branch("spare", "main") }, []string{"push refs/heads/spare created"}, ""},
+		{"the tag deleted", func() { h.git("push", "--quiet", "origin", "--delete", "v1") }, []string{"push refs/tags/v1 deleted", "delete tag v1"}, ""},
+		{"a branch over the refs API", func() { h.branch("spare", "main") }, []string{"push refs/heads/spare created", "create branch spare"}, ""},
 		{"a commit made object by object", func() {
 			main := h.tip("main")
 			tree := h.rest(world.Alice, http.MethodPost, ledgerAPI+"/git/trees", fmt.Sprintf(`{"base_tree":%q,"tree":[{"path":"api.go","mode":"100644","type":"blob","content":"api\n"}]}`, main))["sha"]
 			commit := h.rest(world.Alice, http.MethodPost, ledgerAPI+"/git/commits", fmt.Sprintf(`{"message":"Over the API","tree":%q,"parents":[%q]}`, tree, main))["sha"]
 			h.rest(world.Alice, http.MethodPatch, ledgerAPI+"/git/refs/heads/spare", fmt.Sprintf(`{"sha":%q}`, commit))
 		}, []string{"push refs/heads/spare", "check_suite requested W36"}, "+"},
-		{"a branch deleted by git", func() { h.git("push", "--quiet", "origin", "--delete", "spare") }, []string{"push refs/heads/spare deleted"}, ""},
+		{"a branch deleted by git", func() { h.git("push", "--quiet", "origin", "--delete", "spare") }, []string{"push refs/heads/spare deleted", "delete branch spare"}, ""},
 		{"a merged one, over REST", func() { h.rest(world.Alice, http.MethodDelete, ledgerAPI+"/git/refs/heads/fees/flat", "") },
-			[]string{"push refs/heads/fees/flat deleted"}, ""},
+			[]string{"push refs/heads/fees/flat deleted", "delete branch fees/flat"}, ""},
 		{"the App's own push", func() {
 			h.git("checkout", "--quiet", "-B", "fix", "origin/main")
 			h.commit(nobody, "fix.go")
 			h.git("push", "--quiet", h.remote(h.token), "fix")
-		}, []string{"push refs/heads/fix created", suite}, "+"},
+		}, []string{"push refs/heads/fix created", suite, "create branch fix"}, "+"},
 		{"a refused one", func() {
 			refusedPush(t, h.dir, nil, "origin", "origin/main~2:main") // not a fast-forward
 		}, nil, ""},
@@ -477,6 +479,7 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 		return fmt.Sprintf(`{name: "refs/tags/%s", afterOid: %q}`, name, target)
 	}
 	const suite, newRepo, labels, moved = "check_suite requested", "installation_repositories W19", "label created W86", "moved" // from one commit to another
+	const repo, firsts, four = "repository created", "create W111", "create W112"
 	for _, step := range []struct {
 		name string
 		do   func()
@@ -485,30 +488,30 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 		// its commits', as distincts has them.
 		compare, distinct string
 	}{
-		{"a repository without a commit", event("repo_created", `"owner":"acme","name":"bare","visibility":"private"`), []string{newRepo, labels}, "", ""},
-		{"its first push", event("commits_pushed", `"repo":"acme/bare","branch":"main",`+files), []string{"push refs/heads/main created", suite}, "<nil>", "++"},
-		{"a repository with one", event("repo_created", `"owner":"acme","name":"ready","visibility":"private","auto_init":true`), []string{newRepo, "push W55", labels}, "", ""},
+		{"a repository without a commit", event("repo_created", `"owner":"acme","name":"bare","visibility":"private"`), []string{newRepo, labels, repo}, "", ""},
+		{"its first push", event("commits_pushed", `"repo":"acme/bare","branch":"main",`+files), []string{"push refs/heads/main created", suite, "create branch main"}, "<nil>", "++"},
+		{"a repository with one", event("repo_created", `"owner":"acme","name":"ready","visibility":"private","auto_init":true`), []string{newRepo, "push W55", labels, repo, firsts}, "", ""},
 		{"a template", func() {
 			event("repo_settings_changed", `"repo":"acme/bare","is_template":true`)()
 		}, nil, "", ""},
 		{"a repository made from it", event("repo_generated", `"template":"acme/bare","owner":"acme","name":"made","visibility":"private"`),
-			[]string{newRepo, "push refs/heads/main created", labels}, "/commit/", "+"},
+			[]string{newRepo, "push refs/heads/main created", labels, repo, firsts}, "/commit/", "+"},
 		{"another branch in it", event("commits_pushed", `"repo":"acme/bare","branch":"next","from":"main","commits":[{"message":"Next","files":[{"path":"n.txt","content":"n"}]}]`),
-			[]string{"push refs/heads/next created", suite}, "/compare/next", "+"},
+			[]string{"push refs/heads/next created", suite, "create branch next"}, "/compare/next", "+"},
 		{"every branch from it", event("repo_generated", `"template":"acme/bare","owner":"acme","name":"whole","visibility":"private","include_all_branches":true`),
-			[]string{newRepo, "push refs/heads/main created", "push W55", labels}, "/commit/", "+"},
-		{"a branch renamed", event("branch_renamed", `"repo":"acme/bare","branch":"next","new_name":"later"`), []string{"push W54"}, "", ""},
+			[]string{newRepo, "push refs/heads/main created", "push W55", labels, repo, firsts}, "/commit/", "+"},
+		{"a branch renamed", event("branch_renamed", `"repo":"acme/bare","branch":"next","new_name":"later"`), []string{"push W54", "create W110", "delete W110"}, "", ""},
 		{"a branch from another branch", func() {
 			h.branch("stacked", "skip-voided")
-		}, []string{"push W51"}, "", ""},
-		{"a branch of its own", orphan("pages", 1), []string{"push refs/heads/pages created", suite}, "/commit/", "+"},
-		{"one of two commits", orphan("site", 2), []string{"push refs/heads/site created", suite}, "<nil>", "++"},
+		}, []string{"push W51", "create branch stacked"}, "", ""},
+		{"a branch of its own", orphan("pages", 1), []string{"push refs/heads/pages created", suite, "create branch pages"}, "/commit/", "+"},
+		{"one of two commits", orphan("site", 2), []string{"push refs/heads/site created", suite, "create branch site"}, "<nil>", "++"},
 		{"no history in common", func() { h.git("push", "--quiet", "--force", "origin", "site:pages") }, []string{"push W60"}, "", ""},
 		{"an annotated tag", func() {
 			h.git("-c", "user.name=Alice", "-c", "user.email=alice@acme.test", "tag", "-a", "-m", "One", "v1")
 			h.git("push", "--quiet", "origin", "v1")
-		}, []string{"push W52"}, "", ""},
-		{"and deleted", func() { h.git("push", "--quiet", "origin", "--delete", "v1") }, []string{"push W52"}, "", ""},
+		}, []string{"push W52", "create tag v1"}, "", ""},
+		{"and deleted", func() { h.git("push", "--quiet", "origin", "--delete", "v1") }, []string{"push W52", "delete tag v1"}, "", ""},
 		{"a note", func() { h.git("push", "--quiet", "origin", "HEAD:refs/notes/n") }, []string{"push W53"}, "", ""},
 		{"a branch and three tags", func() {
 			h.git("checkout", "--quiet", "-b", "together")
@@ -517,22 +520,28 @@ func TestPushWebhooksAtTheEdges(t *testing.T) { //nolint:funlen // a table
 				h.git("tag", name, "main")
 			}
 			h.git("push", "--quiet", "origin", "together", "a", "b", "c")
-		}, []string{"push refs/heads/together created", suite, "push refs/tags/a created", "push refs/tags/b created", "push refs/tags/c created"}, "/compare/c", ""},
+		}, []string{
+			"push refs/heads/together created", suite, "create branch together",
+			"push refs/tags/a created", "create tag a", "push refs/tags/b created", "create tag b", "push refs/tags/c created", "create tag c",
+		}, "/compare/c", ""},
 		{"and four", func() {
 			h.git("branch", "alone", "main")
 			h.git("push", "--quiet", "origin", "alone", "a:refs/tags/d", "a:refs/tags/e", "a:refs/tags/f", "a:refs/tags/g")
-		}, []string{"push refs/heads/alone created", suite}, "/compare/alone", ""},
+		}, []string{"push refs/heads/alone created", suite, "create branch alone"}, "/compare/alone", ""},
 		{"two branches with one commit", func() {
 			h.commit("alice@acme.test", "twice.txt")
 			h.git("push", "--quiet", "origin", "together", "together:alone")
 		}, []string{"push refs/heads/alone", suite, "push refs/heads/together"}, moved, "?"},
+		{"deleted, four at once", func() {
+			h.git("push", "--quiet", "origin", "--delete", "d", "e", "f", "g")
+		}, nil, "", ""},
 		{"four by GraphQL", func() {
 			main := h.tip("main")
 			h.mutate(fmt.Sprintf(`updateRefs(input: {repositoryId: %q, refUpdates: [%s, %s, %s, %s]})`, h.as(ledgerAPI)["node_id"], tag("h", main), tag("i", main), tag("j", main), tag("k", main)))
-		}, []string{"push W58", "push W58", "push W58", "push W58"}, "", ""},
+		}, []string{"push W58", four, "push W58", four, "push W58", four, "push W58", four}, "", ""},
 		{"among 5000 branches", event("ref_created", fmt.Sprintf(`"repo":"acme/ledger","ref":"refs/heads/most","sha":%q,"together":{"branches":5000}`, h.tip("main"))),
-			[]string{"push refs/heads/most created"}, "/compare/most", ""},
-		{"among 5001", event("ref_created", fmt.Sprintf(`"repo":"acme/ledger","ref":"refs/heads/more","sha":%q,"together":{"branches":5001}`, h.tip("main"))), nil, "", ""},
+			[]string{"push refs/heads/most created", "create branch most"}, "/compare/most", ""},
+		{"among 5001", event("ref_created", fmt.Sprintf(`"repo":"acme/ledger","ref":"refs/heads/more","sha":%q,"together":{"branches":5001}`, h.tip("main"))), []string{four}, "", ""},
 	} {
 		got := h.owed(step.do)
 		if !slices.Equal(pushNames(t, got), step.want) {

@@ -31,26 +31,33 @@ type WebhookEvent struct {
 // that can be are a repository's webhook's too (documented: the descriptions'
 // supported-webhook-types).
 func WebhookEvents() []WebhookEvent {
-	const checks, pulls, issues = "checks", "pull_requests", "issues"
+	const checks, pulls, issues, contents, metadata = "checks", "pull_requests", "issues", "contents", "metadata"
 	return []WebhookEvent{
 		{Name: "branch_protection_rule", Permission: "administration"},
 		{Name: "check_run", Permission: checks, Automatic: true},
 		{Name: "check_suite", Permission: checks, Automatic: true},
+		{Name: "create", Permission: contents},
+		{Name: "delete", Permission: contents},
+		{Name: "fork", Permission: contents},
 		{Name: "installation", Unsubscribable: true},
 		{Name: "installation_repositories", Unsubscribable: true},
 		{Name: "issue_comment", Permission: issues}, // on a pull request too
 		{Name: issues, Permission: issues},
-		{Name: "label", Permission: "metadata"},
+		{Name: "label", Permission: metadata},
 		{Name: "milestone", Permission: issues, Or: pulls},
 		{Name: "ping", Unsubscribable: true},
+		{Name: "public", Permission: metadata},
 		{Name: "pull_request", Permission: pulls},
 		{Name: "pull_request_review", Permission: pulls},
 		{Name: "pull_request_review_comment", Permission: pulls},
 		{Name: "pull_request_review_thread", Permission: pulls},
-		{Name: "push", Permission: "contents"},
+		{Name: "push", Permission: contents},
 		{Name: "registry_package", Permission: "packages"},
+		{Name: "repository", Permission: metadata},
 		{Name: "repository_ruleset", Permission: "administration"},
+		{Name: "star", Permission: metadata},
 		{Name: "status", Permission: "statuses"},
+		{Name: "watch", Permission: metadata},
 	}
 }
 
