@@ -75,4 +75,10 @@ func TestCommitReads(t *testing.T) {
 		t.Errorf("main...fix-typo's diff: %d %.200s", diff.Status, diff.Raw)
 	}
 	wantStatus(t, f.get(world.Dana, "/repos/acme/api/compare/main...no-such-branch"), http.StatusNotFound, "Not Found")
+	// A revision expression is refused by name, not answered as an end that
+	// isn't there: GitHub is believed to resolve it.
+	for _, basehead := range []string{"main~1...main", "main...fix-typo%5E"} {
+		wantStatus(t, f.get(world.Dana, "/repos/acme/api/compare/"+basehead), http.StatusNotImplemented,
+			"not implemented: a comparison of a revision expression (~, ^)")
+	}
 }
