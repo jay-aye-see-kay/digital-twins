@@ -105,7 +105,7 @@ UNKNOWN=0123456789abcdef0123456789abcdef01234567
 pass() { # <version> <tag> <anon budget>
   API_VERSION=$1
   ANON_LEFT=$3
-  local tag=$2 B1 B2 B3 B4 T1 T2 T3 T4 C1 C2 C3 C4 TG1 TG2 TG3 K1 K2 FS
+  local tag=$2 B1 B2 B3 B4 T1 T2 T3 T4 C1 C2 C3 C4 TG1 TG2 TG3 K1 K2 FS FS2
   note "[$tag] ===== REST API $1 ====="
 
   note "[$tag] reads of the initial state, as each viewer"
@@ -157,9 +157,10 @@ second line
 second line
 " '{content:$c, encoding:"utf-8"}')"
   wr 201 admin POST "/repos/$R/git/blobs" '{"content":"unicode: café ☃\n","encoding":"utf-8"}'
-  wr 422 admin POST "/repos/$R/git/blobs" '{"content":"x","encoding":"latin1"}'
+  # GitHub took an unknown encoding and bad base64 (20261203T153415Z-git-rest 067, 069)
+  wr 201 admin POST "/repos/$R/git/blobs" '{"content":"x","encoding":"latin1"}'
   wr 422 admin POST "/repos/$R/git/blobs" '{"encoding":"utf-8"}'
-  wr 422 admin POST "/repos/$R/git/blobs" '{"content":"!!!not base64!!!","encoding":"base64"}'
+  wr 201 admin POST "/repos/$R/git/blobs" '{"content":"!!!not base64!!!","encoding":"base64"}'
   wr 422,400 admin POST "/repos/$R/git/blobs" '{"content":5}'
   wr 422,400 admin POST "/repos/$R/git/blobs" 'not json'
   wr 404,403 charlie POST "/repos/$R/git/blobs" '{"content":"by charlie","encoding":"utf-8"}'
@@ -201,7 +202,8 @@ second line
   wr 422 admin POST "/repos/$R/git/trees" "$(j --arg b "$B1" '{tree:[{path:"x", mode:"100644", type:"tree", sha:$b}]}')"
   wr 422 admin POST "/repos/$R/git/trees" "$(j --arg b "$B1" '{tree:[{path:"x", mode:"100644", type:"blob", sha:$b, content:"both"}]}')"
   wr 422 admin POST "/repos/$R/git/trees" "$(j --arg u "$UNKNOWN" '{base_tree:$u, tree:[{path:"x", mode:"100644", type:"blob", content:"y"}]}')"
-  wr 422 admin POST "/repos/$R/git/trees" "$(j --arg b "$BASE" '{base_tree:$b, tree:[{path:"x", mode:"100644", type:"blob", content:"a commit as the base tree"}]}')"
+  # a commit as the base tree is taken as its tree (108)
+  wr 201 admin POST "/repos/$R/git/trees" "$(j --arg b "$BASE" '{base_tree:$b, tree:[{path:"x", mode:"100644", type:"blob", content:"a commit as the base tree"}]}')"
   wr 422,400 admin POST "/repos/$R/git/trees" '{}'
   wr 404,403 charlie POST "/repos/$R/git/trees" '{"tree":[{"path":"x","mode":"100644","type":"blob","content":"c"}]}'
   wr 401 anon POST "/repos/$R/git/trees" '{"tree":[{"path":"x","mode":"100644","type":"blob","content":"a"}]}'
@@ -243,7 +245,8 @@ second line
   wr 422 admin POST "/repos/$R/git/commits" "$(j --arg t "$T2" '{message:"no email", tree:$t, parents:[], author:{name:"A"}}')"
   wr 422 admin POST "/repos/$R/git/commits" "$(j '{message:"no tree", parents:[]}')"
   wr 422 admin POST "/repos/$R/git/commits" "$(j --arg t "$T2" '{tree:$t, parents:[]}')"
-  wr 422 admin POST "/repos/$R/git/commits" "$(j --arg t "$T2" '{message:"a bad signature", tree:$t, parents:[], signature:"-----BEGIN PGP SIGNATURE-----\n\nbogus\n-----END PGP SIGNATURE-----"}')"
+  # a signature that isn't one is stored as given (147)
+  wr 201 admin POST "/repos/$R/git/commits" "$(j --arg t "$T2" '{message:"a bad signature", tree:$t, parents:[], signature:"-----BEGIN PGP SIGNATURE-----\n\nbogus\n-----END PGP SIGNATURE-----"}')"
   wr 404,403 charlie POST "/repos/$R/git/commits" "$(j --arg t "$T2" '{message:"by charlie", tree:$t, parents:[]}')"
   wr 401 anon POST "/repos/$R/git/commits" "$(j --arg t "$T2" '{message:"by anon", tree:$t, parents:[]}')"
 
@@ -322,9 +325,10 @@ second line
   wr 201,422 admin POST "/repos/$R/git/tags" "$(j --arg t "tag-of-tag-$tag" --arg o "$TG1" '{tag:$t, message:"Tags a tag", object:$o, type:"tag"}')"
   TG3=$(sha)
   wr 201,422 admin POST "/repos/$R/git/tags" "$(j --arg t "bad name $tag" --arg o "$C1" '{tag:$t, message:"A tag name with a space", object:$o, type:"commit"}')"
-  wr 422 admin POST "/repos/$R/git/tags" "$(j --arg t "mismatch-$tag" --arg o "$C1" '{tag:$t, message:"wrong type", object:$o, type:"tree"}')"
+  # a type that isn't the object's, or isn't a type, is stored as given (216, 218)
+  wr 201 admin POST "/repos/$R/git/tags" "$(j --arg t "mismatch-$tag" --arg o "$C1" '{tag:$t, message:"wrong type", object:$o, type:"tree"}')"
   wr 422 admin POST "/repos/$R/git/tags" "$(j --arg t "unknown-$tag" --arg o "$UNKNOWN" '{tag:$t, message:"unknown object", object:$o, type:"commit"}')"
-  wr 422 admin POST "/repos/$R/git/tags" "$(j --arg t "badtype-$tag" --arg o "$C1" '{tag:$t, message:"bad type", object:$o, type:"foo"}')"
+  wr 201 admin POST "/repos/$R/git/tags" "$(j --arg t "badtype-$tag" --arg o "$C1" '{tag:$t, message:"bad type", object:$o, type:"foo"}')"
   wr 422 admin POST "/repos/$R/git/tags" "$(j --arg t "nomsg-$tag" --arg o "$C1" '{tag:$t, object:$o, type:"commit"}')"
   wr 422 admin POST "/repos/$R/git/tags" "$(j --arg o "$C1" '{message:"no tag name", object:$o, type:"commit"}')"
   wr 422 admin POST "/repos/$R/git/tags" "$(j --arg t "badtagger-$tag" --arg o "$C1" '{tag:$t, message:"bad date", object:$o, type:"commit", tagger:{name:"T", email:"t@example.com", date:"soon"}}')"
@@ -389,6 +393,7 @@ second line
   wr 200 admin PUT "/repos/$R/contents/docs/new-$tag.md" "$(j --arg c "$(b64 "# New file, edited [$tag]
 ")" --arg b "contents-$tag" --arg s "$FS" '{message:"Edit it", content:$c, branch:$b, sha:$s, committer:{name:"Custom Committer", email:"cc@example.com", date:"2021-05-06T07:08:09Z"}, author:{name:"Custom Author", email:"ca@example.com", date:"2019-01-02T03:04:05Z"}}')"
   K2=$(last -r '.commit.sha // ""')
+  FS2=$(last -r '.content.sha // ""')
   rd 200 admin GET "/repos/$R/git/commits/$K2"
   wr 409,422 admin PUT "/repos/$R/contents/docs/new-$tag.md" "$(j --arg c "$(b64 'stale')" --arg b "contents-$tag" --arg s "$FS" '{message:"Stale sha", content:$c, branch:$b, sha:$s}')"
   wr 422 admin PUT "/repos/$R/contents/docs/new-$tag.md" "$(j --arg c "$(b64 'no sha')" --arg b "contents-$tag" '{message:"No sha for an existing file", content:$c, branch:$b}')"
@@ -414,8 +419,10 @@ second line
   rd 302 admin GET "/repos/$R/tarball/main"
   rd 302 admin GET "/repos/$R/zipball/main"
   rd 302,404 anon GET "/repos/$R/tarball"
-  wr 200 admin DELETE "/repos/$R/contents/docs/new-$tag.md" "$(j --arg b "contents-$tag" --arg s "$(last -r '.content.sha // ""')" '{message:"Delete it", sha:$s, branch:$b}')"
-  rd 200 admin GET "/repos/$R/contents/docs/new-$tag.md?ref=contents-$tag"
+  # an empty sha is a 409 (292, which sent one by mistake and so deleted nothing)
+  wr 409 admin DELETE "/repos/$R/contents/docs/new-$tag.md" "$(j --arg b "contents-$tag" '{message:"Delete it, with an empty sha", sha:"", branch:$b}')"
+  wr 200 admin DELETE "/repos/$R/contents/docs/new-$tag.md" "$(j --arg b "contents-$tag" --arg s "$FS2" '{message:"Delete it", sha:$s, branch:$b}')"
+  rd 404 admin GET "/repos/$R/contents/docs/new-$tag.md?ref=contents-$tag"
   wr 404,409,422 admin DELETE "/repos/$R/contents/docs/new-$tag.md" "$(j --arg b "contents-$tag" '{message:"Delete it again", sha:"0123456789abcdef0123456789abcdef01234567", branch:$b}')"
   wr 404,409,422 admin DELETE "/repos/$R/contents/README.md" "$(j --arg b "contents-$tag" '{message:"Wrong sha", sha:"0123456789abcdef0123456789abcdef01234567", branch:$b}')"
   wr 404,403 charlie DELETE "/repos/$R/contents/README.md" "$(j --arg b "contents-$tag" --arg s "$README_SHA" '{message:"c", sha:$s, branch:$b}')"
@@ -445,7 +452,7 @@ second line
   rd 200 admin GET "/repos/$R/compare/main...contents-$tag"
   rd 200 anon GET "/repos/$R/compare/main...contents-$tag?per_page=1"
   rd 200 admin GET "/repos/$R/compare/contents-$tag...main"
-  rd 200 admin GET "/repos/$R/compare/main..contents-$tag"
+  rd 404 admin GET "/repos/$R/compare/main..contents-$tag" # two dots (319)
   rd 200 admin GET "/repos/$R/compare/main...main"
   rd 200,404 admin GET "/repos/$R/compare/$BASE...$K2"
   rd 404 admin GET "/repos/$R/compare/main...no-such-branch"
@@ -457,7 +464,8 @@ second line
   wr 201 admin POST "/repos/$R/git/refs" "$(j --arg r "refs/heads/ren-$tag" --arg s "$C2" '{ref:$r, sha:$s}')"
   wr 404,403 charlie POST "/repos/$R/branches/ren-$tag/rename" '{"new_name":"renamed-by-charlie"}'
   wr 201 admin POST "/repos/$R/branches/ren-$tag/rename" "$(j --arg n "renamed-$tag" '{new_name:$n}')"
-  rd 404 admin GET "/repos/$R/branches/ren-$tag"
+  # the old name redirects, once GitHub has caught up (330: still the branch; 657: the 301)
+  rd 200,301 admin GET "/repos/$R/branches/ren-$tag"
   rd 200 admin GET "/repos/$R/git/ref/heads/renamed-$tag"
   wr 404 admin POST "/repos/$R/branches/no-such-$tag/rename" '{"new_name":"whatever"}'
   wr 201,204,409 admin POST "/repos/$R/merges" "$(j --arg b "contents-$tag" '{base:$b, head:"main", commit_message:"Merge main in"}')"
