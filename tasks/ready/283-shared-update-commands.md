@@ -1,4 +1,6 @@
-# The next shared write commands
+# 283: The next shared write commands
+
+Depends on: 275
 
 Card [162](../done/162-shared-write-commands.md) made merging one command (`pullwrite.Merge`) that REST and GraphQL both call ([commands](../../docs/event-log.md#commands)). It is worth doing where both APIs choose between causes or repeat an ordered list of checks. In this order:
 
@@ -10,3 +12,10 @@ Card [162](../done/162-shared-write-commands.md) made merging one command (`pull
 Leave the rest: a write of one event whose rules are the domain's (a comment, a reaction, a label, a ref, a team or a repository setting) already shares its rules through the domain's `check`. Opening a pull request is close to that: what differs is how each API names the head.
 
 For each, first write the test that climbs every refusal with each API's answer side by side (`TestMergeAnswers` is the example) against the code as it is.
+
+## Done when
+
+- [ ] Items 1 and 2 only (updating a pull request, then an issue), each as one command both APIs call, as `pullwrite.Merge` is.
+- [ ] For each, the test that climbs every refusal with each API's answer side by side is written first, against the code as it is, and passes unchanged after.
+- [ ] Items 3 and 4 go back to `tasks/backlog/` as a note.
+- [ ] `mise run verify` passes; `mise run fidelity` 0 unexplained, and any recording that moves is explained. Never run `mise run mutants`: the Outcome says whether the card changes what the agreement suite selects, samples or skips.

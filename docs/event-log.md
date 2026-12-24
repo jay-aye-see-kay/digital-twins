@@ -222,7 +222,7 @@ Most writes need no more than the above: the rule is the domain's `check`, so wh
 
 The command returns a typed outcome, not an error: a result (`Merged`, `MergedAlready`, `MergeConflicts`, …) and what an API needs to word it. An error is a twin fault, or an answer the append function already made. Each adapter is a `switch` on the result, which lint keeps exhaustive, so a new reason to refuse fails lint until every API answers it. A difference between the APIs is then two cases to compare, with a comment saying which is captured: merging a merged pull request again is the first merge's 200 over REST (captured) and refused by name over GraphQL (no capture). `TestMergeAnswers` climbs every refusal in order, with the three answers side by side.
 
-Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a write of one event whose rules are all the domain's, it would only rename `command` and `refusals`. The [next candidates](../tasks/backlog/shared-write-commands-next.md) are in the backlog.
+Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a write of one event whose rules are all the domain's, it would only rename `command` and `refusals`. The [next candidates](../tasks/ready/283-shared-update-commands.md) are in the backlog.
 
 ## Not yet in the log
 

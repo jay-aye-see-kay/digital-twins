@@ -1,4 +1,6 @@
-# The virtual merge base of a criss-cross
+# 282: The virtual merge base of a criss-cross
+
+Depends on: none
 
 Card 245's oracle (`TestMergesMatchGit`) declares one class of difference from git by name, `criss-cross`: two commits with several best common ancestors. `Store.MergeBase` takes the newest by committer date, then the smallest SHA; git's ort merges the ancestors into a virtual base and merges against that ([git](../../docs/git.md#decisions)). About half of the random criss-crosses differ, in the tree or in whether they conflict. The smallest history is the fixed case "a criss-cross whose two bases conflict" in `internal/gitmodel/mergeoracle_test.go`.
 
@@ -10,3 +12,10 @@ What following git needs:
 - Renames in the inner merge, followed as in any other ([card 246](../done/246-merge-rename-detection.md)), but with no directory renames there, and a conflict's file left under each of its names.
 
 Then remove `classCrissCross` from the oracle's `declared`, and change the fixed case's class to none.
+
+## Done when
+
+- [ ] At least the clean inner merge: where the best common ancestors merge cleanly, their merged tree is the base. Measure with the oracle how many criss-crosses that settles.
+- [ ] The conflicting inner merge too if it is tractable; if not, it stays declared by a narrower class, and what is left goes back to `tasks/backlog/`.
+- [ ] A big oracle run (`TWIN_MERGE_ORACLE=8000`, two seeds) finds only declared classes.
+- [ ] `mise run verify` passes; `mise run fidelity` 0 unexplained, and any recording that moves is explained. Never run `mise run mutants`: the Outcome says whether the card changes what the agreement suite selects, samples or skips.
