@@ -85,7 +85,7 @@ func pullRequest() Family {
 			return []Notice{pullNotice("unlabeled", AboutPull{Pull: now.ID, Label: p.Label})}
 		}),
 		prdomain.TypeIssueAssigned: onPull(func(p prdomain.IssueAssigned, _, now prproj.PullState) []Notice {
-			return []Notice{pullNotice("assigned", AboutPull{Pull: now.ID, Assignee: p.User})}
+			return []Notice{pullNotice(assigned, AboutPull{Pull: now.ID, Assignee: p.User})}
 		}),
 		prdomain.TypeIssueUnassigned: onPull(func(p prdomain.IssueUnassigned, _, now prproj.PullState) []Notice {
 			return []Notice{pullNotice("unassigned", AboutPull{Pull: now.ID, Assignee: p.User})}
@@ -130,7 +130,7 @@ func pullMilestoned(p prdomain.IssueMilestoned, was, now prproj.PullState) []Not
 	if was.Milestone != 0 {
 		out = append(out, Notice{Action: demilestoned, Withheld: pullOtherMilestone})
 	}
-	return append(out, pullNotice("milestoned", AboutPull{Pull: now.ID, Milestone: p.Milestone}))
+	return append(out, pullNotice(milestoned, AboutPull{Pull: now.ID, Milestone: p.Milestone}))
 }
 
 // pullEdited announces what an edit changed: nothing, for one that restates

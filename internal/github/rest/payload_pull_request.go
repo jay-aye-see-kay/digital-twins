@@ -29,7 +29,7 @@ func pullRequestPayload(ctx context.Context, s *service, x *exchange, p webhook.
 	switch p.Action {
 	case "synchronize":
 		o.set("before", about.Before).set("after", about.After)
-	case "edited":
+	case actionEdited:
 		o.set("changes", pullChanges(about.Changes))
 		pullMergeSettings(pull, pr.Repository)
 	case "auto_merge_disabled":

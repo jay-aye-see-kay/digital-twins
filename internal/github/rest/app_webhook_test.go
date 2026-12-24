@@ -142,7 +142,7 @@ func eventsOf(t *testing.T, r reply) []string {
 func TestAppWebhookEvents(t *testing.T) {
 	f, apps := newAppReviewer(t)
 	jwt := "token:" + apps.JWT(world.Reviewer)
-	all := []string{"check_run", "check_suite", "issue_comment", "pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread", "push"}
+	all := []string{"check_run", "check_suite", "issue_comment", "issues", "label", "milestone", "pull_request", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread", "push"}
 	check := func(when string, app, installation []string) {
 		t.Helper()
 		if got := eventsOf(t, f.get(jwt, "/app")); !slices.Equal(got, app) {

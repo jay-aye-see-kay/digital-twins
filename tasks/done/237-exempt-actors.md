@@ -42,3 +42,5 @@ For later cards:
 - A merge bot that reads `reviewDecision` in one query with the rest gets an error for that field (R161): worth a capture early.
 
 No event or seed changes shape: a seed with `exempt` was refused and now loads. **The agreement suite** is unchanged in what it selects, samples and skips. No new concurrent code, so no `-race` run.
+
+`mise run verify` passes, with card 250 merged; fidelity, as before: `total 95.8% (5258 steps, 562749 values, 23404 diverged, 0 unexplained)`.
