@@ -213,9 +213,11 @@ func (s *Store) IsAncestor(a, b string) bool { return s.ancestors(b)[a] }
 
 // MergeBase is the best common ancestor of two commits: a common ancestor
 // that isn't an ancestor of another. If there are several (a criss-cross
-// merge), the latest by committer date, then the smallest SHA (believed: git's
-// choice among them is not settled). The second result is false if the
-// histories share nothing.
+// merge), the latest by committer date, then the smallest SHA. git has no one
+// base there: its merge merges them into a virtual base, so the twin's merge
+// of a criss-cross can differ from git's (docs/git.md "Decisions", declared in
+// TestMergesMatchGit). The second result is false if the histories share
+// nothing.
 func (s *Store) MergeBase(a, b string) (string, bool) {
 	inA, inB := s.ancestors(a), s.ancestors(b)
 	var common []string
@@ -358,7 +360,7 @@ func (s *Store) PlanMerge(spec MergeSpec) ([]*Commit, error) {
 	if spec.Method == Rebase {
 		return s.planRebase(spec, base)
 	}
-	files, conflicts, err := s.TestMerge(spec.Base, spec.Head)
+	files, modes, conflicts, err := s.testMerge(spec.Base, spec.Head)
 	if err != nil {
 		return nil, err
 	}
@@ -376,7 +378,7 @@ func (s *Store) PlanMerge(spec MergeSpec) ([]*Commit, error) {
 	if spec.Method == MergeCommit {
 		parents = append(parents, spec.Head)
 	}
-	return []*Commit{finish(parents, files, s.mergeModes(spec.Base, spec.Head, base, files), author, committer, spec.Message)}, nil
+	return []*Commit{finish(parents, files, modes, author, committer, spec.Message)}, nil
 }
 
 func (s *Store) planRebase(spec MergeSpec, base *Commit) ([]*Commit, error) {
@@ -385,18 +387,15 @@ func (s *Store) planRebase(spec MergeSpec, base *Commit) ([]*Commit, error) {
 	tip := base
 	for _, sha := range between {
 		c := s.commits[sha]
-		var parentFiles map[string]string
 		var parent *Commit
 		if len(c.Parents) > 0 {
-			if p, ok := s.commits[c.Parents[0]]; ok {
-				parentFiles, parent = p.Files, p
-			}
+			parent = s.commits[c.Parents[0]]
 		}
-		files, conflicts := MergeTrees(parentFiles, tip.Files, c.Files)
+		files, modes, conflicts := mergeSides(sideOf(parent), sideOf(tip), sideOf(c))
 		if len(conflicts) > 0 {
 			return nil, fmt.Errorf("%w: rebasing %s: %s", ErrConflict, sha, strings.Join(conflicts, ", "))
 		}
-		next := finish([]string{tip.SHA}, files, threeWayModes(parent, tip, c, files), c.Author, spec.Merger, c.Message)
+		next := finish([]string{tip.SHA}, files, modes, c.Author, spec.Merger, c.Message)
 		out = append(out, next)
 		tip = next
 	}

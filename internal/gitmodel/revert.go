@@ -52,18 +52,17 @@ func (s *Store) PlanRevert(spec RevertSpec) (*Commit, error) {
 			return nil, err
 		}
 	}
-	files, conflicts := MergeTrees(c.Files, onto.Files, parent.Files)
+	files, modes, conflicts := mergeSides(sideOf(c), sideOf(onto), sideOf(parent))
 	if len(conflicts) > 0 {
 		return nil, fmt.Errorf("%w: reverting %s: %s", ErrConflict, c.SHA, strings.Join(conflicts, ", "))
 	}
-	modes := threeWayModes(c, onto, parent, files)
 	if maps.Equal(files, onto.Files) && maps.Equal(modes, nonFileModes(onto)) {
 		return nil, fmt.Errorf("%w: %s on %s", ErrNothingToRevert, c.SHA, onto.SHA)
 	}
 	return finish([]string{onto.SHA}, files, modes, spec.Author, spec.Committer, spec.Message), nil
 }
 
-// nonFileModes is c's modes as threeWayModes gives them: only the paths
+// nonFileModes is c's modes as mergeSides gives them: only the paths
 // that aren't regular files, nil for none.
 func nonFileModes(c *Commit) map[string]Mode {
 	var out map[string]Mode
