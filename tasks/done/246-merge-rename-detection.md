@@ -36,7 +36,7 @@ Every merge the store makes follows renames as git's ort does by default: the te
 | Class | First seed | Second | What it is |
 | --- | --- | --- | --- |
 | `criss-cross` | 1044 | 1075 | as before |
-| `histogram` | 0 | 4 | new, not about renames: ort merges lines with the histogram diff, the twin with Myers. Each such merge equals git's with `-X diff-algorithm=myers`. Card 245's runs missed it. Idea: [histogram-line-merge](../ready/247-histogram-line-merge.md) |
+| `histogram` | 0 | 4 | new, not about renames: ort merges lines with the histogram diff, the twin with Myers. Each such merge equals git's with `-X diff-algorithm=myers`. Card 245's runs missed it. Idea: [histogram-line-merge](247-histogram-line-merge.md) |
 | `markers in a clean merge` | 3 | 4 | new: git calls a merge clean with its own conflict markers left in a file; the twin calls it a conflict |
 
 **Cost.** 22 histories and 22 cases of moves in the normal checks (was 40 histories): 2.3 s of CPU with the machine busy (0.7 s user, the rest system time), most of it writing loose objects.

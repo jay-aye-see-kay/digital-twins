@@ -41,7 +41,9 @@ func (s treeSide) entry(p string) entry { return entry{mode: s.mode(p), content:
 //     version, a deletion included, and two sides that agree take it;
 //   - a path deleted on one side and changed on the other conflicts (the
 //     executable bit alone is a change), as do two sides that differ where
-//     either is a symbolic link or a submodule;
+//     either is a symbolic link or a submodule (but of two symbolic links
+//     where the base had a file, one with that file's content takes the
+//     other);
 //   - two regular files both sides changed differently are merged line by
 //     line (mergeText); a binary one conflicts, as do two added differently
 //     (add/add, merged against an empty base, which conflicts unless they
@@ -116,8 +118,15 @@ func mergeEntry(b, o, t entry) (entry, bool) {
 		return t, false
 	case t.mode == "":
 		return o, false
-	case fileType(o.mode) != ModeFile || fileType(t.mode) != ModeFile:
+	case fileType(o.mode) != fileType(t.mode):
 		return o, false
+	case fileType(o.mode) != ModeFile:
+		// Two symbolic links, say: one with the content of the base's file,
+		// whatever that was, takes the other.
+		if b.mode != "" && b.content == o.content {
+			return t, true
+		}
+		return o, b.mode != "" && b.content == t.content
 	}
 	// Two regular files that differ, in content, in the executable bit or
 	// in both.
@@ -187,15 +196,15 @@ type side struct {
 
 // mergeText is git's line merge of two versions of a file against their
 // common one (xdiff's xdl_merge at the level git merges with): ok is false if
-// it conflicts. Each side's changes to the base are found with git's diff as
-// a merge makes it (no indent heuristic);
-// changes that overlap or touch (one ends on the line the other starts on,
-// or both insert at one place) are one region, which conflicts unless both
-// sides made it the same. Changes on one side only, and regions both sides
-// made alike, are applied. The result is only meaningful when ok.
+// it conflicts. Each side's changes to the base are found with the histogram
+// diff, as ort finds them (mergeDiff); changes that overlap or touch (one ends
+// on the line the other starts on, or both insert at one place) are one
+// region, which conflicts unless both sides made it the same. Changes on one
+// side only, and regions both sides made alike, are applied. The result is
+// only meaningful when ok.
 func mergeText(base, ours, theirs string) (string, bool) {
 	b, o, t := Lines(base), Lines(ours), Lines(theirs)
-	oursDiff, theirsDiff := xdiffWith(b, o, false), xdiffWith(b, t, false)
+	oursDiff, theirsDiff := mergeDiff(b, o), mergeDiff(b, t)
 	all := make([]side, 0, len(oursDiff)+len(theirsDiff))
 	for _, c := range oursDiff {
 		all = append(all, side{c, true})
