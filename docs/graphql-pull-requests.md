@@ -214,7 +214,11 @@ Ruled out in `internal/scope/graphql.rules`, each with its reason: suggested rev
 
 ## Not implemented
 
-Arguments the twin can't honour answer `NOT_IMPLEMENTED` naming them: `labels(orderBy: ISSUE_COUNT)`, `Repository.labels(query:)`, a thread's `comments(skip:)`. Also not served: the legacy `timeline`, and `node(id:)` of a reaction, a commit or a pull request's commit.
+Arguments the twin can't honour answer `NOT_IMPLEMENTED` naming them: `labels(orderBy: ISSUE_COUNT)`, `Repository.labels(query:)`, a thread's `comments(skip:)`. Also not served: the legacy `timeline`.
+
+## Parts by node ID
+
+`node(id:)` and `nodes(ids:)` find a commit (`C_`, or its legacy ID), a pull request's commit (`PURC_`) and a reaction (`REA_`) as their connections give them ([`resolver_pull_part_node.go`](../internal/github/graphql/resolver_pull_part_node.go)). **Believed**, from the schema: the three types implement `Node`, and `Query.node` "fetches an object given its ID". Every part of the ID must be the thing's own (the [shapes](domain-pull-requests.md#identifiers) are observed), and one the viewer can't read, or a reaction taken back, is `NOT_FOUND`. A reaction needs what the thing it is on needs from an App's token. Open: whether GitHub still finds a pull request's commit that a force push took out of it (the twin: `NOT_FOUND`).
 
 ## What is observed, what is believed
 

@@ -1,6 +1,7 @@
 package agreement
 
 import (
+	"cmp"
 	"fmt"
 	"net/http"
 	"slices"
@@ -354,9 +355,17 @@ func orgRepositories() entity {
 			{name: "name desc", rest: "sort=full_name&direction=desc", gql: "orderBy: {field: NAME, direction: DESC}"},
 			{name: "public", rest: "type=public", gql: "privacy: PUBLIC"},
 			{name: "private", rest: "type=private", gql: "privacy: PRIVATE"},
+			// REST has no such sort: GraphQL's order against the counts REST
+			// shows (card 270).
+			{name: "stars desc", gql: "orderBy: {field: STARGAZERS, direction: DESC}", restOrder: func(a, b fact) int { return byStars(b, a) }},
+			{name: "stars asc", gql: "orderBy: {field: STARGAZERS, direction: ASC}", restOrder: byStars},
 		},
 		rest: func(c *client, v world.Viewer, s string, vr variant) result {
-			return restMany(c, v, "/orgs/"+s+"/repos?"+vr.rest, repoCols)
+			out := restMany(c, v, "/orgs/"+s+"/repos?"+vr.rest, repoCols)
+			if vr.restOrder != nil {
+				slices.SortFunc(out.rows, vr.restOrder)
+			}
+			return out
 		},
 		graphql: func(c *client, v world.Viewer, s string, vr variant) result {
 			return gqlMany(c, v, connection{gqlOrg(s), "repositories", vr.gql}, repoCols)
@@ -366,6 +375,11 @@ func orgRepositories() entity {
 		// only the bot's difference applies.
 		differences: viewerPermissionDifferences()[:1],
 	}
+}
+
+// byStars orders repositories by their stars, then by ID.
+func byStars(a, b fact) int {
+	return cmp.Or(cmp.Compare(num(a["stargazers_count"]), num(b["stargazers_count"])), cmp.Compare(num(a["id"]), num(b["id"])))
 }
 
 func repositoryForks() entity {

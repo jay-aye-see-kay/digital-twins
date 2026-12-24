@@ -23,6 +23,14 @@ issue.labels archived_at after=default {"type": "string", "format": "date-time",
 pull-request.labels archived_at after=default {"type": "string", "format": "date-time", "nullable": true, "description": "When the label was archived, or null (overlay: not in GitHub's description)."}
 pull-request-simple.labels archived_at after=default {"type": "string", "format": "date-time", "nullable": true, "description": "When the label was archived, or null (overlay: not in GitHub's description)."}
 
+# A pull request has its body rendered where its media type asks for it, as
+# the operations' own text says ("Response will include body_html")
+# (captures/20261203T115514Z-media-types 048 to 050).
+pull-request body_html after=body {"type": "string", "description": "The body rendered as HTML, for the html and full media types (overlay: not in GitHub's description)."}
+pull-request body_text after=body_html {"type": "string", "description": "The body rendered as text, for the text and full media types (overlay: not in GitHub's description)."}
+pull-request-simple body_html after=body {"type": "string", "description": "The body rendered as HTML, for the html and full media types (overlay: not in GitHub's description)."}
+pull-request-simple body_text after=body_html {"type": "string", "description": "The body rendered as text, for the text and full media types (overlay: not in GitHub's description)."}
+
 # A team asked to review, in a full pull request's requested_teams, has its
 # parent (null for a top-level team), as team does
 # (captures/20261203T121125Z-graphql-shape 068).

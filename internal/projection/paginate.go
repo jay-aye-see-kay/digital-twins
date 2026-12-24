@@ -85,6 +85,8 @@ type Spec[T any] struct {
 	// timestamp, for the time orderings), so a cursor of another ordering is
 	// ErrCursor, not a position that means nothing.
 	CheckKey func(string) bool
+	// NumberKey says Key is a CountKeySQL, whose cursors hold an integer.
+	NumberKey bool
 	// Sum, if set, is an expression added up over the whole listing, as
 	// Paged.Sum (GraphQL's totalDiskUsage).
 	Sum        string
@@ -154,7 +156,7 @@ func Paginate[T any](ctx context.Context, q Querier, s Spec[T]) (Paged[T], error
 	page := Paged[T]{Total: total, Sum: sum, Items: make([]T, len(rows)), Cursors: make([]string, len(rows))}
 	for i, r := range rows {
 		page.Items[i] = r.v
-		page.Cursors[i] = Cursor{Key: r.key, Key2: r.key2, HasKey: s.Key != "", HasKey2: s.Key2 != "", ID: r.id}.Encode()
+		page.Cursors[i] = Cursor{Key: r.key, Key2: r.key2, HasKey: s.Key != "", HasKey2: s.Key2 != "", Number: s.NumberKey, ID: r.id}.Encode()
 	}
 	if n := len(page.Cursors); n > 0 {
 		page.StartCursor, page.EndCursor = page.Cursors[0], page.Cursors[n-1]
@@ -202,7 +204,7 @@ func (s Spec[T]) statement() (string, []any, error) {
 		if err != nil {
 			return "", nil, err
 		}
-		if c.HasKey != keyed || c.HasKey2 != (s.Key2 != "") || (keyed && !s.keysSuit(c)) {
+		if c.HasKey != keyed || c.HasKey2 != (s.Key2 != "") || c.Number != s.NumberKey || (keyed && !s.keysSuit(c)) {
 			return "", nil, fmt.Errorf("%w: %q is not a cursor of this ordering", ErrCursor, b.cursor)
 		}
 		if keyed {

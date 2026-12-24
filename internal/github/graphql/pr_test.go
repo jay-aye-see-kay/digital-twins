@@ -832,9 +832,6 @@ func TestPullRequestNodes(t *testing.T) {
 	if len(both.Errors) != 1 || str(both.Errors[0]["type"]) != "NOT_FOUND" || jsonString(t, both.Errors[0]["path"]) != `["nodes",1]` {
 		t.Errorf("nodes: %s", both.Raw)
 	}
-	// An ID of a kind the twin knows and doesn't resolve says so.
-	f.ask("alice", `{ node(id: "REA_lAHODKw3uc6MOSf5zgvJZPU") { id } }`).
-		wantError(t, "NOT_IMPLEMENTED", `["node"]`, "not implemented: node(id:) of a REA")
 	// A PR ID with the wrong repository in it is not found.
 	r = f.ask("alice", `{ node(id: "`+strings.Replace(ids["PullRequest"], "PR_", "PRR_", 1)+`") { id } }`)
 	if len(r.Errors) != 1 {
