@@ -743,7 +743,7 @@ GitHub's own differences, which the [agreement tests](api-agreement.md#declared-
 
 ## Not modelled
 
-Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): editing or deleting a pending review's comment; suggestions and "apply suggestion"; minimising a comment; locked-conversation rules beyond posting; protection's own [merge queue](merge-queue.md#what-is-built); projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields; webhooks.
+Stated so a gap is never read as an empty value (the explicit "not implemented" of [AGENTS.md](../AGENTS.md)): editing or deleting a pending review's comment; suggestions and "apply suggestion"; minimising a comment; locked-conversation rules beyond posting; protection's own [merge queue](merge-queue.md#what-is-built); projects; stacked PRs; mannequins and deleted users (`ghost`); Copilot review fields.
 
 ## Open questions
 

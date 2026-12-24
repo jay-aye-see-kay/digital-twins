@@ -1,10 +1,10 @@
 # GitHub rulesets domain
 
-> How the twin will model a repository's rulesets (milestone 6): the ruleset, how every matching one combines with the branch's protection rule, who bypasses which, the words of a refusal, reading and writing, and the open questions. A design: the [cards](../tasks/backlog/ruleset-cards.md) build it.
+> How the twin models a repository's rulesets (milestone 6): the ruleset, how every matching one combines with the branch's protection rule, who bypasses which, the words of a refusal, reading and writing, and the open questions. Built, but for what a section says is refused or later ([not carded](../tasks/backlog/ruleset-cards.md)).
 
 It extends [branch protection](domain-branch-protection.md), whose blocks, words and functions it reuses. The labels C, D, T, I and W are [that doc's](domain-branch-protection.md#how-to-read-this); **R*n*** is an [open question](#open-questions) here. Pages and reports were read 2026-12-24 and are in [Sources](#sources). **Nothing about rulesets is captured.**
 
-**Built so far** is said in each section: where one says "does", it is built; where it says "will", it is the design. A ruleset with a rule whose effect isn't built is refused whole, by name, from [one list](#the-model).
+**Built** is everything a section doesn't call refused or later. A ruleset with a rule whose effect isn't built is refused whole, by name, from [one list](#the-model).
 
 ## The ruleset
 
@@ -47,14 +47,14 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 
 | Rule type | Status | As a setting the model has |
 | --- | --- | --- |
-| `pull_request` | first slice | `Reviews` (`Approvals` 0 to 10, `DismissStale`, `CodeOwners`, `LastPush`, `Dismissers`), `Conversations`; `allowed_merge_methods` is new |
-| `required_status_checks` | first slice | `Checks`; `do_not_enforce_on_create` is new |
-| `non_fast_forward` | first slice | not `ForcePushes` |
-| `deletion` | first slice | not `Deletions` |
-| `required_linear_history` | first slice | `LinearHistory` |
-| `creation` | first slice | new: nobody makes a matching branch |
-| `update` | first slice | new: nobody moves a matching branch, a merge included |
-| `required_signatures` | first slice, its own card | `Signatures`, and creations too |
+| `pull_request` | built | `Reviews` (`Approvals` 0 to 10, `DismissStale`, `CodeOwners`, `LastPush`, `Dismissers`), `Conversations`; `allowed_merge_methods` is new |
+| `required_status_checks` | built | `Checks`; `do_not_enforce_on_create` is new |
+| `non_fast_forward` | built | not `ForcePushes` |
+| `deletion` | built | not `Deletions` |
+| `required_linear_history` | built | `LinearHistory` |
+| `creation` | built | new: nobody makes a matching branch |
+| `update` | built | new: nobody moves a matching branch, a merge included |
+| `required_signatures` | built | `Signatures`, and creations too |
 | `pull_request` with `required_reviewers` | refused; later | its own team and file pattern matching, beside CODEOWNERS |
 | `branch_name_pattern`, `tag_name_pattern`, `commit_message_pattern`, `commit_author_email_pattern`, `committer_email_pattern` | refused; later | their own matching on names, messages and emails, regular expressions included |
 | `merge_queue` | a merge by hand and a push, [in its words](merge-queue.md#what-the-rule-holds) | the [merge queue](merge-queue.md) |

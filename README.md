@@ -18,7 +18,7 @@ Or from source:
 
     go run ./cmd/github-twin -seed-file internal/world/base.jsonl
 
-It serves GraphQL (`/graphql`) and REST (everything else) on one host like `api.github.com`, and the `/_twin` control plane, on `127.0.0.1:8080`. The twin models organisations, issues, Git data and pull requests, with [different levels of coverage](docs/milestones-scope.md). Unsupported operations and fields say so explicitly. [Archives and raw files](docs/domain-git.md#contents) download locally by default. Use only fixture credentials. For a private download, send the fixture token on the download request too.
+It serves GraphQL (`/graphql`) and REST (everything else) on one host like `api.github.com`, and the `/_twin` control plane, on `127.0.0.1:8080`. The twin models organisations, issues, Git data, pull requests, checks, branch protection with rulesets and the merge queue, webhooks and packages, with [different levels of coverage](docs/milestones-scope.md). Unsupported operations and fields say so explicitly. [Archives and raw files](docs/domain-git.md#contents) download locally by default. Use only fixture credentials. For a private download, send the fixture token on the download request too.
 
 With the supplied seed, try:
 
@@ -64,7 +64,7 @@ Run `mise run fidelity` in the dev shell to replay real GitHub recordings offlin
 | `internal/server/` | HTTP routing, the lock around API requests, `/_twin` |
 | `internal/twin/` | The twin: log, clock, projection and the one mutex |
 | `internal/github/` | The generated GraphQL and REST APIs, git serving, and authentication |
-| `internal/eventlog/`, `internal/projection/` | The event log and the SQLite projection, one package per domain (organisations, pull requests) |
+| `internal/eventlog/`, `internal/projection/` | The event log and the SQLite projection, one package per domain (organisations, pull requests, packages, webhooks) |
 | `internal/gitmodel/` | The git the pull request domain needs: commits with real SHAs, merge bases, diffs, merges |
 | `internal/gitrepo/` | Writes a repository's commits and refs into a real bare repository for git to serve |
 | `internal/story/`, `internal/world/` | The story builder, and the base world it tells |
