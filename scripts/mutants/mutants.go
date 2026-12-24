@@ -38,6 +38,7 @@ const (
 	restPR        = "internal/github/rest/rep_pr.go"
 	restPage      = "internal/github/rest/page.go"
 	restService   = "internal/github/rest/service.go"
+	restRepos     = "internal/github/rest/service_repo.go"
 	gqlConvert    = "internal/github/graphql/convert.go"
 	gqlConvertPR  = "internal/github/graphql/convert_pr.go"
 	gqlResolverPR = "internal/github/graphql/resolver_pr.go"
@@ -252,7 +253,7 @@ func mutants() []mutant {
 		// Adversarial: wrong in one variant only after a change, which
 		// verify's slice (the first variant after each change) never compares.
 		{
-			id: "adv-rest-private-filter-archived", class: classAdversarial, file: restService,
+			id: "adv-rest-private-filter-archived", class: classAdversarial, file: restRepos,
 			old: "case wordPrivate:\n\t\tf.Visibility = orgdomain.Private", new: "case wordPrivate:\n\t\tf.Visibility, f.IsArchived = orgdomain.Private, new(false)",
 			bug: "a list filter wrong only in one variant and only once a change archives a repository",
 		},

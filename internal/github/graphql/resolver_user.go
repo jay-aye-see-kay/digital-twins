@@ -7,7 +7,10 @@ import (
 	"html"
 	"strings"
 
+	gqlgen "github.com/99designs/gqlgen/graphql"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -153,4 +156,70 @@ func (u userResolver) CanReceiveOrganizationEmailsWhenNotificationsRestricted(ct
 		return false, err
 	}
 	return false, nil
+}
+
+// ---- User and Bot ----
+
+type userResolver struct {
+	UnimplementedUser
+	r *Resolver
+}
+
+func (userResolver) AvatarURL(ctx context.Context, obj *model.User, size *int) (string, error) {
+	if kind, _, err := ids.ParseNode(obj.ID); err == nil && kind == ids.Bot && ofThread(gqlgen.GetFieldContext(ctx)) {
+		return urls.AppAvatar(int64(*obj.DatabaseID), size), nil // a thread's resolver (resolverModel)
+	}
+	return avatar(int64(*obj.DatabaseID), size), nil
+}
+
+// Organizations lists the organisations the user belongs to that the viewer
+// may see their membership of (orgproj.Reader.UserOrgs). An orderBy isn't
+// implemented.
+func (u userResolver) Organizations(ctx context.Context, obj *model.User, after, before *string, first, last *int, orderBy *model.OrganizationOrder) (*model.OrganizationConnection, error) {
+	p, err := connArgs{first: first, last: last, after: after, before: before, field: "organizations", named: true}.page(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if orderBy != nil {
+		return nil, notImplementedArg("User.organizations(orderBy)")
+	}
+	page, err := u.r.reader.UserOrgs(ctx, viewerOf(ctx), obj.Login, p)
+	if err != nil {
+		return nil, cursorError(fail(err, "Could not resolve to a User with the login of '"+obj.Login+"'."), p)
+	}
+	nodes, edges := mapPage(page, orgModel,
+		func(cursor string, n *model.Organization) *model.OrganizationEdge {
+			return &model.OrganizationEdge{Cursor: cursor, Node: n}
+		})
+	return &model.OrganizationConnection{Edges: edges, Nodes: nodes, PageInfo: pageInfo(page), TotalCount: page.Total}, nil
+}
+
+// Repositories lists the repositories related to the user (see
+// orgproj.UserRepoRelation for what affiliations mean, and how they were
+// observed).
+func (u userResolver) Repositories(ctx context.Context, obj *model.User, affiliations []*model.RepositoryAffiliation, after, before *string, first *int, hasIssuesEnabled, isArchived, isFork, isLocked *bool, last *int, orderBy *model.RepositoryOrder, ownerAffiliations []*model.RepositoryAffiliation, privacy *model.RepositoryPrivacy, visibility *model.RepositoryVisibility) (*model.RepositoryConnection, error) {
+	args := connArgs{first: first, last: last, after: after, before: before, field: repositoriesField, named: true}
+	q, err := repoQuery(ctx, "User.repositories", args, repoArgs{
+		hasIssues: hasIssuesEnabled, isArchived: isArchived, isFork: isFork, isLocked: isLocked,
+		orderBy: orderBy, privacy: privacy, visibility: visibility,
+	})
+	if err != nil {
+		return nil, err
+	}
+	v := viewerOf(ctx)
+	page, err := u.r.reader.UserRepos(ctx, v, obj.Login, orgproj.UserRepoRelation{
+		OwnerAffiliations: affiliationsOf(ownerAffiliations), ViewerAffiliations: affiliationsOf(affiliations),
+	}, q)
+	if err != nil {
+		return nil, cursorError(fail(err, "Could not resolve to a User with the login of '"+obj.Login+"'."), q.Page)
+	}
+	return repoConnection(page, v)
+}
+
+type botResolver struct{ UnimplementedBot }
+
+// AvatarURL is the App's avatar, by its ID, which is the bot's in the twin
+// (observed: a bot's avatar is /in/<app id>, as on REST).
+func (botResolver) AvatarURL(_ context.Context, obj *model.Bot, size *int) (string, error) {
+	return urls.AppAvatar(int64(*obj.DatabaseID), size), nil
 }
