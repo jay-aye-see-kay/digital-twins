@@ -1,6 +1,6 @@
 # Merge queue cards
 
-[The merge queue](../../docs/merge-queue.md) is the design each of these builds and updates: a card turns its part from "will" to "does", and says there what it found otherwise. In order, for the main session to number. Card 248 made the list. Card N here is ready card 253 + N.
+[The merge queue](../../docs/merge-queue.md) is the design each of these builds and updates: a card turns its part from "will" to "does", and says there what it found otherwise. In order, for the main session to number. Card 248 made the list. Card N here is ready card 253 + N. 1 to 8 are done; [9](#9-protections-own-queue) waits for a consumer that needs it.
 
 Every card also: takes its refusals from the design's open questions by number, registers a [contract](../../docs/contracts.md) for the workflow it serves, and ends with `mise run verify`. A ruleset with the rule stays refused until card 3, so 1 and 2 are tested beneath that gate.
 
