@@ -256,7 +256,7 @@ var mergeWords = []struct { //nolint:gochecknoglobals // a constant table
 	{ErrMergeConflicts, "Pull Request has merge conflicts"},
 	{ErrNotRebaseable, MsgNotRebaseable}, // believed: the words GitHub's merge endpoint is reported to give
 	{ErrInMergeQueue, MsgInMergeQueue},   // third parties', as the next
-	{errMergeQueue, msgMergeQueue},
+	{ErrMergeQueue, msgMergeQueue},
 	{ErrBaseLocked, MsgLocked},          // believed (card 174)
 	{errMergeUpdate, msgNoUpdate},       // believed (card 228)
 	{ErrMergeRestricted, MsgRestricted}, // believed (card 175)

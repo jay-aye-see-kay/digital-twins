@@ -81,7 +81,10 @@ func (p BranchProtectionRuleCreated) check(d *Domain, ev eventlog.Event) error {
 	if err := a.rs.checkNewPattern(p.Pattern); err != nil {
 		return err
 	}
-	return d.checkRule(a.info, p.Rule, nil)
+	if err := d.checkRule(a.info, p.Rule, nil); err != nil {
+		return err
+	}
+	return d.checkRuleQueue(a.rs, p.Pattern, p.Rule.MergeQueue, nil)
 }
 
 func (p BranchProtectionRuleCreated) apply(d *Domain, ev eventlog.Event) {
@@ -105,7 +108,13 @@ func (p BranchProtectionRuleEdited) check(d *Domain, ev eventlog.Event) error {
 			return err
 		}
 	}
-	return d.checkRule(a.info, p.Rule, was)
+	if err := d.checkRule(a.info, p.Rule, was); err != nil {
+		return err
+	}
+	if p.NewPattern != "" { // the queue it had was another branch's
+		return d.checkRuleQueue(a.rs, p.NewPattern, p.Rule.MergeQueue, nil)
+	}
+	return d.checkRuleQueue(a.rs, p.Pattern, p.Rule.MergeQueue, was.set.MergeQueue)
 }
 
 func (p BranchProtectionRuleEdited) apply(d *Domain, _ eventlog.Event) {
@@ -213,6 +222,7 @@ func withLists(r ProtectionRule, lists map[string]*ActorList) ProtectionRule {
 		c.Required = slices.Clone(c.Required)
 		r.Checks = &c
 	}
+	r.MergeQueue = clonePtr(r.MergeQueue)
 	return r
 }
 

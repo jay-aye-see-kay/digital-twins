@@ -269,6 +269,15 @@ func land(r *story.RepoRef, set func(*prdomain.Ruleset)) *story.QueueRef {
 	return r.By("bob").Queue("main")
 }
 
+// protect gives main the queue that land does, of its protection rule's own.
+func protect(r *story.RepoRef) *story.QueueRef {
+	rules := queueRuleset(gitmodel.Squash, 5).Rules
+	q := rules.MergeQueue
+	q.MinMerge, q.MinMergeWait, q.CheckTimeout = 1, 5, 60
+	r.By("alice").Protect("main", prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: rules.Checks.Required}, MergeQueue: q})
+	return r.By("bob").Queue("main")
+}
+
 // headGreen has the queue land two at once, if the last has passed.
 func headGreen(rs *prdomain.Ruleset) {
 	rs.Rules.MergeQueue.Grouping, rs.Rules.MergeQueue.MaxMerge = prdomain.HeadGreen, 2
@@ -447,6 +456,27 @@ func TestMergeQueueLands(t *testing.T) { //nolint:funlen,gocognit // a table, ea
 				land(r, func(rs *prdomain.Ruleset) { rs.Rules.MergeQueue.Method = gitmodel.Rebase }).Enqueue(1, 2).Report(2, "ci", pass).Report(1, "ci", pass)
 			},
 			made: "merged [1 2] 3s", main: "Change b1, Change b2", out: "#1 MERGE, #2 MERGE",
+		},
+		{
+			name: "protection's own", tell: func(_ *story.World, r *story.RepoRef) {
+				protect(r).Enqueue(1, 2, 3).Report(2, "ci", pass).Report(1, "ci", pass)
+			},
+			made: "merged [1 2] 4s", main: "Change b1 (#1), Change b2 (#2)", out: "#1 MERGE, #2 MERGE", left: "#3 on main AWAITING_CHECKS",
+		},
+		{
+			name: "protection's own, which goes", tell: func(_ *story.World, r *story.RepoRef) {
+				protect(r).Enqueue(1, 2)
+				r.By("alice").Unprotect("main")
+			},
+			out: "#1 QUEUE_CLEARED, #2 QUEUE_CLEARED",
+		},
+		{
+			name: "protection's own, by an admin's merge", tell: func(w *story.World, r *story.RepoRef) {
+				queue := protect(r).Enqueue(1, 2)
+				w.Do("alice", prdomain.PRMerged{Repo: queueRepo, Number: 1, Method: gitmodel.Squash})
+				queue.Report(2, "ci", pass)
+			},
+			made: "merged [2] 3s", main: "Change b1 (#1), Change b2 (#2)", out: "#1 ALREADY_MERGED, #2 MERGE",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {

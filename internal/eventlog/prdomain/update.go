@@ -236,6 +236,9 @@ func (c BranchChange) refusedBy(a RuleActor, l Layer) ([]Violation, error) {
 				return nil, err
 			}
 		}
+		if v.Block == BlockMergeQueue && c.Kind == BranchCreation && l.Ruleset == nil {
+			return nil, unmodelledRule("making a branch whose own rule has a merge queue (Q110)")
+		}
 		if err := c.doubt(v.Block); err != nil {
 			return nil, err
 		}
@@ -248,9 +251,9 @@ func (c BranchChange) refusedBy(a RuleActor, l Layer) ([]Violation, error) {
 // GitHub's order, which has a force push last for protection and near the front
 // for a ruleset. A lock holds a deletion that the rule allows, too; a
 // restriction of who may push doesn't, since anyone with write may delete then
-// ("About protected branches"). Of protection, only block_creations goes against
-// a creation, and only with a restriction: its signatures don't, where a ruleset's
-// do.
+// ("About protected branches"). Of protection, only block_creations is known to go
+// against a creation, and only with a restriction: its signatures don't, where a
+// ruleset's do, and its merge queue may (Q110, refusedBy).
 func (c BranchChange) against(l Layer) []Violation {
 	var (
 		out []Violation
@@ -268,7 +271,7 @@ func (c BranchChange) against(l Layer) []Violation {
 	}
 	words, blocked := ChecksBlocked(c.Checks[l.Source])
 	if c.Kind != BranchDeletion {
-		add(x.MergeQueue != nil, BlockMergeQueue, msgMergeQueue)
+		add(r.MergeQueue != nil, BlockMergeQueue, msgMergeQueue)
 	}
 	if c.Kind == BranchCreation {
 		add(x.Creation, BlockCreation, msgNoCreation)

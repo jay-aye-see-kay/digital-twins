@@ -68,7 +68,14 @@ func Required(contexts []string, checks []Check, pin Pin) ([]prdomain.RequiredCh
 // pattern, or nil when it is so already: a write that changes nothing appends
 // nothing, as for the other writes that restate a resource. An event that
 // changed nothing would owe an App a delivery GitHub may not send.
+//
+// It is prdomain.ErrProtectionUnmodelled for any write of a rule that has a merge queue,
+// which neither API can name: whether GitHub keeps it isn't known (docs/merge-queue.md
+// Q4).
 func Edit(repo string, was prproj.Protection, pattern string, rule prdomain.ProtectionRule) (eventlog.Payload, error) {
+	if was.Rule.MergeQueue != nil {
+		return nil, fmt.Errorf("%w: a write over an API of a rule with a merge queue, which the API can't name (Q4)", prdomain.ErrProtectionUnmodelled)
+	}
 	rule = rule.Kept()
 	p := prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: was.Pattern, Rule: rule}
 	if pattern != was.Pattern {

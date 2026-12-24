@@ -34,8 +34,7 @@ type QueueEntry struct {
 
 // queueColumns are whether a pull request's (p) base has a merge queue, and whether it
 // is in it.
-const queueColumns = `EXISTS (SELECT 1 FROM branch_layers bl JOIN rulesets qs ON qs.id = bl.ruleset_id
-		WHERE bl.repo_id = p.repo_id AND bl.branch = p.base_branch AND qs.queue_method IS NOT NULL),
+const queueColumns = `EXISTS (SELECT 1 FROM branch_layer_queues lq WHERE lq.repo_id = p.repo_id AND lq.branch = p.base_branch),
 	EXISTS (SELECT 1 FROM merge_queue_entries mq WHERE mq.pull_id = p.id)`
 
 // Queue is the merge queue of a branch of a repository the viewer can see, nil where

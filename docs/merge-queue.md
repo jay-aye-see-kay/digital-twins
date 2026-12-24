@@ -1,16 +1,15 @@
 # GitHub merge queue domain
 
-> How the twin models a branch's merge queue (milestone 6): entries, the groups it builds and their branches, required checks on a group, what the queue does by itself and when on the simulated clock, webhooks, REST and GraphQL, refusals, and the open questions. Built for a ruleset's queue, and [a design](#what-is-built) for protection's own.
+> How the twin models a branch's merge queue (milestone 6): entries, the groups it builds and their branches, required checks on a group, what the queue does by itself and when on the simulated clock, webhooks, REST and GraphQL, refusals, and the open questions. Built for a ruleset's queue and for protection's own.
 
 It extends [branch protection](domain-branch-protection.md) and [rulesets](rulesets.md), whose layers and blocks it asks, [checks](domain-checks.md), and [auto-merge](domain-pull-requests.md#auto-merge), whose way of making an event it uses. The labels D, T, I and W are [branch protection's](domain-branch-protection.md#how-to-read-this); **Q*n*** is an [open question](#open-questions) here. Everything was read 2026-12-24 and is in [Sources](#sources). **Nothing about the merge queue is captured.**
 
 ## What is built
 
-- A ruleset's queue, `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing is GraphQL's mutation, with `jump` too, REST's [`merge-async`](#refusals), [auto-merge](#getting-in-and-out), a seed's or `/_twin/events`'; dequeuing, GraphQL's, a seed's or `/_twin/events`'.
+- A branch's queue, by a ruleset or by [branch protection](#turning-it-on), `ALLGREEN` or `HEADGREEN`, end to end: the rule in both APIs and its 422s ([turning it on](#turning-it-on)), `pr_enqueued` and `pr_dequeued`, groups and their branches, what [lands](#which-entries-land), what is [thrown out](#what-takes-an-entry-out) and [when](#time), and what is [held](#refusals) meanwhile. Enqueuing is GraphQL's mutation, with `jump` too, REST's [`merge-async`](#refusals), [auto-merge](#getting-in-and-out), a seed's or `/_twin/events`'; dequeuing, GraphQL's, a seed's or `/_twin/events`'.
 - What the rule [holds](#what-the-rule-holds) of a merge or a push, over every API and git.
 - The [reads](#reading-it) of both APIs, but for the two estimates.
 - Its [webhooks](#webhooks), and with them [a CI and a merge bot](#a-worked-example) that run a queue by themselves.
-- The rest is a design, refused by name: [protection's own setting](../tasks/backlog/merge-queue-cards.md).
 
 ## The queue
 
@@ -46,9 +45,26 @@ A maximum of 0 is refused by name (Q1). The rule is refused, as GitHub refuses i
 
 Two layers that ask for a queue on one branch, with different parameters, are refused by name (Q3): "the strictest" has no meaning for a merge method. The same parameters twice are one queue (I).
 
-A repository can't be made private, nor its organisation moved to a plan without private queues, while it has the rule and would lose the right to it, as for [protection's rules](domain-branch-protection.md): by name. Nor can it be given another default branch while pull requests are queued (Q40).
+A repository can't be made private, nor its organisation moved to a plan without private queues, while it has a queue of either kind and would lose the right to it, as for [protection's rules](domain-branch-protection.md): by name. Nor can it be given another default branch while pull requests are queued (Q40), or one that would then have two queues that differ (Q3).
 
-**By branch protection**, "Require merge queue" is a setting of GitHub's web page only: no request or response of either API has it (D spec, schema). So only a seed or `/_twin/events` can say it, as `merge_queue` in a protection rule's event, with the same parameters. Its pattern can't have a wildcard either (D _managing_). It is a [later card](../tasks/backlog/merge-queue-cards.md), since a ruleset gives a consumer the same queue. What a write of that rule over an API then does to a setting it can't name is refused by name (Q4).
+**By branch protection**, "Require merge queue" is a setting of GitHub's web page only: no request or response of either API has it (D spec, schema). So only a seed or `/_twin/events` can say it, as `merge_queue` in a [protection rule's event](domain-branch-protection.md#causes), with the shape a ruleset's event has:
+
+```json
+{
+  "method": "squash",
+  "grouping": "ALLGREEN",
+  "max_build": 5,
+  "min_merge": 1,
+  "min_merge_wait": 5,
+  "max_merge": 5,
+  "check_timeout": 60
+}
+```
+
+- It is the same queue (I): the parameters and their ranges, where a repository can have one, and what is refused by name (Q1, Q3, Q13, Q52) are a ruleset's. Its pattern can't have a wildcard either (D _managing_).
+- It is a setting of the rule, so it goes when the rule is deleted, over an API too, and moves with it when the branch is renamed (I). Its entries then leave as for [any queue turned off](#what-takes-an-entry-out).
+- Any other write of such a rule over an API, one that changes nothing included, is refused by name: the API can't say what becomes of a setting it can't name (Q4).
+- Reads: `GET …/protection` and `BranchProtectionRule` show the rest of the rule and nothing of the queue, as GitHub's do (D spec, schema). [GraphQL's queue](#graphql) shows it as it does a ruleset's; `rules/branches` doesn't, being rulesets' alone. The [webhook of the rule](#webhooks) says that there is one.
 
 ### What the rule holds
 
@@ -62,7 +78,7 @@ A repository can't be made private, nor its organisation moved to a plan without
 
 A bypass actor of that ruleset gets past in the modes [any rule](rulesets.md#who-gets-past) has: a plain `PUT /merge` merges at once and the queue is skipped (T _bypass_). An admin who isn't listed is held (T _ejects_). The base then moved under the queue, and every group is built again (T _dure_).
 
-Beside protection's own queue one report has a writer's `PUT /merge` go through (T _classic_), where another is refused (T _cli_): Q5, refused.
+**Protection's own** holds the same merges and pushes, in protection's words and not a ruleset's, by [protection's rules of who gets past](domain-branch-protection.md#who-gets-past): an admin does, unless the rule includes them (Q5). For an App with `administration:write` that is refused by name, as for its other blocks (B13). The list of who may skip the pull request doesn't lift it (I). One report has a writer's `PUT /merge` go through (T _classic_), where another is refused (T _cli_): Q5, refused. Making a branch whose own rule has a queue is refused by name for whoever it holds, as protection leaves most of a creation alone (Q110).
 
 ## Causes
 
@@ -103,7 +119,7 @@ So entries land first in, first out (D _managing_), and only the front entries a
 - **No rule holds the queue** when it makes one, even if a ruleset matches the name (I, Q8). A client's own write to a name under `gh-readonly-queue/` is refused by name: GitHub lets any writer make one (T _unprotectable_), and what a queue does on meeting it isn't known (Q8).
 - **The head is the one enqueued.** It can't move while queued, for [a push to it is refused](#refusals).
 - **A conflict.** An entry that conflicts with what is ahead of it has no group, is `UNMERGEABLE`, and stays; those behind are built without it (T _dure_, _legion_). Once it is in front it is tried on the base alone, and if it conflicts there it is removed. One report has the removal come at once (T _chuggy_): Q9. It takes none of `max_entries_to_build` (I). With `REBASE`, an entry whose commits can't be replayed there, or of which nothing is left to replay, is treated the same (Q41).
-- **Built at once.** GitHub builds a moment later: the answer to `enqueuePullRequest` has the entry `QUEUED` with no `headCommit` (T _avoozl_, _chuggy_). The twin answers the same, and the next read has the group. A delay, if a consumer needs one, is a [consistency setting](consistency.md).
+- **Built at once.** GitHub builds a moment later: the answer to `enqueuePullRequest` has the entry `QUEUED` with no `headCommit` (T _avoozl_, _chuggy_). The twin answers the same, and the next read has the group. The delay isn't modelled: it would be a [consistency setting](consistency.md).
 
 ### Required checks on a group
 
@@ -185,6 +201,7 @@ Two things in a queue happen because time passed and nothing else did: a group's
 | Request | Answer | Source |
 | --- | --- | --- |
 | `PUT /merge` | 405, `Repository rule violations found`, a blank line, `Changes must be made through the merge queue`, then [any other violation](rulesets.md#the-words) | T _tunaos_, _pitboss_, _bypass_ |
+| … under protection's queue alone | 405, `Changes must be made through the merge queue` alone | I, from the next but one; Q112 |
 | `PUT /merge`, queued already | 405, `Pull Request is in the merge queue.` | T _ejects_, _chuggy_ |
 | `mergePullRequest` | the ruleset's message, `UNPROCESSABLE`; under protection's queue, `Changes must be made through the merge queue` alone | I; T _cli_ |
 | `enqueuePullRequest`, queued already | `UNPROCESSABLE`, `Pull request is already in the queue` | T _cfagent_, _chuggy_ |
@@ -256,6 +273,7 @@ Built (`webhook/family_merge_group.go`), as [any event's](webhooks.md) are, what
 | `create`, `delete` | (none) | Withheld for a group's branch (Q70) |
 
 - `merge_group` has `head_sha`, `head_ref` and `base_ref` as full refs, `base_sha` and `head_commit`. `base_sha` is the group's parent (D spec), so for an entry behind another it isn't the base branch's tip. A report of 2022 has it otherwise (T _base_sha_): Q21.
+- **Of a protection rule**, `branch_protection_rule`'s `merge_queue_enforcement_level` is `off`, or as strong as the rule's other settings: `non_admins`, or `everyone` with admins included (D spec for the three; which, I, Q111). An edit of the parameters alone is withheld, as [any that the payload doesn't show](webhooks.md#open-questions) (W62).
 - **Sender**: the bot for a landing's `push` (D _bot_, T _bot feedback_), and for `merge_group`, a group's `push`, every `dequeued` nobody asked for and the `closed` of a landing (I, Q22), whoever's report or merge brought it on. Who asked, for `enqueued` and a manual `dequeued`.
 - **Order** (twin): `push`, the base's first and then the groups' branches, deleted before made; `pull_request` by number, each one's `closed` before its `dequeued`; then `merge_group`'s `destroyed` before any `checks_requested`, both in the queue's order. Reports have both orders of `closed` and `dequeued` (T _legion merge_, _tico_), so a consumer must take either.
 - **A landing's commits** aren't `distinct` in its `push`, as their groups' branches brought them (I, from the schema's description; Q72).
@@ -281,8 +299,8 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | Q1 | What `max_entries_to_build` or `max_entries_to_merge` of 0 does | refused by name |
 | Q2 | The rule in a ruleset for `~ALL`, or with an `exclude`, and whether that is a wildcard | `~ALL` refused by name; an `exclude` allowed |
 | Q3 | Two queues asked for on one branch | refused by name if they differ |
-| Q4 | What an API's write of a protection rule does to a queue set on the web page | refused by name |
-| Q5 | Does protection's queue hold a merge over REST? And who gets past it: admins, as [its other blocks](domain-branch-protection.md#who-gets-past)? | it does; admins, unless included |
+| Q4 | What an API's write of a protection rule does to a queue set on the web page | refused by name; a deletion of the rule takes it along |
+| Q5 | Does protection's queue hold a merge over REST? And who gets past it: admins, as [its other blocks](domain-branch-protection.md#who-gets-past)? Those who may skip the pull request? | it does; admins, unless included; not those |
 | Q6 | The merge queue App's ID and its bot's | the twin's own |
 | Q7 | Who may `jump` in an organisation that isn't on Enterprise, and the order of two that jumped | an admin; the later first |
 | Q8 | Does a ruleset that matches `gh-readonly-queue/**` hold the queue? What if a client made or moved one of its branches? | it doesn't; refused by name |
@@ -328,6 +346,9 @@ Each keeps its refusal, or the rule served as said, until [the capture](../tasks
 | Q91 | `HEADGREEN`, and the one that passed, or one between, can't land for its requirements: is it thrown out, or the failure in front of it? | it is, at once |
 | Q92 | May an App `jump`, and with which permission? | refused by name |
 | Q93 | With one that jumped in front, from when does the wait for a minimum count: its enqueuing, or the oldest entry's? | its enqueuing |
+| Q110 | Does protection's own queue hold the making of its branch, as a ruleset's does? | refused by name for whoever it holds |
+| Q111 | `merge_queue_enforcement_level`: does it follow the rule's `admin_enforced`, as the others do? | it does |
+| Q112 | A merge or a push refused under protection's queue for more besides: is the queue named, first, and alone? And REST's `documentation_url` | a merge names it alone, a push first and then the rest, joined by a space; protection's page |
 
 **Which matter most to a consumer**: Q21, for a CI that compares with the base; Q9 and Q11, for a bot that re-queues or repairs what is thrown out; Q13, since a queued pull request can be closed by anyone; Q16 and Q20, for one that decides between merging, enabling and enqueuing.
 

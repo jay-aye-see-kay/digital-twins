@@ -62,20 +62,21 @@ func (d *Domain) KnowAutoMerges(strands func(repo string, s RepoSettings) bool) 
 
 // ErrQueueStranded is another default branch for a repository with pull requests in
 // a merge queue, whose ruleset may be the default branch's, or with a queue and
-// auto-merges that could come to wait beside it. What becomes of them
-// isn't known. It is wrapped with eventlog.ErrInvalid, and is the twin's refusal,
+// auto-merges that could come to wait beside it; or one that the default branch's
+// ruleset would give a second queue. What becomes of them isn't known. It is wrapped with eventlog.ErrInvalid, and is the twin's refusal,
 // not GitHub's.
-var ErrQueueStranded = errors.New("another default branch while pull requests are in a merge queue, or have auto-merge enabled beside one, isn't modelled (Q40)")
+var ErrQueueStranded = errors.New("another default branch while pull requests are in a merge queue, or have auto-merge enabled beside one (Q40), or that would give the branch two different queues (Q3), isn't modelled")
 
-// KnowQueues registers has, which says whether a repository has a ruleset with a
-// merge queue, and waiting, whether a pull request is in one or could come to wait beside one (prdomain.New registers
-// it).
-func (d *Domain) KnowQueues(has, waiting func(repo string) bool) {
+// KnowQueues registers has, which says whether a repository has a ruleset or a
+// protection rule with a merge queue, and waiting, whether another default branch would
+// strand a pull request that is in one or could come to wait beside one, or give the
+// branch two (prdomain.New registers it).
+func (d *Domain) KnowQueues(has func(repo string) bool, waiting func(repo, branch string) bool) {
 	d.hasQueue, d.queueWaiting = has, waiting
 }
 
-// strandsQueue says a private repository on the plan has a ruleset with a merge
-// queue and couldn't.
+// strandsQueue says a private repository on the plan has a merge queue, of a ruleset
+// or a protection rule, and couldn't.
 func (d *Domain) strandsQueue(repo, plan string) bool {
 	return d.hasQueue != nil && !PlanQueuesPrivate(plan) && d.hasQueue(repo)
 }

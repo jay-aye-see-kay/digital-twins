@@ -40,8 +40,8 @@ const (
 	// branch, or makes it.
 	BlockUpdate   Block = "update"
 	BlockCreation Block = "creation"
-	// BlockMergeQueue is a ruleset's too, before all the others: nobody moves the
-	// branch, or makes it, but its merge queue.
+	// BlockMergeQueue is before all the others: nobody moves the branch but its merge
+	// queue. A ruleset's holds its creation too; of protection's that isn't known (Q110).
 	BlockMergeQueue Block = "merge queue"
 )
 

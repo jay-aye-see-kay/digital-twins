@@ -11,8 +11,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 )
 
-// The merge_queue rule: what it says, and which ruleset may have it (card 255,
-// docs/merge-queue.md#turning-it-on). What the queue does is queue.go's. All of
+// The merge_queue rule: what it says, and which ruleset or protection rule may have it
+// (cards 255 and 262, docs/merge-queue.md#turning-it-on). What the queue does is queue.go's. All of
 // it is believed.
 
 // GroupingStrategy is whether an entry has to pass itself to land.
@@ -25,7 +25,7 @@ const (
 )
 
 // MergeQueueRule is the merge_queue rule's parameters, all of which GitHub
-// requires. Two are the same queue when they are equal.
+// requires of a ruleset; protection's own queue has the same. Two are the same queue when they are equal.
 type MergeQueueRule struct {
 	Method   gitmodel.MergeMethod `json:"method"`
 	Grouping GroupingStrategy     `json:"grouping"`
@@ -47,7 +47,7 @@ const (
 	minQueueCheckTimeout = 1
 )
 
-// Why GitHub refuses a ruleset for its merge queue. Each is wrapped with
+// Why GitHub refuses a rule for its merge queue. Each is wrapped with
 // eventlog.ErrInvalid.
 var (
 	// ErrQueueWildcard is a merge queue for a pattern, which can name several
@@ -65,11 +65,8 @@ func (r Ruleset) checkMergeQueue(info orgdomain.RepoInfo) error {
 	if q == nil {
 		return nil
 	}
-	if err := q.check(); err != nil {
-		return err
-	}
-	if !info.OwnerIsOrg || info.Private && !orgdomain.PlanQueuesPrivate(info.Plan) {
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrQueueUnavailable, info.FullName)
+	if err := q.check(info); err != nil {
+		return asRuleset(err)
 	}
 	for _, p := range r.Include {
 		switch {
@@ -82,7 +79,9 @@ func (r Ruleset) checkMergeQueue(info orgdomain.RepoInfo) error {
 	return nil
 }
 
-func (q MergeQueueRule) check() error {
+// check checks a queue's parameters, and that the repository can have one. What isn't
+// modelled is ErrProtectionUnmodelled, which a ruleset says as its own (asRuleset).
+func (q MergeQueueRule) check(info orgdomain.RepoInfo) error {
 	if !q.Method.Valid() {
 		return fmt.Errorf("%w: a merge queue's merge method %q", eventlog.ErrInvalid, q.Method)
 	}
@@ -104,7 +103,10 @@ func (q MergeQueueRule) check() error {
 		}
 	}
 	if q.MaxBuild == 0 || q.MaxMerge == 0 {
-		return unmodelledRuleset("the rule merge_queue with a maximum of 0 (Q1)")
+		return unmodelledRule("the rule merge_queue with a maximum of 0 (Q1)")
+	}
+	if !info.OwnerIsOrg || info.Private && !orgdomain.PlanQueuesPrivate(info.Plan) {
+		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrQueueUnavailable, info.FullName)
 	}
 	return nil
 }
@@ -114,22 +116,20 @@ func (q MergeQueueRule) check() error {
 func QueueOf(layers []Layer) (*MergeQueueRule, error) {
 	var out *MergeQueueRule
 	for _, l := range layers {
-		if l.Ruleset == nil || l.Ruleset.MergeQueue == nil {
+		if l.Rule.MergeQueue == nil {
 			continue
 		}
-		if out != nil && *out != *l.Ruleset.MergeQueue {
+		if out != nil && *out != *l.Rule.MergeQueue {
 			return nil, unmodelledQueue("two queues with different parameters on one branch (Q3)")
 		}
-		out = l.Ruleset.MergeQueue
+		out = l.Rule.MergeQueue
 	}
 	return out, nil
 }
 
-// checkQueues refuses by name a ruleset that would give a branch a second queue, or
-// one to a branch that auto-merge waits to merge into, or change the
-// parameters of one with entries. was is the ruleset it changes, nil
-// for a new one. A queue's condition names each of its branches, for a wildcard is
-// refused.
+// checkQueues is checkQueue for each branch a ruleset names. was is the ruleset it
+// changes, nil for a new one. A queue's condition names each of its branches, for a
+// wildcard is refused.
 func (d *Domain) checkQueues(rs *repoState, info orgdomain.RepoInfo, r Ruleset, was *ruleset) error {
 	queue := func(set Ruleset, branch string) *MergeQueueRule {
 		if !set.Holds(info.DefaultBranch, gitmodel.HeadsPrefix+branch) {
@@ -142,21 +142,48 @@ func (d *Domain) checkQueues(rs *repoState, info orgdomain.RepoInfo, r Ruleset, 
 		if name == RefDefaultBranch {
 			branch = info.DefaultBranch
 		}
-		now := queue(r, branch)
-		for _, other := range rs.rulesets {
-			if q := queue(other.set, branch); now != nil && other != was && q != nil && *q != *now {
-				return unmodelledRuleset("the rule merge_queue on %q, which the ruleset %q gives a queue with other parameters (Q3)", branch, other.set.Name)
-			}
+		var had *MergeQueueRule
+		if was != nil {
+			had = queue(was.set, branch)
 		}
-		if now != nil && d.awaitsAutoMerge(rs, branch) {
-			return unmodelledRuleset("the rule merge_queue on %q while a pull request into it has auto-merge enabled (Q52)", branch)
+		mine := func(s RuleSource) bool { return was != nil && s.Kind == SourceRuleset && s.ID == was.id }
+		if err := d.checkQueue(rs, branch, queue(r, branch), had, mine); err != nil {
+			return asRuleset(err)
 		}
-		if was == nil || now == nil {
-			continue
+	}
+	return nil
+}
+
+// checkRuleQueue checks the merge queue that a protection rule gives the branch its
+// pattern names, nil for none: a pattern that could name several has none. was is the
+// queue the rule gave that branch until now.
+func (d *Domain) checkRuleQueue(rs *repoState, pattern string, now, was *MergeQueueRule) error {
+	if now != nil && validBranch(pattern) != nil {
+		return fmt.Errorf("%w: %w: %q", eventlog.ErrInvalid, ErrQueueWildcard, pattern)
+	}
+	// The one rule of the branch is this one, whichever it was.
+	return d.checkQueue(rs, pattern, now, was, func(s RuleSource) bool { return s.Kind == SourceProtection })
+}
+
+// checkQueue refuses by name to give a branch a second queue, or one to a branch that
+// auto-merge waits to merge into, or to change the parameters of one with entries. now
+// is the queue a rule is to ask for there and was the one it did, nil for none; mine
+// says which of the branch's layers is that rule's.
+func (d *Domain) checkQueue(rs *repoState, branch string, now, was *MergeQueueRule, mine func(RuleSource) bool) error {
+	if now == nil {
+		return nil
+	}
+	layers := d.layers(rs, branch)
+	for _, l := range layers {
+		if q := l.Rule.MergeQueue; !mine(l.Source) && q != nil && *q != *now {
+			return unmodelledRule("the rule merge_queue on %q, which the %s %q gives a queue with other parameters (Q3)", branch, l.Source.Kind, l.Source.Name)
 		}
-		if q := queue(was.set, branch); q != nil && *q != *now && slices.ContainsFunc(rs.queue, func(pr *pull) bool { return pr.base == branch }) {
-			return unmodelledRuleset("other parameters for the merge queue of %q while pull requests are in it (Q13)", branch)
-		}
+	}
+	if had, _ := QueueOf(layers); had == nil && d.awaitsAutoMerge(rs, branch) {
+		return unmodelledRule("the rule merge_queue on %q while a pull request into it has auto-merge enabled (Q52)", branch)
+	}
+	if was != nil && *was != *now && slices.ContainsFunc(rs.queue, func(pr *pull) bool { return pr.base == branch }) {
+		return unmodelledRule("other parameters for the merge queue of %q while pull requests are in it (Q13)", branch)
 	}
 	return nil
 }
