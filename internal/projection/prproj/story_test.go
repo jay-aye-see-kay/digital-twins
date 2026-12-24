@@ -389,6 +389,8 @@ func autoMerged(w *story.World, acme *story.Org) {
 	two := auto.OpenPR("erin", "Three").Head("two").HeadIn("erin/auto")
 	two.By("alice").EnableAutoMerge(gitmodel.MergeCommit)
 	fork.Branch("two").By("erin").Push(story.Commit("Four").File("4.txt", "4\n")) // disables
+	auto.Branch("main").By("alice").CommitFile("5.txt", "5\n", "Ahead of the fork")
+	fork.By("erin").SyncFork("main")
 
 	auto.Branch("three").From("main").By("bob").Push(story.Commit("Five").File("5.txt", "5\n"))
 	three := auto.OpenPR("bob", "Five").Head("three")

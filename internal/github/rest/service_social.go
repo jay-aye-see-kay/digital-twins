@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -260,23 +261,20 @@ func (s *service) UsersListPublicKeysForUser(ctx context.Context, params oas.Use
 // signingKey is a signing key as REST shows it, its created_at in local
 // time with milliseconds (captured: org-writes profile-1 018), as GitHub
 // renders an invitation's.
-func signingKey(k orgproj.SSHKey) (oas.SSHSigningKey, error) {
-	created, err := localTimestamp(k.CreatedAt)
-	if err != nil {
-		return oas.SSHSigningKey{}, err
-	}
-	return oas.SSHSigningKey{Key: string(k.Key), ID: int(k.ID), Title: k.Title, CreatedAt: created}, nil
+func signingKey(k orgproj.SSHKey, zone *time.Location) oas.SSHSigningKey {
+	return oas.SSHSigningKey{Key: string(k.Key), ID: int(k.ID), Title: k.Title, CreatedAt: localTimestamp(k.CreatedAt, zone)}
 }
 
-// signingKeys is signingKey for each key (believed: a list renders
-// created_at as one key does; the captured lists were empty).
-func signingKeys(keys []orgproj.SSHKey) ([]oas.SSHSigningKey, error) {
+// signingKeys is signingKey for each key, for the viewer (believed: a list
+// renders created_at as one key does; the captured lists were empty).
+func (s *service) signingKeys(ctx context.Context, x *exchange, keys []orgproj.SSHKey) ([]oas.SSHSigningKey, error) {
+	zone, err := s.zoneOf(ctx, x.viewer)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]oas.SSHSigningKey, len(keys))
 	for i, k := range keys {
-		var err error
-		if out[i], err = signingKey(k); err != nil {
-			return nil, err
-		}
+		out[i] = signingKey(k, zone)
 	}
 	return out, nil
 }
@@ -293,7 +291,7 @@ func (s *service) UsersListSSHSigningKeysForAuthenticatedUser(ctx context.Contex
 	if err != nil {
 		return nil, err
 	}
-	out, err := signingKeys(keys)
+	out, err := s.signingKeys(ctx, x, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -314,11 +312,7 @@ func (s *service) UsersGetSSHSigningKeyForAuthenticatedUser(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	out, err := signingKey(k)
-	if err != nil {
-		return nil, err
-	}
-	return &out, nil
+	return new(signingKey(k, a.Zone())), nil
 }
 
 // UsersListSSHSigningKeysForUser is GET /users/{username}/ssh_signing_keys,
@@ -329,7 +323,7 @@ func (s *service) UsersListSSHSigningKeysForUser(ctx context.Context, params oas
 	if err != nil {
 		return nil, err
 	}
-	out, err := signingKeys(keys)
+	out, err := s.signingKeys(ctx, x, keys)
 	if err != nil {
 		return nil, err
 	}

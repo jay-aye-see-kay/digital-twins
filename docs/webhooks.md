@@ -409,7 +409,7 @@ An installation event goes to its App whatever that subscribed to.
 | `fork` (built) | (no action) | `repo_forked`. One the installation can't read is [W116](#open-questions) |
 | `create`, `delete` (built) | (no action) | One per branch and tag that the event made or deleted, whatever the event, by the comparison `push` makes; an annotated tag as any other, and no other ref. A git push of over three tags sends none for its tags; other caps are [W112](#open-questions). A repository deleted sends none for its refs |
 |  | `withheld` | A renamed branch, one of each [W110](#open-questions), a new repository's first branches [W111](#open-questions), a merge group's [Q70](merge-queue.md#open-questions) |
-| `star` (built) | `created`, `deleted` | `repo_starred`, `repo_unstarred`. A star that goes with its user's access is [W118](#open-questions) |
+| `star` (built) | `created`, `deleted` | `repo_starred`, `repo_unstarred`. A star that goes with its user's access, or as the repository goes private, is [W118](#open-questions) |
 | `watch` (built) | `started` | `repo_starred`: **it means a star**, whatever its name [S16]. Subscribing to the repository is [W119](#open-questions) |
 | `organization` (built) | `member_invited`, `member_added` | `member_invited`, a user or an address, and `invitation_accepted` |
 |  | `withheld` | `member_removed`: a member removed, leaving, or made an outside collaborator [W143](#open-questions). An invitation cancelled or declined, and another role, send nothing: GitHub has no action for them ([W144](#open-questions)) |
@@ -505,7 +505,7 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W63 | Does renaming a branch, which takes its exact-name rule along, send `edited`? | `withheld` |
 | W64 | Is every level `everyone` once a rule includes admins? The schema says so of the lock, and the samples [S12], none of which includes admins, have `non_admins`. What are the levels of force pushes and deletions when allowed, and of force pushes allowed only to some? | Yes. `everyone`, as REST's description allows them to "anyone with write access". Only to some: `withheld` |
 | W65 | What fills the fields no setting of either API gives? `ignore_approvals_from_contributors`; the approving count of a rule that requires no pull request, once it did (the samples [S12] have false, and 1); `create_protected`, taken to be `block_creations`; and what a team or an App is called in `authorized_actor_names` (the samples have a user's login) | As the samples: users' logins. A rule that lets a team or an App push, or did before the edit, is `withheld` |
-| W66 | Whose time zone are a rule's times in? The samples [S12] have milliseconds and an offset, `-04:00`, where REST has UTC | Milliseconds, in Melbourne's zone, as an [invitation's `created_at`](rest-organisation.md) is everywhere |
+| W66 | Whose time zone are a rule's times in? The samples [S12] have milliseconds and an offset, `-04:00`, where REST has UTC | Milliseconds, in the sender's zone, as an [invitation's `created_at`](rest-organisation.md) is in its reader's |
 | W67 | Is one write one event? In the samples [S12] a rule made on GitHub's page and an edit of it have the same second, as if the page saved it twice | One each |
 | W70 | When an opening, a push, a new base or a reopening asks code owners, does each get a `review_requested`, sent by whoever caused it, and does `opened`, `synchronize`, `edited` or `reopened` come first and list them already? GitHub's docs say when owners are asked, and that the action is a review being requested, not how the two meet | Yes to each: the payloads are the pull request as it is after its cause |
 | W71 | What is `reason` in `auto_merge_disabled`, which the schema requires, and in `auto_merge_enabled`, where it is optional? No sample of either was found | Disabled: the words of the timeline event's `reason` (inferred). Enabled: left out |
@@ -538,7 +538,7 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W115 | Does renaming the default branch send `repository` `edited`, with the old name? | `withheld` |
 | W116 | What does a private fork's `fork` have for an App that can't read the fork? | `withheld` |
 | W117 | Is `forkee` a `GET`'s whole object, as its description says, with its `parent` and `source`? The schema has neither, and has a `public` it says nothing of | As the `repository` beside it, without them |
-| W118 | Does a star that GitHub takes back, as its user loses their access or is blocked, send `star` `deleted`? Who is its `sender`? | `withheld`, for each |
+| W118 | Does a star that GitHub takes back, as its user loses their access or is blocked, or as the repository goes private, send `star` `deleted`? Who is its `sender`? | `withheld`, for each |
 | W119 | Does subscribing to a repository send `watch` `started`? The event's description speaks of "watching, or subscribing to, a repository"; the docs of the workflow trigger of the same name, of a star [S16] | A star sends it. A subscription is `withheld` |
 | W120 | Does an installation on selected repositories hear of one created beside them, which it doesn't cover? | Nothing is sent, and nothing shows it |
 | W121 | What is `pusher_type` when an App makes the ref? The description has `user` or a deploy key | `user` |

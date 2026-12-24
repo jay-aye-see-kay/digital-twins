@@ -112,17 +112,28 @@ func (q queryResolver) Organization(ctx context.Context, login string) (*model.O
 }
 
 func (q queryResolver) User(ctx context.Context, login string) (*model.User, error) {
-	a, err := q.r.reader.User(ctx, login)
+	a, err := orWebFlow(login)(q.r.reader.User(ctx, login))
 	if err != nil {
 		return nil, fail(err, "Could not resolve to a User with the login of '"+login+"'.")
 	}
 	return userModel(a), nil
 }
 
+// orWebFlow is an account read by its login, or GitHub's web-flow account, which
+// no world tells, for its login (webFlowUnknown refuses most of it).
+func orWebFlow(login string) func(orgproj.Account, error) (orgproj.Account, error) {
+	return func(a orgproj.Account, err error) (orgproj.Account, error) {
+		if errors.Is(err, orgproj.ErrNotFound) && orgdomain.IsWebFlow(login) {
+			return orgproj.WebFlow(), nil
+		}
+		return a, err
+	}
+}
+
 // RepositoryOwner is null with no error for a login that isn't there
 // (observed 2026-11-29, unlike organization and user).
 func (q queryResolver) RepositoryOwner(ctx context.Context, login string) (model.RepositoryOwner, error) {
-	a, err := q.r.reader.Owner(ctx, login)
+	a, err := orWebFlow(login)(q.r.reader.Owner(ctx, login))
 	if errors.Is(err, orgproj.ErrNotFound) {
 		return nil, nil //nolint:nilnil // GitHub answers a null owner without an error
 	}
@@ -267,6 +278,9 @@ func (r *Resolver) node(ctx context.Context, id string) (model.Node, error) {
 // it.
 func (r *Resolver) accountNode(ctx context.Context, v orgproj.Viewer, n int64) (model.Node, error) {
 	a, err := r.reader.AccountByID(ctx, n, orgproj.KindUser, orgproj.KindOrganization)
+	if n == orgdomain.WebFlowID {
+		a, err = orgproj.WebFlow(), nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("twin: %w", err)
 	}

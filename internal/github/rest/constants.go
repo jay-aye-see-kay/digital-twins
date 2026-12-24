@@ -185,6 +185,8 @@ func prSafe() []string {
 		// Card 110: a branch renamed or merged is the projection's git rows,
 		// read as card 107's ref moves are.
 		"branch_renamed", "branches_merged",
+		// Card 274: a fork's sync is a push to it.
+		"fork_synced",
 		// Card 124: a revert is a new branch with one commit, read as card
 		// 107's ref moves are.
 		"commit_reverted",

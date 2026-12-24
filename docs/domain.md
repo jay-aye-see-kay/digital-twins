@@ -210,7 +210,9 @@ A user stars a repository they can read, and may take the star back; separately,
 
 **Removing a collaborator unstars the repository** (GitHub's description of remove-collaborator, believed): `collaborator_removed` takes back the removed user's star, in the domain and the projection, and bumps nothing; their subscription stays, as the description doesn't mention it.
 
-**Not modelled.** What else becomes of a star or a subscription when its user loses read access (a member removed) or the repository goes private: the twin keeps them, and the counts count them, while the lists hide the repository from a viewer who can't see it ([open question 41](#open-questions)). The star history's per-day split beyond a week, the "participating" and custom notification settings, and a list's `isOverLimit` (always false).
+**Going private erases a repository's stars and watchers** (believed, from GitHub's [Setting repository visibility](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility), which says they are "permanently erased"; from memory, as it isn't in the pinned specs: to be read again). `repo_visibility_changed` to `private` takes every star and every `subscribed` subscription, whoever could still read the repository, and making it public again brings none back. A subscription that ignores the repository stays, as its user is no watcher.
+
+**Not modelled.** What becomes of a star or a subscription when its user alone loses read access (a member removed): the twin keeps them, and the counts count them, while the lists hide the repository from a viewer who can't see it ([open question 41](#open-questions)). The star history's per-day split beyond a week, the "participating" and custom notification settings, and a list's `isOverLimit` (always false).
 
 ### Actor
 
@@ -665,7 +667,7 @@ Settle by recording against `ghtwin-lab`. Grouped by the viewer whose recording 
 38. **Answered (captured 2026-12-02)**: a repository created with an initial commit has a `pushed_at` a moment after `created_at`, the README commit's time (1 s in `new-repos`, 1 to 3 s over the lab's repositories). The twin uses 2 s (`orgdomain.SetupTime`) for both kinds, and dates the commit then.
 39. Does a fork get default labels or the source's labels? (The twin gives it none, believed.) **Captured 2026-12-02, `forks`**: it has the source's `pushed_at`, its own `created_at`, and starts non-empty with the source's branches (the default only with `default_branch_only`).
 40. Do outside collaborators count in the plan's `filled_seats`? **Captured 2026-12-01: pending invitations do** (3 members and charlie's invitation filled 4).
-41. Stars and watches when access goes: does a star stay (and count) when its user loses read access, or when the repository goes private; does a subscription? And does starring bump `updated_at` (believed yes), and do a creator and a user given push get subscribed automatically (none was, in `org-users`; the setting may have been off)?
+41. Stars and watches when access goes: does a star stay (and count) when its user loses read access; does a subscription? When the repository goes private, do they all go, as the page on visibility is remembered to say, and does someone who ignores it still? And does starring bump `updated_at` (believed yes), and do a creator and a user given push get subscribed automatically (none was, in `org-users`; the setting may have been off)?
 
 ## Pull request domain
 

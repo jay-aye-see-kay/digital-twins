@@ -65,7 +65,7 @@ A fork doesn't get its parent's rulesets (D _organisation_).
 
 **What a rule leaves out is allowed.** Protection forbids force pushes and deletion until a setting allows them; a ruleset only where it has the rule (T _atrium_: a deletion went through without `deletion`). The translation has to set `ForcePushes` and `Deletions` for a ruleset without those rules.
 
-Two parameters have no effect here, are stored and are shown: `update_allows_fetch_and_merge`, as protection's `allow_fork_syncing`, and `require_extra_approval_for_unattributed_changes`, which acts only on pull requests Copilot opens by itself (D _available_), which no event makes.
+`update_allows_fetch_and_merge` lets a fork's branch [sync from its upstream](domain-git.md#syncing-a-fork) past the `update` rule. One parameter has no effect here, is stored and is shown: `require_extra_approval_for_unattributed_changes`, which acts only on pull requests Copilot opens by itself (D _available_), which no event makes.
 
 ## How they combine
 

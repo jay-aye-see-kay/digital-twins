@@ -101,7 +101,9 @@ Served over:
 - **REST** (`service_commit.go`): `repos/list-commits` (`sha`, `path`, `author`, `committer`, `since`, `until`; an empty repository is a 409; its own `Link`, with `next` and `last` on every full page, even the last, captured), `repos/get-commit` (by a branch, tag or SHA, with `files` and `stats`; a name that names nothing is a 422 "No commit found for SHA"; the diff, patch and `sha` media types), `repos/compare-commits` (`base...head`; two dots, a single name or a missing end is a 404, captured; the diff and patch media types) and `repos/list-branches-for-head-commit`. Captured in `git-rest` 303 to 323 and 630 to 650, `new-repos`, `forks`, `merge-ok` and `media-types`. Not implemented, as no capture shows them: a page of a commit's or comparison's files (GitHub's past 300), a comparison of more than 250 commits, one across forks (`owner:ref`), two commits with no merge base, a merge commit's patch, a since or until that isn't an RFC 3339 time, and a list from a revision that names nothing.
 - **GraphQL** (`resolver_commit_history.go`): `Commit.history` (`path`, `author` by `id` or `emails`, `since` and `until`; positional cursors), `Commit.additions`, `deletions` and `changedFilesIfAvailable` (against the first parent), and `Ref.compare(headRef:)` (`Comparison` with `status`, `aheadBy`, `behindBy`, `baseTarget`, `headTarget` and `commits`; null when either end isn't a commit). `Comparison.id` and `authorCount` are not implemented. Believed until card 051's `git-graphql` recording.
 
-The agreement suite compares a repository's history, one commit and comparisons over both APIs (`commit_entities.go`); the branches a commit heads have no GraphQL field (`TestCommitReads`). GitHub links a commit to an account by its email, and the commits its web flow makes to its `web-flow` account, which the twin doesn't model yet ([web-flow account](../tasks/backlog/web-flow-account.md)).
+The agreement suite compares a repository's history, one commit and comparisons over both APIs (`commit_entities.go`); the branches a commit heads have no GraphQL field (`TestCommitReads`). GitHub links a commit to an account by its email, and the commits it makes itself, from `noreply@github.com`, to its `web-flow` account.
+
+**The `web-flow` account** (`orgproj.WebFlow`) is GitHub's own, in no world's events: nobody can take its login, and it acts in no event. REST shows it as a commit's `committer` (captured: `new-repos` 019, `merge-ok` 030, `git-rest` 303), with its ID 19864447 and legacy node ID, `list-commits` and commit search find commits by it, and GraphQL's `GitActor.user` is it too (believed, from the schema: "The GitHub user corresponding to the email field"). GraphQL serves its `id`, `databaseId`, `login`, `url`, `resourcePath` and `avatarUrl`, by `user(login:)` and `node(id:)` as well. Every other field of it, and REST's `/users/web-flow`, what is under it and `/user/19864447`, are refused by name: no capture has its profile ([web-flow account](../tasks/backlog/web-flow-account.md)).
 
 ## Branches
 
@@ -114,10 +116,26 @@ A branch is a ref under `refs/heads/`, read with what the projection knows about
 
 Served over:
 
-- **REST** (`service_branch.go`): `repos/list-branches` (`protected=true` or `false`; `protection` and `protection_url` only for an admin of a public repository, as captured; its `Link` names `/repositories/{id}/branches`), `repos/get-branch` (the full commit, `_links`, `protection`; an old name is a 301 to the new one with GitHub's body, Location and OAuth headers, captured in `git-rest` 657; else 404 "Branch not found"), `repos/rename-branch` (201 with the branch; 403 "Must have push access to rename git branch.") and `repos/merge` (201 with the commit and its Location, 204 for nothing to merge, 404 "Base does not exist" or "Head does not exist", 409 "Merge conflict", 403 "Must have admin rights to Repository."). Captured in `git-rest` 298 to 337 and 625 to 664, `merge-ok` and `new-repos`. `protection` is the rule's [summary](checks.md#required-checks). `repos/merge-upstream` is not implemented ([merge upstream](../tasks/backlog/merge-upstream.md)).
+- **REST** (`service_branch.go`): `repos/list-branches` (`protected=true` or `false`; `protection` and `protection_url` only for an admin of a public repository, as captured; its `Link` names `/repositories/{id}/branches`), `repos/get-branch` (the full commit, `_links`, `protection`; an old name is a 301 to the new one with GitHub's body, Location and OAuth headers, captured in `git-rest` 657; else 404 "Branch not found"), `repos/rename-branch` (201 with the branch; 403 "Must have push access to rename git branch.") and `repos/merge` (201 with the commit and its Location, 204 for nothing to merge, 404 "Base does not exist" or "Head does not exist", 409 "Merge conflict", 403 "Must have admin rights to Repository."). Captured in `git-rest` 298 to 337 and 625 to 664, `merge-ok` and `new-repos`. `protection` is the rule's [summary](checks.md#required-checks). `repos/merge-upstream` is [syncing a fork](#syncing-a-fork).
 - **GraphQL** (`mutation_branch.go`): `mergeBranch`, the same event, answering the merge commit. Not recorded: a missing base or head, nothing to merge, a conflict and `authorEmail` are not implemented.
 
-In `git-rest`'s first pass GitHub read the old name straight after the rename and answered the branch (330); in the second it answered the 301. The twin makes the redirect in the rename's tick (declared as asynchronous in `declarations_110_branches.go`). The agreement suite compares the branch list and a branch against `Repository.refs` and `Repository.ref` (`ref_entities.go`), and reads back renames and merges through both APIs (`writes_ref_test.go`).
+In `git-rest`'s first pass GitHub read the old name straight after the rename and answered the branch (330); in the second it answered the 301. The twin makes the redirect in the rename's tick (declared as asynchronous in `declarations_110_branches.go`). The agreement suite compares the branch list and a branch against `Repository.refs` and `Repository.ref` (`ref_entities.go`), and reads back renames, merges and syncs through both APIs (`writes_ref_test.go`).
+
+### Syncing a fork
+
+`fork_synced{repo, branch}` brings a fork's branch up to the branch of the same name in the repository it was forked from (`prdomain.PlanSync`). It needs write on the fork and read on the upstream, and is a push to the fork: its webhooks, its check suites and the pull requests from or to the branch follow as for any push. REST's `repos/merge-upstream` appends it; GraphQL has no such mutation. All of it is believed, from the pinned description; nothing is recorded.
+
+| The fork's branch | Answer |
+| --- | --- |
+| is behind | 200, `merge_type` `fast-forward`, in the words of the description's example, `base_branch` as `owner:branch` |
+| conflicts with its upstream's | 409; the words are the description's of that status, not known to be GitHub's |
+| isn't in the upstream, or the repository is no fork | 422, likewise |
+| is one the caller can't push to | 403, in `repos/merge`'s words |
+| is not behind (`none` in the description) | refused by name: the message isn't known |
+| has moved too, without a conflict (`merge`) | refused by name: neither the merge commit's message nor the answer is known |
+| isn't in the fork, or the caller can't read the upstream | refused by name: no document says |
+
+A rule on the branch holds a sync as any update, except a lock with `allow_fork_syncing` ("Whether users can pull changes from upstream when the branch is locked") and a ruleset's update rule with `update_allows_fetch_and_merge` ("Branch can pull changes from its upstream repository"), which let it through. What the rule refuses is refused by name, as for `repos/merge`. What is left to capture is in [merge upstream](../tasks/backlog/merge-upstream.md).
 
 ## Contents
 

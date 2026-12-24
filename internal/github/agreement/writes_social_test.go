@@ -98,6 +98,14 @@ func TestSocialWritesReadBackAcrossAPIs(t *testing.T) {
 	w.mutate("erin", fmt.Sprintf(`mutation { updateSubscription(input: {subscribableId: %q, state: SUBSCRIBED}) { clientMutationId } }`, api))
 	w.repo("acme/api", who...)
 
+	// Card 274: a repository made private loses its stars and watchers.
+	const dotfiles = "frank/dotfiles"
+	w.send(http.MethodPatch, "/repos/"+dotfiles, "frank", `{"private":true}`, http.StatusOK)
+	if n := obj(w.cl.get(viewerNamed("frank"), "/repos/"+dotfiles).body)["stargazers_count"]; fmt.Sprint(n) != "0" {
+		t.Errorf("%s, made private, has %v stars", dotfiles, n)
+	}
+	w.repo(dotfiles, "frank", "alice", "erin")
+
 	socialFollowsReadBack(w, who)
 }
 

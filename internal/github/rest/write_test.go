@@ -181,6 +181,7 @@ func TestEveryWritePassesTheWriteGate(t *testing.T) {
 func gateBodies() map[string]string {
 	return map[string]string{
 		"repos/rename-branch":                   `{"new_name":"x"}`,                                                 // card 110
+		"repos/merge-upstream":                  `{"branch":"main"}`,                                                // card 274
 		"repos/merge":                           `{"base":"main","head":"x"}`,                                       // card 110
 		"repos/create-or-update-file-contents":  `{"message":"x","content":"eA=="}`,                                 // card 111
 		"repos/delete-file":                     `{"message":"x","sha":"0123456789abcdef0123456789abcdef01234567"}`, // card 111

@@ -2,6 +2,7 @@ package orgdomain
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -48,8 +49,8 @@ type starKey struct {
 //
 // believed: only a user stars (an App's bot can't: the endpoints are the
 // authenticated user's), and an archived repository can be starred. Not
-// modelled: what becomes of a star when its user loses read access or the
-// repository goes private (docs/domain.md, Stars and watching).
+// modelled: what becomes of a star when its user loses read access in a way
+// GitHub's docs don't describe (docs/domain.md, Stars and watching).
 type RepoStarred struct {
 	Repo string `json:"repo"`
 }
@@ -188,6 +189,15 @@ func (d *Domain) dropStars(blocker, user string) {
 		delete(d.stars, k)
 		delete(d.subscriptions, k)
 	}
+}
+
+// eraseStars is what going private does to a public repository's stars and
+// watchers: all of them go, for good, whoever could still read it (believed,
+// from GitHub's docs, Setting repository visibility: docs/domain.md Stars and
+// watching). Someone who ignores it is no watcher, so that stays.
+func (d *Domain) eraseStars(r *repo) {
+	maps.DeleteFunc(d.stars, func(k starKey, _ bool) bool { return k.repo == r.id })
+	maps.DeleteFunc(d.subscriptions, func(k starKey, s Subscription) bool { return k.repo == r.id && s == Subscribed })
 }
 
 // readableByUser returns the repository if ev's actor is a user who can read

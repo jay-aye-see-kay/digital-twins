@@ -933,6 +933,10 @@ type ReposMergeRes interface {
 	reposMergeRes()
 }
 
+type ReposMergeUpstreamRes interface {
+	reposMergeUpstreamRes()
+}
+
 type ReposPingWebhookRes interface {
 	reposPingWebhookRes()
 }

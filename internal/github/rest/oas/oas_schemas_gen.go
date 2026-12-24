@@ -24741,6 +24741,94 @@ func (s *Link) SetHref(val string) {
 	s.Href = val
 }
 
+// Results of a successful merge upstream request.
+// Ref: #/components/schemas/merged-upstream
+type MergedUpstream struct {
+	Message    OptString                  `json:"message"`
+	MergeType  OptMergedUpstreamMergeType `json:"merge_type"`
+	BaseBranch OptString                  `json:"base_branch"`
+}
+
+// GetMessage returns the value of Message.
+func (s *MergedUpstream) GetMessage() OptString {
+	return s.Message
+}
+
+// GetMergeType returns the value of MergeType.
+func (s *MergedUpstream) GetMergeType() OptMergedUpstreamMergeType {
+	return s.MergeType
+}
+
+// GetBaseBranch returns the value of BaseBranch.
+func (s *MergedUpstream) GetBaseBranch() OptString {
+	return s.BaseBranch
+}
+
+// SetMessage sets the value of Message.
+func (s *MergedUpstream) SetMessage(val OptString) {
+	s.Message = val
+}
+
+// SetMergeType sets the value of MergeType.
+func (s *MergedUpstream) SetMergeType(val OptMergedUpstreamMergeType) {
+	s.MergeType = val
+}
+
+// SetBaseBranch sets the value of BaseBranch.
+func (s *MergedUpstream) SetBaseBranch(val OptString) {
+	s.BaseBranch = val
+}
+
+func (*MergedUpstream) reposMergeUpstreamRes() {}
+
+type MergedUpstreamMergeType string
+
+const (
+	MergedUpstreamMergeTypeMerge       MergedUpstreamMergeType = "merge"
+	MergedUpstreamMergeTypeFastForward MergedUpstreamMergeType = "fast-forward"
+	MergedUpstreamMergeTypeNone        MergedUpstreamMergeType = "none"
+)
+
+// AllValues returns all MergedUpstreamMergeType values.
+func (MergedUpstreamMergeType) AllValues() []MergedUpstreamMergeType {
+	return []MergedUpstreamMergeType{
+		MergedUpstreamMergeTypeMerge,
+		MergedUpstreamMergeTypeFastForward,
+		MergedUpstreamMergeTypeNone,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s MergedUpstreamMergeType) MarshalText() ([]byte, error) {
+	switch s {
+	case MergedUpstreamMergeTypeMerge:
+		return []byte(s), nil
+	case MergedUpstreamMergeTypeFastForward:
+		return []byte(s), nil
+	case MergedUpstreamMergeTypeNone:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *MergedUpstreamMergeType) UnmarshalText(data []byte) error {
+	switch MergedUpstreamMergeType(data) {
+	case MergedUpstreamMergeTypeMerge:
+		*s = MergedUpstreamMergeTypeMerge
+		return nil
+	case MergedUpstreamMergeTypeFastForward:
+		*s = MergedUpstreamMergeTypeFastForward
+		return nil
+	case MergedUpstreamMergeTypeNone:
+		*s = MergedUpstreamMergeTypeNone
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type MetaGetAllVersionsOKApplicationJSON []time.Time
 
 func (*MetaGetAllVersionsOKApplicationJSON) metaGetAllVersionsRes() {}
@@ -37396,6 +37484,52 @@ func (o OptIssuesUpdateReqType1Confidence) Get() (v IssuesUpdateReqType1Confiden
 
 // Or returns value if set, or given parameter if does not.
 func (o OptIssuesUpdateReqType1Confidence) Or(d IssuesUpdateReqType1Confidence) IssuesUpdateReqType1Confidence {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptMergedUpstreamMergeType returns new OptMergedUpstreamMergeType with value set to v.
+func NewOptMergedUpstreamMergeType(v MergedUpstreamMergeType) OptMergedUpstreamMergeType {
+	return OptMergedUpstreamMergeType{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptMergedUpstreamMergeType is optional MergedUpstreamMergeType.
+type OptMergedUpstreamMergeType struct {
+	Value MergedUpstreamMergeType
+	Set   bool
+}
+
+// IsSet returns true if OptMergedUpstreamMergeType was set.
+func (o OptMergedUpstreamMergeType) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptMergedUpstreamMergeType) Reset() {
+	var v MergedUpstreamMergeType
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptMergedUpstreamMergeType) SetTo(v MergedUpstreamMergeType) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptMergedUpstreamMergeType) Get() (v MergedUpstreamMergeType, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptMergedUpstreamMergeType) Or(d MergedUpstreamMergeType) MergedUpstreamMergeType {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -60347,6 +60481,31 @@ func (s *ReposMergeReq) SetHead(val string) {
 func (s *ReposMergeReq) SetCommitMessage(val OptString) {
 	s.CommitMessage = val
 }
+
+// ReposMergeUpstreamConflict is response for ReposMergeUpstream operation.
+type ReposMergeUpstreamConflict struct{}
+
+func (*ReposMergeUpstreamConflict) reposMergeUpstreamRes() {}
+
+type ReposMergeUpstreamReq struct {
+	// The name of the branch which should be updated to match upstream.
+	Branch string `json:"branch"`
+}
+
+// GetBranch returns the value of Branch.
+func (s *ReposMergeUpstreamReq) GetBranch() string {
+	return s.Branch
+}
+
+// SetBranch sets the value of Branch.
+func (s *ReposMergeUpstreamReq) SetBranch(val string) {
+	s.Branch = val
+}
+
+// ReposMergeUpstreamUnprocessableEntity is response for ReposMergeUpstream operation.
+type ReposMergeUpstreamUnprocessableEntity struct{}
+
+func (*ReposMergeUpstreamUnprocessableEntity) reposMergeUpstreamRes() {}
 
 // ReposPingWebhookNoContent is response for ReposPingWebhook operation.
 type ReposPingWebhookNoContent struct{}

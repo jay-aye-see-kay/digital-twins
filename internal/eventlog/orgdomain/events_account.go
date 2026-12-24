@@ -40,7 +40,9 @@ type UserCreated struct {
 	Bio   string `json:"bio,omitempty"`
 	// TimeZone is the IANA zone GitHub last knew the user in, empty for
 	// none: a commit or tag the API makes for them without a date is dated
-	// in it (card 108, captured). It isn't shown anywhere.
+	// in it (card 108, captured), and the few times REST renders in local
+	// time are in it for them (docs/rest-organisation.md). It isn't shown
+	// itself.
 	TimeZone string `json:"time_zone,omitempty"`
 }
 

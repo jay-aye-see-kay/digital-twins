@@ -5259,6 +5259,15 @@ func (UnimplementedHandler) ReposMerge(ctx context.Context, req *ReposMergeReq, 
 	return r, ht.ErrNotImplemented
 }
 
+// ReposMergeUpstream implements repos/merge-upstream operation.
+//
+// Sync a branch of a forked repository to keep it up-to-date with the upstream repository.
+//
+// POST /repos/{owner}/{repo}/merge-upstream
+func (UnimplementedHandler) ReposMergeUpstream(ctx context.Context, req *ReposMergeUpstreamReq, params ReposMergeUpstreamParams) (r ReposMergeUpstreamRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposPingWebhook implements repos/ping-webhook operation.
 //
 // This will trigger a [ping event] to be sent to the hook.

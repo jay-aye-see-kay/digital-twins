@@ -507,7 +507,7 @@ type GitIdentity struct {
 	// At is the date the commit gives, which the commit chose, not the clock.
 	At time.Time
 	// User is the account the email belongs to, nil if it maps to none
-	// (believed: only the account's noreply address is recognised).
+	// (userOfEmail).
 	User *orgproj.Account
 }
 
@@ -664,9 +664,13 @@ func (e *env) commit(ctx context.Context, repoID int64, sha string) (Commit, err
 
 // userOfEmail maps a commit's email to the account that owns it: the
 // account's noreply address, "<id>+<login>@users.noreply.github.com", which
-// is what the twin gives a commit pushed without an identity. Anything else
-// maps to no account (believed: GitHub maps any verified email).
+// is what the twin gives a commit pushed without an identity, or GitHub's own
+// for its web-flow account (captured: new-repos 019). Anything else maps to no
+// account (believed: GitHub maps any verified email).
 func (e *env) userOfEmail(ctx context.Context, email string) (*orgproj.Account, error) {
+	if strings.EqualFold(email, orgdomain.WebFlowEmail) {
+		return new(orgproj.WebFlow()), nil
+	}
 	id, login, ok := gitmodel.ParseNoReplyEmail(email)
 	if !ok {
 		return nil, nil //nolint:nilnil // an email that maps to no account

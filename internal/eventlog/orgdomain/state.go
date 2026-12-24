@@ -682,9 +682,10 @@ func BotLevel(permissions map[string]string) Permission {
 
 func installKey(orgLogin, slug string) string { return fold(orgLogin) + "/" + fold(slug) }
 
-// accountTaken reports whether a login is in use by a user or organisation.
+// accountTaken reports whether a login is in use by a user or organisation, or
+// is GitHub's own.
 func (d *Domain) accountTaken(login string) bool {
-	return d.users[fold(login)] != nil || d.orgs[fold(login)] != nil || login == HarnessActor
+	return d.users[fold(login)] != nil || d.orgs[fold(login)] != nil || login == HarnessActor || IsWebFlow(login)
 }
 
 // requireActor returns an error unless ev's actor can act.

@@ -83,7 +83,7 @@ What Ruby 2.6 answers, for the matcher's test table:
 | **Linear history** | `required_linear_history` | `requiresLinearHistory` |
 | **Admins included** | `enforce_admins` | `isAdminEnforced` |
 | **Locked** (read-only) | `lock_branch` | `lockBranch` |
-| … a fork's locked branch may still sync | `allow_fork_syncing` | `lockAllowsFetchAndMerge` |
+| … a fork's locked branch may still [sync](domain-git.md#syncing-a-fork) | `allow_fork_syncing` | `lockAllowsFetchAndMerge` |
 | **Push restricted** to people, teams, Apps | `restrictions` `{users, teams, apps}` (null: off) | `restrictsPushes`, `pushAllowances`; `pushActorIds` |
 | … creating a matching branch too | `block_creations` | `blocksCreations` |
 | **Force pushes allowed** to everyone who can push | `allow_force_pushes` | `allowsForcePushes` |
@@ -444,7 +444,7 @@ An App may also write rules. With `administration:write` its installation reads 
 
 ## Not modelled
 
-[Rulesets](rulesets.md), which apply beside the rule, the strictest winning, are a model of their own. The [merge queue](merge-queue.md), which waits on the same blocks as [auto-merge](domain-pull-requests.md#auto-merge) does, is a model of its own too, for a ruleset's and for [protection's own](merge-queue.md#turning-it-on). Required deployments. Custom roles with "bypass branch protections" or "push protected branch" (Enterprise). `allow_fork_syncing` is stored and has no effect until [merge-upstream](../tasks/backlog/merge-upstream.md) is served. The past-week rule on which contexts the settings page offers isn't an API rule.
+[Rulesets](rulesets.md), which apply beside the rule, the strictest winning, are a model of their own. The [merge queue](merge-queue.md), which waits on the same blocks as [auto-merge](domain-pull-requests.md#auto-merge) does, is a model of its own too, for a ruleset's and for [protection's own](merge-queue.md#turning-it-on). Required deployments. Custom roles with "bypass branch protections" or "push protected branch" (Enterprise). The past-week rule on which contexts the settings page offers isn't an API rule.
 
 ## Build state
 

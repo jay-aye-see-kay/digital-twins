@@ -321,3 +321,51 @@ func (s *service) ReposMerge(ctx context.Context, req *oas.ReposMergeReq, params
 	}
 	return &out, nil
 }
+
+// The words of a sync refused, which are the description's of its statuses:
+// GitHub's own aren't known (believed).
+const (
+	msgSyncConflict = "The branch could not be synced because of a merge conflict"
+	msgSyncFailed   = "The branch could not be synced for some other reason"
+)
+
+// ReposMergeUpstream is POST /repos/{owner}/{repo}/merge-upstream, a fork's
+// "Sync fork": 200 with the branch at its upstream's commit. The words of the
+// answer are the description's example's, which is a fast-forward; what GitHub
+// says when there is nothing to sync, and the merge commit it makes when both
+// have moved, aren't documented, so each is refused by name.
+func (s *service) ReposMergeUpstream(ctx context.Context, req *oas.ReposMergeUpstreamReq, params oas.ReposMergeUpstreamParams) (oas.ReposMergeUpstreamRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	if err := s.writeGate(x, v); err != nil {
+		return nil, err
+	}
+	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)
+	if err != nil {
+		return nil, err
+	}
+	err = s.command(x, v, prdomain.ForkSynced{Repo: r.FullName(), Branch: req.Branch}, refusals{
+		cases: append(x.protectedMerge("syncing a branch"),
+			refusalCase{err: prdomain.ErrNothingToMerge, answer: func() error {
+				return x.notImplemented("GitHub's answer to syncing a branch that is not behind its upstream")
+			}},
+			refusalCase{err: prdomain.ErrSyncUnmodelled, answer: func() error {
+				return x.notImplemented("GitHub's answer to a sync other than a fast-forward from an upstream the caller can read")
+			}},
+			refusalCase{err: prdomain.ErrBranchConflict, answer: func() error { return x.fail(http.StatusConflict, msgSyncConflict) }},
+			refusalCase{err: prdomain.ErrNoUpstream, answer: func() error { return x.fail(http.StatusUnprocessableEntity, msgSyncFailed) }},
+		),
+		notAllowed: func() error { return x.fail(http.StatusForbidden, msgMergeNeedsAdmin) },
+	})
+	if err != nil {
+		return nil, err
+	}
+	parent, err := s.reader.RepoByID(ctx, v, *r.ParentID)
+	if err != nil {
+		return nil, fmt.Errorf("upstream: %w", err)
+	}
+	from := parent.Owner.Login + ":" + req.Branch
+	return &oas.MergedUpstream{
+		Message:   oas.NewOptString("Successfully fetched and fast-forwarded from upstream " + from),
+		MergeType: oas.NewOptMergedUpstreamMergeType(oas.MergedUpstreamMergeTypeFastForward), BaseBranch: oas.NewOptString(from),
+	}, nil
+}

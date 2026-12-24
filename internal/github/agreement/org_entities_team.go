@@ -299,14 +299,15 @@ func repoTeams() entity {
 }
 
 // instantUTC reads REST's local timestamp with milliseconds (an
-// organisation invitation's created_at, "2025-04-07T20:00:00.000+10:00") as
+// organisation invitation's created_at, "2025-04-07T20:00:00.000+10:00", or
+// "Z" for a reader with no time zone) as
 // GraphQL's DateTime, the same instant in UTC.
 func instantUTC(v any, present bool) (any, bool) {
 	s, ok := v.(string)
 	if !ok {
 		return v, present
 	}
-	t, err := time.Parse("2006-01-02T15:04:05.000-07:00", s)
+	t, err := time.Parse("2006-01-02T15:04:05.000Z07:00", s)
 	if err != nil {
 		return v, present
 	}

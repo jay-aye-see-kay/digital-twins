@@ -111,7 +111,7 @@ type RulesetChecks struct {
 }
 
 // UpdateRule is updates forbidden. FetchAndMerge, a fork's branch taking its
-// upstream's commits, is kept and shown alone, as ProtectionRule.ForkSyncing.
+// upstream's commits, lets ForkSynced past it, as ProtectionRule.ForkSyncing does.
 type UpdateRule struct {
 	FetchAndMerge *bool `json:"fetch_and_merge,omitempty"`
 }

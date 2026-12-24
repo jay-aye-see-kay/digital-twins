@@ -28,9 +28,8 @@ type ProtectionRule struct {
 	LinearHistory bool `json:"linear_history,omitempty"`
 	// EnforceAdmins holds admins to the rule too (WhoPasses).
 	EnforceAdmins bool `json:"enforce_admins,omitempty"`
-	// Lock makes the branch read-only. ForkSyncing, a fork's locked branch
-	// taking its upstream's commits, is kept and shown alone: merge-upstream,
-	// the one operation it would let through, isn't served.
+	// Lock makes the branch read-only. ForkSyncing lets a fork's locked branch
+	// take its upstream's commits all the same (ForkSynced).
 	Lock        bool `json:"lock,omitempty"`
 	ForkSyncing bool `json:"fork_syncing,omitempty"`
 	// Pushers is who may push, nil for no restriction. A list that names

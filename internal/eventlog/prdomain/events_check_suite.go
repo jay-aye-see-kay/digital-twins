@@ -353,7 +353,7 @@ func (p CheckSuitePreferencesSet) apply(d *Domain, _ eventlog.Event) {
 
 // PushOf is the repository and branch a push moves, for the push system of
 // check suites: commits pushed, a contents write (a file committed or
-// deleted, a branch committed) and a merge of branches name it; a pull
+// deleted, a branch committed), a merge of branches and a fork's sync name it; a pull
 // request's merge moves its base, which the caller looks up from number
 // (non-zero then, and branch ""). ok is false for every other event,
 // directly moved refs included (believed: docs/domain-checks.md lists
@@ -370,6 +370,8 @@ func PushOf(p eventlog.Payload) (repo, branch string, number int, ok bool) {
 		return p.Repo, p.Branch, 0, true
 	case BranchesMerged:
 		return p.Repo, p.Base, 0, true
+	case ForkSynced:
+		return p.Repo, p.Branch, 0, true
 	case PRMerged:
 		return p.Repo, "", p.Number, true
 	case MergeGroupMerged:

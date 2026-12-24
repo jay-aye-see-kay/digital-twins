@@ -260,6 +260,9 @@ func TestRepositoryEventWebhooksWithheld(t *testing.T) {
 		{"starred", by(world.Bob, "repo_starred", star), []string{"star created", "watch started"}},
 		{"its user removed", event("collaborator_removed", `{"repo":"acme/ledger","user":"bob"}`), []string{"star deleted W118"}},
 		{"a stargazer blocked", event("user_blocked", `{"blocker":"acme","user":"frank"}`), []string{"star deleted W118"}},
+		{"starred again", by(world.Alice, "repo_starred", star), []string{"star created", "watch started"}},
+		{"made public", event("repo_visibility_changed", `{"repo":"acme/ledger","visibility":"public"}`), []string{"repository publicized", "public "}},
+		{"made private, which takes its stars", event("repo_visibility_changed", `{"repo":"acme/ledger","visibility":"private"}`), []string{"repository privatized", "star deleted W118"}},
 		{"removed with no star", event("collaborator_removed", `{"repo":"acme/ledger","user":"alice"}`), []string{}},
 	} {
 		if got := withheldFor(h.told(step.do)); !slices.Equal(got, step.want) {

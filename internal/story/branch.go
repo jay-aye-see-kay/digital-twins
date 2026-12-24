@@ -19,6 +19,14 @@ func (r *RepoRef) MergeBranch(base, head, message string) *RepoRef {
 	return r
 }
 
+// SyncFork brings a fork's branch up to its upstream's (card 274), as GitHub's
+// "Sync fork" does.
+func (r *RepoRef) SyncFork(branch string) *RepoRef {
+	r.w.settle()
+	r.w.emit(r.actor, prdomain.ForkSynced{Repo: r.name, Branch: branch})
+	return r
+}
+
 // Revert reverts the commit target points at (a branch, a ref in full) onto
 // the tip of onto, on the new branch branch, as GitHub's revert of a merged
 // pull request does before it opens the revert's pull request (card 124).

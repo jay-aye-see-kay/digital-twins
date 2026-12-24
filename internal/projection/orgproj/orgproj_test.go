@@ -726,6 +726,41 @@ func TestRemovedCollaboratorUnstars(t *testing.T) {
 	w.do("dave", orgdomain.RepoStarred{Repo: "acme/api"})
 }
 
+// TestGoingPrivateTakesStars covers the believed rule from GitHub's page on
+// visibility (docs/domain.md, stars and watching): a repository made private
+// loses its stars and watchers, and keeps who ignores it; made public again it
+// starts from none.
+func TestGoingPrivateTakesStars(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	w := newWorld(t, time.Second).base()
+	w.do("dave", orgdomain.RepoStarred{Repo: "acme/web"})
+	w.do("dave", orgdomain.RepoSubscriptionSet{Repo: "acme/web", State: orgdomain.Ignored})
+	w.do("bob", orgdomain.RepoSubscriptionSet{Repo: "acme/web", State: orgdomain.Subscribed})
+	rd := orgproj.NewReader(w.proj)
+	repo, err := rd.Repo(ctx, "alice", "acme/web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stars, subs, err := rd.StarCounts(ctx, repo.ID); err != nil || stars == 0 || subs == 0 {
+		t.Fatalf("before: %d stars, %d subscribers, %v", stars, subs, err)
+	}
+	for _, v := range []orgdomain.Visibility{orgdomain.Private, orgdomain.Public} {
+		w.do("alice", orgdomain.RepoVisibilityChanged{Repo: "acme/web", Visibility: v})
+		if stars, subs, err := rd.StarCounts(ctx, repo.ID); err != nil || stars != 0 || subs != 0 {
+			t.Errorf("made %s: %d stars, %d subscribers, %v", v, stars, subs, err)
+		}
+	}
+	if s, err := rd.ViewerSubscription(ctx, "dave", "acme/web"); err != nil || s == nil {
+		t.Errorf("dave's ignoring: %v, %v; want it kept", s, err)
+	}
+	w.do("dave", orgdomain.RepoStarred{Repo: "acme/web"}) // the domain has forgotten his star
+	if got, want := w.dump(), w.rebuilt(); got != want {
+		t.Errorf("the rebuilt projection differs:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 // TestBlockTakesStars covers the believed rule from card 078 (docs/domain.md
 // Blocks): an organisation's block takes the user's stars and watches on its
 // repositories, and refuses new ones until it is lifted.

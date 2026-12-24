@@ -32044,6 +32044,109 @@ func (s *Server) handleReposMergeRequest(args [2]string, argsEscaped bool, w htt
 	}
 }
 
+// handleReposMergeUpstreamRequest handles repos/merge-upstream operation.
+//
+// Sync a branch of a forked repository to keep it up-to-date with the upstream repository.
+//
+// POST /repos/{owner}/{repo}/merge-upstream
+func (s *Server) handleReposMergeUpstreamRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposMergeUpstreamOperation,
+			ID:   "repos/merge-upstream",
+		}
+	)
+	params, err := decodeReposMergeUpstreamParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposMergeUpstreamRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposMergeUpstreamRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposMergeUpstreamOperation,
+			OperationSummary: "Sync a fork branch with the upstream repository",
+			OperationID:      "repos/merge-upstream",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ReposMergeUpstreamReq
+			Params   = ReposMergeUpstreamParams
+			Response = ReposMergeUpstreamRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposMergeUpstreamParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposMergeUpstream(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposMergeUpstream(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposMergeUpstreamResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleReposPingWebhookRequest handles repos/ping-webhook operation.
 //
 // This will trigger a [ping event] to be sent to the hook.

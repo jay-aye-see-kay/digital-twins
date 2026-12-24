@@ -1,12 +1,14 @@
 package rest
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
-	_ "time/tzdata" // localZone's offsets on any host, so the binary stays hermetic
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -20,33 +22,36 @@ import (
 
 func timestamp(t time.Time) string { return projection.FormatTime(t) }
 
-// localZone is the time zone of the few timestamps GitHub renders in local
-// time rather than UTC: an organisation invitation's created_at (and an App
-// installation's created_at and updated_at, not served). Every one captured
-// is in +11:00 with milliseconds, "2026-11-28T23:54:52.000+11:00"
-// (org-users 001, 015, 616; scopes 063), Melbourne's summer offset, where the
-// lab's owner set up the org and its App. Believed: the zone is the viewer's
-// or the inviter's profile time zone (both were the owner in every capture);
-// the twin models no profile time zones, so it uses Melbourne for everyone.
-// time/tzdata is embedded, so the offset follows the date (+10:00 in winter)
-// on any host.
-const localZone = "Australia/Melbourne"
-
-// localTimestamp is t in localZone with milliseconds, as GitHub renders an
-// organisation invitation's created_at.
-func localTimestamp(t time.Time) (string, error) {
-	loc, err := time.LoadLocation(localZone)
-	if err != nil {
-		return "", fmt.Errorf("local timestamp: %w", err)
+// zoneOf is the time zone of the few timestamps GitHub renders in local time
+// rather than UTC: an organisation invitation's, an App installation's and a
+// signing key's to who reads them, and a branch protection rule's in its
+// webhook to who changed it. It is where GitHub last knew the user to be
+// (Account.Zone), and UTC for whoever has no such place: nobody, an App, or a
+// user GitHub knows none of.
+//
+// Every one captured is in +11:00 with milliseconds,
+// "2026-11-28T23:54:52.000+11:00" (org-users 001, 015, 616; scopes 063), read
+// by the lab's owner, in Melbourne, who had also made each; an App's JWT gets
+// the same times in UTC (org-apps 003 and 004). Believed: so the zone is the
+// reader's, not the maker's.
+func (s *service) zoneOf(ctx context.Context, login auth.Viewer) (*time.Location, error) {
+	if login == "" || strings.HasSuffix(string(login), orgdomain.BotSuffix) {
+		return time.UTC, nil
 	}
-	return t.In(loc).Format("2006-01-02T15:04:05.000-07:00"), nil
+	a, err := s.reader.User(ctx, string(login))
+	if errors.Is(err, orgproj.ErrNotFound) {
+		return time.UTC, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("time zone of %s: %w", login, err)
+	}
+	return a.Zone(), nil
 }
 
-// utcMsTimestamp is t in UTC with milliseconds, as GitHub renders an
-// installation's times to its App (installationObj). It never fails; the
-// error is localTimestamp's signature.
-func utcMsTimestamp(t time.Time) (string, error) {
-	return t.UTC().Format("2006-01-02T15:04:05.000Z"), nil
+// localTimestamp is t in a zone (zoneOf) with milliseconds: an offset, or Z in
+// UTC (captured: org-apps 003).
+func localTimestamp(t time.Time, zone *time.Location) string {
+	return t.In(zone).Format("2006-01-02T15:04:05.000Z07:00")
 }
 
 func avatar(id int64) string { return urls.Avatar(id, nil) }

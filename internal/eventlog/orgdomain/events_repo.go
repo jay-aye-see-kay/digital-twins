@@ -259,7 +259,11 @@ func (p RepoVisibilityChanged) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p RepoVisibilityChanged) apply(d *Domain, _ eventlog.Event) {
-	d.repos[fold(p.Repo)].visibility = p.Visibility
+	r := d.repos[fold(p.Repo)]
+	r.visibility = p.Visibility
+	if p.Visibility == Private {
+		d.eraseStars(r)
+	}
 }
 
 // RepoArchived is a repository admin archiving a repository.

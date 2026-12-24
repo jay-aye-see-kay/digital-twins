@@ -12,12 +12,12 @@ import (
 // one for a selection of all (believed: GitHub's page calls them "an array of
 // repository objects that the installation can access"). requester, who asked
 // an owner to install the App, is left out: nobody asks here.
-func installationPayload(_ context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error) {
+func installationPayload(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error) {
 	about, ok := p.About.(webhook.AboutInstallation)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s about a %T", ErrRepresentation, p.Event, p.About)
 	}
-	in, err := s.payloadInstallation(x, p)
+	in, err := s.payloadInstallation(ctx, x, p)
 	if err != nil {
 		return nil, err
 	}
@@ -26,12 +26,12 @@ func installationPayload(_ context.Context, s *service, x *exchange, p webhook.P
 
 // installationRepositoriesPayload is the installation, now, and what it gained
 // or lost. requester is required here, and null: nobody asks.
-func installationRepositoriesPayload(_ context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error) {
+func installationRepositoriesPayload(ctx context.Context, s *service, x *exchange, p webhook.Payload) (*obj, error) {
 	about, ok := p.About.(webhook.AboutInstallationRepos)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s about a %T", ErrRepresentation, p.Event, p.About)
 	}
-	in, err := s.payloadInstallation(x, p)
+	in, err := s.payloadInstallation(ctx, x, p)
 	if err != nil {
 		return nil, err
 	}
@@ -44,10 +44,10 @@ func installationRepositoriesPayload(_ context.Context, s *service, x *exchange,
 // payloadInstallation is the installation as its App reads it: with the App's
 // JWT, which is what reads an installation over REST, so its times are UTC
 // (installationObj).
-func (s *service) payloadInstallation(x *exchange, p webhook.Payload) (*obj, error) {
+func (s *service) payloadInstallation(ctx context.Context, x *exchange, p webhook.Payload) (*obj, error) {
 	app := *x
 	app.cred = orgproj.Credential{Viewer: x.viewer, App: p.To.AppSlug}
-	return s.installationObj(&app, *p.Installation)
+	return s.installationObj(ctx, &app, *p.Installation)
 }
 
 // payloadRepoRows are repositories as installation payloads list them.

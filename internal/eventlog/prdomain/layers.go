@@ -46,6 +46,8 @@ type RulesetExtras struct {
 	// Creation and Update let nobody make a matching branch, or move one, a
 	// merge included.
 	Creation, Update bool
+	// FetchAndMerge lets a fork's branch take its upstream's commits past Update.
+	FetchAndMerge bool
 	// Methods are the merge methods it allows, nil for all of them.
 	Methods []gitmodel.MergeMethod
 	// ChecksNotOnCreate lets a branch be made at a commit without the required
@@ -71,6 +73,9 @@ func RulesetLayer(id int64, r Ruleset) Layer {
 			ForcePushes: !rules.NonFastForward, Deletions: !rules.Deletion, MergeQueue: rules.MergeQueue,
 		},
 		Ruleset: &RulesetExtras{Creation: rules.Creation, Update: rules.Update != nil, Bypass: r.Bypass},
+	}
+	if u := rules.Update; u != nil {
+		out.Ruleset.FetchAndMerge = u.FetchAndMerge != nil && *u.FetchAndMerge
 	}
 	if p := rules.PullRequest; p != nil {
 		out.Rule.Reviews, out.Rule.Conversations, out.Ruleset.Methods = &p.Reviews, p.Conversations, p.Methods

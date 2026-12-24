@@ -199,6 +199,9 @@ pull-request-review-request: users teams
 # 046, 064; pr-bumps 388).
 pull-request-merge-result: sha merged message
 
+# POST /repos/{owner}/{repo}/merge-upstream
+merged-upstream: message merge_type base_branch
+
 # GET / (meta/root): URL templates, every one derived from the API's origin
 # (or, for current_user_authorizations_html_url, GitHub's web origin), so all
 # are served. authorizations_url and hub_url are 2022-11-28 only.
