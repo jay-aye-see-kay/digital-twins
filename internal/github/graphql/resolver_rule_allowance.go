@@ -154,43 +154,49 @@ func (r *Resolver) allowanceNode(ctx context.Context, id string) (model.Node, er
 	return dismissalAllowance(id, rule), nil
 }
 
-// allowedActor is any of the three unions of who an allowance names, which
-// have the same members.
+// allowedActor is any of the unions of who an allowance or a bypass names, which
+// have these members.
 type allowedActor interface {
 	model.PushAllowanceActor
 	model.BranchActorAllowanceActor
 	model.ReviewDismissalAllowanceActor
+	model.BypassActor // a ruleset's (card 231)
 }
 
-// allowedActorOf is who an allowance names, null for one that is gone. A team
-// the viewer can't see is refused by name, as REST's lists are: GitHub's
-// answer isn't known, and null would hide that someone is named.
+// allowedActorOf is who an allowance names, null for one that is gone.
 func (r *Resolver) allowedActorOf(ctx context.Context, id string) (allowedActor, error) {
 	_, a, ok, err := r.allowanceOf(ctx, id)
 	if err != nil || !ok {
 		return nil, err
 	}
-	switch a.Kind {
+	return r.actorNamed(ctx, a.Kind, a.ID)
+}
+
+// actorNamed is someone a rule or a ruleset names. A team the viewer can't see
+// is refused by name, as REST's lists are: GitHub's answer isn't known, and
+// null would hide that someone is named.
+func (r *Resolver) actorNamed(ctx context.Context, kind prproj.AllowedKind, id int64) (allowedActor, error) {
+	switch kind {
 	case prproj.AllowedTeam:
-		t, err := r.reader.TeamByID(ctx, viewerOf(ctx), a.ID)
+		t, err := r.reader.TeamByID(ctx, viewerOf(ctx), id)
 		if errors.Is(err, orgproj.ErrNotFound) {
 			return nil, viewerNI(ctx, "for a team the viewer can't see")
 		}
 		if err != nil {
-			return nil, fmt.Errorf("twin: a protection rule's team: %w", err)
+			return nil, fmt.Errorf("twin: a rule's team: %w", err)
 		}
 		return teamModel(t), nil
 	case prproj.AllowedApp:
-		app, err := r.reader.AppByID(ctx, a.ID)
+		app, err := r.reader.AppByID(ctx, id)
 		if err != nil {
-			return nil, fmt.Errorf("twin: a protection rule's App: %w", err)
+			return nil, fmt.Errorf("twin: a rule's App: %w", err)
 		}
 		return appModel(app)
 	case prproj.AllowedUser:
 	}
-	u, err := r.reader.AccountByID(ctx, a.ID, orgproj.KindUser)
+	u, err := r.reader.AccountByID(ctx, id, orgproj.KindUser)
 	if err != nil {
-		return nil, fmt.Errorf("twin: a protection rule's user: %w", err)
+		return nil, fmt.Errorf("twin: a rule's user: %w", err)
 	}
 	return userModel(u), nil
 }

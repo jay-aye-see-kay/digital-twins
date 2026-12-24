@@ -27,5 +27,6 @@ func allEntities() []entity {
 		checkRollupEntities(),
 		branchEntities(),
 		contentsEntities(),
+		rulesetEntities(),
 	)
 }

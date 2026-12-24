@@ -161,6 +161,14 @@ func (Unimplemented) PullRequest() exec.PullRequestResolver { return Unimplement
 // UnimplementedPullRequest answers "not implemented" for every field of PullRequest.
 type UnimplementedPullRequest struct{}
 
+// PullRequestParameters returns exec.PullRequestParametersResolver implementation.
+func (Unimplemented) PullRequestParameters() exec.PullRequestParametersResolver {
+	return UnimplementedPullRequestParameters{}
+}
+
+// UnimplementedPullRequestParameters answers "not implemented" for every field of PullRequestParameters.
+type UnimplementedPullRequestParameters struct{}
+
 // PullRequestReview returns exec.PullRequestReviewResolver implementation.
 func (Unimplemented) PullRequestReview() exec.PullRequestReviewResolver {
 	return UnimplementedPullRequestReview{}
@@ -229,6 +237,30 @@ func (Unimplemented) RepositoryInvitation() exec.RepositoryInvitationResolver {
 // UnimplementedRepositoryInvitation answers "not implemented" for every field of RepositoryInvitation.
 type UnimplementedRepositoryInvitation struct{}
 
+// RepositoryRule returns exec.RepositoryRuleResolver implementation.
+func (Unimplemented) RepositoryRule() exec.RepositoryRuleResolver {
+	return UnimplementedRepositoryRule{}
+}
+
+// UnimplementedRepositoryRule answers "not implemented" for every field of RepositoryRule.
+type UnimplementedRepositoryRule struct{}
+
+// RepositoryRuleset returns exec.RepositoryRulesetResolver implementation.
+func (Unimplemented) RepositoryRuleset() exec.RepositoryRulesetResolver {
+	return UnimplementedRepositoryRuleset{}
+}
+
+// UnimplementedRepositoryRuleset answers "not implemented" for every field of RepositoryRuleset.
+type UnimplementedRepositoryRuleset struct{}
+
+// RepositoryRulesetBypassActor returns exec.RepositoryRulesetBypassActorResolver implementation.
+func (Unimplemented) RepositoryRulesetBypassActor() exec.RepositoryRulesetBypassActorResolver {
+	return UnimplementedRepositoryRulesetBypassActor{}
+}
+
+// UnimplementedRepositoryRulesetBypassActor answers "not implemented" for every field of RepositoryRulesetBypassActor.
+type UnimplementedRepositoryRulesetBypassActor struct{}
+
 // RequestReviewsByLoginPayload returns exec.RequestReviewsByLoginPayloadResolver implementation.
 func (Unimplemented) RequestReviewsByLoginPayload() exec.RequestReviewsByLoginPayloadResolver {
 	return UnimplementedRequestReviewsByLoginPayload{}
@@ -252,6 +284,14 @@ func (Unimplemented) RequiredStatusCheckDescription() exec.RequiredStatusCheckDe
 
 // UnimplementedRequiredStatusCheckDescription answers "not implemented" for every field of RequiredStatusCheckDescription.
 type UnimplementedRequiredStatusCheckDescription struct{}
+
+// RequiredStatusChecksParameters returns exec.RequiredStatusChecksParametersResolver implementation.
+func (Unimplemented) RequiredStatusChecksParameters() exec.RequiredStatusChecksParametersResolver {
+	return UnimplementedRequiredStatusChecksParameters{}
+}
+
+// UnimplementedRequiredStatusChecksParameters answers "not implemented" for every field of RequiredStatusChecksParameters.
+type UnimplementedRequiredStatusChecksParameters struct{}
 
 // RerequestReviewsPayload returns exec.RerequestReviewsPayloadResolver implementation.
 func (Unimplemented) RerequestReviewsPayload() exec.RerequestReviewsPayloadResolver {
@@ -2279,6 +2319,10 @@ func (UnimplementedPullRequest) ViewerSubscription(ctx context.Context, obj *mod
 	var zero *model.SubscriptionState
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedPullRequestParameters) RequireExtraApprovalForUnattributedChanges(ctx context.Context, obj *model.PullRequestParameters) (bool, error) {
+	var zero bool
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedPullRequestReview) BodyHTML(ctx context.Context, obj *model.PullRequestReview) (string, error) {
 	var zero string
 	return zero, notImplemented(ctx)
@@ -2595,6 +2639,10 @@ func (UnimplementedRef) Repository(ctx context.Context, obj *model.Ref) (*model.
 	var zero *model.Repository
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRef) Rules(ctx context.Context, obj *model.Ref, after *string, before *string, first *int, last *int, orderBy *model.RepositoryRuleOrder) (*model.RepositoryRuleConnection, error) {
+	var zero *model.RepositoryRuleConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRef) Target(ctx context.Context, obj *model.Ref) (model.GitObject, error) {
 	var zero model.GitObject
 	return zero, notImplemented(ctx)
@@ -2723,6 +2771,14 @@ func (UnimplementedRepository) RepositoryTopics(ctx context.Context, obj *model.
 	var zero *model.RepositoryTopicConnection
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRepository) Ruleset(ctx context.Context, obj *model.Repository, databaseID int, includeParents *bool) (*model.RepositoryRuleset, error) {
+	var zero *model.RepositoryRuleset
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepository) Rulesets(ctx context.Context, obj *model.Repository, after *string, before *string, first *int, includeParents *bool, last *int, targets []model.RepositoryRulesetTarget) (*model.RepositoryRulesetConnection, error) {
+	var zero *model.RepositoryRulesetConnection
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRepository) SecurityPolicyURL(ctx context.Context, obj *model.Repository) (*string, error) {
 	var zero *string
 	return zero, notImplemented(ctx)
@@ -2783,6 +2839,30 @@ func (UnimplementedRepositoryInvitation) Inviter(ctx context.Context, obj *model
 	var zero *model.User
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedRepositoryRule) Parameters(ctx context.Context, obj *model.RepositoryRule) (model.RuleParameters, error) {
+	var zero model.RuleParameters
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepositoryRule) RepositoryRuleset(ctx context.Context, obj *model.RepositoryRule) (*model.RepositoryRuleset, error) {
+	var zero *model.RepositoryRuleset
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepositoryRuleset) BypassActors(ctx context.Context, obj *model.RepositoryRuleset, after *string, before *string, first *int, last *int) (*model.RepositoryRulesetBypassActorConnection, error) {
+	var zero *model.RepositoryRulesetBypassActorConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepositoryRuleset) Rules(ctx context.Context, obj *model.RepositoryRuleset, after *string, before *string, first *int, last *int, typeArg *model.RepositoryRuleType) (*model.RepositoryRuleConnection, error) {
+	var zero *model.RepositoryRuleConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepositoryRuleset) Source(ctx context.Context, obj *model.RepositoryRuleset) (model.RuleSource, error) {
+	var zero model.RuleSource
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRepositoryRulesetBypassActor) Actor(ctx context.Context, obj *model.RepositoryRulesetBypassActor) (model.BypassActor, error) {
+	var zero model.BypassActor
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedRequestReviewsByLoginPayload) RequestedReviewersEdge(ctx context.Context, obj *model.RequestReviewsByLoginPayload) (*model.UserEdge, error) {
 	var zero *model.UserEdge
 	return zero, notImplemented(ctx)
@@ -2793,6 +2873,10 @@ func (UnimplementedRequestReviewsPayload) RequestedReviewersEdge(ctx context.Con
 }
 func (UnimplementedRequiredStatusCheckDescription) App(ctx context.Context, obj *model.RequiredStatusCheckDescription) (*model.App, error) {
 	var zero *model.App
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedRequiredStatusChecksParameters) DoNotEnforceOnCreate(ctx context.Context, obj *model.RequiredStatusChecksParameters) (bool, error) {
+	var zero bool
 	return zero, notImplemented(ctx)
 }
 func (UnimplementedRerequestReviewsPayload) RequestedReviewersEdge(ctx context.Context, obj *model.RerequestReviewsPayload) (*model.UserEdge, error) {

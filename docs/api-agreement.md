@@ -132,6 +132,8 @@ Value mappings that aren't differences are `restMap`s on the columns: `mergeable
 
 For required checks, the `checks` shard seeds a rule and two statuses on the base branch of `acme/api#3`. It compares the combined status read **by branch name** (a SHA omits `required`) with `StatusContext.isRequired(pullRequestNumber: 3)` on the same commit, testing both required and optional statuses. The `comments` shard compares REST branches’ `protected` flags with the presence of `Ref.branchProtectionRule`. The reader installation lacks access to GraphQL rules but still compares branch names and tips in the original branch entities. A whole rule is compared where a test writes one: `TestProtectionRESTWritesReadBackAcrossAPIs` reads REST’s protection of a branch, its bypass list included, against `Ref.branchProtectionRule` and `Ref.refUpdateRule` after each write. REST does not list rule objects or expose a required flag on check runs; GraphQL tests cover those reads separately.
 
+Rulesets (`ruleset_entities.go`, the `checks` shard too, whose worlds alone have any): a repository's, one whole with its rules' types and who gets past it, and a branch's rules, asked of GraphQL oldest ruleset first, as REST lists them. frank's is disabled, which both APIs refuse by name to all but him. The reader installation is left out, since both refuse it by name before anything else (R13 in [rulesets](rulesets.md#open-questions)).
+
 ## Adding a domain
 
 Each domain is a small change:

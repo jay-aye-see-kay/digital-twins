@@ -748,7 +748,7 @@ func repoCases() []bumpCase {
 		{name: "branch protection rule's checks edited", typ: "branch_protection_rule_edited", event: fixed(`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"strict":true,"required":[{"context":"ci/build"}]}}}}`), want: nothing},
 		{name: "branch protection rule created", typ: "branch_protection_rule_created", event: fixed(`{"actor":"owen","type":"branch_protection_rule_created","payload":{"repo":"acme/api","pattern":"release/*","rule":{"reviews":{"approvals":1}}}}`), want: nothing},
 		{name: "branch protection rule deleted", typ: "branch_protection_rule_deleted", event: fixed(`{"actor":"owen","type":"branch_protection_rule_deleted","payload":{"repo":"acme/api","pattern":"release/*"}}`), want: nothing},
-		// A ruleset changes nothing's but its own, which no API serves yet (believed).
+		// A ruleset changes nothing's but its own (believed).
 		{name: "ruleset created", typ: "repository_ruleset_created", event: fixed(`{"actor":"owen","type":"repository_ruleset_created","payload":{"repo":"acme/api","ruleset":` + emptyRuleset + `}}`), want: nothing},
 		{name: "ruleset edited", typ: "repository_ruleset_edited", event: func(b *bumpRun) string {
 			return `{"actor":"owen","type":"repository_ruleset_edited","payload":{"repo":"acme/api","id":` + b.lastSeq() + `,"ruleset":` + emptyRuleset + `}}`

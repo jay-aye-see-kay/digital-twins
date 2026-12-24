@@ -123,6 +123,9 @@ models:
     fields:
       # Card 144: the branches' rules.
       branchProtectionRules: { resolver: true }
+      # Card 231: its rulesets.
+      ruleset: { resolver: true }
+      rulesets: { resolver: true }
       object: { resolver: true }
       submodules: { resolver: true }
       owner: { resolver: true }
@@ -186,6 +189,8 @@ models:
       branchProtectionRule: { resolver: true }
       # Card 176: the same rule, for anyone who sees the branch.
       refUpdateRule: { resolver: true }
+      # Card 231: what every matching ruleset asks.
+      rules: { resolver: true }
   # Card 093: the issues a label, a milestone and an issue type are on.
   Label:
     fields:
@@ -569,6 +574,37 @@ models:
     fields:
       viewerAllowedToDismissReviews: { resolver: true }
       viewerCanPush: { resolver: true }
+  # Card 231: a ruleset, its rules and who gets past it.
+  RepositoryRuleset:
+    fields:
+      bypassActors: { resolver: true }
+      rules: { resolver: true }
+      source: { resolver: true }
+  RepositoryRule:
+    fields:
+      parameters: { resolver: true }
+      repositoryRuleset: { resolver: true }
+  RepositoryRulesetBypassActor:
+    fields:
+      actor: { resolver: true }
+  # What a request may leave out, which reads back as nobody knows what (R16):
+  # the fields aren't null, so the model says that it was.
+  PullRequestParameters:
+    extraFields:
+      ExtraApproval:
+        type: "*bool"
+        description: requireExtraApprovalForUnattributedChanges, nil where it was left out.
+        overrideTags: 'json:"-"'
+    fields:
+      requireExtraApprovalForUnattributedChanges: { resolver: true }
+  RequiredStatusChecksParameters:
+    extraFields:
+      NotOnCreate:
+        type: "*bool"
+        description: doNotEnforceOnCreate, nil where it was left out.
+        overrideTags: 'json:"-"'
+    fields:
+      doNotEnforceOnCreate: { resolver: true }
   RequiredStatusCheckDescription:
     fields:
       app: { resolver: true }
