@@ -45,9 +45,9 @@ type Validator struct {
 	Bodies  map[string]string `json:"bodies"`
 	Schemas map[string]*node  `json:"schemas"`
 	omitted []omission
-	// corrected are what the schemas have wrong: fields sent beyond them, and
-	// nulls they don't allow.
-	extra, null []omission
+	// corrected are what the schemas have wrong: fields sent beyond them,
+	// nulls they don't allow, and values their lists of values lack.
+	extra, null, values []omission
 }
 
 // omission is a line of omitted.txt: a field of a named schema, by its path
@@ -57,6 +57,7 @@ type Validator struct {
 type omission struct {
 	schema, path, reason string
 	sometimes            bool
+	value                string // for a line of values
 	// pattern is whether schema is a pattern of path.Match, not a name:
 	// listed compares a name without matching it.
 	pattern bool
@@ -160,7 +161,8 @@ func (v *Validator) correct(corrected string) error {
 		}
 		field, rest, _ := strings.Cut(line, " ")
 		kind, reason, _ := strings.Cut(rest, " ")
-		o := omission{reason: strings.TrimSpace(reason)}
+		kind, value, _ := strings.Cut(kind, ":")
+		o := omission{reason: strings.TrimSpace(reason), value: value}
 		o.named(field)
 		some, lacks := v.has(o)
 		switch {
@@ -172,8 +174,10 @@ func (v *Validator) correct(corrected string) error {
 			v.extra = append(v.extra, o)
 		case kind == "null" && some:
 			v.null = append(v.null, o)
+		case kind == "value" && value != "" && some:
+			v.values = append(v.values, o)
 		default:
-			return fmt.Errorf("%w: corrected.txt's %s: want extra and a field a schema lacks, or null and one there is", errSchemas, line)
+			return fmt.Errorf("%w: corrected.txt's %s: want extra and a field a schema lacks, or null or value:one and one there is", errSchemas, line)
 		}
 		seen[field] = true
 	}
@@ -217,6 +221,8 @@ func (n *node) has(field string) bool {
 	switch {
 	case !ok:
 		return false
+	case list && !nested:
+		return p.Items != nil
 	case list:
 		return p.has("[]." + rest)
 	case nested:
@@ -324,7 +330,9 @@ func (v *Validator) check(s *node, value any, p place) result {
 		return r
 	}
 	if s.Enum != nil && !slices.ContainsFunc(s.Enum, func(e any) bool { return reflect.DeepEqual(e, value) }) {
-		r.problemf(p, "is %v, not one of %v", value, s.Enum)
+		if o, corrected := listed(v.values, p); !corrected || value != o.value {
+			r.problemf(p, "is %v, not one of %v", value, s.Enum)
+		}
 	}
 	if text, ok := value.(string); ok && !isFormat(s.Format, text) {
 		r.problemf(p, "is %q, not a %s", text, s.Format)
