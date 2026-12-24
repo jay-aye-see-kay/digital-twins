@@ -91,7 +91,8 @@ func pullChildTables() []string {
 	) STRICT, WITHOUT ROWID`,
 		// Asynchronous merge requests (REST's merge-async, card 121), by
 		// the UUID from the sequence of the pr_merged that asked: what was
-		// sent, as its result echoes it, and the merge commit it made.
+		// sent, as its result echoes it, and the merge commit it made,
+		// NULL for one that added the pull request to a merge queue.
 		// at is the request's time, which is when it last changed: the
 		// twin merges in the same tick.
 		`CREATE TABLE merge_requests (
@@ -102,7 +103,7 @@ func pullChildTables() []string {
 		action TEXT NOT NULL,
 		expected_head_sha TEXT NOT NULL,
 		bypass_rules INTEGER NOT NULL,
-		merge_commit_sha TEXT NOT NULL,
+		merge_commit_sha TEXT,
 		at TEXT NOT NULL
 	) STRICT`,
 

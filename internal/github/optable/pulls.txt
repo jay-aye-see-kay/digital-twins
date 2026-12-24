@@ -245,7 +245,7 @@ pulls/merge | "" | - | contents=write | allowed | pr_merged, head_ref_deleted
 # Events: A pull request's branch updated with its base, and the asynchronous
 # merge (card 121): no recording sends either.
 pulls/update-branch          | "" | - | pull_requests=write | allowed | branches_merged
-pulls/merge-async            | "" | - | contents=write | allowed | pr_merged, head_ref_deleted
+pulls/merge-async            | "" | - | contents=write | allowed | pr_merged, head_ref_deleted, pr_enqueued
 pulls/get-merge-async-result | "" | - | contents=write
 
 # Card 124: the merge mutations, on the events REST's pulls/merge and
@@ -364,7 +364,7 @@ repos/get-repo-ruleset-version | "" | - | administration=write
 
 # Card 222: auto-merge, which no recording sends. The merge it leads to is the
 # twin's own event, not the mutation's.
-Mutation.enablePullRequestAutoMerge  | auto_merge_enabled
+Mutation.enablePullRequestAutoMerge  | auto_merge_enabled, pr_enqueued
 Mutation.disablePullRequestAutoMerge | auto_merge_disabled
 
 # Card 257: the merge queue, which no recording sends. What the queue then does is

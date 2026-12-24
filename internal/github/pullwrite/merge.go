@@ -254,8 +254,7 @@ func mergeRefused(err error) (MergeResult, bool) {
 	return 0, false
 }
 
-// asyncBypass refuses an asynchronous merge that doesn't ask for a direct one where the
-// base has a merge queue, and one without bypass_rules past
+// asyncBypass refuses an asynchronous merge without bypass_rules past
 // anything the base branch's layers hold it for (cards 145, 170, 174 and 232) by
 // someone that layer lets past it (prdomain.WhoPasses: an admin, a bypasser of
 // the reviews, or a ruleset's bypass actor): the domain lets them past, as
@@ -263,18 +262,12 @@ func mergeRefused(err error) (MergeResult, bool) {
 // Each layer is asked for itself, though another may hold them too. nil for any
 // other merge.
 func asyncBypass(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p prproj.Pull, ask prdomain.PRMerged) (*reviewwrite.Unsupported, error) {
-	if ask.Async == nil {
+	if ask.Async == nil || ask.Async.BypassRules {
 		return nil, nil //nolint:nilnil // not refused
 	}
 	by, layers, err := reader.LayersFor(ctx, v, p.Repository, p.BaseBranch)
 	if err != nil {
 		return nil, fmt.Errorf("the rule on %s: %w", p.BaseBranch, err)
-	}
-	if u, err := asyncQueued(layers, ask); u != nil || err != nil {
-		return u, err
-	}
-	if ask.Async.BypassRules {
-		return nil, nil //nolint:nilnil // not refused
 	}
 	return asyncUnasked(ctx, reader, v, p, ask, by, layers)
 }
@@ -342,19 +335,6 @@ func asyncUnasked(ctx context.Context, reader *prproj.Reader, v prproj.Viewer, p
 		return asyncPast(l, "a required linear history"), nil
 	}
 	return nil, nil //nolint:nilnil // not refused
-}
-
-// asyncQueued refuses an asynchronous merge that would add the pull request to its
-// base's merge queue.
-func asyncQueued(layers []prdomain.Layer, ask prdomain.PRMerged) (*reviewwrite.Unsupported, error) {
-	q, err := prdomain.QueueOf(layers)
-	if err != nil {
-		return nil, fmt.Errorf("the merge queue: %w", err)
-	}
-	if q == nil || ask.Async.Action != prdomain.AsyncDefault {
-		return nil, nil //nolint:nilnil // not refused
-	}
-	return &reviewwrite.Unsupported{What: "an asynchronous merge into a branch with a merge queue, which adds the pull request to it"}, nil
 }
 
 // asyncPast is asyncBypass's refusal of a merge past what a layer asks for.

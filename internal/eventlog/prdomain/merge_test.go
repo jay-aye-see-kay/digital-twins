@@ -129,7 +129,7 @@ func TestMergeGateAllows(t *testing.T) {
 }
 
 // An asynchronous merge (card 121) carries what was asked: an action of
-// default or direct_merge (no merge queue is modelled), and a method of
+// default or direct_merge (a merge queue is a pr_enqueued), and a method of
 // "default" (a merge commit) or the merge's own; anything else is invalid.
 func TestAsyncMergeChecks(t *testing.T) {
 	t.Parallel()

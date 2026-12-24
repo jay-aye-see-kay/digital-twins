@@ -36,8 +36,8 @@ var (
 	ErrAutoMergeOff = errors.New("the repository doesn't allow auto-merge")
 	// ErrAutoMergeNoRule means the base branch has no protection rule.
 	ErrAutoMergeNoRule = errors.New("the base branch has no protection rule to wait for")
-	// ErrAutoMergeReady means nothing holds the merge, so there is nothing to
-	// wait for.
+	// ErrAutoMergeReady means nothing holds the merge, or keeps it out of its
+	// base's merge queue, so there is nothing to wait for.
 	ErrAutoMergeReady = errors.New("the pull request can be merged now")
 	// ErrAutoMergeOn means it is enabled already: GitHub answers with what is
 	// there, so a command handler appends nothing.
@@ -63,7 +63,9 @@ func AutoMergeCase(err error) string {
 // AutoMergeEnabled is a person with write asking for a pull request to be merged,
 // as them, once its base branch's rule holds it no more. The merge made then is a
 // PRMerged with the method, title and message given here; without a title or a
-// message it has the ones a merge at that moment would.
+// message it has the ones a merge at that moment would. Where the base has a merge
+// queue, it is a PREnqueued instead, and none of the three counts: the queue has its own
+// method and words.
 //
 // It is refused where GitHub refuses it, or isn't known to take it: a repository
 // that doesn't allow auto-merge or the method; a pull request that isn't open, is
@@ -130,9 +132,6 @@ func (p AutoMergeEnabled) check(d *Domain, ev eventlog.Event) error {
 	if len(layers) == 0 {
 		return fmt.Errorf("%w: %w: %q", eventlog.ErrNotAllowed, ErrAutoMergeNoRule, pr.base)
 	}
-	if err := d.noAutoMergeInto(a.rs, pr.base); err != nil {
-		return err
-	}
 	for _, l := range layers {
 		if err := d.held(ev, a, l, BlockRestricted, restrictedRefusal(pr, l)); err != nil {
 			return err
@@ -140,6 +139,12 @@ func (p AutoMergeEnabled) check(d *Domain, ev eventlog.Event) error {
 	}
 	if ExemptFromMerge(d.ruleActor(ev, a), layers) {
 		return unmodelledAutoMerge(autoMergeExempt)
+	}
+	if queue, err := QueueOf(layers); err != nil || queue != nil {
+		if err == nil {
+			err = d.waitsToQueue(ev, a, pr, layers, queue.Method)
+		}
+		return err
 	}
 	if p.Method == gitmodel.MergeCommit && AsksOf(layers).LinearHistory {
 		return unmodelledAutoMerge("a merge commit where the rule asks for a linear history")
@@ -151,6 +156,24 @@ func (p AutoMergeEnabled) check(d *Domain, ev eventlog.Event) error {
 	switch err := merge.ready(d, ev, a, pr); {
 	case err == nil:
 		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrAutoMergeReady, p.Number)
+	case !canWait(err):
+		return err
+	}
+	return nil
+}
+
+// waitsToQueue refuses auto-merge on a branch with a merge queue where there is nothing
+// to wait for, or what is waited for wouldn't let the queue take the pull request.
+func (d *Domain) waitsToQueue(ev eventlog.Event, a access, pr *pull, layers []Layer, method gitmodel.MergeMethod) error {
+	if pr.queued != nil {
+		return unmodelledAutoMerge("enabling it on a pull request in a merge queue (Q82)")
+	}
+	if err := d.landable(ev, a, pr, layers, method); err != nil {
+		return err
+	}
+	switch err := d.readyToQueue(ev, a, pr, layers, method); {
+	case err == nil:
+		return fmt.Errorf("%w: %w: #%d", eventlog.ErrNotAllowed, ErrAutoMergeReady, pr.number)
 	case !canWait(err):
 		return err
 	}
@@ -279,8 +302,9 @@ func (*Domain) deletesHead(info orgdomain.RepoInfo, pr *pull) bool {
 var _ eventlog.Follower = (*Domain)(nil)
 
 // Follow implements eventlog.Follower: the merge of the pull request whose
-// auto-merge was enabled first, of those nothing holds any more, by its enabler;
-// and after such a merge, the deletion of its head branch where the repository
+// auto-merge was enabled first, of those nothing holds any more, by its enabler, or
+// its adding to its base's merge queue; and after such a merge, the deletion of its
+// head branch where the repository
 // asks for it, as after a merge by hand. Who can merge, and what holds it, is
 // PRMerged's check, asked of the enabler; whoever caused last doesn't matter. What
 // the merge queues do comes after (followQueues).
@@ -300,11 +324,20 @@ func (d *Domain) Follow(last eventlog.Event) (eventlog.Draft, bool) {
 		if d.current(w.rs.fullName) != w.rs {
 			continue // deleted
 		}
-		if next, ok := d.allowed(last, w.pr.auto.enabler, w.pr.auto.merge); ok {
+		if next, ok := d.allowed(last, w.pr.auto.enabler, d.awaited(w)); ok {
 			return next, true
 		}
 	}
 	return d.followQueues(last)
+}
+
+// awaited is what auto-merge does once nothing holds the pull request.
+func (d *Domain) awaited(w waitingPull) eventlog.Payload {
+	merge := w.pr.auto.merge
+	if queue, err := QueueOf(d.layers(w.rs, w.pr.base)); err != nil || queue != nil {
+		return PREnqueued{Repo: merge.Repo, Number: merge.Number, Auto: true}
+	}
+	return merge
 }
 
 // allowed is an event right after the last by an actor, if it can be recorded.
@@ -339,7 +372,7 @@ func AutoMergeEnds(p eventlog.Payload) (AutoMergeEnd, bool) {
 }
 
 // autoMergeEnded forgets the auto-merges the event ended, by what it is or by the
-// head it pushed, and stops waiting for a pull request merged. It follows
+// head it pushed, and stops waiting for a pull request merged or enqueued. It follows
 // trackHeads, whose moves say who pushed. The projection derives the same
 // (prproj's runAutoMerge).
 func (d *Domain) autoMergeEnded(ev eventlog.Event) {
@@ -367,12 +400,15 @@ func (d *Domain) pushedWithoutWrite(ev eventlog.Event, w waitingPull) bool {
 	return d.voter(ev.Actor, w.rs.fullName) != VoterWriter
 }
 
-// strandsAutoMerge says a repository's settings would turn off auto-merge, or the
+// strandsAutoMerge says a repository's new settings would turn off auto-merge, or the
 // method asked for, under a pull request that has it enabled
-// (orgdomain.KnowAutoMerges).
+// (orgdomain.KnowAutoMerges). A merge queue has its own method, so one that waits for
+// it may have asked for a method that is off already.
 func (d *Domain) strandsAutoMerge(repo string, s orgdomain.RepoSettings) bool {
 	rs := d.current(repo)
+	info, _ := d.org.Repo(repo)
 	return rs != nil && slices.ContainsFunc(d.waiting, func(w waitingPull) bool {
-		return w.rs == rs && (!s.AllowAutoMerge || !MethodAllowed(s, nil, w.pr.auto.merge.Method))
+		method := w.pr.auto.merge.Method
+		return w.rs == rs && (!s.AllowAutoMerge || MethodAllowed(info.Settings, nil, method) && !MethodAllowed(s, nil, method))
 	})
 }

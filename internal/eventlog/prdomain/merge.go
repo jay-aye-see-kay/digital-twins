@@ -100,8 +100,8 @@ type PRMerged struct {
 
 // AsyncMerge is how an asynchronous merge was asked for, as its result
 // echoes it: the merge_method sent ("default" when none was, the method
-// itself being PRMerged's), the merge_action ("default" or "direct_merge":
-// the twin has no merge queue) and bypass_rules.
+// itself being PRMerged's), the merge_action and bypass_rules. One that adds the pull
+// request to a merge queue is PREnqueued's, any other PRMerged's.
 type AsyncMerge struct {
 	Method      string `json:"method"`
 	Action      string `json:"action"`
@@ -109,11 +109,12 @@ type AsyncMerge struct {
 }
 
 // The values an asynchronous merge's request takes: "default", for a
-// merge_method or merge_action not sent, and "direct_merge". A merge queue
-// ("merge_queue") isn't modelled, so "default" merges directly.
+// merge_method or merge_action not sent, which enqueues where the base has a merge
+// queue and merges elsewhere, "direct_merge" and "merge_queue".
 const (
 	AsyncDefault      = "default"
 	AsyncActionDirect = "direct_merge"
+	AsyncActionQueue  = "merge_queue"
 )
 
 // EventType implements eventlog.Payload.
@@ -231,14 +232,14 @@ func MethodAllowed(s orgdomain.RepoSettings, layers []Layer, method gitmodel.Mer
 	return false
 }
 
-// check refuses an asynchronous request the twin can't make: a merge queue,
-// or a method sent that isn't the merge's.
+// check refuses an asynchronous request that isn't the merge's: one for a merge
+// queue, or by another method.
 func (a *AsyncMerge) check(method gitmodel.MergeMethod) error {
 	switch {
 	case a == nil:
 		return nil
 	case a.Action != AsyncDefault && a.Action != AsyncActionDirect:
-		return fmt.Errorf("%w: merge_action %q (want default or direct_merge: no merge queue is modelled)", eventlog.ErrInvalid, a.Action)
+		return fmt.Errorf("%w: merge_action %q (want default or direct_merge: merge_queue is a pr_enqueued)", eventlog.ErrInvalid, a.Action)
 	case a.Method != AsyncDefault && a.Method != string(method):
 		return fmt.Errorf("%w: the merge_method sent, %q, isn't the merge's %q", eventlog.ErrInvalid, a.Method, method)
 	case a.Method == AsyncDefault && method != gitmodel.MergeCommit:
