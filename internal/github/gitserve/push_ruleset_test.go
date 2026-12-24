@@ -3,6 +3,10 @@ package gitserve_test
 import (
 	"fmt"
 	"net/http"
+	"os"
+	"os/exec"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -62,4 +66,64 @@ func TestPushUnderRulesets(t *testing.T) {
 	p.refused(alice, want, ":kept", ":stable", "main:cut/a", "main:free")
 	p.refused(owen, append(ruled("checked/a", "checked%2Fa", "2 of 2 required status checks are expected."), rejected("main -> checked/a", byRuleset)), "main:checked/a")
 	p.taken(alice, "free", next, "main:free")
+}
+
+// TestPushPastRulesets: a real push that rulesets' bypass actors make is taken and
+// told what it got past, a line for each, for every branch it moved, made or
+// deleted; and told nothing where no rule is broken, where only protection let them
+// past (R11) or where the bypass is for merges alone, which refuses it.
+func TestPushPastRulesets(t *testing.T) { //nolint:funlen // one world, push by push
+	t.Parallel()
+	g := newGitTwin(t)
+	alice, owen := world.Token(world.Alice), world.Token(world.Owner)
+	p := g.pusher()
+	old := p.git("rev-parse", "HEAD")
+	p.git("push", "--quiet", p.remote("acme/api", alice), "main:refs/heads/kept", "main:refs/heads/stable", "main:refs/heads/old")
+	g.protect("stable", aRule(false, ""))
+	next := p.commit("one.txt")
+	past := func(name, include, rules, mode string) {
+		t.Helper()
+		g.ruleset(name, include, rules+`,"bypass":[{"user":"alice","mode":"`+mode+`"},{"org_admins":true,"mode":"always"}]`)
+	}
+	past("kept", "refs/heads/kept", `{"non_fast_forward":true,"checks":{"required":[{"context":"ci"},{"context":"lint"}]}}`, "always")
+	past("more", "refs/heads/kept", `{"checks":{"required":[{"context":"ci"},{"context":"docs"}]}}`, "always")
+	past("cut", "refs/heads/cut/*", `{"creation":true}`, "always")
+	past("old", "refs/heads/old", `{"deletion":true}`, "always")
+	past("merges", "refs/heads/merged", `{"creation":true}`, "pull_request")
+
+	says := func(token string, want []string, args ...string) {
+		t.Helper()
+		cmd := exec.CommandContext(t.Context(), "git", append([]string{"push", p.remote("acme/api", token)}, args...)...) //nolint:gosec // the test's own arguments
+		cmd.Dir, cmd.Env = p.dir, append(os.Environ(), p.env...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("push %v: %v: %s", args, err, out)
+		}
+		var got []string
+		for line := range strings.Lines(string(out)) {
+			if line = strings.Join(strings.Fields(line), " "); strings.HasPrefix(line, "remote: ") {
+				got = append(got, line)
+			}
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("push %v says\n%s\nwant\n%s", args, strings.Join(got, "\n"), strings.Join(want, "\n"))
+		}
+	}
+	bypassed := func(branch string, words ...string) []string {
+		out := append(make([]string, 0, 1+len(words)), "remote: Bypassed rule violations for refs/heads/"+branch+":")
+		for _, w := range words {
+			out = append(out, "remote: - "+w)
+		}
+		return out
+	}
+	const checks = "3 of 3 required status checks are expected."
+	says(alice, bypassed("kept", checks), "main:kept")
+	says(alice, bypassed("kept", "Cannot force-push to this branch", checks), "--force", old+":refs/heads/kept")
+	// Git puts deletions first.
+	says(alice, append(bypassed("old", "Cannot delete this branch"), bypassed("cut/a", "Cannot create ref due to creations being restricted.")...), ":old", "main:cut/a", "main:free")
+	says(owen, nil, "main:stable")
+	p.refused(alice, append(ruled("merged", "merged", "Cannot create ref due to creations being restricted."), rejected("main -> merged", byRuleset)), "main:merged")
+	if got := refs(t, p.mirror("acme/api", alice)); got["refs/heads/kept"] != old || got["refs/heads/cut/a"] != next || got["refs/heads/old"] != "" {
+		t.Errorf("the refs after the pushes: %v", got)
+	}
 }

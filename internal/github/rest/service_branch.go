@@ -240,6 +240,12 @@ func (s *service) ReposRenameBranch(ctx context.Context, req *oas.ReposRenameBra
 	if err != nil {
 		return nil, err
 	}
+	switch unknown, err := s.pulls.RenameLeavesRuleset(ctx, v, r, params.Branch, req.NewName); {
+	case err != nil:
+		return nil, fmt.Errorf("the rulesets on %s: %w", req.NewName, err)
+	case unknown:
+		return nil, x.notImplemented("whether GitHub calls a branch protected that only a ruleset holds (" + req.NewName + ", R18)")
+	}
 	err = s.command(x, v, prdomain.BranchRenamed{Repo: r.FullName(), Branch: params.Branch, NewName: req.NewName}, refusals{
 		cases: append(x.protectedMerge("renaming a branch to a name"), refusalCase{err: prdomain.ErrDefaultBranchNeedsAdmin, answer: func() error {
 			return x.notImplemented("GitHub's answer to renaming the default branch without admin")

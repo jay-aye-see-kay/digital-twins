@@ -109,9 +109,9 @@ func dismissStale(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, bran
 // and 4: the sample's approvals that left it null, and the change request an
 // approval outvoted). A bot has its App's ID; one uninstalled has no permission
 // row.
-func votesOf(ctx context.Context, tx *sql.Tx) (map[int64][]vote, error) {
+func votesOf(ctx context.Context, q projection.Querier) (map[int64][]vote, error) {
 	votes := map[int64][]vote{}
-	_, err := queryAll(ctx, tx, func(r *sql.Rows) (struct{}, error) {
+	_, err := queryAll(ctx, q, func(r *sql.Rows) (struct{}, error) {
 		var (
 			x                     vote
 			pull                  int64
@@ -169,20 +169,10 @@ func writeDecisions(ctx context.Context, tx *sql.Tx) error {
 	}
 	files := ownersFiles{}
 	for _, p := range pulls {
-		asks, err := p.asks(ctx, tx, files)
+		d, err := p.decide(ctx, tx, votes[p.id], files)
 		if err != nil {
 			return err
 		}
-		cast := make([]prdomain.Vote, len(votes[p.id]))
-		for i, v := range votes[p.id] {
-			if len(asks.Owned) > 0 {
-				if v.Teams, err = teamsOf(ctx, tx, p.org, key(v.login)); err != nil {
-					return err
-				}
-			}
-			cast[i] = v.Vote
-		}
-		d := prdomain.Decide(asks, cast)
 		// NULL is GraphQL's null.
 		if err := exec(ctx, tx, `UPDATE pulls SET review_decision = ?1, review_asked = ?2, review_unknown = ?3 WHERE id = ?4
 			AND (review_decision IS NOT ?1 OR review_asked <> ?2 OR review_unknown <> ?3)`,
@@ -191,4 +181,41 @@ func writeDecisions(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// decide is prdomain.Decide of what is asked and the reviews of the pull request.
+func (p askedPull) decide(ctx context.Context, q projection.Querier, votes []vote, files ownersFiles) (prdomain.Decision, error) {
+	asks, err := p.asks(ctx, q, files)
+	if err != nil {
+		return prdomain.Decision{}, err
+	}
+	cast := make([]prdomain.Vote, len(votes))
+	for i, v := range votes {
+		if len(asks.Owned) > 0 {
+			if v.Teams, err = teamsOf(ctx, q, p.org, key(v.login)); err != nil {
+				return prdomain.Decision{}, err
+			}
+		}
+		cast[i] = v.Vote
+	}
+	return prdomain.Decide(asks, cast), nil
+}
+
+// LayerDecision is what the reviews of a pull request the viewer has read are to
+// one of its base's layers, as the domain's merge asks each. Pull.Decision is what
+// they are to all of them.
+func (r *Reader) LayerDecision(ctx context.Context, v Viewer, p Pull, l prdomain.Layer) (prdomain.Decision, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return prdomain.Decision{}, err
+	}
+	votes, err := votesOf(ctx, e.db)
+	if err != nil {
+		return prdomain.Decision{}, err
+	}
+	a := prdomain.AsksOf([]prdomain.Layer{l})
+	return askedPull{
+		id: p.ID, repo: p.RepoID, org: p.Repository.Owner.ID, base: p.BaseBranch,
+		approvals: a.Approvals, codeOwners: a.CodeOwners, lastPush: a.LastPush,
+	}.decide(ctx, e.db, votes[p.ID], ownersFiles{})
 }

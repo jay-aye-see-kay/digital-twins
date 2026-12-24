@@ -176,8 +176,9 @@ func TestDoorsUnderAPullRequestRuleset(t *testing.T) {
 // TestMergesUnderAnUpdateRule: a ruleset that forbids updates blocks a merge by
 // itself, for a writer and an admin, over both APIs and asynchronously, and beside
 // a protection rule, which the admin is past, viewerCanMergeAsAdmin is refused by
-// name (R17); false where the rule holds them too, or nothing could merge it.
-func TestMergesUnderAnUpdateRule(t *testing.T) {
+// name (R17); false where the rule holds them too, or nothing could merge it. So it
+// is for a ruleset's bypass actor, but false for one past it at a merge alone.
+func TestMergesUnderAnUpdateRule(t *testing.T) { //nolint:funlen // one world, case by case
 	t.Parallel()
 	c, tw := newLifecycleTwin(t)
 	owner := c
@@ -219,6 +220,36 @@ func TestMergesUnderAnUpdateRule(t *testing.T) {
 	protect(false)
 	owner.object(owner.do(http.MethodPut, freeze, `{"rules":[{"type":"deletion"}]}`), http.StatusOK)
 	asAdmin("a ruleset that asks nothing of a merge", "true")
+
+	past := func(actor float64, kind, mode string) {
+		t.Helper()
+		owner.object(owner.do(http.MethodPut, freeze, fmt.Sprintf(`{"rules":[{"type":"update"}],"bypass_actors":[{"actor_id":%.0f,"actor_type":%q,"bypass_mode":%q}]}`, actor, kind, mode)), http.StatusOK)
+	}
+	me, _ := c.object(c.do(http.MethodGet, "/user", ""), http.StatusOK)["id"].(float64)
+	writer := &doors{owner: owner, who: c, tw: tw, node: id}
+	for _, x := range []struct {
+		actor         float64
+		kind, mode    string
+		admin, writer string
+	}{
+		{5, "RepositoryRole", "pull_request", "false", "false"},
+		{5, "RepositoryRole", "always", "?", "false"},
+		{4, "RepositoryRole", "always", "?", "false"}, // R4; and protection holds the writer
+		{me, "User", "always", "?", "false"},
+	} {
+		past(x.actor, x.kind, x.mode)
+		asAdmin(x.kind+" "+x.mode, x.admin)
+		if got := writer.says("viewerCanMergeAsAdmin"); got != x.writer {
+			t.Errorf("viewerCanMergeAsAdmin for a writer, %s %s: %s, want %s", x.kind, x.mode, got, x.writer)
+		}
+	}
+	owner.do(http.MethodDelete, apiProtection, "")
+	for mode, want := range map[string]string{"always": "?", "pull_request": "false"} {
+		past(me, "User", mode)
+		if got := writer.says("viewerCanMergeAsAdmin"); got != want {
+			t.Errorf("viewerCanMergeAsAdmin for a writer past the only ruleset, %s: %s, want %s", mode, got, want)
+		}
+	}
 }
 
 // TestAutoMergeUnderARuleset: auto-merge can be enabled where only a ruleset holds

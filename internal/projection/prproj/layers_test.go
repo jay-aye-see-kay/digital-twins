@@ -184,6 +184,73 @@ func TestRulesetLayersAgree(t *testing.T) {
 	}
 }
 
+// TestRulesetBypassAgrees: rulesets whose bypass actors are of each kind, given,
+// changed and taken away, as people gain and lose the roles and teams listed:
+// after every event the domain and the projection have the same layers, see each
+// person the same, and so let the same people past each block.
+func TestRulesetBypassAgrees(t *testing.T) {
+	t.Parallel()
+	w, api, _ := askedWorld(asking(1, false, false, false))
+	w.Do("alice", orgdomain.AppRegistered{Slug: "ruler", Name: "Ruler", Owner: "acme"})
+	w.Do("alice", orgdomain.AppInstalled{App: "ruler", Org: "acme", Selection: orgdomain.SelectionAll, Permissions: map[string]string{"contents": "write"}})
+	const always, merges = prdomain.BypassAlways, prdomain.BypassPullRequest
+	rules := prdomain.RulesetRules{Creation: true, Update: &prdomain.UpdateRule{}, Deletion: true}
+	set := func(name string, bypass ...prdomain.BypassActor) {
+		api.By("alice").Ruleset(name, prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefAll}, Rules: rules, Bypass: bypass})
+	}
+	set("one", prdomain.BypassActor{Role: orgdomain.Write, Mode: always}, prdomain.BypassActor{OrgAdmins: true, Mode: merges})
+	set("two", prdomain.BypassActor{Team: "web", Mode: merges}, prdomain.BypassActor{User: "bob", Mode: always}, prdomain.BypassActor{App: "ruler", Mode: always})
+	w.Do("alice", orgdomain.CollaboratorPermissionChanged{Repo: "acme/api", User: "erin", Permission: orgdomain.Maintain})
+	api.By("bob").RenameBranch("feature", "topic") // always past both
+	set("one", prdomain.BypassActor{Role: orgdomain.Admin, Mode: always}, prdomain.BypassActor{Team: "web", Mode: always})
+	w.Do("alice", orgdomain.TeamMemberRemoved{Org: "acme", Team: "crew", Member: "carol"})
+	set("two")
+	api.By("alice").DeleteRuleset("two")
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw, seen := newTwin(t), map[string]bool{}
+	tw.replay(events, func(i int, ev eventlog.Event) {
+		tw.now = ev.At
+		if _, there := tw.org.Repo("acme/api"); !there || len(tw.pr.Rulesets("acme/api")) == 0 {
+			return
+		}
+		what := fmt.Sprintf("event %d (%s)", i+1, ev.Type())
+		tw.checkLayers(what)
+		reader := orgproj.NewReader(tw.proj)
+		for _, login := range []string{"alice", "bob", "carol", "erin", "dave"} {
+			repo, err := reader.Repo(t.Context(), orgproj.Viewer(login), "acme/api")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, layers, err := prproj.NewReader(tw.proj, reader).LayersFor(t.Context(), orgproj.Viewer(login), repo, "main")
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := tw.pr.RuleActor("acme/api", login)
+			if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", want) {
+				t.Fatalf("%s: the projection has %+v, the domain %+v", what, got, want)
+			}
+			for _, l := range layers {
+				for _, atMerge := range []bool{true, false} {
+					seen[fmt.Sprint(prdomain.WhoPasses(got, l, prdomain.BlockUpdate, atMerge))] = true
+				}
+			}
+		}
+	})
+	if len(seen) < 3 {
+		t.Errorf("only these ways past: %v", seen)
+	}
+	before := tw.dump()
+	if err := tw.proj.Rebuild(tw.log.Events()); err != nil {
+		t.Fatal(err)
+	}
+	if tw.dump() != before {
+		t.Error("a rebuild differs")
+	}
+}
+
 // TestTwoLayersAgree: under each pair of rules, the domain and the projection
 // have the same layers and make the same of a pull request with something for
 // each block to hold.

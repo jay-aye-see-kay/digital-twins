@@ -32,7 +32,6 @@ func TestHarnessSeedsARuleset(t *testing.T) {
 	for rules, named := range map[string]string{
 		`{"signatures":true}`: "the rule required_signatures",
 		`{"merge_queue":{}}`:  "the rule merge_queue",
-		`{"deletion":true}`:   "bypass actors on a ruleset with rules",
 	} {
 		if r := seed("strict", rules); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, "ruleset not modelled: "+named) {
 			t.Errorf("a ruleset with %s: %d %s, want it refused naming %s", rules, r.status, r.body, named)

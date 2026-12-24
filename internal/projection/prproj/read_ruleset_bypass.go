@@ -2,9 +2,7 @@ package prproj
 
 import (
 	"context"
-	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
@@ -20,15 +18,9 @@ func (r *Reader) RulesetBypass(ctx context.Context, v Viewer, repo orgproj.Repo,
 	if err != nil {
 		return "", err
 	}
-	slug, bot := strings.CutSuffix(string(v), orgdomain.BotSuffix)
-	a := prdomain.RuleActor{Login: slug, Bot: bot, Role: repo.Permission}
-	if a.Teams, err = teamsOf(ctx, e.db, repo.Owner.ID, key(string(v))); err != nil {
-		return "", err
-	}
-	owns, err := queryAll(ctx, e.db, scanOne[int64], `SELECT m.user_id FROM memberships m JOIN actors a ON a.id = m.user_id
-		WHERE m.org_id = ? AND a.login_key = ? AND m.state = 'active' AND m.role = 'admin'`, repo.Owner.ID, key(string(v)))
+	a, err := e.ruleActor(ctx, v, repo)
 	if err != nil {
 		return "", err
 	}
-	return prdomain.RulesetBypass(a, len(owns) > 0, x.Says.Bypass) //nolint:wrapcheck // the domain's refusal, for the API to name
+	return prdomain.RulesetBypass(a, x.Says.Bypass) //nolint:wrapcheck // the domain's refusal, for the API to name
 }

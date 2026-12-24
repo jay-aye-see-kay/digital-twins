@@ -252,9 +252,9 @@ func queryAll[T any](ctx context.Context, q projection.Querier, scan func(*sql.R
 
 // one runs a query for a single value an apply needs; no row is the
 // projection and the log disagreeing.
-func one[T any](ctx context.Context, tx *sql.Tx, query string, args ...any) (T, error) {
+func one[T any](ctx context.Context, q rowQuerier, query string, args ...any) (T, error) {
 	var v T
-	if err := tx.QueryRowContext(ctx, query, args...).Scan(&v); err != nil {
+	if err := q.QueryRowContext(ctx, query, args...).Scan(&v); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return v, fmt.Errorf("%w: lookup found no row", projection.ErrApply)
 		}

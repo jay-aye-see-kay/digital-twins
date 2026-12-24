@@ -178,8 +178,8 @@ func ownersToAsk(ctx context.Context, tx *sql.Tx, pull int64) (ask []prdomain.Co
 
 // changedPaths are the paths whose owners a pull request's files have, a renamed
 // file's old one among them, as the domain's filePaths.
-func changedPaths(ctx context.Context, tx *sql.Tx, pull int64) ([]string, error) {
-	return queryAll(ctx, tx, scanOne[string], `SELECT path FROM pull_files WHERE pull_id = ?1
+func changedPaths(ctx context.Context, q projection.Querier, pull int64) ([]string, error) {
+	return queryAll(ctx, q, scanOne[string], `SELECT path FROM pull_files WHERE pull_id = ?1
 		UNION SELECT previous_path FROM pull_files WHERE pull_id = ?1 AND previous_path <> ''`, pull)
 }
 

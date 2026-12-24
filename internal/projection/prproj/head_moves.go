@@ -66,8 +66,8 @@ type pullMove struct {
 }
 
 // movesOf are a pull request's moves, oldest first.
-func movesOf(ctx context.Context, tx *sql.Tx, pull int64) ([]pullMove, error) {
-	return queryAll(ctx, tx, func(r *sql.Rows) (pullMove, error) {
+func movesOf(ctx context.Context, q projection.Querier, pull int64) ([]pullMove, error) {
+	return queryAll(ctx, q, func(r *sql.Rows) (pullMove, error) {
 		var (
 			m  pullMove
 			by sql.NullInt64
@@ -134,30 +134,30 @@ type ownersFile struct {
 	err    error
 }
 
-func (f ownersFiles) of(ctx context.Context, tx *sql.Tx, b ownedBranch) ownersFile {
+func (f ownersFiles) of(ctx context.Context, q projection.Querier, b ownedBranch) ownersFile {
 	got, ok := f[b]
 	if !ok {
-		got.owners, got.err = codeOwnersOf(ctx, tx, b.repo, b.name)
+		got.owners, got.err = codeOwnersOf(ctx, q, b.repo, b.name)
 		f[b] = got
 	}
 	return got
 }
 
 // asks is what the layers ask, as the domain's reviewAsks works it out.
-func (p askedPull) asks(ctx context.Context, tx *sql.Tx, files ownersFiles) (prdomain.ReviewAsks, error) {
+func (p askedPull) asks(ctx context.Context, q projection.Querier, files ownersFiles) (prdomain.ReviewAsks, error) {
 	out := prdomain.ReviewAsks{Approvals: p.approvals, LastPush: p.lastPush}
 	if p.codeOwners {
-		paths, err := changedPaths(ctx, tx, p.id)
+		paths, err := changedPaths(ctx, q, p.id)
 		if err != nil {
 			return out, err
 		}
-		f := files.of(ctx, tx, ownedBranch{p.repo, p.base})
+		f := files.of(ctx, q, ownedBranch{p.repo, p.base})
 		if out.Owned, err = prdomain.OwnedFiles(f.owners, f.err, paths); err != nil {
 			return out, fmt.Errorf("%w: %w", projection.ErrSystem, err)
 		}
 	}
 	if p.lastPush {
-		moves, err := movesOf(ctx, tx, p.id)
+		moves, err := movesOf(ctx, q, p.id)
 		if err != nil {
 			return out, err
 		}
