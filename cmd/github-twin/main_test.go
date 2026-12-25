@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -107,27 +108,17 @@ func TestNewClock(t *testing.T) {
 func TestSeedEnd(t *testing.T) {
 	t.Parallel()
 
-	write := func(content string) string {
-		path := filepath.Join(t.TempDir(), "seed.jsonl")
-		if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	got, err := seedEnd(write(`{"at":"2026-03-01T00:00:00Z"}` + "\n\n" + `{"at":"2026-02-01T00:00:00Z"}` + "\n"))
+	got, err := seedEnd([]byte(`{"at":"2026-03-01T00:00:00Z"}` + "\n\n" + `{"at":"2026-02-01T00:00:00Z"}` + "\n"))
 	if want := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC); err != nil || !got.Equal(want) {
 		t.Errorf("seed end = %v, %v; want the latest at, %v", got, err, want)
 	}
-	if got, err = seedEnd(write("")); err != nil || !got.Equal(defaultStart()) {
+	if got, err = seedEnd(nil); err != nil || !got.Equal(defaultStart()) {
 		t.Errorf("an empty seed ends at %v, %v; want the default start", got, err)
 	}
 	for _, bad := range []string{"nope\n", `{"at":"yesterday"}` + "\n", "{}\n"} {
-		if _, err := seedEnd(write(bad)); err == nil || !strings.Contains(err.Error(), "line 1") {
+		if _, err := seedEnd([]byte(bad)); err == nil || !strings.Contains(err.Error(), "line 1") {
 			t.Errorf("%q: error = %v, want one naming line 1", bad, err)
 		}
-	}
-	if _, err := seedEnd(filepath.Join(t.TempDir(), "missing")); !errors.Is(err, os.ErrNotExist) {
-		t.Errorf("missing file: error = %v", err)
 	}
 }
 
@@ -232,6 +223,68 @@ func TestVersionPrintsAndExits(t *testing.T) {
 	}
 	if got := stderr.String(); got != "github-twin dev\n" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// A story's seed file holds the story's own events and names the base world's
+// file, which the binary reads with it: the log is the one the story tells,
+// every event of the base world and then the story's, and the clock starts at
+// the story's last event.
+func TestRunServesAStoryFromItsFile(t *testing.T) {
+	t.Parallel()
+
+	for _, name := range []string{"page-edge-nested", "backfill"} {
+		w, err := world.Tell(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := w.JSONL()
+		if err != nil {
+			t.Fatal(err)
+		}
+		addr, _, stop := runInBackground(t, "-seed-file", "../../internal/world/stories/"+name+".jsonl", "-clock", "manual")
+		if status, body := get(t, "http://"+addr+"/_twin/events"); status != http.StatusOK || body != string(want) {
+			t.Errorf("%s: GET /_twin/events is %d and not the log the story tells", name, status)
+		}
+		if _, body := get(t, "http://"+addr+"/_twin/status"); !strings.Contains(body, `"pending":0`) {
+			t.Errorf("%s: status = %s, want nothing pending", name, body)
+		}
+		if err := stop(); err != nil {
+			t.Errorf("%s: run returned %v on shutdown", name, err)
+		}
+	}
+}
+
+// A story's file with no base beside it, or beside a base of another length
+// than its IDs were made after, fails startup by name.
+func TestRunFailsLoudlyOnAStoryWithoutItsBase(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	story := filepath.Join(dir, "stories", "page-edge-nested.jsonl")
+	delta, err := os.ReadFile("../../internal/world/stories/page-edge-nested.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Dir(story), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(story, delta, 0o600); err != nil { //nolint:gosec // G703: a path in the test's own temporary directory
+		t.Fatal(err)
+	}
+	start := func() error {
+		return run(t.Context(), []string{"-addr", "127.0.0.1:0", "-seed-file", story}, env(nil), io.Discard, nil)
+	}
+	if err := start(); !errors.Is(err, seedfile.ErrBase) || !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), story) {
+		t.Errorf("with no base.jsonl: %v, want ErrBase naming the story's file", err)
+	}
+	base := world.BaseJSONL()
+	shorter := base[:bytes.LastIndexByte(base[:len(base)-1], '\n')+1]
+	if err := os.WriteFile(filepath.Join(dir, "base.jsonl"), shorter, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := start(); !errors.Is(err, seedfile.ErrStale) || !strings.Contains(err.Error(), story) {
+		t.Errorf("with a base.jsonl one event short: %v, want ErrStale naming the story's file", err)
 	}
 }
 

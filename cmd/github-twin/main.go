@@ -25,6 +25,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
@@ -177,17 +178,13 @@ func defaultStart() time.Time {
 	return t
 }
 
-// seedEnd is the time of the last event in a seed file, which is where a
+// seedEnd is the time of the last event in a seed, which is where a
 // clock starts unless told otherwise: everything in the seed is then visible,
 // and nothing is scheduled by accident. A seed's lines are time ordered (the
 // log refuses it otherwise), so this reads each line's "at" and keeps the
 // latest; twin.New does the real validation. An empty seed starts at the
 // default.
-func seedEnd(path string) (time.Time, error) {
-	data, err := os.ReadFile(path) //nolint:gosec // G304: the seed path is the operator's own flag
-	if err != nil {
-		return time.Time{}, fmt.Errorf("seed file: %w", err)
-	}
+func seedEnd(data []byte) (time.Time, error) {
 	end := defaultStart()
 	found := false
 	for i, line := range bytes.Split(data, []byte("\n")) {
@@ -222,16 +219,17 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*t
 	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: newLogger(stderr), Webhooks: rest.NewPayloads(o.origin(addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow, Blobs: blobs}
 	start := defaultStart()
 	if o.seedFile != "" {
-		var err error
-		if start, err = seedEnd(o.seedFile); err != nil {
+		// A seed that extends another (a story's file, over the base world's)
+		// is read with it, as one seed: line numbers count from the base's
+		// first line.
+		seed, err := seedfile.Read(o.seedFile)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // seedfile names the file
+		}
+		if start, err = seedEnd(seed); err != nil {
 			return nil, err
 		}
-		f, err := os.Open(o.seedFile)
-		if err != nil {
-			return nil, fmt.Errorf("seed file: %w", err)
-		}
-		defer f.Close() //nolint:errcheck // a read-only file, closed after New has read it
-		cfg.Seed = f
+		cfg.Seed = bytes.NewReader(seed)
 	}
 	if cfg.Clock, err = o.newClock(start); err != nil {
 		return nil, err
