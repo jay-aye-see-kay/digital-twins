@@ -213,6 +213,10 @@ func TestTokensAreObviouslyFakeAndUnique(t *testing.T) {
 	}
 }
 
+// unbuiltPath is a GET the twin hasn't built, so its answer is of the token
+// alone: the one place to name another when a card builds this one.
+const unbuiltPath = "/orgs/" + world.Org + "/interaction-limits"
+
 // The base world served over HTTP: every viewer's token is accepted (not a
 // 401), and a token nobody issued is refused.
 func TestBaseWorldIsServed(t *testing.T) {
@@ -228,7 +232,7 @@ func TestBaseWorldIsServed(t *testing.T) {
 
 	status := func(token string) int {
 		t.Helper()
-		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+"/orgs/"+world.Org+"/interaction-limits", nil)
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srv.URL+unbuiltPath, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -107,6 +107,26 @@ func ofEvents(ds []deliveryJSON, set map[string]bool) []deliveryJSON {
 	return out
 }
 
+// eventSet is the set of the events named, for ofEvents.
+func eventSet(events ...string) map[string]bool {
+	set := make(map[string]bool, len(events))
+	for _, event := range events {
+		set[event] = true
+	}
+	return set
+}
+
+// listedEvents is the set of the events in a JSON list, as a subscription
+// writes them.
+func listedEvents(t *testing.T, list string) map[string]bool {
+	t.Helper()
+	var events []string
+	if err := json.Unmarshal([]byte(list), &events); err != nil {
+		t.Fatalf("%s: %v", list, err)
+	}
+	return eventSet(events...)
+}
+
 // pushNames are deliveries as "event action", a push as "push ref" with what
 // it says it did, and a withheld one with the open question it names.
 func pushNames(t *testing.T, ds []deliveryJSON) []string {

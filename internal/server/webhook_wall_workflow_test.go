@@ -186,7 +186,7 @@ func TestStoppedInFlight(t *testing.T) {
 	<-reached
 	f.stop()
 	<-hungUp
-	if got, want := names(owedAfter(t, f.fixture, start)), []string{"reviewer installation deleted owed", "reviewer installation created owed"}; !slices.Equal(got, want) || f.twin.Status().Seq != seq {
+	if got, want := names(ofEvents(owedAfter(t, f.fixture, start), installationEvents())), []string{"reviewer installation deleted owed", "reviewer installation created owed"}; !slices.Equal(got, want) || f.twin.Status().Seq != seq {
 		t.Errorf("left %q, want %q; the last event is %d, was %d", got, want, f.twin.Status().Seq, seq)
 	}
 	app.on(nil)

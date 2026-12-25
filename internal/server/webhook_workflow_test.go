@@ -27,6 +27,13 @@ func owedAfter(t *testing.T, f *fixture, seq int64) []deliveryJSON {
 	return slices.DeleteFunc(out.Deliveries, func(d deliveryJSON) bool { return d.Seq <= seq })
 }
 
+// installationEvents are the events an App is sent about itself. A test of them
+// checks every delivery of theirs, and leaves another family's, which the same
+// causes may come to make, to that family's tests.
+func installationEvents() map[string]bool {
+	return eventSet("ping", "installation", "installation_repositories")
+}
+
 func names(ds []deliveryJSON) []string {
 	out := make([]string, 0, len(ds))
 	for _, d := range ds {
@@ -114,11 +121,11 @@ func TestInstallationWebhooks(t *testing.T) { //nolint:funlen // one life, step 
 	s.tell(t, "swapped", "app_installation_changed", s.selected(`"api","ops"`))
 	s.perms = `{"contents":"read","metadata":"read"}`
 	s.tell(t, "accepted", "app_installation_changed", s.selected(`"api","ops"`))
-	early := owedAfter(t, f, start)
+	early := ofEvents(owedAfter(t, f, start), installationEvents())
 	s.tell(t, "all", "app_installation_changed", `{"app":"courier","org":"acme","repository_selection":"all","permissions":`+s.perms+`}`)
 	s.tell(t, "uninstalled", "app_uninstalled", `{"app":"courier","org":"acme"}`)
 
-	got := owedAfter(t, f, start)
+	got := ofEvents(owedAfter(t, f, start), installationEvents())
 	want := []string{
 		"courier ping owed",
 		"courier installation created owed",
@@ -314,13 +321,13 @@ func TestScheduledEventIsOwed(t *testing.T) {
 		`{"at":"2026-12-02T00:00:00Z","actor":"owen","type":"app_uninstalled","payload":{"app":"reviewer","org":"acme"}}`+"\n")...)
 	f := serveEvents(t, seed, time.Date(2026, time.December, 1, 0, 0, 0, 0, time.UTC))
 	loaded := f.twin.Status().Seq
-	if got := owedAfter(t, f, loaded); len(got) != 0 {
+	if got := ofEvents(owedAfter(t, f, loaded), installationEvents()); len(got) != 0 {
 		t.Errorf("before it is due: %v", names(got))
 	}
 	if r := f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"48h"}`); r.status != http.StatusOK {
 		t.Fatalf("clock: %d %s", r.status, r.body)
 	}
-	got := owedAfter(t, f, loaded)
+	got := ofEvents(owedAfter(t, f, loaded), installationEvents())
 	if want := []string{"reviewer installation_repositories added owed", "reviewer installation deleted owed"}; !slices.Equal(names(got), want) {
 		t.Fatalf("once due: %q, want %q", names(got), want)
 	}
