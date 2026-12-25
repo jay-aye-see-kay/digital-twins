@@ -21,6 +21,7 @@
 //	                  exits 1 if any version of one is neither (card 087).
 //	                  MILESTONE=N picks another milestone
 //	fidelity unsupported    list replay steps the twin does not fully implement
+//	fidelity declarations   list every declaration with the steps it explained
 //	fidelity graphql-coverage
 //	                  list unrecorded GraphQL coordinates (MILESTONE=N)
 //
@@ -42,7 +43,7 @@ import (
 )
 
 var (
-	errUsage  = errors.New("usage: fidelity record | report | diff SCENARIO|all [STEP] | trees SCENARIO DIR | lab-seed FILE | coverage [CAPTURE_DIR...] | graphql-coverage | unsupported")
+	errUsage  = errors.New("usage: fidelity record | report | diff SCENARIO|all [STEP] | trees SCENARIO DIR | lab-seed FILE | coverage [CAPTURE_DIR...] | graphql-coverage | unsupported | declarations")
 	errFailed = errors.New("unexplained divergences or stale declarations")
 	errGaps   = errors.New("operations neither recorded nor planned in a version")
 )
@@ -83,7 +84,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	switch args[0] {
 	case "record":
 		return fidelity.Record(".") //nolint:wrapcheck // already says what failed
-	case "report", "unsupported":
+	case "report", "unsupported", "declarations":
 		rep, err := fidelity.Run(ctx, ".")
 		if err != nil {
 			return err //nolint:wrapcheck // already says what failed
@@ -91,6 +92,10 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		if args[0] == "unsupported" {
 			_, err = io.WriteString(out, rep.UnsupportedSteps())
 			return err //nolint:wrapcheck // the output stream reports its own error
+		}
+		if args[0] == "declarations" {
+			rep.WriteDeclarations(out)
+			return nil
 		}
 		rep.WriteText(out)
 		if len(rep.Unexplained()) > 0 || len(rep.Stale()) > 0 {

@@ -39,6 +39,30 @@ type Declared struct {
 	// (a private repository's temp_clone_token), not the "" it sends
 	// elsewhere, which the twin must match.
 	GitHubSent bool
+	// AnyStep says why it names no steps: its cause belongs to the value
+	// Where names, at every step that reads one, so no step is the cause's
+	// own. Required of a declaration with neither Steps nor FromStep, and
+	// refused for a cause about time or order, which always names where it
+	// shows (TestDeclarationsNameSteps).
+	AnyStep string
+}
+
+// Why a declaration names no steps (AnyStep).
+const (
+	anyPullRead          = "GitHub repeats the header or not on any read of a pull request, in every capture"
+	anyBudget            = "every answer that counts a budget counts GitHub's other traffic too"
+	anyRepository        = "every repository's size is GitHub's storage, wherever a repository is read"
+	anyPrivateRepository = "every read of a private repository gets a fresh credential"
+	anyMintedToken       = "every token the capture minted is redacted"
+	anyOlderComment      = "every read of a comment in a capture from before the rollout lacks pin"
+	anyGitHubCommit      = "every commit GitHub made itself is signed with its key and linked to its account, wherever one is read"
+	anyComparison        = "every comparison's permalink holds the abbreviated SHAs"
+)
+
+// A StepRef names one step of one scenario.
+type StepRef struct {
+	Scenario string
+	Step     int
 }
 
 // Where globs more than one declaration uses.
@@ -48,7 +72,9 @@ const (
 	// WhereMergeable is REST's mergeable.
 	WhereMergeable = "body.mergeable"
 
-	whereBudgets  = "body.rate.*|body.resources.*"
+	// whereBudgets is what a rate limit's answer counts: never a limit or a
+	// resource's name, which the twin must match.
+	whereBudgets  = "body.rate.used|body.rate.remaining|body.rate.reset|body.resources.*.used|body.resources.*.remaining|body.resources.*.reset"
 	whereUpdated  = "body.updated_at|header last-modified"
 	whereAnyHdr   = "header *"
 	whereETag     = "header etag"
@@ -109,6 +135,9 @@ func (d Declared) String() string {
 	}
 	if d.GitHubSent {
 		parts = append(parts, "GitHub sent a value")
+	}
+	if !d.Scoped() {
+		parts = append(parts, "any step")
 	}
 	return d.Cause + " (" + strings.Join(parts, " ") + ")"
 }

@@ -34,6 +34,6 @@ func labelDeclarations() []Declared {
 		{Cause: causeTransferLag, Reason: transfer, Scenario: scIssuesGraphQL, Steps: []int{165}, Where: "body.data.repository.issue|body.errors"},
 		{Cause: causeNodeMessage, Reason: gqlNode, Scenario: scIssuesGraphQL, Steps: []int{69, 83}, Where: whereFirstMessage, Kind: DivValue},
 		{Cause: causeNodeMessage, Reason: node, Scenario: scIssuesREST, Steps: []int{144, 484}, Where: whereFirstMessage, Kind: DivValue},
-		{Cause: causeMilestoneLeftLate, Reason: left, Scenario: scIssuesREST, Where: "body.updated_at|body[*].updated_at|header last-modified", Kind: DivOrder, Request: "GET /repos/*/milestones*"},
+		{Cause: causeMilestoneLeftLate, Reason: left, Scenario: scIssuesREST, Steps: []int{267}, Where: "body.updated_at|body[*].updated_at|header last-modified", Kind: DivOrder, Request: "GET /repos/*/milestones*"},
 	}
 }

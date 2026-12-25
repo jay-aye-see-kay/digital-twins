@@ -113,12 +113,12 @@ func headerDeclarations() []Declared {
 	)
 	const etag = "header etag"
 	return []Declared{
-		{Cause: causeClientID, Reason: client, Where: whereClientID, Kind: DivValue},
-		{Cause: causeClientID, Reason: client, Scenario: scLimits, Where: whereClientID, Kind: DivMissing},
+		{Cause: causeClientID, Reason: client, Where: whereClientID, Kind: DivValue, AnyStep: anyPullRead},
+		{Cause: causeClientID, Reason: client, Scenario: scLimits, Where: whereClientID, Kind: DivMissing, AnyStep: anyPullRead},
 		{Cause: causeBudgets, Reason: budgets, Scenario: scReads, Steps: []int{48, 49, 50}, Where: "body.rate.*|body.resources.*|body.data.rateLimit.*", Kind: DivValue},
-		{Cause: causeBudgets, Reason: budgets, Scenario: scLimits, Where: whereBudgets, Kind: DivValue},
-		{Cause: causeBudgets, Reason: budgets, Scenario: scLimits, Where: "body.data.rateLimit.used|body.data.rateLimit.remaining", Kind: DivValue},
-		{Cause: causeBudgets, Reason: budgets, Scenario: scLimits, Where: "body.data.rateLimit.resetAt", Kind: DivOrder},
+		{Cause: causeBudgets, Reason: budgets, Scenario: scLimits, Where: whereBudgets, Kind: DivValue, AnyStep: anyBudget},
+		{Cause: causeBudgets, Reason: budgets, Scenario: scLimits, Where: "body.data.rateLimit.used|body.data.rateLimit.remaining", Kind: DivValue, AnyStep: anyBudget},
+		{Cause: causeBudgets, Reason: budgets, Scenario: scLimits, Steps: []int{38}, Where: "body.data.rateLimit.resetAt", Kind: DivOrder},
 		{Cause: causeWeakETag, Reason: weak, Scenario: scReviewDecision, Steps: []int{74}, Where: etag, Kind: DivFormat},
 		{Cause: causeLastMod, Reason: lastMod, Scenario: scPRBumps, Steps: []int{22, 30, 38, 46, 86, 94, 134, 167, 184, 360, 405}, Where: "header last-modified", Kind: DivOrder},
 		{Cause: cause304Type, Reason: ct304, Scenario: scLimits, Steps: []int{33}, Where: "header content-type", Kind: DivMissing},
@@ -147,12 +147,12 @@ func repoDeclarations() []Declared {
 		installationRepos = "GET /installation/repositories*|POST /app/installations/*/access_tokens"
 	)
 	return []Declared{
-		{Cause: causeStorageSize, Reason: size, Where: "body*repo.size|body.disk_usage", Kind: DivValue},
-		{Cause: causeStorageSize, Reason: size, Request: repoItself, NotRequest: repoBelow, Where: "body.size|body.parent.size|body.source.size", Kind: DivValue},
-		{Cause: causeStorageSize, Reason: size, Request: repoLists, Where: "body[*].size", Kind: DivValue},
+		{Cause: causeStorageSize, Reason: size, Where: "body*repo.size|body.disk_usage", Kind: DivValue, AnyStep: anyRepository},
+		{Cause: causeStorageSize, Reason: size, Request: repoItself, NotRequest: repoBelow, Where: "body.size|body.parent.size|body.source.size", Kind: DivValue, AnyStep: anyRepository},
+		{Cause: causeStorageSize, Reason: size, Request: repoLists, Where: "body[*].size", Kind: DivValue, AnyStep: anyRepository},
 		// An installation's repositories, and an access token's (org-apps).
-		{Cause: causeStorageSize, Reason: size, Request: installationRepos, Where: "body.repositories[*].size", Kind: DivValue},
-		{Cause: causeGitHubRandom, Reason: token, Where: "body.temp_clone_token", Kind: DivValue, GitHubSent: true},
+		{Cause: causeStorageSize, Reason: size, Request: installationRepos, Where: "body.repositories[*].size", Kind: DivValue, AnyStep: anyRepository},
+		{Cause: causeGitHubRandom, Reason: token, Where: "body.temp_clone_token", Kind: DivValue, GitHubSent: true, AnyStep: anyPrivateRepository},
 	}
 }
 
@@ -243,18 +243,8 @@ func scopesDeclarations() []Declared {
 		weak    = "a token's non-empty pull request list has a weak ETag on GitHub (30 of 31 reads, as alpha and charlie: docs/rate-limits.md#conditional-requests-observed), but admin's one read of it here was strong, with a Content-Length, the same list alpha's read a weak tag for (026); no rule tells admin's apart, so the twin's is weak (nothing to fix: GitHub's servers)"
 		flagged = "GitHub flagged ghtwin-charlie at sign-up (docs/test-org.md): its rate limits are lower than a normal account's on every resource but core and graphql, and its pending invitation, which REST's invitations list shows, is missing from GraphQL's pendingMembers for everyone; the twin has no flagged accounts, and charlie can't be replaced (no new accounts)"
 	)
-	// The resources whose limit is lower for charlie; core and graphql
-	// aren't.
-	resources := []string{
-		"actions_runner_registration", "audit_log", "audit_log_streaming", "code_scanning_autofix", "code_search",
-		"copilot_usage_records", "dependency_sbom", "dependency_snapshots", "enterprise_token_inventory", "scim", "search", "source_import",
-	}
-	lowered := make([]string, 0, 2*len(resources))
-	for _, r := range resources {
-		lowered = append(lowered, "body.resources."+r+".limit", "body.resources."+r+".remaining")
-	}
 	return []Declared{
-		{Cause: causeFlagged, Reason: flagged, Scenario: scScopes, Steps: []int{140}, Where: strings.Join(lowered, "|"), Kind: DivValue},
+		{Cause: causeFlagged, Reason: flagged, Scenario: scScopes, Steps: []int{140}, Where: whereFlaggedLimits("limit", "remaining"), Kind: DivValue},
 		{Cause: causeFlagged, Reason: flagged, Scenario: scScopes, Steps: []int{169, 174, 175, 182}, Where: "body.data.*.pendingMembers.totalCount", Kind: DivValue},
 		{Cause: causeFlagged, Reason: flagged, Scenario: scScopes, Steps: []int{174}, Where: "body.data.organization.pendingMembers.nodes*", Kind: DivExtra},
 		// alpha's pendingMembers behind a fragment: GitHub's 0 is the hidden
@@ -263,6 +253,22 @@ func scopesDeclarations() []Declared {
 		{Cause: causeBudgets, Reason: budgets, Scenario: scScopes, Steps: []int{48, 94, 140}, Where: "body.rate.*|body.resources.*.used|body.resources.*.remaining|body.resources.*.reset", Kind: DivValue},
 		{Cause: causeWeakETag, Reason: weak, Scenario: scScopes, Steps: []int{72}, Where: whereETag, Kind: DivFormat},
 	}
+}
+
+// whereFlaggedLimits is the given fields of the rate-limit resources whose
+// limit is lower for a flagged account (charlie); core and graphql aren't.
+func whereFlaggedLimits(fields ...string) string {
+	resources := []string{
+		"actions_runner_registration", "audit_log", "audit_log_streaming", "code_scanning_autofix", "code_search",
+		"copilot_usage_records", "dependency_sbom", "dependency_snapshots", "enterprise_token_inventory", "scim", "search", "source_import",
+	}
+	where := make([]string, 0, len(resources)*len(fields))
+	for _, r := range resources {
+		for _, f := range fields {
+			where = append(where, "body.resources."+r+"."+f)
+		}
+	}
+	return strings.Join(where, "|")
 }
 
 // wherePendingMembers is GraphQL's pending members, which GitHub's flagging

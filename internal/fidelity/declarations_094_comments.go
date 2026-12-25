@@ -40,18 +40,18 @@ func issueCommentDeclarations() []Declared {
 	listItems := "body[*].id|body[*].node_id|body[*].html_url|body[*].url|body[*].reactions.url|body[*].body|body[*].issue_url|body[*].created_at|body[*].updated_at|body[*]"
 	gqlItems := "body.data.repository.pullRequest.comments.nodes[*].databaseId|body.data.repository.pullRequest.comments.nodes[*].body|body.data.repository.pullRequest.comments.nodes[*].createdAt|body.data.repository.pullRequest.comments.nodes[*].updatedAt|body.data.repository.pullRequest.comments.nodes[*]|body.data.repository.pullRequest.comments.edges[*].node.databaseId|body.data.repository.pullRequest.comments.edges[*].node.body|body.data.repository.pullRequest.comments.edges[*]"
 	return []Declared{
-		{Cause: causePinRollout, Reason: pin, Scenario: scTies, Where: wherePin, Kind: DivExtra},
-		{Cause: causePinRollout, Reason: pin, Scenario: scPRBumps, Where: wherePin, Kind: DivExtra},
-		{Cause: causePinRollout, Reason: pin, Scenario: scEdges, Where: wherePin, Kind: DivExtra},
-		{Cause: causePinRollout, Reason: pin, Scenario: scScopes, Where: wherePin, Kind: DivExtra},
-		{Cause: causePinRollout, Reason: pin, Scenario: scMediaTypes, Where: wherePin, Kind: DivExtra},
+		{Cause: causePinRollout, Reason: pin, Scenario: scTies, Where: wherePin, Kind: DivExtra, AnyStep: anyOlderComment},
+		{Cause: causePinRollout, Reason: pin, Scenario: scPRBumps, Where: wherePin, Kind: DivExtra, AnyStep: anyOlderComment},
+		{Cause: causePinRollout, Reason: pin, Scenario: scEdges, Where: wherePin, Kind: DivExtra, AnyStep: anyOlderComment},
+		{Cause: causePinRollout, Reason: pin, Scenario: scScopes, Where: wherePin, Kind: DivExtra, AnyStep: anyOlderComment},
+		{Cause: causePinRollout, Reason: pin, Scenario: scMediaTypes, Where: wherePin, Kind: DivExtra, AnyStep: anyOlderComment},
 		{Cause: causeHiddenAccounts, Reason: hidden, Scenario: scIssuesREST, Steps: hiddenLists, Where: WhereItems + "|header link|header etag"},
 		{Cause: causeHiddenAccounts, Reason: hidden, Scenario: scIssuesREST, Steps: issueReads, Where: whereComments, Kind: DivValue},
 		{Cause: causeBravoRefused, Reason: bravo, Scenario: scIssuesREST, Steps: []int{97, 437}},
 		{Cause: causeBravoRefused, Reason: bravo, Scenario: scIssuesREST, Steps: []int{98, 438}, Where: whereUpdated, Kind: DivOrder},
 		{Cause: causeBravoRefused, Reason: bravo, Scenario: scIssuesREST, Steps: []int{93, 104, 131, 433, 444, 471}, Where: whereAssignee},
 		{Cause: causeCommentBump, Reason: bump, Scenario: scIssuesREST, Steps: []int{104, 131, 471}, Where: whereUpdated, Kind: DivOrder},
-		{Cause: causeParallelArrival, Reason: race, Scenario: scTies, Where: listItems + "|" + gqlItems},
-		{Cause: causeParallelArrival, Reason: race, Scenario: scEdges, Where: listItems + "|body.created_at|body.updated_at|" + gqlItems},
+		{Cause: causeParallelArrival, Reason: race, Scenario: scTies, Steps: []int{36, 37, 39, 40, 41, 43, 44, 45, 47, 50, 53}, Where: listItems + "|" + gqlItems},
+		{Cause: causeParallelArrival, Reason: race, Scenario: scEdges, Steps: []int{8, 19, 53, 61, 95, 109, 111, 116, 117, 119, 123, 126, 127, 131, 132}, Where: listItems + "|body.created_at|body.updated_at|" + gqlItems},
 	}
 }

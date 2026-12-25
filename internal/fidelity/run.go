@@ -104,7 +104,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 	matcher := scope.NewMatcher(sf.ops)
 	packages := sync.OnceValues(lab.NewPackagesPlan)
 	decls := Declarations()
-	rep := &Report{Declared: decls, Used: make([]bool, len(decls))}
+	rep := &Report{Declared: decls, Explained: make([][]StepRef, len(decls))}
 	for _, s := range Scenarios() {
 		if s.Skip != "" {
 			rep.Skipped = append(rep.Skipped, s)
@@ -142,12 +142,7 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		if err != nil {
 			return nil, err
 		}
-		for i := range results {
-			for j, u := range explain(results[i].Divergences, decls) {
-				rep.Used[j] = rep.Used[j] || u
-			}
-		}
-		inherit(results)
+		rep.explain(s.Name, results)
 		rep.Scenarios = append(rep.Scenarios, ScenarioResult{Scenario: s, Steps: results, SkippedReads: skipped})
 	}
 	rep.Milestones, err = milestones(root, rep.Calls, rep.Protocol, rep.Scenarios)
@@ -155,6 +150,19 @@ func run(ctx context.Context, root string, effects map[string][]eventlog.Type, w
 		return nil, err
 	}
 	return rep, nil
+}
+
+// explain explains what the declarations can of one scenario's results, and
+// keeps the steps each declaration explained.
+func (r *Report) explain(scenario string, results []StepResult) {
+	for i := range results {
+		for j, u := range explain(results[i].Divergences, r.Declared) {
+			if u {
+				r.Explained[j] = append(r.Explained[j], StepRef{Scenario: scenario, Step: results[i].Step.N})
+			}
+		}
+	}
+	inherit(results)
 }
 
 // skipSteps drops the reads the scenario doesn't replay (its SkipPaths) and

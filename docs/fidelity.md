@@ -22,6 +22,7 @@ flowchart LR
     go run ./cmd/fidelity diff SCENARIO       # every divergence of a scenario, explained or not ("!" if not)
     go run ./cmd/fidelity diff all            # every scenario's, in one replay
     go run ./cmd/fidelity diff SCENARIO STEP  # one step's, with the twin's body
+    go run ./cmd/fidelity declarations        # every declaration with the steps it explained ("~" if it names none)
     go run ./cmd/fidelity coverage [DIR...]   # milestone 1's operations not recorded in both versions, and which the captures in DIR call
     go run ./cmd/fidelity record              # rewrite the recordings that changed (part of mise run gen)
 
@@ -120,7 +121,7 @@ Each recorded value counts as one comparison, and a missing object counts every 
 
 ## Writes
 
-Every recorded write (any method but GET, or a GraphQL mutation) is sent to the twin like a read, and its answer compared the same way. A write the twin doesn't implement answers 501 "not implemented" (a REST route, or GraphQL's `NOT_IMPLEMENTED`), which explains every value of the step, and the state a later read sees is still GitHub's because the lab story tells the event. An implemented write is made by the twin instead, and the lab stops telling it. For that, a lab act stands at the `Date` of the recorded 201, 200 or 204 (GitHub's `created_at` may be seconds earlier: about 3 s for a repository), so the write takes the act's place in the order. The replay sends every step at its `Date`, except a repository's creation over REST, which it sends the twin's [set-up delay](consistency.md#repository-set-up) earlier (`sentAt`): GitHub answers one only once the set-up is done, so no recorded read comes during it.
+Every recorded write (any method but GET, or a GraphQL mutation) is sent to the twin like a read, and its answer compared the same way. A write the twin doesn't implement answers 501 "not implemented" (a REST route, or GraphQL's `NOT_IMPLEMENTED`), which explains every value of the step, and the state a later read sees is still GitHub's because the lab story tells the event. An implemented write is made by the twin instead, and the lab stops telling it. For that, a lab act stands at the `Date` of the recorded 201, 200 or 204 (GitHub's `created_at` may be seconds earlier: about 3 s for a repository), so the write takes the act's place in the order. The replay sends every step at its `Date`, except a repository's creation over REST, which it sends the twin's [set-up delay](consistency.md#repository-set-up) earlier (`sentAt`): GitHub answers one only once the set-up is done, so no recorded read comes during it. There the harness moves, not the twin, on a believed rule, so the report lists those steps under `sent early`.
 
 Ownership that isn't one act for one step:
 
@@ -157,7 +158,7 @@ A write whose request needs an ID an earlier unimplemented write was meant to gi
 
 ## Declared divergences
 
-`internal/fidelity/declarations.go` and the `declarations_*.go` beside it list the divergences accepted for now, each with a **root cause**, a reason, and where the fix is tracked. A declaration matches by scenario, steps (or from a step on), a glob on where (`|` separates alternatives), and kind; and, for a cause of some operations only, a glob on the request (`Request`, less any `NotRequest`), and for one of the values GitHub filled in, only where GitHub's wasn't `""` (`GitHubSent`). Declarations are kept narrow: each names the steps and kinds its cause produces, so a new bug at other steps fails (checked by mutation: making reactions bump the PR's `updatedAt` gives 21 unexplained values). Explained divergences still count against fidelity; they just don't fail. A declaration that explains nothing is **stale** and fails, so the list can't outlive the twin's bugs. The files give every cause's reason; the main ones:
+`internal/fidelity/declarations.go` and the `declarations_*.go` beside it list the divergences accepted for now, each with a **root cause**, a reason, and where the fix is tracked. A declaration matches by scenario, steps (or from a step on), a glob on where (`|` separates alternatives), and kind; and, for a cause of some operations only, a glob on the request (`Request`, less any `NotRequest`), and for one of the values GitHub filled in, only where GitHub's wasn't `""` (`GitHubSent`). Explained divergences still count against fidelity; they just don't fail. A declaration that explains nothing is **stale** and fails, so the list can't outlive the twin's bugs. The files give every cause's reason; the main ones:
 
 | Cause | Tracked in |
 | --- | --- |
@@ -179,6 +180,17 @@ A write whose request needs an ID an earlier unimplemented write was meant to gi
 | A plain issue's `updated_at` didn't move for a comment's edit or delete | [issue-write-unknowns](../tasks/backlog/issue-write-unknowns.md) |
 | GitHub's first users (`mojombo`'s public repositories, gists, followers and following): the lab tells their profiles, not their histories | `declarations_049_milestone1.go` (nothing to fix: GitHub's world beyond the test org) |
 | GitHub's best-match order among equal search scores follows no rule (`org:ghtwin-lab` gives none of ID, name, created, pushed or size order); the items are compared in GitHub's order | `declarations_071_search.go`; [REST organisation](rest-organisation.md#search) (nothing to fix: no order to copy) |
+
+### Scoping a declaration
+
+A declaration explains only what it was written for. Anything else it matched would be a bug reported as 0 unexplained.
+
+- **Name the steps** (`Steps`, or `FromStep` for a cause that starts mid-scenario): the steps its reason is about, with the `Where` and `Kind` the cause produces there. Such a declaration can only ever explain fewer steps, and when it explains none it is stale. A new bug at another step fails (checked by mutation: making reactions bump the PR's `updatedAt` leaves values unexplained).
+- **A time or an order always names its steps** (`order`, `tie-order`). A timestamp out of order is what most of the twin's bugs look like, so no scenario-wide declaration may cover one. Name the step where it first shows: a later read of the same moment is a [repeat](#replaying), explained with its first.
+- **No steps only when the cause is the value itself**, at every step that reads one: GitHub's storage `size`, a random or redacted credential, a budget's counts, a field GitHub hadn't rolled out. `AnyStep` says why, `Where` (and `Request`) names exactly that value, and never a neighbour the twin must match: a budget's `used`, `remaining` and `reset`, not its `limit`.
+- **One cause each.** If narrowing a declaration leaves a value unexplained, that value has another cause: fix it, or declare it under its own.
+
+`TestDeclarationsNameSteps` holds every declaration to this without a replay (`Declared.CheckScope`), and the report says how many name no steps. `fidelity declarations` lists each declaration with the steps it explained in this replay: the way to give one its steps, and to see what an `AnyStep` one reaches.
 
 Causes several captures share (weak ETags, the `mergeable` window) are in `declarations_dec02.go`; the others in the file of what models them. Small ones left there: `merge_commit_sha` and `mergeable_state` moving with `mergeable`'s push timing (`forks`), a merge moving the base a second before `merged_at`, a deleted label's bump landing sooner than `updated_at_delay` (`new-repos`), and in `review-extras` GitHub's `review_comments` counter, a late bump, a `latestReviews` order and a node ID in an error message.
 
