@@ -168,7 +168,7 @@ func (g *github) packages(w http.ResponseWriter, r *http.Request) {
 	case strings.HasSuffix(r.URL.Path, "nothing-here"):
 		w.WriteHeader(http.StatusNotFound)
 	default:
-		_, _ = fmt.Fprint(w, `{"dist-tags":{"latest":"1.0.0"},"maintainers":[{"email":"someone@example.org"}],"versions":{"1.0.0":{"dist":{"tarball":"https://npm.pkg.github.com/download/@github/local-action/1.0.0/abc"}}}}`)
+		_, _ = fmt.Fprint(w, `{"dist-tags":{"latest":"1.0.0"},"maintainers":[{"email":"someone@example.org"}],"versions":{"1.0.0":{"dist":{"tarball":"https://npm.pkg.github.com/download/@github/mini-throttle/1.0.0/abc"}}}}`)
 	}
 }
 
@@ -308,10 +308,10 @@ func TestRegistriesProbe(t *testing.T) {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 	m, p, b := "ghcr.io/v2/"+image+"/manifests/2.12.2", "ghcr.io/v2/"+image+"/manifests/"+digest.FromString(platformManifest()).String(), "ghcr.io/v2/"+image+"/blobs/"+digest.FromString(config).String()
-	docker, npm := "application/vnd.docker.distribution.manifest.v2+json", "npm.pkg.github.com/@github%2Flocal-action"
+	docker, npm := "application/vnd.docker.distribution.manifest.v2+json", "npm.pkg.github.com/@github%2Fmini-throttle"
 	ask := "GET ghcr.io/token?service=ghcr.io&scope=repository:" + image + ":pull [(none)]"
 	blob := "pkg-containers.githubusercontent.com/ghcr1/" + inPath + "/blobs/" + digest.FromString(config).String()
-	tarball := "npm.pkg.github.com/download/@github/local-action/1.0.0/abc"
+	tarball := "npm.pkg.github.com/download/@github/mini-throttle/1.0.0/abc"
 	want := []string{
 		ask, "GET ghcr.io/v2/" + image + "/tags/list [(none)] token 1",
 		"GET " + m + " [(none)] token 1", "GET " + m + " [*/*] token 1", "GET " + m + " [" + docker + "] token 1", "GET " + m + " [" + ociIndex + "] token 1",

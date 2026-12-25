@@ -17,7 +17,7 @@ here=$(dirname "$0")
 . "$here/lib.sh"
 
 IMAGE=homebrew/core/hello TAG=
-NPM_PACKAGE=${NPM_PACKAGE:-@github/local-action}
+NPM_PACKAGE=${NPM_PACKAGE:-@github/mini-throttle}
 if [ -n "${CAPTURE_TWIN:-}" ]; then
   IMAGE=ghtwin-lab/sandbox-a/web TAG=1.0 NPM_PACKAGE=@ghtwin-lab/label
 elif [ "${REGISTRIES_GO:-}" != YES ]; then
