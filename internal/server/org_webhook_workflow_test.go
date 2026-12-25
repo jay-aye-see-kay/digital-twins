@@ -214,7 +214,7 @@ func TestOrganisationWebhookAudience(t *testing.T) {
 	repo := func(typ, payload string) func() {
 		return func() { tell(t, h.f, ownerEvent(typ, payload)) }
 	}
-	for _, c := range []struct {
+	steps := []struct {
 		name string
 		step func()
 		want []string
@@ -237,16 +237,23 @@ func TestOrganisationWebhookAudience(t *testing.T) {
 		{"made inactive", func() { h.org(http.MethodPatch, h.one(""), `{"active":false}`, http.StatusOK, nil) }, []string{}},
 		{"made active", func() { h.org(http.MethodPatch, h.one(""), `{"active":true}`, http.StatusOK, nil) }, []string{"ping withheld"}},
 		{"pinged", func() { h.org(http.MethodPost, h.one("/pings"), "", http.StatusNoContent, nil) }, []string{"ping owed"}},
-	} {
+	}
+	// The webhook takes every event, so the table checks those it names, and
+	// leaves another family's, of the same causes, to that family's tests.
+	watched := map[string]bool{}
+	for _, c := range steps {
+		watch(watched, c.want)
+	}
+	for _, c := range steps {
 		seq := h.f.twin.Status().Seq
 		c.step()
-		owed := owedAfter(t, h.f, seq)
+		owed := ofEvents(owedAfter(t, h.f, seq), watched)
 		for _, d := range owed {
 			if d.Event == "repository" && d.Action == "deleted" && asObject(decodeBody(t, d)["repository"])["full_name"] != "acme/fresh" {
 				t.Errorf("deleted: %s", d.Body)
 			}
 		}
-		if got := names(slices.DeleteFunc(owed, func(d deliveryJSON) bool { return d.Hook.Org == 0 })); !slices.Equal(got, c.want) {
+		if got := names(slices.DeleteFunc(slices.Clone(owed), func(d deliveryJSON) bool { return d.Hook.Org == 0 })); !slices.Equal(got, c.want) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 		if slices.ContainsFunc(owed, func(d deliveryJSON) bool { return d.Event == "repository" && d.Action == "deleted" && d.Hook.Org == 0 }) {

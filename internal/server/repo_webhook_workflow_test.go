@@ -222,11 +222,18 @@ func TestRepositoryWebhookAudience(t *testing.T) { //nolint:funlen // a table
 		return made.ID
 	}
 	all, status, inactive := h.id, create(`"status"`, true), create(`"push"`, false)
-	to := func(step func()) []string {
+	// Two of them take every event, so the table checks those it names, and
+	// leaves another family's, of the same causes, to that family's tests. A
+	// step that names none checks every event.
+	watched := map[string]bool{}
+	to := func(step func(), named bool) []string {
 		t.Helper()
 		seq := h.f.twin.Status().Seq
 		step()
 		owed := owedAfter(t, h.f, seq)
+		if named {
+			owed = ofEvents(owed, watched)
+		}
 		out := make([]string, 0, len(owed))
 		for _, d := range owed {
 			who := d.App
@@ -247,7 +254,7 @@ func TestRepositoryWebhookAudience(t *testing.T) { //nolint:funlen // a table
 		return out
 	}
 	tip := h.tip("main")
-	for _, c := range []struct {
+	steps := []struct {
 		name string
 		step func()
 		want []string
@@ -271,8 +278,14 @@ func TestRepositoryWebhookAudience(t *testing.T) { //nolint:funlen // a table
 		{"another repository", func() {
 			tell(t, h.f, ownerEvent("repo_created", `{"owner":"acme","name":"elsewhere","visibility":"private","auto_init":true}`))
 		}, nil},
-	} {
-		got := to(c.step)
+	}
+	for _, c := range steps {
+		for _, line := range c.want {
+			watched[strings.Fields(line)[1]] = true
+		}
+	}
+	for _, c := range steps {
+		got := to(c.step, c.want != nil)
 		if c.want == nil {
 			got, c.want = slices.DeleteFunc(got, func(s string) bool { return strings.HasPrefix(s, "reviewer ") }), []string{}
 		}

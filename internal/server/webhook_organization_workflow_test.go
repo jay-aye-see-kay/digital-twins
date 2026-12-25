@@ -43,9 +43,7 @@ func (h peopleLife) told(step func()) []deliveryJSON {
 	h.t.Helper()
 	seq := h.f.twin.Status().Seq
 	step()
-	return slices.DeleteFunc(owedAfter(h.t, h.f, seq), func(d deliveryJSON) bool {
-		return !strings.Contains(peopleEvents, `"`+d.Event+`"`)
-	})
+	return ofEvents(owedAfter(h.t, h.f, seq), listedEvents(h.t, peopleEvents))
 }
 
 // read is a GET with a token, without the fields named.
@@ -320,7 +318,7 @@ func TestOrganizationEventWebhookAudience(t *testing.T) {
 	} {
 		seq := h.f.twin.Status().Seq
 		tell(t, h.f, step.line)
-		got := slices.DeleteFunc(names(owedAfter(t, h.f, seq)), func(name string) bool { return strings.HasPrefix(name, "reviewer ") })
+		got := slices.DeleteFunc(names(ofEvents(owedAfter(t, h.f, seq), listedEvents(t, peopleEvents))), func(name string) bool { return strings.HasPrefix(name, "reviewer ") })
 		slices.Sort(got)
 		if !slices.Equal(got, step.want) {
 			t.Errorf("%s: told %q, want %q", step.name, got, step.want)

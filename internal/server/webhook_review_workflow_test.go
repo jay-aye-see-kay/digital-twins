@@ -16,6 +16,13 @@ import (
 
 const reviewerBot = world.Reviewer + "[bot]"
 
+// saidEvents are the four events about what is said. These tests check every
+// delivery of theirs and leave another family's, which the same causes may come
+// to make, to that family's tests.
+func saidEvents() map[string]bool {
+	return eventSet("issue_comment", "pull_request_review", "pull_request_review_comment", "pull_request_review_thread")
+}
+
 // sayings are the deliveries about what is said, each as "sender: event
 // action", or for a withheld one "event action withheld: reason".
 func sayings(t *testing.T, ds []deliveryJSON) []string {
@@ -190,7 +197,7 @@ func answersAReview(t *testing.T, overREST bool) {
 		reviewerBot + ": pull_request_review submitted", reviewerBot + ": pull_request_review_comment created",
 		reviewerBot + ": pull_request_review submitted", reviewerBot + ": pull_request_review_comment created",
 	}
-	if got := sayings(t, owedAfter(t, h.f, seq)); !slices.Equal(got, want) {
+	if got := sayings(t, ofEvents(owedAfter(t, h.f, seq), saidEvents())); !slices.Equal(got, want) {
 		t.Errorf("deliveries %q\nwant %q", got, want)
 	}
 	sent := make([]string, 0, len(want))
@@ -310,9 +317,7 @@ func (h *pullHooks) said(step func(), gone string, issue int) []deliveryJSON {
 	}
 	seq := h.f.twin.Status().Seq
 	step()
-	got := slices.DeleteFunc(owedAfter(h.t, h.f, seq), func(d deliveryJSON) bool {
-		return !strings.HasPrefix(d.Event, "pull_request_review") && d.Event != "issue_comment"
-	})
+	got := ofEvents(owedAfter(h.t, h.f, seq), saidEvents())
 	for _, d := range got {
 		if d.State == "owed" {
 			h.sameSaid(d, kept)
@@ -477,7 +482,11 @@ func TestLongThreadWebhook(t *testing.T) {
 		seq := h.f.twin.Status().Seq
 		h.mutate(fmt.Sprintf(`resolveReviewThread(input: {threadId: %q})`, node))
 		var p hookPayload
-		if err := json.Unmarshal([]byte(owedAfter(t, h.f, seq)[0].Body), &p); err != nil {
+		resolved := ofEvents(owedAfter(t, h.f, seq), eventSet("pull_request_review_thread"))
+		if len(resolved) != 1 {
+			t.Fatalf("a thread resolved: told %q", names(resolved))
+		}
+		if err := json.Unmarshal([]byte(resolved[0].Body), &p); err != nil {
 			t.Fatal(err)
 		}
 		if n := len(p.Thread.Comments); n != replies+1 {
@@ -517,7 +526,7 @@ func TestConversationWebhookAudience(t *testing.T) {
 	seq := h.f.twin.Status().Seq
 	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/issues/1/comments", `{"body":"Heard?"}`)
 	h.rest(world.Bob, http.MethodPost, ledgerAPI+"/pulls/1/reviews", `{"event":"COMMENT","body":"And this?"}`)
-	got := names(owedAfter(t, h.f, seq))
+	got := names(ofEvents(owedAfter(t, h.f, seq), saidEvents()))
 	slices.Sort(got)
 	if want := []string{
 		"commented issue_comment created owed", "reviewed pull_request_review submitted owed",

@@ -232,7 +232,7 @@ func TestSuspendedInstallationIsRefusedByName(t *testing.T) {
 	seq := f.twin.Status().Seq
 	tell(t, f, ownerEvent("app_installation_changed", installedOn(`"ledger","api"`)))
 	tell(t, f, ownerEvent("app_uninstalled", parties))
-	got := owedAfter(t, f, seq)
+	got := ofEvents(owedAfter(t, f, seq), installationEvents())
 	if want := []string{"reviewer installation withheld", "reviewer installation_repositories added withheld", "reviewer installation deleted withheld"}; !slices.Equal(names(got), want) {
 		t.Fatalf("meanwhile: %q, want %q", names(got), want)
 	}

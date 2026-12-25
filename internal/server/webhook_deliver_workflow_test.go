@@ -341,7 +341,7 @@ func TestARunCarriesOn(t *testing.T) {
 	if out := deliver(t, again, "{}"); len(out.Delivered)+len(app.received()) != 0 || !out.Settled {
 		t.Errorf("unasked: %+v", out)
 	}
-	if got, want := names(owedAfter(t, again, start)), []string{"reviewer installation deleted attempted", "reviewer installation created past", "reviewer ping past"}; !slices.Equal(got, want) {
+	if got, want := names(ofEvents(owedAfter(t, again, start), installationEvents())), []string{"reviewer installation deleted attempted", "reviewer installation created past", "reviewer ping past"}; !slices.Equal(got, want) {
 		t.Errorf("loaded: %q, want %q", got, want)
 	}
 	out := deliver(t, again, fmt.Sprintf(`{"from_sequence":%d}`, start+1))
@@ -448,7 +448,7 @@ func TestAHungDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	<-ended
-	if got := names(owedAfter(t, f, start)); !slices.Equal(got, []string{"reviewer installation deleted owed", "reviewer installation created owed"}) || f.twin.Status().Seq != seq {
+	if got := names(ofEvents(owedAfter(t, f, start), installationEvents())); !slices.Equal(got, []string{"reviewer installation deleted owed", "reviewer installation created owed"}) || f.twin.Status().Seq != seq {
 		t.Errorf("after: %q, and the last event is %d, was %d", got, f.twin.Status().Seq, seq)
 	}
 	app.on(nil)

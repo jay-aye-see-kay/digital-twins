@@ -36,9 +36,7 @@ func (h repoLife) told(step func()) []deliveryJSON {
 	h.t.Helper()
 	seq := h.f.twin.Status().Seq
 	step()
-	return slices.DeleteFunc(owedAfter(h.t, h.f, seq), func(d deliveryJSON) bool {
-		return !strings.Contains(repoEvents, `"`+d.Event+`"`)
-	})
+	return ofEvents(owedAfter(h.t, h.f, seq), listedEvents(h.t, repoEvents))
 }
 
 func (h repoLife) as(login, method, path, body string) func() {
@@ -202,6 +200,8 @@ func TestRepositoryEventWebhookAudience(t *testing.T) {
 		tell(t, h.f, register(app.slug, app.events, both))
 		tell(t, h.f, ownerEvent("app_installed", fmt.Sprintf(`{"app":%q,"org":"acme",%s,"permissions":%s}`, app.slug, app.on, app.granted)))
 	}
+	watched := listedEvents(t, repoEvents)
+	watched["ping"] = true // the repository's own webhook, made
 	for _, step := range []struct {
 		name, line string
 		want       []string
@@ -217,9 +217,7 @@ func TestRepositoryEventWebhookAudience(t *testing.T) {
 		seq := h.f.twin.Status().Seq
 		h.f.do(http.MethodPost, "/_twin/clock", "", `{"advance":"5s"}`) // a new repository is set up by then
 		tell(t, h.f, step.line)
-		got := slices.DeleteFunc(names(owedAfter(t, h.f, seq)), func(name string) bool {
-			return strings.HasPrefix(name, "reviewer ") || strings.Contains(name, " installation_repositories ")
-		})
+		got := slices.DeleteFunc(names(ofEvents(owedAfter(t, h.f, seq), watched)), func(name string) bool { return strings.HasPrefix(name, "reviewer ") })
 		slices.Sort(got)
 		if !slices.Equal(got, step.want) {
 			t.Errorf("%s: told %q, want %q", step.name, got, step.want)

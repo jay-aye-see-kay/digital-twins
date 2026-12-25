@@ -136,13 +136,18 @@ func (f *fixture) query(token, query string) reply {
 	return f.do(http.MethodPost, "/graphql", token, string(body))
 }
 
-// unbuiltPath is a GET the twin hasn't built, and notImplementedREST its
+// unbuiltPath is a GET the twin hasn't built, with its documentation and its
+// operation as GitHub's description names them, and notImplementedREST its
 // answer: the one place to name another when a card builds this one.
-const unbuiltPath = "/orgs/acme/interaction-limits"
+const (
+	unbuiltPath      = "/orgs/acme/interaction-limits"
+	unbuiltDocs      = "https://docs.github.com/rest/interactions/orgs#get-interaction-restrictions-for-an-organization"
+	unbuiltOperation = "interactions/get-restrictions-for-org"
+)
 
 const (
 	unimplementedQuery    = `{ codeOfConduct(key: "x") { name } }`
-	notImplementedREST    = `{"message":"not implemented","documentation_url":"https://docs.github.com/rest/interactions/orgs#get-interaction-restrictions-for-an-organization","operation":"interactions/get-restrictions-for-org","status":"501"}`
+	notImplementedREST    = `{"message":"not implemented","documentation_url":"` + unbuiltDocs + `","operation":"` + unbuiltOperation + `","status":"501"}`
 	notImplementedGraphQL = `{"data":{"codeOfConduct":null},"errors":[{"type":"NOT_IMPLEMENTED","path":["codeOfConduct"],"locations":[{"line":1,"column":3}],"message":"not implemented: Query.codeOfConduct"}]}`
 	unauthorizedBody      = `{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest","status":"401"}`
 )

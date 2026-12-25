@@ -14,9 +14,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 )
 
-// unbuiltPath is a GET the twin hasn't built (TestUnservedOperationIsNotImplemented has its
-// answer): the one place to name another when a card builds this one.
-const unbuiltPath = "/orgs/acme/interaction-limits"
+// unbuiltPath is a GET the twin hasn't built, with its documentation and its
+// operation as GitHub's description names them (TestUnservedOperationIsNotImplemented
+// has its answer): the one place to name another when a card builds this one.
+const (
+	unbuiltPath      = "/orgs/acme/interaction-limits"
+	unbuiltDocs      = "https://docs.github.com/rest/interactions/orgs#get-interaction-restrictions-for-an-organization"
+	unbuiltOperation = "interactions/get-restrictions-for-org"
+)
 
 type fixedClock time.Time
 
@@ -100,8 +105,8 @@ func TestUnservedOperationIsNotImplemented(t *testing.T) {
 	}
 	want := map[string]string{
 		"message":           "not implemented",
-		"documentation_url": "https://docs.github.com/rest/interactions/orgs#get-interaction-restrictions-for-an-organization",
-		"operation":         "interactions/get-restrictions-for-org",
+		"documentation_url": unbuiltDocs,
+		"operation":         unbuiltOperation,
 		"status":            "501",
 	}
 	assertBody(t, got.body, want)
