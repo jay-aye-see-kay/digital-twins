@@ -24,3 +24,16 @@ func edits(changes []change) []Edit {
 	}
 	return out
 }
+
+// MergeMarked is a merge's line merge of two files against their base, a
+// conflict written with markers of a size, each side's with its label.
+func MergeMarked(base, ours, theirs string, size int, oursLabel, theirsLabel string) (string, bool) {
+	return mergeLines(base, ours, theirs, &conflictMarks{size: size, ours: oursLabel, theirs: theirsLabel})
+}
+
+// MergeBaseTree is the tree a merge of two commits starts from: the files and
+// the modes of those that aren't regular ones.
+func (s *Store) MergeBaseTree(ours, theirs *Commit) (map[string]string, map[string]Mode) {
+	base := s.mergeBaseTree(ours, theirs)
+	return base.files, base.modes
+}

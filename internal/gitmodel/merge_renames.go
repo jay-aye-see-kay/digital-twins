@@ -56,6 +56,9 @@ type mergePath struct {
 	gone bool
 	// conflict is a conflict in the path itself, whatever its contents.
 	conflict bool
+	// names is what each tree's file was called, where a rename brought one
+	// here: a conflict's markers say it.
+	names [3]string
 	// marked is the conflict markers a rename's own merge left in a side's
 	// file here, empty for none.
 	marked string
@@ -75,6 +78,9 @@ func (p *mergePath) files() treeMask {
 // merger is one merge's work.
 type merger struct {
 	sides [3]treeSide
+	// depth is 0 for a merge asked for, and for the merge of its merge bases
+	// how many merges it is the base of (merge_inner.go).
+	depth int
 	paths map[string]*mergePath
 	// whole is the files of the directories taken whole, from one tree.
 	whole map[string]entry
@@ -109,7 +115,15 @@ type sideChanges struct {
 
 // mergeRenames is mergeSides where a side removed something.
 func mergeRenames(base, ours, theirs treeSide) (map[string]string, map[string]Mode, []string) {
-	m := &merger{sides: [3]treeSide{base, ours, theirs}, paths: map[string]*mergePath{}, whole: map[string]entry{}}
+	m := newMerger(base, ours, theirs, 0)
+	m.findDirRenames()
+	m.follow(append(m.moves(inOurs), m.moves(inTheirs)...))
+	return m.finish()
+}
+
+// newMerger walks the trees and finds each side's renames.
+func newMerger(base, ours, theirs treeSide, depth int) *merger {
+	m := &merger{sides: [3]treeSide{base, ours, theirs}, depth: depth, paths: map[string]*mergePath{}, whole: map[string]entry{}}
 	for _, side := range []int{inOurs, inTheirs} {
 		m.side[side] = &sideChanges{wanted: map[string]sourceUse{}, removedDirs: map[string]dirUse{}, takeWhole: true}
 	}
@@ -117,9 +131,7 @@ func mergeRenames(base, ours, theirs treeSide) (map[string]string, map[string]Mo
 	for _, side := range []int{inOurs, inTheirs} {
 		m.detect(side)
 	}
-	m.findDirRenames()
-	m.follow(append(m.moves(inOurs), m.moves(inTheirs)...))
-	return m.finish()
+	return m
 }
 
 // move is a file a side renamed, or one a directory rename moved.
@@ -140,29 +152,37 @@ func (m *merger) follow(moves []move) {
 			continue
 		}
 		if i+1 < len(moves) && moves[i+1].from == mv.from {
-			m.renamedTwice(from, to, m.paths[moves[i+1].to])
+			m.renamedTwice(mv.from, mv.to, moves[i+1].to)
 			i++
 			continue
 		}
-		m.renamedOnce(mv.side, from, to)
+		m.renamedOnce(mv)
 	}
 }
 
 // renamedTwice is one file both sides renamed: to one name, which merges the
 // two against the old file, or to two, which conflicts at all three names.
-func (m *merger) renamedTwice(from, ours, theirs *mergePath) {
+func (m *merger) renamedTwice(old, oursTo, theirsTo string) {
+	from, ours, theirs := m.paths[old], m.paths[oursTo], m.paths[theirsTo]
 	if ours == theirs {
 		ours.entries[inBase] = from.entries[inBase]
 		from.gone = true
 		return
 	}
 	from.conflict, ours.conflict, theirs.conflict = true, true, true
+	if m.depth > 0 { // both names get the two merged
+		three := [3]entry{from.entries[inBase], ours.entries[inOurs], theirs.entries[inTheirs]}
+		merged := m.mergeInner(three, [3]string{old, oursTo, theirsTo}, 1)
+		ours.entries[inOurs], theirs.entries[inTheirs] = merged, merged
+	}
 }
 
 // renamedOnce is a file one side renamed: what the other side made of the
 // old name is merged at the new one.
-func (m *merger) renamedOnce(side int, from, to *mergePath) {
-	other := otherSide(side)
+func (m *merger) renamedOnce(mv move) {
+	from, to, side, other := m.paths[mv.from], m.paths[mv.to], mv.side, otherSide(mv.side)
+	names := [3]string{mv.from, mv.from, mv.from}
+	names[side] = mv.to
 	deleted := from.files() == baseMask
 	collides := to.entries[other].mode != ""
 	// The other side put another kind of file at the old name: that is not
@@ -174,6 +194,10 @@ func (m *merger) renamedOnce(side int, from, to *mergePath) {
 		// merge is made first, and the two files then meet as two added.
 		three := from.entries
 		three[side] = to.entries[side]
+		if m.depth > 0 {
+			to.entries[side] = m.mergeInner(three, names, 1)
+			break
+		}
 		merged, marked := mergeNested(three)
 		to.entries[side] = merged
 		if marked {
@@ -183,8 +207,10 @@ func (m *merger) renamedOnce(side int, from, to *mergePath) {
 		to.conflict = true
 	default:
 		to.entries[inBase] = from.entries[inBase]
+		to.names = names
 		switch {
 		case retyped:
+			to.names[other] = mv.to
 			from.entries[inBase] = entry{}
 			return
 		case deleted:

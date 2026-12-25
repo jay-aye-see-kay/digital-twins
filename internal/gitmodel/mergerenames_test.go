@@ -126,6 +126,11 @@ func fixedRenameCases() []fixedMergeCase {
 			{Parents: []int{0}, At: 1, Files: map[string]string{"e": "}\none\n"}},
 			{Parents: []int{0}, At: 2, Files: map[string]string{"d": "", "e": "}\none\n"}},
 		}}},
+		{name: "the same, in a merge with a conflict of its own", class: classMarkers, c: mergeCase{Ours: 1, Theirs: 2, Commits: []histCommit{
+			{At: 0, Files: map[string]string{"a": "1\n", "d": "one\n"}},
+			{Parents: []int{0}, At: 1, Files: map[string]string{"a": "2\n", "e": "}\none\n"}},
+			{Parents: []int{0}, At: 2, Files: map[string]string{"a": "3\n", "d": "", "e": "}\none\n"}},
+		}}},
 		{name: "a file renamed and changed on one side, changed on the other, which added an empty file at its new name", class: classMarkers, c: mergeCase{Ours: 1, Theirs: 2, Commits: []histCommit{
 			{At: 0, Files: map[string]string{"x": "}\n" + long + "}\n"}},
 			{Parents: []int{0}, At: 1, Files: map[string]string{"d/s/x": "", "x": "}\n}\n}\n"}},

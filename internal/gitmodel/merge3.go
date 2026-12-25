@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -187,96 +186,10 @@ func directories(files map[string]string) map[string]bool {
 	return dirs
 }
 
-// side is one side's change to the base, from xdiff: base lines [i1, i1+chg1)
-// became that side's lines [i2, i2+chg2).
-type side struct {
-	change
-	ours bool
-}
-
-// mergeText is git's line merge of two versions of a file against their
-// common one (xdiff's xdl_merge at the level git merges with): ok is false if
-// it conflicts. Each side's changes to the base are found with the histogram
-// diff, as ort finds them (mergeDiff); changes that overlap or touch (one ends
-// on the line the other starts on, or both insert at one place) are one
-// region, which conflicts unless both sides made it the same. Changes on one
-// side only, and regions both sides made alike, are applied. The result is
-// only meaningful when ok.
-func mergeText(base, ours, theirs string) (string, bool) {
-	b, o, t := Lines(base), Lines(ours), Lines(theirs)
-	oursDiff, theirsDiff := mergeDiff(b, o), mergeDiff(b, t)
-	all := make([]side, 0, len(oursDiff)+len(theirsDiff))
-	for _, c := range oursDiff {
-		all = append(all, side{c, true})
-	}
-	for _, c := range theirsDiff {
-		all = append(all, side{c, false})
-	}
-	slices.SortStableFunc(all, func(x, y side) int { return x.i1 - y.i1 })
-	var out strings.Builder
-	pos := 0 // the next base line to copy
-	for i := 0; i < len(all); {
-		// A region: the changes from i on whose base ranges overlap or touch.
-		lo, hi := all[i].i1, all[i].i1+all[i].chg1
-		j := i + 1
-		for j < len(all) && all[j].i1 <= hi {
-			hi = max(hi, all[j].i1+all[j].chg1)
-			j++
-		}
-		region := all[i:j]
-		mine, theirsText, both := regionText(b, o, t, lo, hi, region)
-		if both && mine != theirsText {
-			return "", false
-		}
-		for _, l := range b[pos:lo] {
-			out.WriteString(l)
-		}
-		out.WriteString(mine)
-		pos, i = hi, j
-	}
-	for _, l := range b[pos:] {
-		out.WriteString(l)
-	}
-	return out.String(), true
-}
-
-// regionText is what each side made of base lines [lo, hi): the base's lines
-// with that side's changes in the region applied (a side with none keeps the
-// base's). both says both sides changed something in it. A side's changes in
-// a region never overlap each other (they are one diff).
-func regionText(b, o, t []string, lo, hi int, region []side) (mine, yours string, both bool) {
-	build := func(lines []string, ours bool) (string, bool) {
-		var s strings.Builder
-		pos, changed := lo, false
-		for _, c := range region {
-			if c.ours != ours {
-				continue
-			}
-			changed = true
-			for _, l := range b[pos:c.i1] {
-				s.WriteString(l)
-			}
-			for _, l := range lines[c.i2 : c.i2+c.chg2] {
-				s.WriteString(l)
-			}
-			pos = c.i1 + c.chg1
-		}
-		for _, l := range b[pos:hi] {
-			s.WriteString(l)
-		}
-		return s.String(), changed
-	}
-	mine, inMine := build(o, true)
-	yours, inYours := build(t, false)
-	if !inMine {
-		mine = yours // only their side changed the region
-	}
-	return mine, yours, inMine && inYours
-}
-
 // TestMerge is the merge GitHub tests a pull request with: head merged into
-// base against their merge base, the tree it makes and the paths that
-// conflict. Histories that share nothing merge against an empty tree.
+// base against their merge base (mergeBaseTree), the tree it makes and the
+// paths that conflict. Histories that share nothing merge against an empty
+// tree.
 func (s *Store) TestMerge(base, head string) (map[string]string, []string, error) {
 	files, _, conflicts, err := s.testMerge(base, head)
 	return files, conflicts, err
@@ -292,11 +205,7 @@ func (s *Store) testMerge(base, head string) (map[string]string, map[string]Mode
 	if !ok {
 		return nil, nil, nil, fmt.Errorf("%w: head %s", ErrCommit, head)
 	}
-	var from *Commit
-	if mb, ok := s.MergeBase(base, head); ok {
-		from = s.commits[mb]
-	}
-	files, modes, conflicts := mergeSides(sideOf(from), sideOf(b), sideOf(h))
+	files, modes, conflicts := mergeSides(s.mergeBaseTree(b, h), sideOf(b), sideOf(h))
 	return files, modes, conflicts, nil
 }
 
