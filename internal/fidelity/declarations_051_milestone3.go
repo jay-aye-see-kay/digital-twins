@@ -21,7 +21,7 @@ func milestone3Declarations() []Declared {
 	return []Declared{
 		{Cause: causeContributorsLag, Reason: lag, Scenario: scGitREST, Steps: []int{325, 652}, Where: "body[*]|header last-modified"},
 		{Cause: causeRepoBumpUnknown, Reason: bump, Scenario: scGitREST, FromStep: 344, Where: "header last-modified", Kind: DivOrder},
-		{Cause: causeWebFlow, Reason: signedData, Scenario: scGitREST, Request: "GET /repos/*/git/commits/*|POST /repos/*/git/commits", Where: "body.verification*"},
-		{Cause: causeShortSHAURL, Reason: short, Scenario: scGitREST, Request: "GET /repos/*/compare/*", Where: "body.permalink_url", Kind: DivValue},
+		{Cause: causeWebFlow, Reason: signedData, Scenario: scGitREST, Request: "GET /repos/*/git/commits/*|POST /repos/*/git/commits", Where: "body.verification*", AnyStep: anyGitHubCommit},
+		{Cause: causeShortSHAURL, Reason: short, Scenario: scGitREST, Request: "GET /repos/*/compare/*", Where: "body.permalink_url", Kind: DivValue, AnyStep: anyComparison},
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Report is a replay of every scenario: what was compared, what diverged,
@@ -16,7 +17,9 @@ type Report struct {
 	Scenarios []ScenarioResult
 	Skipped   []Scenario
 	Declared  []Declared
-	Used      []bool // per declaration: did it explain anything
+	// Explained is, per declaration, the steps where it explained a
+	// divergence itself (not a repeat's), in replay order.
+	Explained [][]StepRef
 
 	Calls      []Call            // every REST request in every recording, writes included
 	Protocol   []ProtocolCall    // every request to a registry in every recording
@@ -175,7 +178,7 @@ func (r *Report) Unexplained() []Divergence {
 func (r *Report) Stale() []Declared {
 	var out []Declared
 	for i, d := range r.Declared {
-		if !r.Used[i] {
+		if len(r.Explained[i]) == 0 {
 			out = append(out, d)
 		}
 	}
@@ -215,6 +218,7 @@ func (r *Report) WriteText(w io.Writer) {
 	r.writeKinds(p)
 	p("  writes are sent to the twin as recorded; each one the twin doesn't implement answers 501, so\n" +
 		"  its values count as diverged and are explained as not implemented (docs/fidelity.md#writes)\n\n")
+	r.writeEarly(p)
 	for _, s := range r.Skipped {
 		p("not replayed: %s: %s\n", s.Name, s.Skip)
 	}
@@ -247,6 +251,30 @@ func (r *Report) writeMilestones(p func(string, ...any)) {
 	for _, m := range r.Milestones {
 		m.write(p)
 	}
+}
+
+// writeEarly prints the steps the replay sent before GitHub's answer: the
+// harness moved there, not the twin, so a score that rests on it says so.
+// Then how many declarations name no steps, the other way a score can rest
+// on the harness.
+func (r *Report) writeEarly(p func(string, ...any)) {
+	var refs []StepRef
+	var by time.Duration
+	for _, sc := range r.Scenarios {
+		for _, st := range sc.Steps {
+			if st.Early > 0 {
+				refs, by = append(refs, StepRef{Scenario: sc.Scenario.Name, Step: st.Step.N}), st.Early
+			}
+		}
+	}
+	p("  sent early: %d steps", len(refs))
+	if len(refs) > 0 {
+		p(", each a repository's creation over REST, %s before GitHub's answer\n"+
+			"  (the set-up delay, a believed rule: docs/fidelity.md#writes): %s", by, strings.Join(stepLines(refs), "; "))
+	}
+	p("\n  declarations: %d, of which %d name no steps and explain a value wherever it is read\n"+
+		"  (fidelity declarations lists each with the steps it explained; docs/fidelity.md#scoping-a-declaration)\n\n",
+		len(r.Declared), r.Unscoped())
 }
 
 type causeGroup struct {

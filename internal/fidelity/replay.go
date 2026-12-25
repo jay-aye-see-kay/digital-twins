@@ -74,6 +74,8 @@ type StepResult struct {
 	Divergences []Divergence
 	Twin        []byte // the twin's response body, for diagnosis
 	Unsupported bool   // the original request was pruned or answered not implemented
+	// Early is how long before GitHub's answer the step was sent (early).
+	Early time.Duration
 }
 
 // WhereRequest is where an unbound divergence is: the request itself.
@@ -115,7 +117,7 @@ func Replay(ctx context.Context, rec *Recording, world World, topic func(Step) s
 		if err := r.checkImplemented(res); err != nil {
 			return nil, fmt.Errorf("%s step %d: %w", rec.Header.Recording, s.N, err)
 		}
-		res.Area = topic(s)
+		res.Area, res.Early = topic(s), early(s)
 		for i := range res.Divergences {
 			d := &res.Divergences[i]
 			d.Scenario, d.Step, d.File, d.Area = rec.Header.Recording, s.N, s.File, res.Area
@@ -318,18 +320,24 @@ func unboundStep(s Step, missing string) StepResult {
 
 // sentAt is the time a step is sent at: when GitHub answered it, except for a
 // repository's creation over REST, which GitHub answers once it has set the
-// repository up. It is sent that long before, so that the reads after the
-// answer come after the set-up, as GitHub's did
-// (docs/consistency.md#repository-set-up).
+// repository up. It is sent that long before (early), so that the reads after
+// the answer come after the set-up, as GitHub's did
+// (docs/consistency.md#repository-set-up). The report counts those steps.
 func sentAt(s Step) (time.Time, error) {
 	t, err := time.Parse(time.RFC3339, s.At)
 	if err != nil {
 		return time.Time{}, fmt.Errorf("%w: step time %q: %w", ErrReplay, s.At, err)
 	}
+	return t.Add(-early(s)), nil
+}
+
+// early is how long before its answer a step is sent: the set-up delay for a
+// repository's creation over REST, nothing for any other step.
+func early(s Step) time.Duration {
 	if s.Request.Method == http.MethodPost && s.Response.Status == http.StatusCreated && createsRepo.MatchString(s.Request.Path) {
-		t = t.Add(-orgdomain.SetupTime)
+		return orgdomain.SetupTime
 	}
-	return t, nil
+	return 0
 }
 
 // createsRepo matches the paths of REST's two creations of a repository.
