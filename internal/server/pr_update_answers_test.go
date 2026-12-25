@@ -112,8 +112,7 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 	}},
 	{"a merged one reopened", "", world.Alice, 1, []updateAsk{
 		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request it can't reopen (merged, its head or base branch gone, or by someone who may not)`},
-		{`{"title":"Mine","state":"open"}`, `ok
-+0 pr_edited {"title":"Mine"}`},
+		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request it can't reopen`},
 		{`title: "Mine", labelIds: ["LA_none"], state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest reopening a merged pull request`},
 		{`reopenPullRequest! `, `NOT_IMPLEMENTED not implemented: Mutation.reopenPullRequest of a merged pull request`},
 	}},
@@ -206,7 +205,7 @@ var pullUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant tab
 	}},
 	{"reopened beside another from its head", `{"actor":"alice","type":"pr_opened","payload":{"repo":"acme/api","title":"Again","base":"main","head":"drop-v1"}}`, world.Alice, 5, []updateAsk{
 		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request another open one duplicates`},
-		{`{"title":"Mine","state":"open"}`, `500 twin error: the domain refused a write its operation doesn't map: issues/update: append 2 events: event 316 (pr_reopened): already exists: pull request #17 from drop-v1 into main is open`},
+		{`{"title":"Mine","state":"open"}`, `501 not implemented: GitHub's answer to reopening a pull request another open one duplicates`},
 		{`title: "Mine", state: OPEN`, `NOT_IMPLEMENTED not implemented: Mutation.updatePullRequest: GitHub's answer to a pull request joining branches an open one already joins, or a change already made`},
 		{`reopenPullRequest! `, `NOT_IMPLEMENTED not implemented: Mutation.reopenPullRequest: GitHub's answer to a pull request joining branches an open one already joins, or a change already made`},
 	}},

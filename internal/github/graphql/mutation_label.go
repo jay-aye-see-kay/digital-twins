@@ -3,6 +3,7 @@ package graphql
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -212,7 +213,7 @@ func (l labelable) answer() (model.Labelable, error) {
 }
 
 // labelNamesOf are the names of the labels the IDs name, all of them in the
-// labelable's repository (a label of another is NOT_FOUND: believed).
+// labelable's repository (a label of another is NOT_FOUND: believed), each once.
 func (r *Resolver) labelNamesOf(ctx context.Context, l labelable, labelIDs []string) ([]string, error) {
 	var names []string
 	for _, id := range labelIDs {
@@ -223,7 +224,9 @@ func (r *Resolver) labelNamesOf(ctx context.Context, l labelable, labelIDs []str
 		if !strings.EqualFold(repo.FullName(), l.repo) {
 			return nil, nodeMissing(id)
 		}
-		names = append(names, label.Name)
+		if !slices.Contains(names, label.Name) {
+			names = append(names, label.Name)
+		}
 	}
 	return names, nil
 }

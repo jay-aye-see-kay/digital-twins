@@ -232,7 +232,7 @@ The command returns a typed outcome, not an error: a result (`Merged`, `MergedAl
 
 An update's facets (labels, assignees, the milestone) stay each API's: they are read differently, and appended in a different order. `Update` asks for them once its own checks pass and puts them between the edit and the state.
 
-Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a write of one event whose rules are all the domain's, it would only rename `command` and `refusals`. Updating a plain issue isn't one: REST and GraphQL append its events in different orders, and GraphQL one at a time ([the differences](../tasks/backlog/update-issue-differences.md)). The [next candidates](../tasks/backlog/shared-write-commands-next.md) are in the backlog.
+Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a write of one event whose rules are all the domain's, it would only rename `command` and `refusals`. Updating a plain issue isn't one: REST and GraphQL append its events in different orders, and refuse different things ([the differences](../tasks/backlog/update-issue-differences.md)). The [next candidates](../tasks/backlog/shared-write-commands-next.md) are in the backlog.
 
 ## Not yet in the log
 
