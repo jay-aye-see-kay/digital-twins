@@ -91,7 +91,7 @@ func (s *service) ReposCreateCommitStatus(ctx context.Context, req *oas.ReposCre
 	if err := s.writeGate(x, v); err != nil {
 		return nil, err
 	}
-	if err := x.requireScope(x.notFound, "repo:status"); err != nil {
+	if err := x.requireAccepted(x.notFound); err != nil {
 		return nil, err
 	}
 	r, err := s.repo(ctx, x, v, params.Owner, params.Repo)

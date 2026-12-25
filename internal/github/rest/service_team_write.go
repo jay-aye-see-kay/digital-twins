@@ -50,10 +50,13 @@ const docsTeamUpdateLegacy = "https://docs.github.com/rest/reference/teams#updat
 // edit is the delete's (the same path), and the memberships and the
 // repository removal are the repository permission's (paths under the
 // team). A token with none is answered 404, as card 076's membership writes.
-var (
-	teamScopes       = []orgdomain.Scope{scopeAdminOrg, scopeRepo}                                       //nolint:gochecknoglobals // a constant list
-	teamMemberScopes = []orgdomain.Scope{scopeAdminOrg, "read:org", scopeRepo, scopeUser, scopeWriteOrg} //nolint:gochecknoglobals // a constant list
-)
+//
+// The create, the edit, the delete and the repository permission check what
+// their rows in the operations table accept (requireAccepted). The
+// memberships and the repository's removal still check the permission's five
+// where their rows name admin:org and repo: a disagreement nothing recorded
+// settles (tasks/backlog/scope-check-disagreements.md).
+var teamMemberScopes = []orgdomain.Scope{scopeAdminOrg, "read:org", scopeRepo, scopeUser, scopeWriteOrg} //nolint:gochecknoglobals // a constant list
 
 // teamNameField is the field a team's name refusal names.
 const teamNameField = "name"
@@ -87,9 +90,9 @@ func (x *exchange) teamRefusals(field string) refusals {
 
 // teamAdmin is the team a write to it names, after the write gate: its 404
 // if the viewer can't see it, refuse's answer unless the viewer is an owner
-// or one of its maintainers, and the 404 for a token with none of scopes.
-func (s *service) teamAdmin(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scopes []orgdomain.Scope, refuse func() error) (orgproj.Team, error) {
-	t, err := s.gatedTeam(ctx, x, v, org, slug, scopes)
+// or one of its maintainers, and the 404 for a token scope refuses.
+func (s *service) teamAdmin(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scope scopeCheck, refuse func() error) (orgproj.Team, error) {
+	t, err := s.gatedTeam(ctx, x, v, org, slug, scope)
 	if err != nil {
 		return orgproj.Team{}, err
 	}
@@ -108,7 +111,7 @@ func (x *exchange) teamNeedsAdmin() error { return x.fail(http.StatusForbidden, 
 // scope, whatever the viewer's role in it: teamAdmin without the 403, for a
 // write a member may make of themselves (leaving). GraphQL's
 // maintainedTeam is teamAdmin's counterpart, not this.
-func (s *service) gatedTeam(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scopes []orgdomain.Scope) (orgproj.Team, error) {
+func (s *service) gatedTeam(ctx context.Context, x *exchange, v auth.Viewer, org, slug string, scope scopeCheck) (orgproj.Team, error) {
 	if err := s.writeGate(x, v); err != nil {
 		return orgproj.Team{}, err
 	}
@@ -116,7 +119,7 @@ func (s *service) gatedTeam(ctx context.Context, x *exchange, v auth.Viewer, org
 	if err != nil {
 		return orgproj.Team{}, err
 	}
-	if err := x.requireScope(x.notFound, scopes...); err != nil {
+	if err := scope(x.notFound); err != nil {
 		return orgproj.Team{}, err
 	}
 	return t, nil
@@ -190,7 +193,7 @@ func (s *service) TeamsCreate(ctx context.Context, req *oas.TeamsCreateReq, para
 	if err != nil {
 		return nil, err
 	}
-	if err := x.requireScope(x.notFound, teamScopes...); err != nil {
+	if err := x.requireAccepted(x.notFound); err != nil {
 		return nil, err
 	}
 	p := orgdomain.TeamCreated{Org: o.Login, Name: req.Name, Description: req.Description.Value}
@@ -318,7 +321,7 @@ func (s *service) newTeamRepos(ctx context.Context, x *exchange, v auth.Viewer, 
 // parent under the team itself, and a name taken are 422 (believed).
 func (s *service) TeamsUpdateInOrg(ctx context.Context, req oas.OptTeamsUpdateInOrgReq, params oas.TeamsUpdateInOrgParams) (oas.TeamsUpdateInOrgRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamScopes, x.notFound) // captured: teams-1 034, a member's 404
+	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, x.requireAccepted, x.notFound) // captured: teams-1 034, a member's 404
 	if err != nil {
 		return nil, err
 	}
@@ -433,7 +436,7 @@ func (s *service) newParent(ctx context.Context, x *exchange, v auth.Viewer, t o
 // teams (believed, the conservative reading: TeamDeleted).
 func (s *service) TeamsDeleteInOrg(ctx context.Context, params oas.TeamsDeleteInOrgParams) (oas.TeamsDeleteInOrgRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamScopes, x.notFound) // captured: teams-1 042, a non-member's 404
+	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, x.requireAccepted, x.notFound) // captured: teams-1 042, a non-member's 404
 	if err != nil {
 		return nil, err
 	}
@@ -467,7 +470,7 @@ func (x *exchange) teamMembershipBody(t orgproj.Team, login string, role orgdoma
 // not implemented (the invitation would need changing).
 func (s *service) TeamsAddOrUpdateMembershipForUserInOrg(ctx context.Context, req oas.OptTeamsAddOrUpdateMembershipForUserInOrgReq, params oas.TeamsAddOrUpdateMembershipForUserInOrgParams) (oas.TeamsAddOrUpdateMembershipForUserInOrgRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamMemberScopes, func() error {
+	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, x.scoped(teamMemberScopes...), func() error {
 		return x.fail(http.StatusForbidden, msgTeamMembershipNeedsAdmin) // captured: teams-1 013
 	})
 	if err != nil {
@@ -577,7 +580,7 @@ func (s *service) inviteToTeam(ctx context.Context, x *exchange, v auth.Viewer, 
 // modelled, as whether it changes the invitation isn't known.
 func (s *service) TeamsRemoveMembershipForUserInOrg(ctx context.Context, params oas.TeamsRemoveMembershipForUserInOrgParams) (oas.TeamsRemoveMembershipForUserInOrgRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.gatedTeam(ctx, x, v, params.Org, params.TeamSlug, teamMemberScopes)
+	t, err := s.gatedTeam(ctx, x, v, params.Org, params.TeamSlug, x.scoped(teamMemberScopes...))
 	if err != nil {
 		return nil, err
 	}
@@ -648,7 +651,7 @@ func (x *exchange) teamGrant(t orgproj.Team, sent oas.OptString) (orgdomain.Perm
 // account's is 422 (believed).
 func (s *service) TeamsAddOrUpdateRepoPermissionsInOrg(ctx context.Context, req oas.OptTeamsAddOrUpdateRepoPermissionsInOrgReq, params oas.TeamsAddOrUpdateRepoPermissionsInOrgParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, teamMemberScopes, x.teamNeedsAdmin)
+	t, err := s.teamAdmin(ctx, x, v, params.Org, params.TeamSlug, x.requireAccepted, x.teamNeedsAdmin)
 	if err != nil {
 		return err
 	}
@@ -686,7 +689,7 @@ func (s *service) TeamsAddOrUpdateRepoPermissionsInOrg(ctx context.Context, req 
 // 404 (believed).
 func (s *service) TeamsRemoveRepoInOrg(ctx context.Context, params oas.TeamsRemoveRepoInOrgParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	t, err := s.gatedTeam(ctx, x, v, params.Org, params.TeamSlug, teamMemberScopes)
+	t, err := s.gatedTeam(ctx, x, v, params.Org, params.TeamSlug, x.scoped(teamMemberScopes...))
 	if err != nil {
 		return err
 	}

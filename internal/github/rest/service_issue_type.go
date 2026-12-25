@@ -25,7 +25,8 @@ const msgUserIssueTypes = "Must have admin rights to Repository."
 
 // The scopes the issue type operations take of a classic token
 // (X-Accepted-OAuth-Scopes, captured): the list read:org, write:org or
-// admin:org, the writes admin:org.
+// admin:org, the writes admin:org, which they check from their rows in the
+// operations table (requireAccepted).
 var issueTypeReadScopes = []orgdomain.Scope{scopeAdminOrg, "read:org", "write:org"} //nolint:gochecknoglobals // a constant list
 
 // issueTypeBodyOp says whether op is one of the operations whose body GitHub
@@ -45,9 +46,9 @@ func missingKey(name string) string {
 // issueTypeOrg is the organisation of an issue type operation as the viewer
 // sees it: 401 anonymously (captured), 404 to anyone who can't see it, and
 // to one who isn't a member (captured: charlie's list) or, for a write, an
-// owner (captured: bravo's create), or whose token lacks the scopes
-// (believed: a 404, as the blocks'). An App's read is not implemented.
-func (s *service) issueTypeOrg(ctx context.Context, x *exchange, v auth.Viewer, login string, write bool) (orgproj.Org, error) {
+// owner (captured: bravo's create), or whose token scope refuses (believed:
+// a 404, as the blocks'). An App's read is not implemented.
+func (s *service) issueTypeOrg(ctx context.Context, x *exchange, v auth.Viewer, login string, write bool, scope scopeCheck) (orgproj.Org, error) {
 	if err := x.requireAuth(v, genericDocs); err != nil {
 		return orgproj.Org{}, err
 	}
@@ -62,17 +63,13 @@ func (s *service) issueTypeOrg(ctx context.Context, x *exchange, v auth.Viewer, 
 		// as GraphQL's Organization.issueTypes (believed).
 		return orgproj.Org{}, x.notImplemented("an App's list of an organisation's issue types")
 	}
-	scopes := issueTypeReadScopes
-	if write {
-		scopes = []orgdomain.Scope{scopeAdminOrg}
-		if !o.ViewerIsOwner {
-			return orgproj.Org{}, x.notFound()
-		}
+	if write && !o.ViewerIsOwner {
+		return orgproj.Org{}, x.notFound()
 	}
 	if !o.ViewerIsMember {
 		return orgproj.Org{}, x.notFound()
 	}
-	if err := x.requireScope(x.notFound, scopes...); err != nil {
+	if err := scope(x.notFound); err != nil {
 		return orgproj.Org{}, err
 	}
 	return o, nil
@@ -131,7 +128,7 @@ func issueTypeRefusals(x *exchange) refusals {
 // type).
 func (s *service) OrgsListIssueTypes(ctx context.Context, params oas.OrgsListIssueTypesParams) (oas.OrgsListIssueTypesRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	o, err := s.issueTypeOrg(ctx, x, v, params.Org, false)
+	o, err := s.issueTypeOrg(ctx, x, v, params.Org, false, x.scoped(issueTypeReadScopes...))
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +147,7 @@ func (s *service) OrgsCreateIssueType(ctx context.Context, req *oas.IssueTypeReq
 	if err := s.writeGate(x, v); err != nil {
 		return nil, err
 	}
-	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true)
+	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true, x.requireAccepted)
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +179,7 @@ func (s *service) OrgsUpdateIssueType(ctx context.Context, req *oas.IssueTypeReq
 	if err := s.writeGate(x, v); err != nil {
 		return nil, err
 	}
-	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true)
+	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true, x.requireAccepted)
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +215,7 @@ func (s *service) OrgsDeleteIssueType(ctx context.Context, params oas.OrgsDelete
 	if err := s.writeGate(x, v); err != nil {
 		return nil, err
 	}
-	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true)
+	o, err := s.issueTypeOrg(ctx, x, v, params.Org, true, x.requireAccepted)
 	if err != nil {
 		return nil, err
 	}

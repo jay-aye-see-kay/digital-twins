@@ -92,22 +92,30 @@ func (s *service) mustHaveRule(ctx context.Context, x *exchange, v auth.Viewer, 
 	return p, nil
 }
 
+// covers answers an App's installation whose grant doesn't cover the
+// repository: the 404 for a private one, the integration 403 for one it can
+// see. It is administers for an App, and all of a repository's webhooks ask
+// of one (a person's scope there is the operation's own check).
+func (s *service) covers(ctx context.Context, x *exchange, r orgproj.Repo, g *orgproj.Grant) error {
+	covers, err := s.reader.GrantCovers(ctx, g, r)
+	switch {
+	case err != nil:
+		return fmt.Errorf("the token's reach: %w", err)
+	case covers:
+		return nil
+	case r.Private():
+		return x.notFound()
+	}
+	return x.bot()
+}
+
 // administers answers a viewer who sees the repository but may not ask about
 // its protection. A person needs admin. An App needs the operation's
 // administration permission, which installationGate has checked, on a
 // repository its installation covers (docs/app-writers.md#three-separate-questions).
 func (s *service) administers(ctx context.Context, x *exchange, r orgproj.Repo, write bool) error {
 	if g := x.cred.Installation; g != nil {
-		covers, err := s.reader.GrantCovers(ctx, g, r)
-		switch {
-		case err != nil:
-			return fmt.Errorf("the token's reach: %w", err)
-		case covers:
-			return nil
-		case r.Private():
-			return x.notFound()
-		}
-		return x.bot()
+		return s.covers(ctx, x, r, g)
 	}
 	if !r.Permission.AtLeast(orgdomain.Admin) {
 		if write {

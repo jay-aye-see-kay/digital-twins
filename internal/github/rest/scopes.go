@@ -8,6 +8,7 @@ import (
 	"sync"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 )
@@ -44,6 +45,17 @@ func checkCredentials(t optable.Table) error {
 		}
 	}
 	return nil
+}
+
+// acceptedScopes are the scopes the row says the operation accepts of a
+// classic token, for requireAccepted.
+func acceptedScopes(row optable.Row) []orgdomain.Scope {
+	names := row.Scopes.Accepted()
+	out := make([]orgdomain.Scope, 0, len(names))
+	for _, name := range names {
+		out = append(out, orgdomain.Scope(name))
+	}
+	return out
 }
 
 // setScopeHeaders adds GitHub's OAuth headers to an answer for a user's token

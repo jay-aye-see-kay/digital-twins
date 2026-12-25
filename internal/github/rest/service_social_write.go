@@ -24,14 +24,13 @@ import (
 // nothing appended. All believed, none recorded: org-writes.sh's
 // "watching, starring and following" pass would confirm each answer.
 
-// The scopes a classic token needs (optable, believed): a star
-// as the starred check, a subscription as its read, a follow user:follow
-// (which user includes).
-var (
-	starScopes      = []orgdomain.Scope{"public_repo", scopeRepo}   //nolint:gochecknoglobals // a constant list
-	subscribeScopes = []orgdomain.Scope{"notifications", scopeRepo} //nolint:gochecknoglobals // a constant list
-	followScopes    = []orgdomain.Scope{"user:follow"}              //nolint:gochecknoglobals // a constant list
-)
+// The scopes a classic token needs are each write's row in the operations
+// table (requireAccepted; that GitHub refuses a token without one is
+// believed): a star as the starred check, a subscription as its read, a
+// follow user:follow (which user includes). Deleting a subscription sends no
+// X-Accepted-OAuth-Scopes at all (captured), so it names the scopes setting
+// one takes itself (believed).
+var subscribeScopes = []orgdomain.Scope{"notifications", scopeRepo} //nolint:gochecknoglobals // a constant list
 
 // blockedSocial is the answer to a star, a watch or a follow that a block
 // refuses: the repository's owner, or the user to follow, has blocked the
@@ -51,11 +50,11 @@ func done() error { return nil }
 // socialRepo is the repository a star or subscription write names, after the
 // write gate: 404 without the token's scope (believed, as the reads' 404s)
 // or if the viewer can't read it (believed: GitHub's description lists 404).
-func (s *service) socialRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, scopes []orgdomain.Scope) (orgproj.Repo, error) {
+func (s *service) socialRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, scope scopeCheck) (orgproj.Repo, error) {
 	if _, err := s.user(ctx, x, v, genericDocs); err != nil {
 		return orgproj.Repo{}, err
 	}
-	if err := x.requireScope(x.notFound, scopes...); err != nil {
+	if err := scope(x.notFound); err != nil {
 		return orgproj.Repo{}, err
 	}
 	return s.repo(ctx, x, v, owner, name)
@@ -79,7 +78,7 @@ func (s *service) ActivityStarRepoForAuthenticatedUser(ctx context.Context, para
 	if err := s.writeGate(x, v); err != nil {
 		return nil, err
 	}
-	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, starScopes)
+	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, x.requireAccepted)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +96,7 @@ func (s *service) ActivityUnstarRepoForAuthenticatedUser(ctx context.Context, pa
 	if err := s.writeGate(x, v); err != nil {
 		return nil, err
 	}
-	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, starScopes)
+	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, x.requireAccepted)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +132,7 @@ func (s *service) ActivitySetRepoSubscription(ctx context.Context, req oas.OptAc
 	if err := s.writeGate(x, v); err != nil {
 		return nil, err
 	}
-	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, subscribeScopes)
+	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, x.requireAccepted)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +177,7 @@ func (s *service) ActivityDeleteRepoSubscription(ctx context.Context, params oas
 	if err := s.writeGate(x, v); err != nil {
 		return err
 	}
-	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, subscribeScopes)
+	r, err := s.socialRepo(ctx, x, v, params.Owner, params.Repo, x.scoped(subscribeScopes...))
 	if err != nil {
 		return err
 	}
@@ -195,7 +194,7 @@ func (s *service) followTarget(ctx context.Context, x *exchange, v auth.Viewer, 
 	if err != nil {
 		return orgproj.Account{}, orgproj.Account{}, err
 	}
-	if err := x.requireScope(x.notFound, followScopes...); err != nil {
+	if err := x.requireAccepted(x.notFound); err != nil {
 		return orgproj.Account{}, orgproj.Account{}, err
 	}
 	u, err := s.reader.User(ctx, login)

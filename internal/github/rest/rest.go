@@ -327,7 +327,7 @@ func (h *Handler) serve(w http.ResponseWriter, r *http.Request, x *exchange, pat
 		return
 	}
 	w = x.mediaChosen(w, choice)
-	x.needs = h.table[op.id].Permissions.Sets
+	x.needs, x.accepts = h.table[op.id].Permissions.Sets, acceptedScopes(h.table[op.id])
 	ctx := context.WithValue(auth.WithCredential(r.Context(), x.cred), exchangeKey{}, x)
 	if h.installationGate(w, r.WithContext(ctx), x, path) || webFlowGate(w, x, path) || h.serveDownload(ctx, w, r, x) {
 		return

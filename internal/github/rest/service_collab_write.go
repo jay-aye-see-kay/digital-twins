@@ -381,7 +381,7 @@ func (s *service) viewerInvitation(ctx context.Context, x *exchange, v auth.View
 	}
 	// The accepted scopes are captured (org-reads 066); the 404 without them
 	// is believed, as for a repository the token can't reach.
-	if err := x.requireScope(x.notFound, "repo", "public_repo", "repo:invite"); err != nil {
+	if err := x.requireAccepted(x.notFound); err != nil {
 		return orgproj.RepoInvitation{}, err
 	}
 	in, err := s.reader.RepoInvitationByID(ctx, v, int64(id))

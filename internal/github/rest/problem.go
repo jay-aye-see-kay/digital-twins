@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
@@ -95,6 +96,11 @@ type exchange struct {
 	// needs is what an installation token needs to call the operation
 	// (its row in optable), for installationGate and writeGate.
 	needs auth.Permissions
+
+	// accepts are the scopes the operations table says the operation
+	// accepts of a classic token (its X-Accepted-OAuth-Scopes, never a
+	// 404's), for requireAccepted.
+	accepts []orgdomain.Scope
 
 	// acceptedScopes replaces the operations table's X-Accepted-OAuth-Scopes
 	// for this answer, when GitHub's differs by case (a search without q,

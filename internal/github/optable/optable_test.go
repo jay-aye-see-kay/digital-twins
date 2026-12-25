@@ -3,6 +3,7 @@ package optable
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -59,6 +60,16 @@ func TestColumns(t *testing.T) {
 	}
 	if empty.Scopes.NotFound == nil || *empty.Scopes.NotFound != "" {
 		t.Errorf(`"" on a 404: %+v`, empty.Scopes)
+	}
+	// Accepted is the header's scopes, never a 404's: none for "" and (none).
+	if got := same.Scopes.Accepted(); !slices.Equal(got, []string{"a", "b"}) {
+		t.Errorf("accepted: %v", got)
+	}
+	if got := empty.Scopes.Accepted(); !slices.Equal(got, []string{"a"}) {
+		t.Errorf(`accepted, with "" on a 404: %v`, got)
+	}
+	if len(get.Scopes.Accepted()) != 0 || len(jwt.Scopes.Accepted()) != 0 {
+		t.Errorf(`accepted, for "" and (none): %v, %v`, get.Scopes.Accepted(), jwt.Scopes.Accepted())
 	}
 }
 
