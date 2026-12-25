@@ -118,6 +118,19 @@ type Scopes struct {
 	NotFound *string
 }
 
+// Accepted are the scopes the header names, any one of which GitHub says would
+// let a classic token call the operation: none for a header with no value,
+// and for no header. It is never the value on a 404.
+func (s Scopes) Accepted() []string {
+	var out []string
+	for name := range strings.SplitSeq(s.Value, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // Permissions is an operation's X-Accepted-GitHub-Permissions.
 type Permissions struct {
 	// JWT says the operation takes only an App's JWT, so no token's answer has

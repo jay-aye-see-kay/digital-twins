@@ -23,15 +23,6 @@ import (
 // GitHub's descriptions and docs; no capture writes a profile, and
 // org-writes.sh's profile_pass records them. docs/rest-organisation.md#profile-writes.
 
-// The scopes the writes need (believed, from GitHub's docs on each: an
-// admin scope includes its write scope, orgdomain.Grants).
-const (
-	writePublicKeyScope  orgdomain.Scope = "write:public_key"
-	adminPublicKeyScope  orgdomain.Scope = "admin:public_key"
-	writeSigningKeyScope orgdomain.Scope = "write:ssh_signing_key"
-	adminSigningKeyScope orgdomain.Scope = "admin:ssh_signing_key"
-)
-
 // The refusals' wording. Believed: "key is already in use" and the
 // invalid key's are GitHub's long-standing answers to POST /user/keys
 // (widely quoted, not captured); the rest are the twin's, in GitHub's 422
@@ -54,8 +45,11 @@ const (
 )
 
 // selfWriter is the viewer of one of these writes, after the write gate: a
-// user, with a token that has one of scopes, or the operation's 404.
-func (s *service) selfWriter(ctx context.Context, x *exchange, v auth.Viewer, scopes ...orgdomain.Scope) (orgproj.Account, error) {
+// user, with a token that has one of the scopes the write's row in the
+// operations table accepts (captured: user for the profile, the email
+// visibility and the social accounts, a key's write or admin scope to add
+// it and its admin scope to delete it), or the operation's 404 (believed).
+func (s *service) selfWriter(ctx context.Context, x *exchange, v auth.Viewer) (orgproj.Account, error) {
 	if err := s.writeGate(x, v); err != nil {
 		return orgproj.Account{}, err
 	}
@@ -63,7 +57,7 @@ func (s *service) selfWriter(ctx context.Context, x *exchange, v auth.Viewer, sc
 	if err != nil {
 		return orgproj.Account{}, err
 	}
-	if err := x.requireScope(x.notFound, scopes...); err != nil {
+	if err := x.requireAccepted(x.notFound); err != nil {
 		return orgproj.Account{}, err
 	}
 	return a, nil
@@ -89,7 +83,7 @@ func (x *exchange) invalidField(resource, field, message string) func() error {
 // org-writes profile-1 002 and 006).
 func (s *service) UsersUpdateAuthenticated(ctx context.Context, req oas.OptUsersUpdateAuthenticatedReq) (oas.UsersUpdateAuthenticatedRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	a, err := s.selfWriter(ctx, x, v, scopeUser)
+	a, err := s.selfWriter(ctx, x, v)
 	if err != nil {
 		return nil, err
 	}
@@ -157,7 +151,7 @@ func (s *service) verifiedEmail(ctx context.Context, x *exchange, a orgproj.Acco
 // is 422.
 func (s *service) UsersSetPrimaryEmailVisibilityForAuthenticatedUser(ctx context.Context, req *oas.UsersSetPrimaryEmailVisibilityForAuthenticatedUserReq) (oas.UsersSetPrimaryEmailVisibilityForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	a, err := s.selfWriter(ctx, x, v, scopeUser)
+	a, err := s.selfWriter(ctx, x, v)
 	if err != nil {
 		return nil, err
 	}
@@ -218,7 +212,7 @@ func (s *service) addKey(x *exchange, v auth.Viewer, a orgproj.Account, use orgd
 // (believed, as GitHub's other creates).
 func (s *service) UsersCreatePublicSSHKeyForAuthenticatedUser(ctx context.Context, req *oas.UsersCreatePublicSSHKeyForAuthenticatedUserReq) (oas.UsersCreatePublicSSHKeyForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	a, err := s.selfWriter(ctx, x, v, writePublicKeyScope)
+	a, err := s.selfWriter(ctx, x, v)
 	if err != nil {
 		return nil, err
 	}
@@ -238,16 +232,16 @@ func (s *service) UsersCreatePublicSSHKeyForAuthenticatedUser(ctx context.Contex
 // UsersDeletePublicSSHKeyForAuthenticatedUser is DELETE /user/keys/{key_id}:
 // 204, or 404 for a key that isn't the viewer's.
 func (s *service) UsersDeletePublicSSHKeyForAuthenticatedUser(ctx context.Context, params oas.UsersDeletePublicSSHKeyForAuthenticatedUserParams) (oas.UsersDeletePublicSSHKeyForAuthenticatedUserRes, error) {
-	if err := s.removeKey(ctx, int64(params.KeyID), orgdomain.SSHAuthentication, adminPublicKeyScope); err != nil {
+	if err := s.removeKey(ctx, int64(params.KeyID), orgdomain.SSHAuthentication); err != nil {
 		return nil, err
 	}
 	return &oas.UsersDeletePublicSSHKeyForAuthenticatedUserNoContent{}, nil
 }
 
 // removeKey deletes the viewer's key with the ID for the use.
-func (s *service) removeKey(ctx context.Context, id int64, use orgdomain.SSHKeyUse, scope orgdomain.Scope) error {
+func (s *service) removeKey(ctx context.Context, id int64, use orgdomain.SSHKeyUse) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	a, err := s.selfWriter(ctx, x, v, scope)
+	a, err := s.selfWriter(ctx, x, v)
 	if err != nil {
 		return err
 	}
@@ -263,7 +257,7 @@ func (s *service) removeKey(ctx context.Context, id int64, use orgdomain.SSHKeyU
 // same key may be added for both).
 func (s *service) UsersCreateSSHSigningKeyForAuthenticatedUser(ctx context.Context, req *oas.UsersCreateSSHSigningKeyForAuthenticatedUserReq) (oas.UsersCreateSSHSigningKeyForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	a, err := s.selfWriter(ctx, x, v, writeSigningKeyScope)
+	a, err := s.selfWriter(ctx, x, v)
 	if err != nil {
 		return nil, err
 	}
@@ -281,7 +275,7 @@ func (s *service) UsersCreateSSHSigningKeyForAuthenticatedUser(ctx context.Conte
 // UsersDeleteSSHSigningKeyForAuthenticatedUser is DELETE
 // /user/ssh_signing_keys/{ssh_signing_key_id}: 204, or 404.
 func (s *service) UsersDeleteSSHSigningKeyForAuthenticatedUser(ctx context.Context, params oas.UsersDeleteSSHSigningKeyForAuthenticatedUserParams) (oas.UsersDeleteSSHSigningKeyForAuthenticatedUserRes, error) {
-	if err := s.removeKey(ctx, int64(params.SSHSigningKeyID), orgdomain.SSHSigning, adminSigningKeyScope); err != nil {
+	if err := s.removeKey(ctx, int64(params.SSHSigningKeyID), orgdomain.SSHSigning); err != nil {
 		return nil, err
 	}
 	return &oas.UsersDeleteSSHSigningKeyForAuthenticatedUserNoContent{}, nil
@@ -304,7 +298,7 @@ func (x *exchange) socialRefusals() refusals {
 // the profile holds is 422.
 func (s *service) UsersAddSocialAccountForAuthenticatedUser(ctx context.Context, req *oas.UsersAddSocialAccountForAuthenticatedUserReq) (oas.UsersAddSocialAccountForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	a, err := s.selfWriter(ctx, x, v, scopeUser)
+	a, err := s.selfWriter(ctx, x, v)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +339,7 @@ func (s *service) tooManySocial(ctx context.Context, a orgproj.Account, n int) b
 // regard to case), 204; one that isn't linked is skipped.
 func (s *service) UsersDeleteSocialAccountForAuthenticatedUser(ctx context.Context, req *oas.UsersDeleteSocialAccountForAuthenticatedUserReq) (oas.UsersDeleteSocialAccountForAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	a, err := s.selfWriter(ctx, x, v, scopeUser)
+	a, err := s.selfWriter(ctx, x, v)
 	if err != nil {
 		return nil, err
 	}

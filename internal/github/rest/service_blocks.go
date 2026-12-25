@@ -58,13 +58,14 @@ func (s *service) orgBlocker(ctx context.Context, x *exchange, v auth.Viewer, lo
 }
 
 // userBlocker is the viewer, a user whose token has the user scope: 404
-// without it (captured: org-users, every persona, both versions).
-func (s *service) userBlocker(ctx context.Context, x *exchange, v auth.Viewer) (orgproj.Account, error) {
+// without it (captured: org-users, every persona, both versions). scope is
+// the check: a read's own, a write's from its row (requireAccepted).
+func (s *service) userBlocker(ctx context.Context, x *exchange, v auth.Viewer, scope scopeCheck) (orgproj.Account, error) {
 	a, err := s.user(ctx, x, v, genericDocs)
 	if err != nil {
 		return orgproj.Account{}, err
 	}
-	if err := x.requireScope(x.notFound, scopeUser); err != nil {
+	if err := scope(x.notFound); err != nil {
 		return orgproj.Account{}, err
 	}
 	return a, nil
@@ -200,7 +201,7 @@ func (s *service) unblock(ctx context.Context, x *exchange, v auth.Viewer, block
 // UsersListBlockedByAuthenticatedUser is GET /user/blocks.
 func (s *service) UsersListBlockedByAuthenticatedUser(ctx context.Context, params oas.UsersListBlockedByAuthenticatedUserParams) (oas.UsersListBlockedByAuthenticatedUserRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	a, err := s.userBlocker(ctx, x, v)
+	a, err := s.userBlocker(ctx, x, v, x.scoped(scopeUser))
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +216,7 @@ func (s *service) UsersListBlockedByAuthenticatedUser(ctx context.Context, param
 // UsersCheckBlocked is GET /user/blocks/{username}.
 func (s *service) UsersCheckBlocked(ctx context.Context, params oas.UsersCheckBlockedParams) (oas.UsersCheckBlockedRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	a, err := s.userBlocker(ctx, x, v)
+	a, err := s.userBlocker(ctx, x, v, x.scoped(scopeUser))
 	if err != nil {
 		return nil, err
 	}
@@ -232,7 +233,7 @@ func (s *service) UsersBlock(ctx context.Context, params oas.UsersBlockParams) (
 	if err := s.writeGate(x, v); err != nil {
 		return nil, err
 	}
-	a, err := s.userBlocker(ctx, x, v)
+	a, err := s.userBlocker(ctx, x, v, x.requireAccepted)
 	if err != nil {
 		return nil, err
 	}
@@ -257,7 +258,7 @@ func (s *service) UsersUnblock(ctx context.Context, params oas.UsersUnblockParam
 	if err := s.writeGate(x, v); err != nil {
 		return nil, err
 	}
-	a, err := s.userBlocker(ctx, x, v)
+	a, err := s.userBlocker(ctx, x, v, x.requireAccepted)
 	if err != nil {
 		return nil, err
 	}

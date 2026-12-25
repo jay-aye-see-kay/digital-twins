@@ -20,36 +20,38 @@ import (
 // description: nothing is captured, and what it doesn't say is a 501 by name.
 
 const (
-	scopeReadHooks  orgdomain.Scope = "read:repo_hook"
-	scopeWriteHooks orgdomain.Scope = "write:repo_hook"
+	// scopeReadHooks is the reads' scope beside repo; the writes check what
+	// their rows in the operations table accept, write:repo_hook or repo.
+	scopeReadHooks orgdomain.Scope = "read:repo_hook"
 	// webhookName is the only name a webhook can have (documented).
 	webhookName = "web"
 )
 
 // readsWebhooks finds the repository for a read of its webhooks, or answers why
 // it can't: an App needs the permission (installationGate) and an installation
-// that covers it. A person needs to administer it and a scope for it, and is
-// answered the operations' own 404 without (W97).
-func (s *service) readsWebhooks(ctx context.Context, x *exchange, owner, name string, scope orgdomain.Scope) (orgproj.Repo, error) {
+// that covers it. A person needs to administer it and a scope for it (scope
+// is the check), and is answered the operations' own 404 without (W97).
+func (s *service) readsWebhooks(ctx context.Context, x *exchange, owner, name string, scope scopeCheck) (orgproj.Repo, error) {
 	r, err := s.repo(ctx, x, auth.ViewerFrom(ctx), owner, name)
 	if err != nil {
 		return orgproj.Repo{}, err
 	}
 	if x.cred.Installation != nil {
-		return r, s.administers(ctx, x, r, false)
+		return r, s.covers(ctx, x, r, x.cred.Installation)
 	}
 	if !r.Permission.AtLeast(orgdomain.Admin) {
 		return orgproj.Repo{}, x.notFound()
 	}
-	return r, x.requireScope(x.notFound, scopeRepo, scope)
+	return r, scope(x.notFound)
 }
 
-// writesWebhooks is readsWebhooks for a write.
+// writesWebhooks is readsWebhooks for a write, whose scopes are its row's in
+// the operations table.
 func (s *service) writesWebhooks(ctx context.Context, x *exchange, owner, name string) (orgproj.Repo, error) {
 	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
 		return orgproj.Repo{}, err
 	}
-	return s.readsWebhooks(ctx, x, owner, name, scopeWriteHooks)
+	return s.readsWebhooks(ctx, x, owner, name, x.requireAccepted)
 }
 
 // webhookOf is a repository's webhook, or the 404.
@@ -66,7 +68,7 @@ func (s *service) webhookOf(ctx context.Context, x *exchange, r orgproj.Repo, id
 
 // readsWebhook is readsWebhooks for one of them.
 func (s *service) readsWebhook(ctx context.Context, x *exchange, owner, name string, id int) (orgproj.Repo, orgproj.OwnWebhook, error) {
-	r, err := s.readsWebhooks(ctx, x, owner, name, scopeReadHooks)
+	r, err := s.readsWebhooks(ctx, x, owner, name, x.scoped(scopeRepo, scopeReadHooks))
 	if err != nil {
 		return r, orgproj.OwnWebhook{}, err
 	}
@@ -116,7 +118,7 @@ func (x *exchange) repoWebhookBody(r orgproj.Repo, h orgproj.OwnWebhook) (*oas.H
 // made (believed).
 func (s *service) ReposListWebhooks(ctx context.Context, params oas.ReposListWebhooksParams) (oas.ReposListWebhooksRes, error) {
 	x := exchangeFrom(ctx)
-	r, err := s.readsWebhooks(ctx, x, params.Owner, params.Repo, scopeReadHooks)
+	r, err := s.readsWebhooks(ctx, x, params.Owner, params.Repo, x.scoped(scopeRepo, scopeReadHooks))
 	if err != nil {
 		return nil, err
 	}

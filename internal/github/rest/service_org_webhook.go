@@ -19,14 +19,16 @@ import (
 // GitHub's description: nothing is captured, and what it doesn't say is a 501 by
 // name.
 
-// scopeOrgHooks is the one scope every operation needs, to read too (documented).
+// scopeOrgHooks is the one scope every operation needs, to read too
+// (documented). The reads name it; the writes check what their rows in the
+// operations table accept, which is the same.
 const scopeOrgHooks orgdomain.Scope = "admin:org_hook"
 
 // orgWebhooks finds the organisation for its webhooks, or answers why it can't:
 // an App needs the permission (installationGate) and to be installed there. A
-// person needs to be an owner, with the scope, and is answered the operations' own
-// 404 without (W130).
-func (s *service) orgWebhooks(ctx context.Context, x *exchange, login string) (orgproj.Org, error) {
+// person needs to be an owner, with the scope (scope is the check), and is
+// answered the operations' own 404 without (W130).
+func (s *service) orgWebhooks(ctx context.Context, x *exchange, login string, scope scopeCheck) (orgproj.Org, error) {
 	o, err := s.org(ctx, x, auth.ViewerFrom(ctx), login)
 	if err != nil {
 		return o, err
@@ -40,7 +42,7 @@ func (s *service) orgWebhooks(ctx context.Context, x *exchange, login string) (o
 	if !o.ViewerIsOwner {
 		return o, x.notFound()
 	}
-	return o, x.requireScope(x.notFound, scopeOrgHooks)
+	return o, scope(x.notFound)
 }
 
 // writesOrgWebhooks is orgWebhooks for a write.
@@ -48,7 +50,7 @@ func (s *service) writesOrgWebhooks(ctx context.Context, x *exchange, login stri
 	if err := s.writeGate(x, auth.ViewerFrom(ctx)); err != nil {
 		return orgproj.Org{}, err
 	}
-	return s.orgWebhooks(ctx, x, login)
+	return s.orgWebhooks(ctx, x, login, x.requireAccepted)
 }
 
 // orgWebhookOf is an organisation's webhook, or the 404.
@@ -65,7 +67,7 @@ func (s *service) orgWebhookOf(ctx context.Context, x *exchange, o orgproj.Org, 
 
 // readsOrgWebhook is orgWebhooks for one of them.
 func (s *service) readsOrgWebhook(ctx context.Context, x *exchange, login string, id int) (orgproj.Org, orgproj.OwnWebhook, error) {
-	o, err := s.orgWebhooks(ctx, x, login)
+	o, err := s.orgWebhooks(ctx, x, login, x.scoped(scopeOrgHooks))
 	if err != nil {
 		return o, orgproj.OwnWebhook{}, err
 	}
@@ -107,7 +109,7 @@ func (x *exchange) orgWebhookRefusals() refusals {
 // (believed).
 func (s *service) OrgsListWebhooks(ctx context.Context, params oas.OrgsListWebhooksParams) (oas.OrgsListWebhooksRes, error) {
 	x := exchangeFrom(ctx)
-	o, err := s.orgWebhooks(ctx, x, params.Org)
+	o, err := s.orgWebhooks(ctx, x, params.Org, x.scoped(scopeOrgHooks))
 	if err != nil {
 		return nil, err
 	}

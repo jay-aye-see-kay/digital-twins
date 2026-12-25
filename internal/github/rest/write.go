@@ -30,7 +30,7 @@ import (
 //		// 1. authenticate: s.writeGate (anonymous 401; an App: auth.MayWrite)
 //		// 2. permission, against the projection, with GitHub's answers:
 //		//    404 for what the viewer can't see (s.repo), 403 for what it
-//		//    sees but may not change, x.requireScope for the token
+//		//    sees but may not change, x.requireAccepted for the token
 //		// 3. validate the body: x.validationFailed (422 errors[]), or
 //		//    x.notImplemented for what the twin doesn't model
 //		// 4. append one event, the domain's refusals mapped to GitHub's
@@ -261,8 +261,38 @@ func (s *service) appender(x *exchange, v auth.Viewer) pullwrite.AppendAll {
 	}
 }
 
+// errNoAcceptedScopes means an operation asked for the scopes its row in the
+// operations table accepts, and the row names none: a twin bug, never a
+// guess (TestScopeChecksAgreeWithTheTable refuses it first).
+var errNoAcceptedScopes = errors.New("the operations table names no scope for an operation that checks them")
+
+// scopeCheck is an operation's check of the caller's classic token, for a
+// helper several operations share: requireAccepted for a write whose rule is
+// its row's scopes, scoped for one that names its own.
+type scopeCheck func(answer func() error) error
+
+// requireAccepted is requireScope with the scopes the operation's row in the
+// operations table accepts (X-Accepted-OAuth-Scopes: any one of them, never
+// a 404's): the check of every write for which the header is the whole rule,
+// so that the check and the header can't drift. The operation says only
+// where among its checks it comes and with what answer. A write the header
+// doesn't decide names its scopes itself (requireScope, scoped), and is
+// listed with its reason in TestScopeChecksAgreeWithTheTable.
+func (x *exchange) requireAccepted(answer func() error) error {
+	if len(x.accepts) == 0 {
+		return fmt.Errorf("%w: %s", errNoAcceptedScopes, x.op.id)
+	}
+	return x.requireScope(answer, x.accepts...)
+}
+
+// scoped is requireScope as a scopeCheck: the scopes an operation names
+// itself.
+func (x *exchange) scoped(scopes ...orgdomain.Scope) scopeCheck {
+	return func(answer func() error) error { return x.requireScope(answer, scopes...) }
+}
+
 // requireScope is GitHub's answer when the caller's classic token lacks a
-// scope the write needs: one of scopes (a scope that includes one counts,
+// scope the operation needs: one of scopes (a scope that includes one counts,
 // orgdomain.Grants). answer is the operation's (GitHub differs by
 // operation). An App's token has permissions, not scopes, and isn't asked.
 func (x *exchange) requireScope(answer func() error, scopes ...orgdomain.Scope) error {
