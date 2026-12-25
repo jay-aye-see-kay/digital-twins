@@ -45,7 +45,7 @@ func Normalise(c *Capture, dir string) (*Recording, error) {
 	}
 	n.rankTimes()
 
-	r := &Recording{Header: RecordingHeader{Recording: c.Name, Capture: dir, Version: RecordingVersion, Synthetic: c.Synthetic}}
+	r := &Recording{Header: RecordingHeader{Recording: c.Name, Capture: dir, Synthetic: c.Synthetic}}
 	cause := ""
 	for _, f := range c.Files {
 		if f.Kind == "note" {
@@ -302,7 +302,7 @@ func (n *normaliser) embedIDs(s string, bindable func(string) bool) (string, err
 	// any address matches it.
 	s = strings.ReplaceAll(s, "<client ip>", placeholder{class: clsIP}.String())
 	// The request ID a message quotes (a rate limit's, "...please include the
-	// request ID CE8C:1AE56A:...", recording version 11), format only, as the
+	// request ID CE8C:1AE56A:..."), format only, as the
 	// X-GitHub-Request-Id header is.
 	s = requestIDInRE.ReplaceAllString(s, "request ID "+placeholder{class: clsRequestID}.String())
 	// A REST list's keyset cursors in a URL (the issue list's Link, and the
@@ -527,10 +527,10 @@ func (n *normaliser) request(r CaptureRequest) (StepRequest, error) {
 // sent replaces, in a request body, the cursors and node IDs GitHub gave:
 // whole string values, and quoted literals inside a GraphQL query. A number
 // under an ID's key (create-invitation's invitee_id) becomes the ID's
-// placeholder if an earlier answer gave it, as a number in a path does
-// (recording version 10). A SHA an earlier answer gave becomes its
+// placeholder if an earlier answer gave it, as a number in a path does.
+// A SHA an earlier answer gave becomes its
 // placeholder too, as one in a path does, so the replay sends the twin's
-// own commit (recording version 12: a ref made at the main branch's tip,
+// own commit (a ref made at the main branch's tip,
 // card 107); a SHA no answer gave (one the client worked out) stays. A
 // noreply address's ID becomes the ID's placeholder.
 func (n *normaliser) sent(key string, v any) any {
@@ -567,8 +567,7 @@ func (n *normaliser) sent(key string, v any) any {
 		}
 		if m := noreplyRE.FindStringSubmatch(v); m != nil && n.given[m[1]] {
 			// A user's noreply address, which holds their ID (pr-bumps 165:
-			// a commit's author): the twin's own address for that user
-			// (recording version 13).
+			// a commit's author): the twin's own address for that user.
 			return placeholder{class: clsID, key: n.ids[m[1]]}.String() + v[len(m[1]):]
 		}
 	}
