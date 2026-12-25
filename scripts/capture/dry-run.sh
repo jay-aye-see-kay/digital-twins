@@ -24,6 +24,8 @@
 # which lib.sh's `expect` goes on past in a dry run), then the coverage of milestone 1 with these captures
 # (`fidelity coverage`). DRY_INVITE_LIMIT (default 50) sets the twin's
 # invitation rate limit, so a sitting that would overrun fails here first.
+# DRY_PACKAGES=1 adds the replay's invented packages to the lab, which a script
+# that asks the registries needs (registries.sh): the twin serves both.
 # DRY_SKIP_COVERAGE=1 runs just the loopback scripts, e.g. for an explicitly
 # partial sitting or if the REST descriptions aren't cached offline.
 set -euo pipefail
@@ -46,7 +48,7 @@ trap stop EXIT
 
 GH_BIN=${CAPTURE_GH:-$(command -v gh)}
 (cd "$root" && go build -o "$WORK/github-twin" ./cmd/github-twin && go build -o "$WORK/app-key" ./cmd/app-key)
-(cd "$root" && go run ./cmd/fidelity lab-seed "$WORK/lab.jsonl")
+(cd "$root" && go run ./cmd/fidelity lab-seed "$WORK/lab.jsonl" ${DRY_PACKAGES:+packages})
 
 # The Apps' keys: the twin's fixtures, made from each slug.
 for slug in ghtwin-app-reader ghtwin-app-writer; do
@@ -63,7 +65,7 @@ jq -c --rawfile k "$WORK/keys/ghtwin-app-reader.pub" --argjson p "$perms" \
   'if .type == "app_registered" and .payload.slug == "ghtwin-app-reader" then .payload.public_key = $k | .payload.url = "https://example.com/ghtwin-app-reader" | .payload.permissions = $p else . end' \
   "$WORK/lab.jsonl" >"$WORK/seed.jsonl"
 
-"$WORK/github-twin" -addr 127.0.0.1:0 -seed-file "$WORK/seed.jsonl" -clock wall 2>"$WORK/twin.log" &
+"$WORK/github-twin" -addr 127.0.0.1:0 -container-addr 127.0.0.1:0 -npm-addr 127.0.0.1:0 -seed-file "$WORK/seed.jsonl" -clock wall 2>"$WORK/twin.log" &
 TWIN_PID=$!
 ADDR=
 for _ in $(seq 1 200); do
@@ -80,6 +82,23 @@ TWIN=http://$ADDR
   echo "the twin isn't on loopback: $TWIN" >&2
   exit 1
 }
+
+# The registries say where they listen after the API does.
+registry_at() { # <name in the log>
+  local at=
+  for _ in $(seq 1 200); do
+    at=$(sed -n "s|^github-twin: $1 registry: listening on \(http://127\.0\.0\.1:[0-9]*\)\$|\1|p" "$WORK/twin.log")
+    [ -z "$at" ] || break
+    sleep 0.1
+  done
+  [ -n "$at" ] || {
+    echo "the twin's $1 registry isn't on loopback" >&2
+    return 1
+  }
+  echo "$at"
+}
+TWIN_CONTAINER=$(registry_at container)
+TWIN_NPM=$(registry_at npm)
 
 # The runbook's tokens (docs/test-org.md "Runbook"), and the writer App.
 scopes() {
@@ -98,6 +117,9 @@ scopes() {
   jq -nc --rawfile k "$WORK/keys/ghtwin-app-writer.pub" \
     '{actor: "ghtwin-admin", type: "app_registered", payload: {slug: "ghtwin-app-writer", name: "ghtwin-app-writer", owner: "ghtwin-lab", client_id: "Iv23dryrunwriter0000", public_key: $k,
       url: "https://example.com/ghtwin-app-writer", permissions: {checks: "write", contents: "write", issues: "write", metadata: "read", pull_requests: "write"}}}'
+  # An index that anybody may pull.
+  [ -z "${DRY_PACKAGES:-}" ] ||
+    jq -nc '{actor: "ghtwin-admin", type: "package_visibility_changed", payload: {type: "container", package: "ghtwin-lab/sandbox-a/web", visibility: "public"}}'
   jq -nc '{actor: "ghtwin-admin", type: "app_installed", payload: {app: "ghtwin-app-writer", org: "ghtwin-lab", repository_selection: "all",
     permissions: {checks: "write", contents: "write", issues: "write", metadata: "read", pull_requests: "write"}}}'
 } | curl -sSf -o /dev/null --data-binary @- "$TWIN/_twin/events"
@@ -116,7 +138,7 @@ for script in "$@"; do
   before_dirs=$(ls "$WORK/captures")
   echo "== $script" >&2
   rc=0
-  CAPTURE_TWIN=$TWIN CAPTURE_TWIN_KEYS="$WORK/keys" CAPTURE_ROOT="$WORK/captures" CAPTURE_GH="$GH_BIN" \
+  CAPTURE_TWIN=$TWIN CAPTURE_TWIN_CONTAINER=$TWIN_CONTAINER CAPTURE_TWIN_NPM=$TWIN_NPM CAPTURE_TWIN_KEYS="$WORK/keys" CAPTURE_ROOT="$WORK/captures" CAPTURE_GH="$GH_BIN" \
     "$BASH_BIN" "$script" >"$WORK/$(basename "$script" .sh).log" 2>&1 || rc=$?
   after=$(invitation_changes)
   total=$((total + after - before))

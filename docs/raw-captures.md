@@ -13,6 +13,7 @@ captures/<run>-<scenario>/NNN-<label>.json
 scripts/capture/lib.sh          the capture library
 scripts/capture/pr.sh           pull request helpers (the probe)
 scripts/capture/redact.jq       redactions applied to every file
+scripts/capture/registry.jq     how the package registries' exchanges are read, and redacted first
 scripts/capture/<scenario>.sh   one script per scenario
 scripts/capture/plans/          plans by role, for any account (capture-plans.md)
 scripts/capture/config/         which organisation, accounts and Apps to use
@@ -61,6 +62,7 @@ A scenario's PR number, branch names and IDs are in its files; nothing outside t
 | `issues-graphql.sh` | Milestone 2's GraphQL mutations and reads (with the permitted duplicate, reopen and minimize cases on bravo's issue and comment, `createIssueType` after a scope check, and alpha and the reader App as viewers). 140 writes | Two throwaway repositories (deleted) |
 | `issues-fields.sh` | Milestone 2's field-by-field GraphQL read: a fixture issue with an event of every kind, then one query a type from `go run ./cmd/scope queries 2` as each viewer that can read it. 78 writes, 257 reads | Two throwaway repositories (deleted) |
 | `pr-metadata.sh` | Pull request, review and review comment metadata (run 2026-12-16, `20261216T141422Z-pr-metadata`): one GraphQL query as alpha for `review-extras`' `sandbox-a` #10 selecting 20 metadata fields. Refuses to run without `CAPTURE_PR_METADATA=YES`. GitHub hid the flagged admin's two reviews: 2 of the 4, no next pages | Nothing |
+| `registries.sh` | The public package registries as nobody (not run yet), for the open questions K7, K9, K10, K11, K13, K16 and part of K25 of [packages](packages.md#open-questions): `ghcr.io/homebrew/core/hello` (its token, tags, an index and a platform's manifest by four `Accept`s, its config blob and the redirect, the catalog, and the first token again after 90 s and 330 s) and one npm package's metadata, with no token and with an invalid one, and its tarball if it is served. At most 30 `GET`s and `HEAD`s | Nothing |
 
 The **probe** (`probe` in `pr.sh`) reads one PR the ways a sync does: REST `pulls/{n}`, `issues/{n}`, `issues/{n}/comments`, `pulls/{n}/comments`, `pulls/{n}/reviews`, and one GraphQL query for the PR with its reviews, comments, threads, reaction groups, `reviewDecision` and `mergeable`. Scenarios pause two seconds before each cause, so a bump shows as a change of second.
 
@@ -77,6 +79,17 @@ scripts/capture/pr-bumps.sh          # writes, about 7 min; bump-timing about 6 
 
 **Dry runs**. `scripts/capture/dry-run.sh SCRIPT...` runs capture scripts, in the order given, against one local twin serving the lab world (`fidelity lab-seed`) on a wall clock, and never against GitHub: with `CAPTURE_TWIN=http://127.0.0.1:<port>` (which it sets, and `lib.sh` refuses any other origin) every request goes to the twin, a script's own `gh` calls (its precondition and undo) go there through a `gh` function, persona tokens are the dry run's (`gho_dry_<persona>`, with the [runbook's](test-org.md#runbook-milestone-1s-captures) scopes), the Apps sign JWTs with the twin's fixture keys (`cmd/app-key`) rather than 1Password, `op` refuses, `sleep` returns at once for a pause under 30 s (a longer one, such as `search.sh`'s minute between batches, waits out a limit the twin enforces on its wall clock, so it is kept), HTTPS goes to a closed port, and git clones from and pushes to the twin (`GIT_WEB`, with the dry run's token from a credential helper that reads no gh login). `lab_id <persona> <id>` gives a script an account's GitHub ID, or the twin's in a dry run. It prints each script's exit and the invitation-type changes it made (the twin enforces GitHub's 50 per 24 hours, `DRY_INVITE_LIMIT`), keeps the captures and logs in `DRY_RUN_DIR`, then runs `go run ./cmd/fidelity coverage` on them: the in-scope operations of a milestone (`MILESTONE`, default 1) without a recorded call in both REST API versions, which the dry run's captures call, and a failure if one is in neither. The twin's answers in a dry run are not evidence: a 501 where a script expects GitHub's 422 is the twin saying it doesn't know yet, which is what the capture is for. So `expect` goes on past a 501 in a dry run, with a `DRY RUN:` line in the script's log, and the summary counts them per script; any other unexpected status stops the script, as it would against GitHub. A script that reads outside the organisation (`page-cap.sh`, `pr-orders.sh`: `cli/cli`) gets the twin's 404 there. What the older scripts' dry runs show the twin doesn't do is in [the backlog](../tasks/backlog/older-dry-run-twin-gaps.md).
 
+A script that asks the package registries needs `DRY_PACKAGES=1`, which adds the replay's [invented packages](fidelity.md#a-registrys-exchanges) to the lab. The twin serves both registries in any dry run, and `lib.sh` takes no other address for them.
+
+**Registries.** `registry <anon|invalid> <GET|HEAD> <container|npm> <path>` asks `ghcr.io` or `npm.pkg.github.com`, and `follow <GET|HEAD> <NNN>` where exchange NNN was redirected to, as an exchange of its own with no credential. Files are in the [format the replay reads](fidelity.md#a-registrys-exchanges).
+
+- **Sent**: an `Accept` only if `ACCEPT` is set, the user agent, and `Authorization` for `invalid`, or for `TOKEN_OF=<NNN>`: the registry token that exchange NNN gave. Nothing of the API's.
+- **Refused before anything is sent**: any other method or persona, a token for more than to pull one repository, a host but the two and `*.githubusercontent.com`, and more than `REGISTRY_MAX` requests (30). A redirect to another host is noted, not followed.
+- **Pace**: `REGISTRY_PAUSE` seconds (2) between requests. None is sent again. A 429, a refusal that names a limit or has `Retry-After`, or a second request with no answer stops the script.
+- `token_says <NNN>` and `location_says <NNN>` note what a token decodes to and how long a signed URL lasts, without either.
+
+It only reads: a push, and signing in as a persona, are [still to build](../tasks/backlog/capture-library-registries.md). `registries.sh` is a probe with it, and runs only with `REGISTRIES_GO=YES`. `mise run t -- ./scripts/capture` runs it against an invented GitHub on loopback, and checks that no secret is in a file, the output or a command line.
+
 **Pacing** (2026-12-10). With `CAPTURE_WRITE_GAP=<seconds>` set, `lib.sh` spaces every write (any method but `GET` and `HEAD`, and a GraphQL mutation) at least that far from the last, counts them (`CAPTURE_WRITES`), and stops the script, so its EXIT trap cleans up, on any answer that names a rate limit (a 403 or 429, or `RATE_LIMITED` in a 200). The milestone 1 scripts (`org-writes.sh`, `org-lifecycle.sh`) are run with `CAPTURE_WRITE_GAP=8`, about 7 writes a minute; the milestone 2 scripts pace themselves with their own `WRITE_GAP` and leave it unset. No capture sends requests in parallel except `rest_bg`'s same-second batches.
 
 Each run writes a new `captures/<run>-<scenario>/` and refuses to overwrite one. The writing scenarios notify the personas (emails to the plus-addresses) and leave closed PRs behind, which is what the test org is for. To add a scenario, copy one: `capture_start`, then `note` before each cause, `rest`, `gql` or `rest_bg` (parallel, for ties) to act and read, `expect` after each write, and `last` to read the response. Write a note per step that says what the cause is, because the replay harness will read those notes.
@@ -90,7 +103,19 @@ Each run writes a new `captures/<run>-<scenario>/` and refuses to overwrite one.
 - `x-github-edge-region` becomes `<redacted>`.
 - Anything shaped like a GitHub token (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`) or a JWT (`eyJ….eyJ….…`) becomes `<redacted token>`, in case a response echoes a credential. The library never writes the ones it uses.
 
-Tokens never reach a file. If a new kind of identifying value turns up, add it to `redact.jq` and run the filter over existing captures (`jq -f scripts/capture/redact.jq`): that is the only edit a capture may get.
+Tokens never reach a file. A registry's exchange goes through `registry.jq` first, which redacts what it doesn't know:
+
+| What | Saved as |
+| --- | --- |
+| The registry token in `/token`'s answer | `<the token of NNN>`. Of its other members, `expires_in`, `issued_at`, `scope` and `errors` are kept, and the rest are names only |
+| A redirect's `Location`, and the URL of the request that follows it | Alike in both: the host, a digest and path segments made of words and numbers (another is `<36 characters>`), and each parameter's name. Its value only if it is a time and looks like one (`st`, `se`, `skt`, `ske`, `Expires`, `X-Amz-Date`, `X-Amz-Expires`), and of a JWT its `nbf`, `iat` and `exp` |
+| The query of any other URL in an answer | The same |
+| A value redacted from a signed URL, or a token, wherever else an answer repeats it; anything like a registry token (base64 of `v1:`) | `<redacted>`, `<redacted token>` |
+| `Set-Cookie`, a header named for a secret, `X-Served-By` and `CF-Ray` (the edge nearest the caller) | `<redacted>` |
+
+The note on a token has its fields but no number: only how many digits it has and, if it is a time, that time to the minute. A file that would still hold a secret isn't written, and the script stops. Not even a temporary file has one.
+
+If a new kind of identifying value turns up, add it to `redact.jq` and run the filter over existing captures (`jq -f scripts/capture/redact.jq`): that is the only edit a capture may get.
 
 ## What the captures show
 
