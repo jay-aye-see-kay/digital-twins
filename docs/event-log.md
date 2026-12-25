@@ -211,7 +211,14 @@ Messages and statuses GitHub gives for refusals are believed until a capture rec
 
 ### Commands
 
-Most writes need no more than the above: the rule is the domain's `check`, so what REST's and GraphQL's handlers have in common is one event. Where a write decides more than that before it appends, the decision is a **command**, one function that every way of making the write calls. There is one so far, tried on the merge: `pullwrite.Merge` ([`merge.go`](../internal/github/pullwrite/merge.go)), called by REST's `pulls/merge` and `pulls/merge-async` and GraphQL's `mergePullRequest`.
+Most writes need no more than the above: the rule is the domain's `check`, so what REST's and GraphQL's handlers have in common is one event. Where a write decides more than that before it appends, the decision is a **command**, one function that every way of making the write calls:
+
+| Command | Called by |
+| --- | --- |
+| `pullwrite.Merge` ([`merge.go`](../internal/github/pullwrite/merge.go)) | REST's `pulls/merge` and `pulls/merge-async`, GraphQL's `mergePullRequest` |
+| `pullwrite.Update` ([`update.go`](../internal/github/pullwrite/update.go)): a pull request's title, body, base and state | REST's `pulls/update`, and `issues/update` on a pull request; GraphQL's `updatePullRequest`, `closePullRequest` and `reopenPullRequest` |
+
+What goes where:
 
 | In the command | In each API's adapter |
 | --- | --- |
@@ -221,9 +228,11 @@ Most writes need no more than the above: the rule is the domain's `check`, so wh
 | Which refusal a domain error is, by payload | The status, error type and words of each refusal |
 |  | Reading the result back and answering |
 
-The command returns a typed outcome, not an error: a result (`Merged`, `MergedAlready`, `MergeConflicts`, …) and what an API needs to word it. An error is a twin fault, or an answer the append function already made. Each adapter is a `switch` on the result, which lint keeps exhaustive, so a new reason to refuse fails lint until every API answers it. A difference between the APIs is then two cases to compare, with a comment saying which is captured: merging a merged pull request again is the first merge's 200 over REST (captured) and refused by name over GraphQL (no capture). `TestMergeAnswers` climbs every refusal in order, with the three answers side by side.
+The command returns a typed outcome, not an error: a result (`Merged`, `MergedAlready`, `MergeConflicts`, …) and what an API needs to word it. An error is a twin fault, or an answer the append function already made. Each adapter is a `switch` on the result, which lint keeps exhaustive, so a new reason to refuse fails lint until every API answers it. A difference between the APIs is then two cases to compare, with a comment saying which is captured: merging a merged pull request again is the first merge's 200 over REST (captured) and refused by name over GraphQL (no capture). `TestMergeAnswers` climbs every refusal in order, with the three answers side by side, as `TestPullUpdateAnswers` does for an update, whose choices of events are in `TestPullUpdateChoices`.
 
-Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a write of one event whose rules are all the domain's, it would only rename `command` and `refusals`. The [next candidates](../tasks/ready/283-shared-update-commands.md) are in the backlog.
+An update's facets (labels, assignees, the milestone) stay each API's: they are read differently, and appended in a different order. `Update` asks for them once its own checks pass and puts them between the edit and the state.
+
+Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a write of one event whose rules are all the domain's, it would only rename `command` and `refusals`. Updating a plain issue isn't one: REST and GraphQL append its events in different orders, and GraphQL one at a time ([the differences](../tasks/backlog/update-issue-differences.md)). The [next candidates](../tasks/backlog/shared-write-commands-next.md) are in the backlog.
 
 ## Not yet in the log
 

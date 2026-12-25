@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -452,8 +453,9 @@ func (s *service) checkAssignees(ctx context.Context, x *exchange, r orgproj.Rep
 // the issue as it is: a field at its current value causes nothing, so a
 // client restating the issue appends nothing and bumps nothing (captured:
 // issues-rest 036, the same body again, and 049). GitHub's one PATCH is one
-// event per cause in the twin, appended together (commandAll): edit, type,
-// milestone, labels, assignees, then the state.
+// event per cause in the twin, appended together: edit, type, milestone,
+// labels, assignees, then the state. causes are a plain issue's, and a pull
+// request's facets alone (pullwrite.Update makes the rest).
 type issueUpdate struct {
 	s      *service
 	x      *exchange
@@ -499,19 +501,19 @@ func (s *service) IssuesUpdate(ctx context.Context, req oas.OptIssuesUpdateReq, 
 		sentIf("assignee in "+string(Version20260310), x.version != Version20221128 && b.Assignee.Set)) {
 		return nil, x.notImplemented(f)
 	}
-	if err := u.edit(); err != nil {
+	title, err := u.title()
+	if err != nil {
 		return nil, err
 	}
-	if is.Repository.Permission.AtLeast(orgdomain.Triage) {
-		if err := u.facets(ctx); err != nil {
-			return nil, err
-		}
+	write := u.updateIssue
+	if !u.plain() {
+		write = u.updatePull
 	}
-	u.state()
-	if _, err := s.commandAll(x, v, u.causes); err != nil {
+	evs, err := write(ctx, title)
+	if err != nil {
 		return nil, err
 	}
-	if len(u.causes) > 0 {
+	if len(evs) > 0 {
 		if is, err = s.issue(ctx, x, v, params.Owner, params.Repo, params.IssueNumber); err != nil {
 			return nil, err
 		}
@@ -527,39 +529,96 @@ func (s *service) IssuesUpdate(ctx context.Context, req oas.OptIssuesUpdateReq, 
 	return &out, nil
 }
 
-// edit is the title and body: issue_edited, or a pull request's pr_edited.
-// An empty title is GitHub's 422 (captured: issues-rest 050).
-func (u *issueUpdate) edit() error {
-	b, is := u.req, u.is
-	var title, body *string
-	if t, ok := b.Title.Get(); ok {
-		s := t.String
-		if t.Type == oas.IntIssuesUpdateReqTitle {
-			s = strconv.Itoa(t.Int)
-		}
-		if s == "" {
-			return u.x.issueInvalid(issueError("", nil, false, "title", "missing_field"))
-		}
-		if s != is.Title {
-			title = &s
-		}
+// title is the title asked for, nil for none. An empty one is GitHub's 422 (captured:
+// issues-rest 050).
+func (u *issueUpdate) title() (*string, error) {
+	t, ok := u.req.Title.Get()
+	if !ok {
+		return nil, nil //nolint:nilnil // no title asked for
 	}
+	s := t.String
+	if t.Type == oas.IntIssuesUpdateReqTitle {
+		s = strconv.Itoa(t.Int)
+	}
+	if s == "" {
+		return nil, u.x.issueInvalid(issueError("", nil, false, "title", "missing_field"))
+	}
+	return &s, nil
+}
+
+// updateIssue updates a plain issue.
+func (u *issueUpdate) updateIssue(ctx context.Context, title *string) ([]eventlog.Event, error) {
+	u.edit(title)
+	if err := u.facets(ctx); err != nil {
+		return nil, err
+	}
+	u.state()
+	return u.s.commandAll(u.x, u.v, u.causes)
+}
+
+// updatePull updates a pull request (pullwrite.Update, as pulls/update). Its state_reason
+// is ignored (believed), and so is reopening one that is merged, which pulls/update
+// refuses by name.
+func (u *issueUpdate) updatePull(ctx context.Context, title *string) ([]eventlog.Event, error) {
+	ask := pullwrite.PullUpdate{Title: title, Facets: func() ([]eventlog.Payload, error) {
+		err := u.facets(ctx)
+		ps := make([]eventlog.Payload, len(u.causes))
+		for i, c := range u.causes {
+			ps[i] = c.payload
+		}
+		return ps, err
+	}}
+	if u.req.Body.Set {
+		ask.Body = &u.req.Body.Value // "" for null
+	}
+	if st, ok := u.req.State.Get(); ok && u.is.State != prdomain.Merged {
+		ask.State = prdomain.State(st)
+	}
+	out, err := pullwrite.Update(*u.is.Pull, ask, u.s.appender(u.x, u.v))
+	if err != nil || out.Result == pullwrite.Updated {
+		return out.Events, err //nolint:wrapcheck // the append function's answer, or a facet's
+	}
+	return nil, u.pullRefusal(out)
+}
+
+// pullRefusal is the answer to an update of a pull request that wasn't made.
+func (u *issueUpdate) pullRefusal(out pullwrite.UpdateOutcome) error {
+	var rf refusals
+	switch out.Result {
+	case pullwrite.UpdateEditRefused:
+		rf = u.editRefusals()
+	case pullwrite.UpdateFacetRefused:
+		rf = u.causes[out.Facet].refusals
+	case pullwrite.UpdateCloseRefused:
+		rf = u.stateRefusals()
+	case pullwrite.UpdateReopenRefused:
+		rf = u.stateRefusals()
+		rf.notAllowed = u.x.unrecorded("reopening a pull request it can't reopen")
+	case pullwrite.Updated, pullwrite.UpdateBaseUnsupported, pullwrite.UpdateMaintainersUnsupported, pullwrite.UpdateBaseRefused: // it asks for neither
+	}
+	return u.x.domainRefused(rf, out.Refusal)
+}
+
+// edit is a plain issue's title and body: issue_edited.
+func (u *issueUpdate) edit(title *string) {
+	b, is := u.req, u.is
+	if title != nil && *title == is.Title {
+		title = nil
+	}
+	var body *string
 	if b.Body.Set {
 		s := b.Body.Value // "" for null
 		if cur := deref(is.Body); s != cur {
 			body = &s
 		}
 	}
-	if title == nil && body == nil {
-		return nil
+	if title != nil || body != nil {
+		u.add(prdomain.IssueEdited{Repo: u.repo(), Number: is.Number, Title: title, Body: body}, u.editRefusals())
 	}
-	r := refusals{notAllowed: u.x.needRepoAdmin, invalid: u.x.unrecorded("an edit it refuses")}
-	if u.plain() {
-		u.add(prdomain.IssueEdited{Repo: u.repo(), Number: is.Number, Title: title, Body: body}, r)
-	} else {
-		u.add(prdomain.PREdited{Repo: u.repo(), Number: is.Number, Title: title, Body: body}, r)
-	}
-	return nil
+}
+
+func (u *issueUpdate) editRefusals() refusals {
+	return refusals{notAllowed: u.x.needRepoAdmin, invalid: u.x.unrecorded("an edit it refuses")}
 }
 
 func deref(s *string) string {
@@ -569,9 +628,12 @@ func deref(s *string) string {
 	return *s
 }
 
-// facets are the type, milestone, labels and assignees, for a viewer with
-// triage.
+// facets are the type, milestone, labels and assignees, which GitHub drops for a viewer
+// without triage.
 func (u *issueUpdate) facets(ctx context.Context) error {
+	if !u.is.Repository.Permission.AtLeast(orgdomain.Triage) {
+		return nil
+	}
 	if err := u.issueType(ctx); err != nil {
 		return err
 	}
@@ -779,40 +841,36 @@ func (u *issueUpdate) wantedAssignees() ([]string, bool, error) {
 	return want, true, nil
 }
 
-// state closes or reopens: a plain issue with its state_reason (completed
-// when none is given, captured: issues-rest 054), or a pull request
-// (pr_closed, pr_reopened; its state_reason is ignored, believed). Closing a
-// closed plain issue with another reason changes the reason (captured:
-// 063); state_reason without state changes nothing (GitHub's description:
-// "Ignored unless state is changed").
+// state closes or reopens a plain issue, with its state_reason (completed
+// when none is given, captured: issues-rest 054). Closing a closed one with
+// another reason changes the reason (captured: 063); state_reason without
+// state changes nothing (GitHub's description: "Ignored unless state is
+// changed").
 func (u *issueUpdate) state() {
 	st, ok := u.req.State.Get()
 	if !ok {
 		return
 	}
-	is := u.is
+	is, r := u.is, u.stateRefusals()
 	var reason prdomain.StateReason
 	if r, ok := u.req.StateReason.Get(); ok {
 		reason = prdomain.StateReason(r)
 	}
-	badReason := func() error { return u.x.fail(http.StatusUnprocessableEntity, msgBadStateReason) }
-	r := refusals{notAllowed: u.x.needRepoAdmin, invalid: badReason, reference: u.x.unrecorded("a duplicate it can't find")}
 	switch {
 	case st == oas.IssuesUpdateReqStateClosed && is.State == prdomain.Open:
-		if u.plain() {
-			u.add(prdomain.IssueClosed{Repo: u.repo(), Number: is.Number, Reason: reason}, r)
-		} else {
-			u.add(prdomain.PRClosed{Repo: u.repo(), Number: is.Number}, r)
-		}
-	case st == oas.IssuesUpdateReqStateClosed && u.plain() && reason != "" && reason != is.StateReason:
+		u.add(prdomain.IssueClosed{Repo: u.repo(), Number: is.Number, Reason: reason}, r)
+	case st == oas.IssuesUpdateReqStateClosed && reason != "" && reason != is.StateReason:
 		u.add(prdomain.IssueReasonChanged{Repo: u.repo(), Number: is.Number, Reason: reason}, r)
 	case st == oas.IssuesUpdateReqStateOpen && is.State == prdomain.Closed:
-		if u.plain() {
-			u.add(prdomain.IssueReopened{Repo: u.repo(), Number: is.Number}, r)
-		} else {
-			r.notAllowed = u.x.unrecorded("reopening a pull request it can't reopen")
-			u.add(prdomain.PRReopened{Repo: u.repo(), Number: is.Number}, r)
-		}
+		u.add(prdomain.IssueReopened{Repo: u.repo(), Number: is.Number}, r)
+	}
+}
+
+func (u *issueUpdate) stateRefusals() refusals {
+	return refusals{
+		notAllowed: u.x.needRepoAdmin,
+		invalid:    func() error { return u.x.fail(http.StatusUnprocessableEntity, msgBadStateReason) },
+		reference:  u.x.unrecorded("a duplicate it can't find"),
 	}
 }
 

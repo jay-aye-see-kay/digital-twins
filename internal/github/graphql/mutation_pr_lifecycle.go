@@ -195,29 +195,22 @@ func (m mutationResolver) UpdatePullRequest(ctx context.Context, input model.Upd
 	if err != nil {
 		return nil, err
 	}
-	switch {
-	case input.BaseRefName != nil && *input.BaseRefName != p.BaseBranch && pullwrite.BaseChange(p, *input.BaseRefName) != nil:
-		return nil, unsupportedArg(field, pullwrite.BaseChange(p, *input.BaseRefName))
-	case input.MaintainerCanModify != nil && *input.MaintainerCanModify != p.MaintainerCanModify:
-		return nil, notImplementedArg("Mutation." + field + " with a change of maintainerCanModify")
-	case input.Title != nil && strings.TrimSpace(*input.Title) == "":
-		return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to a blank title")
-	case input.State != nil && *input.State == model.PullRequestUpdateStateOpen && p.State == prdomain.Merged:
-		return nil, notImplementedArg("Mutation." + field + " reopening a merged pull request")
+	ask := pullwrite.PullUpdate{
+		Title: input.Title, Body: input.Body, Base: input.BaseRefName, MaintainerCanModify: input.MaintainerCanModify,
+		Facets: func() ([]eventlog.Payload, error) {
+			switch {
+			case input.Title != nil && strings.TrimSpace(*input.Title) == "":
+				return nil, notImplementedArg("Mutation." + field + ": GitHub's answer to a blank title")
+			case input.State != nil && *input.State == model.PullRequestUpdateStateOpen && p.State == prdomain.Merged:
+				return nil, notImplementedArg("Mutation." + field + " reopening a merged pull request")
+			}
+			return m.r.facetUpdates(ctx, p, input)
+		},
 	}
-	events, err := m.r.pullUpdates(ctx, p, input)
-	if err != nil {
-		return nil, err
+	if input.State != nil {
+		ask.State = prdomain.State(strings.ToLower(string(*input.State)))
 	}
-	rf := pullRefusals(ctx, mutation, input.PullRequestID)
-	rfs := make([]refusals, len(events))
-	for i := range rfs {
-		rfs[i] = rf
-		if e, ok := events[i].(prdomain.PREdited); ok && e.Base != nil {
-			rfs[i] = baseRefusals(rf, field)
-		}
-	}
-	if err := m.r.commandAll(ctx, "Mutation."+field, events, rfs); err != nil {
+	if err := m.r.updatePull(ctx, mutation, input.PullRequestID, p, ask); err != nil {
 		return nil, err
 	}
 	pr, err := m.r.pullByID(ctx, p.ID)
@@ -248,45 +241,35 @@ func baseRefusals(rf refusals, field string) refusals {
 	return rf
 }
 
-// pullUpdates are the events updatePullRequest's input makes of the pull
-// request as it is, in updateIssue's order.
-func (r *Resolver) pullUpdates(ctx context.Context, p prproj.Pull, input model.UpdatePullRequestInput) ([]eventlog.Payload, error) {
-	repo, number := p.Repo, p.Number
-	var events []eventlog.Payload
-	edit := prdomain.PREdited{Repo: repo, Number: number}
-	if input.Title != nil && *input.Title != p.Title {
-		edit.Title = input.Title
+// updatePull updates p, which id names, as ask says (pullwrite.Update, as REST's
+// pulls/update), and answers for the mutation if it can't be.
+func (r *Resolver) updatePull(ctx context.Context, mutation, id string, p prproj.Pull, ask pullwrite.PullUpdate) error {
+	field := lowerFirst(mutation)
+	out, err := pullwrite.Update(p, ask, r.appender(ctx, "Mutation."+field))
+	if err != nil {
+		return err //nolint:wrapcheck // the append function's answer, or a facet's
 	}
-	if input.Body != nil && *input.Body != deref(p.Body) {
-		edit.Body = input.Body
+	rf := pullRefusals(ctx, mutation, id)
+	switch out.Result {
+	case pullwrite.Updated:
+		return nil
+	case pullwrite.UpdateBaseUnsupported:
+		return unsupportedArg(field, out.Unsupported)
+	case pullwrite.UpdateMaintainersUnsupported:
+		return notImplementedArg("Mutation." + field + " with a change of maintainerCanModify")
+	case pullwrite.UpdateBaseRefused:
+		rf = baseRefusals(rf, field)
+	case pullwrite.UpdateEditRefused, pullwrite.UpdateFacetRefused, pullwrite.UpdateCloseRefused, pullwrite.UpdateReopenRefused:
 	}
-	if input.BaseRefName != nil && *input.BaseRefName != p.BaseBranch {
-		edit.Base = input.BaseRefName
-	}
-	if edit.Title != nil || edit.Body != nil || edit.Base != nil {
-		events = append(events, edit)
-	}
-	if input.LabelIds != nil || input.AssigneeIds != nil || input.MilestoneID.IsSet() {
-		facets, err := r.facetUpdates(ctx, p, input)
-		if err != nil {
-			return nil, err
-		}
-		events = append(events, facets...)
-	}
-	if input.State != nil {
-		switch {
-		case *input.State == model.PullRequestUpdateStateClosed && p.State == prdomain.Open:
-			events = append(events, prdomain.PRClosed{Repo: repo, Number: number})
-		case *input.State == model.PullRequestUpdateStateOpen && p.State == prdomain.Closed:
-			events = append(events, prdomain.PRReopened{Repo: repo, Number: number})
-		}
-	}
-	return events, nil
+	return rf.refused("Mutation."+field, out.Refusal)
 }
 
 // facetUpdates are the issue facet's events updatePullRequest's labelIds,
 // assigneeIds and milestoneId make, as updateIssue's do.
 func (r *Resolver) facetUpdates(ctx context.Context, p prproj.Pull, input model.UpdatePullRequestInput) ([]eventlog.Payload, error) {
+	if input.LabelIds == nil && input.AssigneeIds == nil && !input.MilestoneID.IsSet() {
+		return nil, nil
+	}
 	repo, number := p.Repo, p.Number
 	is, err := r.pulls.IssueByID(ctx, viewerOf(ctx), p.IssueID())
 	if err != nil {
@@ -329,7 +312,7 @@ func (r *Resolver) facetUpdates(ctx context.Context, p prproj.Pull, input model.
 // left as it is (believed, as closeIssue's and REST's). A merged one is not
 // implemented.
 func (m mutationResolver) ClosePullRequest(ctx context.Context, input model.ClosePullRequestInput) (*model.ClosePullRequestPayload, error) {
-	pr, err := m.r.toggleState(ctx, "ClosePullRequest", input.PullRequestID, prdomain.Open)
+	pr, err := m.r.setState(ctx, "ClosePullRequest", input.PullRequestID, prdomain.Closed)
 	if err != nil {
 		return nil, err
 	}
@@ -340,16 +323,15 @@ func (m mutationResolver) ClosePullRequest(ctx context.Context, input model.Clos
 // one is left as it is (believed, as reopenIssue's). A merged one is not
 // implemented.
 func (m mutationResolver) ReopenPullRequest(ctx context.Context, input model.ReopenPullRequestInput) (*model.ReopenPullRequestPayload, error) {
-	pr, err := m.r.toggleState(ctx, "ReopenPullRequest", input.PullRequestID, prdomain.Closed)
+	pr, err := m.r.setState(ctx, "ReopenPullRequest", input.PullRequestID, prdomain.Open)
 	if err != nil {
 		return nil, err
 	}
 	return &model.ReopenPullRequestPayload{ClientMutationID: input.ClientMutationID, PullRequest: pr}, nil
 }
 
-// toggleState closes (from open) or reopens (from closed) the pull
-// request, and reads it back.
-func (r *Resolver) toggleState(ctx context.Context, mutation, id string, from prdomain.State) (*model.PullRequest, error) {
+// setState closes or reopens the pull request, and reads it back.
+func (r *Resolver) setState(ctx context.Context, mutation, id string, to prdomain.State) (*model.PullRequest, error) {
 	field := lowerFirst(mutation)
 	p, err := r.lifecyclePull(ctx, field, id)
 	if err != nil {
@@ -358,14 +340,8 @@ func (r *Resolver) toggleState(ctx context.Context, mutation, id string, from pr
 	if p.State == prdomain.Merged {
 		return nil, notImplementedArg("Mutation." + field + " of a merged pull request")
 	}
-	if p.State == from {
-		var ev eventlog.Payload = prdomain.PRClosed{Repo: p.Repo, Number: p.Number}
-		if from == prdomain.Closed {
-			ev = prdomain.PRReopened{Repo: p.Repo, Number: p.Number}
-		}
-		if err := r.command(ctx, "Mutation."+field, ev, pullRefusals(ctx, mutation, id)); err != nil {
-			return nil, err
-		}
+	if err := r.updatePull(ctx, mutation, id, p, pullwrite.PullUpdate{State: to}); err != nil {
+		return nil, err
 	}
 	return r.pullByID(ctx, p.ID)
 }

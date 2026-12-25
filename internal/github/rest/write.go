@@ -219,10 +219,16 @@ func (s *service) commandAll(x *exchange, v auth.Viewer, causes []cause) ([]even
 	if err == nil || failed < 0 {
 		return evs, err
 	}
-	if answer := causes[failed].refusals.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
-		return nil, answer()
+	return nil, x.domainRefused(causes[failed].refusals, err)
+}
+
+// domainRefused is the operation's answer to err, the domain's refusal of an event of a batch
+// (commandAll's, or a shared command's).
+func (x *exchange) domainRefused(r refusals, err error) error {
+	if answer := r.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
+		return answer()
 	}
-	return nil, fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
+	return fmt.Errorf("%w: %s: %w", errUnmapped, x.op.id, err)
 }
 
 // appender is the one append function for a write that passed its gate, all

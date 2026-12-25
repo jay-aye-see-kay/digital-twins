@@ -301,10 +301,16 @@ func (r *Resolver) commandAllEvents(ctx context.Context, field string, ps []even
 	if err == nil || failed < 0 {
 		return evs, err
 	}
-	if answer := rfs[failed].answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
-		return nil, answer()
+	return nil, rfs[failed].refused(field, err)
+}
+
+// refused is the mutation field's answer to err, the domain's refusal of an event of a
+// batch (commandAllEvents', or a shared command's).
+func (rf refusals) refused(field string, err error) error {
+	if answer := rf.answerTo(err, orgdomain.RefusalOf(err)); answer != nil {
+		return answer()
 	}
-	return nil, fmt.Errorf("%w: %s: %w", errUnmapped, field, err)
+	return fmt.Errorf("%w: %s: %w", errUnmapped, field, err)
 }
 
 // appender is the one append function for the mutation field, all or none
