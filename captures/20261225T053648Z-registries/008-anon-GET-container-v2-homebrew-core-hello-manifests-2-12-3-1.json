@@ -1,0 +1,69 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-25T05:36:55Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://ghcr.io/v2/homebrew/core/hello/manifests/2.12.3-1",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "authorization",
+        "Bearer <the token of 002>"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 404,
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "docker-distribution-api-version",
+        "registry/2.0"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=63072000; includeSubDomains; preload"
+      ],
+      [
+        "date",
+        "Fri, 25 Dec 2026 05:36:55 GMT"
+      ],
+      [
+        "content-length",
+        "117"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-github-request-id",
+        "FE1D:244688:7E40B5:9FD3CF:6B2E00F7"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "errors": [
+        {
+          "code": "MANIFEST_UNKNOWN",
+          "message": "OCI index found, but Accept header does not support OCI indexes"
+        }
+      ]
+    }
+  }
+}

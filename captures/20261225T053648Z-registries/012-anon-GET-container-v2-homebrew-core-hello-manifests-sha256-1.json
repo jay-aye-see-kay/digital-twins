@@ -1,0 +1,65 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-25T05:37:02Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://ghcr.io/v2/homebrew/core/hello/manifests/sha256:1b77b911e6cbdfefef7ec29988374ea280b84946de15ea2a39e08e7639e818e1",
+    "headers": [
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "authorization",
+        "Bearer <the token of 002>"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 404,
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "docker-distribution-api-version",
+        "registry/2.0"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=63072000; includeSubDomains; preload"
+      ],
+      [
+        "date",
+        "Fri, 25 Dec 2026 05:37:03 GMT"
+      ],
+      [
+        "content-length",
+        "122"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-github-request-id",
+        "FE20:2D5468:780DC2:999D0C:6B2E00FE"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "errors": [
+        {
+          "code": "MANIFEST_UNKNOWN",
+          "message": "OCI manifest found, but Accept header does not support OCI manifests"
+        }
+      ]
+    }
+  }
+}

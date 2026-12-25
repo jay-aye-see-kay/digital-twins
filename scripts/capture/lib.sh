@@ -14,6 +14,13 @@
 #   gh_as <persona> <gh args>...         # the gh command as a persona, not saved
 #   login_of <persona>                   # its login
 #
+# and, of the package registries, reading only (docs/raw-captures.md "Registries"):
+#
+#   registry <anon|invalid> <GET|HEAD> <container|npm> <path>
+#   follow <GET|HEAD> <NNN>              # where exchange NNN redirected to
+#   token_says <NNN> [earlier NNN]       # a note on the registry token NNN gave
+#   location_says <NNN>                  # a note on NNN's redirect: its URL's times
+#
 # Which organisation, accounts and Apps these are is configuration, not code:
 # CAPTURE_CONFIG names a file like config/example.env, and
 # config/ghtwin-lab.env is the default.
@@ -48,6 +55,9 @@ _CAPTURE_LIB=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CAPTURE_ROOT=${CAPTURE_ROOT:-$_CAPTURE_LIB/../../captures}
 API=https://api.github.com
 GIT_WEB=https://github.com # where git clones from and pushes to
+CONTAINER=https://ghcr.io
+NPM=https://npm.pkg.github.com
+DOWNLOADS='^https://([a-z0-9-]+\.)+githubusercontent\.com/' # where a registry may redirect to
 CAPTURE_CONFIG=${CAPTURE_CONFIG:-$_CAPTURE_LIB/config/ghtwin-lab.env}
 [ -f "$CAPTURE_CONFIG" ] || {
   echo "no capture configuration at $CAPTURE_CONFIG (CAPTURE_CONFIG; see scripts/capture/config/example.env)" >&2
@@ -94,6 +104,14 @@ if [ -n "${CAPTURE_TWIN:-}" ]; then
   }
   API=$CAPTURE_TWIN
   GIT_WEB=$CAPTURE_TWIN
+  # A twin with no registries (another dry run's) has none here either.
+  CONTAINER=${CAPTURE_TWIN_CONTAINER:-} NPM=${CAPTURE_TWIN_NPM:-} DOWNLOADS=
+  for _origin in "$CONTAINER" "$NPM"; do
+    [[ $_origin =~ ^(http://127\.0\.0\.1:[0-9]+)?$ ]] || {
+      echo "a dry run's registry must be http://127.0.0.1:<port>, not $_origin" >&2
+      exit 1
+    }
+  done
   unset GITHUB_TOKEN GH_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
   export HTTPS_PROXY=http://127.0.0.1:9 https_proxy=http://127.0.0.1:9 ALL_PROXY=http://127.0.0.1:9 all_proxy=http://127.0.0.1:9
   export NO_PROXY=127.0.0.1 no_proxy=127.0.0.1
@@ -409,4 +427,207 @@ gql() { # <persona> <query> [variables-json]
   label="$1-graphql-$(printf '%s' "$q" | sed -nE 's/^[[:space:]]*(query|mutation)[[:space:]]+([A-Za-z0-9_]*).*/\2/p' | head -n1)"
   _load "$1"
   _send "$1" POST "$API/graphql" "$label" "$(jq -nc --arg q "$q" --argjson v "$vars" --arg op "${OPNAME:-}" '{query: $q, variables: $v} + (if $op == "" then {} else {operationName: $op} end)')"
+}
+
+# The package registries, reading only: anonymous GETs and HEADs, for a probe.
+# Each request is one exchange in the format of docs/fidelity.md "A registry's
+# exchanges". Only the headers named here are sent: no Accept unless ACCEPT is
+# set (ACCEPT='*/*' is what curl sends by itself), and no API version.
+#
+#   TOKEN_OF=<NNN> registry anon ...     # with the registry token exchange NNN gave
+#
+# After each, CAPTURE_STATUS (000 if there was no answer), CAPTURE_LAST (the
+# redacted body, for `last`), CAPTURE_N (its number, NNN) and CAPTURE_SHA256 (of
+# the body's exact bytes).
+#
+# What is refused, before anything is sent: another method or persona, a token
+# for more than pulling one repository, a host that isn't a registry's or
+# GitHub's for downloads, and more than REGISTRY_MAX requests. REGISTRY_PAUSE
+# seconds are left between two, none is sent again, and a limit stops the script.
+#
+# Tokens and signed URLs are kept in this shell's memory: curl reads them on
+# stdin and its answer comes back through a pipe, so not even a temporary file
+# has them. registry.jq redacts them, and what is about to be saved is searched
+# for them first.
+REGISTRY_MAX=${REGISTRY_MAX:-30}
+REGISTRY_PAUSE=${REGISTRY_PAUSE:-2}
+REGISTRY_MAX_BYTES=${REGISTRY_MAX_BYTES:-4194304}
+REGISTRY_SENT=0
+CAPTURE_N=
+CAPTURE_SHA256=
+_REGISTRY_FAILED=0
+declare -A _REGISTRY_TOKENS=() _REGISTRY_LOCATIONS=() _REGISTRY_AT=() # by exchange
+_REGISTRY_SECRETS='[]'
+
+_refuse() {
+  echo "refused, nothing sent: $1" >&2
+  exit 2
+}
+
+_registry_jq() { # <filter> [jq args...]: its errors could quote a secret
+  jq -L "$_CAPTURE_LIB" "${@:2}" "include \"registry\"; $1" 2>/dev/null
+}
+
+registry() { # <anon|invalid> <GET|HEAD> <container|npm> <path>
+  local origin
+  case $3 in
+  container)
+    origin=$CONTAINER
+    [[ $4 =~ ^/token\?service=ghcr\.io\&scope=repository:[a-z0-9._/-]+:pull$ ||
+      ($4 =~ ^/v2/[A-Za-z0-9._:/?=\&-]*$ && $4 != *scope=* && $4 != *..*) ]] ||
+      _refuse "$4 is neither /v2/ nor a token to pull with"
+    ;;
+  npm)
+    origin=$NPM
+    [[ $4 =~ ^/[A-Za-z0-9@%._:/-]*$ && $4 != *..* ]] || _refuse "$4 isn't a package's path"
+    ;;
+  *) _refuse "no registry is called $3" ;;
+  esac
+  [ -n "$origin" ] || _refuse "this twin has no $3 registry"
+  _registry_send "$1" "$2" "$origin$4" "$1-$2-$3-$4" ""
+}
+
+redirected() { [ -n "${_REGISTRY_LOCATIONS[$1]:-}" ]; } # <NNN>
+gave_token() { [ -n "${_REGISTRY_TOKENS[$1]:-}" ]; }    # <NNN>
+# age_of <NNN>: seconds since it was asked.
+age_of() { echo $(($(date +%s) - $(jq -n --arg at "${_REGISTRY_AT[$1]}" '$at | fromdate'))); }
+
+# follow sends no credential, as a client that leaves the host doesn't. A host
+# that isn't expected is noted and not asked.
+follow() { # <GET|HEAD> <NNN>
+  redirected "$2" || _refuse "exchange $2 redirected nowhere"
+  local url=${_REGISTRY_LOCATIONS[$2]} host
+  if ! _registry_host "$url"; then
+    host=${url#*://}
+    host=${host%%[/?#]*}
+    [[ $host =~ ^[A-Za-z0-9.:-]+$ ]] || host="one that isn't a plain name"
+    note "$2's redirect wasn't followed: its host isn't expected ($host)"
+    return 1
+  fi
+  ACCEPT='*/*' TOKEN_OF='' _registry_send anon "$1" "$url" "anon-$1-follow-$2" signed
+}
+
+_registry_host() { # <url>: may it be asked?
+  [ -z "$CONTAINER" ] || [[ $1 != "$CONTAINER"/* ]] || return 0
+  [ -z "$NPM" ] || [[ $1 != "$NPM"/* ]] || return 0
+  [ -n "$DOWNLOADS" ] && [[ $1 =~ $DOWNLOADS ]]
+}
+
+_registry_send() { # <persona> <method> <url> <label> <signed, or nothing>
+  local url=$3 said= token= accept=null asks=false signed=false
+  [[ $- != *x* ]] || _refuse "a trace (set -x) would print the tokens"
+  case $1 in anon | invalid) ;; *) _refuse "a registry is asked as anon or invalid, not $1" ;; esac
+  case $2 in GET | HEAD) ;; *) _refuse "$2 isn't a read" ;; esac
+  [[ $url != *[[:space:][:cntrl:]]* ]] && _registry_host "$url" || _refuse "that host isn't a registry's"
+  [ "$REGISTRY_SENT" -lt "$REGISTRY_MAX" ] || _refuse "$REGISTRY_SENT requests are sent, and $REGISTRY_MAX is the most"
+  if [ "$1" = invalid ]; then
+    [ -z "${TOKEN_OF:-}" ] || _refuse "invalid has a token of its own"
+    token=ghp_000000000000000000000000000000000000 said="Bearer <an invalid token>"
+  elif [ -n "${TOKEN_OF:-}" ]; then
+    token=${_REGISTRY_TOKENS[$TOKEN_OF]:-} said="Bearer <the token of $TOKEN_OF>"
+    [ -n "$token" ] || _refuse "exchange $TOKEN_OF gave no token"
+    [[ $url == "$CONTAINER"/* ]] || _refuse "a container registry's token is for it alone"
+  fi
+  [[ $url != "$CONTAINER"/token\?* ]] || asks=true
+  [ -z "$5" ] || signed=true
+  local args=(-H "User-Agent: $USER_AGENT")
+  if [ -n "${ACCEPT:-}" ]; then
+    args+=(-H "Accept: $ACCEPT")
+    accept=$(jq -n --arg a "$ACCEPT" '$a')
+  else
+    args+=(-H "Accept:") # or curl sends its own
+  fi
+  if [ "$2" = HEAD ]; then args+=(-I); else args+=(--max-filesize "$REGISTRY_MAX_BYTES"); fi
+
+  [ "$REGISTRY_SENT" = 0 ] || sleep "$REGISTRY_PAUSE"
+  REGISTRY_SENT=$((REGISTRY_SENT + 1))
+  _next "$4"
+  CAPTURE_N=$(printf '%03d' "$CAPTURE_SEQ")
+  CAPTURE_LAST=$CAPTURE_TMP/$CAPTURE_N.body
+  CAPTURE_SHA256=
+  local at raw doc meta escaped rc=0
+  at=$(date -u +%FT%TZ)
+  escaped=${url//\\/\\\\}
+  escaped=${escaped//\"/\\\"}
+  raw=$({
+    printf 'url = "%s"\n' "$escaped"
+    [ -z "$token" ] || printf 'header = "Authorization: Bearer %s"\n' "$token"
+  } | curl -q -s -i -K - --globoff --path-as-is --suppress-connect-headers --proto "=${url%%:*}" --max-redirs 0 \
+    --connect-timeout 15 --max-time 60 "${args[@]}" 2>/dev/null | base64 | tr -d '\n') || rc=$?
+  if [ "$rc" != 0 ]; then
+    # 63 is an answer larger than REGISTRY_MAX_BYTES.
+    CAPTURE_STATUS=000
+    echo null >"$CAPTURE_LAST"
+    jq -n --arg text "no answer kept to $4: curl's exit $rc" --arg at "$at" '{kind: "note", text: $text, captured_at: $at}' >"$CAPTURE_FILE"
+    echo "$CAPTURE_N 000 $4 (curl's exit $rc)" >&2
+    [ "$rc" = 63 ] || _REGISTRY_FAILED=$((_REGISTRY_FAILED + 1))
+    [ "$_REGISTRY_FAILED" -lt 2 ] || {
+      echo "two requests had no answer: stopping" >&2
+      exit 1
+    }
+    return 0
+  fi
+  meta=$(jq -n --arg persona "$1" --arg method "$2" --arg at "$at" --arg ua "$USER_AGENT" --arg said "$said" --arg n "$CAPTURE_N" \
+    --argjson accept "$accept" --argjson asks "$asks" --argjson signed "$signed" \
+    '{persona: $persona, method: $method, at: $at, user_agent: $ua, accept: $accept, number: $n, asks_token: $asks, signed: $signed,
+      authorization: (if $said == "" then null else $said end)}')
+  doc=$(_registry_jq '{meta: $meta, url: $url, raw: $raw, secrets: ($secrets | fromjson)} | exchange' -nc --argjson meta "$meta" \
+    --rawfile url <(printf '%s' "$url") --rawfile raw <(printf '%s' "$raw") --rawfile secrets <(printf '%s' "$_REGISTRY_SECRETS")) || {
+    echo "the answer $CAPTURE_N couldn't be read, so it isn't saved: stopping" >&2
+    exit 1
+  }
+  _REGISTRY_SECRETS=$(_of "$doc" -c .secrets) || exit 1 # an "if" around the caller turns set -e off
+  _REGISTRY_TOKENS[$CAPTURE_N]=$(_of "$doc" -r '.token // empty')
+  _REGISTRY_AT[$CAPTURE_N]=$at
+  local location
+  location=$(_of "$doc" -r '.location // empty')
+  [[ $location != /* || $location == //* ]] || location=$(printf '%s' "$url" | sed -E 's|^(https?://[^/]*).*|\1|')$location
+  _REGISTRY_LOCATIONS[$CAPTURE_N]=$location
+  CAPTURE_STATUS=$(_of "$doc" .status)
+  [ "$2" = HEAD ] || CAPTURE_SHA256=$(printf '%s' "$raw" | base64 -d | tail -c "+$(($(_of "$doc" .head_bytes) + 1))" | openssl dgst -sha256 -r | cut -d' ' -f1)
+  local saved
+  saved=$(_of "$doc" .saved | jq -f "$_CAPTURE_LIB/redact.jq") || exit 1
+  _registry_clean "$saved"
+  printf '%s\n' "$saved" >"$CAPTURE_FILE"
+  jq .response.body "$CAPTURE_FILE" >"$CAPTURE_LAST"
+  echo "$CAPTURE_N $CAPTURE_STATUS $4" >&2
+  [ -z "${CAPTURE_TWIN:-}" ] || [ "$CAPTURE_STATUS" != 501 ] || echo "DRY RUN: the twin answers 501 in $CAPTURE_FILE" >&2
+  if [ "$CAPTURE_STATUS" = 429 ] || { [ "$CAPTURE_STATUS" -ge 400 ] &&
+    jq -e '(.response.headers | any(.[0] == "retry-after")) or (.response.body | tostring | test("TOOMANYREQUESTS|rate limit"; "i"))' "$CAPTURE_FILE" >/dev/null; }; then
+    echo "a limit at $CAPTURE_FILE after $REGISTRY_SENT requests: stopping" >&2
+    exit 4
+  fi
+}
+
+_of() { printf '%s' "$1" | jq "${@:2}"; } # <json> [jq args...] <filter>
+
+# _registry_clean <text>: stop unless none of the secrets so far is in it.
+_registry_clean() {
+  [ "$_REGISTRY_SECRETS" != '[]' ] || return 0
+  local rc=0
+  grep -qF -f <(printf '%s' "$_REGISTRY_SECRETS" | jq -r '.[]') <(printf '%s\n' "$1") || rc=$?
+  [ "$rc" = 1 ] || { # 0 is found, and more is a search that failed
+    echo "a token or a signature is still in what $CAPTURE_N would save, so it isn't saved: stopping" >&2
+    exit 1
+  }
+}
+
+_registry_note() { # <text>
+  _registry_clean "$1"
+  note "$1"
+  echo "    $1" >&2
+}
+
+token_says() { # <NNN> [earlier NNN]
+  local url
+  url=$(jq -r .request.url "$CAPTURE_DIR/$1"-*.json)
+  url=${url#*scope=repository:}
+  _registry_note "the token of $1: $(_registry_jq '{token: $t, earlier: (if $e == "" then null else $e end), repository: $r, now: ($at | fromdate)} | describe_token' -nr \
+    --arg r "${url%:pull}" --arg at "${_REGISTRY_AT[$1]}" \
+    --rawfile t <(printf '%s' "${_REGISTRY_TOKENS[$1]}") --rawfile e <(printf '%s' "${2:+${_REGISTRY_TOKENS[$2]}}"))"
+}
+
+location_says() { # <NNN>
+  _registry_note "$1 redirected: $(_registry_jq '{location: $l, now: ($at | fromdate)} | describe_location' -nr --arg at "${_REGISTRY_AT[$1]}" \
+    --rawfile l <(printf '%s' "${_REGISTRY_LOCATIONS[$1]}"))"
 }

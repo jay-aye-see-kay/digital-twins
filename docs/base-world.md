@@ -288,7 +288,7 @@ Each is read by [another rule](packages.md#who-may-do-what), and [`TestPackagesS
 | `acme/cli` | public | Anyone, with no credential too |
 | `acme/handbook` | internal | acme's members |
 | `frank/shell` | private | frank |
-| `@acme/label` | public | Anyone with a token; with none it is [K16](packages.md#open-questions) |
+| `@acme/label` | public | Anyone with a token; with none it is refused by name, where GitHub answers [401](packages.md#installing) |
 | `@acme/pallet` | private | As `acme/depot/server` |
 
 No token here has a packages scope, so to pull what isn't public, or to read any over REST, a test issues one that has (a `token_issued` event with `read:packages`). REST refuses by name to list acme's packages to a member unless they ask for `visibility=private` or `public`, because of `acme/handbook` ([K2](packages.md#open-questions)).

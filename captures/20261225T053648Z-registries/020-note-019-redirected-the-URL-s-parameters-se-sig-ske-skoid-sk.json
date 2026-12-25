@@ -1,0 +1,5 @@
+{
+  "kind": "note",
+  "text": "019 redirected: the URL's parameters: se, sig, ske, skoid, sks, skt, sktid, skv, sp, spr, sr, sv, hmac. Its times: se is 465 s from the request, ske is 47760 s from the request, skt is -38640 s from the request",
+  "captured_at": "2026-12-25T05:37:15Z"
+}

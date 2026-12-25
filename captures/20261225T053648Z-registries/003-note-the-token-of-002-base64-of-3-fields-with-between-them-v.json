@@ -1,0 +1,5 @@
+{
+  "kind": "note",
+  "text": "the token of 002: base64 of 3 fields with : between them: \"v1\"; the repository asked for; a number of 19 digits, as nanoseconds within a minute of the request",
+  "captured_at": "2026-12-25T05:36:48Z"
+}

@@ -1,12 +1,13 @@
 # Packages
 
-> How the twin serves GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. Built, and believed: a section names its code, and what nothing settles is an [open question](#open-questions).
+> How the twin serves GitHub Packages: the package model and who may read, write and delete, the container and npm registries as origins of their own, the blob store beside the event log, and what stays refused. Built, and mostly believed: a section names its code, and what nothing settles is an [open question](#open-questions).
 
 A consumer publishes and installs with `docker`, `crane` or `npm` as it would against `ghcr.io` and `npm.pkg.github.com`, and reads and deletes the same packages over REST. All of it is one projection.
 
 Each rule says how sure we are:
 
 - **observed**: seen on 2026-12-23 from public registries, anonymous and read-only ([what was seen](#observed)). Not a recording.
+- **captured**: in the [`registries` capture](#captured), whose steps are its files' numbers. GitHub's answer, whether or not the twin gives it yet: where it doesn't, the rule says so, and [what to change](../tasks/backlog/registry-probe-behaviour.md) is noted.
 - **documented**: a source in [brackets](#sources), read the same day. Believed until captured.
 - **(twin)**: the twin's own choice.
 
@@ -222,7 +223,7 @@ Each registry is an origin of its own: a listener and a handler in the one binar
 
 Bodies that name the registry without asking a client to follow it (a webhook's `package_url`) keep GitHub's names, as [`clone_url`](git.md#decisions) does. Neither origin has the API's rate-limit headers or version header (observed).
 
-**Constant headers** are the [observed](#observed) ones, set before a request is routed, so a handler deletes those its answer doesn't have. `X-GitHub-Request-Id` counts each origin's requests, its first group 1 for containers and 2 for npm (twin). `Strict-Transport-Security`'s value wasn't noted, so it is the API's (believed). `X-GitHub-Edge-Region`'s wasn't either, and it isn't sent. ghcr's JSON errors are `application/json` (believed), and npm's are all `text/plain`, as its 404 is.
+**Constant headers** are the [observed](#observed) ones, set before a request is routed, so a handler deletes those its answer doesn't have. `X-GitHub-Request-Id` counts each origin's requests, its first group 1 for containers and 2 for npm (twin). `Strict-Transport-Security` is `max-age=63072000; includeSubDomains; preload` (captured: `registries` 002), and the twin sends the API's ([to change](../tasks/backlog/registry-probe-behaviour.md)). `X-GitHub-Edge-Region`'s value is redacted from captures, and it isn't sent. ghcr's JSON errors are `application/json` (captured: 007, 024), and npm's `text/plain; charset=utf-8`, its 401s and its 404 alike (captured: 031, 035, 039; the rest believed). The twin says `text/plain` alone, there and on the bad bearer's 403 ([to change](../tasks/backlog/registry-probe-behaviour.md)).
 
 **No lock over the network.** The API's wrapper buffers a whole response under the lock, which 10 GB can't be. A registry request takes the lock to find the caller, check access and choose an answer, lets go, and then streams. An upload takes it again at its end. An open file outlives a delete, so a pull that has begun finishes.
 
@@ -301,11 +302,11 @@ Tried with docker 29.10.1 and its daemon 29.8.2, on OrbStack on a Mac, with no `
 
 ### Where blobs come from
 
-GitHub answers a blob with a redirect to a signed URL on another host: its docs have runners allow `*.githubusercontent.com` beside `ghcr.io` [runners]. The redirect itself is believed, and its status is [K7](#open-questions).
+GitHub answers a blob with a redirect to a signed URL on another host: its docs have runners allow `*.githubusercontent.com` beside `ghcr.io` [runners]. A container's is a `307` with no body, to `pkg-containers.githubusercontent.com`, which gives the bytes with no credential (captured: `registries` 019, 021). The URL says when it expires, as `se`: 465 s after the request, on a whole minute. That is one sample, not a rule, and an expired URL wasn't tried.
 
 **The twin redirects too, to its own origin (twin)**: a `307` to `/_blobs/<digest>?ticket=…`, which needs no credential, as GitHub's doesn't. A client that can't follow a redirect, or loses its `Range` on the way, then fails here first. It can't show one thing: that a client drops its token when the host changes.
 
-Built, on `registry.Tickets`, for a container's blobs and npm's tarballs. The ticket is an HMAC of the digest under a key from the seeded source, one key for each registry, so nothing is stored. It is given only to a viewer who may read a package that names the blob or has the tarball, and is good for that blob alone. It doesn't expire, so it outlives their access, as they could have had the bytes then ([K7](#open-questions)). Without a good one the answer is a 403 (`DENIED` for a container's), whether or not the store has the digest (twin).
+Built, on `registry.Tickets`, for a container's blobs and npm's tarballs. The ticket is an HMAC of the digest under a key from the seeded source, one key for each registry, so nothing is stored. It is given only to a viewer who may read a package that names the blob or has the tarball, and is good for that blob alone. It doesn't expire, so it outlives their access, as they could have had the bytes then; GitHub's ends (above). Without a good one the answer is a 403 (`DENIED` for a container's), whether or not the store has the digest (twin).
 
 ## The container registry
 
@@ -328,7 +329,7 @@ sequenceDiagram
 | Request | Answer | Evidence |
 | --- | --- | --- |
 | No bearer, `/v2/` or any repository, public too | 401 `UNAUTHORIZED` `authentication required`, and the challenge above. `/v2/` itself challenges for `repository:user/image:pull` | observed for a `GET`; that a write's challenge is for `pull,push` is [token-spec]'s |
-| `/token` with no credential, for a public package | 200 `{"token"}`: no `expires_in`, no `issued_at` | observed |
+| `/token` with no credential, for a public package | 200 `{"token"}`: no `expires_in`, no `issued_at` | captured: `registries` 002, 028 |
 | `/token` with no credential, for one that doesn't exist | 403 `DENIED` `requested access to the resource is denied` | observed; a private one the same, believed |
 | `/token` with a token that can read | 200; `push` as well with write | documented by [token-spec] |
 | `/token` with a bad credential, or for more than the caller may do | 403 `DENIED`, the words above. GitHub's own are [K8](#open-questions) | believed |
@@ -336,7 +337,7 @@ sequenceDiagram
 | `/token` with a credential, for `repository:user/image:pull`, then `/v2/` | The same: a client that signs in by following the challenge gets a token for no package | believed |
 | `/token` for another kind of scope or action (`registry:catalog:*`, `delete`) | refused by name | [K8](#open-questions), [K11](#open-questions) |
 | `POST /token` (OAuth2) | 405: clients then use `GET`, as docker's daemon and buildx do | believed ([K8](#open-questions)) |
-| A bearer nobody issued | 403, `text/plain`, `DENIED` `invalid token` | observed |
+| A bearer nobody issued | 403, `text/plain; charset=utf-8` (the twin's has [no charset](../tasks/backlog/registry-probe-behaviour.md)), `DENIED` `invalid token` | captured: `registries` 027 |
 | A bearer for another repository, or for less than it does | 403 `DENIED`, the usual words | believed |
 | A bearer whose GitHub token was revoked or has expired | As one nobody issued | believed ([K9](#open-questions)) |
 | A bearer whose holder can no longer read the package | 403 `DENIED`, the usual words | believed |
@@ -354,7 +355,8 @@ So `/token` gives each viewer, for a pull and for a push (`push,pull`):
 
 - `service` stays `ghcr.io` on any origin (twin): clients pass it back unread.
 - The scopes are given all together or not at all (believed, K8). Those of one package count as one: docker's daemon asks for `pull` and for `pull,push` of what it pushes in the same request, and its push of a new package would fail if the first were refused. Who may push may pull too, though the package isn't there yet: a push looks for what is there first.
-- **A registry token is opaque and in memory (twin)**: an HMAC of its credential and scopes under a key from the seeded source, kept beside what it stands for. So the same request gets the same token, it is no event, and one from a process that has stopped is one nobody issued. Each request checks the credential and the access **again**, so revoking a token, a clock past an installation token's `expires_at`, or a package made private stops a client at once. How long GitHub's lasts is [K9](#open-questions); the twin's doesn't end by itself.
+- **A registry token is opaque and in memory (twin)**: an HMAC of its credential and scopes under a key from the seeded source, kept beside what it stands for. So the same request gets the same token, it is no event, and one from a process that has stopped is one nobody issued. Each request checks the credential and the access **again**, so revoking a token, a clock past an installation token's `expires_at`, or a package made private stops a client at once. The twin's doesn't end by itself.
+- **GitHub's** is base64 of `v1:`, the repository, `:` and a time in nanoseconds, within a minute of when it was given, so the same request later gets another (captured, for an anonymous one: `registries` 003, 029). It says nothing of its end, and was still good after 332 s (045, 046). How long it lasts is [K9](#open-questions).
 
 ### Protocol
 
@@ -362,7 +364,7 @@ Paths are [oci]'s. Answers follow it but where ghcr was observed to differ. All 
 
 | Operation |  |  |
 | --- | --- | --- |
-| `GET`, `HEAD` a manifest by tag or digest | in | `Docker-Content-Digest`, a strong `ETag` of the digest, `Docker-Distribution-Api-Version` (observed). The bytes as pushed. What an `Accept` that lacks its type gets is [K10](#open-questions) |
+| `GET`, `HEAD` a manifest by tag or digest | in | `Docker-Content-Digest`, a strong `ETag` of the digest, `Docker-Distribution-Api-Version` (captured for a `GET`: `registries` 010, 015). The bytes as pushed. `Accept` has to name its type ([pulling](#pulling)) |
 | `GET`, `HEAD` a blob, with `Range` | in | [redirected](#where-blobs-come-from) |
 | `GET …/tags/list`, with `n` and `last` | in | `Link: </v2/…?last=…&n=…>; rel="next"`, relative (observed). In byte order [oci] |
 | `POST …/blobs/uploads/`, then `PATCH`es and `PUT`, or one `PUT` | in | Chunks in order, else 416. `GET` for the offset, `DELETE` to cancel |
@@ -371,7 +373,7 @@ Paths are [oci]'s. Answers follow it but where ghcr was observed to differ. All 
 | `PUT` a manifest by tag or digest | in | Docker's schema 2 and OCI's image manifests and indexes. What it names has to be there, which [oci] allows; the event couldn't name it otherwise. With `?tag=`: refused by name |
 | `subject`, `GET …/referrers/{digest}` | as ghcr | 404 `MANIFEST_UNKNOWN` for a manifest that exists (observed), and no `OCI-Subject`: clients fall back to a `sha256-…` tag, which is a tag like any other |
 | `DELETE` a tag, a manifest or a blob | refused | 405 `UNSUPPORTED` `The operation is unsupported.` (believed, [community]): deleting is REST's |
-| `GET /v2/_catalog` | refused by name | not in [oci] ([K11](#open-questions)) |
+| `GET /v2/_catalog` | refused by name | Not in [oci]. GitHub's is a 401 `UNAUTHORIZED` with `/v2/`'s challenge: `authentication required` with no token, and `unauthenticated: User cannot be authenticated with the token provided.` with one to pull a public image (captured: `registries` 024, 025). [To build](../tasks/backlog/registry-probe-behaviour.md); a token for the catalog is [K11](#open-questions) |
 | Digests but `sha256`, schema 1 manifests, foreign layers | refused by name |  |
 
 - **Errors** are `{"errors":[{"code","message"}]}`, with no `detail` (observed). The four seen have `distribution/distribution`'s words, all but `invalid token`, so what wasn't seen takes that project's text for its code: `BLOB_UNKNOWN` `blob unknown to registry`, `DIGEST_INVALID` `provided digest did not match uploaded content`, and so on (believed).
@@ -384,15 +386,15 @@ Built (`container/pulls.go`). Each answer is for a viewer [who may pull](#signin
 
 | Request | Answer | Evidence |
 | --- | --- | --- |
-| A manifest that is there | 200, as pushed, with its media type; a `HEAD` has the same headers. `If-None-Match` with its `ETag` is a 304 | the headers observed; the 304 believed |
+| A manifest that is there | 200, as pushed, with its media type; a `HEAD` has the same headers. `If-None-Match` with its `ETag` is a 304 | the 200 captured (`registries` 010, 015), with no `Accept-Ranges`, which the twin [sends](../tasks/backlog/registry-probe-behaviour.md); the `HEAD` observed; the 304 believed |
 | One that isn't, by tag or digest | 404 `MANIFEST_UNKNOWN` `manifest unknown` | observed for a tag |
-| One whose type `Accept` leaves out, by name or by `*` | refused by name. No `Accept` takes any type. `q` isn't weighed, as there is one form of each | [K10](#open-questions) |
-| `GET` a blob | 307, no body, to a [ticket](#where-blobs-come-from)'s URL, which has `Range` and answers one it can't meet with a plain 416 | believed ([K7](#open-questions)) |
-| `HEAD` a blob | 200 with its length, digest and `ETag`, as `application/octet-stream`, which the redirect's bytes are too | believed ([K7](#open-questions)) |
+| One whose type `Accept` doesn't name | **GitHub**: 404 `MANIFEST_UNKNOWN`, `OCI index found, but Accept header does not support OCI indexes`, or `OCI manifest found, …OCI manifests`. The same with no `Accept`, with `*/*`, and with only Docker's manifest type. **The twin** [differs](../tasks/backlog/registry-probe-behaviour.md): no `Accept` and `*/*` get the manifest, as does `application/*`, and any other is refused by name. `q` isn't weighed, as there is one form of each | GitHub's captured, by tag for an index (`registries` 007 to 009) and by digest for a manifest (012 to 014); Docker's types weren't seen |
+| `GET` a blob | 307, no body, to a [ticket](#where-blobs-come-from)'s URL, which has `Range` and answers one it can't meet with a plain 416 | the 307 captured (`registries` 019), with `Content-Type: application/octet-stream`, which the twin's [lacks](../tasks/backlog/registry-probe-behaviour.md); `Range` believed |
+| `HEAD` a blob | 200 with its length, digest and `ETag`, as `application/octet-stream`, which the redirect's bytes are too | captured: `registries` 018, 021. Only the redirect's bytes have `Accept-Ranges`; the twin [sends it](../tasks/backlog/registry-probe-behaviour.md) on the `HEAD` too |
 | A blob no image of this package names, though another's does | 404 `BLOB_UNKNOWN` | believed |
 | A malformed digest | 400 `DIGEST_INVALID`; one that isn't `sha256` is refused by name | believed |
 | `GET …/blobs/`, with no digest | 404 `404 page not found`, `text/plain`, whoever asks | observed; that it asks for no token is believed |
-| The tags | `{"name","tags"}`, all of them if `n` isn't given ([K25](#open-questions)). `last` needn't be a tag. `n=0` is an empty list with no `Link` [oci] | the `Link` observed |
+| The tags | `{"name","tags"}`, all of them if `n` isn't given (`registries` 005 has seven, too few to show a limit: [K25](#open-questions)). `last` needn't be a tag. `n=0` is an empty list with no `Link` [oci] | the `Link` observed |
 | `n` below 0 or not a number | 400 `PAGINATION_NUMBER_INVALID` `invalid number of results requested` | believed |
 | Referrers | 404 `MANIFEST_UNKNOWN`, whatever the digest | observed for a manifest that exists |
 | Any of these, on a package the caller may make and that isn't there | The 404 of each; the tags' is `NAME_UNKNOWN` `repository name not known to registry` | believed |
@@ -491,10 +493,11 @@ Built (`registry/npm/installs.go`, `packument.go`). The bearer of each request i
 
 | Caller | Answer, on a package, its tags or a tarball | Evidence |
 | --- | --- | --- |
-| No token, for what doesn't exist | 404 `{"error":"npm package \"nothing-here\" does not exist under owner \"github\""}`, as `text/plain` | observed |
+| No token, for what doesn't exist | 404 `{"error":"npm package \"nothing-here\" does not exist under owner \"github\""}`, as `text/plain; charset=utf-8` (the twin's has [no charset](../tasks/backlog/registry-probe-behaviour.md)) | captured, with another name: `registries` 039 |
 | Anybody, for what they can't read, or was deleted | The same 404 | believed |
-| No token, for a public package | refused by name. "You need an access token to publish, install, and delete private, internal, and public packages" [npm]; npm's own source says GitHub always answers 404 [npm-cli], and people report 401s | [K16](#open-questions) |
-| A token nobody issued, or that was revoked or has expired | refused by name, whatever the package | [K16](#open-questions) |
+| No token, for a public package | **GitHub**: 401 `{"error":"authentication token not provided"}`, `text/plain; charset=utf-8`, whichever packument is asked for, and to a `HEAD`. So a public package is told from one that isn't there, and npm's own source, which says GitHub always answers 404 [npm-cli], doesn't hold here. **The twin**: refused by name, [to change](../tasks/backlog/registry-probe-behaviour.md) | GitHub's captured for a packument: `registries` 031 to 033 |
+| A token nobody issued | **GitHub**: 401 `{"error":"unauthenticated: User cannot be authenticated with the token provided."}`, `text/plain; charset=utf-8`. **The twin**: refused by name, whatever the package, [to change](../tasks/backlog/registry-probe-behaviour.md) | GitHub's captured for a public package's packument: `registries` 035 to 037 |
+| A token that was revoked or has expired | refused by name, whatever the package | [K16](#open-questions) |
 | `Basic`, which npm's client sends for `_auth`, or for `username` and `_password` | refused by name. GitHub's guide has `_authToken` alone [npm] | [K38](#open-questions) |
 | A token without `read:packages`, or an App's without `packages` | 403 `Permission permission_denied: The token provided does not match expected scopes.`, whatever the package | the words are remembered, with no source read ([K14](#open-questions)) |
 | An App's, for a package linked to nothing or that doesn't inherit | refused by name | [K5](#open-questions) |
@@ -529,7 +532,7 @@ Built (`registry/npm/publishes.go`). Each write lets its caller in by [the one a
 
 | Caller | Answer to any of them | Evidence |
 | --- | --- | --- |
-| No token | 401 `authentication token not provided` | "You need an access token to publish" [npm]; the words are remembered, with no source read (K14) |
+| No token | 401 `authentication token not provided` | "You need an access token to publish" [npm]; the words are remembered, with no source read (K14), and are what a read gets (captured: `registries` 031) |
 | A token without `write:packages`, or an App's without `packages: write` | 403 `Permission permission_denied: The token provided does not match expected scopes.` | remembered (K14) |
 | Who can read the package, and no more | 403 `Permission permission_denied: write_package` | remembered (K14) |
 | Who can't read it, or may not make it | The 404 of [installing](#installing) | believed |
@@ -650,20 +653,25 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 ## Evidence
 
 - **Offline**: go-containerregistry's client in every run; `npm` itself, [pinned](tools-and-shipping.md#after-nix-flake-update), and `docker` as oracles, skipped where missing. A size test streams 1 GB with the memory in use bounded, and 10 GB on request.
-- **Public probes** need no credential and no state: a script of anonymous `GET`s and `HEAD`s of a public image and npm package, for K7, K9, K10, K11, K13 and K16.
+- **Public probes** need no credential and no state: [what was captured](#captured), by [`registries.sh`](raw-captures.md#scenarios). They show only what such a caller sees, and aren't replayed.
 - **Private captures** wait for Jack: tokens with `read:`, `write:` and `delete:packages`, and an App with `packages`. Every other question.
 - **How a capture is replayed**: [a registry's exchanges](fidelity.md#a-registrys-exchanges).
+
+### Captured
+
+`captures/20261225T053648Z-registries`: `ghcr.io/homebrew/core/hello` and npm's `@github/mini-throttle`, which GitHub lists as public, with no credential or one that nobody issued. A rule cites its files by number. Beyond the rules:
+
+- **The two headers** that a repository's 401 and the bad bearer's 403 [lack](#observed), the catalog's 401 lacks with no token (024) and has with one (025).
+- **Errors, the tags and `/token`'s answer** are a byte longer than their JSON (`Content-Length`), so they probably end in a newline: the files have them parsed.
+- **Not seen**: a packument, so nothing of its form, nor a tarball; an expired token or URL; any type of Docker's.
 
 ### Observed
 
 2026-12-23, `curl` with no credential, against `ghcr.io/homebrew/core/hello` and `npm.pkg.github.com`. The answers are quoted where a rule uses them. Also:
 
 - Every answer has `Server: github.com`, `X-GitHub-Request-Id` and `X-GitHub-Edge-Region`. ghcr's have `Docker-Distribution-Api-Version: registry/2.0` and `Strict-Transport-Security` too, but not a repository's 401, nor the bad bearer's 403.
-- The anonymous token was base64 of `v1:homebrew/core/hello:` and a number.
 - A tag that doesn't exist: 404 `MANIFEST_UNKNOWN` `manifest unknown`.
 - A path with no digest after `blobs/`: 404 `404 page not found`, as `text/plain`.
-- `GET` a platform's OCI manifest with `Accept: */*` didn't return a manifest; its body wasn't looked at (K10).
-- **Not seen**: a blob's answer, so its redirect.
 
 ## Open questions
 
@@ -675,16 +683,16 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K4 | Does the first publisher keep admin when the package inherits? | yes |
 | K5 | An installation's token on a package linked to nothing or that doesn't inherit, and publishing a new one; whether its App hears of a push to one that is linked and doesn't inherit; `GITHUB_TOKEN` on REST, which [delete] allows and [spec] doesn't | refused by name; `withheld` |
 | K6 | Does publishing the same thing again move `updated_at`, or send anything? | it doesn't move; `withheld` |
-| K7 | A blob's redirect: the status, whether `HEAD` redirects, how long its URL lasts | 307, `HEAD` answers itself, no end |
+| K7 | **Settled** ([blobs](#where-blobs-come-from)): 307, and `HEAD` answers itself. Left: whether its URL always lasts about as long, and what an expired one gets | the twin's has no end |
 | K8 | `/token`'s words for a bad credential, a missing scope and a role too low, and whether it gives a token for less than was asked instead; its answer to a `POST`, and to the action `delete` | `DENIED`, the usual words; 405; `delete` is refused by name |
-| K9 | How long a registry token lasts, and what an expired one gets | as long as its credential, then `invalid token` |
-| K10 | A manifest whose type isn't in `Accept`, and `*/*` | `*/*` gets the manifest; an `Accept` that names others is refused by name |
-| K11 | `/v2/_catalog` | refused by name |
+| K9 | How long a registry token lasts, which its answer doesn't say and is at least 332 s for an anonymous one (`registries` 045), and what an expired one gets | as long as its credential, then `invalid token` |
+| K10 | **Settled** for OCI's types ([pulling](#pulling)): a 404, for `*/*` and no `Accept` too. Left: Docker's types, `application/*`, and a `HEAD` | not built: no `Accept`, `*/*` and `application/*` get the manifest; an `Accept` that names others is refused by name |
+| K11 | **Settled** with no token and with one to pull ([protocol](#protocol)): a 401. Left: a token asked for with the scope `registry:catalog:*` | not built: refused by name |
 | K12 | A layer too large, an upload too slow | refused by name; not timed |
-| K13 | npm's packument: whether GitHub has the abbreviated one, `_rev`, ETags, its times' format and what it adds to a version; a tarball's path and its redirect's status | [npm-registry]'s two forms, by `Accept`; no `_rev`, no ETag, nothing added; [the path and the 307](#installing) |
+| K13 | npm's packument, not seen yet: the one public package asked for refused it with no token and with one nobody issued (`registries` 031 to 037). Whether GitHub has the abbreviated one, `_rev`, ETags, its times' format and what it adds to a version; a tarball's path and its redirect's status | [npm-registry]'s two forms, by `Accept`; no `_rev`, no ETag, nothing added; [the path and the 307](#installing) |
 | K14 | npm's words for an existing version, a bad name, a tarball too large or that isn't there, and no permission | the status [npm-registry] or HTTP gives, with a message that is the twin's; a missing scope's is [remembered](#installing); a missing token's, a role too low's and an existing version's [too](#publishing); a read of a name with no scope is refused by name |
 | K15 | `npm unpublish` and `npm deprecate`, which GitHub's guides don't mention | refused by name |
-| K16 | A public npm package asked for with no token, and a bad token | refused by name |
+| K16 | **Settled** for a public package's packument ([installing](#installing)): a 401 with no token, and one in other words with a token nobody issued. Left: a revoked or expired token, a bad one for a package that isn't there or that is private, a tarball and dist-tags, and a write with a bad one | not built: refused by name |
 | K17 | What sends `updated`, and whether an npm dist-tag set or removed does; what a tag put on a version that was there sends; who hears of a package linked to nothing | `withheld`; nothing for a dist-tag |
 | K18 | A registry's 429, 502 and 503: the body and its type, whether a 429 has `Retry-After`, and whether they have the constant headers | [distribution]'s words, as JSON; no body for the other two; it has; they do |
 | K19 | What REST answers when a restore's name is taken, 30 days have passed, what is to be restored isn't deleted, or 5,000 downloads forbid a delete | refused by name |
@@ -693,7 +701,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K22 | Making a package a visibility its organisation's members may not publish, by an administrator who isn't an owner | refused by name |
 | K23 | Does deleting an organisation's package take owning the organisation? [spec] says so beside the package's admin, and [delete] asks for the package's alone | the package's admin |
 | K24 | Do a grant and a first publisher's admin come back with somebody who left the organisation and joined again? | yes |
-| K25 | How many tags a list gives with no `n`, and the most `n` may ask for | all of them; no most |
+| K25 | Seven tags came whole (`registries` 005). How many tags a list gives with no `n`, and the most `n` may ask for | all of them; no most |
 | K26 | REST's words for a missing scope, for a role too low, and for a package or a version that isn't there | the words [above](#over-rest) |
 | K27 | An organisation's login under `/users/{username}/packages` | 404 |
 | K28 | Whether a user's list of versions takes `page`, `per_page` and `state` | as the other two do |

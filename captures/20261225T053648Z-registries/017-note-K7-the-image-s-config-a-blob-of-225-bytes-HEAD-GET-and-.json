@@ -1,0 +1,5 @@
+{
+  "kind": "note",
+  "text": "K7: the image's config, a blob of 225 bytes: HEAD, GET, and where GET redirects, once and with no token",
+  "captured_at": "2026-12-25T05:37:10Z"
+}

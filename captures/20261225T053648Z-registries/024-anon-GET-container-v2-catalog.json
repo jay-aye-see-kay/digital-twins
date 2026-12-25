@@ -1,0 +1,57 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-25T05:37:20Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://ghcr.io/v2/_catalog",
+    "headers": [
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 401,
+    "headers": [
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "www-authenticate",
+        "Bearer realm=\"https://ghcr.io/token\",service=\"ghcr.io\",scope=\"repository:user/image:pull\""
+      ],
+      [
+        "date",
+        "Fri, 25 Dec 2026 05:37:20 GMT"
+      ],
+      [
+        "content-length",
+        "73"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-github-request-id",
+        "FE2C:9121A:7A5680:9BE875:6B2E0110"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "errors": [
+        {
+          "code": "UNAUTHORIZED",
+          "message": "authentication required"
+        }
+      ]
+    }
+  }
+}
