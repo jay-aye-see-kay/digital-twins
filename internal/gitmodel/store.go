@@ -213,43 +213,44 @@ func (s *Store) IsAncestor(a, b string) bool { return s.ancestors(b)[a] }
 
 // MergeBase is the best common ancestor of two commits: a common ancestor
 // that isn't an ancestor of another. If there are several (a criss-cross
-// merge), the latest by committer date, then the smallest SHA. git has no one
-// base there: its merge merges them into a virtual base, so the twin's merge
-// of a criss-cross can differ from git's (docs/git.md "Decisions", declared in
-// TestMergesMatchGit). The second result is false if the histories share
+// merge), the latest by committer date, then the smallest SHA: what a diff
+// from the merge base starts at. A merge has them all merged for its base
+// instead (mergeBaseTree). The second result is false if the histories share
 // nothing.
 func (s *Store) MergeBase(a, b string) (string, bool) {
-	inA, inB := s.ancestors(a), s.ancestors(b)
+	best := s.bestCommon(s.ancestors(a), s.ancestors(b))
+	if len(best) == 0 {
+		return "", false
+	}
+	return slices.MinFunc(best, func(x, y string) int {
+		if c := s.when(y).Compare(s.when(x)); c != 0 {
+			return c
+		}
+		return strings.Compare(x, y)
+	}), true
+}
+
+// bestCommon is the best common ancestors of two sets of ancestors, in no
+// order.
+func (s *Store) bestCommon(inA, inB map[string]bool) []string {
 	var common []string
 	for sha := range inA {
 		if inB[sha] {
 			common = append(common, sha)
 		}
 	}
-	if len(common) == 0 {
-		return "", false
-	}
 	dominated := map[string]bool{}
 	for _, c := range common {
+		if dominated[c] {
+			continue // and so are its ancestors
+		}
 		for sha := range s.ancestors(c) {
 			if sha != c {
 				dominated[sha] = true
 			}
 		}
 	}
-	var best []string
-	for _, c := range common {
-		if !dominated[c] {
-			best = append(best, c)
-		}
-	}
-	slices.SortFunc(best, func(x, y string) int {
-		if c := s.when(y).Compare(s.when(x)); c != 0 {
-			return c
-		}
-		return strings.Compare(x, y)
-	})
-	return best[0], true
+	return slices.DeleteFunc(common, func(sha string) bool { return dominated[sha] })
 }
 
 func (s *Store) when(sha string) time.Time {
