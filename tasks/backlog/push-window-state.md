@@ -2,7 +2,7 @@
 
 Card 032 hides a push from its pull requests for `push_visibility_delay` (`prproj/lag.go`, [consistency](../../docs/consistency.md#the-push-lag-captured)): the head, commits, files, counts, `mergeable` and the bump. Some of what the push changes is still at once in the window, where GitHub's would presumably wait for the push too (believed; no capture reads them inside it):
 
-- a stale approval's dismissal (`DISMISSED` and `reviewDecision` show at once, with the arrival as its `updatedAt`, a moment after the clock);
+- a stale approval's dismissal (`DISMISSED` and `reviewDecision` show at once, dated at the push until it arrives: card 281);
 - review threads' `isOutdated` and lines, recomputed against the new head;
 - a review or comment made in the window takes the new head as its commit;
 - `refs/pull/N/head` in clones.

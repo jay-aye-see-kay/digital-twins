@@ -180,6 +180,14 @@ func (r *Reader) RepoLabel(ctx context.Context, v Viewer, repo, name string) (La
 	return all[0], nil
 }
 
+// A label l's times as a read sees them: a default one's are when GitHub makes
+// it (made_at) once the last is made, so that they keep their order, and the
+// repository's creation before (docs/consistency.md#repository-set-up).
+const (
+	labelCreatedAt = `CASE WHEN l.made_visible_at <= ` + projection.ReadNow + ` THEN l.made_at ELSE l.created_at END`
+	labelUpdatedAt = `CASE WHEN l.made_visible_at <= ` + projection.ReadNow + ` THEN max(l.updated_at, l.made_at) ELSE l.updated_at END`
+)
+
 // labels reads the labels a FROM clause (with its WHERE) selects, as l.
 func (e *env) labels(ctx context.Context, repoID int64, repo, from string, args ...any) ([]Label, error) {
 	return queryAll(ctx, e.db, func(rows *sql.Rows) (Label, error) {
@@ -196,7 +204,7 @@ func (e *env) labels(ctx context.Context, repoID int64, repo, from string, args 
 		}
 		l.UpdatedAt, perr = parseTime(updated, "updated_at", l.ID)
 		return l, perr
-	}, `SELECT l.id, l.name, l.color, l.description, l.is_default, l.created_at, l.updated_at `+from, args...)
+	}, `SELECT l.id, l.name, l.color, l.description, l.is_default, `+labelCreatedAt+`, `+labelUpdatedAt+` `+from, args...)
 }
 
 // sortLabels orders labels by sortBy, then ID, in the direction given.
@@ -1151,7 +1159,11 @@ func reviewStateCond(s ReviewState) (string, bool) {
 	return "", false
 }
 
-const reviewColumns = `r.id, r.author_id, r.state, r.dismissed, r.body, r.commit_sha, r.created_at, r.submitted_at, r.updated_at,
+// reviewUpdatedAt is a review r's updatedAt: a dismissal moves it, once the
+// clock reaches the dismissal (a push's reaches its pull requests late, lag.go).
+const reviewUpdatedAt = `CASE WHEN r.dismissed_at <= ` + projection.ReadNow + ` THEN max(r.updated_at, r.dismissed_at) ELSE r.updated_at END`
+
+const reviewColumns = `r.id, r.author_id, r.state, r.dismissed, r.body, r.commit_sha, r.created_at, r.submitted_at, ` + reviewUpdatedAt + `,
 	(SELECT COUNT(*) FROM review_comments c WHERE c.review_id = r.id), r.last_edited_at, r.editor_id,
 	COALESCE((SELECT rp.rank FROM repo_permissions rp JOIN pulls p ON p.repo_id = rp.repo_id WHERE p.id = r.pull_id AND rp.actor_id = r.author_id), 0)`
 

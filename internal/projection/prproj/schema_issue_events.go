@@ -51,7 +51,10 @@ func issueEventTables() []string {
 		state_reason TEXT,
 		commit_sha TEXT,
 		review_id INTEGER,
-		ref_id INTEGER
+		ref_id INTEGER,
+		-- its time when that is later than its cause's (a stale dismissal the
+		-- push lag delays), which reads show once it is reached (eventAt)
+		lands_at TEXT
 	) STRICT`,
 		`CREATE INDEX issue_events_by_issue ON issue_events (issue_id, id)`,
 		// When each commit of a pull request first came into it (card 128):

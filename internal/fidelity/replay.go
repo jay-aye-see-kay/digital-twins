@@ -10,11 +10,13 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -78,7 +80,7 @@ type StepResult struct {
 const WhereRequest = "request"
 
 // Replay runs a recording's steps against a fresh twin over HTTP, in order,
-// with the twin's clock set to the moment GitHub answered each, and compares
+// with the twin's clock set to the moment GitHub answered each (sentAt), and compares
 // every response with GitHub's. A write is sent like a read, as its persona,
 // at its time: if the twin implements it, it makes the event; if not, it
 // answers "not implemented" and the world's seed holds the event the lab
@@ -132,7 +134,7 @@ func Replay(ctx context.Context, rec *Recording, world World, topic func(Step) s
 
 func firstStep(rec *Recording) (time.Time, bool) {
 	for _, s := range rec.Steps {
-		t, err := time.Parse(time.RFC3339, s.At)
+		t, err := sentAt(s)
 		return t, err == nil
 	}
 	return time.Time{}, false
@@ -218,7 +220,11 @@ func (r *replayer) close() {
 
 func (r *replayer) step(ctx context.Context, b *binder, s Step) (StepResult, error) {
 	res := StepResult{Step: s}
-	if err := r.setClock(ctx, s.At); err != nil {
+	at, err := sentAt(s)
+	if err != nil {
+		return res, err
+	}
+	if err := r.setClock(ctx, at); err != nil {
 		return res, err
 	}
 	req, missing, err := r.request(ctx, b, s, false)
@@ -281,6 +287,25 @@ func (r *replayer) step(ctx context.Context, b *binder, s Step) (StepResult, err
 	r.keepMade(got.status, raw)
 	return comparedStep(res, b, got, raw, first), nil
 }
+
+// sentAt is the time a step is sent at: when GitHub answered it, except for a
+// repository's creation over REST, which GitHub answers once it has set the
+// repository up. It is sent that long before, so that the reads after the
+// answer come after the set-up, as GitHub's did
+// (docs/consistency.md#repository-set-up).
+func sentAt(s Step) (time.Time, error) {
+	t, err := time.Parse(time.RFC3339, s.At)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%w: step time %q: %w", ErrReplay, s.At, err)
+	}
+	if s.Request.Method == http.MethodPost && s.Response.Status == http.StatusCreated && createsRepo.MatchString(s.Request.Path) {
+		t = t.Add(-orgdomain.SetupTime)
+	}
+	return t, nil
+}
+
+// createsRepo matches the paths of REST's two creations of a repository.
+var createsRepo = regexp.MustCompile(`^/(orgs/[^/]+|user)/repos$`)
 
 func comparedStep(res StepResult, b *binder, got answer, raw, first []byte) StepResult {
 	s := res.Step
@@ -358,14 +383,10 @@ func (r *replayer) retarget(req *http.Request, body map[string]any) (*http.Reque
 	return again, nil
 }
 
-// setClock moves the twin's clock to when GitHub answered, through the
+// setClock moves the twin's clock to when a step is sent (sentAt), through the
 // control plane, as a harness would. It never moves it back: parallel
 // exchanges can be answered out of order.
-func (r *replayer) setClock(ctx context.Context, at string) error {
-	t, err := time.Parse(time.RFC3339, at)
-	if err != nil {
-		return fmt.Errorf("%w: step time %q: %w", ErrReplay, at, err)
-	}
+func (r *replayer) setClock(ctx context.Context, t time.Time) error {
 	if !t.After(r.now) {
 		return nil
 	}
@@ -568,11 +589,11 @@ func splitSeed(world World, start time.Time) ([]byte, []feedLine, error) {
 // lines of its own second: if the twin makes it, it takes the place of its
 // lab act, and what the lab told in that second comes after it.
 func (r *replayer) feed(ctx context.Context, s Step) error {
-	at, err := time.Parse(time.RFC3339, s.At)
+	at, err := sentAt(s)
 	if err != nil {
-		return fmt.Errorf("%w: step time %q: %w", ErrReplay, s.At, err)
+		return err
 	}
-	if err := r.setClock(ctx, s.At); err != nil {
+	if err := r.setClock(ctx, at); err != nil {
 		return err
 	}
 	return r.feedUntil(ctx, func(t time.Time) bool {

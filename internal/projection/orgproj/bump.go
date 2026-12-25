@@ -92,9 +92,8 @@ func repoBump(fullName string) bump { return bump{tblRepos, fullNameKey, key(ful
 
 // runBumps returns the updated_at system: it sets updated_at to the event's
 // time on every row the event's rule in the table names. The log keeps timestamps from decreasing as the sequence rises, so
-// updated_at never goes backwards; nor does a bump move it back from a later
-// time a creation set (a repository's updated_at is orgdomain.SetupTime after
-// its created_at, and a settings change in that window leaves it).
+// updated_at never goes backwards. A time later than the event is a column of
+// its own (repos.set_up_at), which reads take the later of once it is reached.
 func runBumps(table map[eventlog.Type]rule) func(context.Context, *sql.Tx, eventlog.Event) error {
 	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		r, ok := table[ev.Type()]
@@ -112,7 +111,7 @@ func runBumps(table map[eventlog.Type]rule) func(context.Context, *sql.Tx, event
 // applyBumps runs the bumps a rule named.
 func applyBumps(ctx context.Context, tx *sql.Tx, ev eventlog.Event, rows []bump) error {
 	for _, b := range rows {
-		query := "UPDATE " + string(b.table) + " SET updated_at = MAX(updated_at, ?) WHERE " + string(b.column) + " = ?"
+		query := "UPDATE " + string(b.table) + " SET updated_at = ? WHERE " + string(b.column) + " = ?"
 		if err := exec(ctx, tx, query, ts(ev), b.value); err != nil {
 			return err
 		}

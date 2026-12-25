@@ -74,6 +74,7 @@ func TestEmptyRepository(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
 	f.append(`{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"empty","visibility":"public"}}`)
+	f.setUp()
 	r := f.get("owen", "/repos/acme/empty")
 	if r.Status != http.StatusOK {
 		t.Fatalf("%d: %s", r.Status, r.Raw)

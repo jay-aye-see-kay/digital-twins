@@ -36,14 +36,12 @@ type bumpCase struct {
 	// event returns the JSONL of the event under test; it may read the twin
 	// to find IDs. watch adds subjects to the watch list first.
 	event func(b *bumpRun) string
-	// wait has the clock bring the event instead of sending it.
+	// wait has the clock bring the event instead of sending it, or, after the
+	// event, what it takes a while to do.
 	wait  time.Duration
 	watch []string
 	// want are the subjects whose updatedAt must become the event's time.
 	want func(b *bumpRun) []string
-	// late is how long after the event they read it: a new repository's
-	// updated_at is when GitHub finishes creating it (orgdomain.SetupTime).
-	late time.Duration
 }
 
 // bumpRun is the state of a run: the env, the clock's now, and the subjects
@@ -132,7 +130,7 @@ func (b *bumpRun) run(c bumpCase) {
 	}
 	after := b.snapshot()
 
-	now := b.now.Add(c.late).Format(time.RFC3339)
+	now := b.now.Format(time.RFC3339)
 	want := c.want(b)
 	for _, s := range want {
 		apis := 0
@@ -795,7 +793,7 @@ func orgCases() []bumpCase {
 		{name: "membership publicised", typ: "membership_publicised", event: fixed(`{"actor":"zed","type":"membership_publicised","payload":{"org":"acme","member":"zed"}}`), want: nothing},
 		{name: "membership concealed", typ: "membership_concealed", event: fixed(`{"actor":"zed","type":"membership_concealed","payload":{"org":"acme","member":"zed"}}`), want: nothing},
 		{name: "member removed", typ: "member_removed", event: fixed(`{"actor":"owen","type":"member_removed","payload":{"org":"acme","member":"zed"}}`), want: nothing},
-		{name: "repository created", typ: "repo_created", watch: []string{"repo acme/web"}, event: fixed(`{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"web","visibility":"public","auto_init":true}}`), want: subjects("repo acme/web"), late: orgdomain.SetupTime},
+		{name: "repository created", typ: "repo_created", watch: []string{"repo acme/web"}, event: fixed(`{"actor":"owen","type":"repo_created","payload":{"owner":"acme","name":"web","visibility":"public","auto_init":true}}`), want: subjects("repo acme/web"), wait: orgdomain.SetupTime}, // updated_at is when GitHub finishes creating it
 		{name: "repository generated", typ: "repo_generated", setup: `{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","is_template":true}}`, event: fixed(`{"actor":"alice","type":"repo_generated","payload":{"template":"acme/api","owner":"alice","name":"kit","visibility":"public"}}`), want: nothing},
 		{name: "repository forked", typ: "repo_forked", event: fixed(`{"actor":"alice","type":"repo_forked","payload":{"source":"acme/api","owner":"alice","name":"api"}}`), want: nothing},
 		{name: "repository settings changed", typ: "repo_settings_changed", event: fixed(`{"actor":"owen","type":"repo_settings_changed","payload":{"repo":"acme/api","homepage":"https://example.com"}}`), want: subjects("repo acme/api")},

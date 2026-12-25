@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 )
 
 // repoFeature is repositories and who is given access to them.
@@ -62,10 +63,11 @@ const (
 
 // applyRepoCreated: a repository starts empty unless AutoInit stands in for
 // the initial commit. Either way GitHub finishes creating it
-// orgdomain.SetupTime after created_at, and its updated_at and pushed_at are
-// that moment, with no push for an empty one (captured: docs/domain.md
-// "Repository"). Its default branch is orgdomain.Domain.NewRepoBranch's rule
-// in SQL: the one the event names, else its organisation's
+// repo_setup_delay after created_at (set_up_at), and its updated_at and
+// pushed_at are that moment, with no push for an empty one (captured:
+// docs/domain.md "Repository"), once a read's clock reaches it; created_at
+// until then (repoUpdatedAt). Its default branch is
+// orgdomain.Domain.NewRepoBranch's rule in SQL: the one the event names, else its organisation's
 // default_repository_branch, else orgdomain.DefaultBranchName. Its settings
 // start as orgdomain.DefaultRepoSettings with the event's asked-for changes
 // (card 073), and it is the root of its own fork network.
@@ -73,7 +75,11 @@ const (
 // The features start as asked, GitHub's defaults where nothing was, except
 // that a repository that can't have a wiki (noWiki) starts without one.
 func applyRepoCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.RepoCreated) error {
-	setUp := projection.FormatTime(ev.At.Add(orgdomain.SetupTime))
+	delays, err := consistproj.Load(ctx, tx)
+	if err != nil {
+		return fmt.Errorf("repository set-up: %w", err)
+	}
+	setUp := projection.FormatTime(ev.At.Add(time.Duration(delays.RepoSetupDelay) * time.Second))
 	st := orgdomain.DefaultRepoSettings()
 	p.Change(&st)
 	settings, err := settingsJSON(st)
@@ -82,16 +88,16 @@ func applyRepoCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 	}
 	if err := execOne(ctx, tx, `INSERT INTO repos (id, owner_id, name, full_name_key, visibility, description, homepage,
 			default_branch, is_empty, is_template, has_issues, has_projects, has_discussions, has_wiki,
-			settings, network_id, created_at, updated_at, pushed_at)
+			settings, network_id, created_at, updated_at, pushed_at, set_up_at)
 		VALUES (?, `+ownerID+`, ?, ?, ?, ?, ?,
 			COALESCE(NULLIF(?, ''), (SELECT json_extract(settings, '$.default_repository_branch') FROM orgs WHERE actor_id = `+ownerID+`), ?),
 			?, ?, ?, ?, ?, ?,
-			?, ?, ?, ?, ?)`,
+			?, ?, ?, ?, ?, ?)`,
 		ev.Seq, key(p.Owner), p.Name, key(p.Owner+"/"+p.Name), string(p.Visibility), null(p.Description), null(p.Homepage),
 		p.DefaultBranch, key(p.Owner), orgdomain.DefaultBranchName,
 		b2i(!p.AutoInit), b2i(p.IsTemplate), b2i(boolOr(p.HasIssues, true)), b2i(boolOr(p.HasProjects, true)),
 		b2i(boolOr(p.HasDiscussions, false)), b2i(boolOr(p.HasWiki, true)),
-		settings, ev.Seq, ts(ev), setUp, setUp); err != nil {
+		settings, ev.Seq, ts(ev), ts(ev), ts(ev), setUp); err != nil {
 		return err
 	}
 	if err := exec(ctx, tx, `UPDATE repos AS r SET has_wiki = 0 WHERE r.id = ? AND `+noWiki, ev.Seq); err != nil {
@@ -196,9 +202,10 @@ func applyRepoForked(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdo
 	}
 	return execOne(ctx, tx, `INSERT INTO repos (id, owner_id, name, full_name_key, visibility, description,
 			default_branch, is_empty, fork, parent_id, has_issues, settings, network_id, created_at, updated_at, pushed_at)
-		SELECT ?, `+ownerID+`, ?, ?, visibility, description, default_branch, is_empty, 1, id, 0, ?, network_id, ?, ?, pushed_at
+		SELECT ?, `+ownerID+`, ?, ?, visibility, description, default_branch, is_empty, 1, id, 0, ?, network_id, ?, ?,
+			CASE WHEN set_up_at <= ? THEN max(pushed_at, set_up_at) ELSE pushed_at END
 		FROM repos WHERE full_name_key = ?`,
-		ev.Seq, key(p.Owner), p.Name, key(p.Owner+"/"+p.Name), settings, ts(ev), ts(ev), key(p.Source))
+		ev.Seq, key(p.Owner), p.Name, key(p.Owner+"/"+p.Name), settings, ts(ev), ts(ev), ts(ev), key(p.Source))
 }
 
 // applyRepoGenerated makes a repository from a template (orgdomain's
@@ -272,10 +279,6 @@ func applyCollaboratorRemoved(ctx context.Context, tx *sql.Tx, _ eventlog.Event,
 // the rule stays beside the schema (docs/projection.md "Who owns
 // repos.pushed_at and is_empty"). Whether a push also bumps updated_at is open
 // (question 4 in docs/domain.md) and would be a bump rule.
-//
-// It sets pushed_at, not the maximum: at is never before the set-up moment
-// pushed_at starts at, because the domain refuses a push before it
-// (prdomain.CommitsPushed), and the clock only moves forward.
 func RecordPush(ctx context.Context, tx *sql.Tx, repoID int64, at time.Time) error {
 	return execOne(ctx, tx, `UPDATE repos SET is_empty = 0, pushed_at = ? WHERE id = ?`, projection.FormatTime(at), repoID)
 }

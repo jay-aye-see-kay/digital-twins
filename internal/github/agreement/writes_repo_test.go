@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"reflect"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // TestRepoWritesReadBackAcrossAPIs (card 072): a write made through one API
@@ -38,12 +40,13 @@ func TestRepoWritesReadBackAcrossAPIs(t *testing.T) {
 	entityAgrees(t, en, repository(), "frank/made-by-rest", viewers...)
 
 	// GraphQL creates; both APIs read it back, and the mutation's payload
-	// is what a query reads a moment later.
+	// is what a query reads once GitHub has set the repository up.
 	const fields = `id databaseId nameWithOwner isPrivate description homepageUrl hasIssuesEnabled hasWikiEnabled isTemplate isEmpty createdAt updatedAt pushedAt viewerPermission`
 	g := cl.graphql(frank, `mutation { createRepository(input: {name: "made-by-graphql", visibility: PUBLIC, description: "GraphQL made it", hasWikiEnabled: true}) { repository { `+fields+` } } }`)
 	if len(g.errors) > 0 {
 		t.Fatalf("GraphQL create: %s", g.raw)
 	}
+	en.advance(orgdomain.SetupTime)
 	read := cl.graphql(frank, `{ `+gqlRepoRoot("frank/made-by-graphql")+` { `+fields+` } }`)
 	if got, want := obj(g.data["createRepository"])["repository"], read.data["repository"]; !reflect.DeepEqual(got, want) {
 		t.Errorf("createRepository's payload isn't the read's:\npayload %v\nread    %v", got, want)

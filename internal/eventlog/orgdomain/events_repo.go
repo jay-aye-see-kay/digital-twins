@@ -34,8 +34,9 @@ func repoPayloads() []eventlog.Payload {
 // organisation's. In an organisation the actor must be an owner, or a member
 // if the organisation lets members create repositories. Commits pushed are a
 // separate cause, so a repository starts empty unless AutoInit asks for the
-// initial commit. GitHub finishes creating it SetupTime later: that is its
-// updated_at and pushed_at, and the initial commit's date.
+// initial commit. GitHub finishes creating it SetupTime later (or as
+// SetSetupDelay says): that is its updated_at and pushed_at, and the initial
+// commit's date.
 //
 // A member who isn't an owner becomes the new repository's admin through a
 // direct grant, whatever the base permission: the consequence of who created
@@ -114,12 +115,12 @@ func (p RepoCreated) apply(d *Domain, ev eventlog.Event) {
 	r.defaultBranch = branch
 	p.Change(&r.settings)
 	r.isTemplate = p.IsTemplate
-	r.setUpAt = ev.At.Add(SetupTime)
+	r.setUpAt = ev.At.Add(d.setupDelay)
 	if r.ownerIsOrg && !d.orgs[fold(p.Owner)].isOwner(ev.Actor) {
 		r.collaborators[fold(ev.Actor)] = CreatorGrant
 	}
 	if p.AutoInit {
-		r.origin = &Origin{Name: p.Name, Description: p.Description, Creator: ev.Actor, CreatedAt: ev.At, Branch: branch}
+		r.origin = &Origin{Name: p.Name, Description: p.Description, Creator: ev.Actor, CommittedAt: r.setUpAt, Branch: branch}
 	}
 }
 

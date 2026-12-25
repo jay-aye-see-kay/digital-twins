@@ -51,9 +51,9 @@ func sortKey(s Sort) (expr string, timestamp, ok bool) {
 	case SortCreated:
 		return "r.created_at", true, true
 	case SortUpdated:
-		return "r.updated_at", true, true
+		return repoUpdatedAt, true, true
 	case SortPushed:
-		return "COALESCE(r.pushed_at, '')", true, true
+		return "COALESCE(" + repoPushedAt + ", '')", true, true
 	case SortName:
 		return "lower(r.name)", false, true
 	case SortFullName:

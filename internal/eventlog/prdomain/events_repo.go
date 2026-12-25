@@ -375,7 +375,7 @@ type PushedCommit struct {
 // A forced push resets an existing branch onto the tip of From (the twin's
 // way of saying "rebased onto"). In a repository with no branches, the first
 // push starts history with a parentless commit. Nothing can push to a new
-// repository before GitHub finishes creating it (orgdomain.SetupTime).
+// repository before GitHub finishes creating it (orgdomain.RepoInfo.SetUpAt).
 //
 // The dates are the commits' own, not the clock's: a commit pushed today can be
 // years old. The projection sets the repository's pushed_at to the event's
@@ -493,7 +493,7 @@ func checkPushTime(ev eventlog.Event, a access, empty bool, repo, branch string)
 		// (captured 2026-12-02, new-repos: the response's Date is after its
 		// pushed_at), so no push can come before; and one would be dated
 		// before an auto_init repository's initial commit.
-		return fmt.Errorf("%w: a push to %s at %s, before GitHub finishes creating it at %s (orgdomain.SetupTime)",
+		return fmt.Errorf("%w: a push to %s at %s, before GitHub finishes creating it at %s (repo_setup_delay)",
 			eventlog.ErrInvalid, repo, ev.At.UTC().Format(time.RFC3339), a.info.SetUpAt.UTC().Format(time.RFC3339))
 	}
 	if a.info.Origin == nil && empty && branch != a.info.DefaultBranch {

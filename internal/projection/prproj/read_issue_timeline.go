@@ -207,7 +207,7 @@ func (e *env) timelineKeys(ctx context.Context, issueID int64, q TimelineQuery) 
 	eventArgs, commentArgs := []any{issueID}, []any{issueID}
 	if q.Since != nil {
 		at := projection.FormatTime(*q.Since)
-		eventConds, eventArgs = append(eventConds, `e.created_at >= ?`), append(eventArgs, at)
+		eventConds, eventArgs = append(eventConds, eventAt+` >= ?`), append(eventArgs, at)
 		commentConds, commentArgs = append(commentConds, `c.created_at >= ?`), append(commentArgs, at)
 	}
 	if q.Filter {

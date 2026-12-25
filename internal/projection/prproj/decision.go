@@ -55,7 +55,8 @@ func runReviews(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 // dismissStale is rule 7: under a layer that dismisses stale approvals, a move
 // of an open pull request's head dismisses its approvals (captured for a
 // push: their updatedAt becomes the moment the push reached the pull request,
-// the push's time plus the push lag, and submittedAt stays). A change request
+// the push's time plus the push lag, and submittedAt stays). The dismissal shows
+// at once, and until that moment its times read as the push's. A change request
 // and a comment are untouched (captured). believed: a merge of another pull
 // request into the head moves it as a push does, so it dismisses them too, as
 // the mergeable system makes the test merge again for it (mergeMoves); a merge
@@ -92,13 +93,13 @@ func dismissStale(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, bran
 	}
 	w := &eventWriter{ctx: ctx, tx: tx, ev: ev, n: made}
 	for _, rv := range reviews {
-		if err := execOne(ctx, tx, `UPDATE reviews SET dismissed = 1, dismissed_at = ?, updated_at = ? WHERE id = ?`, at, at, rv.review); err != nil {
+		if err := execOne(ctx, tx, `UPDATE reviews SET dismissed = 1, dismissed_at = ?, updated_at = ? WHERE id = ?`, at, ts(ev), rv.review); err != nil {
 			return err
 		}
 		// Card 128b, believed: GitHub shows "dismissed X's stale review via
 		// <commit>", so the event's actor is who moved the head, with no
 		// message, and the commit it was dismissed by.
-		if err := w.add(issueEventRow{issueID: rv.issue, kind: evReviewDismissed, review: rv.review, reason: string(prdomain.Approved), sha: tip, at: at}); err != nil {
+		if err := w.add(issueEventRow{issueID: rv.issue, kind: evReviewDismissed, review: rv.review, reason: string(prdomain.Approved), sha: tip, lands: at}); err != nil {
 			return err
 		}
 	}

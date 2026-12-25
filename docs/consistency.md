@@ -1,6 +1,6 @@
 # Consistency settings
 
-> How a harness turns on GitHub's delays through `/_twin/consistency`: a delayed `updatedAt` bump that is readable late and drops a second one, `mergeable` reading `null` after a change, and a push reaching its pull requests late, a new issue reaching the search index late, and the one setting that takes GitHub's REST issue lists' pull requests out. The settings are events, they are off by default, and each delay is fixed when the event it delays happens.
+> How a harness turns on GitHub's delays through `/_twin/consistency`: a delayed `updatedAt` bump that is readable late and drops a second one, `mergeable` reading `null` after a change, and a push reaching its pull requests late, a new issue reaching the search index late, how long GitHub takes to set a new repository up, and the one setting that takes GitHub's REST issue lists' pull requests out. The settings are events, all but the set-up's are off by default, and each delay is fixed when the event it delays happens.
 
 The twin is consistent by default and inconsistent on request ([AGENTS.md](../AGENTS.md)): every value is readable in the tick that computes it, unless a setting says to show it late the way GitHub does. These are the inconsistencies that make a sync miss something. A consumer's test turns them on to prove it doesn't.
 
@@ -8,7 +8,7 @@ The twin is consistent by default and inconsistent on request ([AGENTS.md](../AG
 
 ```sh
 curl -X POST localhost:8080/_twin/consistency -d '{"updated_at_delay": 10, "mergeable_delay": 3, "mergeable_push_delay": 1, "push_visibility_delay": 2, "search_delay": 5}'
-curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false,"anonymous_cache":0,"webhook_delay":0,"events_delay":0}
+curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_delay":3,"mergeable_push_delay":1,"push_visibility_delay":2,"search_delay":5,"issue_lists_exclude_pulls":false,"anonymous_cache":0,"webhook_delay":0,"events_delay":0,"repo_setup_delay":2}
 ```
 
 | Setting | Seconds that | Captured on GitHub |
@@ -21,15 +21,18 @@ curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_dela
 | `anonymous_cache` | GitHub's shared cache answers an anonymous REST read with an identical earlier read's answer ([below](#the-shared-cache)) | 7 s after a repository was made private, an anonymous read had the public answer of the read before ([below](#the-shared-cache)); its cache-control says `max-age=60` |
 | `webhook_delay` | after its cause every webhook delivery is due ([webhooks](webhooks.md#faults-and-disorder)) | Not seen. GitHub's docs say that deliveries may be late |
 | `events_delay` | an event takes to reach the [events feed](events-feed.md#reading-it) | Not seen. GitHub's description says 30 s to 6 h |
+| `repo_setup_delay`, **2 by default** | GitHub takes to finish creating a repository: its `updated_at`, `pushed_at` and initial commit are then, and nothing can be pushed to it before ([below](#repository-set-up)) | 1 to 3 s, over six repositories |
 | `issue_lists_exclude_pulls` (a boolean) | leaves pull requests out of REST's four issue lists ([below](#issue-lists-and-pull-requests)) | GitHub never does: its lists always have them (every recording) |
 
-`POST` appends a `consistency_set` event and answers as `POST /_twin/events` does. A field left out keeps its value, `at` schedules the change, and the delays run from 0 to 3600 seconds, `events_delay` to 21600. `GET` answers the settings in force at the clock's now. Only the harness (`twin`) may cause the event, so a seed line works too: `{"actor":"twin","type":"consistency_set","payload":{"updated_at_delay":10}}`. A story sets them with `w.Delays(consistdomain.Settings{...})`.
+`POST` appends a `consistency_set` event and answers as `POST /_twin/events` does. A field left out keeps its value, `at` schedules the change, and the delays run from 0 to 3600 seconds, `events_delay` to 21600. `GET` answers the settings in force at the clock's now. Only the harness (`twin`) may cause the event, so a seed line works too: `{"actor":"twin","type":"consistency_set","payload":{"updated_at_delay":10}}`. A story sets them with `w.Delays(consistdomain.Settings{...})`, and `repo_setup_delay` with `w.SetupDelay(seconds)`.
 
 ## How they behave
 
 **The delay is fixed in the tick.** A system reads the settings when it applies the event it delays, and writes down when the value becomes readable. Changing a setting later doesn't move a value that is already waiting, and a rebuild from the log gives the same projection (`TestDelaysAreFixedWhenTheEventHappens`).
 
 **Hiding is a visibility rule, not a background job.** Nothing runs when a delay ends. Each read is made at the clock's now (`projection.ReadNow`), and it compares now with the time the tick wrote down ([projection](projection.md#reads-see-only-what-is-visible)). So a manual clock moved past the delay shows the value with no event in between, and a wall clock shows it on time.
+
+**No read shows a time to come.** A tick that dates something later than its event keeps that time in a column of its own, and a read takes it once the clock reaches it; before, the value has the event's time. An edit in between moves the event's side only, so `updatedAt` never goes back. Two tests hold every feature to it, over the base world, every story and the lab: `TestNoStoredTimeIsLater` (`prproj`) fails on any column that holds a time after its event and isn't listed there with why no read shows it, and `TestNoReadIsLater` (`internal/world`) reads both APIs after each event. An expiry or a due date is a time to come and says so. Two things break the rule, both of [a repository's set-up](#repository-set-up): the initial commit's date and the creation's own answer.
 
 **Delayed bumps** (`prproj/bump.go`): a pull request row keeps its readable `updated_at`, plus `pending_updated_at` and `pending_visible_at`.
 
@@ -45,9 +48,32 @@ curl localhost:8080/_twin/consistency   # {"updated_at_delay":10,"mergeable_dela
 
 - `updatedAt` is that moment (the push's bump is pending until then, in the delayed bump's slot, and a comment in between doesn't drop it);
 - `mergeable` is `null` for `mergeable_push_delay` from that moment, then the new test merge's, for a head and a base push alike;
-- stale approvals are dismissed with that moment as their `updatedAt` (captured: review-decision, the dismissed review's `updatedAt` is the pull request's after the push).
+- stale approvals are dismissed with that moment as their `updatedAt` (captured: review-decision, the dismissed review's `updatedAt` is the pull request's after the push) and their `review_dismissed` event's time (believed: the same moment). The dismissal itself shows at once ([left](#the-push-lag-captured)), dated at the push until that moment (the twin's own: no capture reads it inside the window).
 
 A second push before the first arrives keeps the first's before state and moves the moment to its own: the twin keeps one state back, not a queue, so the first push never shows on its own. Clones, branches and the repository's `pushed_at` see the push at once, as on GitHub (the contents and refs APIs answered with it).
+
+## Repository set-up
+
+GitHub answers a repository's creation only once it has set it up, so on GitHub no read comes before (captured, new-repos: the answer's `Date` is a second after its `pushed_at`). The twin's creation is instant, so a read can. `repo_setup_delay` is how long the set-up takes, fixed in the tick that creates the repository:
+
+| What | Its time | Before the clock reaches it |
+| --- | --- | --- |
+| `updated_at`, `pushed_at` | `created_at` + `repo_setup_delay` (captured: 1 to 3 s over six of the lab's repositories, empty ones too) | `created_at`, or a later change's time for `updated_at` |
+| The initial commit | The same (captured: new-repos) | **Its own date, which is to come** |
+| The ten default labels | Five a second after the set-up, five a second later (captured twice: 1 to 3 s after `pushed_at`, new-repos) | The repository's `created_at`, for all ten until the last is made, so they keep their order |
+| A push or a contents write | From the set-up on | Refused by the domain |
+
+With 0 all of them have `created_at`, and a push can come in the same second. A copy of a template is made at once whatever the setting; its labels follow as above, from its creation. A fork has neither a set-up nor labels.
+
+It is the one delay that is on by default, because the order it gives (`created_at`, then `pushed_at`, then the labels) is GitHub's in every recording. The dates shown before are the twin's own, believed only in that GitHub shows no time to come: on GitHub the labels may be missing in those seconds. The twin lists them at once, because on a manual clock a consumer that creates a repository and labels an issue would otherwise wait for ever.
+
+An organisation's three default issue types are the same, 2 s after it (captured once: issues-rest) whatever the setting.
+
+**The exceptions.** The creation's own answer has the set-up times at once, because GitHub gives it when the set-up is done (captured: every 201 has `pushed_at` and `updated_at` after `created_at`; GraphQL's `createRepository` is believed the same). A read just after it, before the clock moves, has `created_at` for both.
+
+The initial commit's date is part of its SHA, which has to be the one a later read has, so no read-time rule can hold it back: for `repo_setup_delay` seconds the commit reads as made in the future. Hiding the commit instead would make a new `auto_init` repository read as empty until the clock moves. A harness that minds sets 0.
+
+Open: what a read between the creation and the last label shows on GitHub ([to capture](../tasks/backlog/capture-repository-set-up.md)).
 
 ## Issue lists and pull requests
 
@@ -109,7 +135,7 @@ What is left, declared:
 
 - **The `mergeable` window varies.** After push-lag's first two pushes, merge-gate's head push and its second base move it was known a second after the push showed; after the first base move two. pr-bumps' Git Data pushes were still `UNKNOWN` 4 s after the push, review-decision's `null` 6 s after, the fork's 8 s after, and push-lag's third a second later than its others. The lab's 1 s fits the most reads.
 - **Reads inside a second.** merge-gate 081 read `UNKNOWN` on GraphQL in the second its REST read still had the old value, and 051 `null` a second after the other base move's window. push-lag 009, the first read of #9 since it opened, had `null` where later pushes kept the old value (believed: GitHub works `mergeable` out when first asked).
-- **Not hidden in the window**: a stale approval's dismissal (its time is the arrival's, but it shows at once), review threads' `isOutdated` and current lines, a review comment's diff `position`, a review's or comment's commit, and `refs/pull/N/head` in clones all follow the new head in the push's tick. A delayed bump (a review) while a push is on its way is dropped, as one is while another delayed bump is pending. Another change to the pull request's git state in the window (a base edit) shows when the push does. A merge moves its branches' pull requests at once: no capture shows a lag.
+- **Not hidden in the window**: a stale approval's dismissal (it shows at once, dated at the push until the arrival), review threads' `isOutdated` and current lines, a review comment's diff `position`, a review's or comment's commit, and `refs/pull/N/head` in clones all follow the new head in the push's tick. A delayed bump (a review) while a push is on its way is dropped, as one is while another delayed bump is pending. Another change to the pull request's git state in the window (a base edit) shows when the push does. A merge moves its branches' pull requests at once: no capture shows a lag.
 - **The sort key's own lag** (`ties` steps 18 and 19). Three pull requests bumped by comments in one second: one sorted by its old time for a few seconds while the other two sorted by the new one. That's an index catching up unevenly, and no rule reproduces it deterministically. It stays declared. A consumer's test can get a sort on stale values with `updated_at_delay`.
 - **Writes that straddle a second** (a review whose `updatedAt` is a second after its `createdAt`) stay declared as GitHub's asynchronous writes.
 - **Search lag** for users and repositories ([backlog](../tasks/backlog/search-extras.md)); issue search's is [above](#search).

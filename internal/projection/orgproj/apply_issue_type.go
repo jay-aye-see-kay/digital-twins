@@ -37,18 +37,18 @@ func issueTypeBumpRules() map[eventlog.Type]rule {
 // defaultIssueTypesAfter is how long after an organisation GitHub's default
 // issue types are made (captured once: issues-rest, the lab organisation
 // created at 11:31:45 and its types at 11:31:47). The twin's exist as soon
-// as the organisation does, stamped two seconds on; GitHub likely makes
-// them asynchronously, so a read in those two seconds may see none there
-// (believed; not captured).
+// as the organisation does, dated then until the clock reaches the two seconds
+// (issueTypeColumns); GitHub likely makes them asynchronously, so a read in
+// those two seconds may see none there (believed; not captured).
 const defaultIssueTypesAfter = 2 * time.Second
 
 // insertDefaultIssueTypes gives an organisation created by ev its default
 // types (orgdomain.DefaultIssueTypes), with the domain's IDs.
 func insertDefaultIssueTypes(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	at := projection.FormatTime(ev.At.Add(defaultIssueTypesAfter))
+	made := projection.FormatTime(ev.At.Add(defaultIssueTypesAfter))
 	for i, t := range orgdomain.DefaultIssueTypes() {
-		if err := exec(ctx, tx, `INSERT INTO issue_types (id, org_id, name, name_key, description, color, enabled, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`, orgdomain.DefaultIssueTypeID(ev.Seq, i), ev.Seq, t.Name, key(t.Name), t.Description, string(t.Color), at, at); err != nil {
+		if err := exec(ctx, tx, `INSERT INTO issue_types (id, org_id, name, name_key, description, color, enabled, created_at, updated_at, made_at)
+			VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`, orgdomain.DefaultIssueTypeID(ev.Seq, i), ev.Seq, t.Name, key(t.Name), t.Description, string(t.Color), ts(ev), ts(ev), made); err != nil {
 			return err
 		}
 	}

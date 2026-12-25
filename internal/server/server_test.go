@@ -48,7 +48,12 @@ type fixture struct {
 
 func newFixture(t *testing.T, clk *clock.Clock) *fixture {
 	t.Helper()
-	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, []byte(seed))
+	return newFixtureOf(t, clk, []byte(seed))
+}
+
+func newFixtureOf(t *testing.T, clk *clock.Clock, seed []byte) *fixture {
+	t.Helper()
+	tw, err := twintest.Seeded(twin.Config{Clock: clk, Rand: rng.New(1)}, seed)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -13,6 +13,7 @@ package consistdomain
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -31,7 +32,8 @@ const MaxDelay = 3600
 const MaxEventsDelay = 6 * 3600
 
 // Settings are the inconsistencies in force. Zero is consistent: every
-// value is readable in the tick that computes it.
+// value is readable in the tick that computes it. Default is what a world
+// starts with.
 type Settings struct {
 	// UpdatedAtDelay is how many seconds after a delayed cause (a review, a
 	// reply, a dismissal, a review comment deleted: the rows marked delayed
@@ -90,6 +92,19 @@ type Settings struct {
 	// feed (card 265, docs/events-feed.md#reading-it), up to MaxEventsDelay. Fixed
 	// in the tick, like the other delays. 0 is at once.
 	EventsDelay int `json:"events_delay"`
+	// RepoSetupDelay is how many seconds after a repository's created_at
+	// GitHub finishes creating it (card 281): its updated_at, its pushed_at and
+	// its initial commit are then, nothing can be pushed to it before, and its
+	// default labels follow. Fixed in the tick that creates it, like the other
+	// delays. Unlike them it is on by default (orgdomain.SetupTime, as
+	// captured), because the order of those times is GitHub's in every
+	// recording. 0 makes them all created_at.
+	RepoSetupDelay int `json:"repo_setup_delay"`
+}
+
+// Default is the settings of a world nobody has set any of.
+func Default() Settings {
+	return Settings{RepoSetupDelay: int(orgdomain.SetupTime / time.Second)}
 }
 
 // ConsistencySet changes the settings. A field left out keeps its value.
@@ -108,6 +123,8 @@ type ConsistencySet struct {
 	WebhookDelay *int `json:"webhook_delay,omitempty"`
 	// EventsDelay is Settings'.
 	EventsDelay *int `json:"events_delay,omitempty"`
+	// RepoSetupDelay is Settings'.
+	RepoSetupDelay *int `json:"repo_setup_delay,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -137,6 +154,7 @@ func (c ConsistencySet) fields(s *Settings) []struct {
 		{"anonymous_cache", c.AnonymousCache, &s.AnonymousCache},
 		{"webhook_delay", c.WebhookDelay, &s.WebhookDelay},
 		{"events_delay", c.EventsDelay, &s.EventsDelay},
+		{"repo_setup_delay", c.RepoSetupDelay, &s.RepoSetupDelay},
 	}
 }
 
@@ -171,19 +189,19 @@ func (c ConsistencySet) Validate() error {
 		}
 	}
 	if !given {
-		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache, webhook_delay, events_delay and issue_lists_exclude_pulls", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache, webhook_delay, events_delay, repo_setup_delay and issue_lists_exclude_pulls", eventlog.ErrInvalid)
 	}
 	return nil
 }
 
 // Domain implements eventlog.Domain. A setting depends on nothing, so it
-// keeps no state.
-type Domain struct{}
+// keeps no state, but tells the organisation domain the one its rules turn on.
+type Domain struct{ org *orgdomain.Domain }
 
 var _ eventlog.Domain = Domain{}
 
-// New returns the domain.
-func New() Domain { return Domain{} }
+// New returns the domain of a log whose organisation domain is org.
+func New(org *orgdomain.Domain) Domain { return Domain{org: org} }
 
 // Payloads implements eventlog.Domain.
 func (Domain) Payloads() []eventlog.Payload { return []eventlog.Payload{ConsistencySet{}} }
@@ -200,4 +218,8 @@ func (Domain) Check(ev eventlog.Event) error {
 }
 
 // Apply implements eventlog.Domain.
-func (Domain) Apply(eventlog.Event) {}
+func (d Domain) Apply(ev eventlog.Event) {
+	if p, ok := ev.Payload.(ConsistencySet); ok && p.RepoSetupDelay != nil {
+		d.org.SetSetupDelay(time.Duration(*p.RepoSetupDelay) * time.Second)
+	}
+}

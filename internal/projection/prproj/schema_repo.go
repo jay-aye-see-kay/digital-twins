@@ -17,6 +17,11 @@ func repoTables() []string {
 		deleted INTEGER NOT NULL DEFAULT 0,
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL,
+		-- a default label's, when GitHub makes it: both times once the clock
+		-- reaches made_visible_at, when the last of them is made, and the
+		-- repository's creation until then (card 281)
+		made_at TEXT,
+		made_visible_at TEXT,
 		UNIQUE (repo_id, name_key)
 	) STRICT`,
 
