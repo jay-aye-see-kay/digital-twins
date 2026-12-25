@@ -8,9 +8,9 @@
 // reviewwrite.Unsupported its own way (REST a named 501, GraphQL
 // NOT_IMPLEMENTED).
 //
-// A merge is shared whole: Merge is the command every way of merging calls
-// (docs/event-log.md#commands). An App's grants and reach are each API's to
-// check before it (docs/app-writers.md#merges).
+// A merge and an update are shared whole: Merge and Update are the commands every
+// way of making them calls (docs/event-log.md#commands). An App's grants and reach are each API's to
+// check before them (docs/app-writers.md#merges).
 package pullwrite
 
 import (

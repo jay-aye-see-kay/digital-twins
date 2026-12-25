@@ -155,7 +155,7 @@ Every list of issues the twin serves, over both APIs, from the one projection (`
 
 ## GraphQL mutations
 
-In `internal/github/graphql/mutation_issue.go`. Each is the domain event its input asks for, or several in order (`updateIssue`: edit, labels, assignees, milestone, state, type), and nothing for what is already so (believed). Refusals are GitHub's: no permission is FORBIDDEN "`<login>` does not have the correct permissions to execute `<Mutation>`", an ID the viewer can't see NOT_FOUND "Could not resolve to a node with the global id of '...'", a blank title UNPROCESSABLE beside the payload.
+In `internal/github/graphql/mutation_issue.go`. Each is the domain event its input asks for, or several in order (`updateIssue`: edit, labels, assignees, milestone, state, type; appended one at a time, so those before a refused one stay, [unlike REST's](../tasks/backlog/update-issue-differences.md)), and nothing for what is already so (believed). Refusals are GitHub's: no permission is FORBIDDEN "`<login>` does not have the correct permissions to execute `<Mutation>`", an ID the viewer can't see NOT_FOUND "Could not resolve to a node with the global id of '...'", a blank title UNPROCESSABLE beside the payload.
 
 | Mutation | Events | Notes |
 | --- | --- | --- |

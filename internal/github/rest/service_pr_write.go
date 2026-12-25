@@ -7,7 +7,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // A pull request's own writes (milestone 4, docs/rest-pull-requests.md#writes):
@@ -31,7 +30,7 @@ import (
 // pull request appends nothing and bumps nothing (believed, as issues/update
 // is captured to: issues-rest 036 and 049). A changed title, body and base
 // are one pr_edited, and a state change follows it, in one request
-// (commandAll). state "closed" on a merged pull request is its REST state
+// (pullwrite.Update). state "closed" on a merged pull request is its REST state
 // already, so it changes nothing (believed). A base change (card 132,
 // believed) moves an open pull request onto another branch of the
 // repository; the projection derives its commits, files, outdated threads,
@@ -55,20 +54,14 @@ func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, pa
 	if err := x.issueWritable(p.Repository, false); err != nil {
 		return nil, err
 	}
-	b := req.Value
-	if base, ok := b.Base.Get(); ok && base != p.BaseBranch {
-		if u := pullwrite.BaseChange(p, base); u != nil {
-			return nil, x.unsupported(u)
-		}
+	out, err := pullwrite.Update(p, pullUpdateAsk(req.Value), s.appender(x, v))
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the append function's answer
 	}
-	if m, ok := b.MaintainerCanModify.Get(); ok && m != p.MaintainerCanModify {
-		return nil, x.notImplemented("a change of maintainer_can_modify")
+	if out.Result != pullwrite.Updated {
+		return nil, x.pullUpdateRefusal(out)
 	}
-	causes := pullUpdateCauses(x, p, b)
-	if _, err := s.commandAll(x, v, causes); err != nil {
-		return nil, err
-	}
-	if len(causes) > 0 {
+	if len(out.Events) > 0 {
 		if p, err = s.pull(ctx, x, v, params.Owner, params.Repo, params.PullNumber); err != nil {
 			return nil, err
 		}
@@ -77,70 +70,69 @@ func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, pa
 	if err != nil {
 		return nil, err
 	}
-	var out oas.PullRequest
-	if err := decodeInto(o, &out); err != nil {
+	var res oas.PullRequest
+	if err := decodeInto(o, &res); err != nil {
 		return nil, err
 	}
-	return &out, nil
+	return &res, nil
 }
 
-// pullUpdateCauses are a PATCH body's causes against the pull request as it
-// is: the edit, then the state.
-func pullUpdateCauses(x *exchange, p prproj.Pull, b oas.PullsUpdateReq) []cause {
-	repo := p.Repository.FullName()
-	var causes []cause
-	var title, body, base *string
-	if t, ok := b.Title.Get(); ok && t != p.Title {
-		title = &t
+// pullUpdateAsk is a PATCH body as the update it asks for.
+func pullUpdateAsk(b oas.PullsUpdateReq) pullwrite.PullUpdate {
+	var ask pullwrite.PullUpdate
+	if t, ok := b.Title.Get(); ok {
+		ask.Title = &t
 	}
-	if s, ok := b.Body.Get(); ok && s != deref(p.Body) {
-		body = &s
+	if s, ok := b.Body.Get(); ok {
+		ask.Body = &s
 	}
-	if s, ok := b.Base.Get(); ok && s != p.BaseBranch {
-		base = &s
+	if s, ok := b.Base.Get(); ok {
+		ask.Base = &s
 	}
-	if title != nil || body != nil || base != nil {
-		rf := refusals{
+	if m, ok := b.MaintainerCanModify.Get(); ok {
+		ask.MaintainerCanModify = &m
+	}
+	if st, ok := b.State.Get(); ok {
+		ask.State = prdomain.State(st)
+	}
+	return ask
+}
+
+// pullUpdateRefusal is pulls/update's answer to an update that wasn't made. No refusal
+// of it was captured, so each is not implemented, by name.
+func (x *exchange) pullUpdateRefusal(out pullwrite.UpdateOutcome) error {
+	var rf refusals
+	switch out.Result {
+	case pullwrite.UpdateBaseUnsupported:
+		return x.unsupported(out.Unsupported)
+	case pullwrite.UpdateMaintainersUnsupported:
+		return x.notImplemented("a change of maintainer_can_modify")
+	case pullwrite.UpdateEditRefused:
+		rf = refusals{
 			notAllowed: x.unrecorded("a pull request edit by someone who may not edit it"),
 			invalid:    x.unrecorded("a pull request title it refuses"),
 		}
-		if base != nil {
-			// One edit, so one base_ref_changed and one bump, as one request
-			// is (believed).
-			rf = refusals{
-				notAllowed: x.unrecorded(pullwrite.BaseNotAllowed),
-				invalid:    x.unrecorded("a pull request title or " + pullwrite.BaseInvalid),
-				reference:  x.unrecorded(pullwrite.BaseMissing),
-				exists:     x.unrecorded(pullwrite.BaseDuplicate),
-				cases:      []refusalCase{{err: prdomain.ErrBaseChangeUnmodelled, answer: func() error { return x.notImplemented(pullwrite.BaseUnmodelled) }}},
-			}
+	case pullwrite.UpdateBaseRefused:
+		rf = refusals{
+			notAllowed: x.unrecorded(pullwrite.BaseNotAllowed),
+			invalid:    x.unrecorded("a pull request title or " + pullwrite.BaseInvalid),
+			reference:  x.unrecorded(pullwrite.BaseMissing),
+			exists:     x.unrecorded(pullwrite.BaseDuplicate),
+			cases:      []refusalCase{{err: prdomain.ErrBaseChangeUnmodelled, answer: func() error { return x.notImplemented(pullwrite.BaseUnmodelled) }}},
 		}
-		causes = append(causes, cause{
-			payload:  prdomain.PREdited{Repo: repo, Number: p.Number, Title: title, Body: body, Base: base},
-			refusals: rf,
-		})
+	case pullwrite.UpdateCloseRefused:
+		rf = refusals{
+			notAllowed: x.unrecorded("closing a pull request by someone who may not close it"),
+			invalid:    x.unrecorded("closing a pull request it refuses"),
+		}
+	case pullwrite.UpdateReopenRefused:
+		rf = refusals{
+			notAllowed: x.unrecorded("reopening a pull request it can't reopen (merged, its head or base branch gone, or by someone who may not)"),
+			invalid:    x.unrecorded("reopening a pull request it refuses"),
+			reference:  x.unrecorded("reopening a pull request whose head branch is missing"),
+			exists:     x.unrecorded("reopening a pull request another open one duplicates"),
+		}
+	case pullwrite.Updated, pullwrite.UpdateFacetRefused: // it asks for no facets
 	}
-	st, ok := b.State.Get()
-	switch {
-	case !ok:
-	case st == oas.PullsUpdateReqStateClosed && p.State == prdomain.Open:
-		causes = append(causes, cause{
-			payload: prdomain.PRClosed{Repo: repo, Number: p.Number},
-			refusals: refusals{
-				notAllowed: x.unrecorded("closing a pull request by someone who may not close it"),
-				invalid:    x.unrecorded("closing a pull request it refuses"),
-			},
-		})
-	case st == oas.PullsUpdateReqStateOpen && p.State != prdomain.Open:
-		causes = append(causes, cause{
-			payload: prdomain.PRReopened{Repo: repo, Number: p.Number},
-			refusals: refusals{
-				notAllowed: x.unrecorded("reopening a pull request it can't reopen (merged, its head or base branch gone, or by someone who may not)"),
-				invalid:    x.unrecorded("reopening a pull request it refuses"),
-				reference:  x.unrecorded("reopening a pull request whose head branch is missing"),
-				exists:     x.unrecorded("reopening a pull request another open one duplicates"),
-			},
-		})
-	}
-	return causes
+	return x.domainRefused(rf, out.Refusal)
 }

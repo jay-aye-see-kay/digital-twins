@@ -69,7 +69,8 @@ func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
 				before := tw.Status()
 				as := c
 				as.token = world.Token(r.as)
-				got := way.send(as, r.number, ask.ask)
+				var got strings.Builder
+				got.WriteString(way.send(as, r.number, ask.ask))
 				for _, ev := range tw.EventsAfter(before.Seq) {
 					said, err := json.Marshal(ev.Payload)
 					if err != nil {
@@ -78,10 +79,10 @@ func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
 					if ev.Actor != r.as {
 						t.Errorf("an event by %s, want %s", ev.Actor, r.as)
 					}
-					got += fmt.Sprintf("\n+%d %s %s", int(ev.At.Sub(before.Clock.Now)/time.Second), ev.Type(), whoseItIs.ReplaceAllString(string(said), "{"))
+					fmt.Fprintf(&got, "\n+%d %s %s", int(ev.At.Sub(before.Clock.Now)/time.Second), ev.Type(), whoseItIs.ReplaceAllString(string(said), "{"))
 				}
-				if got != ask.want {
-					t.Errorf("sent %s\n got %s\nwant %s", ask.ask, got, ask.want)
+				if got.String() != ask.want {
+					t.Errorf("sent %s\n got %s\nwant %s", ask.ask, got.String(), ask.want)
 				}
 			})
 		}
