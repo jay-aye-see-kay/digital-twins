@@ -109,7 +109,7 @@ func mutants() []mutant {
 		},
 		{
 			id: "rest-needs-push-readers", class: classREST, file: restService,
-			old: `if r.Private() {`, new: `if r.Private() && r.Permission != orgdomain.Read {`,
+			old: `if r.Private() {`, new: `if r.Private() && r.Permission != "read" {`, // a literal: service.go doesn't import orgdomain
 			bug: "the wrong refusal (403 for 404) for a viewer below a permission, leaking that a private repository exists",
 			gap: gapAgreeingRefusal,
 		},
