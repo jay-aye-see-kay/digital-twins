@@ -1,0 +1,212 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-25T05:38:20Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://ghcr.io/v2/homebrew/core/hello/manifests/2.12.3-1",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.oci.image.index.v1+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "authorization",
+        "Bearer <the token of 002>"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "content-length",
+        "15266"
+      ],
+      [
+        "content-type",
+        "application/vnd.oci.image.index.v1+json"
+      ],
+      [
+        "docker-content-digest",
+        "sha256:6df3dbbde8b7efb91487669f027696d2e5d8b53b3922bca5ca3a6c521b83f9b9"
+      ],
+      [
+        "docker-distribution-api-version",
+        "registry/2.0"
+      ],
+      [
+        "etag",
+        "\"sha256:6df3dbbde8b7efb91487669f027696d2e5d8b53b3922bca5ca3a6c521b83f9b9\""
+      ],
+      [
+        "strict-transport-security",
+        "max-age=63072000; includeSubDomains; preload"
+      ],
+      [
+        "date",
+        "Fri, 25 Dec 2026 05:38:21 GMT"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-github-request-id",
+        "FE37:86AAE:7CBE9E:9E510D:6B2E014C"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "schemaVersion": 2,
+      "manifests": [
+        {
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "digest": "sha256:5cff2db181caa6beead92af291e379946c25741e259e81e79f821df226278348",
+          "size": 21054,
+          "platform": {
+            "architecture": "arm64",
+            "os": "linux",
+            "os.version": "Ubuntu 24.04.4"
+          },
+          "annotations": {
+            "org.opencontainers.image.ref.name": "2.12.3.arm64_linux.1",
+            "sh.brew.bottle.cpu.variant": "armv8",
+            "sh.brew.bottle.digest": "0557a40320fc342b63c4ebca125d81b8dc782576d619800506e00c4d6dffdf68",
+            "sh.brew.bottle.glibc.version": "2.39",
+            "sh.brew.bottle.size": "101289",
+            "sh.brew.bottle.installed_size": "808420",
+            "sh.brew.license": "GPL-3.0-or-later",
+            "sh.brew.tab": "{\"homebrew_version\":\"6.0.21-28-gfd18738\",\"changed_files\":[],\"linkage_files\":[\"bin/hello\"],\"binary_relocation_files\":[\"bin/hello\"],\"source_modified_time\":1773804383,\"compiler\":\"gcc-13\",\"runtime_dependencies\":[],\"arch\":\"arm64\",\"built_on\":{\"os\":\"Linux\",\"os_version\":\"Ubuntu 24.04.4\",\"cpu_family\":\"arm\",\"glibc_version\":\"2.39\",\"oldest_cpu_family\":\"armv8\"}}",
+            "sh.brew.sbom.supplement": "{\"documentDescribes\":[\"SPDXRef-Compiler\",\"SPDXRef-Bottle-hello\"],\"packages\":[{\"SPDXID\":\"SPDXRef-Compiler\",\"name\":\"gcc-13\",\"versionInfo\":\"NOASSERTION\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"licenseConcluded\":\"NOASSERTION\",\"copyrightText\":\"NOASSERTION\",\"downloadLocation\":\"NOASSERTION\",\"checksums\":[],\"externalRefs\":[]},{\"SPDXID\":\"SPDXRef-Bottle-hello\",\"name\":\"hello\",\"versionInfo\":\"2.12.3\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"builtDate\":\"2026-09-02T12:52:55Z\",\"licenseConcluded\":\"GPL-3.0-or-later\",\"downloadLocation\":\"https://ghcr.io/v2/homebrew/core/hello/blobs/sha256:0557a40320fc342b63c4ebca125d81b8dc782576d619800506e00c4d6dffdf68\",\"copyrightText\":\"NOASSERTION\",\"externalRefs\":[{\"referenceCategory\":\"PACKAGE-MANAGER\",\"referenceLocator\":\"pkg:brew/hello@2.12.3\",\"referenceType\":\"purl\"}],\"checksums\":[{\"algorithm\":\"SHA256\",\"checksumValue\":\"0557a40320fc342b63c4ebca125d81b8dc782576d619800506e00c4d6dffdf68\"}]}],\"relationships\":[{\"spdxElementId\":\"SPDXRef-Compiler\",\"relationshipType\":\"BUILD_TOOL_OF\",\"relatedSpdxElement\":\"SPDXRef-Archive-hello-src\"}]}",
+            "sh.brew.path_exec_files": "bin/hello"
+          }
+        },
+        {
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "digest": "sha256:7ec13c8ecbab9cec147ac7e061fcbe8915fa545845a07c4d523438a16e245b2b",
+          "size": 20960,
+          "platform": {
+            "architecture": "arm64",
+            "os": "darwin",
+            "os.version": "macOS 15.7"
+          },
+          "annotations": {
+            "org.opencontainers.image.ref.name": "2.12.3.arm64_sequoia.1",
+            "sh.brew.bottle.digest": "78566829e680af4ececbe5b3aa596c06f9bd0c7b83172a50c4347510a0d8cf0a",
+            "sh.brew.bottle.size": "54800",
+            "sh.brew.bottle.installed_size": "190199",
+            "sh.brew.license": "GPL-3.0-or-later",
+            "sh.brew.tab": "{\"homebrew_version\":\"6.0.21-28-gfd18738\",\"changed_files\":[],\"linkage_files\":[],\"binary_relocation_files\":[],\"source_modified_time\":1773804383,\"compiler\":\"clang\",\"runtime_dependencies\":[],\"arch\":\"arm64\",\"built_on\":{\"os\":\"Macintosh\",\"os_version\":\"macOS 15.7\",\"cpu_family\":\"dunno\",\"xcode\":\"26.3\",\"clt\":\"<client ip>.1.1771626560\",\"preferred_perl\":\"5.34\"}}",
+            "sh.brew.sbom.supplement": "{\"documentDescribes\":[\"SPDXRef-Compiler\",\"SPDXRef-Bottle-hello\"],\"packages\":[{\"SPDXID\":\"SPDXRef-Compiler\",\"name\":\"clang\",\"versionInfo\":\"26.3\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"licenseConcluded\":\"NOASSERTION\",\"copyrightText\":\"NOASSERTION\",\"downloadLocation\":\"NOASSERTION\",\"checksums\":[],\"externalRefs\":[]},{\"SPDXID\":\"SPDXRef-Bottle-hello\",\"name\":\"hello\",\"versionInfo\":\"2.12.3\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"builtDate\":\"2026-09-02T12:52:55Z\",\"licenseConcluded\":\"GPL-3.0-or-later\",\"downloadLocation\":\"https://ghcr.io/v2/homebrew/core/hello/blobs/sha256:78566829e680af4ececbe5b3aa596c06f9bd0c7b83172a50c4347510a0d8cf0a\",\"copyrightText\":\"NOASSERTION\",\"externalRefs\":[{\"referenceCategory\":\"PACKAGE-MANAGER\",\"referenceLocator\":\"pkg:brew/hello@2.12.3\",\"referenceType\":\"purl\"}],\"checksums\":[{\"algorithm\":\"SHA256\",\"checksumValue\":\"78566829e680af4ececbe5b3aa596c06f9bd0c7b83172a50c4347510a0d8cf0a\"}]}],\"relationships\":[{\"spdxElementId\":\"SPDXRef-Compiler\",\"relationshipType\":\"BUILD_TOOL_OF\",\"relatedSpdxElement\":\"SPDXRef-Archive-hello-src\"}]}",
+            "sh.brew.path_exec_files": "bin/hello"
+          }
+        },
+        {
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "digest": "sha256:02c8c0dcfae15a6e8327edbae08d7dbf4f5c3a86d8611f0e77d304e478e33d7b",
+          "size": 20957,
+          "platform": {
+            "architecture": "arm64",
+            "os": "darwin",
+            "os.version": "macOS 14.8"
+          },
+          "annotations": {
+            "org.opencontainers.image.ref.name": "2.12.3.arm64_sonoma.1",
+            "sh.brew.bottle.digest": "90e62f2bc18a74b2ce845e6d5b6b53b96a11e3ce304b83e6278fd3ca0fbed922",
+            "sh.brew.bottle.size": "55004",
+            "sh.brew.bottle.installed_size": "190247",
+            "sh.brew.license": "GPL-3.0-or-later",
+            "sh.brew.tab": "{\"homebrew_version\":\"6.0.21-28-gfd18738\",\"changed_files\":[],\"linkage_files\":[],\"binary_relocation_files\":[],\"source_modified_time\":1773804383,\"compiler\":\"clang\",\"runtime_dependencies\":[],\"arch\":\"arm64\",\"built_on\":{\"os\":\"Macintosh\",\"os_version\":\"macOS 14.8\",\"cpu_family\":\"dunno\",\"xcode\":\"16.2\",\"clt\":\"<client ip>.1.1733547573\",\"preferred_perl\":\"5.34\"}}",
+            "sh.brew.sbom.supplement": "{\"documentDescribes\":[\"SPDXRef-Compiler\",\"SPDXRef-Bottle-hello\"],\"packages\":[{\"SPDXID\":\"SPDXRef-Compiler\",\"name\":\"clang\",\"versionInfo\":\"16.2\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"licenseConcluded\":\"NOASSERTION\",\"copyrightText\":\"NOASSERTION\",\"downloadLocation\":\"NOASSERTION\",\"checksums\":[],\"externalRefs\":[]},{\"SPDXID\":\"SPDXRef-Bottle-hello\",\"name\":\"hello\",\"versionInfo\":\"2.12.3\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"builtDate\":\"2026-09-02T12:52:55Z\",\"licenseConcluded\":\"GPL-3.0-or-later\",\"downloadLocation\":\"https://ghcr.io/v2/homebrew/core/hello/blobs/sha256:90e62f2bc18a74b2ce845e6d5b6b53b96a11e3ce304b83e6278fd3ca0fbed922\",\"copyrightText\":\"NOASSERTION\",\"externalRefs\":[{\"referenceCategory\":\"PACKAGE-MANAGER\",\"referenceLocator\":\"pkg:brew/hello@2.12.3\",\"referenceType\":\"purl\"}],\"checksums\":[{\"algorithm\":\"SHA256\",\"checksumValue\":\"90e62f2bc18a74b2ce845e6d5b6b53b96a11e3ce304b83e6278fd3ca0fbed922\"}]}],\"relationships\":[{\"spdxElementId\":\"SPDXRef-Compiler\",\"relationshipType\":\"BUILD_TOOL_OF\",\"relatedSpdxElement\":\"SPDXRef-Archive-hello-src\"}]}",
+            "sh.brew.path_exec_files": "bin/hello"
+          }
+        },
+        {
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "digest": "sha256:209bb271c16915ba08043303f55f4aa58b57c45c58be9af62c1d59b9fff1808a",
+          "size": 20950,
+          "platform": {
+            "architecture": "arm64",
+            "os": "darwin",
+            "os.version": "macOS 26"
+          },
+          "annotations": {
+            "org.opencontainers.image.ref.name": "2.12.3.arm64_tahoe.1",
+            "sh.brew.bottle.digest": "ae6237e3001bd354783f469d754cee875ee9828910461b85a5803f5990213dde",
+            "sh.brew.bottle.size": "54641",
+            "sh.brew.bottle.installed_size": "190195",
+            "sh.brew.license": "GPL-3.0-or-later",
+            "sh.brew.tab": "{\"homebrew_version\":\"6.0.21-28-gfd18738\",\"changed_files\":[],\"linkage_files\":[],\"binary_relocation_files\":[],\"source_modified_time\":1773804383,\"compiler\":\"clang\",\"runtime_dependencies\":[],\"arch\":\"arm64\",\"built_on\":{\"os\":\"Macintosh\",\"os_version\":\"macOS 26\",\"cpu_family\":\"dunno\",\"xcode\":\"26.6\",\"clt\":\"<client ip>.1781586589\",\"preferred_perl\":\"5.34\"}}",
+            "sh.brew.sbom.supplement": "{\"documentDescribes\":[\"SPDXRef-Compiler\",\"SPDXRef-Bottle-hello\"],\"packages\":[{\"SPDXID\":\"SPDXRef-Compiler\",\"name\":\"clang\",\"versionInfo\":\"26.6\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"licenseConcluded\":\"NOASSERTION\",\"copyrightText\":\"NOASSERTION\",\"downloadLocation\":\"NOASSERTION\",\"checksums\":[],\"externalRefs\":[]},{\"SPDXID\":\"SPDXRef-Bottle-hello\",\"name\":\"hello\",\"versionInfo\":\"2.12.3\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"builtDate\":\"2026-09-02T12:52:55Z\",\"licenseConcluded\":\"GPL-3.0-or-later\",\"downloadLocation\":\"https://ghcr.io/v2/homebrew/core/hello/blobs/sha256:ae6237e3001bd354783f469d754cee875ee9828910461b85a5803f5990213dde\",\"copyrightText\":\"NOASSERTION\",\"externalRefs\":[{\"referenceCategory\":\"PACKAGE-MANAGER\",\"referenceLocator\":\"pkg:brew/hello@2.12.3\",\"referenceType\":\"purl\"}],\"checksums\":[{\"algorithm\":\"SHA256\",\"checksumValue\":\"ae6237e3001bd354783f469d754cee875ee9828910461b85a5803f5990213dde\"}]}],\"relationships\":[{\"spdxElementId\":\"SPDXRef-Compiler\",\"relationshipType\":\"BUILD_TOOL_OF\",\"relatedSpdxElement\":\"SPDXRef-Archive-hello-src\"}]}",
+            "sh.brew.path_exec_files": "bin/hello"
+          }
+        },
+        {
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "digest": "sha256:1b77b911e6cbdfefef7ec29988374ea280b84946de15ea2a39e08e7639e818e1",
+          "size": 21059,
+          "platform": {
+            "architecture": "amd64",
+            "os": "linux",
+            "os.version": "Ubuntu 24.04.4"
+          },
+          "annotations": {
+            "org.opencontainers.image.ref.name": "2.12.3.x86_64_linux.1",
+            "sh.brew.bottle.cpu.variant": "core2",
+            "sh.brew.bottle.digest": "ab40f4006173c63e0d138bdd2b6634ee467f4685c2b130a3edaa712bfee0809a",
+            "sh.brew.bottle.glibc.version": "2.39",
+            "sh.brew.bottle.size": "100747",
+            "sh.brew.bottle.installed_size": "745438",
+            "sh.brew.license": "GPL-3.0-or-later",
+            "sh.brew.tab": "{\"homebrew_version\":\"6.0.21-28-gfd18738\",\"changed_files\":[],\"linkage_files\":[\"bin/hello\"],\"binary_relocation_files\":[\"bin/hello\"],\"source_modified_time\":1773804383,\"compiler\":\"gcc-13\",\"runtime_dependencies\":[],\"arch\":\"x86_64\",\"built_on\":{\"os\":\"Linux\",\"os_version\":\"Ubuntu 24.04.4\",\"cpu_family\":\"zen3\",\"glibc_version\":\"2.39\",\"oldest_cpu_family\":\"core2\"}}",
+            "sh.brew.sbom.supplement": "{\"documentDescribes\":[\"SPDXRef-Compiler\",\"SPDXRef-Bottle-hello\"],\"packages\":[{\"SPDXID\":\"SPDXRef-Compiler\",\"name\":\"gcc-13\",\"versionInfo\":\"NOASSERTION\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"licenseConcluded\":\"NOASSERTION\",\"copyrightText\":\"NOASSERTION\",\"downloadLocation\":\"NOASSERTION\",\"checksums\":[],\"externalRefs\":[]},{\"SPDXID\":\"SPDXRef-Bottle-hello\",\"name\":\"hello\",\"versionInfo\":\"2.12.3\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"builtDate\":\"2026-09-02T12:52:55Z\",\"licenseConcluded\":\"GPL-3.0-or-later\",\"downloadLocation\":\"https://ghcr.io/v2/homebrew/core/hello/blobs/sha256:ab40f4006173c63e0d138bdd2b6634ee467f4685c2b130a3edaa712bfee0809a\",\"copyrightText\":\"NOASSERTION\",\"externalRefs\":[{\"referenceCategory\":\"PACKAGE-MANAGER\",\"referenceLocator\":\"pkg:brew/hello@2.12.3\",\"referenceType\":\"purl\"}],\"checksums\":[{\"algorithm\":\"SHA256\",\"checksumValue\":\"ab40f4006173c63e0d138bdd2b6634ee467f4685c2b130a3edaa712bfee0809a\"}]}],\"relationships\":[{\"spdxElementId\":\"SPDXRef-Compiler\",\"relationshipType\":\"BUILD_TOOL_OF\",\"relatedSpdxElement\":\"SPDXRef-Archive-hello-src\"}]}",
+            "sh.brew.path_exec_files": "bin/hello"
+          }
+        },
+        {
+          "mediaType": "application/vnd.oci.image.manifest.v1+json",
+          "digest": "sha256:253aac5b38044ac27caff0d079106fe341aacb02722dd2f0d975b82487348dbe",
+          "size": 14868,
+          "platform": {
+            "architecture": "arm64",
+            "os": "darwin",
+            "os.version": "macOS 27"
+          },
+          "annotations": {
+            "org.opencontainers.image.ref.name": "2.12.3.arm64_golden_gate.1",
+            "sh.brew.bottle.digest": "4dd2596c2e897c81eae2dbf5030da37b43e797d217f0f0892d39343d0b8c2ca7",
+            "sh.brew.bottle.size": "54641",
+            "sh.brew.bottle.installed_size": "190192",
+            "sh.brew.license": "GPL-3.0-or-later",
+            "sh.brew.tab": "{\"homebrew_version\":\"6.0.22-308-g08da5cf\",\"changed_files\":[],\"linkage_files\":[],\"binary_relocation_files\":[],\"source_modified_time\":1773804383,\"compiler\":\"clang\",\"runtime_dependencies\":[],\"arch\":\"arm64\",\"built_on\":{\"os\":\"Macintosh\",\"os_version\":\"macOS 27\",\"cpu_family\":\"dunno\",\"xcode\":\"27.0\",\"clt\":\"<client ip>.1788430756\",\"preferred_perl\":\"5.34\"}}",
+            "sh.brew.sbom.supplement": "{\"documentDescribes\":[\"SPDXRef-Compiler\",\"SPDXRef-Bottle-hello\"],\"packages\":[{\"SPDXID\":\"SPDXRef-Compiler\",\"name\":\"clang\",\"versionInfo\":\"27.0\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"licenseConcluded\":\"NOASSERTION\",\"copyrightText\":\"NOASSERTION\",\"downloadLocation\":\"NOASSERTION\",\"checksums\":[],\"externalRefs\":[]},{\"SPDXID\":\"SPDXRef-Bottle-hello\",\"name\":\"hello\",\"versionInfo\":\"2.12.3\",\"filesAnalyzed\":false,\"licenseDeclared\":\"NOASSERTION\",\"builtDate\":\"2026-09-12T07:07:25Z\",\"licenseConcluded\":\"GPL-3.0-or-later\",\"downloadLocation\":\"https://ghcr.io/v2/homebrew/core/hello/blobs/sha256:4dd2596c2e897c81eae2dbf5030da37b43e797d217f0f0892d39343d0b8c2ca7\",\"copyrightText\":\"NOASSERTION\",\"externalRefs\":[{\"referenceCategory\":\"PACKAGE-MANAGER\",\"referenceLocator\":\"pkg:brew/hello@2.12.3\",\"referenceType\":\"purl\"}],\"checksums\":[{\"algorithm\":\"SHA256\",\"checksumValue\":\"4dd2596c2e897c81eae2dbf5030da37b43e797d217f0f0892d39343d0b8c2ca7\"}]}],\"relationships\":[{\"spdxElementId\":\"SPDXRef-Compiler\",\"relationshipType\":\"BUILD_TOOL_OF\",\"relatedSpdxElement\":\"SPDXRef-Archive-hello-src\"}]}",
+            "sh.brew.path_exec_files": "bin/hello"
+          }
+        }
+      ],
+      "annotations": {
+        "com.github.package.type": "homebrew_bottle",
+        "org.opencontainers.image.created": "2026-09-02T12:52:55Z",
+        "org.opencontainers.image.description": "Program providing model for GNU coding standards and practices",
+        "org.opencontainers.image.documentation": "https://formulae.brew.sh/formula/hello",
+        "org.opencontainers.image.licenses": "GPL-3.0-or-later",
+        "org.opencontainers.image.ref.name": "2.12.3-1",
+        "org.opencontainers.image.revision": "29209e1690e20fc7ef2211d24e7d61ce27b087e3",
+        "org.opencontainers.image.source": "https://github.com/homebrew/homebrew-core/blob/29209e1690e20fc7ef2211d24e7d61ce27b087e3/Formula/h/hello.rb",
+        "org.opencontainers.image.title": "hello",
+        "org.opencontainers.image.url": "https://www.gnu.org/software/hello/",
+        "org.opencontainers.image.vendor": "homebrew",
+        "org.opencontainers.image.version": "2.12.3"
+      }
+    }
+  }
+}

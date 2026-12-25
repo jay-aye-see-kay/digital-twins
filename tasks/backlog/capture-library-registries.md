@@ -8,5 +8,6 @@
 - **A persona's own token**: `Basic` at `/token`, `Bearer` at npm. `registry` takes `anon` and `invalid` alone.
 - **Upload sessions**: their `Location` isn't a redirect, so `follow` doesn't take it, and only its query is redacted. The normaliser tells sessions apart by the ID in its path, so one stand-in for all of them won't do.
 - **The lab's seed** for a registry scenario holds invented packages (`internal/fidelity/lab/packages.go`), to be replaced with what the org really holds, and no App persona in it has the `packages` permission.
+- **The IPv4 redaction** (`redact.jq`) changes what somebody pushed: 218's capture of an index lost the first four parts of four Command Line Tools versions to it ([raw captures](../../docs/raw-captures.md#what-the-captures-show)). A body that a digest names should be kept by value, or a capture of one can't be compared.
 
 218's captures of public packages can be normalised but not replayed: the seed has no such packages, and a blob over 64 KiB can't be put in it.

@@ -1,0 +1,52 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-25T05:37:44Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://npm.pkg.github.com/@github%2Fdigital-twins-probe-nothing-here",
+    "headers": [
+      [
+        "accept",
+        "application/json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 404,
+    "headers": [
+      [
+        "date",
+        "Fri, 25 Dec 2026 05:37:44 GMT"
+      ],
+      [
+        "content-length",
+        "99"
+      ],
+      [
+        "content-type",
+        "text/plain; charset=utf-8"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-github-request-id",
+        "FE36:21B4B1:78D030:9A6265:6B2E0128"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "error": "npm package \"digital-twins-probe-nothing-here\" does not exist under owner \"github\""
+    }
+  }
+}

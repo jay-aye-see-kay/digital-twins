@@ -1,0 +1,152 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-25T05:37:17Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://pkg-containers.githubusercontent.com/ghcrblobs04/blobs/sha256:836dd0c0aed2c41fe4316d382de3f9b8b56d8bccbc0b79d3f44c44837edd816c?se=2026-12-25T05%3A45%3A00Z&sig=<redacted>&ske=2026-12-25T18%3A53%3A15Z&skoid=<redacted>&sks=<redacted>&skt=2026-12-24T18%3A53%3A15Z&sktid=<redacted>&skv=<redacted>&sp=<redacted>&spr=<redacted>&sr=<redacted>&sv=<redacted>&hmac=<redacted>",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "content-type",
+        "application/octet-stream"
+      ],
+      [
+        "last-modified",
+        "Wed, 02 Sep 2026 14:34:32 GMT"
+      ],
+      [
+        "etag",
+        "\"0x8DF08FF4DB05C2B\""
+      ],
+      [
+        "server",
+        "Windows-Azure-Blob/1.0 Microsoft-HTTPAPI/2.0"
+      ],
+      [
+        "x-ms-request-id",
+        "cbd3dc49-b01e-0077-0832-94b6d0000000"
+      ],
+      [
+        "x-ms-version",
+        "2025-01-05"
+      ],
+      [
+        "x-ms-creation-time",
+        "Wed, 02 Sep 2026 14:34:32 GMT"
+      ],
+      [
+        "x-ms-lease-status",
+        "unlocked"
+      ],
+      [
+        "x-ms-lease-state",
+        "available"
+      ],
+      [
+        "x-ms-blob-type",
+        "BlockBlob"
+      ],
+      [
+        "x-ms-copy-id",
+        "353a979d-e0c1-4488-a110-f24a61f59481"
+      ],
+      [
+        "x-ms-copy-status",
+        "success"
+      ],
+      [
+        "x-ms-copy-progress",
+        "225/225"
+      ],
+      [
+        "x-ms-copy-completion-time",
+        "Wed, 02 Sep 2026 14:34:32 GMT"
+      ],
+      [
+        "content-disposition",
+        ""
+      ],
+      [
+        "x-ms-server-encrypted",
+        "true"
+      ],
+      [
+        "x-ms-access-tier",
+        "Hot"
+      ],
+      [
+        "x-ms-access-tier-inferred",
+        "true"
+      ],
+      [
+        "x-ms-last-access-time",
+        "Tue, 22 Dec 2026 16:50:06 GMT"
+      ],
+      [
+        "via",
+        "1.1 varnish, 1.1 varnish"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "age",
+        "0"
+      ],
+      [
+        "date",
+        "Fri, 25 Dec 2026 05:37:17 GMT"
+      ],
+      [
+        "x-served-by",
+        "<redacted>"
+      ],
+      [
+        "x-cache",
+        "MISS, MISS"
+      ],
+      [
+        "x-cache-hits",
+        "0, 0"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000"
+      ],
+      [
+        "x-fastly-request-id",
+        "6b4ccd8b60fb236efe917158cd6251e45a6f144e"
+      ],
+      [
+        "content-length",
+        "225"
+      ]
+    ],
+    "body": {
+      "architecture": "amd64",
+      "os": "linux",
+      "os.version": "Ubuntu 24.04.4",
+      "rootfs": {
+        "type": "layers",
+        "diff_ids": [
+          "sha256:f6ab1876d5d752f6921bbeb5d8ec0ad0a08ae821940d7b219e3bdd87f679893f"
+        ]
+      }
+    }
+  }
+}

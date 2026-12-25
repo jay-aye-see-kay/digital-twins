@@ -74,7 +74,8 @@ func New(t *twin.Twin, url string) http.Handler {
 			Header: http.Header{
 				"Server":         {"github.com"},
 				apiVersionHeader: {"registry/2.0"},
-				// That ghcr sends it was observed; its value is the API's (believed).
+				// The API's value. ghcr's is another (captured: registries 002),
+				// to change: tasks/backlog/registry-probe-behaviour.md.
 				strictHeader: {"max-age=31536000; includeSubdomains; preload"},
 			},
 			Fail: func(w http.ResponseWriter, message string) {

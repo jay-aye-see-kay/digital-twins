@@ -111,7 +111,7 @@ func accepts(accept []string, mediaType string) bool {
 }
 
 // blob answers a GET with the redirect to the blob's bytes, and a HEAD itself
-// (believed, K7).
+// (captured: registries 018 and 019).
 func (h *handler) blob(r *http.Request, p entry, reference string) (registry.Answer, error) {
 	d, refused := parseDigest(reference)
 	if refused != nil {

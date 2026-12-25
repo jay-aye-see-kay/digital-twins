@@ -1,0 +1,56 @@
+{
+  "kind": "exchange",
+  "captured_at": "2026-12-25T05:37:39Z",
+  "persona": "invalid",
+  "request": {
+    "method": "GET",
+    "url": "https://npm.pkg.github.com/@github%2Fmini-throttle",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.npm.install-v1+json; q=1.0, application/json; q=0.8, */*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "authorization",
+        "Bearer <an invalid token>"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 401,
+    "headers": [
+      [
+        "date",
+        "Fri, 25 Dec 2026 05:37:39 GMT"
+      ],
+      [
+        "content-length",
+        "83"
+      ],
+      [
+        "content-type",
+        "text/plain; charset=utf-8"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "x-github-request-id",
+        "FE34:0AC3:99906:C8FAF:6B2E0123"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "error": "unauthenticated: User cannot be authenticated with the token provided."
+    }
+  }
+}

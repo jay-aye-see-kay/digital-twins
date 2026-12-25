@@ -170,7 +170,7 @@ func tarballURL(origin string, n pkgdomain.Name, version, shasum string) string 
 }
 
 // tarball redirects to a version's bytes, as a container's blob is (believed,
-// K7).
+// K13).
 func (h *handler) tarball(r *http.Request, on entry, version, shasum string) (registry.Answer, error) {
 	v, err := h.twin.Packages().VersionByName(on.ctx, on.viewer, on.name, version)
 	if errors.Is(err, pkgproj.ErrNotFound) || err == nil && v.NPM.Shasum != shasum {
