@@ -69,7 +69,7 @@ The package module (`pkgproj`) holds the [packages, versions and tags](packages.
 
 ## Consistency
 
-The consistency module (`consistproj`) holds the [consistency settings](consistency.md) in force in one row of `consistency`, from `consistency_set` events. It has no systems; prproj's `updated_at` and `mergeable` systems and orgproj's `star_index` read it with `consistproj.Load` in the tick of the event they delay, and the [webhook outbox](webhooks.md) just after it.
+The consistency module (`consistproj`) holds the [consistency settings](consistency.md) in force in one row of `consistency`, from `consistency_set` events. It has no systems; prproj's `updated_at` and `mergeable` systems, orgproj's `star_index` and the applies that create a repository read it with `consistproj.Load` in the tick of the event they delay, and the [webhook outbox](webhooks.md) just after it.
 
 ## Faults
 
@@ -156,7 +156,7 @@ The tests: `TestEveryEventTypeHasABumpRule` in each module; `TestUpdatedAtFollow
 
 ## Who owns `repos.pushed_at` and `is_empty`
 
-The organisation module owns them: they are columns of `repos`, which it creates. Today it sets them from `repo_created` (`auto_init` stands in for the first push; `pushed_at` and `updated_at` are `orgdomain.SetupTime` after `created_at`, push or none, as captured) and `repo_forked` (copied from the source). The pull request module calls `orgproj.RecordPush(ctx, tx, repo, at)`, which sets `is_empty = 0` and `pushed_at = at` beside the schema, from the apply of `commits_pushed` and of a merge (believed: a merge counts as a push). A push doesn't bump `repos.updated_at` (`commits_pushed`'s entry names only pull requests; open). `orgproj.RecordBranchDeleted` moves `pushed_at` for `head_ref_deleted`, as captured, without touching `is_empty`. Neither takes the maximum: `pushed_at` can't go back because the domain refuses a push before the set-up moment it starts at ([domain.md](domain.md) "Repository"), and the clock only moves forward.
+The organisation module owns them: they are columns of `repos`, which it creates. Today it sets them from `repo_created` (`auto_init` stands in for the first push; `set_up_at` is [`repo_setup_delay`](consistency.md#repository-set-up) after `created_at`, push or none, as captured, and reads take the later of it and `pushed_at` or `updated_at` once the clock reaches it) and `repo_forked` (copied from the source). The pull request module calls `orgproj.RecordPush(ctx, tx, repo, at)`, which sets `is_empty = 0` and `pushed_at = at` beside the schema, from the apply of `commits_pushed` and of a merge (believed: a merge counts as a push). A push doesn't bump `repos.updated_at` (`commits_pushed`'s entry names only pull requests; open). `orgproj.RecordBranchDeleted` moves `pushed_at` for `head_ref_deleted`, as captured, without touching `is_empty`. `pushed_at` can't go back, because the clock only moves forward.
 
 ## Deleting a repository
 

@@ -74,7 +74,9 @@ func TestCreateInOrg(t *testing.T) {
 		t.Errorf("a 2022-11-28 create has no Deprecation or Sunset: %v", r.Header)
 	}
 	body := r.object(t)
-	// The 201 is the read less the fields GitHub adds only on a later GET.
+	// The 201 is the read once GitHub has set it up, less the fields it adds
+	// only on a later GET.
+	f.setUp()
 	read := f.get(world.Owner, "/repos/acme/web").object(t)
 	if _, ok := body["temp_clone_token"]; ok {
 		t.Errorf("the 201 has temp_clone_token: %s", r.Raw)

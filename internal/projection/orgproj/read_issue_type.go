@@ -30,7 +30,12 @@ func (t IssueType) NodeID() string { return ids.IssueTypeNode(t.OrgID, t.ID) }
 // organisation as the viewer first (Org, OrgByID, or a repository's owner),
 // and who among its viewers may list its types is theirs to decide (REST:
 // members; a repository's: whoever reads it).
-const issueTypeColumns = `id, org_id, name, description, color, enabled, created_at, updated_at`
+//
+// A default type's times are when GitHub makes it (made_at), once a read's
+// clock reaches that, and its organisation's creation before.
+const issueTypeColumns = `id, org_id, name, description, color, enabled,
+	CASE WHEN made_at <= ` + projection.ReadNow + ` THEN made_at ELSE created_at END,
+	CASE WHEN made_at <= ` + projection.ReadNow + ` THEN max(updated_at, made_at) ELSE updated_at END`
 
 // IssueTypes lists an organisation's types in creation order (ID order:
 // orgdomain.IssueTypeID), the enabled ones only if enabledOnly.

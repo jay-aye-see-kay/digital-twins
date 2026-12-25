@@ -20,6 +20,9 @@ func issueTypeTables() []string {
 		enabled INTEGER NOT NULL,
 		created_at TEXT NOT NULL,
 		updated_at TEXT NOT NULL,
+		-- a default's, when GitHub makes it: both times once the clock reaches
+		-- it, the organisation's creation until then (card 281)
+		made_at TEXT,
 		UNIQUE (org_id, name_key)
 	) STRICT`,
 	}

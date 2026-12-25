@@ -861,14 +861,16 @@ func (o *childOracle) applyLabelsAndMilestones(ev eventlog.Event, at string, id 
 	repoKey := func(repo, s string) string { return strings.ToLower(repo) + " " + strings.ToLower(s) }
 	switch p := ev.Payload.(type) {
 	case orgdomain.RepoCreated:
-		// GitHub's ten default labels, made a second after the repository is
-		// set up, five a second, with IDs from the creation in their order.
+		// GitHub's ten default labels, with IDs from the creation in their
+		// order. The column has the event's time, as every bump's; the later
+		// ones reads show are internal/server's
+		// TestConsumerSeesANewRepositorySetUp's.
 		repo := p.Owner + "/" + p.Name
 		for i, l := range prdomain.DefaultLabels() {
 			lid := ev.Seq*1000 + int64(i) + 1
 			o.labels[repoKey(repo, l.Name)] = lid
 			k := id("label", lid)
-			o.updated[k] = projection.FormatTime(ev.At.Add(orgdomain.SetupTime + time.Second + time.Duration(i/5)*time.Second))
+			o.updated[k] = at
 			o.repo[k] = strings.ToLower(repo)
 		}
 		return true

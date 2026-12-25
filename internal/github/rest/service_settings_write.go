@@ -314,11 +314,15 @@ func (s *service) ReposUpdate(ctx context.Context, req oas.OptReposUpdateReq, pa
 // a later GET (captured: a create's 201, new-repos 002 and 015, and every
 // update's 200 in org-writes). An update's answer has security_and_analysis
 // even for a private repository, which a GET never shows; a create's has it
-// for neither (captured: org-writes repo-2's updates, new-repos' creates).
+// for neither (captured: org-writes repo-2's updates, new-repos' creates), and
+// is of the repository once set up (orgproj.Repo.AsSetUp).
 func (s *service) writtenRepo(ctx context.Context, x *exchange, v auth.Viewer, fullName string, update bool) (*oas.FullRepository, error) {
 	r, err := s.reader.Repo(ctx, v, fullName)
 	if err != nil {
 		return nil, fmt.Errorf("the repository just written: %w", err)
+	}
+	if !update {
+		r = r.AsSetUp()
 	}
 	o, err := s.fullRepoObj(ctx, x, v, r)
 	if err != nil {

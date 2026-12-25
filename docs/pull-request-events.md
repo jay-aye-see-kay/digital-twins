@@ -92,7 +92,7 @@ Tables are with their [features](projection.md#features) (conventions in [`schem
 
 Systems, in order, each in the tick of the event that needs it:
 
-1. `initial_commits` (for the organisation domain's `repo_created` with `auto_init` and `repo_forked`): the initial commit and default branch, or for a fork the source's branches and their commits. The `auto_init` commit is dated `orgdomain.SetupTime` (2 s) after the creation.
+1. `initial_commits` (for the organisation domain's `repo_created` with `auto_init` and `repo_forked`): the initial commit and default branch, or for a fork the source's branches and their commits. The `auto_init` commit is dated [`repo_setup_delay`](consistency.md#repository-set-up) (2 s by default) after the creation.
 1. `default_labels` (for `repo_created`, not `repo_forked`): GitHub's ten default labels, `prdomain.DefaultLabels`, IDs `ids.Child(seq, 1..10)`.
 1. `effective_rules` (every repository with a protection rule): which rule each branch gets ([branch protection](domain-branch-protection.md#causes)).
 1. `branch_layers`: what holds each of those branches, a row for each source ([rulesets](rulesets.md#what-the-decision-functions-need)), which `reviews` and the [checks gate](checks.md#the-merge-gate) read.

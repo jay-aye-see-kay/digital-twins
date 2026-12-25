@@ -450,7 +450,7 @@ func (d *Domain) git(rs *repoState) *gitmodel.Store {
 	if info, ok := d.org.Repo(rs.fullName); ok && info.Origin != nil {
 		o := info.Origin
 		id, _ := d.org.AccountID(o.Creator)
-		root := gitmodel.RootCommit(o.Name, o.Description, gitmodel.Signature{Identity: ActorIdentity(o.Creator, id), When: o.CommittedAt()})
+		root := gitmodel.RootCommit(o.Name, o.Description, gitmodel.Signature{Identity: ActorIdentity(o.Creator, id), When: o.CommittedAt})
 		rs.store.Add(root)
 		rs.store.SetBranch(o.Branch, root.SHA)
 	}

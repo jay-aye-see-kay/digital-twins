@@ -28,12 +28,13 @@ func All() []eventlog.Domain { return With(blob.InlineOnly{})() }
 //
 // The pull request domain asks the organisation domain who may do what, so it
 // is built on the same instance the log feeds. The fault domain (card 021) is
-// the harness's scripted faults, and the consistency domain (card 023) its
-// consistency settings; both depend on nothing. The hook domain (card 183) is
+// the harness's scripted faults, and depends on nothing. The consistency domain
+// (card 023) is its consistency settings, and tells the organisation domain the
+// one a refusal turns on. The hook domain (card 183) is
 // what Apps answered to their webhook deliveries.
 func With(blobs blob.Source) eventlog.Factory {
 	return func() []eventlog.Domain {
 		org := orgdomain.New()
-		return []eventlog.Domain{org, prdomain.New(org), faultdomain.New(), consistdomain.New(), hookdomain.New(), pkgdomain.New(org, blobs)}
+		return []eventlog.Domain{org, prdomain.New(org), faultdomain.New(), consistdomain.New(org), hookdomain.New(), pkgdomain.New(org, blobs)}
 	}
 }

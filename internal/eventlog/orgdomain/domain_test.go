@@ -919,7 +919,7 @@ func TestFactsForLaterDomains(t *testing.T) {
 	if !ok || info.DefaultBranch != "trunk" || info.Archived || info.Origin == nil {
 		t.Fatalf("dave/tools: %+v, %t", info, ok)
 	}
-	want := orgdomain.Origin{Name: "tools", Description: "Tools", Creator: "dave", CreatedAt: created.At, Branch: "trunk"}
+	want := orgdomain.Origin{Name: "tools", Description: "Tools", Creator: "dave", CommittedAt: created.At.Add(orgdomain.SetupTime), Branch: "trunk"}
 	if *info.Origin != want {
 		t.Errorf("origin = %+v, want %+v", *info.Origin, want)
 	}

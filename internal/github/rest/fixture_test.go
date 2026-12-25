@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -235,4 +236,13 @@ func str(t *testing.T, m map[string]any, key string) string {
 		t.Fatalf("%q is not a string in %v", key, m)
 	}
 	return v
+}
+
+// setUp moves the clock past the set-up of a repository just created
+// (docs/consistency.md#repository-set-up).
+func (f *fixture) setUp() {
+	f.t.Helper()
+	if _, _, err := f.tw.SetClock(f.tw.ReadClock().Now.Add(orgdomain.SetupTime)); err != nil {
+		f.t.Fatal(err)
+	}
 }

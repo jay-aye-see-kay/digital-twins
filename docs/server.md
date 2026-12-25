@@ -242,7 +242,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `GET /_twin/faults` | The [fault rules](faults.md) in force, oldest first, with how many calls, or webhook deliveries, each matched and faulted |
 | `POST /_twin/faults` | Script a fault rule: a `fault_scripted` event, appended and answered as `POST /_twin/events` does |
 | `DELETE /_twin/faults` | Clear the rules: a `faults_cleared` event |
-| `GET /_twin/consistency` | The [consistency settings](consistency.md) in force: `updated_at_delay`, `mergeable_delay`, `mergeable_push_delay`, `push_visibility_delay`, `search_delay`, `issue_lists_exclude_pulls`, `anonymous_cache`, `webhook_delay`, `events_delay` |
+| `GET /_twin/consistency` | The [consistency settings](consistency.md) in force: `updated_at_delay`, `mergeable_delay`, `mergeable_push_delay`, `push_visibility_delay`, `search_delay`, `issue_lists_exclude_pulls`, `anonymous_cache`, `webhook_delay`, `events_delay`, `repo_setup_delay` |
 | `POST /_twin/consistency` | Change some of them (`at` optional): a `consistency_set` event, appended and answered as `POST /_twin/events` does |
 | `GET /_twin/limits` | GitHub's limits the harness may set: `invitation_rate_limit` (null, GitHub's 50 or 500 by organisation, until it is set) and `invitation_lifetime` in seconds (default 604800, 0 for never) ([rate limits](rate-limits.md#invitations)) |
 | `POST /_twin/limits` | Change one or both (`at` optional): an `invitation_limits_set` event, appended and answered as `POST /_twin/events` does |

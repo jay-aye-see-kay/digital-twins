@@ -65,6 +65,9 @@ type Repo struct {
 
 	CreatedAt, UpdatedAt time.Time
 	PushedAt             *time.Time
+	// SetUpAt is when GitHub finishes creating it, which may be after the
+	// moment it is read at (AsSetUp); nil for a fork or a template's copy.
+	SetUpAt *time.Time
 
 	// OpenIssues is the number of open pull requests (REST's open_issues:
 	// GitHub counts them with issues, and the twin has no issues).
@@ -104,6 +107,23 @@ type Repo struct {
 	// SecurityAndAnalysis does, and a user's repository has them off
 	// (believed: GitHub's default; not recorded). Every reader sees it.
 	VulnerabilityAlerts bool
+}
+
+// AsSetUp is the repository as its creation answers with it: GitHub answers
+// once it has set the repository up, so with the times that gives (captured:
+// every 201, docs/consistency.md#repository-set-up), where the twin's clock is
+// still at the creation. Only a creation's own answer is made of it.
+func (r Repo) AsSetUp() Repo {
+	if r.SetUpAt == nil {
+		return r
+	}
+	if r.UpdatedAt.Before(*r.SetUpAt) {
+		r.UpdatedAt = *r.SetUpAt
+	}
+	if r.PushedAt == nil || r.PushedAt.Before(*r.SetUpAt) {
+		r.PushedAt = r.SetUpAt
+	}
+	return r
 }
 
 // SecurityAndAnalysis is REST's security_and_analysis: which security
@@ -267,10 +287,16 @@ func NewReader(p *projection.Projection) *Reader { return &Reader{p: p} }
 // repoVisible keeps the rows the viewer can see: public, or with a row. The
 // viewer is one bind argument, the lowercase login.
 const (
+	// repoUpdatedAt and repoPushedAt are a repository r's times as a read sees
+	// them: GitHub's set-up of a new one moves both, once the clock reaches it
+	// (docs/consistency.md#repository-set-up).
+	repoUpdatedAt = `(CASE WHEN r.set_up_at <= ` + projection.ReadNow + ` THEN max(r.updated_at, r.set_up_at) ELSE r.updated_at END)`
+	repoPushedAt  = `(CASE WHEN r.set_up_at <= ` + projection.ReadNow + ` THEN max(r.pushed_at, r.set_up_at) ELSE r.pushed_at END)`
+
 	repoColumns = `r.id, o.id, o.kind, o.login, ` + legacyOwner + `, r.name, r.visibility, r.description, r.homepage, r.default_branch,
 		r.is_empty, r.archived, r.disabled, r.fork, r.parent_id, r.is_template,
 		r.has_issues, ` + wikiShown + `, r.has_projects, r.has_discussions, r.has_pull_requests,
-		r.created_at, r.updated_at, r.pushed_at, r.open_issues,
+		r.created_at, ` + repoUpdatedAt + `, ` + repoPushedAt + `, r.set_up_at, r.open_issues,
 		COALESCE(rp.permission, 'read'),
 		r.settings, (SELECT settings FROM orgs WHERE actor_id = r.owner_id), r.size,
 		(SELECT COUNT(*) - 1 FROM repos n WHERE n.network_id = r.network_id), ` + repoTopicsColumn + `,
@@ -374,18 +400,18 @@ func (r *Reader) Permission(ctx context.Context, v Viewer, fullName string) (org
 // of repoColumns (a *sql.Rows' Scan, or the one Paginate gives).
 func scanRepo(scan func(dest ...any) error) (Repo, error) {
 	var (
-		r                                                 Repo
-		vis, perm, created, updated                       string
-		desc, home, pushed, orgSettings, archivedAt       sql.NullString
-		settings, topics                                  string
-		parent                                            sql.NullInt64
-		empty, archived, disabled, fork, tmpl, inOrg      int
-		issues, wiki, projects, discussions, pullRequests int
+		r                                                  Repo
+		vis, perm, created, updated                        string
+		desc, home, pushed, setUp, orgSettings, archivedAt sql.NullString
+		settings, topics                                   string
+		parent                                             sql.NullInt64
+		empty, archived, disabled, fork, tmpl, inOrg       int
+		issues, wiki, projects, discussions, pullRequests  int
 	)
 	if err := scan(&r.ID, &r.Owner.ID, &r.Owner.Kind, &r.Owner.Login, &r.Owner.Legacy, &r.Name, &vis, &desc, &home, &r.DefaultBranch,
 		&empty, &archived, &disabled, &fork, &parent, &tmpl,
 		&issues, &wiki, &projects, &discussions, &pullRequests,
-		&created, &updated, &pushed, &r.OpenIssues, &perm,
+		&created, &updated, &pushed, &setUp, &r.OpenIssues, &perm,
 		&settings, &orgSettings, &r.Size, &r.NetworkCount, &topics, &archivedAt, &inOrg); err != nil {
 		return Repo{}, scanErr(err)
 	}
@@ -422,6 +448,9 @@ func scanRepo(scan func(dest ...any) error) (Repo, error) {
 		return Repo{}, err
 	}
 	if r.PushedAt, err = optTime(pushed, r.ID, "pushed_at"); err != nil {
+		return Repo{}, err
+	}
+	if r.SetUpAt, err = optTime(setUp, r.ID, "set_up_at"); err != nil {
 		return Repo{}, err
 	}
 	if r.ArchivedAt, err = optTime(archivedAt, r.ID, "archived_at"); err != nil {

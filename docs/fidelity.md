@@ -118,7 +118,7 @@ Each recorded value counts as one comparison, and a missing object counts every 
 
 ## Writes
 
-Every recorded write (any method but GET, or a GraphQL mutation) is sent to the twin like a read, and its answer compared the same way. A write the twin doesn't implement answers 501 "not implemented" (a REST route, or GraphQL's `NOT_IMPLEMENTED`), which explains every value of the step, and the state a later read sees is still GitHub's because the lab story tells the event. An implemented write is made by the twin instead, and the lab stops telling it. For that, a lab act stands at the `Date` of the recorded 201, 200 or 204 (GitHub's `created_at` may be seconds earlier: about 3 s for a repository), so the write takes the act's place in the order.
+Every recorded write (any method but GET, or a GraphQL mutation) is sent to the twin like a read, and its answer compared the same way. A write the twin doesn't implement answers 501 "not implemented" (a REST route, or GraphQL's `NOT_IMPLEMENTED`), which explains every value of the step, and the state a later read sees is still GitHub's because the lab story tells the event. An implemented write is made by the twin instead, and the lab stops telling it. For that, a lab act stands at the `Date` of the recorded 201, 200 or 204 (GitHub's `created_at` may be seconds earlier: about 3 s for a repository), so the write takes the act's place in the order. The replay sends every step at its `Date`, except a repository's creation over REST, which it sends the twin's [set-up delay](consistency.md#repository-set-up) earlier (`sentAt`): GitHub answers one only once the set-up is done, so no recorded read comes during it.
 
 Ownership that isn't one act for one step:
 

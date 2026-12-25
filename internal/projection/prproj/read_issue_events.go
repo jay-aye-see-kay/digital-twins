@@ -83,9 +83,12 @@ func (e IssueEvent) NodeID() string {
 	return ids.NodeEvent(kind, e.Issue.RepoID, e.Issue.ID, e.ID)
 }
 
+// eventAt is an event e's time as a read sees it.
+const eventAt = `CASE WHEN e.lands_at <= ` + projection.ReadNow + ` THEN e.lands_at ELSE e.created_at END`
+
 // eventColumns is the issue_events row a read takes, with the issue's
 // reference, in scanEvent's order.
-const eventColumns = `e.id, e.seq, e.kind, e.actor_id, e.created_at, e.user_id, e.other_id, e.name, e.color, e.prev, e.type_id, e.state_reason, e.commit_sha, e.review_id, e.ref_id,
+const eventColumns = `e.id, e.seq, e.kind, e.actor_id, ` + eventAt + `, e.user_id, e.other_id, e.name, e.color, e.prev, e.type_id, e.state_reason, e.commit_sha, e.review_id, e.ref_id,
 	i.id, i.repo_id, o.login || '/' || r.name, i.number, COALESCE(i.pull_id, 0)`
 
 // eventFrom joins an event to its issue and a viewer to the repositories they

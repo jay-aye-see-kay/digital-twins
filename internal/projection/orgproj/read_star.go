@@ -67,7 +67,7 @@ func (q StarQuery) key() (expr string, ok bool) {
 	case StarSortStarred:
 		return "s.starred_at", true
 	case StarSortPushed:
-		return "COALESCE(r.pushed_at, '')", true
+		return "COALESCE(" + repoPushedAt + ", '')", true
 	}
 	return "", false
 }

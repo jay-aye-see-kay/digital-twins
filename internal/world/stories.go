@@ -103,6 +103,16 @@ func Tell(names ...string) (*story.World, error) {
 	return w, nil
 }
 
+// TellAll tells the base world and then every story.
+func TellAll() (*story.World, error) {
+	all := Stories()
+	names := make([]string, len(all))
+	for i, s := range all {
+		names[i] = s.Name
+	}
+	return Tell(names...)
+}
+
 // storyRepo creates a public repository in acme for a story: the owner
 // creates it with a README on main, and gives alice and bob write.
 func storyRepo(w *story.World, name, description string) *story.RepoRef {

@@ -13,6 +13,7 @@ import (
 // the index its rules read. Create one with New. Later domains hold a *Domain
 // and use its read methods.
 type Domain struct {
+	setupDelay    time.Duration // SetSetupDelay
 	users         map[string]*user
 	orgs          map[string]*org
 	repos         map[string]*repo // by lowercase "owner/name"
@@ -195,7 +196,7 @@ type repo struct {
 	parent        string                // the source's full name, for a fork
 	defaultBranch string
 	origin        *Origin   // the initial commit's facts, nil if the repository is empty
-	setUpAt       time.Time // when GitHub finished creating it (SetupTime); zero for a fork
+	setUpAt       time.Time // when GitHub finished creating it (SetSetupDelay); zero for a fork
 	settings      RepoSettings
 	isTemplate    bool        // a template repository (is_template), which RepoGenerated copies
 	webhooks      ownWebhooks // its own (events_repo_webhook.go)
@@ -218,27 +219,28 @@ type app struct {
 // description, and the branch it started on. A fork has the same initial
 // commit as its source, so it copies the source's.
 //
-// CreatedAt is the repository's creation; the commit is dated CommittedAt,
-// SetupTime later.
+// CommittedAt is the commit's date: when GitHub finished creating the
+// repository.
 type Origin struct {
 	Name        string
 	Description string
 	Creator     string
-	CreatedAt   time.Time
+	CommittedAt time.Time
 	Branch      string
 }
 
-// CommittedAt is the initial commit's date: when GitHub finished creating the
-// repository.
-func (o Origin) CommittedAt() time.Time { return o.CreatedAt.Add(SetupTime) }
-
 // SetupTime is how long after a repository's created_at GitHub finishes
-// creating it. Its updated_at and pushed_at are then, whether it is empty or
-// not, and so is an auto_init repository's initial commit: captured on six
+// creating it, unless the harness sets another delay (SetSetupDelay). Its
+// updated_at and pushed_at are then, whether it is empty or not, and so is an auto_init repository's initial commit: captured on six
 // repositories of ghtwin-lab (2026-11-28 and 2026-12-02), 1 to 3 s, two of
 // them empty. The twin takes the middle, 2 s, which keeps GitHub's order
 // (created_at, then updated_at and pushed_at, then the default labels).
 const SetupTime = 2 * time.Second
+
+// SetSetupDelay sets how long after its created_at GitHub finishes creating
+// each repository made from now on, SetupTime until it is called. The
+// consistency domain calls it (repo_setup_delay, docs/consistency.md).
+func (d *Domain) SetSetupDelay(delay time.Duration) { d.setupDelay = delay }
 
 type installation struct {
 	id          int64  // the sequence of its app_installed
@@ -252,6 +254,7 @@ type installation struct {
 // New returns an empty organisation domain.
 func New() *Domain {
 	return &Domain{
+		setupDelay:    SetupTime,
 		users:         map[string]*user{},
 		orgs:          map[string]*org{},
 		repos:         map[string]*repo{},
@@ -388,8 +391,8 @@ type RepoInfo struct {
 	// Origin is the facts of the initial commit, nil if the repository was
 	// created empty.
 	Origin *Origin
-	// SetUpAt is when GitHub finished creating the repository, SetupTime
-	// after its creation: before then nothing can push to it. Zero for a
+	// SetUpAt is when GitHub finished creating the repository, the set-up
+	// delay after its creation: before then nothing can push to it. Zero for a
 	// fork, which has no set-up time.
 	SetUpAt time.Time
 	// Settings are the repository's settings (RepoSettings), as set: the

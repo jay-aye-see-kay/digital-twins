@@ -454,3 +454,77 @@ func TestPushLagIsOffByDefault(t *testing.T) {
 		t.Errorf("at the push: %+v", got)
 	}
 }
+
+// An approval a push makes stale is dismissed at once, at the moment the push
+// reaches the pull request (captured: review-decision). A read before then has
+// neither that moment nor, after an edit of the review in between, an updatedAt
+// that goes back (card 281).
+func TestStaleDismissalIsDatedWhenThePushArrives(t *testing.T) {
+	t.Parallel()
+
+	w := mini(time.Second)
+	w.Delays(consistdomain.Settings{PushVisibilityDelay: 4})
+	api := w.Repo("acme/api")
+	api.By("alice").RequireReviews("main", 1, true)
+	pr := api.OpenPR("bob", "Add a").Head("feature")
+	pr.Number()
+	approved := w.Now()
+	pr.By("alice").Approve("Good.")
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	review := events[len(events)-1].Seq
+	pushed := approved.Add(time.Minute)
+	api.By("bob").Branch("feature").At(pushed).Push(story.Commit("More").File("a.txt", "one\n"))
+	edited := pushed.Add(2 * time.Second)
+	w.At(edited).Do("alice", prdomain.ReviewEdited{Repo: "acme/api", Number: 1, Review: review, Body: "It was good."})
+	arrived := pushed.Add(4 * time.Second)
+	tl := newTimeline(t, w)
+
+	for _, c := range []struct {
+		now, updated, dismissed time.Time
+	}{
+		{approved, approved, time.Time{}},
+		{pushed, pushed, pushed},
+		{pushed.Add(time.Second), pushed, pushed},
+		{edited, edited, pushed},
+		{arrived.Add(-time.Second), edited, pushed},
+		{arrived, arrived, arrived},
+		{arrived.Add(time.Hour), arrived, arrived},
+	} {
+		if updated, dismissed := tl.onlyReview(c.now); !updated.Equal(c.updated) || !dismissed.Equal(c.dismissed) {
+			t.Errorf("at %s: updated at %s and dismissed at %s, want %s and %s", c.now, updated, dismissed, c.updated, c.dismissed)
+		}
+	}
+}
+
+// onlyReview reads acme/api#1's one review with the clock at now: its updatedAt,
+// and when its review_dismissed event says it was dismissed, zero for none.
+func (tl timeline) onlyReview(now time.Time) (updated, dismissed time.Time) {
+	tl.t.Helper()
+	tw := tl.twinAt(now)
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	issue, err := r.Issue(tl.t.Context(), "alice", "acme/api", 1)
+	if err != nil {
+		tl.t.Fatal(err)
+	}
+	page := projection.PageArgs{Size: 100}
+	reviews, err := r.Reviews(tl.t.Context(), "alice", issue.PullID, prproj.ReviewQuery{Page: page})
+	if err != nil {
+		tl.t.Fatal(err)
+	}
+	if len(reviews.Items) != 1 {
+		tl.t.Fatalf("at %s: %d reviews", now, len(reviews.Items))
+	}
+	listed, err := r.IssueEvents(tl.t.Context(), "alice", issue.ID, page)
+	if err != nil {
+		tl.t.Fatal(err)
+	}
+	for _, e := range listed.Items {
+		if e.Kind == "review_dismissed" {
+			dismissed = e.At
+		}
+	}
+	return reviews.Items[0].UpdatedAt, dismissed
+}

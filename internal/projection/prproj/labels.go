@@ -3,6 +3,7 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -10,21 +11,34 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 )
 
 // GitHub makes a new repository's default labels after it has finished
 // creating it, five a second: captured twice (2026-12-02, new-repos), the
 // first five a second or three after pushed_at and the other five a second
-// later. The twin makes the first five defaultLabelsAfter the repository's
-// setup and each next five a second later, which keeps GitHub's order.
+// later. The twin dates the first five defaultLabelsAfter the repository's
+// set-up and each next five a second later, which keeps GitHub's order. They are
+// there from the creation's tick, dated by it until the clock reaches the last
+// of those times (labelCreatedAt).
 const (
 	defaultLabelsAfter     = time.Second
 	defaultLabelsPerSecond = 5
 )
 
+// setupDelay is how long after its creation GitHub finishes creating a
+// repository made in this tick (repo_setup_delay).
+func setupDelay(ctx context.Context, tx *sql.Tx) (time.Duration, error) {
+	s, err := consistproj.Load(ctx, tx)
+	if err != nil {
+		return 0, fmt.Errorf("repository set-up: %w", err)
+	}
+	return time.Duration(s.RepoSetupDelay) * time.Second, nil
+}
+
 // runDefaultLabels gives a new repository, but not a fork, GitHub's default
 // labels (prdomain.DefaultLabels), as the domain's index does: one made from
-// a template too, which has no SetupTime (believed: GitHub's docs say a
+// a template too, which has no set-up delay (believed: GitHub's docs say a
 // template's issues aren't copied, and say nothing of its labels). Their IDs
 // are children of the repository's creation, in the order GitHub makes them.
 func runDefaultLabels(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
@@ -32,9 +46,14 @@ func runDefaultLabels(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error 
 		repo  string
 		setUp time.Duration
 	)
+	atOnce := false
 	switch p := ev.Payload.(type) {
 	case orgdomain.RepoCreated:
-		repo, setUp = p.Owner+"/"+p.Name, orgdomain.SetupTime
+		var err error
+		if setUp, err = setupDelay(ctx, tx); err != nil {
+			return err
+		}
+		repo, atOnce = p.Owner+"/"+p.Name, setUp == 0
 	case orgdomain.RepoGenerated:
 		repo = p.Owner + "/" + p.Name
 	default:
@@ -44,11 +63,17 @@ func runDefaultLabels(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error 
 	if err != nil {
 		return err
 	}
+	labels := prdomain.DefaultLabels()
 	first := ev.At.Add(setUp + defaultLabelsAfter)
-	for i, l := range prdomain.DefaultLabels() {
-		at := projection.FormatTime(first.Add(time.Duration(i/defaultLabelsPerSecond) * time.Second))
-		if err := exec(ctx, tx, `INSERT INTO labels (id, repo_id, name, name_key, color, description, is_default, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`, ids.Child(ev.Seq, i+1), repoID, l.Name, key(l.Name), l.Color, null(l.Description), at, at); err != nil {
+	madeAt := func(i int) string {
+		if atOnce {
+			return ""
+		}
+		return projection.FormatTime(first.Add(time.Duration(i/defaultLabelsPerSecond) * time.Second))
+	}
+	for i, l := range labels {
+		if err := exec(ctx, tx, `INSERT INTO labels (id, repo_id, name, name_key, color, description, is_default, created_at, updated_at, made_at, made_visible_at)
+			VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`, ids.Child(ev.Seq, i+1), repoID, l.Name, key(l.Name), l.Color, null(l.Description), ts(ev), ts(ev), null(madeAt(i)), null(madeAt(len(labels)-1))); err != nil {
 			return err
 		}
 	}
