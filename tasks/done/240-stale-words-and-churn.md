@@ -8,7 +8,7 @@ Comments and docs say what the code does now, and the files nearly every card to
 
 ## Context
 
-A tech-health pass, between cards. Docs are read before every card, so a stale line costs each reader; a list that every card appends to costs a conflict whenever two are in flight. Cards 159 to 163 did this last, and what they left is in the backlog ([generated registries](../backlog/generated-registries.md), [recording version](../ready/277-drop-recording-version.md), [story seeds](../ready/276-story-seed-deltas.md)).
+A tech-health pass, between cards. Docs are read before every card, so a stale line costs each reader; a list that every card appends to costs a conflict whenever two are in flight. Cards 159 to 163 did this last, and what they left is in the backlog ([generated registries](../backlog/generated-registries.md), [recording version](../done/277-drop-recording-version.md), [story seeds](../done/276-story-seed-deltas.md)).
 
 ## In scope
 
@@ -47,7 +47,7 @@ Found with three throwaway scripts: links and anchors in the docs and backlog (n
 | `internal/github/agreement/coverage_test.go`, `shards.go` | 13, 8 | Was accidental; card 161 split them by domain. One commit since | Nothing |
 | `internal/webhook/webhooktest/omitted.txt`, `events.txt` | 11, 8 | Legitimate lists, union-merged | Nothing |
 | `internal/scope/*.rules` and `docs/scope/*.txt` | 6 to 8 | Legitimate: a rule and the list generated from it | Nothing |
-| `internal/world/stories/*.jsonl` | 15 commits rewrote them, 6 for the base world | Accidental: each story repeats the base world | Backlog, as before: [story seeds as deltas](../ready/276-story-seed-deltas.md) |
+| `internal/world/stories/*.jsonl` | 15 commits rewrote them, 6 for the base world | Accidental: each story repeats the base world | Backlog, as before: [story seeds as deltas](../done/276-story-seed-deltas.md) |
 | `internal/fidelity/declarations.go`, `RecordingVersion` | 0 | The backlog's two suspects aren't hot while no captures come in | Noted in both ideas |
 
 **The one code change.** `rest.jwtOp` and thirteen operation constants are gone: `Handler.authenticate` reads `Permissions.JWT` from the operation's row, and `checkCredentials` keeps only its check that such a row has no scopes. `TestEveryWritePassesTheWriteGate` finds the JWT-only writes the same way, so a new one needs no line there. No behaviour changes: the two lists were the same twelve operations, which the removed check enforced. Covered by the REST package's App tests and the write gate test.
