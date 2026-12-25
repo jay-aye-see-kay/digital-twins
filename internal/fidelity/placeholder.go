@@ -114,7 +114,7 @@ var (
 )
 
 // tagLegacy starts the tag of a legacy node ID's placeholder: legacy- and
-// the type the ID names (recording version 9).
+// the type the ID names.
 const tagLegacy = "legacy-"
 
 // isNode says whether a string looks like a node ID, in the current format

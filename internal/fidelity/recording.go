@@ -13,10 +13,6 @@ import (
 // ErrRecording means a recording file isn't what docs/fidelity.md describes.
 var ErrRecording = errors.New("bad recording")
 
-// RecordingVersion is the recording format's version. Bump it when the
-// normaliser changes what it writes; `mise run gen` rewrites every recording.
-const RecordingVersion = 14
-
 // A Recording is a capture normalised for replay: GitHub's exchanges in
 // order, with the values GitHub chose replaced by placeholders, and the cause
 // each step observes. It is written as JSONL: a RecordingHeader line, then one
@@ -26,11 +22,12 @@ type Recording struct {
 	Steps  []Step
 }
 
-// RecordingHeader is a recording's first line.
+// RecordingHeader is a recording's first line. It carries no version of the
+// normaliser: a recording is fresh when it is, byte for byte, what the
+// normaliser makes of its capture now, and loadRecording checks exactly that.
 type RecordingHeader struct {
 	Recording string `json:"recording"` // the capture's name, "<run>-<scenario>"
 	Capture   string `json:"capture"`   // the capture's directory, from the repository root
-	Version   int    `json:"version"`
 	// Synthetic is a recording of the twin's own answers, which exercises the
 	// replay and is evidence of nothing: loadRecording refuses it.
 	Synthetic bool `json:"synthetic,omitempty"`
@@ -114,20 +111,28 @@ func (r *Recording) JSONL() ([]byte, error) {
 var ErrSynthetic = errors.New("a synthetic recording is not evidence")
 
 // loadRecording reads a scenario's recording under root. Everything that scores
-// or counts recordings reads them here, so none of them is of the twin itself.
+// or counts recordings reads them here, so none of them is of the twin itself,
+// and none is stale: the file must be what the normaliser makes of the
+// scenario's capture now (ErrStale: run mise run gen).
 func loadRecording(root string, s Scenario) (*Recording, error) {
 	path := s.RecordingPath(root)
-	f, err := os.Open(path) //nolint:gosec // G304: a repository file
+	have, err := os.ReadFile(path) //nolint:gosec // G304: a repository file
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRecording, err)
 	}
-	defer func() { _ = f.Close() }()
-	rec, err := ReadRecording(f)
+	rec, err := ReadRecording(bytes.NewReader(have))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if rec.Header.Synthetic {
 		return nil, fmt.Errorf("%w: %s", ErrSynthetic, path)
+	}
+	want, err := recordingBytes(root, s)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", ErrStale, path, err)
+	}
+	if !bytes.Equal(want, have) {
+		return nil, fmt.Errorf("%w: %s (run mise run gen)", ErrStale, path)
 	}
 	return rec, nil
 }
@@ -157,9 +162,6 @@ func ReadRecording(rd io.Reader) (*Recording, error) {
 	}
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("read recording: %w", err)
-	}
-	if r.Header.Version != RecordingVersion {
-		return nil, fmt.Errorf("%w: version %d, want %d (run mise run gen)", ErrRecording, r.Header.Version, RecordingVersion)
 	}
 	return r, nil
 }

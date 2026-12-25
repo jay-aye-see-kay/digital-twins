@@ -1,10 +1,12 @@
 package fidelity
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -163,6 +165,79 @@ func TestDeclared(t *testing.T) {
 func TestRecordingsAreFresh(t *testing.T) {
 	if err := CheckRecordings(root); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A recording is read only if it is what its capture normalises to now: one
+// with a step changed, or written with an older header, is refused, and the
+// replay never sees it.
+func TestStaleRecordingIsRefused(t *testing.T) {
+	t.Parallel()
+	s := Scenario{Name: scRoot}
+	for _, sc := range Scenarios() {
+		if sc.Name == scRoot {
+			s = sc
+		}
+	}
+	fresh, err := recordingBytes(root, s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	captures, err := filepath.Abs(filepath.Join(root, "captures"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	load := func(raw []byte) error {
+		dir := t.TempDir()
+		if err := os.Symlink(captures, filepath.Join(dir, "captures")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(filepath.Join(dir, "recordings"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(s.RecordingPath(dir), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		_, err := loadRecording(dir, s)
+		return err
+	}
+	if err := load(fresh); err != nil {
+		t.Fatalf("a fresh recording: %v", err)
+	}
+	header, steps, _ := bytes.Cut(fresh, []byte("\n"))
+	changed := bytes.Replace(steps, []byte(`"status":200`), []byte(`"status":201`), 1)
+	if bytes.Equal(changed, steps) {
+		t.Fatal("the recording has no 200 to change")
+	}
+	if err := load(append(append(append([]byte{}, header...), '\n'), changed...)); !errors.Is(err, ErrStale) {
+		t.Errorf("a recording with a step changed: %v", err)
+	}
+	if err := load(steps); err == nil {
+		t.Error("loaded a recording without its header")
+	}
+	old := bytes.Replace(fresh, []byte(`}`), []byte(`,"version":14}`), 1)
+	if err := load(old); !errors.Is(err, ErrRecording) {
+		t.Errorf("a recording with the old header's version: %v", err)
+	}
+}
+
+// Every file in recordings/ is a scenario's: a replayed one's, which
+// TestRecordingsAreFresh holds to its capture, or a skipped one's, which
+// nothing reads.
+func TestRecordingsBelongToScenarios(t *testing.T) {
+	t.Parallel()
+	names := map[string]bool{}
+	for _, s := range Scenarios() {
+		names[filepath.Base(s.RecordingPath(root))] = true
+	}
+	files, err := filepath.Glob(filepath.Join(root, "recordings", "*"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("recordings: %v, %d", err, len(files))
+	}
+	for _, f := range files {
+		if !names[filepath.Base(f)] {
+			t.Errorf("%s is no scenario's recording", f)
+		}
 	}
 }
 
@@ -379,8 +454,7 @@ func TestVerbatimKeysKeepTheirDigits(t *testing.T) {
 
 // A legacy node ID ("04:User1", base64) is a node placeholder tagged with
 // its type, its insides left alone though they spell a known ID (1), and a
-// number in a request's path is an ID only once an answer has given it
-// (recording version 9).
+// number in a request's path is an ID only once an answer has given it.
 func TestLegacyNodesAndGivenIDs(t *testing.T) {
 	c := &Capture{Name: "x", Files: []CaptureFile{
 		exchange(1, "GET", githubAPI+"/orgs/o/organization-roles/1", "Sun, 29 Nov 2026 04:01:40 GMT", `{}`),
