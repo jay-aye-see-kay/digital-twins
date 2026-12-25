@@ -1,6 +1,7 @@
 package world
 
 import (
+	"bytes"
 	"embed"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -337,13 +339,87 @@ func tellOldCommitDates(w *story.World) {
 //go:embed stories/*.jsonl
 var storySeeds embed.FS
 
-// StoryJSONL is the committed seed of a story: the base world and that story,
-// as Tell(name) tells it (a test checks it is current). The binary loads it
-// with -seed-file internal/world/stories/<name>.jsonl.
+// BaseFile is the base world's seed as a story's file names it: beside the
+// directory the story's file is in.
+const BaseFile = "../base.jsonl"
+
+// StoryJSONL is the seed of a story: the base world and that story, as
+// Tell(name) tells it (a test checks it is current). The committed file,
+// stories/<name>.jsonl, holds the story's own events under a header that
+// extends the base world's (StoryFile, internal/seedfile); this joins the two.
+// The binary does the same for -seed-file internal/world/stories/<name>.jsonl.
 func StoryJSONL(name string) ([]byte, error) {
-	b, err := storySeeds.ReadFile("stories/" + name + ".jsonl")
+	file := "stories/" + name + ".jsonl"
+	b, err := storySeeds.ReadFile(file)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %q has no seed", ErrUnknownStory, name)
 	}
-	return b, nil
+	seed, err := seedfile.Join(file, b, func(extends string) ([]byte, error) {
+		if extends != BaseFile {
+			return nil, fmt.Errorf("%w: a story extends %s", ErrUnknownStory, BaseFile)
+		}
+		return baseJSONL, nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("story %s: %w", name, err)
+	}
+	return seed, nil
+}
+
+// StoryFile is what stories/<name>.jsonl holds, told afresh: a header that
+// extends the base world's seed, then the story's own events with no "seq",
+// so a change to the base world leaves the file as it is.
+//
+// The header has "after", the number of the base world's events, only for a
+// story whose events hold an ID made from a sequence number, as a reply's
+// reply_to is: that story is right only after exactly that many events, and
+// its file does change when the base world gains or loses one. Which stories
+// those are isn't listed anywhere: the story is told a second time, after one
+// event more, and is one of them if that changes what it tells.
+func StoryFile(name string) ([]byte, error) {
+	base, whole, err := toldOn(name, false)
+	if err != nil {
+		return nil, err
+	}
+	free, err := seedfile.Delta(BaseFile, 0, base, whole)
+	if err != nil {
+		return nil, fmt.Errorf("story %s: %w", name, err)
+	}
+	paddedBase, paddedWhole, err := toldOn(name, true)
+	if err != nil {
+		return nil, err
+	}
+	padded, err := seedfile.Delta(BaseFile, 0, paddedBase, paddedWhole)
+	if err != nil {
+		return nil, fmt.Errorf("story %s, told one event later: %w", name, err)
+	}
+	if bytes.Equal(free, padded) {
+		return free, nil
+	}
+	bound, err := seedfile.Delta(BaseFile, bytes.Count(base, []byte("\n")), base, whole)
+	if err != nil {
+		return nil, fmt.Errorf("story %s: %w", name, err)
+	}
+	return bound, nil
+}
+
+// toldOn tells the base world, with one more event at its end if padded, and
+// then the story: both as seeds.
+func toldOn(name string, padded bool) (base, whole []byte, err error) {
+	i := slices.IndexFunc(Stories(), func(s Story) bool { return s.Name == name })
+	if i < 0 {
+		return nil, nil, fmt.Errorf("%w: %q", ErrUnknownStory, name)
+	}
+	w := Base()
+	if padded {
+		w.Do(Owner, orgdomain.TokenIssued{Token: "fake-token-padding", Login: Owner, Scopes: []string{}}) //nolint:gosec // G101: a fake token, in a world that is told and thrown away
+	}
+	if base, err = w.JSONL(); err != nil {
+		return nil, nil, fmt.Errorf("tell the base world: %w", err)
+	}
+	Stories()[i].tell(w)
+	if whole, err = w.JSONL(); err != nil {
+		return nil, nil, fmt.Errorf("tell %s: %w", name, err)
+	}
+	return base, whole, nil
 }

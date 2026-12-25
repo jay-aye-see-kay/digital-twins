@@ -10,7 +10,7 @@
 | Flag | Environment | Default |  |
 | --- | --- | --- | --- |
 | `-addr` | `GITHUB_TWIN_ADDR` | `127.0.0.1:8080` | Listen address. The control plane has no authentication, so keep it on loopback unless the network is the test's own |
-| `-seed-file` | `GITHUB_TWIN_SEED_FILE` | none | JSONL events loaded at startup, all or nothing: a bad line fails startup with its line number |
+| `-seed-file` | `GITHUB_TWIN_SEED_FILE` | none | JSONL events loaded at startup, all or nothing: a bad line fails startup with its line number. A seed whose first line is `{"extends":"<file>"}` is loaded after that file's events, found relative to its own ([how a story file is read](base-world.md#how-a-story-file-is-read)) |
 | `-clock` | `GITHUB_TWIN_CLOCK` | `step` | `step` (moves on per recorded event), `manual` (the harness moves it), or `wall` (real time, for an agent using the twin interactively) |
 | `-clock-start` | `GITHUB_TWIN_CLOCK_START` | the last event in the seed, else `2026-01-01T00:00:00Z` | Start of a step or manual clock. A wall clock ignores it. Start earlier than the seed's end to have its later events scheduled |
 | `-clock-step` | `GITHUB_TWIN_CLOCK_STEP` | `1s` | Step per recorded event, `0s` for same-second ties |

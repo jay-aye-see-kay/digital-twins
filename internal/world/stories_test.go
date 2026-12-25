@@ -4,12 +4,18 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -38,6 +44,153 @@ func TestStorySeedsAreCurrent(t *testing.T) {
 		if !bytes.HasPrefix(got, world.BaseJSONL()) {
 			t.Errorf("%s doesn't start with the base world", s.Name)
 		}
+		// The file itself is the story's own events, as the generator writes
+		// them, and the binary's way of reading it gives the same seed.
+		file := filepath.Join("stories", s.Name+".jsonl")
+		committed, err := os.ReadFile(file) //nolint:gosec // G304: the package's own generated file
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fresh, err := world.StoryFile(s.Name); err != nil || !bytes.Equal(committed, fresh) {
+			t.Errorf("%s isn't what the generator writes (%v): run `mise run gen` and commit the result", file, err)
+		}
+		if read, err := seedfile.Read(file); err != nil || !bytes.Equal(read, want) {
+			t.Errorf("%s read from the disk isn't what its story tells (%v)", file, err)
+		}
+	}
+}
+
+// TestStoryFilesLoadToTheLogTheWholeSeedGave (card 276): a story's file used
+// to be the whole seed, the base world's lines and then its own. Each story is
+// told whole here, as it was written then, and loaded; the committed delta is
+// loaded both ways it is read (embedded, and from the disk as the binary
+// does). The three logs are the same events with the same sequence numbers
+// and times, and save to the same bytes.
+func TestStoryFilesLoadToTheLogTheWholeSeedGave(t *testing.T) {
+	t.Parallel()
+
+	load := func(name string, seed []byte) (*eventlog.Log, []byte) {
+		t.Helper()
+		l, err := eventlog.Load(bytes.NewReader(seed), nil, domains.All)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		var saved bytes.Buffer
+		if err := l.Save(&saved); err != nil {
+			t.Fatal(err)
+		}
+		return l, saved.Bytes()
+	}
+	for _, s := range world.Stories() {
+		w, err := world.Tell(s.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		whole, err := w.JSONL()
+		if err != nil {
+			t.Fatal(err)
+		}
+		embedded, err := world.StoryJSONL(s.Name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		disk, err := seedfile.Read(filepath.Join("stories", s.Name+".jsonl"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantLog, want := load(s.Name+", whole", whole)
+		for how, seed := range map[string][]byte{"embedded": embedded, "from the disk": disk} {
+			gotLog, got := load(s.Name+", "+how, seed)
+			if !bytes.Equal(got, want) {
+				t.Errorf("%s, %s: the log isn't the one the whole seed gave", s.Name, how)
+			}
+			a, b := gotLog.Events(), wantLog.Events()
+			if len(a) != len(b) {
+				t.Fatalf("%s, %s: %d events, want %d", s.Name, how, len(a), len(b))
+			}
+			for i := range a {
+				if a[i].Seq != b[i].Seq || !a[i].At.Equal(b[i].At) || a[i].Actor != b[i].Actor || a[i].Type() != b[i].Type() {
+					t.Fatalf("%s, %s: event %d is %d %s %s at %s, want %d %s %s at %s", s.Name, how, i+1,
+						a[i].Seq, a[i].Actor, a[i].Type(), a[i].At, b[i].Seq, b[i].Actor, b[i].Type(), b[i].At)
+				}
+			}
+		}
+	}
+}
+
+// TestAStoryFileFollowsTheBaseWorldOrSaysItCant (card 276): the base world
+// gains an event here, as it does in most cards. A story whose events name
+// things by name loads on it from the file it has, every event one sequence
+// number later, with nothing rewritten. page-edge-nested's replies name the
+// comment they answer by ID, and IDs are made from sequence numbers, so its
+// file says how many events it was written after and is refused on any other
+// number: loaded anyway it would be a valid log whose replies are in the
+// wrong threads.
+func TestAStoryFileFollowsTheBaseWorldOrSaysItCant(t *testing.T) {
+	t.Parallel()
+
+	grown := world.Base()
+	grown.Do(world.Owner, orgdomain.TokenIssued{Token: "fake-token-one-more", Login: world.Owner, Scopes: []string{}})
+	base, err := grown.JSONL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	baseEvents := bytes.Count(world.BaseJSONL(), []byte("\n"))
+	bound := map[string]bool{"page-edge-nested": true}
+	for _, s := range world.Stories() {
+		file := filepath.Join("stories", s.Name+".jsonl")
+		committed, err := os.ReadFile(file) //nolint:gosec // G304: the package's own generated file
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, _, ok, err := seedfile.Split(committed)
+		if err != nil || !ok || h.Extends != world.BaseFile {
+			t.Fatalf("%s: header %+v, %v, %v; want one that extends %s", file, h, ok, err, world.BaseFile)
+		}
+		seed, err := seedfile.Join(file, committed, func(string) ([]byte, error) { return base, nil })
+		if bound[s.Name] {
+			if h.After != baseEvents {
+				t.Errorf("%s: after %d, want the base world's %d events", file, h.After, baseEvents)
+			}
+			if !errors.Is(err, seedfile.ErrStale) || !strings.Contains(err.Error(), file) {
+				t.Errorf("%s on a base world one event longer: %v, want ErrStale naming the file", file, err)
+			}
+			continue
+		}
+		if h.After != 0 {
+			t.Errorf("%s pins the base world's length (after %d): every change to the base world's events will rewrite it. If its events must hold an ID, list it here", file, h.After)
+		}
+		if err != nil {
+			t.Errorf("%s on a base world one event longer: %v", file, err)
+			continue
+		}
+		l, err := eventlog.Load(bytes.NewReader(seed), nil, domains.All)
+		if err != nil {
+			t.Errorf("%s on a base world one event longer: %v", file, err)
+			continue
+		}
+		if got, want := len(l.Events()), baseEvents+1+bytes.Count(committed, []byte("\n"))-1; got != want {
+			t.Errorf("%s on a base world one event longer: %d events, want %d", file, got, want)
+		}
+	}
+}
+
+// A story that names something the base world no longer has is refused by the
+// log, on its line: the header doesn't pin what the base holds.
+func TestAStoryFileOnABaseWithoutWhatItNamesIsRefused(t *testing.T) {
+	t.Parallel()
+
+	committed, err := os.ReadFile(filepath.Join("stories", "backfill.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := bytes.Cut(world.BaseJSONL(), []byte("\n"))
+	seed, err := seedfile.Join("backfill.jsonl", committed, func(string) ([]byte, error) { return append(first, '\n'), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := eventlog.Load(bytes.NewReader(seed), nil, domains.All); !errors.Is(err, eventlog.ErrReference) || !strings.Contains(err.Error(), "line 2") {
+		t.Errorf("backfill on a base world of one event: %v, want ErrReference on line 2", err)
 	}
 }
 

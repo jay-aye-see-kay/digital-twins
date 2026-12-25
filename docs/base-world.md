@@ -145,9 +145,28 @@ Three plain issues ([`issues.go`](../internal/world/issues.go)), told among the 
 
 ## Boundary stories
 
-Small targeted stories, each layered on the base world, that put a consumer at a boundary where syncs break. Each is told in [`stories.go`](../internal/world/stories.go) in a public repository of its own in `acme` (created by owen, alice and bob given write), dated after the base world and after the story before it, so `world.Tell(names...)` tells the base world and any of them together. Each is also generated as a seed of its own, the base world and that story, in [`internal/world/stories/`](../internal/world/stories/) (`world.StoryJSONL(name)`, `TestStorySeedsAreCurrent`):
+Small targeted stories, each layered on the base world, that put a consumer at a boundary where syncs break. Each is told in [`stories.go`](../internal/world/stories.go) in a public repository of its own in `acme` (created by owen, alice and bob given write), dated after the base world and after the story before it, so `world.Tell(names...)` tells the base world and any of them together. Each also has a generated seed file of its own in [`internal/world/stories/`](../internal/world/stories/), which the binary loads as the base world and that story:
 
     go run ./cmd/github-twin -seed-file internal/world/stories/sync-window.jsonl
+
+### How a story file is read
+
+A story's file holds only the story's own events, under a header that names the seed it is layered on, so a change to the base world rewrites `base.jsonl` and no story:
+
+    {"extends":"../base.jsonl"}
+    {"at":"2025-09-01T07:00:00Z","actor":"owen","type":"repo_created","payload":{...}}
+
+Every reader joins the two into the one seed the story tells ([`internal/seedfile`](../internal/seedfile/seedfile.go)): the base's lines, then the story's, each numbered (`seq`) as the line it now is. That is byte for byte what `world.Tell(name)` saves, so the log, its sequence numbers, IDs and times are the same whichever way it is read (`TestStorySeedsAreCurrent`, `TestStoryFilesLoadToTheLogTheWholeSeedGave`).
+
+- **The binary** reads the file named by `extends`, relative to the story's own file, so `-seed-file` takes a story's path as it takes any seed's. A line number in a load error counts from the base's first line.
+- **Go code** calls `world.StoryJSONL(name)`, which joins the embedded story to the embedded base world and returns the whole seed.
+- **Anything that reads one file and can't join two** (`POST /_twin/events`, `twin.Config.Seed`, a tool of your own) is refused on the header line, which is no event. `go run ./internal/world/gen -full <directory>` writes each story whole, base world and all, as the files used to be.
+
+What the header guards, and what it leaves alone:
+
+- **The base's file, by name.** With no `base.jsonl` where the header says, the story doesn't load (`seedfile.ErrBase`). A base must be a flat seed: one level.
+- **The base's length, only for a story that needs it.** IDs are made from sequence numbers, so a story whose events name something by ID is right only after exactly as many events as it was told after. Such a file's header has `"after"`, the number of the base's events, and on a base of another length it is refused by name (`seedfile.ErrStale`); loaded anyway it would be a valid log with, say, replies in the wrong threads. `page-edge-nested` is the only one: its replies carry `reply_to`. Its file is rewritten when the base world gains or loses an event, and no other story's is. The generator finds such a story by telling it a second time, one event later, and seeing whether what it tells changed (`world.StoryFile`).
+- **Not the base's content.** No hash, on purpose: it would rewrite every story with every change to the base world. A story names what it needs of the base world (a login, a repository), and the log refuses an event whose reference is gone, or that is dated before the base's last, on its line, as for any seed.
 
 | Story | Repository | What it sets up |
 | --- | --- | --- |
@@ -281,5 +300,5 @@ No token here has a packages scope, so to pull what isn't public, or to read any
 - **A maintainer and a triager** (`mia` and `tom`), so the levels between write and admin and between read and write have a viewer: without them no comparison sees a `maintain` or `triage` flag, and a bug there goes unseen. Maintain is on the public repository and triage on a private one, so one is above push where everyone can read and the other below push where few can. Their rules are believed (GitHub's docs on repository roles): no persona in the test org has either level yet, and card 046's new ones don't either.
 - **The pull requests come after everything else**, so the organisation domain's world is unchanged and its tests' dates still hold; one effect is that repositories' `pushed_at` now moves (a push or a merge), which the pushed-sort tests follow.
 - **The seed lives in `internal/world`** and is embedded (`world.BaseJSONL`), so tests in other packages can load it without finding a path. The file is for humans and the binary.
-- **A story is layered, not a world of its own**: it starts from the base world and adds one repository, so the cast, tokens and viewers are the same everywhere, and a story's tests don't depend on another's. A story's seed repeats the base world, so the binary can load it alone.
+- **A story is layered, not a world of its own**: it starts from the base world and adds one repository, so the cast, tokens and viewers are the same everywhere, and a story's tests don't depend on another's. A story's file doesn't repeat the base world: it [extends it](#how-a-story-file-is-read), so adding to the base world rewrites one file, not every story's, and two cards that both add to it conflict in one place.
 - **Names are the twin's own, not `ghtwin-*`**: recordings normalise logins anyway, and a world you can talk about ("alice's PR in acme/api") is the goal. The mapping is in the tables above.

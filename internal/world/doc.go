@@ -9,8 +9,10 @@
 // the organisation first and then twenty pull requests (pulls.go). The
 // boundary stories (stories.go, card 015) and the Apps that write to pull
 // requests (appwriters.go, card 151) are layered on top, each in
-// repositories of its own, and each has a generated seed of its own in
-// stories/ (TestStorySeedsAreCurrent).
+// repositories of its own, and each has a generated seed file of its own in
+// stories/ (TestStorySeedsAreCurrent): the story's own events, under a header
+// that extends base.jsonl (StoryFile), which StoryJSONL and the binary join
+// to the base world's.
 package world
 
 //go:generate go run ./gen .
