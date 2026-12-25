@@ -557,8 +557,7 @@ func (u *issueUpdate) updateIssue(ctx context.Context, title *string) ([]eventlo
 }
 
 // updatePull updates a pull request (pullwrite.Update, as pulls/update). Its state_reason
-// is ignored (believed), and so is reopening one that is merged, which pulls/update
-// refuses by name.
+// is ignored (believed).
 func (u *issueUpdate) updatePull(ctx context.Context, title *string) ([]eventlog.Event, error) {
 	ask := pullwrite.PullUpdate{Title: title, Facets: func() ([]eventlog.Payload, error) {
 		err := u.facets(ctx)
@@ -571,7 +570,7 @@ func (u *issueUpdate) updatePull(ctx context.Context, title *string) ([]eventlog
 	if u.req.Body.Set {
 		ask.Body = &u.req.Body.Value // "" for null
 	}
-	if st, ok := u.req.State.Get(); ok && u.is.State != prdomain.Merged {
+	if st, ok := u.req.State.Get(); ok {
 		ask.State = prdomain.State(st)
 	}
 	out, err := pullwrite.Update(*u.is.Pull, ask, u.s.appender(u.x, u.v))
@@ -594,6 +593,7 @@ func (u *issueUpdate) pullRefusal(out pullwrite.UpdateOutcome) error {
 	case pullwrite.UpdateReopenRefused:
 		rf = u.stateRefusals()
 		rf.notAllowed = u.x.unrecorded("reopening a pull request it can't reopen")
+		rf.exists = u.x.unrecorded("reopening a pull request another open one duplicates")
 	case pullwrite.Updated, pullwrite.UpdateBaseUnsupported, pullwrite.UpdateMaintainersUnsupported, pullwrite.UpdateBaseRefused: // it asks for neither
 	}
 	return u.x.domainRefused(rf, out.Refusal)

@@ -40,7 +40,7 @@ A plain issue's, besides the order and the batch: 410 with issues off, over REST
 
 **Not in the tests**: `pulls/update`'s words for a head branch that is missing, as the world that would reach them can't be told (`ref_deleted` of a branch that heads a pull request is refused as not modelled).
 
-**Suspected, not fixed**: a refused `updateIssue` leaves the events before the refused one ([note](../backlog/update-issue-differences.md)); `issues/update` answers a 500 to reopening a pull request another open one duplicates ([card 284](../ready/284-refused-updates-whole.md)).
+**Suspected, not fixed**: a refused `updateIssue` leaves the events before the refused one ([note](../backlog/update-issue-differences.md)); `issues/update` answers a 500 to reopening a pull request another open one duplicates ([card 284](284-refused-updates-whole.md)).
 
 **Items 3 and 4** are [a note again](../backlog/shared-write-commands-next.md).
 

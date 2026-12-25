@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -46,7 +47,8 @@ type updateRung struct {
 
 // climb sends every rung each way to a twin of its own, which has the seed and
 // all that has been mended so far: so what one way appends is never what the next
-// starts from.
+// starts from. One write is one request: whatever it appends, a step clock steps once,
+// and not at all for nothing.
 func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
 	t.Helper()
 	for _, r := range rungs {
@@ -81,11 +83,25 @@ func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
 					}
 					fmt.Fprintf(&got, "\n+%d %s %s", int(ev.At.Sub(before.Clock.Now)/time.Second), ev.Type(), whoseItIs.ReplaceAllString(string(said), "{"))
 				}
+				wantOneStep(t, before, tw.Status())
 				if got.String() != ask.want {
 					t.Errorf("sent %s\n got %s\nwant %s", ask.ask, got.String(), ask.want)
 				}
 			})
 		}
+	}
+}
+
+// wantOneStep checks that a step clock of a second stepped once if the write between the
+// two appended anything, and not at all if it didn't.
+func wantOneStep(t *testing.T, before, after twin.Status) {
+	t.Helper()
+	want := time.Duration(0)
+	if after.Seq > before.Seq {
+		want = time.Second
+	}
+	if moved := after.Clock.Now.Sub(before.Clock.Now); moved != want {
+		t.Errorf("the clock moved %s, want %s", moved, want)
 	}
 }
 

@@ -39,8 +39,8 @@ import (
 //     (024, 047, 052).
 //
 // A write of several causes (updateIssue's title, labels and state) appends
-// one event per cause, in the order the fields are listed here, after every
-// ID has been resolved. Believed: what GitHub answers an input the domain
+// one event per cause, all or none, in the order the fields are listed here,
+// after every ID has been resolved. Believed: what GitHub answers an input the domain
 // refuses for any other reason, which is NOT_IMPLEMENTED.
 
 // blankTitle is GitHub's refusal of an empty title (captured).
@@ -280,15 +280,11 @@ func (m mutationResolver) CreateIssue(ctx context.Context, input model.CreateIss
 	return &model.CreateIssuePayload{ClientMutationID: input.ClientMutationID, Issue: is}, nil
 }
 
-// issueWrites appends an issue mutation's events in order, mapping a refusal
-// as the mutation does.
+// issueWrites appends an issue mutation's events in order, all or none and as
+// one request on the clock, mapping a refusal of any of them as the mutation
+// does.
 func (r *Resolver) issueWrites(ctx context.Context, field string, rf refusals, events []eventlog.Payload) error {
-	for _, p := range events {
-		if err := r.command(ctx, field, p, rf); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.commandAll(ctx, field, events, slices.Repeat([]refusals{rf}, len(events)))
 }
 
 // currentFacets are the issue's labels' names and assignees' logins now.

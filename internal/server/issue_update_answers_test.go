@@ -7,9 +7,8 @@ import (
 )
 
 // The two ways to update a plain issue: REST's issues/update and GraphQL's
-// updateIssue. Each decides for itself. REST's events are one batch, all of one second or
-// none; GraphQL's are appended one at a time in another order, a second apart on a step
-// clock, and those before a refused one stay
+// updateIssue. Each decides for itself. Both append their events as one batch, all of one
+// second or none, each in an order of its own
 // (tasks/backlog/update-issue-differences.md).
 func issueUpdateWays() []updateWay {
 	return []updateWay{patched("issues/update", "issues"), mutated("updateIssue", "id")}
@@ -82,7 +81,7 @@ var issueUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant ta
 		{`{"title":"Mine","labels":["feature"],"type":"Nope","milestone":9,"assignees":["erin"],"state":"closed"}`, `ok
 +0 issue_edited {"title":"Mine"}
 +0 issue_closed {}`},
-		{`title: "Mine", labelIds: [<label feature>], state: CLOSED`, "FORBIDDEN dana does not have the correct permissions to execute `UpdateIssue`\n+0 issue_edited {\"title\":\"Mine\"}"},
+		{`title: "Mine", labelIds: [<label feature>], state: CLOSED`, "FORBIDDEN dana does not have the correct permissions to execute `UpdateIssue`"},
 	}},
 	{"a label that isn't there", "", world.Bob, 14, []updateAsk{
 		notSent,
@@ -102,7 +101,7 @@ var issueUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant ta
 	}},
 	{"an assignee who can't be", "", world.Bob, 14, []updateAsk{
 		{`{"title":"Mine","type":"Nope","labels":[""],"assignees":["erin"],"state":"closed"}`, `422 Validation Failed [{"value":"erin","resource":"Issue","field":"assignees","code":"invalid"}]`},
-		{`title: "Mine", labelIds: [<label feature>], assigneeIds: [<user erin>], state: CLOSED`, "FORBIDDEN bob does not have the correct permissions to execute `UpdateIssue`\n+0 issue_edited {\"title\":\"Mine\"}\n+1 issue_unlabeled {\"label\":\"docs\"}\n+2 issue_labeled {\"label\":\"feature\"}"},
+		{`title: "Mine", labelIds: [<label feature>], assigneeIds: [<user erin>], state: CLOSED`, "FORBIDDEN bob does not have the correct permissions to execute `UpdateIssue`"},
 	}},
 	{"a type that isn't there", "", world.Bob, 14, []updateAsk{
 		{`{"title":"Mine","type":"Nope","labels":[""],"state":"closed","state_reason":"reopened"}`, `501 not implemented: GitHub's answer to an issue type the owner doesn't have`},
@@ -110,9 +109,7 @@ var issueUpdateLadder = []updateRung{ //nolint:gochecknoglobals // a constant ta
 	}},
 	{"a type turned off", "", world.Bob, 14, []updateAsk{
 		{`{"title":"Mine","type":"Old"}`, `501 not implemented: GitHub's answer to a disabled issue type`},
-		{`title: "Mine", issueTypeId: <type Old>, state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updateIssue with an input the twin refuses
-+0 issue_edited {"title":"Mine"}
-+1 issue_closed {}`},
+		{`title: "Mine", issueTypeId: <type Old>, state: CLOSED`, `NOT_IMPLEMENTED not implemented: Mutation.updateIssue with an input the twin refuses`},
 	}},
 	{"a new label's name refused", "", world.Bob, 14, []updateAsk{
 		{`{"title":"Mine","labels":[""],"state":"closed","state_reason":"reopened"}`, `501 not implemented: GitHub's answer to a label name it refuses`},
@@ -190,7 +187,7 @@ var issueUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant t
 +0 issue_reopened {}`},
 		{`state: OPEN, title: "Mine"`, `ok
 +0 issue_edited {"title":"Mine"}
-+1 issue_reopened {}`},
++0 issue_reopened {}`},
 	}},
 	{"a type, in any case", "", world.Bob, 14, []updateAsk{
 		{`{"type":"bug"}`, `ok
@@ -211,12 +208,12 @@ var issueUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant t
 +0 issue_assigned {"user":"mia"}`},
 		{`labelIds: [<label docs>, <label feature>], assigneeIds: [<user alice>, <user mia>], milestoneId: <milestone v1.0>`, `ok
 +0 issue_unlabeled {"label":"bug"}
-+1 issue_labeled {"label":"docs"}
-+2 issue_labeled {"label":"feature"}
-+3 issue_unassigned {"user":"bob"}
-+4 issue_assigned {"user":"alice"}
-+5 issue_assigned {"user":"mia"}
-+6 issue_milestoned {"milestone":1}`},
++0 issue_labeled {"label":"docs"}
++0 issue_labeled {"label":"feature"}
++0 issue_unassigned {"user":"bob"}
++0 issue_assigned {"user":"alice"}
++0 issue_assigned {"user":"mia"}
++0 issue_milestoned {"milestone":1}`},
 	}},
 	{"sets emptied", "", world.Bob, 13, []updateAsk{
 		{`{"labels":[],"assignees":[],"milestone":null}`, `ok
@@ -225,8 +222,8 @@ var issueUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant t
 +0 issue_unassigned {"user":"bob"}`},
 		{`labelIds: [], assigneeIds: [], milestoneId: null`, `ok
 +0 issue_unlabeled {"label":"bug"}
-+1 issue_unassigned {"user":"bob"}
-+2 issue_demilestoned {}`},
++0 issue_unassigned {"user":"bob"}
++0 issue_demilestoned {}`},
 	}},
 	{"everything", "", world.Bob, 14, []updateAsk{
 		{`{"title":"Mine","body":"Now said","state":"closed","assignees":["bob"],"labels":["bug"],"milestone":1,"type":"Bug"}`, `ok
@@ -239,12 +236,12 @@ var issueUpdateChoices = []updateRung{ //nolint:gochecknoglobals // a constant t
 +0 issue_closed {}`},
 		{`title: "Mine", body: "Now said", state: CLOSED, assigneeIds: [<user bob>], labelIds: [<label bug>], milestoneId: <milestone v1.0>, issueTypeId: <type Bug>`, `ok
 +0 issue_edited {"title":"Mine","body":"Now said"}
-+1 issue_unlabeled {"label":"docs"}
-+2 issue_labeled {"label":"bug"}
-+3 issue_assigned {"user":"bob"}
-+4 issue_milestoned {"milestone":1}
-+5 issue_closed {}
-+6 issue_type_changed {"type":"Bug"}`},
++0 issue_unlabeled {"label":"docs"}
++0 issue_labeled {"label":"bug"}
++0 issue_assigned {"user":"bob"}
++0 issue_milestoned {"milestone":1}
++0 issue_closed {}
++0 issue_type_changed {"type":"Bug"}`},
 	}},
 	{"the same type and milestone", `{"actor":"bob","type":"issue_type_changed","payload":{"repo":"acme/api","number":14,"type":"Bug"}}
 {"actor":"bob","type":"issue_milestoned","payload":{"repo":"acme/api","number":14,"milestone":1}}`, world.Bob, 14, []updateAsk{
