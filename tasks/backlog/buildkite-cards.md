@@ -142,6 +142,6 @@ A client in a test that makes a pipeline, starts a build, hears `build.finished`
 - **Flow control** (`if`, `trigger`, `group`, matrix, parallelism, concurrency, intermediate builds, schedules): the next slice, after K5 shows how the function grows.
 - **Who may do what** (teams, pipeline permissions): a design section first.
 - **GraphQL**: after K1 pins the schema, with its own codegen card.
-- **The link to GitHub**: after both twins' slice 1, with an engine card for two logs on one clock.
+- **The link to GitHub**: after both twins' slice 1, with an engine card for two logs on one clock: one lock over both shells, and a step that finds the next due time in either log before it moves the clock (shown to be missing in card 297's review).
 - **The Stacks API, metrics, the Agent API, a real agent**: late milestones, the last from the agent's source.
 - **Captures**: plans by role are written with K10, and run when the owner has [an account](../../docs/buildkite.md#evidence).

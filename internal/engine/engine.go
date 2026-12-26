@@ -78,7 +78,8 @@ var (
 // passed in: nothing in the engine reads the wall clock or a global generator.
 type Config struct {
 	// Clock is the simulated clock, required. The twin takes it over: after
-	// New, only the twin may move it.
+	// New, only the twin may move it, and no second twin may share it
+	// (docs/server.md#the-engine).
 	Clock *clock.Clock
 	// Rand is the seeded source, required. The engine draws nothing from it, and
 	// says its seed (Status).
