@@ -71,60 +71,74 @@ func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 	return x, err
 }
 
-// workflowRun is the workflow run a suite is, nil for a suite not GitHub
-// Actions'.
-func (e *env) workflowRun(ctx context.Context, suite int64) (*WorkflowRun, error) {
-	runs, err := queryAll(ctx, e.db, scanWorkflowRun, `SELECT `+workflowRunColumns+workflowRunFrom+` WHERE wr.suite_id = ?`, suite)
+// workflowRuns are the workflow runs that suites are, by suite: none for a suite not
+// GitHub Actions'.
+func (e *env) workflowRuns(ctx context.Context, suites []int64) (map[int64]*WorkflowRun, error) {
+	list := idList(suites)
+	runs, err := queryAll(ctx, e.db, scanWorkflowRun, `SELECT `+workflowRunColumns+workflowRunFrom+` WHERE wr.suite_id IN `+inList+` ORDER BY wr.suite_id`, list)
 	if err != nil || len(runs) == 0 {
 		return nil, err
 	}
-	repo, err := e.repo(ctx, runs[0].RepoID)
+	plans, err := workflowPlans(ctx, e.db, suites)
 	if err != nil {
 		return nil, err
 	}
-	run := &runs[0]
-	run.Repo = repo.FullName()
-	if run.headRepoID.Valid {
-		if run.headRepoID.Int64 != run.RepoID {
-			repo, err = e.repo(ctx, run.headRepoID.Int64)
-		}
-		if err == nil {
-			run.HeadRepository = &repo
-		} else if !errors.Is(err, ErrNotFound) {
+	out := make(map[int64]*WorkflowRun, len(runs))
+	hidden := map[int64]bool{} // forks the viewer can't see, asked for once
+	for i := range runs {
+		run := &runs[i]
+		repo, err := e.repo(ctx, run.RepoID)
+		if err != nil {
 			return nil, err
 		}
+		run.Repo, run.Plan = repo.FullName(), plans[run.SuiteID]
+		if head := run.headRepoID; head.Valid && !hidden[head.Int64] {
+			switch repo, err := e.repo(ctx, head.Int64); {
+			case err == nil:
+				run.HeadRepository = &repo
+			case errors.Is(err, ErrNotFound):
+				hidden[head.Int64] = true
+			default:
+				return nil, err
+			}
+		}
+		out[run.SuiteID] = run
 	}
-	run.Plan, err = workflowPlan(ctx, e.db, suite)
-	return run, err
+	return out, nil
 }
 
 // workflowPlan is the plan of the workflow run a suite is, nil for a suite not
 // GitHub Actions'.
 func workflowPlan(ctx context.Context, q projection.Querier, suite int64) (prdomain.Plan, error) {
-	return queryAll(ctx, q, func(rows *sql.Rows) (prdomain.PlannedJob, error) {
+	plans, err := workflowPlans(ctx, q, []int64{suite})
+	return plans[suite], err
+}
+
+// workflowPlans are the plans of the workflow runs that suites are, by suite.
+func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (map[int64]prdomain.Plan, error) {
+	out := map[int64]prdomain.Plan{}
+	_, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) {
+		var suite int64
 		var j prdomain.PlannedJob
 		var labels, needs string
-		if err := rows.Scan(&j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.ContinueOnError); err != nil {
-			return j, scanErr(err)
+		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.ContinueOnError); err != nil {
+			return struct{}{}, scanErr(err)
 		}
-		return j, errors.Join(unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
-	}, `SELECT job_key, name, matrix_name, labels, needs, runs_when, continue_on_error FROM workflow_plan_jobs WHERE suite_id = ? ORDER BY pos`, suite)
+		err := errors.Join(unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
+		out[suite] = append(out[suite], j)
+		return struct{}{}, err
+	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, continue_on_error FROM workflow_plan_jobs
+		WHERE suite_id IN `+inList+` ORDER BY suite_id, pos`, idList(suites))
+	return out, err
 }
 
 // runJobs are a workflow run's jobs as read now, by their place in its plan.
 func runJobs(ctx context.Context, q projection.Querier, suite int64) (prdomain.RunJobs, error) {
-	jobs := prdomain.RunJobs{}
-	_, err := queryAll(ctx, q, func(rows *sql.Rows) (int, error) {
-		var (
-			place              int
-			status, conclusion sql.NullString
-		)
-		err := scanErr(rows.Scan(&place, &status, &conclusion))
-		jobs[place] = prdomain.SuiteRun{Status: prdomain.CheckStatus(status.String), Conclusion: prdomain.CheckConclusion(conclusion.String)}
-		return place, err
-	}, `SELECT c.job, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, CASE WHEN `+staleNow+` THEN 'stale' ELSE c.conclusion END
-		FROM check_runs c WHERE c.suite_id = ? ORDER BY c.id`, suite)
-	return jobs, err
+	runs, err := suiteRuns(ctx, q, []int64{suite})
+	if err != nil {
+		return nil, err
+	}
+	return runs[suite].jobs, nil
 }
 
 func unmarshalList(text string, into *[]string) error {
@@ -161,59 +175,67 @@ func (r *Reader) WorkflowJob(ctx context.Context, v Viewer, repoID, runID int64)
 	if err != nil {
 		return Job{}, err
 	}
-	run, err := e.workflowRun(ctx, check.SuiteID)
+	jobs, err := e.workflowJobs(ctx, check.SuiteID, []CheckRun{check})
 	if err != nil {
 		return Job{}, err
 	}
-	if run == nil {
-		return Job{}, fmt.Errorf("%w: job %d", ErrNotFound, runID)
+	return jobs[0], nil
+}
+
+// workflowJobs are check runs of one suite as the jobs of the workflow run it is, or
+// ErrNotFound if it isn't one.
+func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) ([]Job, error) {
+	runs, err := e.workflowRuns(ctx, []int64{suite})
+	if err != nil {
+		return nil, err
 	}
-	jobs, err := queryAll(ctx, e.db, func(rows *sql.Rows) (Job, error) {
+	run := runs[suite]
+	if run == nil {
+		return nil, fmt.Errorf("%w: check suite %d is no workflow run", ErrNotFound, suite)
+	}
+	list := make([]int64, len(checks))
+	out := make([]Job, len(checks))
+	at := make(map[int64]*Job, len(checks))
+	for i, c := range checks {
+		list[i], out[i] = c.ID, Job{CheckRun: c, Run: *run}
+		at[c.ID] = &out[i]
+	}
+	if _, err := queryAll(ctx, e.db, func(rows *sql.Rows) (struct{}, error) {
 		var (
+			check       int64
 			place       int
 			id, groupID sql.NullInt64
 			name, group sql.NullString
 			branch      sql.NullString
 		)
-		if err := rows.Scan(&place, &branch, &id, &name, &groupID, &group); err != nil {
-			return Job{}, scanErr(err)
+		if err := rows.Scan(&check, &place, &branch, &id, &name, &groupID, &group); err != nil {
+			return struct{}{}, scanErr(err)
 		}
-		j := Job{CheckRun: check, Run: *run, HeadBranch: optional(branch)}
-		if labels, ok := run.Plan.LabelsOf(place, check.Conclusion == prdomain.ConclusionSkipped); ok {
+		j := at[check]
+		j.HeadBranch = optional(branch)
+		if labels, ok := run.Plan.LabelsOf(place, j.Conclusion == prdomain.ConclusionSkipped); ok {
 			j.Labels = append([]string{}, labels...)
 		}
 		if id.Valid {
 			j.Runner = &prdomain.JobRunner{ID: id.Int64, Name: name.String, GroupID: groupID.Int64, GroupName: group.String}
 		}
-		return j, nil
-	}, `SELECT c.job, s.head_branch, r.id, r.name, r.group_id, r.group_name
+		return struct{}{}, nil
+	}, `SELECT c.id, c.job, s.head_branch, r.id, r.name, r.group_id, r.group_name
 		FROM check_runs c JOIN check_suites s ON s.id = c.suite_id
-		LEFT JOIN job_runners r ON r.run_id = c.id WHERE c.id = ?`, runID)
-	if err != nil {
-		return Job{}, err
-	}
-	if len(jobs) == 0 {
-		return Job{}, fmt.Errorf("%w: job %d", ErrNotFound, runID)
-	}
-	jobs[0].Steps, err = r.CheckRunSteps(ctx, v, repoID, runID)
-	return jobs[0], err
-}
-
-// WorkflowRunPulls are a run's pull_requests: the open ones, in any repository the
-// viewer can see, that come from the run's repository and whose head, as read now,
-// is the run's branch or its commit. So a run of main has those that take main into
-// a fork, and a run for a fork's pull request has none (both observed,
-// docs/public-ci.md). In the order they were opened (twin).
-func (r *Reader) WorkflowRunPulls(ctx context.Context, v Viewer, s CheckSuite) ([]Pull, error) {
-	if s.WorkflowRun == nil || s.WorkflowRun.headRepoID.Int64 != s.RepoID {
-		return []Pull{}, nil
-	}
-	e, err := r.checkEnv(ctx, v, s.RepoID)
-	if err != nil {
+		LEFT JOIN job_runners r ON r.run_id = c.id WHERE c.id IN `+inList+` ORDER BY c.id`, idList(list)); err != nil {
 		return nil, err
 	}
-	return e.pullsWhere(ctx, `p.head_repo_id = ? AND i.state = 'open'
-		AND (p.head_branch = ? AND NOT p.head_deleted OR (`+shownHeadSHA+`) = ?) ORDER BY p.id`, s.RepoID, s.HeadBranch, s.HeadSHA)
+	steps, err := checkSteps(ctx, e.db, list)
+	for i := range out {
+		out[i].Steps = steps[out[i].ID]
+	}
+	return out, err
+}
+
+// WorkflowRunPulls are a run's pull_requests, as WorkflowRunsPulls has them.
+func (r *Reader) WorkflowRunPulls(ctx context.Context, v Viewer, s CheckSuite) ([]Pull, error) {
+	of, err := r.WorkflowRunsPulls(ctx, v, s.RepoID, []CheckSuite{s})
+	return of[s.ID], err
 }
 
 // WorkflowRunSuite is the suite of the repository's workflow run with the
@@ -223,15 +245,11 @@ func (r *Reader) WorkflowRunSuite(ctx context.Context, v Viewer, repoID, runID i
 	if err != nil {
 		return CheckSuite{}, err
 	}
-	runs, err := queryAll(ctx, e.db, scanWorkflowRun, `SELECT `+workflowRunColumns+workflowRunFrom+`
-		WHERE w.repo_id = ? AND wr.run_id = ? ORDER BY wr.run_attempt DESC LIMIT 1`, repoID, runID)
+	suite, err := e.suiteOfRun(ctx, repoID, runID)
 	if err != nil {
 		return CheckSuite{}, err
 	}
-	if len(runs) == 0 {
-		return CheckSuite{}, fmt.Errorf("%w: workflow run %d", ErrNotFound, runID)
-	}
-	return r.CheckSuite(ctx, v, repoID, runs[0].SuiteID)
+	return r.CheckSuite(ctx, v, repoID, suite)
 }
 
 // Workflow is the repository's workflow with the database ID, or
@@ -251,16 +269,7 @@ func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, 
 	if err != nil {
 		return Workflow{}, err
 	}
-	out, err := queryAll(ctx, e.db, func(rows *sql.Rows) (Workflow, error) {
-		var w Workflow
-		var created string
-		if err := rows.Scan(&w.ID, &w.RepoID, &w.Path, &w.Name, &created); err != nil {
-			return w, scanErr(err)
-		}
-		var err error
-		w.CreatedAt, err = parseTime(created, "workflow created_at", w.ID)
-		return w, err
-	}, `SELECT id, repo_id, path, name, created_at FROM workflows WHERE repo_id = ? AND `+cond, repoID, arg)
+	out, err := queryAll(ctx, e.db, scanWorkflow, `SELECT id, repo_id, path, name, created_at FROM workflows WHERE repo_id = ? AND `+cond, repoID, arg)
 	if err != nil {
 		return Workflow{}, err
 	}
@@ -268,6 +277,17 @@ func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, 
 		return Workflow{}, fmt.Errorf("%w: %s", ErrNotFound, what)
 	}
 	return out[0], nil
+}
+
+func scanWorkflow(rows *sql.Rows) (Workflow, error) {
+	var w Workflow
+	var created string
+	if err := rows.Scan(&w.ID, &w.RepoID, &w.Path, &w.Name, &created); err != nil {
+		return w, scanErr(err)
+	}
+	var err error
+	w.CreatedAt, err = parseTime(created, "workflow created_at", w.ID)
+	return w, err
 }
 
 // CheckStep is a step of a GitHub Actions job, as its latest report gave it.
@@ -290,19 +310,30 @@ func (r *Reader) CheckRunSteps(ctx context.Context, v Viewer, repoID, runID int6
 	if err != nil {
 		return nil, err
 	}
-	return queryAll(ctx, e.db, func(rows *sql.Rows) (CheckStep, error) {
+	steps, err := checkSteps(ctx, e.db, []int64{runID})
+	return steps[runID], err
+}
+
+// checkSteps are the steps of each of the check runs, by number.
+func checkSteps(ctx context.Context, q projection.Querier, runs []int64) (map[int64][]CheckStep, error) {
+	out := map[int64][]CheckStep{}
+	_, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) {
+		var run int64
 		var s CheckStep
 		var status string
 		var conclusion, started, completed, external sql.NullString
-		if err := rows.Scan(&s.Name, &s.Number, &status, &conclusion, &started, &completed, &external); err != nil {
-			return s, scanErr(err)
+		if err := rows.Scan(&run, &s.Name, &s.Number, &status, &conclusion, &started, &completed, &external); err != nil {
+			return struct{}{}, scanErr(err)
 		}
 		s.Status, s.Conclusion, s.ExternalID = prdomain.CheckStatus(status), prdomain.CheckConclusion(conclusion.String), optional(external)
 		var err error
-		if s.StartedAt, err = parseOptionalTime(started, "check step started_at", runID); err != nil {
-			return s, err
+		if s.StartedAt, err = parseOptionalTime(started, "check step started_at", run); err != nil {
+			return struct{}{}, err
 		}
-		s.CompletedAt, err = parseOptionalTime(completed, "check step completed_at", runID)
-		return s, err
-	}, `SELECT name, number, status, conclusion, started_at, completed_at, external_id FROM check_steps WHERE run_id = ? ORDER BY number`, runID)
+		s.CompletedAt, err = parseOptionalTime(completed, "check step completed_at", run)
+		out[run] = append(out[run], s)
+		return struct{}{}, err
+	}, `SELECT run_id, name, number, status, conclusion, started_at, completed_at, external_id FROM check_steps
+		WHERE run_id IN `+inList+` ORDER BY run_id, number`, idList(runs))
+	return out, err
 }

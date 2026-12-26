@@ -764,6 +764,9 @@ func (r *Reader) Commit(ctx context.Context, v Viewer, repoID int64, sha string)
 	if err != nil {
 		return Commit{}, err
 	}
+	if c, ok := memoOf(ctx).commit(commitKey{r.memoKey(v, repoID), sha}); ok {
+		return c, nil // PreloadCommits read it
+	}
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return Commit{}, err
 	}

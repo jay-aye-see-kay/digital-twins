@@ -53,7 +53,10 @@ Written before the first request. At most 60 `GET`s of `api.github.com`, with no
 | `updated_at` of a finished run is its last job's end, or a second later. Of one in progress, the second after a job last started | 002, 004, 019, 020, 030, 055, 056 | A20 |
 | **A run goes back to `queued`.** Run 51940603533 read `in_progress` at 11:50:00. At 11:50:17 it had 53 jobs: 26 in progress, 27 completed and none queued. At 11:51:23 it read `queued`, in the same attempt, with `updated_at` 11:51:00. Its build and test jobs that had finished took 8 to 25 minutes, so most of the 26 were very probably still running, beside a queued job that wasn't seen | 055, 056, 065 | A22, the run's status |
 | Runs made on 2026-10-23 and 2026-10-29 still read `queued` on 2026-12-26. Whether they have a job isn't known | 065 | A14 |
-| `total_count` of the runs with one `status` stops at 2,500, where the description says at most 1,000 results | 002, 003, 021, 022 | Lists of runs |
+| `total_count` of the runs with one `status` stops at 2,500, where the description says at most 1,000 results, and `Link`'s last page is of that count: 25 of 100 a page. One of 1,486 has all its 50 pages of 30 linked. No page after the first was read | 002 to 006, 022, 025, 026 | A26, lists of runs |
+| Runs are listed by `created_at`, newest first, one that was run again too. Those of one second are in no order of their IDs: about half follow a lower one | 002 to 006, 022, 055, 065 | Lists of runs |
+| Jobs are listed by ID, oldest first, in nine runs | 009, 014, 016, 019, 020, 028, 030, 032, 033, 056 | Lists of jobs |
+| A page of 30 of the runs that are `queued` has 28, though more pages follow: GitHub leaves some out, we suppose ones that had moved on since they were found. The twin's pages are full | 065 | Lists of runs |
 
 ### Beside the twin's bodies
 
@@ -95,6 +98,7 @@ The 56th request was refused by the rate limit (066), so none followed. Somethin
 | Question | What it would take |
 | --- | --- |
 | A8, and when a run reads `queued`: a job that is queued beside others | Two requests: `runs?status=queued`, then the jobs of one of them at once |
+| A26: what is after the 1,000th run of a list with a filter | One request: `runs?status=success&per_page=100&page=11` of a busy repository |
 | K10: a cancelled build's status | Two requests: a pull request's commits, then the statuses of one replaced soon after it was pushed, in a repository that cancels intermediate builds |
 | A2: a failed job with `continue_on_error`, a job that timed out, a job cancelled alone | A workflow of our own: [sitting C](test-org.md#runbook-milestone-5s-captures), with three more jobs |
 | The rest | As the designs say |

@@ -103,10 +103,12 @@ type checkRunRow struct {
 	created              string
 }
 
-func scanCheckRun(rows *sql.Rows) (checkRunRow, error) {
+func scanCheckRun(rows *sql.Rows) (checkRunRow, error) { return scanCheckRunRow(rows.Scan) }
+
+func scanCheckRunRow(scan func(dest ...any) error) (checkRunRow, error) {
 	var x checkRunRow
 	r := &x.run
-	err := rows.Scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name, &x.status, &x.conclusion,
+	err := scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name, &x.status, &x.conclusion,
 		&x.started, &x.completed, &x.details, &x.external, &x.title, &x.summary, &x.text, &r.Output.AnnotationsCount, &x.created, &r.WorkflowRunID)
 	return x, scanErr(err)
 }

@@ -25,7 +25,9 @@ A run told by a seed or `/_twin/events`, with its plan; its jobs queued and skip
 
 Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by its ID. The same bodies are sent by [webhooks](#webhooks) as a run and its jobs go on.
 
-Not yet: the lists, cancelling, re-runs, workflow files, and everything after them ([the cards](../tasks/backlog/actions-cards.md)). GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
+[The lists](#the-lists) of them, over REST, and `Workflow.runs` over GraphQL.
+
+Not yet: cancelling, re-runs, workflow files, and everything after them ([the cards](../tasks/backlog/actions-cards.md)). GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
 
 ## Decisions to make
 
@@ -237,17 +239,36 @@ Built, over REST in both versions, for anyone who can read the repository. [`rep
 - **Who**: a classic token needs `repo` for a private repository, else a 404 (D, P). An App needs `actions` at read (P). Each page adds that no permission is needed "if only public resources are requested", which the twin doesn't follow for any operation: its 403 to such an App on a public repository is probably not GitHub's ([backlog](../tasks/backlog/apps-public-reads.md)).
 - Another App's check run is no job, a 404 (I).
 
-### The lists, and GraphQL
+### The lists
 
-| REST | Notes |
+Built, over REST in both versions ([`service_actions_lists.go`](../internal/github/rest/service_actions_lists.go)), for whoever may read [one of the things listed](#a-run-a-job-and-a-workflow), each of which is as it is read alone.
+
+| REST | What it lists |
 | --- | --- |
-| `GET …/actions/runs`, `…/workflows/{id}/runs` | Newest first (I). `status` takes a status or a conclusion (D). With any filter, up to 1,000 results (D). `created` takes a range in search's syntax (D) |
-| `GET …/actions/runs/{id}/attempts/{n}` | An attempt has its own status, times and `triggering_actor`; `previous_attempt_url` links back (D) |
-| `GET …/runs/{id}/jobs`, `…/attempts/{n}/jobs` | [A job](#a-run-a-job-and-a-workflow) each |
-| `GET …/actions/workflows` | Until files are read, a repository whose default branch has a workflow file that no run has named answers the list with "not implemented", rather than leave it out |
+| `GET …/actions/runs`, `…/actions/workflows/{id or file}/runs` | Runs by `created_at`, newest first, a re-run where it was (O). In one second GitHub's are in no order of their IDs (O); the twin's are newest first (twin) |
+| `GET …/actions/runs/{id}/jobs` | Jobs by ID, oldest first (O). `filter` takes `latest` or `all` (D), which are the same until there are re-runs |
+| `GET …/actions/workflows` | Workflows by ID, oldest first (believed, as the description's example is) |
+| `GET …/actions/runs/{id}/artifacts` | Nothing, for a run there is: no event can say that a run left an artifact. `gh run view` asks it of every run, and fails without an answer. What [artifacts](#later) will change |
 
-- **Who may write**: a classic token needs `repo` (D), an App `actions` at write (P).
-- **GraphQL** adds `Workflow.runs` and, with files, `WorkflowRun.file`. The rest of a run is its suite's.
+**Filters** of the lists of runs. Several narrow each other (I).
+
+| Parameter | Keeps |
+| --- | --- |
+| `status` | A status or a conclusion (D), as the run reads at that moment: so a run that has started can be under [`queued`](#derived-state). No run of the twin's is `requested`, `waiting`, `pending`, `action_required` or `neutral`, so those lists are empty |
+| `actor` | Who triggered the first attempt, in any case (believed). An unknown login has no runs (believed) |
+| `branch` | The run's `head_branch`, a fork's too (I), or a tag, exactly |
+| `event`, `head_sha`, `check_suite_id` | Exactly. A SHA has to be whole |
+| `created` | A date or a range in [search's syntax](rest-organisation.md#search) (P): `>=2026-01-01`, `2026-01-01..2026-01-31`, `*..2026-01-01T09:00:00Z`. A date is its whole day, in UTC (believed) |
+| `exclude_pull_requests` | Every run, with `pull_requests` empty (D). It is no filter |
+
+- **A list with a filter has 1,000 runs at most** (P), of a `total_count` that stops at 2,500 (O, of six lists). GitHub's `Link` goes on to the last page of that count (O: 25 of 100), so the pages after the 1,000th run are there and empty (believed, A26). To read more, narrow `created`. A list without a filter has and counts every run (I).
+- **A value whose reading isn't known is refused by name**: an empty one, a status the description doesn't list, a short SHA, a date in another form, such as one whose `+` wasn't escaped as `%2B`.
+- **A page with a run or a job that the twin can't represent is refused** by name, with the cause and its ID, as one [read alone](#a-run-a-job-and-a-workflow) is: a gap in a list would be seen by nobody. The other pages answer, as does a filter that leaves it out. A run is refused only when its fork is deleted or unseen or can't be told; a job only when it is a skipped matrix over different labels or went stale, and the list of runs isn't touched by either.
+- **The list of workflows** is refused, whichever page is asked, while the default branch has a `.yml` or `.yaml` file in `.github/workflows/` that no run has named, and names it. A workflow whose file isn't there any more is still listed as `active` (believed).
+- **Cost**: a page takes the same number of queries whatever its size, but for the open pull requests its runs are for, at two each, and none with `exclude_pull_requests`. `status` works out the state of every run that the other filters keep.
+- **GraphQL** has only `Workflow.runs`: by `CREATED_AT`, newest first unless told (D), ties by ID (twin), without a cap (I). It has no list of a repository's runs or workflows, so a client goes there from a run it knows, or by `node(id:)`. With files it adds `WorkflowRun.file`. The rest of a run is its suite's.
+
+Not built: `GET …/actions/runs/{id}/attempts/{n}` and its `jobs`. An attempt has its own status, times and `triggering_actor`, and `previous_attempt_url` links back (D). **Who may write**: a classic token needs `repo` (D), an App `actions` at write (P).
 
 ## A workflow file
 
@@ -338,12 +359,13 @@ By name, before anything is recorded, as elsewhere.
 | A23 | In what order do `workflow_run`, `workflow_job`, `check_run` and `check_suite` come for one change, and how far apart? | Open: a delivery isn't public. P: GitHub [promises no order](webhooks.md#time-and-failure) | Capture. [As above](#webhooks), in one second |
 | A24 | What does a repository's or an organisation's own webhook say of a private fork that a run comes from, or that a run's branch has a pull request into? | Open | Capture, with a private fork. The run is withheld, the pull request left out |
 | A25 | Is a run's status in `in_progress`'s payload `in_progress` when other jobs are still queued? | D: the schema allows `queued` there | Capture. What REST reads then, by A22 |
+| A26 | What is after the 1,000th run of a list with a filter? | P: "up to 1,000 results for each search". O: the count and the last page's link go on to 2,500, which the page doesn't say | [One request](public-ci.md#what-is-left). Empty pages |
 
 **A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7, A12 and A23 to A25.
 
 ## Sources
 
 - **spec, schema**: `specs/github/`, both REST versions with their webhook schemas, and the GraphQL schema.
-- **P**, read 2026-12-26 for what is built, beside [the pages](public-ci.md#sources) the questions were answered from, under `docs.github.com/en/actions/reference/workflows-and-actions`: `workflow-syntax` (`jobs.<job_id>`, `needs`, `if`, `continue-on-error`, `fail-fast`), `expressions` (the status check functions), `contexts` (`run_number`), `workflow-cancellation`; and "About status checks" and "Troubleshooting required status checks" (a skipped job passes a required check). Under `docs.github.com/en/rest`: `actions/workflow-runs`, `actions/workflow-jobs` and `actions/workflows` (each "Get a …", its token and its permission), and `authentication/permissions-required-for-github-apps`.
+- **P**, read 2026-12-26 for what is built, beside [the pages](public-ci.md#sources) the questions were answered from, under `docs.github.com/en/actions/reference/workflows-and-actions`: `workflow-syntax` (`jobs.<job_id>`, `needs`, `if`, `continue-on-error`, `fail-fast`), `expressions` (the status check functions), `contexts` (`run_number`), `workflow-cancellation`; and "About status checks" and "Troubleshooting required status checks" (a skipped job passes a required check). Under `docs.github.com/en/rest`: `actions/workflow-runs`, `actions/workflow-jobs` and `actions/workflows` (each "Get a …" and "List …", its token and its permission, and the limit on filtered runs), `search-github/…/understanding-the-search-syntax` (dates), and `authentication/permissions-required-for-github-apps`.
 - **P**, read 2026-12-27 for the [webhooks](#webhooks): "Webhook events and payloads" (`workflow_job`, `workflow_run`: the permission, who can subscribe, and the words for `completed`; those for the other actions are the description's), and "Events that trigger workflows" (`workflow_run`).
 - **From memory (M)**, to be read before the cards that use them, all under `docs.github.com/en/actions`: the other events that trigger workflows, re-running a run, and usage limits.

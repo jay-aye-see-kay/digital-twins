@@ -345,3 +345,7 @@ nullable-simple-commit.committer: name email
 job: id run_id run_url run_attempt node_id head_sha url html_url status conclusion created_at started_at completed_at name steps check_run_url labels runner_id runner_name runner_group_id runner_group_name workflow_name head_branch
 job.steps: status conclusion name number started_at completed_at
 workflow: id node_id name path state created_at updated_at url html_url badge_url
+
+# A run's artifacts (card 305): the twin has none to list, so only what tells one apart
+# is generated.
+artifact: id name

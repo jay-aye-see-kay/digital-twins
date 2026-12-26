@@ -1,6 +1,9 @@
 package agreement
 
 import (
+	"fmt"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -111,6 +114,17 @@ func inUTC(v any, present bool) (any, bool) {
 	return at.UTC().Format(time.RFC3339), present
 }
 
+// suiteOfRun is the check suite a "owner/name#id" workflow run is.
+func suiteOfRun(c *client, run string) string {
+	c.t.Helper()
+	repo, id, _ := strings.Cut(run, "#")
+	n, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	return fmt.Sprintf("%s#%d", repo, n-1)
+}
+
 func actionsEntities() []entity {
 	one := func(name, op, path, typename string, kind ids.Kind, cols []column, only []reasoned, subjects func(cast) []string) entity {
 		return entity{
@@ -127,7 +141,38 @@ func actionsEntities() []entity {
 			},
 		}
 	}
+	// The lists (card 305). A repository's runs and workflows are lists GraphQL has none
+	// of (checkRESTUnmatched).
+	list := func(name, op, under, key string, covers []string, cols []column, only []reasoned, typename string, subjects func(cast) []string,
+		graphql func(*client, world.Viewer, string, variant) result) entity {
+		return entity{
+			name: name, shard: shardChecks, ops: []string{op}, nodeType: typename, columns: cols, restOnly: only, gqlCovers: covers,
+			subjects: subjects, restWant: checkRunWant, graphql: graphql,
+			rest: func(c *client, v world.Viewer, s string, _ variant) result {
+				c.t.Helper()
+				repo, id, _ := strings.Cut(s, "#")
+				return restList(c, v, "/repos/"+repo+"/actions/"+strings.Replace(under, "{id}", id, 1), key, cols)
+			},
+		}
+	}
 	return []entity{
+		list("workflow's runs", "actions/list-workflow-runs", "workflows/{id}/runs", "workflow_runs",
+			append([]string{"Workflow.runs"}, checkConnectionCovers("WorkflowRun")...), workflowRunCols, workflowRunOnlyREST, "WorkflowRun",
+			func(c cast) []string { return c.workflows },
+			func(c *client, v world.Viewer, s string, _ variant) result {
+				c.t.Helper()
+				return gqlCheckList(c, v, checkNodeQuery(c, s, ids.Workflow, "Workflow"), "runs", "", workflowRunCols)
+			}),
+		list("workflow run's jobs", "actions/list-jobs-for-workflow-run", "runs/{id}/jobs", "jobs", nil, workflowJobCols, workflowJobOnlyREST, "CheckRun",
+			func(c cast) []string { return c.workflowRuns },
+			func(c *client, v world.Viewer, s string, _ variant) result {
+				c.t.Helper()
+				// They are the check runs of the run's suite, the ID before its own, which
+				// GraphQL lists newest first and REST's jobs oldest first (observed).
+				out := gqlCheckList(c, v, checkNodeQuery(c, suiteOfRun(c, s), ids.CheckSuite, "CheckSuite"), "checkRuns", "", workflowJobCols)
+				slices.Reverse(out.rows)
+				return out
+			}),
 		one("workflow run", "actions/get-workflow-run", "runs", "WorkflowRun", ids.WorkflowRun, workflowRunCols, workflowRunOnlyREST,
 			func(c cast) []string { return c.workflowRuns }),
 		one("workflow job", "actions/get-job-for-workflow-run", "jobs", "CheckRun", ids.CheckRun, workflowJobCols, workflowJobOnlyREST,
