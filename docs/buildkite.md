@@ -37,13 +37,13 @@ Each was accepted as recommended on 2026-12-26.
 **3. Twins talk only over real HTTP.** GitHub's twin posts its webhook to the Buildkite twin's address, and the Buildkite twin posts commit statuses to the GitHub twin's REST API with an installation token. No call in process.
 
 - _Why_: each twin then also works against the real other service, and neither can lean on something the real one doesn't offer. The link is tested as a consumer of both.
-- _Cost_: a second outbox, for calls owed to GitHub. It is the same mechanism as [webhooks](webhooks.md#the-decision), which the Buildkite twin needs anyway for its own.
+- _Cost_: calls owed to GitHub, beside the twin's own webhooks. Both are in the one [outbox](server.md#the-outbox) that the Buildkite twin needs anyway.
 - _To change later_: nothing to undo; a shortcut could be added, and shouldn't be.
 
 **4. The engine is opened by parameter, now, and GitHub's packages don't move.** Two cards before any Buildkite code: the twin's shell (the lock, the append function, the clock, `/_twin`) takes its domains and projections as arguments, and the webhook outbox and sender come apart from GitHub's payload rules. A lint rule: the engine imports no twin, and no twin the other.
 
 - _Options_: move GitHub's domains under `internal/github` first; or copy the shell for Buildkite.
-- _Built_: the first of the two cards, as [the engine](server.md#the-engine). `internal/webhook` still imports GitHub's domains.
+- _Built_: both, as [the engine](server.md#the-engine) and [its outbox](server.md#the-outbox). `internal/webhook` is GitHub's rules for it, and still imports GitHub's domains.
 - _Why_: a move conflicts with every card in flight; a copy is two shells to keep in step.
 - _To change later_: the big move can still be done in a quiet moment. Nothing here makes it harder.
 

@@ -1,0 +1,111 @@
+package outbox
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+)
+
+// How a call's state changes as it is sent. Each of these is called holding the
+// twin, and the sending between take and the attempt's event is not.
+
+// Settled reports whether there is nothing left to send: no call is owed, in
+// flight or blocked. due is when the first that is owed falls due, nil if none is.
+// They are all there are, in the order of their IDs.
+func Settled(calls []Call) (settled bool, due *time.Time) {
+	settled = true
+	for i, c := range calls {
+		switch c.State {
+		case Owed:
+			settled = false
+			if turnOf(calls, i) == held {
+				continue // the one it waits for is owed too, and due no later
+			}
+			if due == nil || c.Due.Before(*due) {
+				due = &c.Due
+			}
+		case InFlight, Blocked:
+			settled = false
+		case Past, Withheld, Attempted, Dropped:
+		}
+	}
+	return settled, due
+}
+
+// take marks the oldest call that is owed and due as in flight, and returns it: by
+// due time, then ID, but for the reordered (turn). ok is false if none is due.
+func (o *Outbox) take(now time.Time) (c Call, ok bool) {
+	next, first := -1, held
+	for i, c := range o.calls {
+		if c.State != Owed || c.Due.After(now) {
+			continue
+		}
+		// A held one is never first: the one it waits for may be due later.
+		turn := turnOf(o.calls, i)
+		if turn < first || turn == first && turn != held && c.Due.Before(o.calls[next].Due) { // they are in the order of their IDs
+			next, first = i, turn
+		}
+	}
+	if next < 0 {
+		return Call{}, false
+	}
+	o.calls[next].State = InFlight
+	return o.calls[next], true
+}
+
+// putBack makes the call in flight, if there is one, owed again: its sending
+// ended with nothing to record.
+func (o *Outbox) putBack() {
+	for i := range o.calls {
+		if o.calls[i].State == InFlight {
+			o.calls[i].State = Owed
+		}
+	}
+}
+
+// nextDue is when the next call that is owed falls due. ok is false if none
+// is owed.
+func (o *Outbox) nextDue() (due time.Time, ok bool) {
+	_, next := Settled(o.calls)
+	if next == nil {
+		return time.Time{}, false
+	}
+	return *next, true
+}
+
+// block takes the call in flight out of what is to be sent, with why.
+func (o *Outbox) block(id int64, reason string) {
+	if c := o.find(id); c != nil && c.State == InFlight {
+		c.State, c.Reason = Blocked, reason
+	}
+}
+
+// oweFrom makes the past calls of the events from seq on owed, but for
+// those attempted and those that can't be made: how a saved run carries on.
+func (o *Outbox) oweFrom(seq int64) {
+	for i := range o.calls {
+		if c := &o.calls[i]; c.State == Past && c.Reason == "" && c.Seq >= seq {
+			c.State = Owed
+		}
+	}
+}
+
+// attempted puts an attempt with its call: the one in flight, or as a log is
+// loaded, a past one.
+func (o *Outbox) attempted(ev eventlog.Event, id int64) error {
+	c, sendable := o.find(id), InFlight
+	if o.loading {
+		sendable = Past
+	}
+	switch {
+	case c == nil:
+		return fmt.Errorf("%w: event %d (%s) names delivery %d: %w", ErrAttempt, ev.Seq, ev.Type(), id, eventlog.ErrReference)
+	case c.Reason != "":
+		return fmt.Errorf("%w: event %d (%s) names delivery %d, which can't be made: %s", ErrAttempt, ev.Seq, ev.Type(), id, c.Reason)
+	case c.State != sendable:
+		return fmt.Errorf("%w: event %d (%s) names delivery %d, which is %s", ErrAttempt, ev.Seq, ev.Type(), id, c.State)
+	}
+	c.State, c.Recorded = Attempted, &ev
+	return nil
+}
