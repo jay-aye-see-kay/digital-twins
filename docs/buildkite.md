@@ -1,6 +1,6 @@
 # Buildkite twin
 
-> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), of which [who there is, their tokens and the REST API's frame](#what-is-built) and [the reader of steps](#reading-steps) are built: what a twin of Buildkite Pipelines on this engine is to be. The decisions for the owner, then what is built, the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
+> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), of which [who there is, their tokens and the REST API's frame](#what-is-built), [the reader of steps](#reading-steps), and [clusters, queues and pipelines](#clusters-queues-and-pipelines) are built: what a twin of Buildkite Pipelines on this engine is to be. The decisions for the owner, then what is built, the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
 
 It is the design [card 249](../tasks/ready/249-design-buildkite-twin.md) asked for, after the exploration in [more twins](../tasks/ideas/more-twins.md). Doing it together with [GitHub Actions](actions.md) is [the CI plan](ci-plan.md), which has both designs' decisions in one list. The cards are [Buildkite cards](../tasks/backlog/buildkite-cards.md).
 
@@ -91,7 +91,7 @@ Each was accepted as recommended on 2026-12-26.
 
 ## What is built
 
-`buildkite-twin` serves five operations: `GET /v2/user`, `GET` and `DELETE /v2/access-token`, `GET /v2/organizations` and one organisation. Every other documented endpoint answers a 501 that names it.
+`buildkite-twin` serves the operations of [`served.txt`](../internal/buildkite/rest/served.txt): the user, the token and its revocation, organisations, clusters, queues with their creation, pause and resumption, and all of pipelines but `add-webhook` and the state of GitHub's webhooks. Every other documented endpoint answers a 501 that names it.
 
 ### Running it
 
@@ -111,10 +111,11 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 
 | Package | Has |
 | --- | --- |
-| `internal/buildkite/orgdomain`, `orgproj` | Who there is: the events and their rules, and their tables and reads. A later domain is a pair like it, listed in `twin.Domains` and `twin.New` |
+| `internal/buildkite/orgdomain`, `orgproj` | Who there is: the events and their rules, and their tables and reads. A later domain is a pair like it, listed in `twin.Domains` and `twin.Modules` |
+| `internal/buildkite/pipedomain`, `pipeproj` | [Clusters, queues and pipelines](#clusters-queues-and-pipelines), a pair like it |
 | `internal/buildkite/twin` | The engine with the domains, the readers and the counts of requests |
 | `internal/buildkite/rest` | The API ([serving an operation](#serving-an-operation)) |
-| `internal/buildkite/steps` | [Reading steps](#reading-steps), which nothing calls yet |
+| `internal/buildkite/steps` | [Reading steps](#reading-steps), of a pipeline's configuration so far |
 | `internal/buildkite/ids`, `ratelimit` | [IDs](#derived-state), [rate limits](#rate-limits) |
 | `internal/buildkite/server`, `cmd/buildkite-twin` | HTTP, flags |
 | `internal/buildkite/story` | The story builder, for tests and seeds |
@@ -134,6 +135,49 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 - **A token is kept as it is written**: any word, not only one that begins `bkua_` as Buildkite's do [B59]. They are fixtures, never real.
 - **What a user loses with their membership** isn't there, as nothing removes a member yet. Nor is an organisation without an active plan, which the API leaves out [B1].
 
+### Clusters, queues and pipelines
+
+| Event | Payload | Rules |
+| --- | --- | --- |
+| `cluster_created` | `name`, `description`, `emoji`, `color` | It has no queue and no default one, as over the API [B67]. A cluster made in the interface has a queue called `default`, which is two events more. No two of an organisation's have one name, so that an event can name one (twin) |
+| `cluster_updated` | `cluster`, `default_queue` | A queue of the cluster, by its key. The rest of an update isn't modelled |
+| `queue_created` | `cluster`, `key`, `description`, `retry_agent_affinity` | A self-hosted queue. A key is letters, digits, `-` and `_`, 100 at most, and one of its kind in the cluster [B66] |
+| `queue_dispatch_paused`, `queue_dispatch_resumed` | `cluster`, `queue`, `note` | Not twice [B44]. What it does to jobs is [K15](#open-questions)'s |
+| `pipeline_created` | `name`, `slug`, `cluster`, `repository`, `configuration`, options | [Below](#a-pipelines-slug) |
+| `pipeline_updated` | `pipeline`, the same, and `cluster` can be null | What is left out stays. `tags` are replaced and `provider_settings` are put over those it has (believed). An archived one is read-only [B4] |
+| `pipeline_archived`, `pipeline_unarchived`, `pipeline_deleted` | `pipeline` | Archiving or unarchiving twice is refused (believed). A deleted one's name and slug are free again (believed) |
+
+Each has the `organization` too, and names a pipeline by its slug at that point of the log.
+
+- **By an administrator, and never the harness** (twin): the API always says which user made a thing. A story does it as somebody.
+- **Clusters have no writes over REST yet.** Tell them as events.
+- **Nobody maintains a cluster**, so `maintainers` is two empty lists: nothing can add one until [who may do what](#later).
+- **One cluster read alone has five fields more** than in the list, as in the page's examples [B44]. Of them, the default cache registry is a UUID whose address answers a 501.
+- **Quotas** such as 50 queues a cluster [B6] aren't enforced (twin).
+
+#### A pipeline's slug
+
+- **From the name**, by the steps the page lists [B4], each of whose examples is a test. An error in a derived slug is about the `name`: an empty one, one with a `$` left in it, one over 100 characters, and the four that are reserved.
+- **A slug that is in use**, by an archived pipeline too, gets the first of `-1`, `-2` and so on that is free [B4].
+- **A name that is in use is refused**, which isn't the same case: "a name that matches an existing pipeline's name results in an error", and the page's example of `-1` is of a name with a `!` more. Both sentences hold so (K22). That the names have to be equal to the letter, and that a rename is refused too, is believed.
+- **A slug that is given** has to be free (believed), and may have capitals [B4].
+- **A new name changes the slug**, a custom one included, unless a slug comes with it [B4]. The old address is then a 404 (believed).
+- **What the page doesn't settle is the twin's refusal**, which asks for a slug: a letter that isn't an ASCII one with accents (`ß`, `東`), a symbol of which the page doesn't say what it becomes, `U.S.A` without the last period, `$1,000`.
+
+#### What a pipeline has
+
+- **`configuration` is kept as it was given**, to the byte, and **a write reads it** with [`steps.Read`](#reading-steps), an event from a seed too. A blank one is the page's own 422 [B4]. Of the other reasons, Buildkite's are a 422 whose words are the twin's, and the twin's a 501 that names the place. The page says no more than that it has to be "a string that Buildkite parses as valid YAML", so that Buildkite refuses the others when a pipeline is saved, and not when it is built, is believed (K29). The twin has to read it then, as what it shows is partly read from it: **a build is never made of one that can't be read**.
+- **`env` and `steps` are read from it** [B4], `env` with its keys in the order of the alphabet. A command step is a `script`, a wait a `waiter` and a block a `manual`, in the fields of the page's examples; an input as a block, several commands with a new line between and several artifact paths with a semicolon are believed. A step's key, its plugins and the rest aren't shown, as no page shows them ([K1](#open-questions)), and the top level's `agents` aren't put into a step's.
+- **Accepted and not shown**, as no answer on the page has them: `emoji`, `color` and the two timeouts.
+- **The repository is on github.com**, and `provider.id` is `github`. No page gives another provider's ID, so any other address is a 501.
+- **`provider.settings` are the 18 of the page's example** of a new pipeline, and those that were given over them. Any of the page's settings for GitHub is kept and shown; none does anything yet. The read-only ones are ignored [B4]. `repository`, which only answers have, is ignored if it is the pipeline's and refused by name if not (twin).
+- **`provider.webhook_url`** is empty unless the token has `write_pipelines` [B4]. It leads to the twin, which answers a 501 for now (K16).
+- **`tags`** are 10 at most, of 128 characters [B68], and null for none, as in the page's example.
+- **Dates are ISO 8601** (K18), and the counts of builds and jobs are 0, as there are none yet.
+- **Refused by name**: visual steps (`steps`, `env`), a pipeline template, `teams`, a `public` pipeline. A `clone_mirror_url` is a 422, since clone mirrors aren't enabled in the twin's organisations [B4]. An update ignores `env`, and refuses `steps` without a `configuration`, as the page says [B4].
+
+**Lists** have the orders GraphQL has by default [B53]: clusters by name, queues by key, pipelines with the newest first. For REST that is believed (K30). Archived pipelines are in the list, as in GraphQL's.
+
 ### Serving an operation
 
 ```mermaid
@@ -147,18 +191,36 @@ flowchart LR
     V --> H["ogen's server, then service.go"]
 ```
 
-To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/served.txt), run `mise run gen`, and write its method in `internal/buildkite/rest`, which doesn't compile until it is there. By then the token, its scopes and the organisation of the path are checked.
+To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/served.txt), run `mise run gen`, and write its method in `internal/buildkite/rest`, which doesn't compile until it is there. By then the token, its scopes and the organisation of the path are checked, and the limits, the 404s and `HEAD` are as every operation has them.
 
 - **A body is built as an `object` and decoded into the generated type** (`represent`, `rep.go`). A field the description lacks, or a required one left out, is the twin's own 500 and never sent, so a mistake can't reach a consumer as a plausible value. It is done once for a whole body: what builds a part, such as `x.organization`, gives an `object` to put in another.
 - **A refusal is `x.fail`**, for every status, and what the twin doesn't model `x.notImplemented`.
 - **A query is read as sent** (`x.query`), and `x.page` and `x.link` do the lists that have pages.
 - **A path is taken as asked**: an empty segment is a 404, not a redirect to the path without it (believed).
-- **A write appends one event** as the token's user, through `Writer`, and its rules are the domain's, as on [the GitHub twin](event-log.md#writes).
+- **A write reads its body with `x.body`** ([below](#a-requests-body)), asks the event for its refusals (`Resolve`, `Refusals`), which are the ones a seed is held to, and answers them with `x.refuse`. Then it appends one event as the token's user, through `Writer`, as on [the GitHub twin](event-log.md#writes).
 - **Addresses** of the API are at the origin the request reached, or `-api-url`, so that a client that follows one comes back. Those of Buildkite's own pages stay `https://buildkite.com`.
 - **Dates** have milliseconds, always `.000`, but in the access token's body, whose example has none (P).
 - **CORS**: the two headers the overview gives are on every answer. It writes the first as `Access-Controller-Allow-Origin`, taken as a slip for `Access-Control-` (believed).
 
-**What generates it.** `gen` trims the description to the operations of `served.txt` (`openapi.json`) and ogen makes a server of that. The trim takes out what is done by hand: the refusals, the query parameters (ogen takes `branch` and `branch[]` for one), the headers, and every default, which the decoder would fill in. An agent's `job` becomes a plain reference, never null: a job has an agent and an agent a job, and ogen's code of that loop with a null in it doesn't compile. The rest of slice 1 generates and compiles this way too, though no test compiles it. ogen writes the keys of an object that takes any key, such as `env`, in a random order: GitHub's server has a [step for that](rest-codegen.md#regenerating), which this one needs from its first such object.
+**What generates it.** `gen` trims the description to the operations of `served.txt` (`openapi.json`) and ogen makes a server of that. The trim takes out what is done by hand: the refusals, the query parameters (ogen takes `branch` and `branch[]` for one), request bodies, the headers, and every default, which the decoder would fill in. What a served operation takes in its body goes in a table of its own (`bodies_gen.go`). An agent's `job` becomes a plain reference, never null: a job has an agent and an agent a job, and ogen's code of that loop with a null in it doesn't compile. The rest of slice 1 generates and compiles this way too, though no test compiles it. ogen writes the keys of an object that takes any key, such as `env`, in a random order, so [the step that sorts them](rest-codegen.md#regenerating) runs here as it does for GitHub's server.
+
+### A request's body
+
+`x.body` (`body.go`) decides what a bad one is answered with, for every operation. No page says it of pipelines or queues, but several say it of newer endpoints:
+
+| Body | Answer | How sure |
+| --- | --- | --- |
+| Not JSON, or JSON that isn't an object | 400 | "The request body isn't a valid JSON object", of pipeline triggers and cache registries (P). For these operations, believed, and its words are that sentence |
+| None, or blank | As `{}` | Believed: a pause's body is optional |
+| A value of another type, or outside a list | 422 | Of the organisation's banner, workload identities and Test Engine's workflows (P); for these, believed |
+| A required field that is missing or null | 422 | The status and the shape: [B4] [B44]. The words, `can't be blank`, are Rails' own (believed), but for a configuration's |
+| A field that no page has | 501, by its name | (twin) Newer endpoints refuse one with a 422 (P). An older one may as well ignore it (K31) |
+| A null that no page allows | 501, by its name | (twin, K31) |
+| A field that the twin doesn't model | 501, by its name | (twin) |
+
+- **A 422 has the shape of the operation's page**: for a pipeline, `Validation Failed` with `errors`, each a `field` and a `code` [B4]; for a queue, one message, `Validation failed: Key can't be blank` [B44]. The table takes which from the description's quoted bodies, so a new operation needs nothing.
+- **Every fault is told at once, Buildkite's before the twin's**, and the body's form before what it says.
+- **`Content-Type` isn't looked at**: "The data encoding is assumed to be `application/json`" [B1]. Newer endpoints answer 415 to another (P).
 
 ### Refusals of the API
 
@@ -167,6 +229,8 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 | 401: no token, another scheme (Basic isn't supported [B1]), or a token unknown, revoked or expired | `Authentication required. Please supply a valid API Access Token: https://buildkite.com/docs/apis/rest-api#authentication` | The status after a revocation: [B58]. The rest and the words: believed, from memory |
 | 403: the token lacks the operation's scope | `Forbidden` | The status: [B57] and many REST pages. The words are what three operations on pipelines quote for a refusal [B4]; for a scope, believed |
 | 404 for an organisation that isn't the token's, or isn't | `No organization found` | The page quotes it for one with no active plan [B1]; for these, believed |
+| 404 for a cluster, a queue or a pipeline that isn't there | `No cluster found`, `No queue found`, `No pipeline found` | Believed, after `No job found` [B3] and `No agent found` [B45] |
+| 400, 422 for a body | [above](#a-requests-body) |  |
 | 404 for a path nobody documents | `Not Found` | Believed |
 | 429 | [below](#rate-limits) | [B5] |
 | 501: an endpoint not served, or a JWT for a token (a public-key credential) | `not implemented`, the operation and its page | (twin) |
@@ -230,8 +294,9 @@ flowchart LR
 | Event | Actor | What it says |
 | --- | --- | --- |
 | `user_created`, `organization_created`, `member_added`, `api_token_issued`, `api_token_revoked`, `rate_limits_set` | [Built](#who-there-is) | Who there is, their tokens, and an organisation's limits. Teams and their permissions are later |
-| `cluster_created`, `queue_created`, `agent_token_issued`, `queue_dispatch_paused`, `queue_dispatch_resumed` | An admin or a maintainer | Where jobs run [B42] [B44] |
-| `pipeline_created`, `pipeline_updated`, `pipeline_archived`, `pipeline_unarchived`, `pipeline_deleted` | A user with `write_pipelines` | A pipeline: its repository, cluster, `configuration` as text, and settings [B4] |
+| `cluster_created`, `cluster_updated`, `queue_created`, `queue_dispatch_paused`, `queue_dispatch_resumed` | [Built](#clusters-queues-and-pipelines). An admin; a maintainer later | Where jobs run [B42] [B44] |
+| `agent_token_issued` | An admin or a maintainer | What an agent connects with [B16] |
+| `pipeline_created`, `pipeline_updated`, `pipeline_archived`, `pipeline_unarchived`, `pipeline_deleted` | [Built](#clusters-queues-and-pipelines). An admin | A pipeline: its repository, cluster, `configuration` as text, and settings [B4] |
 | `build_created` | Who asked: a user, the creator of a triggering build, the harness for a webhook's author | A build of a commit on a branch, with its message, `env`, `meta_data`, pull request and source [B2] |
 | `agent_connected`, `agent_disconnected`, `agent_lost`, `agent_stopped`, `agent_paused`, `agent_resumed` | The agent; a user for the last three | An agent, its queue, tags and priority [B45] [B21] |
 | `job_accepted`, `job_started`, `job_finished` (`exit_status`, `signal`, `signal_reason`) | The agent | Its job's progress. The log is named by digest |
@@ -241,7 +306,7 @@ flowchart LR
 | `job_timed_out`, `job_expired`, `build_lifetime_reached` | Buildkite, made by the twin | [Time](#time) |
 | `job_retried` with `"auto": true`; `build_created` from a trigger step | The job's own build's creator, made by the twin | [Follow-ups](#what-the-twin-does-by-itself) |
 
-- **A pipeline's steps are text, read when a build is made.** The control plane parses and validates steps [B40]. A `build_created` carries no steps: they are the pipeline's `configuration` at that point of the log, which [a strict reader](#reading-steps) turns into steps or a refusal by name. Usually that is one step that runs `buildkite-agent pipeline upload` (believed), so most of a build's steps arrive in `steps_uploaded`.
+- **A pipeline's steps are text, read when it is made or changed and again when a build is.** The control plane parses and validates steps [B40]. A `build_created` carries no steps: they are the pipeline's `configuration` at that point of the log, which [a strict reader](#reading-steps) turns into steps or a refusal by name. Usually that is one step that runs `buildkite-agent pipeline upload` (believed), so most of a build's steps arrive in `steps_uploaded`.
 - **An upload carries steps as data**, after the agent has interpolated environment variables [B40] [B41]. Whether the agent sends YAML or JSON is [K3](#open-questions); the event holds the parsed steps either way. They go in after the step that uploaded them, and `replace` removes the steps not yet started [B40].
 - **A rebuild** is a `build_created` naming the build it copies, and a retry of all failed jobs is one `job_retried` for each [B2].
 - **Logs and artifacts are [blobs](packages.md#the-blob-store)**, named by digest in the event that reports them, as a package's layers are.
@@ -334,7 +399,7 @@ The cards are [in the backlog](../tasks/backlog/buildkite-cards.md), after two f
 
 ## Reading steps
 
-`steps.Read` (`internal/buildkite/steps`) takes a pipeline as text, YAML or JSON, and gives its steps, or every reason it can't. It is a pure function: no state, no clock, nothing looked up. It reads a pipeline's `configuration` when a build is made, and an upload, which an agent sends as JSON (K3).
+`steps.Read` (`internal/buildkite/steps`) takes a pipeline as text, YAML or JSON, and gives its steps, or every reason it can't. It is a pure function: no state, no clock, nothing looked up. It reads a pipeline's `configuration` when one is [made or changed](#what-a-pipeline-has) and when a build is, and an upload, which an agent sends as JSON (K3).
 
 - **A document** is a map with `steps`, or a list of steps, as many of the pages' examples are [B41]. An empty list is no steps: an upload can make no job [B60].
 - **A step** is told by the one of `command`, `plugins`, `plugin`, `wait`, `block`, `input`, `trigger` and `group` that it has. One with `plugins` and no command is a command step [B61]. `wait` can be a word alone [B22]; `block` and `input` too (believed).
@@ -432,10 +497,12 @@ By name, before anything is recorded.
 | What YAML's readers [disagree on](#yamls-traps) | A capture (K26) |
 | `assigned` and `reserved` as states; a job accepted by an agent that doesn't match it, or out of [order](#derived-state) | The Agent and Stacks APIs |
 | A build created on a pipeline whose configuration can't be read whole | [Whose refusal it is](#why-a-pipeline-isnt-read): a 422 for Buildkite's, a 501 for the twin's |
-| Teams, a user who isn't an administrator, a token's allowed addresses | Slice 2: who may do what |
+| Teams, a user who isn't an administrator, a cluster's maintainers, a public pipeline, a token's allowed addresses | Slice 2: who may do what |
+| Visual steps, a pipeline template, a repository that isn't on github.com, clone mirrors | Not planned |
+| A queue's `use_github_app_token` set to true | The link to GitHub |
 | Cancel and skip intermediate builds, `[skip ci]` | Slice 2 |
 | A public-key credential, OAuth, workload identities [B1] [B10] | Not planned |
-| Hosted queues, beyond a queue marked `hosted` that no agent can join [B44] [B48] | Later |
+| Hosted queues (`hostedAgents`) [B44] [B48] | Later |
 | Streaming dispatch on `agent-edge` [B14] | With the Agent API: poll only |
 | A webhook's redelivery, and any retry of a failed one | A capture: the documentation doesn't say [B18] (K7) |
 
@@ -572,14 +639,19 @@ In this order, each a slice with a design section of its own first:
 | K18 | Which form is a pipeline's `created_at`: `2013-09-03 13:24:38 UTC` or ISO 8601 with milliseconds? The examples have both [B4] [B2] | Open | Capture. ISO 8601, as every other date |
 | K19 | What does a cursor list's `links` have on its last page: no `next`, or a null one? | Open | Capture. No `next`, as the `Link` header leaves out what there isn't [B1] |
 | K20 | What is in a build's `pull_request` and a job's `matrix`? Every example has them empty or null [B2] | Open | Capture; K10's probe can't show it. Objects of any shape, marked believed |
-| K21 | Pausing a queue: is the note sent as `note` (the table) or `dispatch_paused_note` (the example)? [B44] | Open | Capture. Both are described |
-| K22 | Is a pipeline whose name is taken refused ("results in an error") or given the slug with `-1` (the slug rules)? The page has both [B4] | Open | Capture. The slug rules', which are the more detailed |
+| K21 | Pausing a queue: is the note sent as `note` (the table) or `dispatch_paused_note` (the example)? [B44] | Open | Capture. Either is taken, and both at once refused by name |
+| K22 | Is a pipeline whose name is taken refused ("results in an error") or given the slug with `-1` (the slug rules)? The page has both [B4] | **P: both, of two cases**: the error is of an equal name, and the page's example of `-1` is of another name with the same slug | Capture, for the words, and whether a rename is refused. [Both](#a-pipelines-slug) |
 | K23 | When does a rate limit's minute begin: with the clock's, or with an organisation's or a user's first request? | P: "the current time window", of 60 seconds. In both examples that show the two limits, one shared by many users and one a user's own, they have the same seconds left, and `reset_at` is on the minute [B5] | Capture, `owner-token`. The clock's minute |
 | K24 | What `page` and `per_page` do with a value that isn't a number from 1, or is over 100; the order of a `Link` header's parts, and the parts past the last page | P: only the default, the maximum and "zero or more of `next`, `prev`, `first` and `last`" [B1] | Capture. The default; 100; that order, each where it leads somewhere |
 | K25 | Which organisation's limit does `GET /v2/user` count against? One page says every answer has both sets of headers [B5], and another that the limit is on "Organization endpoints" [B6] | Open | Capture. The token's organisation |
 | K26 | By which YAML rules does the control plane read a `configuration`: is `yes` true, is `1.10` a text, does the last of two equal keys win? And the agent, before it sends JSON? | Open | Capture, `owner-token`, for the first: a job's environment shows `env`. The agent's source for the second. Refused by name |
 | K27 | Is an attribute nobody knows refused or ignored? The pages have such keys at the top level, to hold anchors. Do a step's `agents` replace the pipeline's, or join them? | P: a default applies "unless they are overridden by the step itself" [B22] | Capture. Refused, but for a key that holds an anchor. The second is for whoever makes the jobs |
 | K28 | What may be in a step's key, beside letters, digits, dashes and underscores? And is a `block`'s `label`, which no table has, an attribute? | P: only that a UUID's pattern may not [B27], and that `unit.v2` is invalid [B40] | Capture. Refused by name |
+| K29 | What does Buildkite refuse of a `configuration` when a pipeline is saved, but a blank one? An unknown step, a key twice? And a `$` or an anchor: is it given back as it came? | P: only that it has to parse as YAML [B4]. The page's example comes back with `"steps"` in quotes that it wasn't sent with, taken as a slip | Capture, `owner-token`. What `steps.Read` calls Buildkite's; to the byte |
+| K30 | The orders of REST's lists of clusters, queues and pipelines; are archived pipelines in the last? | P: GraphQL's defaults, `NAME`, `KEY` and `RECENTLY_CREATED`, and "all pipelines are returned regardless of archived state" [B53] | Capture. GraphQL's |
+| K31 | What do the older endpoints do with a field nobody knows, with a null, with a `"true"` for a flag? | P: only of newer ones, [which refuse them](#a-requests-body) | Capture. A 501 for the first two, a 422 for the last |
+| K32 | Does the first queue of a cluster made over the API become its default one? And is a cluster's `queues_url` the API's, as its table has it, or the web's, as its examples do? | P: "To create a new/default queue … you need to manually create a new queue" [B67] | Capture. Only `cluster_updated` sets it; the API's |
+| K33 | What do an update of an archived pipeline, and archiving one twice, answer? | P: "read-only", and a 422, `Pipeline could not be archived.`, with no case for it [B4] | Capture. A 422 with words of the twin's, and that 422 |
 
 ## Sources
 
@@ -587,6 +659,7 @@ All under `https://buildkite.com/docs/` unless a full address is given.
 
 - **B6, B10 and B56 to B59** were read whole, or for the rules cited here, on 2026-12-27, from `buildkite.com/docs`. The four REST pages the [built operations](#what-is-built) come from say there what the copies in `specs/buildkite/pages/` say.
 - **B1 to B6, B9, B18 to B20, B22 to B26, B28 to B40, B44 to B47 and B53** were read again on 2026-12-26, whole or for the rules cited here, in the source of the pages: the documentation repository [B53] at the commit in `specs/buildkite/pins.env`. The REST pages at that commit are in `specs/buildkite/pages/`.
+- **B4, B42, B43 and B66 to B69** were read whole on 2026-12-27, from `buildkite.com/docs`. B4 there has the rules of a slug, which the copy only includes by name.
 - **B27, B41 and B60 to B65** were read there too, whole or for the attributes they have, on 2026-12-27.
 - **The others** were read on 2026-12-25, as the page's Markdown (the same path with `.md`) through a summarising fetch, so a detail may have been lost: a card reads its pages again.
 
@@ -657,6 +730,10 @@ All under `https://buildkite.com/docs/` unless a full address is given.
 | B63 | `pipelines/security/secrets/buildkite-secrets` |
 | B64 | `agent/buildkite-hosted/cache-volumes` |
 | B65 | `pipelines/configure/step-types/input-step` |
+| B66 | `agent/queues/managing` |
+| B67 | `pipelines/security/clusters/manage` |
+| B68 | `pipelines/configure/tags`: 10 tags of 128 characters |
+| B69 | `pipelines/configure/workflows/archiving-and-deleting-pipelines` |
 
 Also read, with nothing used: `apis/webhooks/pipelines/integrations`, and `llms.txt` for the list of pages.
 

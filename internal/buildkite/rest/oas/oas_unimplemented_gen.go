@@ -31,6 +31,24 @@ func (UnimplementedHandler) AccessTokenRevokeCurrentToken(ctx context.Context) e
 	return ht.ErrNotImplemented
 }
 
+// ClustersGetCluster implements clusters/get-cluster operation.
+//
+// Get a cluster.
+//
+// GET /v2/organizations/{org.slug}/clusters/{cluster.id}
+func (UnimplementedHandler) ClustersGetCluster(ctx context.Context, params ClustersGetClusterParams) (r *Cluster, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ClustersListClusters implements clusters/list-clusters operation.
+//
+// List clusters.
+//
+// GET /v2/organizations/{org.slug}/clusters
+func (UnimplementedHandler) ClustersListClusters(ctx context.Context, params ClustersListClustersParams) (r []Cluster, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // OrganizationsGetOrganization implements organizations/get-organization operation.
 //
 // Get an organization.
@@ -46,6 +64,114 @@ func (UnimplementedHandler) OrganizationsGetOrganization(ctx context.Context, pa
 //
 // GET /v2/organizations
 func (UnimplementedHandler) OrganizationsListOrganizations(ctx context.Context) (r []Organization, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PipelinesArchivePipeline implements pipelines/archive-pipeline operation.
+//
+// Archive a pipeline.
+//
+// POST /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/archive
+func (UnimplementedHandler) PipelinesArchivePipeline(ctx context.Context, params PipelinesArchivePipelineParams) (r *Pipeline, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PipelinesCreatePipeline implements pipelines/create-pipeline operation.
+//
+// Create a YAML pipeline.
+//
+// POST /v2/organizations/{org.slug}/pipelines
+func (UnimplementedHandler) PipelinesCreatePipeline(ctx context.Context, params PipelinesCreatePipelineParams) (r *Pipeline, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PipelinesDeletePipeline implements pipelines/delete-pipeline operation.
+//
+// Delete a pipeline.
+//
+// DELETE /v2/organizations/{org.slug}/pipelines/{pipeline.slug}
+func (UnimplementedHandler) PipelinesDeletePipeline(ctx context.Context, params PipelinesDeletePipelineParams) error {
+	return ht.ErrNotImplemented
+}
+
+// PipelinesGetPipeline implements pipelines/get-pipeline operation.
+//
+// Get a pipeline.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}
+func (UnimplementedHandler) PipelinesGetPipeline(ctx context.Context, params PipelinesGetPipelineParams) (r *Pipeline, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PipelinesListPipelines implements pipelines/list-pipelines operation.
+//
+// List pipelines.
+//
+// GET /v2/organizations/{org.slug}/pipelines
+func (UnimplementedHandler) PipelinesListPipelines(ctx context.Context, params PipelinesListPipelinesParams) (r []Pipeline, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PipelinesUnarchivePipeline implements pipelines/unarchive-pipeline operation.
+//
+// Unarchive a pipeline.
+//
+// POST /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/unarchive
+func (UnimplementedHandler) PipelinesUnarchivePipeline(ctx context.Context, params PipelinesUnarchivePipelineParams) (r *Pipeline, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// PipelinesUpdatePipeline implements pipelines/update-pipeline operation.
+//
+// Update a pipeline.
+//
+// PATCH /v2/organizations/{org.slug}/pipelines/{pipeline.slug}
+func (UnimplementedHandler) PipelinesUpdatePipeline(ctx context.Context, params PipelinesUpdatePipelineParams) (r *Pipeline, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// QueuesCreateQueue implements queues/create-queue operation.
+//
+// Create a self-hosted queue.
+//
+// POST /v2/organizations/{org.slug}/clusters/{cluster.id}/queues
+func (UnimplementedHandler) QueuesCreateQueue(ctx context.Context, params QueuesCreateQueueParams) (r *Queue, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// QueuesGetQueue implements queues/get-queue operation.
+//
+// Get a queue.
+//
+// GET /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}
+func (UnimplementedHandler) QueuesGetQueue(ctx context.Context, params QueuesGetQueueParams) (r *Queue, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// QueuesListQueues implements queues/list-queues operation.
+//
+// List queues.
+//
+// GET /v2/organizations/{org.slug}/clusters/{cluster.id}/queues
+func (UnimplementedHandler) QueuesListQueues(ctx context.Context, params QueuesListQueuesParams) (r []Queue, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// QueuesPauseQueue implements queues/pause-queue operation.
+//
+// Pause a queue.
+//
+// POST /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}/pause_dispatch
+func (UnimplementedHandler) QueuesPauseQueue(ctx context.Context, params QueuesPauseQueueParams) (r *Queue, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// QueuesResumeQueue implements queues/resume-queue operation.
+//
+// Resume a paused queue.
+//
+// POST /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}/resume_dispatch
+func (UnimplementedHandler) QueuesResumeQueue(ctx context.Context, params QueuesResumeQueueParams) (r *Queue, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

@@ -3,7 +3,7 @@
 // is random, so the same answer could be different bytes (and a different
 // ETag) each time. It sorts the keys of both generated map range forms
 // and rejects unexpected loop headers for those forms. It runs after ogen
-// (internal/github/rest/generate.go); card 146 found it when the built-in
+// (the generate.go of each twin's REST server); card 146 found it when the built-in
 // GitHub Actions App's permissions put many entries in one map.
 package main
 

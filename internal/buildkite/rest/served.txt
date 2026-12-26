@@ -6,6 +6,20 @@
 # and a line listed twice is refused: remove one.
 access-token/get-current-token
 access-token/revoke-current-token
+clusters/get-cluster
+clusters/list-clusters
 organizations/get-organization
 organizations/list-organizations
+pipelines/archive-pipeline
+pipelines/create-pipeline
+pipelines/delete-pipeline
+pipelines/get-pipeline
+pipelines/list-pipelines
+pipelines/unarchive-pipeline
+pipelines/update-pipeline
+queues/create-queue
+queues/get-queue
+queues/list-queues
+queues/pause-queue
+queues/resume-queue
 user/get-current-user

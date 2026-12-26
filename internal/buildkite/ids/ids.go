@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"time"
 )
@@ -18,6 +19,10 @@ type Kind string
 const (
 	User         Kind = "User"
 	Organization Kind = "Organization"
+	Cluster      Kind = "Cluster"
+	Pipeline     Kind = "Pipeline"
+	// Queue is believed: the page's example of one has its cluster's (K2).
+	Queue Kind = "ClusterQueue"
 )
 
 // UUID is the ID of the nth thing, from 0, that the event seq made at a time.
@@ -39,4 +44,12 @@ func UUID(at time.Time, seq int64, n int) string {
 // GraphQL is the GraphQL ID of a thing, the graphql_id of REST's bodies.
 func GraphQL(kind Kind, uuid string) string {
 	return base64.StdEncoding.EncodeToString([]byte(string(kind) + "---" + uuid))
+}
+
+// Secret is the part of an address that nobody is to guess, of a thing that the event
+// seq made: 50 hex digits, as a pipeline's webhook and badge have. It is made as a UUID
+// is, so whoever has the log can: a fixture, and no secret.
+func Secret(seq int64, what string) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%d/%s", seq, what))
+	return hex.EncodeToString(sum[:25])
 }

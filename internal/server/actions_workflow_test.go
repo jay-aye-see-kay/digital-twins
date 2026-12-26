@@ -138,7 +138,7 @@ func seeActionsOverREST(t *testing.T, c lifecycleClient, head string, runID, sui
 		}
 	}
 	// The built-in App is public, and its many permissions encode in one
-	// order (ogen's maps, sorted by gen/sortmaps).
+	// order (ogen's maps, sorted by genfile/sortmaps).
 	first := c.do(http.MethodGet, "/apps/"+orgdomain.ActionsApp, "")
 	var app struct {
 		ID          int64

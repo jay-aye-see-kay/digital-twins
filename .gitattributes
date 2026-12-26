@@ -18,6 +18,7 @@ internal/github/rest/omitted_gen.go linguist-generated -diff
 internal/github/graphql/exec/** linguist-generated -diff
 internal/buildkite/rest/oas/** linguist-generated -diff
 internal/buildkite/rest/routes_gen.go linguist-generated -diff
+internal/buildkite/rest/bodies_gen.go linguist-generated
 internal/github/graphql/model/** linguist-generated -diff
 internal/github/graphql/unimplemented_gen.go linguist-generated -diff
 

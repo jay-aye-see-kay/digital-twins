@@ -1,0 +1,266 @@
+package pipedomain
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+)
+
+// Event types of pipelines.
+const (
+	TypePipelineCreated    eventlog.Type = "pipeline_created"
+	TypePipelineUpdated    eventlog.Type = "pipeline_updated"
+	TypePipelineArchived   eventlog.Type = "pipeline_archived"
+	TypePipelineUnarchived eventlog.Type = "pipeline_unarchived"
+	TypePipelineDeleted    eventlog.Type = "pipeline_deleted"
+)
+
+// Options are what a pipeline can be made with or changed to besides what it has to
+// have. One left out is Buildkite's default of a new pipeline, and stays as it is of
+// an update.
+type Options struct {
+	Description *string `json:"description,omitempty"`
+	// Emoji, Color and the two timeouts are taken and kept, and no page has them in
+	// an answer.
+	Emoji         *string `json:"emoji,omitempty"`
+	Color         *string `json:"color,omitempty"`
+	DefaultBranch *string `json:"default_branch,omitempty"` // main
+	// BranchConfiguration and the two filters are patterns, such as "main feature/*".
+	BranchConfiguration             Nullable[string] `json:"branch_configuration,omitzero"`
+	AllowRebuilds                   *bool            `json:"allow_rebuilds,omitempty"` // true
+	SkipQueuedBranchBuilds          *bool            `json:"skip_queued_branch_builds,omitempty"`
+	SkipQueuedBranchBuildsFilter    Nullable[string] `json:"skip_queued_branch_builds_filter,omitzero"`
+	CancelRunningBranchBuilds       *bool            `json:"cancel_running_branch_builds,omitempty"`
+	CancelRunningBranchBuildsFilter Nullable[string] `json:"cancel_running_branch_builds_filter,omitzero"`
+	// DefaultCommandStepTimeout and MaximumCommandStepTimeout are in minutes.
+	DefaultCommandStepTimeout *int `json:"default_command_step_timeout,omitempty"`
+	MaximumCommandStepTimeout *int `json:"maximum_command_step_timeout,omitempty"`
+	// Tags are all it has: an update replaces them.
+	Tags []string `json:"tags,omitzero"`
+	// ProviderSettings are those given: the others are the defaults, or stay.
+	ProviderSettings Settings `json:"provider_settings,omitzero"`
+}
+
+func (o Options) refusals() []Refusal {
+	all := checkColor(o.Color)
+	for _, timeout := range []struct {
+		field   string
+		minutes *int
+	}{{"default_command_step_timeout", o.DefaultCommandStepTimeout}, {"maximum_command_step_timeout", o.MaximumCommandStepTimeout}} {
+		if timeout.minutes != nil && *timeout.minutes < 1 {
+			all = append(all, Refusal{timeout.field, "no page says what becomes of less than a minute", true})
+		}
+	}
+	return append(append(all, checkTags(o.Tags)...), o.ProviderSettings.check()...)
+}
+
+// PipelineCreated is a pipeline being made, with its steps as YAML.
+type PipelineCreated struct {
+	Organization string `json:"organization"`
+	Name         string `json:"name"`
+	// Slug is the one given. Left out, it is the name's (Resolve).
+	Slug       *string `json:"slug,omitempty"`
+	Cluster    string  `json:"cluster"` // its name
+	Repository string  `json:"repository"`
+	// Configuration is the text exactly as it was given. It has to be one that
+	// steps.Read reads, as what is shown of a pipeline is partly read from it.
+	Configuration string `json:"configuration"`
+	Options
+}
+
+// EventType implements eventlog.Payload.
+func (PipelineCreated) EventType() eventlog.Type { return TypePipelineCreated }
+
+func (p PipelineCreated) organization() string { return p.Organization }
+
+func (p PipelineCreated) check(d *Domain) error {
+	if _, err := d.cluster(p.Organization, p.Cluster); err != nil {
+		return err
+	}
+	_, refusals := p.Resolve(d.taken(p.Organization, ""))
+	return refused(refusals)
+}
+
+// Resolve is the pipeline's slug, or why it can't be made.
+func (p PipelineCreated) Resolve(taken Taken) (slug string, refusals []Refusal) {
+	refusals = checkName(p.Name, taken)
+	if len(refusals) == 0 {
+		slug, refusals = resolveSlug(p.Slug, p.Name, taken)
+	}
+	refusals = append(refusals, checkRepository(p.Repository)...)
+	refusals = append(refusals, checkConfiguration(p.Configuration)...)
+	return slug, append(refusals, p.refusals()...)
+}
+
+func (p PipelineCreated) apply(d *Domain) {
+	slug, _ := p.Resolve(d.taken(p.Organization, ""))
+	d.pipelines[pipelineSlug{p.Organization, slug}] = &pipeline{name: p.Name}
+}
+
+// checkName refuses a name that another pipeline has: "Any attempt to create a new
+// pipeline with a name that matches an existing pipeline's name results in an error".
+// Another name that comes to the same slug is no such case.
+func checkName(name string, taken Taken) []Refusal {
+	switch {
+	case strings.TrimSpace(name) == "":
+		return []Refusal{{Field: fieldName, Words: WordsBlank}}
+	case taken.Names[name]:
+		return []Refusal{{Field: fieldName, Words: WordsTaken}}
+	}
+	return nil
+}
+
+// msgNoConfiguration is what the page quotes for one that is missing or blank.
+const msgNoConfiguration = "Step configuration is missing, expected `steps: { yaml: \"...\" }`"
+
+func checkConfiguration(text string) []Refusal {
+	_, reasons := steps.Read([]byte(text))
+	all := make([]Refusal, len(reasons))
+	for i, r := range reasons {
+		all[i] = Refusal{Field: "configuration", Words: r.String(), Twin: r.Reason.Whose() == steps.Twin}
+		switch {
+		case r.Reason == steps.Blank:
+			all[i].Words = msgNoConfiguration
+		case r.Quoted:
+			all[i].Words = r.Detail
+		}
+	}
+	return all
+}
+
+// PipelineUpdated is a pipeline being changed. What is left out stays.
+type PipelineUpdated struct {
+	Organization string `json:"organization"`
+	Pipeline     string `json:"pipeline"` // its slug before
+	// Name that is another than it had changes the slug too, unless Slug is given.
+	Name       *string `json:"name,omitempty"`
+	Slug       *string `json:"slug,omitempty"`
+	Repository *string `json:"repository,omitempty"`
+	// Cluster is a cluster's name, or null for none.
+	Cluster       Nullable[string] `json:"cluster,omitzero"`
+	Configuration *string          `json:"configuration,omitempty"`
+	Options
+}
+
+// EventType implements eventlog.Payload.
+func (PipelineUpdated) EventType() eventlog.Type { return TypePipelineUpdated }
+
+func (p PipelineUpdated) organization() string { return p.Organization }
+
+func (p PipelineUpdated) check(d *Domain) error {
+	was, err := d.pipeline(p.Organization, p.Pipeline)
+	if err != nil {
+		return err
+	}
+	if p.Cluster.Value != nil {
+		if _, err := d.cluster(p.Organization, *p.Cluster.Value); err != nil {
+			return err
+		}
+	}
+	_, refusals := p.Resolve(was.name, was.archived, d.taken(p.Organization, p.Pipeline))
+	return refused(refusals)
+}
+
+// Resolve is the pipeline's slug after the update, or why it can't be changed so.
+// name is what it is called now, and archived whether it is.
+func (p PipelineUpdated) Resolve(name string, archived bool, taken Taken) (slug string, refusals []Refusal) {
+	if archived { // "Archived pipelines are read-only"
+		return "", []Refusal{{Field: "pipeline", Words: "is archived, and archived pipelines are read-only"}}
+	}
+	slug = p.Pipeline
+	renamed := p.Name != nil && *p.Name != name
+	if renamed {
+		name, refusals = *p.Name, checkName(*p.Name, taken)
+	}
+	if len(refusals) == 0 && (renamed || p.Slug != nil) {
+		slug, refusals = resolveSlug(p.Slug, name, taken)
+	}
+	if p.Repository != nil {
+		refusals = append(refusals, checkRepository(*p.Repository)...)
+	}
+	if p.Configuration != nil {
+		refusals = append(refusals, checkConfiguration(*p.Configuration)...)
+	}
+	return slug, append(refusals, p.refusals()...)
+}
+
+func (p PipelineUpdated) apply(d *Domain) {
+	at := pipelineSlug{p.Organization, p.Pipeline}
+	was := d.pipelines[at]
+	slug, _ := p.Resolve(was.name, was.archived, d.taken(p.Organization, p.Pipeline))
+	if p.Name != nil {
+		was.name = *p.Name
+	}
+	delete(d.pipelines, at)
+	d.pipelines[pipelineSlug{p.Organization, slug}] = was
+}
+
+// PipelineArchived is a pipeline being put away: it can be read, and neither changed
+// nor built.
+type PipelineArchived struct {
+	Organization string `json:"organization"`
+	Pipeline     string `json:"pipeline"` // its slug
+}
+
+// EventType implements eventlog.Payload.
+func (PipelineArchived) EventType() eventlog.Type { return TypePipelineArchived }
+
+func (p PipelineArchived) organization() string { return p.Organization }
+
+func (p PipelineArchived) check(d *Domain) error {
+	was, err := d.pipeline(p.Organization, p.Pipeline)
+	if err == nil && was.archived {
+		return fmt.Errorf("%w: pipeline %q is already archived", eventlog.ErrInvalid, p.Pipeline)
+	}
+	return err
+}
+
+func (p PipelineArchived) apply(d *Domain) {
+	d.pipelines[pipelineSlug{p.Organization, p.Pipeline}].archived = true
+}
+
+// PipelineUnarchived is an archived pipeline being taken back.
+type PipelineUnarchived struct {
+	Organization string `json:"organization"`
+	Pipeline     string `json:"pipeline"` // its slug
+}
+
+// EventType implements eventlog.Payload.
+func (PipelineUnarchived) EventType() eventlog.Type { return TypePipelineUnarchived }
+
+func (p PipelineUnarchived) organization() string { return p.Organization }
+
+func (p PipelineUnarchived) check(d *Domain) error {
+	was, err := d.pipeline(p.Organization, p.Pipeline)
+	if err == nil && !was.archived {
+		return fmt.Errorf("%w: pipeline %q is not archived", eventlog.ErrInvalid, p.Pipeline)
+	}
+	return err
+}
+
+func (p PipelineUnarchived) apply(d *Domain) {
+	d.pipelines[pipelineSlug{p.Organization, p.Pipeline}].archived = false
+}
+
+// PipelineDeleted is a pipeline going for good, with all it had. Its name and its slug
+// are free again.
+type PipelineDeleted struct {
+	Organization string `json:"organization"`
+	Pipeline     string `json:"pipeline"` // its slug
+}
+
+// EventType implements eventlog.Payload.
+func (PipelineDeleted) EventType() eventlog.Type { return TypePipelineDeleted }
+
+func (p PipelineDeleted) organization() string { return p.Organization }
+
+func (p PipelineDeleted) check(d *Domain) error {
+	_, err := d.pipeline(p.Organization, p.Pipeline)
+	return err
+}
+
+func (p PipelineDeleted) apply(d *Domain) {
+	delete(d.pipelines, pipelineSlug{p.Organization, p.Pipeline})
+}

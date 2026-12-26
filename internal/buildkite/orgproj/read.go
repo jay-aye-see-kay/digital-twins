@@ -65,7 +65,9 @@ type Reader struct{ p *projection.Projection }
 // NewReader reads p.
 func NewReader(p *projection.Projection) *Reader { return &Reader{p: p} }
 
-// stored is a time column.
+// Time scans a time column.
+func Time(t *time.Time) sql.Scanner { return stored{t} }
+
 type stored struct{ t *time.Time }
 
 // Scan implements sql.Scanner.
@@ -88,6 +90,13 @@ const (
 )
 
 func defaults() []any { return []any{DefaultRESTLimit, DefaultRESTUserLimit} }
+
+// UserColumns are what another projection selects of a user, whose table it joins as
+// u, for UserScan.
+const UserColumns = userColumns
+
+// UserScan is where the row's UserColumns go.
+func UserScan(u *User) []any { return u.columns() }
 
 func (u *User) columns() []any { return []any{&u.ID, &u.UUID, &u.Email, &u.Name, stored{&u.CreatedAt}} }
 
