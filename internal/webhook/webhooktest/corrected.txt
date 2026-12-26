@@ -72,3 +72,8 @@ webhook-check-suite-*.check_suite.app.events[] value:sub_issues an App can subsc
 webhook-check-suite-*.check_suite.app.events[] value:issue_dependencies an App can subscribe to it, and the description's own schema of an App has any name; its lists of values here are samples, each another length (docs/rulesets.md, open question R140)
 webhook-check-suite-*.check_suite.app.permissions.attestations extra GitHub Actions holds it (believed: GET /apps/github-actions), and the description's own app-permissions has it; the list of permissions here is another length in each schema
 webhook-check-suite-*.check_suite.app.permissions.models extra GitHub Actions holds it (believed: GET /apps/github-actions), and the description's own app-permissions has it; the list of permissions here is another length in each schema
+webhook-workflow-run-in-progress.workflow_run.display_title extra every run of a public repository has it (observed, docs/public-ci.md), and the other actions' schemas do
+webhook-workflow-run-in-progress.workflow_run.actor.user_view_type extra every recorded account has it, and the other actions' schemas do
+webhook-workflow-run-in-progress.workflow_run.triggering_actor.user_view_type extra every recorded account has it, and the other actions' schemas do
+webhook-workflow-run-in-progress.workflow_run.repository.owner.user_view_type extra every recorded account has it, and the other actions' schemas do
+webhook-workflow-run-in-progress.workflow_run.head_repository.owner.user_view_type extra every recorded account has it, and the other actions' schemas do

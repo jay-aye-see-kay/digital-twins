@@ -191,7 +191,7 @@ func TestOrgWebhookRefusedByName(t *testing.T) {
 		{"a password", http.MethodPost, orgHooksPath, hook("", `,"password":"password"`), "W131"},
 		{"an empty secret", http.MethodPost, orgHooksPath, hook("", `,"secret":""`), "W92"},
 		{"no events", http.MethodPost, orgHooksPath, hook(`,"events":[]`, ""), "W92"},
-		{"an event the twin doesn't send", http.MethodPost, orgHooksPath, hook(`,"events":["workflow_run"]`, ""), `\"workflow_run\"`},
+		{"an event the twin doesn't send", http.MethodPost, orgHooksPath, hook(`,"events":["workflow_dispatch"]`, ""), `\"workflow_dispatch\"`},
 		{"the same again", http.MethodPost, orgHooksPath, `{"name":"web","config":{"url":"http://localhost:8182/hook","content_type":"json"}}`, "W132"},
 		{"nothing to change", http.MethodPatch, one, `{}`, "W93"},
 		{"no change", http.MethodPatch, one, "", "W93"},

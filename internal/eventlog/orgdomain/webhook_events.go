@@ -35,13 +35,13 @@ type WebhookEvent struct {
 
 // WebhookEvents is the one table of the webhook events the twin serves, by
 // name. Believed, each row: GitHub's "Webhook events and payloads" (read
-// 2026-12-23), which gives each event's least permission. An event not here
+// 2026-12-23, and for Actions' 2026-12-27), which gives each event's least permission. An event not here
 // can't be subscribed to, so nobody waits for one the twin never sends. Those
 // that can be are an organisation's webhook's too, and but for those marked
 // Organizations a repository's, unless marked AppsOnly, and no App's if marked OwnOnly
 // (documented: the descriptions' supported-webhook-types).
 func WebhookEvents() []WebhookEvent {
-	const checks, pulls, issues, contents, metadata, members = "checks", "pull_requests", "issues", "contents", "metadata", "members"
+	const actions, checks, pulls, issues, contents, metadata, members = "actions", "checks", "pull_requests", "issues", "contents", "metadata", "members"
 	return []WebhookEvent{
 		{Name: "branch_protection_rule", Permission: "administration"},
 		{Name: "check_run", Permission: checks, Automatic: true},
@@ -78,6 +78,8 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "team", Permission: members, Organizations: true},
 		{Name: "team_add", Permission: members},
 		{Name: "watch", Permission: metadata},
+		{Name: "workflow_job", Permission: actions},
+		{Name: "workflow_run", Permission: actions},
 	}
 }
 
