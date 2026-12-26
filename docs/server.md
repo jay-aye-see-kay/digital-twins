@@ -278,10 +278,10 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | Endpoint |  |
 | --- | --- |
 | `GET /_twin/status` | `seq` (the last event recorded), `now`, `clock`, `pending` (how many events are scheduled) and `next_due` (when the first of them, or a [deadline](event-log.md#a-deadline), comes), `dropped` (count), `random_seed`, and `broken` (null, or why) |
-| `GET /_twin/events` | Every event, recorded then scheduled, as JSONL: a seed that rebuilds this twin |
-| `POST /_twin/events` | Append JSONL events (blank lines skipped). A line is a saved-log line with `at` optional, so the clock stamps it, and `seq` absent. Each goes through `Log.Append`, so a future `at` is scheduled |
+| `GET /_twin/events` | Every event, recorded then scheduled, as JSONL: a seed that rebuilds this twin, and [always loads](event-log.md#decisions). A scheduled event that something has since made invalid has `"may_drop":true` |
+| `POST /_twin/events` | Append JSONL events (blank lines skipped). A line is a saved-log line with `at` optional, so the clock stamps it, and `seq` and `may_drop` absent. Each goes through `Log.Append`, so a future `at` is scheduled: it is refused only for what is wrong with itself, not for another scheduled event |
 | `GET /_twin/clock` | `{"now", "mode", "step_seconds"}` |
-| `POST /_twin/clock` | `{"set": "<RFC 3339>"}` or `{"advance": "<duration>"}`, whole seconds; releases what became due and returns it in `dropped` if any were refused |
+| `POST /_twin/clock` | `{"set": "<RFC 3339>"}` or `{"advance": "<duration>"}`, whole seconds, up to the year 9999; releases what became due and returns it in `dropped` if any were refused |
 | `GET /_twin/dropped` | Scheduled events refused when their time came, with the reason |
 | `GET /_twin/faults` | The [fault rules](faults.md) in force, oldest first, with how many calls, or webhook deliveries, each matched and faulted |
 | `POST /_twin/faults` | Script a fault rule: a `fault_scripted` event, appended and answered as `POST /_twin/events` does |
@@ -297,7 +297,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `GET /_twin/blobs/{digest}` | A stored blob's bytes, or a `Range` of them, whether or not the log names it. 404 if it isn't there |
 | `PUT /_twin/blobs/{digest}` | Store the body, of any size: 201 `{"digest", "size"}`. 422 if it isn't the digest's, 400 for a digest that isn't `sha256:` and lowercase hex |
 
-`POST /_twin/events` is atomic: every line is decoded and the whole batch is rehearsed on a rehearsal log (`Log.AppendBatch`: the recorded events on domains of its own, a copy of the schedule and of the clock), and if any line is bad nothing is appended, the clock doesn't move, and the answer is `{"message", "line", "appended": []}` naming the first bad line (1-based, blank lines counted). Blank lines, including a trailing newline and CRLF, are skipped in POST bodies and in seed files, as JSONL tools leave them. Statuses: 400 for a line or body that can't be understood (JSON, unknown fields, a `seq`) and a bad duration or time, 422 for an event the log refuses (reference, rule, duplicate, timestamp order), 409 for a clock that can't move that way (backwards, a wall clock), 413 over 32 MiB (a blob has no limit), 500 for a twin fault.
+`POST /_twin/events` is atomic: every line is decoded and the whole batch is rehearsed on a rehearsal log (`Log.AppendBatch`: the recorded events on domains of its own, a copy of the schedule and of the clock), and if any line is bad nothing is appended, the clock doesn't move, and the answer is `{"message", "line", "appended": []}` naming the first bad line (1-based, blank lines counted). Blank lines, including a trailing newline and CRLF, are skipped in POST bodies and in seed files, as JSONL tools leave them. Statuses: 400 for a line or body that can't be understood (JSON, unknown fields, a `seq`) and a bad duration or time (one past the year 9999 too), 422 for an event the log refuses (reference, rule, duplicate, timestamp order), 409 for a clock that can't move that way (backwards, a wall clock), 413 over 32 MiB (a blob has no limit), 500 for a twin fault.
 
 ## When the twin breaks
 

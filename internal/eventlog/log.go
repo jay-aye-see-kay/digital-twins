@@ -1,6 +1,7 @@
 package eventlog
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"reflect"
@@ -104,10 +105,12 @@ func (l *Log) Subscribe(o Observer) { l.observers = append(l.observers, o) }
 // A draft with its own At is dated by the caller and doesn't touch the clock.
 // If that time is later than the clock's now, the event is scheduled instead
 // of recorded: it is returned with Seq 0 (see Event.Scheduled), and sequenced
-// and validated when the clock reaches it (see Release). Scheduling dry-runs
-// the whole schedule on a scratch log, so an event that couldn't be admitted
-// when its turn comes fails here, with ErrScheduled. Without a clock nothing
-// can be in the future, so every event is recorded at once.
+// and validated when the clock reaches it (see Release). Scheduling dry-runs the
+// events released before it, and it, on a scratch log, so an event that couldn't be
+// admitted when its turn comes fails here, with ErrScheduled. It alone is judged:
+// one before it that a live write has made invalid is passed over, and one after it
+// that it makes invalid is dropped when due, as if a live write had. Without a clock
+// nothing can be in the future, so every event is recorded at once.
 //
 // Events already due are released first, so a live write never overtakes a
 // scheduled event the clock has passed. One of them failing is not this
@@ -138,6 +141,9 @@ func (l *Log) Append(d Draft) (Event, error) {
 	if err := l.precheck(ev); err != nil {
 		return Event{}, err
 	}
+	if _, err := json.Marshal(ev.Payload); err != nil { // Save couldn't write it
+		return Event{}, fmt.Errorf("%w: %s can't be written as JSON: %w", ErrInvalid, ev.Type(), err)
+	}
 	if !stamped {
 		if made, ok := l.repeated(ev); ok {
 			return made, nil
@@ -154,12 +160,15 @@ func (l *Log) Append(d Draft) (Event, error) {
 		if err := checkSchedulable(ev, now); err != nil {
 			return Event{}, err
 		}
-		candidate := l.withScheduled(ev)
-		if i, err := l.dryRun(candidate); err != nil {
-			return Event{}, fmt.Errorf("%w: scheduled event %d (%s at %s) would be refused when due: %w",
-				ErrScheduled, i+1, candidate[i].Type(), formatTime(candidate[i].At), err)
+		schedule, i := l.withScheduled(ev)
+		refused, err := l.dryRun(schedule, i+1)
+		if err == nil {
+			err = refused[i]
 		}
-		l.scheduled = candidate
+		if err != nil {
+			return Event{}, fmt.Errorf("%w: %s at %s would be refused when due: %w", ErrScheduled, ev.Type(), formatTime(ev.At), err)
+		}
+		l.scheduled = schedule
 		return ev, nil
 	}
 	ev.Seq = int64(len(l.events)) + 1
@@ -296,46 +305,47 @@ func (l *Log) now() (time.Time, bool) {
 	return l.clock.Now(), true
 }
 
-// withScheduled returns the schedule with ev added: in time order, after any
-// events at the same time.
-func (l *Log) withScheduled(ev Event) []Event {
+// withScheduled returns the schedule with ev added, and where: in time order, after
+// any events at the same time.
+func (l *Log) withScheduled(ev Event) ([]Event, int) {
 	i := slices.IndexFunc(l.scheduled, func(s Event) bool { return s.At.After(ev.At) })
 	if i < 0 {
 		i = len(l.scheduled)
 	}
-	return slices.Insert(slices.Clone(l.scheduled), i, ev)
+	return slices.Insert(slices.Clone(l.scheduled), i, ev), i
 }
 
-// dryRun admits the recorded events and then the given schedule, in release
-// order, on a scratch log with fresh domains, and returns the index of the
-// first scheduled event that is refused. Live writes between now and then can
-// still make an event fail when due (that is what Dropped is for), but a
-// seed or a scheduled write that is wrong by itself fails now. What the scheduled
-// events bring on (Follower) and the deadlines before each (Waker) are admitted
-// too, and aren't counted by the index.
-func (l *Log) dryRun(schedule []Event) (int, error) {
+// dryRun admits the recorded events and then the first n of the given schedule, in
+// release order, on a scratch log with fresh domains, as release will if nothing
+// else is recorded first. It returns why each of them that is refused is, by its
+// index: one that is refused is passed over, as a drop is, and those after it are
+// judged without it. What the scheduled events bring on (Follower) and the deadlines
+// before each (Waker) are admitted too. The error is a fault of the twin's.
+func (l *Log) dryRun(schedule []Event, n int) (map[int]error, error) {
 	scratch, err := New(nil, l.build)
 	if err != nil {
-		return -1, err
+		return nil, err
 	}
 	for _, ev := range l.events {
 		if err := scratch.admit(ev); err != nil {
-			return -1, fmt.Errorf("replay recorded events: %w", err)
+			return nil, fmt.Errorf("replay recorded events: %w", err)
 		}
 	}
-	for i, ev := range schedule {
+	refused := map[int]error{}
+	for i, ev := range schedule[:n] {
 		if err := scratch.wake(ev.At, &ev); err != nil {
-			return i, err
+			return nil, err
 		}
 		ev.Seq = int64(len(scratch.events)) + 1
 		if err := scratch.admit(ev); err != nil {
-			return i, err
+			refused[i] = err
+			continue
 		}
 		if err := scratch.settle(first(schedule[i+1:])); err != nil {
-			return i, err
+			return nil, err
 		}
 	}
-	return -1, nil
+	return refused, nil
 }
 
 // settle records what the last event brings on by itself, until nothing more is
@@ -399,7 +409,7 @@ func (l *Log) deadline() (Event, bool) {
 	)
 	for _, w := range l.wakers {
 		at, d, ok := w.Wake()
-		if !ok {
+		if !ok || !Holds(at) { // no clock gets there
 			continue
 		}
 		if n := len(l.events); n > 0 && at.Before(l.events[n-1].At) {
@@ -488,9 +498,7 @@ func (l *Log) release(now, before time.Time) ([]Dropped, error) {
 		}
 		l.scheduled = slices.Delete(l.scheduled, 0, 1)
 		if err != nil {
-			d := Dropped{Event: l.scheduledForm(ev), Err: fmt.Errorf("%w: %w", ErrScheduled, err)}
-			l.dropped = append(l.dropped, d)
-			dropped = append(dropped, d)
+			dropped = append(dropped, l.drop(ev, err))
 			continue
 		}
 		if err := l.settle(first(l.scheduled)); err != nil {
@@ -499,11 +507,13 @@ func (l *Log) release(now, before time.Time) ([]Dropped, error) {
 	}
 }
 
-// scheduledForm is ev as it was scheduled, without the sequence number the
-// failed admission gave it.
-func (*Log) scheduledForm(ev Event) Event {
+// drop keeps an event that was refused when due, as it was scheduled: without the
+// sequence number the failed admission gave it.
+func (l *Log) drop(ev Event, cause error) Dropped {
 	ev.Seq = 0
-	return ev
+	d := Dropped{Event: ev, Err: fmt.Errorf("%w: %w", ErrScheduled, cause)}
+	l.dropped = append(l.dropped, d)
+	return d
 }
 
 // precheck is the part of validation that needs no log state: the form of the
@@ -588,8 +598,15 @@ const timeFormat = "2006-01-02T15:04:05Z"
 
 func formatTime(t time.Time) string { return t.UTC().Format(timeFormat) }
 
+// Holds says a log can hold the time: its year in UTC has the four digits that JSON's
+// times have.
+func Holds(t time.Time) bool { return t.UTC().Year() >= 0 && t.UTC().Year() <= 9999 }
+
 // checkTimestamp requires GitHub's precision: whole seconds, in UTC.
 func checkTimestamp(t time.Time) error {
+	if !Holds(t) {
+		return fmt.Errorf("%w: %s is not in the years 0 to 9999", ErrTimestamp, t.UTC().Format(time.RFC3339))
+	}
 	if _, offset := t.Zone(); offset != 0 || t.Nanosecond() != 0 {
 		return fmt.Errorf("%w: %s must be whole seconds in UTC", ErrTimestamp, t.Format(time.RFC3339Nano))
 	}

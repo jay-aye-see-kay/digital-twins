@@ -176,8 +176,8 @@ func StatusFor(err error) int {
 		return http.StatusInternalServerError
 	case errors.Is(err, engine.ErrNoBlobs):
 		return http.StatusNotImplemented
-	case errors.Is(err, eventlog.ErrDecode), errors.Is(err, clock.ErrPrecision), errors.Is(err, ErrBadRequest),
-		errors.Is(err, blob.ErrCut):
+	case errors.Is(err, eventlog.ErrDecode), errors.Is(err, clock.ErrPrecision), errors.Is(err, clock.ErrRange),
+		errors.Is(err, ErrBadRequest), errors.Is(err, blob.ErrCut):
 		return http.StatusBadRequest
 	case errors.Is(err, clock.ErrBackwards), errors.Is(err, clock.ErrWallClock), errors.Is(err, eventlog.ErrClockFixed):
 		return http.StatusConflict
