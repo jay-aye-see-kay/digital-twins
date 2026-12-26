@@ -962,6 +962,8 @@ func membershipBumpCases() []bumpCase {
 			event: fixed(`{"actor":"owen","type":"outside_collaborator_removed","payload":{"org":"acme","user":"zed"}}`), want: nothing},
 		{name: "invitation limits set", typ: "invitation_limits_set",
 			event: fixed(`{"actor":"twin","type":"invitation_limits_set","payload":{"rate_limit":50}}`), want: nothing},
+		{name: "workflow runs set", typ: "workflow_runs_set",
+			event: fixed(`{"actor":"twin","type":"workflow_runs_set","payload":{"repo":"acme/api","start":false}}`), want: nothing},
 	}
 }
 

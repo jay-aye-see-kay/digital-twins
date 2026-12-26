@@ -305,17 +305,15 @@ var _ eventlog.Follower = (*Domain)(nil)
 // auto-merge was enabled first, of those nothing holds any more, by its enabler, or
 // its adding to its base's merge queue; and after such a merge, the deletion of its
 // head branch where the repository
-// asks for it, as after a merge by hand. GitHub Actions' jobs come before a merge
+// asks for it, as after a merge by hand. The workflow runs that the last event starts come
+// before all (startRuns), at the numbers they were planned with. GitHub Actions' jobs come before a merge
 // (followRuns). Who can merge, and what holds it, is
 // PRMerged's check, asked of the enabler; whoever caused last doesn't matter. What
 // the merge queues do comes after (followQueues).
 func (d *Domain) Follow(last eventlog.Event) (eventlog.Draft, bool) {
-	if m, ok := last.Payload.(PRMerged); ok && m.Auto {
-		rs := d.state(m.Repo)
-		if info, _ := d.org.Repo(m.Repo); d.deletesHead(info, rs.prs[m.Number]) {
-			if next, ok := d.allowed(last, last.Actor, HeadRefDeleted{Repo: m.Repo, Number: m.Number}); ok {
-				return next, true
-			}
+	if len(d.starting) > 0 {
+		if next, ok := d.allowed(last, d.starting[0].Actor, d.starting[0].Payload); ok {
+			return next, true
 		}
 	}
 	if next, ok := d.landedDeletion(last); ok {

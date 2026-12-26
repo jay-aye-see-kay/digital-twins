@@ -121,6 +121,9 @@ type checkSuite struct {
 	// The workflow run an Actions suite is: its jobs, its ID and when it was requested.
 	plan    Plan
 	run     int64
+	name    string // its workflow's then
+	branch  string
+	group   string // the concurrency group it is in, "" for none
 	created time.Time
 	// Its latest attempt: its number, from 1, when it was asked for, whether it was asked
 	// to stop, and its jobs that exist, by place: until one that isn't run again has been

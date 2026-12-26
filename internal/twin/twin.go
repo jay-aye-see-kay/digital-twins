@@ -183,6 +183,7 @@ func New(cfg Config) (*Twin, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
+	t.pulls.KnowNotStarted(t.notStarted)
 	if t.outbox != nil {
 		t.outbox.Loaded(t.held)
 	}

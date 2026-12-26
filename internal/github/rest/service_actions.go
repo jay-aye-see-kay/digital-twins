@@ -129,6 +129,8 @@ func actionsReadError(x *exchange, err error) error {
 		return nil
 	case errors.Is(err, prproj.ErrNotFound):
 		return x.notFound()
+	case errors.Is(err, prproj.ErrRunNotStarted):
+		return x.notImplemented(err.Error())
 	}
 	return fmt.Errorf("actions: %w", err)
 }

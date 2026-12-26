@@ -20,6 +20,10 @@ import (
 type Plan struct {
 	Title string // the `run-name`; empty if it has none, or only spaces
 	Jobs  []Job  // in the file's order, those of a matrix in its own
+	// Concurrency is the group that the run waits for its turn in, empty for none. What it
+	// does to one that is there already isn't worked out: whoever starts the run has to
+	// know that there is none.
+	Concurrency string
 }
 
 // Job is a job of a run. Its fields are those of a run's request (prdomain.PlannedJob).
@@ -88,7 +92,10 @@ func (p *planner) plan(w workflowfile.Workflow) Plan {
 		out.Title = title
 	}
 	if w.Concurrency != nil {
-		p.refuse("concurrency", Refusal{Reason: ConcurrencyUnplanned, Detail: "a run can't be told that it waits for its turn"})
+		var ok bool
+		if out.Concurrency, ok = p.text("concurrency.group", w.Concurrency.Group, p.evaluator(Map())); ok && strings.TrimSpace(out.Concurrency) == "" {
+			p.refuse("concurrency.group", Refusal{Reason: ValueUnusable, Detail: "it comes to an empty name"})
+		}
 	}
 	// Those that a job needs come first, as it asks what became of them.
 	byID := map[string]workflowfile.Job{}

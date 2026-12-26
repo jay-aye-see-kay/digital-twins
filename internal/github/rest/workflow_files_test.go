@@ -18,7 +18,8 @@ func ciFile(name, more string) string {
 	return "name: " + name + "\non: push\njobs: {build: {runs-on: ubuntu-latest, steps: [{run: make}]}}\n" + more
 }
 
-// filesWorld has acme/api, whose main has nothing but what a test puts there.
+// filesWorld has acme/api, whose main has nothing but what a test puts there, and whose files
+// start no runs, which bring workflows of their own: a test tells of those it wants.
 type filesWorld struct {
 	*fixture
 
@@ -32,6 +33,7 @@ func newFilesWorld(t *testing.T) filesWorld {
 		w.User(u).Token(u+"-token", "repo")
 	}
 	w.Org("acme", "alice").Repo("api").AutoInit()
+	w.Repo("acme/api").StartsRuns(false)
 	seed, err := w.JSONL()
 	if err != nil {
 		t.Fatal(err)

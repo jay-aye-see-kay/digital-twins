@@ -71,6 +71,9 @@ func (p WorkflowRunRerequested) check(d *Domain, ev eventlog.Event) error {
 	case s.attempt > MaxReruns:
 		return refused(ErrWorkflowRunReruns)
 	}
+	if other, busy := d.inGroup(a.rs, s.group); busy {
+		return unmodelled("re-running workflow run %d, whose concurrency group %q has %s, which isn't over", p.Run, s.group, other)
+	}
 	jobs := cs.jobs(s)
 	again := s.plan.Rerun(jobs, p.Failed, p.place(cs))
 	if len(again) == 0 {

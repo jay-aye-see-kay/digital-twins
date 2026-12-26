@@ -18,7 +18,7 @@ flowchart LR
 
 ## GitHub Actions
 
-The twin plays GitHub's half of Actions: a story or a harness says that a workflow ran, and with which jobs, through the seed or `/_twin/events`, and the twin queues and skips them. It never runs one: a runner's reports are told too, as the built-in App's bot `github-actions[bot]`. The App is in every world without a registration event; no token can be issued for it and it can't be installed, so no API request acts as Actions. A harness can play CI in real time, and card 147's recorded runs can be replayed the same way. No rule here is captured: each is **believed**, from GitHub's docs and the pinned schema, unless [its design](actions.md) says it is documented or observed.
+The twin plays GitHub's half of Actions: a push, a pull request or a merge group [starts the runs](actions.md#what-a-workflow-file-starts) of the repository's workflow files, or a story or a harness says that a workflow ran, and with which jobs, through the seed or `/_twin/events`; and the twin queues and skips the jobs. It never runs one: a runner's reports are told too, as the built-in App's bot `github-actions[bot]`. The App is in every world without a registration event; no token can be issued for it and it can't be installed, so no API request acts as Actions. A harness can play CI in real time, and card 147's recorded runs can be replayed the same way. No rule here is captured: each is **believed**, from GitHub's docs and the pinned schema, unless [its design](actions.md) says it is documented or observed.
 
 ```mermaid
 flowchart LR
@@ -36,7 +36,8 @@ flowchart LR
 
 **The events.** The model, its rules and how sure each is are in [GitHub Actions](actions.md#the-model); this is what the twin takes.
 
-- `workflow_run_requested`, by who triggered it: `repo`, `path` (directly in `.github/workflows`, `.yml` or `.yaml`), `name`, `event`, `sha`, `branch`, `title`, `jobs` ([each](actions.md#causes) with `key`, `name`, `labels`, and optionally `needs`, `when` or [`if`](actions.md#conditions-a-plan-has-no-word-for), `continue_on_error`, `matrix_name`, `fail_fast` and `timeout_minutes`), and `run_number` only to replay a real run's. A commit can have many, unlike another App's one suite.
+- `workflow_run_requested`, by who triggered it: `repo`, `path` (directly in `.github/workflows`, `.yml` or `.yaml`), `name`, `event`, `sha`, `branch`, `title`, `jobs` ([each](actions.md#causes) with `key`, `name`, `labels`, and optionally `needs`, `when` or [`if`](actions.md#conditions-a-plan-has-no-word-for), `continue_on_error`, `matrix_name`, `fail_fast` and `timeout_minutes`), `concurrency` for the [group](actions.md#concurrency) it is in, and `run_number` only to replay a real run's. One that [the twin started itself](actions.md#the-switch) is refused. A commit can have many, unlike another App's one suite.
+- `workflow_runs_set`, by the harness: `start`, and `repo` or none for the whole twin. [The switch](actions.md#the-switch) of the runs that the twin starts itself, which `POST /_twin/actions` appends too.
 - `workflow_run_cancel_requested`, by who can write: `repo`, `run` (its ID, as in the API) and optionally `force`. It is what [cancelling](actions.md#cancelling) over REST appends.
 - `workflow_run_rerequested`, by who can write: `repo`, `run`, and `failed` for the jobs that failed or `job` for one, by its ID; without either, all. `debug` says that it was asked for [with debug logging](actions.md#logs). It is what [re-running](actions.md#re-running) appends. The jobs of the new attempt, those that are copied too (`copy_of`), are the twin's own.
 - `workflow_run_logs_deleted` (`repo`, `run`), by who can write: its [logs](actions.md#logs) deleted, and not the run.

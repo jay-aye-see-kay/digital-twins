@@ -32,6 +32,8 @@ type RepoGenerated struct {
 	Description        string     `json:"description,omitempty"`
 	Visibility         Visibility `json:"visibility"`
 	IncludeAllBranches bool       `json:"include_all_branches,omitempty"`
+	// NoWorkflowRuns is RepoCreated's.
+	NoWorkflowRuns bool `json:"no_workflow_runs,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -65,6 +67,7 @@ func (p RepoGenerated) apply(d *Domain, ev eventlog.Event) {
 	t := d.repos[fold(p.Template)]
 	r := d.addRepo(p.Owner, p.Name, p.Visibility, ev.Seq)
 	r.defaultBranch = t.defaultBranch
+	r.runsUnless(p.NoWorkflowRuns)
 	if r.ownerIsOrg && !d.orgs[fold(p.Owner)].isOwner(ev.Actor) {
 		r.collaborators[fold(ev.Actor)] = CreatorGrant
 	}

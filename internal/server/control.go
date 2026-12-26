@@ -17,6 +17,8 @@ import (
 //	DELETE /_twin/faults  clear the rules (a faults_cleared event)
 //	GET  /_twin/consistency  the consistency settings in force
 //	POST /_twin/consistency  change them (a consistency_set event)
+//	GET  /_twin/actions   whether the twin starts workflow runs, and those it couldn't
+//	POST /_twin/actions   turn that off or on (a workflow_runs_set event)
 //	GET  /_twin/limits    GitHub's limits the harness sets (card 076)
 //	POST /_twin/limits    change them (an invitation_limits_set event)
 //	GET  /_twin/webhooks  the deliveries Apps' webhooks are owed (outbox.Outbox.Routes)
@@ -34,6 +36,7 @@ func (c *ownControl) routes() control.Routes {
 			http.MethodDelete: control.Clears(s, faultdomain.FaultsCleared{}),
 		},
 		"/_twin/consistency": {http.MethodGet: control.Reads(c.consistency), http.MethodPost: control.Causes(s, wantConsistency, setConsistency)},
+		"/_twin/actions":     {http.MethodGet: control.Reads(c.actions), http.MethodPost: control.Causes(s, wantActions, setActions)},
 		"/_twin/limits":      {http.MethodGet: control.Reads(c.limits), http.MethodPost: control.Causes(s, wantLimits, setLimits)},
 	}
 	maps.Copy(out, c.webhooks())

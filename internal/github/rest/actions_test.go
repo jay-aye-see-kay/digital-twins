@@ -49,7 +49,7 @@ func newActionsWorld(t *testing.T) actionsWorld { //nolint:funlen // one story
 	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
 	w.Repo("dave/api").Branch("fix").From("main").By("dave").Push(story.Commit("Fix").File("fix.txt", "fix\n"))
 	w.Do("dave", prdomain.PROpened{Repo: "acme/api", Title: "Fix", Base: "main", Head: "fix", HeadRepo: "dave/api"})
-	api.Branch("main").By("alice").Push(story.Commit("Release by hand").File(".github/workflows/release.yml", "on: workflow_dispatch\n"))
+	api.Branch("main").By("alice").Push(story.Commit("Release by hand").File(".github/workflows/release.yml", "on: workflow_dispatch\njobs: {ship: {runs-on: x, steps: [{run: make ship}]}}\n"))
 	w.Do("dave", prdomain.PROpened{Repo: "dave/api", Title: "Catch up", Base: "main", Head: "main", HeadRepo: "acme/api"})
 	api.Tag("v1", "main")
 
@@ -400,7 +400,7 @@ func TestActionsWorkflow(t *testing.T) {
 	} {
 		wantStatus(t, f.get("", "/repos/acme/api/actions/workflows/"+name), want.status, want.message)
 	}
-	// It has no jobs, which GitHub refuses, so its name is its path.
+	// It has no `name:`, so its name is its path.
 	if w := f.read(t, "/repos/acme/api/actions/workflows/release.yml"); w["name"] != ".github/workflows/release.yml" || w["state"] != "active" {
 		t.Errorf("a file that never ran: %v", w)
 	}

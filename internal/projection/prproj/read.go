@@ -51,6 +51,8 @@ type Viewer = orgproj.Viewer
 type Reader struct {
 	p   *projection.Projection
 	org *orgproj.Reader
+	// notStarted is KnowNotStarted's.
+	notStarted func(repo string) []prdomain.NotStarted
 }
 
 // NewReader returns a reader of p, which must be bound to its log

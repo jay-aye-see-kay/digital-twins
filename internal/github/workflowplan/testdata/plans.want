@@ -55,13 +55,11 @@ jobs.test.strategy.max-parallel: unplanned-parallel: 8 jobs, of which 4 at most 
 == python.yml on pull_request
 jobs.test.strategy.max-parallel: unplanned-parallel: 8 jobs, of which 4 at most run at once: a run can't be told that
 == release.yml on push
-concurrency: unplanned-concurrency: a run can't be told that it waits for its turn
 jobs.approve.concurrency: unplanned-concurrency: a job can't be told that it waits for its turn
 jobs.approve.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
 jobs.deploy.concurrency: unplanned-concurrency: a job can't be told that it waits for its turn
 jobs.deploy.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
 == release.yml on pull_request
-concurrency: unplanned-concurrency: a run can't be told that it waits for its turn
 jobs.approve.concurrency: unplanned-concurrency: a job can't be told that it waits for its turn
 jobs.approve.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
 jobs.deploy.concurrency: unplanned-concurrency: a job can't be told that it waits for its turn
