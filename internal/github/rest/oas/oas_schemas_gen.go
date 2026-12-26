@@ -391,11 +391,84 @@ func (*Accepted) appsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) orgsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) reposRedeliverWebhookDeliveryRes() {}
 
+type ActionsDeleteWorkflowRunLogsForbidden BasicError
+
+func (*ActionsDeleteWorkflowRunLogsForbidden) actionsDeleteWorkflowRunLogsRes() {}
+
+type ActionsDeleteWorkflowRunLogsInternalServerError BasicError
+
+func (*ActionsDeleteWorkflowRunLogsInternalServerError) actionsDeleteWorkflowRunLogsRes() {}
+
+// ActionsDeleteWorkflowRunLogsNoContent is response for ActionsDeleteWorkflowRunLogs operation.
+type ActionsDeleteWorkflowRunLogsNoContent struct{}
+
+func (*ActionsDeleteWorkflowRunLogsNoContent) actionsDeleteWorkflowRunLogsRes() {}
+
 // ActionsDeleteWorkflowRunNoContent is response for ActionsDeleteWorkflowRun operation.
 type ActionsDeleteWorkflowRunNoContent struct{}
 
 // ActionsDisableWorkflowNoContent is response for ActionsDisableWorkflow operation.
 type ActionsDisableWorkflowNoContent struct{}
+
+// ActionsDownloadJobLogsForWorkflowRunFound is response for ActionsDownloadJobLogsForWorkflowRun operation.
+type ActionsDownloadJobLogsForWorkflowRunFound struct {
+	Location OptString
+}
+
+// GetLocation returns the value of Location.
+func (s *ActionsDownloadJobLogsForWorkflowRunFound) GetLocation() OptString {
+	return s.Location
+}
+
+// SetLocation sets the value of Location.
+func (s *ActionsDownloadJobLogsForWorkflowRunFound) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// ActionsDownloadStepLogsForWorkflowRunJobFound is response for ActionsDownloadStepLogsForWorkflowRunJob operation.
+type ActionsDownloadStepLogsForWorkflowRunJobFound struct {
+	Location OptString
+}
+
+// GetLocation returns the value of Location.
+func (s *ActionsDownloadStepLogsForWorkflowRunJobFound) GetLocation() OptString {
+	return s.Location
+}
+
+// SetLocation sets the value of Location.
+func (s *ActionsDownloadStepLogsForWorkflowRunJobFound) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// ActionsDownloadWorkflowRunAttemptLogsFound is response for ActionsDownloadWorkflowRunAttemptLogs operation.
+type ActionsDownloadWorkflowRunAttemptLogsFound struct {
+	Location OptString
+}
+
+// GetLocation returns the value of Location.
+func (s *ActionsDownloadWorkflowRunAttemptLogsFound) GetLocation() OptString {
+	return s.Location
+}
+
+// SetLocation sets the value of Location.
+func (s *ActionsDownloadWorkflowRunAttemptLogsFound) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// ActionsDownloadWorkflowRunLogsFound is response for ActionsDownloadWorkflowRunLogs operation.
+type ActionsDownloadWorkflowRunLogsFound struct {
+	Location OptString
+}
+
+// GetLocation returns the value of Location.
+func (s *ActionsDownloadWorkflowRunLogsFound) GetLocation() OptString {
+	return s.Location
+}
+
+// SetLocation sets the value of Location.
+func (s *ActionsDownloadWorkflowRunLogsFound) SetLocation(val OptString) {
+	s.Location = val
+}
 
 // ActionsEnableWorkflowNoContent is response for ActionsEnableWorkflow operation.
 type ActionsEnableWorkflowNoContent struct{}

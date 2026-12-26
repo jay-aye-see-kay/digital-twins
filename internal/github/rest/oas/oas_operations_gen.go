@@ -8,7 +8,12 @@ type OperationName = string
 const (
 	ActionsCancelWorkflowRunOperation                                        OperationName = "ActionsCancelWorkflowRun"
 	ActionsDeleteWorkflowRunOperation                                        OperationName = "ActionsDeleteWorkflowRun"
+	ActionsDeleteWorkflowRunLogsOperation                                    OperationName = "ActionsDeleteWorkflowRunLogs"
 	ActionsDisableWorkflowOperation                                          OperationName = "ActionsDisableWorkflow"
+	ActionsDownloadJobLogsForWorkflowRunOperation                            OperationName = "ActionsDownloadJobLogsForWorkflowRun"
+	ActionsDownloadStepLogsForWorkflowRunJobOperation                        OperationName = "ActionsDownloadStepLogsForWorkflowRunJob"
+	ActionsDownloadWorkflowRunAttemptLogsOperation                           OperationName = "ActionsDownloadWorkflowRunAttemptLogs"
+	ActionsDownloadWorkflowRunLogsOperation                                  OperationName = "ActionsDownloadWorkflowRunLogs"
 	ActionsEnableWorkflowOperation                                           OperationName = "ActionsEnableWorkflow"
 	ActionsForceCancelWorkflowRunOperation                                   OperationName = "ActionsForceCancelWorkflowRun"
 	ActionsGetJobForWorkflowRunOperation                                     OperationName = "ActionsGetJobForWorkflowRun"

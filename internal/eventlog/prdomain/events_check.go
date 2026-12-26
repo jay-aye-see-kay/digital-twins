@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -243,6 +244,9 @@ type CheckRunUpdated struct {
 	// Runner is the runner a GitHub Actions job is on, in the report that
 	// starts it.
 	Runner *JobRunner `json:"runner,omitempty"`
+	// Log is what a GitHub Actions job wrote so far, all of it, for a runner that doesn't
+	// say which step wrote what (events_actions_log.go).
+	Log *blob.Content `json:"log,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -274,6 +278,7 @@ type checkRun struct {
 	// was told to stop, by a cancelled run or by a failure in its matrix.
 	job               int
 	started, stopping time.Time
+	logs              jobLogs
 }
 
 // suiteKey is an App's suite for a commit: one per App per head SHA.
@@ -558,6 +563,9 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 	} else if p.Runner != nil {
 		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner", eventlog.ErrInvalid)
 	}
+	if err := p.checkLogs(d, ev.Actor, run); err != nil {
+		return err
+	}
 	completed := run.status == CheckCompleted
 	if !completed && run.staleAt(ev.At) {
 		return unmodelled("run %d went stale at %s", p.Run, run.created.Add(CheckRunStaleAfter).Format(time.RFC3339))
@@ -595,6 +603,7 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 	if len(p.Actions) > 0 {
 		run.actions = p.Actions
 	}
+	p.applyLogs(run)
 	cs.suite[run.suite].rerequested = false
 	d.runChanged(d.state(p.Repo), run.suite, ev.At)
 }

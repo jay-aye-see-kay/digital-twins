@@ -30,6 +30,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
@@ -101,6 +102,11 @@ func WithPackages(r *pkgproj.Reader) Option { return func(s *service) { s.packag
 // WithFeed serves the events feed. Without it its operations are not
 // implemented, as for a twin that derives none.
 func WithFeed(f Feed) Option { return func(s *service) { s.feed = f } }
+
+// WithLogs gives links to the logs of GitHub Actions' jobs, which whoever serves the API
+// serves. Without it those operations are not implemented, as for a twin that has no
+// blob store.
+func WithLogs(l joblog.Links) Option { return func(s *service) { s.logs = &l } }
 
 // Handler is the REST API as an http.Handler.
 type Handler struct {

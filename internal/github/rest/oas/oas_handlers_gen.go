@@ -220,6 +220,100 @@ func (s *Server) handleActionsDeleteWorkflowRunRequest(args [3]string, argsEscap
 	}
 }
 
+// handleActionsDeleteWorkflowRunLogsRequest handles actions/delete-workflow-run-logs operation.
+//
+// Deletes all logs for a workflow run.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/actions/runs/{run_id}/logs
+func (s *Server) handleActionsDeleteWorkflowRunLogsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDeleteWorkflowRunLogsOperation,
+			ID:   "actions/delete-workflow-run-logs",
+		}
+	)
+	params, err := decodeActionsDeleteWorkflowRunLogsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsDeleteWorkflowRunLogsRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDeleteWorkflowRunLogsOperation,
+			OperationSummary: "Delete workflow run logs",
+			OperationID:      "actions/delete-workflow-run-logs",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "run_id",
+					In:   "path",
+				}: params.RunID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDeleteWorkflowRunLogsParams
+			Response = ActionsDeleteWorkflowRunLogsRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDeleteWorkflowRunLogsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsDeleteWorkflowRunLogs(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsDeleteWorkflowRunLogs(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDeleteWorkflowRunLogsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsDisableWorkflowRequest handles actions/disable-workflow operation.
 //
 // Disables a workflow and sets the `state` of the workflow to `disabled_manually`. You can replace
@@ -307,6 +401,413 @@ func (s *Server) handleActionsDisableWorkflowRequest(args [3]string, argsEscaped
 	}
 
 	if err := encodeActionsDisableWorkflowResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsDownloadJobLogsForWorkflowRunRequest handles actions/download-job-logs-for-workflow-run operation.
+//
+// Gets a redirect URL to download a plain text file of logs for a workflow job. This link expires
+// after 1 minute. Look for `Location:` in the response header to find the URL for the download.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs
+func (s *Server) handleActionsDownloadJobLogsForWorkflowRunRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDownloadJobLogsForWorkflowRunOperation,
+			ID:   "actions/download-job-logs-for-workflow-run",
+		}
+	)
+	params, err := decodeActionsDownloadJobLogsForWorkflowRunParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDownloadJobLogsForWorkflowRunFound
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDownloadJobLogsForWorkflowRunOperation,
+			OperationSummary: "Download job logs for a workflow run",
+			OperationID:      "actions/download-job-logs-for-workflow-run",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "job_id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDownloadJobLogsForWorkflowRunParams
+			Response = *ActionsDownloadJobLogsForWorkflowRunFound
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDownloadJobLogsForWorkflowRunParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsDownloadJobLogsForWorkflowRun(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsDownloadJobLogsForWorkflowRun(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDownloadJobLogsForWorkflowRunResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsDownloadStepLogsForWorkflowRunJobRequest handles actions/download-step-logs-for-workflow-run-job operation.
+//
+// Gets a redirect URL to download a plain text file of logs for a specific step of a workflow job.
+// This link expires after 1 minute. Look for `Location:` in the response header to find the URL for
+// the download.
+//
+// This endpoint is intended for selective retrieval of one step. To download complete job logs, use
+// the [job logs endpoint].
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/jobs/{job_id}/steps/{step_number}/logs
+//
+// [job logs endpoint]: https://docs.github.com/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run
+func (s *Server) handleActionsDownloadStepLogsForWorkflowRunJobRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDownloadStepLogsForWorkflowRunJobOperation,
+			ID:   "actions/download-step-logs-for-workflow-run-job",
+		}
+	)
+	params, err := decodeActionsDownloadStepLogsForWorkflowRunJobParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDownloadStepLogsForWorkflowRunJobFound
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDownloadStepLogsForWorkflowRunJobOperation,
+			OperationSummary: "Download step logs for a workflow run job",
+			OperationID:      "actions/download-step-logs-for-workflow-run-job",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "job_id",
+					In:   "path",
+				}: params.JobID,
+				{
+					Name: "step_number",
+					In:   "path",
+				}: params.StepNumber,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDownloadStepLogsForWorkflowRunJobParams
+			Response = *ActionsDownloadStepLogsForWorkflowRunJobFound
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDownloadStepLogsForWorkflowRunJobParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsDownloadStepLogsForWorkflowRunJob(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsDownloadStepLogsForWorkflowRunJob(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDownloadStepLogsForWorkflowRunJobResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsDownloadWorkflowRunAttemptLogsRequest handles actions/download-workflow-run-attempt-logs operation.
+//
+// Gets a redirect URL to download an archive of log files for a specific workflow run attempt. This
+// link expires after 1 minute. Look for `Location:` in the response header to find the URL for the
+// download.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/logs
+func (s *Server) handleActionsDownloadWorkflowRunAttemptLogsRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDownloadWorkflowRunAttemptLogsOperation,
+			ID:   "actions/download-workflow-run-attempt-logs",
+		}
+	)
+	params, err := decodeActionsDownloadWorkflowRunAttemptLogsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDownloadWorkflowRunAttemptLogsFound
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDownloadWorkflowRunAttemptLogsOperation,
+			OperationSummary: "Download workflow run attempt logs",
+			OperationID:      "actions/download-workflow-run-attempt-logs",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "run_id",
+					In:   "path",
+				}: params.RunID,
+				{
+					Name: "attempt_number",
+					In:   "path",
+				}: params.AttemptNumber,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDownloadWorkflowRunAttemptLogsParams
+			Response = *ActionsDownloadWorkflowRunAttemptLogsFound
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDownloadWorkflowRunAttemptLogsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsDownloadWorkflowRunAttemptLogs(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsDownloadWorkflowRunAttemptLogs(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDownloadWorkflowRunAttemptLogsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsDownloadWorkflowRunLogsRequest handles actions/download-workflow-run-logs operation.
+//
+// Gets a redirect URL to download an archive of log files for a workflow run. This link expires after
+// 1 minute. Look for `Location:` in the response header to find the URL for the download.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/runs/{run_id}/logs
+func (s *Server) handleActionsDownloadWorkflowRunLogsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDownloadWorkflowRunLogsOperation,
+			ID:   "actions/download-workflow-run-logs",
+		}
+	)
+	params, err := decodeActionsDownloadWorkflowRunLogsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDownloadWorkflowRunLogsFound
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDownloadWorkflowRunLogsOperation,
+			OperationSummary: "Download workflow run logs",
+			OperationID:      "actions/download-workflow-run-logs",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "run_id",
+					In:   "path",
+				}: params.RunID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDownloadWorkflowRunLogsParams
+			Response = *ActionsDownloadWorkflowRunLogsFound
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDownloadWorkflowRunLogsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsDownloadWorkflowRunLogs(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsDownloadWorkflowRunLogs(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDownloadWorkflowRunLogsResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -39,7 +40,7 @@ const (
 )
 
 func actionsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}}
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}}
 }
 
 // Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
@@ -168,6 +169,9 @@ type CheckStep struct {
 	StartedAt   *time.Time      `json:"started_at,omitempty"`
 	CompletedAt *time.Time      `json:"completed_at,omitempty"`
 	ExternalID  *string         `json:"external_id,omitempty"`
+	// Log is what the step wrote so far. A later report that has the step without one
+	// leaves it as it was (events_actions_log.go).
+	Log *blob.Content `json:"log,omitempty"`
 }
 
 // workflowPath is the shape of a workflow file's path: directly in

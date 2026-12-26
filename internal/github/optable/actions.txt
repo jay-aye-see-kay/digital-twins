@@ -33,3 +33,12 @@ actions/force-cancel-workflow-run | repo | - | actions=write | allowed | workflo
 actions/delete-workflow-run | repo | - | actions=write | allowed | workflow_run_deleted
 actions/disable-workflow    | repo | - | actions=write | allowed | workflow_disabled
 actions/enable-workflow     | repo | - | actions=write | allowed | workflow_enabled
+
+# Logs (card 317). Reads: each operation's page asks a classic token for repo "if the
+# repository is private", and an App for Actions at read; its deletion asks for repo, and
+# for Actions at write (documented, read 2026-12-27).
+actions/download-job-logs-for-workflow-run      | repo | - | actions=read
+actions/download-step-logs-for-workflow-run-job | repo | - | actions=read
+actions/download-workflow-run-logs              | repo | - | actions=read
+actions/download-workflow-run-attempt-logs      | repo | - | actions=read
+actions/delete-workflow-run-logs                | repo | - | actions=write | allowed | workflow_run_logs_deleted

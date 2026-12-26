@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -257,11 +258,11 @@ func headRepoOfRun(ctx context.Context, tx *sql.Tx, repo int64, p prdomain.Workf
 }
 
 // reportJob records what a report on an Actions job has that no other App's run
-// does: its steps, and the runner it was given, when it also started unless the
+// does: its steps, its log, and the runner it was given, when it also started unless the
 // report says when.
 func reportJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
 	r := p.Runner
-	if err := setSteps(ctx, tx, p.Run, p.Steps); err != nil {
+	if err := errors.Join(setSteps(ctx, tx, p.Run, p.Steps), reportLogs(ctx, tx, p)); err != nil {
 		return err
 	}
 	if p.Conclusion == prdomain.ConclusionCancelled && len(p.Steps) == 0 {

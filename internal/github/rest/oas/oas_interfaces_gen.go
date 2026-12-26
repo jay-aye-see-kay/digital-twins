@@ -5,6 +5,10 @@ type ActionsCancelWorkflowRunRes interface {
 	actionsCancelWorkflowRunRes()
 }
 
+type ActionsDeleteWorkflowRunLogsRes interface {
+	actionsDeleteWorkflowRunLogsRes()
+}
+
 type ActionsForceCancelWorkflowRunRes interface {
 	actionsForceCancelWorkflowRunRes()
 }

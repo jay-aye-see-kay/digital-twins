@@ -31,6 +31,8 @@ Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by i
 
 [Deleting a run, and turning a workflow off and on](#deleting-a-run-turning-a-workflow-off), over REST.
 
+[The logs](#logs) of its jobs, over REST, as their runner told them.
+
 [The reader of workflow files](#reading-a-workflow-file), which so far gives a workflow [its name](#which-workflows-there-are), and [the planner](#planning-a-run-from-a-file), which has GitHub's expressions and matrices and gives a run's jobs. Nothing calls the planner yet: no file starts a run.
 
 Not yet: re-runs, runs that the twin starts from a file, and everything after them ([the cards](../tasks/backlog/actions-cards.md)). GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
@@ -115,10 +117,11 @@ flowchart LR
 | --- | --- | --- |
 | `workflow_run_requested` | Who triggered it | A run of a workflow on a commit, with its plan |
 | `check_run_created` | `github-actions[bot]`, made by the twin | A job of the plan is queued, or skipped |
-| `check_run_updated` | `github-actions[bot]`: a runner, through the seed or `/_twin/events` | The job started, on which runner; its steps; its outcome |
+| `check_run_updated` | `github-actions[bot]`: a runner, through the seed or `/_twin/events` | The job started, on which runner; its steps; its outcome; [its log](#logs) |
 | the same | `github-actions[bot]`, made by the twin | A job is cancelled that no runner has |
 | `workflow_run_rerequested` (`jobs`: all, failed, or one) | A user with write, or an App with `actions:write` | A new attempt |
 | `workflow_run_cancel_requested` (`run`, `force`) | the same, or `github-actions[bot]`, made by the twin when the run is out of time | Stop it |
+| `workflow_run_logs_deleted` (`run`) | the same | Its [logs](#logs) deleted, and not the run |
 | `workflow_run_deleted` (`run`), `workflow_disabled`, `workflow_enabled` (`path`) | the same | As named |
 | `workflow_dispatched` (`ref`, `inputs`) | the same | A manual trigger; the run follows |
 
@@ -362,6 +365,100 @@ Built, over REST in both versions ([`service_actions_lists.go`](../internal/gith
 
 Not built: `GET …/actions/runs/{id}/attempts/{n}` and its `jobs`. An attempt has its own status, times and `triggering_actor`, and `previous_attempt_url` links back (D). **Who may write**: a classic token needs `repo` (D), an App `actions` at write (P).
 
+### Logs
+
+Built: a job's and a step's as text, a run's and an attempt's as an archive, and deleting a run's, over REST in both versions ([`service_actions_logs.go`](../internal/github/rest/service_actions_logs.go), [`joblog`](../internal/github/joblog/joblog.go)). GraphQL has none (D).
+
+```mermaid
+sequenceDiagram
+    participant R as Runner
+    participant T as Twin
+    participant C as Consumer
+    R->>T: POST /_twin/events: check_run_updated, its steps with a log each
+    C->>T: GET …/actions/jobs/{id}/logs, with a token
+    T-->>C: 302, to a link good for a minute
+    C->>T: GET /_logs/jobs/{id}/signedlogcontent?…, with none
+    T-->>C: the text, read from the store as it is sent
+```
+
+**How a runner tells it.** In the [report](checks.md#github-actions) it makes anyway, by its steps or whole (twin):
+
+```json
+{
+  "repo": "acme/api",
+  "run": 312,
+  "conclusion": "failure",
+  "runner": { "id": 1, "name": "r-1", "group_id": 1, "group_name": "Default" },
+  "steps": [
+    {
+      "name": "Set up job",
+      "number": 1,
+      "status": "completed",
+      "conclusion": "success",
+      "log": "ready\n"
+    },
+    {
+      "name": "Run make test",
+      "number": 2,
+      "status": "completed",
+      "conclusion": "failure",
+      "log": "##[group]Run make test\n##[endgroup]\n##[error]3 failed\n"
+    }
+  ]
+}
+```
+
+- **`log` in each step**, and the job's is theirs, one after the other (believed). Or one **`log` beside `steps`**, for a runner that can't tell them apart: the job then has a text, and no step has. Both is refused, as each would say what the other has.
+- **It is a text, or a blob** of the [store](packages.md#the-blob-store), `{"digest", "size"}`. A text over 64 KiB has to be a blob, put at `/_twin/blobs/{digest}` first; a report that names one that isn't there is refused. A seed has the same fields, and the [story builder](base-world.md#the-story-builder) `.Logs(…)` and `.Log(…)`.
+- **It may come early**: a step that has started may have what it wrote so far, and a later report's replaces it. That is the one way for a job that [the clock](#what-the-clock-does) or a cancel ends to have a log, as nobody reports on it afterwards.
+- **If one step has a log, every step that ran has to**, once the job is over. `""` says that it wrote nothing.
+- **A log belongs to the job it was reported for**, not to its run.
+
+**What nobody told is refused by name, and is never empty**: a 501 that names the job, and for a run's archive the first such job. On GitHub every job that ran has a log, "Set up job" writing the first lines (P for the step), so an empty one would be false, and a 404 would say that GitHub has none.
+
+| Asked for the logs of | Answer | How sure |
+| --- | --- | --- |
+| A job that a runner had, over | 302 to its link, for a minute | D, P |
+| A job that isn't over, or a run | 404 | Believed (A38). gh doesn't ask: "logs will be available when it is complete" |
+| A job that was skipped, or stopped before a runner had it; a step that was skipped, or that isn't there | 404 | Believed (A38) |
+| A run whose logs were deleted, or a job of one | 404 | Believed (A38) |
+| A run made 90 days ago or more | 410 | P for the days, "retained for 90 days before they are automatically deleted"; that they count from the run's creation, believed; the 410 is an expired artifact's (D), its words believed (A38) |
+| A run none of whose jobs ran | By name, 501 | P: GitHub has an archive, with only [its own file](#logs) |
+| An attempt there wasn't | 404 | Believed |
+
+**Who may read them**: whoever can read the repository (P), with the token and the permission of [the other reads](#a-run-a-job-and-a-workflow). **Nobody without a credential**, in a public repository too, a 403 (believed, A36). Two pages disagree: each operation's says that it "can be used without authentication … if only public resources are requested", and the page on logs that one "must be logged in to a GitHub account to view workflow run information, including for public repositories".
+
+**The link** needs no credential and is spent from no budget.
+
+- It is good for a minute (P) on the twin's clock, and then a 403 in the twin's words (twin). So is one that was altered.
+- It has the form of the description's example, `…/signedlogcontent?urlExpires=…&urlSigningMethod=HMACV1&urlSignature=…` (D). GitHub's is on another host, one of `*.blob.core.windows.net` (P: where runners put and get logs). The twin's is on its own API's, below `/_logs/`, for the reason a [registry's blob](packages.md#where-blobs-come-from) is. A [fault rule](faults.md) can name `/_logs/**`.
+- What it leads to is asked again as it is followed, so logs deleted meanwhile are a 404. A download that has begun ends well.
+- The twin is held to find the log, and not while it is read and sent. No more than a buffer of it is in memory, a line without an end too. So the answer has no `Content-Length`, takes no `Range`, and one that fails half way is cut off.
+
+**A line** has the time in front that its runner wrote it, in UTC with seven digits: `2026-01-02T03:04:05.1234567Z text` (believed, A39; D for the form, in the link's example).
+
+- **A log whose first line has such a time is served as it was told**, to the byte: a real one can be replayed.
+- **In any other, each line gets its step's start** (its job's, if the log was told whole), as `.0000000Z` (twin). The digits then don't tell lines apart, as they do on GitHub.
+- **Groups and levels** are `##[group]Title`, `##[endgroup]`, `##[error]`, `##[warning]`, `##[debug]` and `##[command]` (believed, A39). They come from what a step prints, `::group::Title` and the like (P). Turning one into the other, hiding what was masked and making annotations is a runner's work, so a harness tells the first form. A `::group::` in a log is served as it is.
+
+**The archive** is a zip, whose bytes are the same each time, in a replay too.
+
+| File | What | How sure |
+| --- | --- | --- |
+| `0_build.txt` | A job's whole log: a number from 0, and the job's name | Believed, as gh finds them, whose comments say that the number is "an ordinal and cannot be mapped to the corresponding job's ID". The twin's order is the jobs' |
+| `build/2_Run make test.txt` | A step's, in its job's folder, by the step's number and name | The same |
+| `build/system.txt` | What GitHub itself says of a job, such as how its `if:` was evaluated, for a skipped one too | P. **Left out**, as the twin wasn't told; `X-Twin-Omitted-Files` on the download says so |
+| `runner-diagnostic-logs/…` | A runner's own logs, with debug logging | P. There are none, as below |
+
+- **Names** lose what no file can be called on Windows, `"<>\|:*?\/` and control characters, are cut to 90 UTF-16 units, and lose spaces around. gh does so for a job's name with `/`, `:` and the 90, against GitHub's own archives; the other characters, and that a step's name is treated alike, are inferred (A37). So `Run actions/checkout@v4` is `2_Run actionscheckout@v4.txt`.
+- **Two jobs whose names come to the same** are refused by name: GitHub adds a number (gh), and which isn't known (A37). So is a name with nothing left.
+- **Jobs that never ran** aren't there. A job told whole has no folder, which GitHub's sometimes hasn't either (gh).
+- **After a re-run**, "the archive only includes the jobs that were re-run" (P): the others are in the archive of the attempt that ran them.
+
+**Deleting them** (`DELETE …/runs/{id}/logs`, 204) is for who can write (P) and an App with `actions` at write (P). It takes the logs of every job the run has had (P, "all logs"), those never told too. The run, its jobs and its `updated_at` stay as they are (believed). Of a run that goes on it is refused by name, and done twice it records nothing (A38). No webhook tells of it (D).
+
+**Debug logging** isn't in anything that reads a run: a run and a job have no field for it (D). `enable_debug_logging` asks a runner to write more, and the twin has none, so all it could change is what a harness then tells.
+
 ## Reading a workflow file
 
 `workflowfile.Read` ([`internal/github/workflowfile`](../internal/github/workflowfile/workflow.go)) takes a file's text and gives the workflow, or every reason it can't. It is a pure function: no state, no clock, nothing looked up, and nothing evaluated.
@@ -566,6 +663,7 @@ By name, before anything is recorded, as elsewhere.
 | A second report of a finished job; a report for an attempt that isn't the latest | (twin) |
 | Re-running a run over 30 days old (M: GitHub refuses it, words unknown), or one still going | A capture |
 | Deleting a run that isn't over, nor more than two weeks old | A capture (A11) |
+| Logs that no runner told; deleting those of a run that goes on; an archive with two jobs of [one file name](#logs) | (twin); a capture (A38, A37) |
 | A run of a workflow that is [turned off](#deleting-a-run-turning-a-workflow-off) | (twin): GitHub makes none |
 | `workflows` and `required_deployments` in a [ruleset](rulesets.md#rules) | later |
 
@@ -573,14 +671,13 @@ By name, before anything is recorded, as elsewhere.
 
 ## Where other things meet it
 
-- **A runner** needs four things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, and somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)). Slice 1 has the first two.
+- **A runner** needs four things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, and somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)). All but the token and the artifacts are built, and a [program in a test](../internal/server/actions_logs_workflow_test.go) (`TestRunnerRunsARequiredCheck`) uses nothing else.
 - **A Buildkite twin** reaches GitHub as any CI does: it hears `push` and `pull_request`, and reports statuses or an App's checks. It never uses anything on this page. [What the two share](ci-plan.md#the-overlap) is in the engine, and the plan of jobs isn't among it.
 - **The merge queue** needs nothing new. With files read, a workflow on `merge_group` runs for each group.
 
 ## Later
 
-- **Logs**: five operations that redirect to a link good for a minute (D). A runner hands in the text, kept as a blob. Without it a log is refused, never empty.
-- **Artifacts**: the same, with names, sizes and expiry on the clock.
+- **Artifacts**: five operations, as [logs](#logs) are, with names, sizes and expiry on the clock.
 - **Job tokens**: an installation token of the Actions App for one job, with the file's `permissions:`. The [registries](packages.md) want it too, and it is what the rule about runs that start no runs asks.
 - **Environments and deployments**: reviews, wait timers, `waiting` jobs, 21 operations, 4 webhook events and 2 mutations. A domain of its own that Actions uses.
 - **Approving a fork's run** (`action_required`), with the setting that asks for it.
@@ -623,6 +720,10 @@ By name, before anything is recorded, as elsewhere.
 | A32 | Is a run's `name` over REST its `run-name`, and what is it without one? | O: two runs of one workflow have names of their own, and `display_title` was reduced to its length | Capture. The workflow's name |
 | A33 | What state are a fork's workflows in before somebody turns them on? Are they listed? | D: `disabled_fork` is a state. P: a fork's scheduled workflows are disabled by default | Capture. Refused by name |
 | A34 | Which YAML does GitHub read: is `1.10` in a text `1.1`, and what of an unknown key, a key twice, `<<`? | P: links to the specification of 1.2 | Capture, with A30. By 1.2's core schema, and the rest refused by name |
+| A36 | Who may read the logs of a public repository's jobs without a credential? | P: nobody, by one page, and anybody, by another | One request without a credential. A 403, "Must have admin rights to Repository." |
+| A37 | In the archive: which characters does a name lose, where is a step's cut, what is added to one of two alike, in what order are the jobs, and what is in `system.txt`? | gh's source: `/` and `:`, a job's at 90 UTF-16 units, "collision deduplicating numbers", an ordinal. P: that there is a `system.txt`, with the job's `if:` | Capture. [As above](#logs), and two alike refused by name |
+| A38 | What do the logs answer of a job that goes on, one that was skipped or never had a runner, a run whose logs were deleted, and one past its 90 days? What does deleting answer for a run that goes on, and twice? | P: only the 302, and the 204, 403 and 500 of a deletion | Capture, all but the last of the first four. 404, and 410; by name, and 204 |
+| A39 | A line's form: the time's digits, the markers, whether the text begins with a byte order mark and how its lines end | D: the service writes a time with seven digits, in a link | Capture, of a job and of a step in the archive. [As above](#logs), with no mark unless one was told |
 | A40 | What is a matrix's job called without a name of its own: are values inside others there, those that `include` adds, false and empty ones; where is it cut; and what of a `name` whose expression doesn't read the matrix, or comes to nothing? | O: `test (default, 5, 10, large)`, and the longest seen has 73 characters | Capture. [As above](#a-matrix-from-a-file) |
 | A41 | What is `needs.x.result` of a job that failed under `continue-on-error`, and of a matrix whose jobs ended otherwise? | P: the four values it can have | Capture. `success`; the worst of them |
 | A42 | How are large and small numbers written, how is `toJSON` laid out, does `'01' == 1`, and how are two texts ordered? | P: "exponential for large numbers"; a text is a number in "any legal JSON number format" | Capture. .NET's `G15`, two spaces, no, by their characters without their case |
@@ -639,4 +740,5 @@ By name, before anything is recorded, as elsewhere.
 - **P**, read 2026-12-27 for [cancelling](#cancelling), [the clock](#what-the-clock-does) and [deleting](#deleting-a-run-turning-a-workflow-off): `workflow-cancellation`, `workflow-syntax` (`timeout-minutes`, `strategy.matrix`, `strategy.fail-fast`), `expressions` (the status check functions) and `reference/limits`; "Self-hosted runners reference" (routing); "Canceling a workflow run", "Deleting a workflow run" and "Disabling and enabling a workflow"; "Using the REST API to interact with checks" (stale); `rest/actions/workflow-runs` ("Cancel …", "Force cancel …", "Delete …") and `rest/actions/workflows` ("Disable …", "Enable …").
 - **P**, read 2026-12-27 for [workflow files](#reading-a-workflow-file), under `docs.github.com/en/actions`: `reference/workflows-and-actions/workflow-syntax` (all of it), `…/events-that-trigger-workflows` (all of it), `…/reusing-workflow-configurations` (what a calling job may have; anchors and aliases), `…/expressions` (literals; how a number is written), `…/contexts` (where each may be used); `reference/limits` (a file's size, a matrix's); `concepts/workflows-and-actions/workflows` (what a workflow must contain, and whose file runs); `how-tos/troubleshoot-workflows`, `how-tos/manage-workflow-runs/disable-and-enable-workflows`. Also `docs.github.com/en/rest/actions/workflows`.
 - **P**, read 2026-12-27 for [planning a run](#planning-a-run-from-a-file), under `docs.github.com/en/actions`: `reference/workflows-and-actions/expressions` and `…/contexts` (all of both), `…/workflow-syntax` (`run-name`, `jobs.<job_id>.if`, `name`, `runs-on`, `strategy`, `continue-on-error`), `…/events-that-trigger-workflows` and `…/variables` (their expressions), `reference/limits`; `how-tos/write-workflows/choose-what-workflows-do/run-job-variations` and `…/use-jobs`, `…/choose-when-workflows-run/control-jobs-with-conditions` and `…/trigger-a-workflow`; `how-tos/monitor-workflows/view-job-condition-logs`, which shows `success() && (…)`; `how-tos/troubleshoot-workflows`.
+- **P**, read 2026-12-27 for [logs](#logs): `rest/actions/workflow-jobs` and `rest/actions/workflow-runs` (each "Download …", "Delete workflow run logs"), `rest/actions/artifacts` (the 410); under `docs.github.com/en/actions`: `how-tos/monitor-workflows/use-workflow-run-logs`, `…/enable-debug-logging` and `…/view-job-condition-logs`, `reference/workflows-and-actions/workflow-commands`, `reference/runners/self-hosted-runners` (the hosts); and "Managing GitHub Actions settings for a repository" (retention). gh's source is `pkg/cmd/run/view/logs.go` and `logs_test.go` of `cli/cli` at `0c8853fe`.
 - **From memory (M)**, to be read before the cards that use them, all under `docs.github.com/en/actions`: re-running a run.
