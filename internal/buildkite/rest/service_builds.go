@@ -86,16 +86,19 @@ func (x *exchange) buildFilter(f *buildproj.Filter) error {
 			f.States = append(f.States, string(jobs.BuildPassed), string(jobs.BuildFailed), string(jobs.BuildBlocked), string(jobs.BuildCanceled))
 		}
 	}
-	for name, to := range map[string]**time.Time{"created_from": &f.CreatedFrom, "created_to": &f.CreatedTo, "finished_from": &f.FinishedFrom} {
-		text := x.query.Get(name)
+	for _, bound := range []struct {
+		name string
+		to   **time.Time
+	}{{"created_from", &f.CreatedFrom}, {"created_to", &f.CreatedTo}, {"finished_from", &f.FinishedFrom}} {
+		text := x.query.Get(bound.name)
 		if text == "" {
 			continue
 		}
 		at, err := time.Parse(time.RFC3339, text)
 		if err != nil {
-			return x.notImplemented("a `" + name + "` that isn't a time such as 2025-01-08T23:22:05Z")
+			return x.notImplemented("a `" + bound.name + "` that isn't a time such as 2025-01-08T23:22:05Z")
 		}
-		*to = &at
+		*bound.to = &at
 	}
 	for name, values := range x.query {
 		if key, ok := strings.CutPrefix(name, "meta_data["); ok && strings.HasSuffix(key, "]") {
@@ -247,11 +250,12 @@ func (s *service) BuildsCreateBuild(ctx context.Context, params oas.BuildsCreate
 			return nil, err //nolint:wrapcheck // as above
 		}
 	}
-	if faults = append(faultsOf(made.Refusals(buildable, earlier)), faults...); len(faults) > 0 {
-		return nil, x.refuse(faults)
-	}
-	if code, words := made.Unqualified(buildable); code != "" {
+	refusals := made.Refusals(buildable, earlier)
+	if code, words := made.Unqualified(buildable, refusals); code != "" {
 		return nil, x.failWithCode(http.StatusUnprocessableEntity, code, words)
+	}
+	if faults = append(faultsOf(refusals), faults...); len(faults) > 0 { // those read here are the twin's own
+		return nil, x.refuse(faults)
 	}
 	ev, err := s.append(ctx, made)
 	if err != nil {

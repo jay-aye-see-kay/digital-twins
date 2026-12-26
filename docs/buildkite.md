@@ -193,16 +193,17 @@ Each has the `organization` too, and names a pipeline by its slug at that point 
 | `job_accepted`, `job_started` | `job` | By the harness, until there are agents. In that order, of a job that is `scheduled` in a queue that isn't paused. Whether the job was the next in line isn't checked |
 | `job_finished` | `job`, `exit_status`, `signal`, `signal_reason` | As above. A status from -1 to 255 [B31]. One that the step's `retry.automatic` would retry is refused by name |
 
-Each has the `organization`, the `pipeline`'s slug at that point of the log and, but for the first, the `build`'s number. A `job` is its place in the build, from 0, in the order the jobs were made (twin). A build's steps are its pipeline's configuration when it is made, and a later change leaves them alone.
+Each has the `organization`, the `pipeline`'s slug at that point of the log and, but for the first, the `build`'s number. A `job` is its place in the build, from 0, in the order the jobs were made (twin), and has to be said. Its queue stays that of the cluster the pipeline was in when the build was made, and paused or not as that one is. A build's steps are its pipeline's configuration when it is made, and a later change leaves them alone.
 
 **One function**, `jobs.Plan.Derive` (`internal/buildkite/jobs`), takes the steps and what was reported of each job, and gives each job's state, the build's and its `blocked_state`. It remembers nothing. A test takes random builds from beginning to end beside a second, slower telling of the same rules. The projection keeps what it says in the rows of the build and its jobs, and derives a build again only when an event is about it, so no list works anything out; another test compares the rows with the function after every event. When a state was reached is the time of the event that brought it about.
 
 #### What a job waits for
 
-- **A step with no `depends_on`** waits for every wait and block before it. A wait or a block waits for every step before it, but an input, which "doesn't create any dependencies to the steps before and after it" [B65].
+- **A command with no `depends_on`** waits for every wait and block before it. A wait or a block waits for every step before it but an input.
+- **An input with no `depends_on`** waits for nothing, a wait or a block before it included, and nothing waits for it unless it says so. That is believed, from "an input step doesn't create any dependencies to the steps before and after it" [B65]. Against it is "All steps following the wait step are dependent on this wait step" [B28].
 - **`depends_on`** replaces all of that [B28], a later step's key too. Empty, the step can run at once.
 - **A failure** stops a wait and a block, and so all that comes after. `continue_on_failure` lets a wait by, and the commands after it. A plain wait or a block further on still sees the failure, and nothing passes a wait that can never end [B23].
-- **A named dependency that failed or can never run** stops the step, unless `allow_failure`, or else `allow_dependency_failure`, lets it by [B28]. A wait's `continue_on_failure` does as well (believed).
+- **A named dependency that failed or can never run** stops the step, unless `allow_failure`, or else `allow_dependency_failure`, lets it by [B28]. A wait's `continue_on_failure` does as well (believed). On a step with no `depends_on`, `allow_dependency_failure` does nothing (believed): it can be added "to any step that has dependencies" [B28], which may mean those on a wait or a block too.
 - **What satisfies**: a job that passed, one that failed softly [B32], a skipped step [B28] and an opened block.
 - **`skip`** makes a job `broken`, as the cause is inside the build, with the text as its `broken_reason` [B2]. For `skip: true` that is null (believed, K35).
 - **A step that isn't there** "will fail" the build without running the one that waits [B28], whatever is allowed. When is believed: once every step that doesn't wait for it is over, as until then one could upload it (K38).
@@ -216,7 +217,7 @@ A job that waits is `blocked` if a block it waits for isn't opened, or an input 
 | --- | --- |
 | `scheduled`, `running` | A job is with an agent or could be, and nothing failed. `running` from the first job that started |
 | `failing` | The same, after a failure that `soft_fail` doesn't allow. `failing_at` is the first time, and stays [B2] |
-| `failed` | After such a failure, nothing is with an agent or could be, though a block is still closed: Buildkite's diagram has no way from `failing` to `blocked` [B22] (believed, K38) |
+| `failed` | After such a failure, nothing is with an agent or could be, though a block is still closed: Buildkite's diagram has no way from `failing` to `blocked` [B22] (believed, K38). Against it, for an input: "Input steps block your build from completing" [B65] |
 | `blocked` | Nothing failed or is left to run, and a block's or an input's turn has come |
 | `passed`, `not_run` | All is over. `not_run` if every step but the waits was skipped |
 | `canceling`, `canceled` | Cancelled: a job that runs is `canceling` until its agent reports, and any other that isn't over is `canceled` at once, as [B3] has it for one job. How it ended doesn't matter any more |
@@ -229,7 +230,7 @@ A job that waits is `blocked` if a block it waits for isn't opened, or an input 
 
 - **The top level's `priority`** is that of each command without one. Its `agents` are too; a step with `agents` of its own that lack one of the pipeline's tags can't be built, as the two readings of "overridden" differ there (K27).
 - **A command's queue** is that of its `queue` tag, or the cluster's default one. A queue that isn't there, several, or no default one: a 501, as no page says what becomes of the job. In no cluster, nothing is asked.
-- **It is refused with a 422 and a `code`** [B2]: `ci_skip`, `branches_disabled` (by the pipeline's `build_branches`) and `branch_mismatch`, asked in that order (believed), unless `ignore_pipeline_branch_filters` is true. The words are the twin's, and the page says to match on the code. A pattern is as [B70] has it.
+- **It is refused with a 422 and a `code`** [B2]: `ci_skip`, `branches_disabled` (by the pipeline's `build_branches`) and `branch_mismatch`, asked in that order (believed), unless `ignore_pipeline_branch_filters` is true. It comes after Buildkite's other refusals (believed) and before the twin's own. The words are the twin's, and the page says to match on the code. A pattern is as [B70] has it.
 - **An archived pipeline** is a 422: it "won't run new builds" [B69], and the answer is believed.
 - **`env` and `meta_data`** are texts. A number and a flag are kept as they are written, as the page's own example sends `true` (believed, K37). Null, a list and an object are a 501.
 - **`message`** is null if none was sent (believed, as GraphQL's may be null [B53]).
@@ -239,7 +240,7 @@ A job that waits is `blocked` if a block it waits for isn't opened, or an input 
 - **A command's job** has every field of the pages' examples that isn't about retries, parallel jobs or a matrix, and those as null or false. `agent` is null until a job is taken, and then left out, as there is none to show. The log, the artifacts and the environment answer a 501.
 - **A block's or an input's** has the fields of the example of an unblocked one [B3], and **a wait's**, which no page shows, its ID, key, type and state. Both have no `web_url`.
 - **The pipeline in a build** has the fields of the list's example, without its steps.
-- **The lists of builds** are the newest first. `branch` takes `*`, any filter but a flag and a time takes `[]`, and `state` asks for the build's own state: one that is blocked is `blocked`, not what is shown of it (believed, K36). A state, a time or a flag that can't be is a 501, as no page says. How deep is too deep for the page's 400 isn't given, so it isn't answered.
+- **The lists of builds** are the newest first. `branch` takes `*`, `branch`, `commit` and `state` take `[]`, a part of a second in a time counts, and `state` asks for the build's own state: one that is blocked is `blocked`, not what is shown of it (believed, K36). A state, a time or a flag that can't be is a 501, as no page says. How deep is too deep for the page's 400 isn't given, so it isn't answered.
 - **A build's jobs** have a cursor, in the build's order (believed). A state, a `per_page` or a cursor that can't be is a 400, in the twin's words.
 - **A build or a job that isn't there** is `No build found` (believed) or `No job found` [B3], a number that isn't one too.
 - **A pipeline's counts**: builds that are `scheduled`, and `running` or `failing`; jobs that are `scheduled`, and `running`. "Jobs waiting for agents" are the scheduled ones again (K34).
@@ -261,7 +262,7 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 
 - **A body is built as an `object` and decoded into the generated type** (`represent`, `rep.go`). A field the description lacks, or a required one left out, is the twin's own 500 and never sent, so a mistake can't reach a consumer as a plausible value. It is done once for a whole body: what builds a part, such as `x.organization`, gives an `object` to put in another.
 - **A refusal is `x.fail`**, for every status, and what the twin doesn't model `x.notImplemented`.
-- **A query is read as sent** (`x.query`), and `x.page` and `x.link` do the lists that have pages.
+- **A query is read as sent** (`x.query`), once it is known to be one: what can't be read, such as `branch=100%`, and a name that no page has for the operation are a 501 before a method runs (twin, K39). The names are the description's, and `x.page` and `x.link` do the lists that have pages.
 - **A path is taken as asked**: an empty segment is a 404, not a redirect to the path without it (believed).
 - **A write reads its body with `x.body`** ([below](#a-requests-body)), asks the event for its refusals (`Resolve`, `Refusals`), which are the ones a seed is held to, and answers them with `x.refuse`. Then it appends one event as the token's user, through `Writer`, as on [the GitHub twin](event-log.md#writes).
 - **Addresses** of the API are at the origin the request reached, or `-api-url`, so that a client that follows one comes back. Those of Buildkite's own pages stay `https://buildkite.com`.
@@ -726,7 +727,8 @@ In this order, each a slice with a design section of its own first:
 | K35 | What is the `broken_reason` of a step with `skip: true`? | P: a reason code, or the text of the skip [B2] | Capture. Null |
 | K36 | Does `state=passed` find a build that is blocked and shown as `passed`? And what do the lists answer to a state or a time that can't be? | P: `blocked` is one of the states to ask for, and `finished` has it beside `passed` [B2] | Capture. No; a 501 |
 | K37 | What becomes of a number, a flag, a null or an object in a new build's `env` and `meta_data`? | P: the example sends `true` as meta-data, and its answer shows none [B2] | Capture. The first two as texts, the others refused |
-| K38 | What is a build with a failure beside an open block? Which `blocked_state` counts of several? When does a dependency that isn't there fail the build? | P: the diagram goes from `failing` to `failed`, `running` or `canceling` alone [B22] | Capture, `agent-token`. `failed`; the first; once nothing could still upload it |
+| K38 | What is a build with a failure beside an open block? Which `blocked_state` counts of several? When does a dependency that isn't there fail the build? | P: the diagram goes from `failing` to `failed`, `running` or `canceling` alone [B22]; but "Input steps block your build from completing" [B65] | Capture, `agent-token`. `failed`; the first; once nothing could still upload it |
+| K39 | What does the API do with a query parameter that nobody knows, and with a query that can't be read? | P: no page says | Capture. A 501, by name |
 
 ## Sources
 

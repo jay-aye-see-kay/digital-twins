@@ -26,9 +26,10 @@ type Buildable struct {
 // Dispatch is where the jobs of a pipeline go.
 type Dispatch struct {
 	// Clustered is that the pipeline is in a cluster, which has Queues, by their keys,
-	// and maybe a DefaultQueue.
+	// each with whether its dispatch is paused, and maybe a DefaultQueue. From a Domain,
+	// Queues is the cluster's own, to be read alone, and says how they are later too.
 	Clustered    bool
-	Queues       map[string]bool // each with whether it is paused
+	Queues       map[string]bool
 	DefaultQueue string
 }
 

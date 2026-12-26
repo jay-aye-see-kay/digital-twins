@@ -13,8 +13,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -194,6 +197,28 @@ func (h *Handler) admit(x *exchange, r *http.Request) error {
 	}
 	if !x.op.served {
 		return x.notImplemented("")
+	}
+	return x.checkQuery(r.URL.RawQuery)
+}
+
+// anyKey is a parameter such as meta_data[some-key].
+var anyKey = regexp.MustCompile(`^(\w+)\[[^\[\]]+\]$`)
+
+// checkQuery refuses a query that can't be read, and a parameter that no page has for
+// the operation, by name: leaving a filter out in silence would list everything. No
+// page says what Buildkite does with either (K39).
+func (x *exchange) checkQuery(raw string) error {
+	if _, err := url.ParseQuery(raw); err != nil {
+		return x.notImplemented("a query that can't be read: " + err.Error())
+	}
+	var unknown []string
+	for _, name := range slices.Sorted(maps.Keys(x.query)) {
+		if !slices.Contains(x.op.query, name) && !slices.Contains(x.op.query, anyKey.ReplaceAllString(name, "$1[*]")) {
+			unknown = append(unknown, "`"+name+"`")
+		}
+	}
+	if len(unknown) > 0 {
+		return x.notImplemented("no page has these query parameters here: " + strings.Join(unknown, ", "))
 	}
 	return nil
 }
