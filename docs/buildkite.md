@@ -95,9 +95,9 @@ Each was accepted as recommended on 2026-12-26.
 
 ### Running it
 
-    go run ./cmd/buildkite-twin -seed-file seed.jsonl
+    go run ./cmd/buildkite-twin -seed-file internal/buildkite/world/base.jsonl
 
-A seed is a line for each event, and `POST /_twin/events` takes the same lines, with `at` left out for now:
+That is [the example world](#the-example-world). [Binaries and images](releasing.md) are released beside the GitHub twin's, and the [README](../README.md#running-the-buildkite-twin) has commands to try. A seed of your own is a line for each event, and `POST /_twin/events` takes the same lines, with `at` left out for now:
 
 ```jsonl
 {"at":"2026-01-01T00:00:00Z","actor":"alice@acme.test","type":"user_created","payload":{"email":"alice@acme.test","name":"Alice"}}
@@ -131,6 +131,27 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 | `internal/buildkite/ids`, `ratelimit` | [IDs](#derived-state), [rate limits](#rate-limits) |
 | `internal/buildkite/server`, `cmd/buildkite-twin` | HTTP, flags |
 | `internal/buildkite/story` | The story builder, for tests and seeds |
+| `internal/buildkite/world` | [The example world](#the-example-world) |
+
+### The example world
+
+`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image, and the clock starts at its last event, on 2025-06-03 at 09:15.
+
+| Who | Token | Can |
+| --- | --- | --- |
+| `owen@acme.test`, who made `acme` | `fake-token-owen` | Everything: it has every scope |
+| `alice@acme.test` | `fake-token-alice` | What a backend does: start and cancel builds, and read all that comes of them |
+| `bob@acme.test` | `fake-token-bob` | Read builds. What needs another scope is a 403 |
+
+`Default cluster` has the queues `default`, its default one, and `deploy`.
+
+| Pipeline | Steps | Builds |
+| --- | --- | --- |
+| `api` | Tests, a lint that may fail, a wait, a package | 1 passed though its lint failed; 2 failed; 3 was cancelled; 4 is failing; 5 is cancelling; 6 runs; 7 is scheduled |
+| `release` | A build, a block, a publication in `deploy` | 1 waits at its block |
+| `docs` | One command, skipped at first | 1 not run; 2 passed |
+
+To add to it, write a chapter and put it last in `Base`, on a later day: an ID is made from its event's place in the log and its time, so what is there keeps its own. A test holds it to a build in each state there is.
 
 ### Who there is
 
