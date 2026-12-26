@@ -53,8 +53,10 @@ func families() []Family {
 		issueComment(),
 		label(),
 		milestone(),
+		workflowJob(),
 		checkRun(),
 		checkSuite(),
+		workflowRun(), // after its jobs, and their check runs
 		status(),
 		branchProtectionRule(),
 		registryPackage(),

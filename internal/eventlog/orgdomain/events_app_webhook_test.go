@@ -96,7 +96,7 @@ func TestAppWebhookChangeRefusals(t *testing.T) {
 		{"change without a webhook", "alice", orgdomain.AppWebhookChanged{App: "builder", Active: new(false)}, eventlog.ErrReference, "builder has no webhook"},
 		{"change nothing", "alice", orgdomain.AppWebhookChanged{App: "hooked"}, eventlog.ErrInvalid, "changes something"},
 		{"subscribe without the permission", "alice", orgdomain.AppWebhookChanged{App: "hooked", Events: []string{"status"}}, eventlog.ErrInvalid, `"status" needs statuses: read`},
-		{"subscribe outside the table", "alice", orgdomain.AppWebhookChanged{App: "hooked", Events: []string{"workflow_run"}}, eventlog.ErrInvalid, `"workflow_run"`},
+		{"subscribe outside the table", "alice", orgdomain.AppWebhookChanged{App: "hooked", Events: []string{"workflow_dispatch"}}, eventlog.ErrInvalid, `"workflow_dispatch"`},
 	} {
 		w.refuses(t, c.name, c.actor, c.p, c.want, c.says)
 	}

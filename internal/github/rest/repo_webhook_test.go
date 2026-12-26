@@ -196,7 +196,7 @@ func TestRepoWebhookRefusedByName(t *testing.T) {
 		{"an insecure_ssl of neither", http.MethodPost, repoHooksPath, config(`,"insecure_ssl":"yes"`), "W92"},
 		{"an unknown content type", http.MethodPost, repoHooksPath, config(`,"content_type":"xml"`), "json or form"},
 		{"no events", http.MethodPost, repoHooksPath, `{"events":[],"config":{"url":"http://localhost:8184/"}}`, "no event (open question W92)"},
-		{"an event the twin doesn't send", http.MethodPost, repoHooksPath, `{"events":["workflow_run"],"config":{"url":"http://localhost:8184/"}}`, `\"workflow_run\"`},
+		{"an event the twin doesn't send", http.MethodPost, repoHooksPath, `{"events":["workflow_dispatch"],"config":{"url":"http://localhost:8184/"}}`, `\"workflow_dispatch\"`},
 		{"the same again", http.MethodPost, repoHooksPath, `{"config":{"url":"http://localhost:8182/hook","content_type":"json","insecure_ssl":"1"}}`, "an event in common (open question W92)"},
 		{"nothing to change", http.MethodPatch, one, `{}`, "W93"},
 		{"nothing to configure", http.MethodPatch, one + "/config", `{}`, "W93"},

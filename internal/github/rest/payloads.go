@@ -62,6 +62,10 @@ func payloadBuilders() map[string]payloadBuilder {
 		"check_run": checkRunPayload,
 		// check_suite: the suite, without the repository it is beside.
 		"check_suite": checkSuitePayload,
+		// workflow_job: the job as its own GET has it.
+		"workflow_job": workflowJobPayload,
+		// workflow_run: likewise the run, with its workflow beside it.
+		"workflow_run": workflowRunPayload,
 		// push: a ref, and the commits it moved over, in a shape of its own.
 		"push": pushPayload,
 		// status: the status, with its commit and the branches that have it.
