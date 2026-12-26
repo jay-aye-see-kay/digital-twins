@@ -2,13 +2,14 @@ package prdomain
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// What GitHub decides of a workflow run's attempt (cards 296, 308 and 313, docs/actions.md
+// What GitHub decides of a workflow run's attempt (cards 296, 308, 313 and 320, docs/actions.md
 // "Derived state", "Cancelling" and "Re-running"), as pure functions of the run's plan, the
 // attempt's jobs and whether it was asked to stop: which job is queued, skipped or cancelled
 // next (Plan.Next), which are to stop (Plan.Stops), which a re-run runs again (Plan.Rerun),
@@ -17,8 +18,11 @@ import (
 // design doc; to correct one, change it here:
 //
 //   - what a job's conclusion counts as: planJobs.resultOf
-//   - when a job runs once its needs are over: runs, and in a run asked to stop: born
-//   - which jobs a stop or a failure in their matrix ends: planJobs.stops
+//   - what the result and the outputs of a job, or of a matrix, are for those that need it:
+//     planJobs.ownResult and planJobs.outputs (actions_condition.go)
+//   - when a job runs once its needs are over: planJobs.runs, and in a run asked to stop:
+//     planJobs.born (there too)
+//   - which jobs a stop or a failure in their matrix ends: planJobs.ends and Plan.Stops
 //   - a run's status before it is over: Plan.State
 //   - its conclusion: Plan.State and runConclusions
 //   - which jobs a new attempt runs again: Plan.reruns and Plan.failed
@@ -58,6 +62,11 @@ type PlannedJob struct {
 	// Needs are the keys of the jobs that have to be over first.
 	Needs []string `json:"needs,omitempty"`
 	When  JobWhen  `json:"when,omitempty"`
+	// If is when it runs, where no word of When says it: an expression in GitHub's
+	// language, of the status functions and of what the jobs it needs came to,
+	// needs.<job_id>.result and needs.<job_id>.outputs. As in a file, one without a status
+	// function is asked only if success() holds too.
+	If string `json:"if,omitempty"`
 	// ContinueOnError keeps the job's failure from failing the run.
 	ContinueOnError bool `json:"continue_on_error,omitempty"`
 	// FailFast is whether a matrix's other jobs are cancelled once this one fails, the
@@ -113,8 +122,8 @@ type planJobs struct {
 	places map[string][]int
 	keys   map[string]*keyResult // as each was asked for (result)
 	// ahead says to take what would follow by itself as done: a key whose needs are
-	// over and that would be skipped is, and doubt is the first thing in it that
-	// the twin couldn't make.
+	// over and that would be skipped is (follow, which writes in made), and doubt is the
+	// first thing in it that the twin couldn't make.
 	ahead bool
 	doubt error
 }
@@ -159,8 +168,14 @@ func (pj *planJobs) resultOf(i int) jobResult {
 // keyResult is what the jobs of a key came to: whether all are over, and of them
 // and every job they need, directly or not, whether one failed and one didn't pass. In
 // a run asked to stop, one that was cancelled counts as passed: what would have become
-// of the jobs that need it, had nobody asked, is what born wants to know.
-type keyResult struct{ over, failed, unpassed bool }
+// of the jobs that need it, had nobody asked, is what born wants to know. own and outputs are
+// of the key's jobs alone (ownResult, outputs).
+type keyResult struct {
+	over, failed, unpassed bool
+
+	own     jobResult
+	outputs map[string]string
+}
 
 func (r *keyResult) add(o keyResult) {
 	r.over, r.failed, r.unpassed = r.over && o.over, r.failed || o.failed, r.unpassed || o.unpassed
@@ -181,19 +196,18 @@ func (pj *planJobs) result(key string) keyResult {
 	if r := pj.keys[key]; r != nil {
 		return *r
 	}
-	first := pj.places[key][0]
-	needed := pj.needed(pj.Plan[first])
-	own := keyResult{over: true}
-	if _, made := pj.made[first+1]; pj.ahead && !made && needed.over {
-		own = pj.follow(first, needed)
-	} else {
-		for _, i := range pj.places[key] {
-			r := pj.resultOf(i)
-			passed := r == jobPassed || r == jobCancelled && pj.stop != StopNone
-			own.add(keyResult{over: r != jobUnfinished, failed: r == jobFailed, unpassed: !passed})
-		}
+	needed := pj.needed(pj.Plan[pj.places[key][0]])
+	if pj.ahead && needed.over {
+		pj.follow(key, needed)
 	}
-	out := keyResult{own.over, own.failed || needed.failed, own.unpassed || needed.unpassed}
+	out := keyResult{over: true}
+	for _, i := range pj.places[key] {
+		r := pj.resultOf(i)
+		passed := r == jobPassed || r == jobCancelled && pj.stop != StopNone
+		out.add(keyResult{over: r != jobUnfinished, failed: r == jobFailed, unpassed: r != jobUnfinished && !passed})
+	}
+	out.own, out.outputs = pj.ownResult(key), pj.outputs(key)
+	out.failed, out.unpassed = out.failed || needed.failed, out.unpassed || needed.unpassed
 	pj.keys[key] = &out
 	return out
 }
@@ -216,49 +230,6 @@ func runConclusions() []runConclusion {
 	}
 }
 
-// runs says whether a job whose needs are over runs, from what the jobs it
-// needs, and those they need in turn, came to: "a failure or skip applies to all
-// jobs in the dependency chain from the point of failure or skip onwards", and
-// failure() is true "if any ancestor job fails" (both documented).
-func runs(when JobWhen, needed keyResult) bool {
-	switch when {
-	case WhenAlways, WhenNotCancelled: // in a run asked to stop, born has the last word
-		return true
-	case WhenFailure:
-		return needed.failed
-	case WhenNever:
-		return false
-	case WhenSuccess:
-	}
-	return !needed.unpassed
-}
-
-// born is what a job whose needs are over is made with: "" for queued, or the
-// conclusion of one that never runs. In a run asked to stop, one whose if: still holds
-// (outlives) is queued, unless the stop is forced. Of the others GitHub makes some
-// cancelled and some skipped (observed), and no source says which. Here one is skipped
-// if its if: is false whatever the stop did, and cancelled if it would have run
-// (believed; A6, docs/actions.md#cancelling).
-func (pj *planJobs) born(j PlannedJob, needed keyResult) CheckConclusion {
-	switch {
-	case !runs(j.When, needed):
-		return ConclusionSkipped
-	case pj.stop.ends(j):
-		return ConclusionCancelled
-	}
-	return ""
-}
-
-// ends says a stop ends a job that would run without it: GitHub asks each running job's
-// if: again, and "if the condition evaluates to true, the job will not get canceled".
-// always() is true then (documented). So is failure(), which "returns true if any
-// ancestor job fails": a job of that condition runs only once one has, and nothing
-// undoes that. That the page's rule holds for failure() too, and for a job that is
-// queued or waiting, is believed (A6). A forced stop ends every job (documented).
-func (s Stop) ends(j PlannedJob) bool {
-	return s == StopForced || s == StopAsked && j.When != WhenAlways && j.When != WhenFailure
-}
-
 // Next is the place of the job GitHub makes next, the plan's first whose needs are
 // all over, and what it is made with: queued with no conclusion, else skipped or
 // cancelled. ok is false while there is none. A job exists only from then on (A6).
@@ -269,14 +240,15 @@ func (p Plan) Next(made RunJobs, stop Stop) (place int, conclusion CheckConclusi
 			continue
 		}
 		if needed := pj.needed(j); needed.over {
-			return i + 1, pj.born(j, needed), true
+			conclusion, _ := pj.born(j, needed)
+			return i + 1, conclusion, true
 		}
 	}
 	return 0, "", false
 }
 
 // Stops are the places, in order, of the jobs that are queued or running and have to
-// stop: in a run asked to, those the stop ends (Stop.ends); and the jobs of a matrix that
+// stop: in a run asked to, those the stop ends (planJobs.ends); and the jobs of a matrix that
 // fails fast, once one of them failed, in progress or queued (documented; that it is so
 // whatever the matrix's if: says is believed), in this attempt: a job that is run again
 // alone runs beside the failures of the last. A queued one ends at once, a running one when
@@ -292,7 +264,7 @@ func (p Plan) Stops(made RunJobs, stop Stop) []int {
 	var out []int
 	for i, j := range p {
 		run, ok := made[i+1]
-		if ok && run.Status != CheckCompleted && (failed[j.Key] || stop.ends(j)) {
+		if ok && run.Status != CheckCompleted && (failed[j.Key] || pj.ends(j)) {
 			out = append(out, i+1)
 		}
 	}
@@ -328,25 +300,29 @@ func (p Plan) LabelsOf(place int, name string) (labels []string, ok bool) {
 
 // checkFollowing refuses what would have GitHub make a job the plan doesn't say
 // enough of, given the jobs as they would then be: skip a matrix whose name isn't
-// told, or queue a job without labels. Only a skip can bring on more with no new
-// report, so nothing is left to go wrong once the event is recorded.
+// told, queue a job without labels, or ask an if: that fails. Only a skip can bring on more
+// with no new report, so nothing is left to go wrong once the event is recorded.
 //
 // A stop or the clock can end a job with nobody there to refuse, so what those could
-// queue is refused before: a job that runs always() or !cancelled() has its labels from
-// the request (check), and one that runs on failure() by the report of the first failure
-// it is to run on, whatever else it waits for. A job on success() is queued by a report
-// alone. Past that, who reports on a run asked to stop didn't bring on what follows.
+// queue is refused before: a job that runs always() or !cancelled(), or has an if:, has its
+// labels from the request (check), and one that runs on failure() by the report of the first
+// failure it is to run on, whatever else it waits for. A job on success() is queued by a report
+// alone. So is an if: that may read outputs nobody told (checkTold). Past that, who reports on
+// a run asked to stop didn't bring on what follows, but for an if: that fails.
 func (p Plan) checkFollowing(made RunJobs, stop Stop) error {
 	now := p.with(made, stop)
 	for i, j := range p {
-		if _, exists := made[i+1]; !exists && j.When == WhenFailure && len(j.Labels) == 0 && now.needed(j).failed {
+		if _, exists := made[i+1]; exists || now.resultOf(i) != jobUnfinished {
+			continue
+		}
+		if j.When == WhenFailure && len(j.Labels) == 0 && now.needed(j).failed {
 			return j.needsLabels()
 		}
+		if err := now.checkTold(j); err != nil {
+			return err
+		}
 	}
-	if stop != StopNone {
-		return nil
-	}
-	pj := p.with(made, stop)
+	pj := p.with(maps.Clone(made), stop)
 	pj.ahead = true
 	for _, j := range p {
 		pj.result(j.Key)
@@ -358,22 +334,40 @@ func (j PlannedJob) needsLabels() error {
 	return fmt.Errorf("%w: job %q needs the labels it runs on, as it isn't skipped", eventlog.ErrInvalid, j.Name)
 }
 
-// follow is what comes of a key whose needs are over and whose jobs aren't made.
-func (pj *planJobs) follow(first int, needed keyResult) keyResult {
-	key := pj.Plan[first].Key
-	if !runs(pj.Plan[first].When, needed) {
-		if pj.doubt == nil && pj.Plan[first].MatrixName == "" && len(pj.places[key]) > 1 {
-			pj.doubt = unmodelled("skipping the matrix %q, which GitHub makes one job, without its matrix_name", key)
-		}
-		return keyResult{over: true, unpassed: true}
-	}
+// follow makes what comes by itself of a key whose needs are over, but for a job that is
+// queued: that ends by a report.
+func (pj *planJobs) follow(key string, needed keyResult) {
 	for _, i := range pj.places[key] {
-		if j := pj.Plan[i]; pj.doubt == nil && len(j.Labels) == 0 {
-			pj.doubt = j.needsLabels()
+		if pj.made[i+1].Status != "" || pj.resultOf(i) != jobUnfinished {
+			continue
+		}
+		j, whole := pj.Plan[i], pj.unexpanded(i+1)
+		conclusion, doubt := pj.born(j, needed)
+		switch {
+		case doubt != nil:
+		case conclusion == "" && len(j.Labels) == 0:
+			doubt = j.needsLabels()
+		case conclusion == ConclusionSkipped && pj.stop == StopNone && whole && j.MatrixName == "" && len(pj.places[key]) > 1:
+			doubt = unmodelled("skipping the matrix %q, which GitHub makes one job, without its matrix_name", key)
+		}
+		if pj.doubt == nil {
+			pj.doubt = doubt
+		}
+		if conclusion != "" {
+			pj.made[i+1] = SuiteRun{Status: CheckCompleted, Conclusion: conclusion, Unexpanded: whole, Outputs: map[string]string{}}
 		}
 	}
-	return keyResult{unpassed: true}
 }
+
+// unexpanded says that the job at a place, from 1, stands for its whole matrix if it is over as
+// it is made: none of the others is there. One can be, as a re-run may run a job of a matrix
+// again and copy the rest.
+func (pj *planJobs) unexpanded(place int) bool {
+	return !slices.ContainsFunc(pj.places[pj.Plan[place-1].Key], func(i int) bool { return i+1 != place && pj.made[i+1].Status != "" })
+}
+
+// Unexpanded is that of the jobs as they are when the one at the place is made.
+func (p Plan) Unexpanded(made RunJobs, place int) bool { return p.with(made, StopNone).unexpanded(place) }
 
 // State is the run's status and conclusion, and its check suite's. It is completed
 // once each job of the plan is over, and so never between two jobs. Until then it is
@@ -499,7 +493,7 @@ func (p Plan) check() error {
 			return unmodelled("two jobs named %q in one workflow run (A10)", j.Name)
 		case slices.Contains(j.Labels, ""):
 			return fmt.Errorf("%w: job %q runs on an empty label", eventlog.ErrInvalid, j.Name)
-		case len(j.Labels) == 0 && (j.When == WhenAlways || j.When == WhenNotCancelled):
+		case len(j.Labels) == 0 && (j.When == WhenAlways || j.When == WhenNotCancelled || j.If != ""):
 			return j.needsLabels()
 		}
 		switch j.When {
@@ -507,9 +501,15 @@ func (p Plan) check() error {
 		default:
 			return fmt.Errorf("%w: job %q runs when %q", eventlog.ErrInvalid, j.Name, j.When)
 		}
-		if f, matrix := first[j.Key]; matrix && (f.When != j.When || f.MatrixName != j.MatrixName || f.failsFast() != j.failsFast() || !slices.Equal(f.Needs, j.Needs)) {
-			return fmt.Errorf("%w: the jobs of %q differ in needs, when, matrix_name or fail_fast: they are one matrix", eventlog.ErrInvalid, j.Key)
+		if j.When != "" && j.If != "" {
+			return fmt.Errorf("%w: job %q has a when and an if: say one", eventlog.ErrInvalid, j.Name)
+		}
+		if f, matrix := first[j.Key]; matrix && (f.When != j.When || f.If != j.If || f.MatrixName != j.MatrixName || f.failsFast() != j.failsFast() || !slices.Equal(f.Needs, j.Needs)) {
+			return fmt.Errorf("%w: the jobs of %q differ in needs, when, if, matrix_name or fail_fast: they are one matrix", eventlog.ErrInvalid, j.Key)
 		} else if !matrix {
+			if why := j.condition().Check(j.Needs); len(why) > 0 {
+				return fmt.Errorf("%w: the if of job %q: %s", eventlog.ErrInvalid, j.Name, why[0])
+			}
 			first[j.Key] = j
 		}
 		names[j.Name] = true

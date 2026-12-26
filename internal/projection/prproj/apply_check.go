@@ -60,6 +60,9 @@ func checkTables() []string {
 		superseded INTEGER NOT NULL DEFAULT 0 CHECK (superseded IN (0, 1)),
 		copy_of INTEGER,
 		unexpanded INTEGER NOT NULL DEFAULT 0 CHECK (unexpanded IN (0, 1)),
+		-- the outputs a job was told to have, a JSON object, NULL if nobody did. No API
+		-- reads them, and what they decide the domain does
+		outputs TEXT,
 		-- as the events left it; completed exactly when it has a conclusion
 		status TEXT NOT NULL CHECK (status IN ('queued', 'in_progress', 'completed')),
 		conclusion TEXT CHECK (conclusion IN ('action_required', 'cancelled', 'failure', 'neutral', 'success', 'skipped', 'timed_out')),
@@ -149,14 +152,20 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 		title, summary, text = p.Output.Title, p.Output.Summary, p.Output.Text
 	}
 	var job any
+	var unexpanded bool
 	var stale any = projection.FormatTime(ev.At.Add(prdomain.CheckRunStaleAfter))
 	if p.Job != 0 {
 		job, stale = p.Job, nil
+		if conclusion != "" {
+			if unexpanded, err = standsForMatrix(ctx, tx, suite, p.Job); err != nil {
+				return err
+			}
+		}
 	}
 	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, unexpanded, status, conclusion,
 		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at)
 		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)`,
-		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, b2i(p.Job != 0 && conclusion != ""), string(status), null(string(conclusion)),
+		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, b2i(unexpanded), string(status), null(string(conclusion)),
 		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale); err != nil {
 		return err
 	}

@@ -2,6 +2,7 @@ package story
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -196,6 +197,7 @@ type JobRef struct {
 	run     *WorkflowRunRef
 	name    string
 	steps   []string
+	outputs map[string]string
 	started bool
 	// last is the steps as last reported, whose start times later reports
 	// keep.
@@ -212,6 +214,14 @@ func (j *JobRef) Steps(names ...string) *JobRef {
 		return j
 	}
 	j.steps = names
+	return j
+}
+
+// Outputs are what the job sets for those that need it, told as it ends: the values of its
+// outputs in the file, by their names. Outputs(nil) says that it sets none.
+func (j *JobRef) Outputs(values map[string]string) *JobRef {
+	j.outputs = map[string]string{}
+	maps.Copy(j.outputs, values)
 	return j
 }
 
@@ -268,6 +278,9 @@ func (j *JobRef) report(status prdomain.CheckStatus, conclusion prdomain.CheckCo
 	}
 	up := prdomain.CheckRunUpdated{
 		Repo: j.run.wf.repo.name, Run: id, Status: status, Conclusion: conclusion, Steps: j.stepsAt(status, conclusion, last),
+	}
+	if conclusion != "" {
+		up.Outputs = j.outputs
 	}
 	if !j.started {
 		up.Runner = &prdomain.JobRunner{ID: 1, Name: runnerGroup + " 1", GroupName: runnerGroup}

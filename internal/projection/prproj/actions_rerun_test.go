@@ -214,6 +214,7 @@ func TestRerunsAgree(t *testing.T) {
 			{Key: "a"}, {Key: "b", ContinueOnError: r.IntN(2) == 0},
 			{Key: "m", Name: "m 1", MatrixName: "m", Needs: []string{"a"}}, {Key: "m", Name: "m 2", MatrixName: "m", Needs: []string{"a"}},
 			{Key: "c", Needs: []string{"m"}, When: []prdomain.JobWhen{"", prdomain.WhenAlways, prdomain.WhenFailure}[r.IntN(3)]}, {Key: "d", Needs: []string{"b"}},
+			{Key: "e", Needs: []string{"m", "b"}, If: []string{"!failure() && !cancelled()", "always() && needs.m.result != 'success'", "cancelled()"}[r.IntN(3)]},
 		}
 		run := api.Workflow(ciFile, "CI").By("bob").PlansJobs(jobs...).Run(api.RefSHA("feature"), "push")
 		for range 30 {
@@ -253,6 +254,51 @@ func TestRerunsAgree(t *testing.T) {
 		if seed < 3 {
 			checkDomainAgreement(t, events, []string{"acme/api"})
 		}
+	}
+}
+
+// TestConditionsKept: a plan's if: and a job's outputs are kept as told, a copied job has its
+// job's, and the projection has the state the domain does when a job of a matrix is run again
+// alone and skipped beside the rest.
+func TestConditionsKept(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	run := api.Workflow(ciFile, "CI").By("bob").PlansJobs(
+		prdomain.PlannedJob{Key: "a"}, prdomain.PlannedJob{Key: "b"},
+		prdomain.PlannedJob{Key: "m", Name: "m 1", MatrixName: "m", Needs: []string{"a"}, If: "cancelled() && !needs.a.outputs.x"},
+		prdomain.PlannedJob{Key: "m", Name: "m 2", MatrixName: "m", Needs: []string{"a"}, If: "cancelled() && !needs.a.outputs.x"},
+	).Run(api.RefSHA("feature"), "push")
+	run.Job("b").Outputs(map[string]string{"y": "1", "x": ""}).Succeeds()
+	starts := run.Job("a").Starts()
+	run.Cancel("alice")
+	starts.Outputs(nil).Succeeds()
+	run.Job("m 1").Succeeds()
+	run.Job("m 2").Fails()
+	run.RerunJob("alice", "m 1")
+
+	events := mustEvents(t, w)
+	tw := newTwin(t)
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	tw.replay(events, func(_ int, ev eventlog.Event) {
+		info, ok := tw.pr.CheckSuites("acme/api")[run.SuiteID()]
+		if !ok {
+			return
+		}
+		suite := mustSuite(t, r, "bob", repoID(t, tw, "acme/api"), run.SuiteID())
+		if status, conclusion := info.Plan.State(info.Jobs, info.Stop); suite.Status != status || suite.Conclusion != conclusion {
+			t.Errorf("event %d (%s): %s %q, and the domain has %s %q", ev.Seq, ev.Type(), suite.Status, suite.Conclusion, status, conclusion)
+		}
+	})
+	want := []string{"a {}", `b {"x":"","y":"1"}`, "m 1 -", "m 2 -", "a {}", `b {"x":"","y":"1"}`, "m 2 -", "m 1 -"}
+	if got := tw.strings(`SELECT name || ' ' || COALESCE(outputs, '-') FROM check_runs WHERE job IS NOT NULL ORDER BY id`); !slices.Equal(got, want) {
+		t.Errorf("outputs %q, want %q", got, want)
+	}
+	if got := tw.strings(`SELECT runs_when || '/' || runs_if FROM workflow_plan_jobs ORDER BY pos`); !slices.Equal(got, []string{"/", "/", "/cancelled() && !needs.a.outputs.x", "/cancelled() && !needs.a.outputs.x"}) {
+		t.Errorf("conditions %q", got)
+	}
+	if suite := mustSuite(t, r, "bob", repoID(t, tw, "acme/api"), run.SuiteID()); suite.Conclusion != prdomain.ConclusionFailure {
+		t.Errorf("the second attempt is %s %q", suite.Status, suite.Conclusion)
 	}
 }
 
