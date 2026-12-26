@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/render"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -111,6 +112,7 @@ type commentViewer struct {
 	perm     orgdomain.Permission
 	archived bool
 	locked   bool
+	repo     orgproj.Repo
 }
 
 func (ic issueCommentResolver) standing(ctx context.Context, obj *model.IssueComment) (commentViewer, error) {
@@ -129,7 +131,7 @@ func (ic issueCommentResolver) standing(ctx context.Context, obj *model.IssueCom
 	}
 	return commentViewer{
 		c: c, viewer: v, author: v != "" && strings.EqualFold(c.Author.Login, string(v)),
-		perm: repo.Permission, archived: repo.Archived, locked: is.Locked,
+		perm: repo.Permission, archived: repo.Archived, locked: is.Locked, repo: repo,
 	}, nil
 }
 
@@ -154,7 +156,14 @@ func (k commentViewer) authorOrWrite() bool {
 // (docs/app-writers.md#who-wrote-it).
 func (ic issueCommentResolver) mayWrite(ctx context.Context, k commentViewer, mutation string, people bool) (bool, error) {
 	if !isBot(k.viewer) {
-		return people, nil
+		var author blocks.Author
+		switch mutation {
+		case "deleteIssueComment", "pinIssueComment", "unpinIssueComment":
+			return people, nil // a block leaves the one, and the others need a role
+		case "addReaction":
+			author = blocks.Comment(k.c.Author)
+		}
+		return ic.r.unlessBlocked(ctx, people, k.repo, author)
 	}
 	err := ic.r.writeGateOf(ctx, mutation)
 	if err == nil {

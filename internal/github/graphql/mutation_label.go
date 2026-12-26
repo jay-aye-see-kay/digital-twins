@@ -189,7 +189,7 @@ func (r *Resolver) labelableOfNode(ctx context.Context, id, mutation string) (la
 	if err != nil {
 		return labelable{}, err
 	}
-	if !s.perm.AtLeast(orgdomain.Triage) {
+	if !s.in.Permission.AtLeast(orgdomain.Triage) {
 		return labelable{}, noPermission(viewerOf(ctx), mutation)
 	}
 	ls, err := r.pulls.Labels(ctx, viewerOf(ctx), s.issueID, prproj.LabelsByCreated, false, projection.PageArgs{Size: 1000})

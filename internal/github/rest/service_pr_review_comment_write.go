@@ -3,10 +3,12 @@ package rest
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -73,6 +75,11 @@ func (s *service) PullsUpdateReviewComment(ctx context.Context, req *oas.PullsUp
 	c, p, err := s.reviewCommentPull(ctx, x, v, params.Owner, params.Repo, params.CommentID)
 	if err != nil {
 		return nil, err
+	}
+	if strings.EqualFold(c.Author.Login, string(v)) { // anyone else needs a role
+		if err := s.notBlocked(ctx, x, v, p.Repository, blocks.Author{}); err != nil {
+			return nil, err
+		}
 	}
 	if u := reviewwrite.CommentEdit(string(v), p.Repository.Permission.AtLeast(orgdomain.Admin), c, req.Body); u != nil {
 		return nil, x.unsupported(u)
@@ -145,6 +152,9 @@ func (s *service) PullsUpdateReview(ctx context.Context, req *oas.PullsUpdateRev
 		return nil, err
 	}
 	if err := x.issueWritable(p.Repository, false); err != nil {
+		return nil, err
+	}
+	if err := s.notBlocked(ctx, x, v, p.Repository, blocks.Author{}); err != nil {
 		return nil, err
 	}
 	r, err := s.review(ctx, x, v, p, params.ReviewID)

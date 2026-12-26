@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -87,6 +89,9 @@ func (s *service) IssuesCreateComment(ctx context.Context, req *oas.IssuesCreate
 		if err := x.plainIssueComment(ctx); err != nil {
 			return nil, err
 		}
+	}
+	if err := s.notBlocked(ctx, x, v, is.Repository, blocks.Issue(is)); err != nil {
+		return nil, err
 	}
 	if err := x.appWrite("", is.Locked); err != nil {
 		return nil, err
@@ -181,9 +186,14 @@ func (s *service) IssuesUpdateComment(ctx context.Context, req *oas.IssuesUpdate
 	if err := s.writeGate(x, v); err != nil {
 		return nil, err
 	}
-	c, _, err := s.commentForWrite(ctx, x, v, params.Owner, params.Repo, params.CommentID)
+	c, r, err := s.commentForWrite(ctx, x, v, params.Owner, params.Repo, params.CommentID)
 	if err != nil {
 		return nil, err
+	}
+	if strings.EqualFold(c.Author.Login, string(v)) { // anyone else needs a role
+		if err := s.notBlocked(ctx, x, v, r, blocks.Author{}); err != nil {
+			return nil, err
+		}
 	}
 	err = s.command(x, v, prdomain.IssueCommentEdited{Repo: c.Repo, Number: c.Number, Comment: c.ID, Body: req.Body},
 		refusals{notAllowed: x.needRepoAdmin, invalid: x.blankCommentOnUpdate, reference: x.notFound})

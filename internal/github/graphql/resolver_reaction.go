@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -28,6 +29,9 @@ type reactTarget struct {
 	reactSubject
 	repo   string
 	number int
+	repoID int64
+	// author is who wrote the comment or review, nobody for an issue or a pull request.
+	author blocks.Author
 }
 
 // reactTargetOfNode finds the reactable a node ID names: NOT_FOUND for an ID
@@ -53,13 +57,13 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 		if !ok {
 			return reactTarget{}, nodeMissing(id)
 		}
-		return reactTarget{reactSubject{s.issueID, prdomain.OnIssue, 0, subject}, s.repo, s.number}, nil
+		return reactTarget{reactSubject{s.issueID, prdomain.OnIssue, 0, subject}, s.repo, s.number, repoID, blocks.Author{}}, nil
 	case ids.IssueComment:
 		c, err := r.commentOfNode(ctx, id)
 		if err != nil {
 			return reactTarget{}, err
 		}
-		return reactTarget{reactSubject{c.IssueRef.ID, prdomain.OnIssueComment, c.ID, issueCommentModel(c)}, c.Repo, c.Number}, nil
+		return reactTarget{reactSubject{c.IssueRef.ID, prdomain.OnIssueComment, c.ID, issueCommentModel(c)}, c.Repo, c.Number, repoID, blocks.Comment(c.Author)}, nil
 	case ids.PullRequestReview:
 		rv, err := r.pulls.ReviewByID(ctx, v, n)
 		if err == nil && rv.RepoID != repoID {
@@ -72,7 +76,7 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 		if err != nil {
 			return reactTarget{}, err
 		}
-		return reactTarget{reactSubject{rv.IssueID(), prdomain.OnReview, rv.ID, m}, rv.Repo, rv.Number}, nil
+		return reactTarget{reactSubject{rv.IssueID(), prdomain.OnReview, rv.ID, m}, rv.Repo, rv.Number, repoID, blocks.Review(rv)}, nil
 	case ids.ReviewComment:
 		c, err := r.pulls.ReviewCommentByID(ctx, v, n)
 		if err == nil && c.RepoID != repoID {
@@ -81,7 +85,7 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 		if err != nil {
 			return reactTarget{}, fail(err, missing)
 		}
-		return reactTarget{reactSubject{c.IssueID(), prdomain.OnReviewComment, c.ID, reviewCommentModel(c)}, c.Repo, c.Number}, nil
+		return reactTarget{reactSubject{c.IssueID(), prdomain.OnReviewComment, c.ID, reviewCommentModel(c)}, c.Repo, c.Number, repoID, blocks.Comment(c.Author)}, nil
 	}
 	return reactTarget{}, nodeMissing(id)
 }

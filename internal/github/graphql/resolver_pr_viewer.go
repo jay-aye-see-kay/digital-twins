@@ -10,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
@@ -32,8 +33,10 @@ import (
 //     (card 155), a review comment or a thread (card 157), or a merge and an
 //     update of the branch (card 171), ask the mutation's own gate and guards
 //     (appMayReview, mayMerge);
-//   - a viewer the repository's owner blocked is NOT_IMPLEMENTED: the review
-//     and lifecycle mutations don't model them (reviewPull);
+//   - a viewer the repository's owner blocked is NOT_IMPLEMENTED, as the
+//     mutations are (blocks.Refused), but for deleting what is theirs, which they
+//     may, and for what takes a role, which they can't; one the author of the pull request or the comment blocked is where that
+//     would refuse the write (unlessBlocked);
 //   - an anonymous viewer, and anyone in an archived repository, is false:
 //     every write needs a login, and an archived repository is read-only
 //     (the domain refuses it; the mutations' answer is unrecorded);
@@ -83,12 +86,12 @@ func (r *Resolver) standingOn(ctx context.Context, p prproj.Pull) (pullStanding,
 	case isBot(v):
 		k.unmodelled = "for an App's installation token (a bot's pull request writes aren't modelled)"
 	case v != "":
-		blocked, err := r.reader.IsBlocked(ctx, p.Repository.Owner.ID, string(v))
+		who, err := blocks.Refused(ctx, r.reader, v, p.Repository.Owner, blocks.Author{})
 		if err != nil {
-			return pullStanding{}, fmt.Errorf("twin: checking repository owner block: %w", err)
+			return pullStanding{}, fmt.Errorf("twin: %w", err)
 		}
-		if blocked {
-			k.unmodelled = "for a viewer the repository's owner blocked"
+		if who != "" {
+			k.unmodelled = "for " + who
 		}
 	}
 	return k, nil
@@ -168,7 +171,14 @@ func (pr pullRequestResolver) ViewerCanUpdate(ctx context.Context, obj *model.Pu
 	if err != nil {
 		return false, err
 	}
-	return k.Edit(), k.gate(ctx)
+	return pr.canUpdate(ctx, k)
+}
+
+func (pr pullRequestResolver) canUpdate(ctx context.Context, k pullStanding) (bool, error) {
+	if err := k.gate(ctx); err != nil {
+		return false, err
+	}
+	return pr.r.unlessBlocked(ctx, k.Edit(), k.p.Repository, blocks.Pull(k.p))
 }
 
 // ViewerCannotUpdateReasons is why not, as an issue's.
@@ -177,10 +187,11 @@ func (pr pullRequestResolver) ViewerCannotUpdateReasons(ctx context.Context, obj
 	if err != nil {
 		return nil, err
 	}
-	if err := k.gate(ctx); err != nil {
+	ok, err := pr.canUpdate(ctx, k)
+	if err != nil {
 		return nil, err
 	}
-	return cannotUpdate(k.Edit(), k), nil
+	return cannotUpdate(ok, k), nil
 }
 
 // ViewerCanClose is whether closePullRequest would close it: the author or
@@ -235,6 +246,15 @@ func (pr pullRequestResolver) ViewerCanReopen(ctx context.Context, obj *model.Pu
 	return true, nil
 }
 
+// metadata is whether the viewer may change labels and assignees. That takes a role, so
+// someone blocked can't, as the mutations say (docs/domain.md#blocks).
+func (k pullStanding) metadata(ctx context.Context) (bool, error) {
+	if isBot(k.v) {
+		return false, k.gate(ctx)
+	}
+	return k.Metadata(), nil
+}
+
 // ViewerCanLabel and ViewerCanAssign are whether the label and assignee
 // mutations may change it: triage (the issue facet's rule, Metadata).
 func (pr pullRequestResolver) ViewerCanLabel(ctx context.Context, obj *model.PullRequest) (bool, error) {
@@ -242,7 +262,7 @@ func (pr pullRequestResolver) ViewerCanLabel(ctx context.Context, obj *model.Pul
 	if err != nil {
 		return false, err
 	}
-	return k.Metadata(), k.gate(ctx)
+	return k.metadata(ctx)
 }
 
 func (pr pullRequestResolver) ViewerCanAssign(ctx context.Context, obj *model.PullRequest) (bool, error) {
@@ -250,7 +270,7 @@ func (pr pullRequestResolver) ViewerCanAssign(ctx context.Context, obj *model.Pu
 	if err != nil {
 		return false, err
 	}
-	return k.Metadata(), k.gate(ctx)
+	return k.metadata(ctx)
 }
 
 // ViewerCanReact is whether addReaction would take the viewer's reaction
@@ -268,7 +288,10 @@ func (pr pullRequestResolver) ViewerCanReact(ctx context.Context, obj *model.Pul
 // archived repository (as an issue's; an App's token is refused).
 func (pr pullRequestResolver) ViewerCanSubscribe(ctx context.Context, obj *model.PullRequest) (bool, error) {
 	k, err := pr.pullStandingOf(ctx, obj)
-	return k.writable(), err
+	if err != nil {
+		return false, err
+	}
+	return pr.r.unlessBlocked(ctx, k.writable(), k.p.Repository, blocks.Author{})
 }
 
 // ViewerSubscription is the viewer's subscription to the thread, as an
@@ -570,7 +593,7 @@ func (rr reviewResolver) ViewerCanDelete(ctx context.Context, obj *model.PullReq
 		ok, err := rr.r.appMayReview(ctx, "deletePullRequestReview", k.p)
 		return ok && mine, err
 	}
-	return k.writable() && mine, k.gate(ctx)
+	return k.writable() && mine, nil // whoever has blocked them
 }
 
 // ViewerCanReact is whether addReaction would take the viewer's reaction: a
@@ -583,7 +606,11 @@ func (rr reviewResolver) ViewerCanReact(ctx context.Context, obj *model.PullRequ
 	if rv.State == prproj.ReviewPending {
 		return false, k.gate(ctx)
 	}
-	return k.canReact(ctx)
+	can, err := k.canReact(ctx)
+	if err != nil {
+		return false, err
+	}
+	return rr.r.unlessBlocked(ctx, can, k.p.Repository, blocks.Review(rv))
 }
 
 // canMinimize is whether the viewer could hide a published review or review
@@ -714,10 +741,8 @@ func (cr reviewCommentResolver) ViewerCanDelete(ctx context.Context, obj *model.
 	if isBot(k.v) {
 		return cr.appMayDelete(ctx, k, c)
 	}
-	if err := k.gate(ctx); err != nil {
-		return false, err
-	}
-	switch {
+	switch { // whoever has blocked them
+
 	case !k.writable() || (!authored(k.v, c.Author.Login) && !k.write()):
 		return false, nil
 	case c.PublishedAt == nil:
@@ -761,7 +786,11 @@ func (cr reviewCommentResolver) ViewerCanReact(ctx context.Context, obj *model.P
 	if c.PublishedAt == nil {
 		return false, k.gate(ctx)
 	}
-	return k.canReact(ctx)
+	can, err := k.canReact(ctx)
+	if err != nil {
+		return false, err
+	}
+	return cr.r.unlessBlocked(ctx, can, k.p.Repository, blocks.Comment(c.Author))
 }
 
 // ViewerCanMinimize is canMinimize.
@@ -884,8 +913,8 @@ func (tr threadResolver) ViewerCanReply(ctx context.Context, obj *model.PullRequ
 	if err := k.gate(ctx); err != nil {
 		return false, err
 	}
-	if !k.writable() || !k.Comment() {
-		return false, nil
+	if can, err := tr.r.unlessBlocked(ctx, k.Comment(), k.p.Repository, blocks.Pull(k.p)); !can {
+		return false, err
 	}
 	if u := reviewwrite.Reply(root); u != nil {
 		return false, viewerNI(ctx, "of a thread of a pending review")

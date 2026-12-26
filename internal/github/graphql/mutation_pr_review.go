@@ -9,12 +9,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -125,7 +127,8 @@ func (r *Resolver) nodeGate(ctx context.Context, nodes ...*string) error {
 // reviewPull is the pull request a review mutation writes to, refused
 // where an App's token doesn't reach it, and where the twin doesn't model the
 // write: an App's on a locked conversation (reviewwrite.AppWrite), an App REST
-// can't serve, an archived repository's, and a viewer the owner blocked.
+// can't serve, an archived repository's, and a viewer blocked by the owner or, for
+// a review or a comment, by the pull request's author.
 func (r *Resolver) reviewPull(ctx context.Context, field string, p prproj.Pull) error {
 	return r.writablePull(ctx, field, p, p.Locked)
 }
@@ -147,12 +150,24 @@ func (r *Resolver) writablePull(ctx context.Context, field string, p prproj.Pull
 	if p.Repository.Archived {
 		return notImplementedArg("Mutation." + field + " in an archived repository")
 	}
-	blocked, err := r.reader.IsBlocked(ctx, p.Repository.Owner.ID, string(viewerOf(ctx)))
-	if err != nil {
-		return fmt.Errorf("twin: checking repository owner block: %w", err)
+	switch field {
+	case "deletePullRequestReview", "deletePullRequestReviewComment":
+		return nil // GitHub's docs let them (docs/domain.md#blocks)
+	case "addPullRequestReview", "submitPullRequestReview", "addPullRequestReviewThread", "addPullRequestReviewThreadReply", "addPullRequestReviewComment":
+		return r.notBlocked(ctx, field, p.Repository, blocks.Pull(p))
 	}
-	if blocked {
-		return notImplementedArg("Mutation." + field + " by a viewer blocked by the repository owner")
+	return r.notBlocked(ctx, field, p.Repository, blocks.Author{})
+}
+
+// notBlocked refuses, by name, a write to an issue or a pull request of repo by a viewer
+// repo's owner or author has blocked (blocks.Refused). The viewer has been found to see repo.
+func (r *Resolver) notBlocked(ctx context.Context, field string, repo orgproj.Repo, author blocks.Author) error {
+	who, err := blocks.Refused(ctx, r.reader, viewerOf(ctx), repo.Owner, author)
+	if err != nil {
+		return fmt.Errorf("twin: %w", err)
+	}
+	if who != "" {
+		return notImplementedArg("Mutation." + field + " by " + who)
 	}
 	return nil
 }

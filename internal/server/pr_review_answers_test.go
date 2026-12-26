@@ -131,7 +131,7 @@ var reviewCreateLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`commitOID: "` + strangeCommit + `", event: APPROVE`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview with an App's installation token on a locked conversation`},
 	}},
 	{"blocked by the owner", reviewBlock, world.Erin, 7, []updateAsk{
-		{`{"commit_id":"` + strangeCommit + `","event":"REQUEST_CHANGES","comments":[{"path":"why.txt","body":"x"}]}`, `501 not implemented: GitHub's answer to a review of a commit that is not one of the pull request's commits`},
+		{`{"commit_id":"` + strangeCommit + `","event":"REQUEST_CHANGES","comments":[{"path":"why.txt","body":"x"}]}`, `501 not implemented: a write by a viewer blocked by the repository owner`},
 		{`commitOID: "` + strangeCommit + `", event: DISMISS, comments: [{path: "why.txt", position: 0, body: "x"}], threads: [{path: "why.txt", body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview by a viewer blocked by the repository owner`},
 	}},
 	{"comments and threads", "", world.Mia, 7, []updateAsk{
@@ -243,8 +243,7 @@ var reviewCreateLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`event: COMMENT, commitOID: "` + reviewFirst + `", comments: [{path: "why.txt", position: 1, body: "x"}]`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview: GitHub's answer to a review comment at a position that names no line of the file's diff (a later hunk's header, a "No newline" line, past the diff, or a file not in it)`},
 	}},
 	{"by someone the owner blocked", reviewUnlock, world.Erin, 7, []updateAsk{
-		{`{"event":"COMMENT","body":"x"}`, `ok
-+0 review_submitted {"state":"commented","body":"x"}`},
+		{`{"event":"COMMENT","body":"x"}`, `501 not implemented: a write by a viewer blocked by the repository owner`},
 		{`event: COMMENT, body: "x"`, `NOT_IMPLEMENTED not implemented: Mutation.addPullRequestReview by a viewer blocked by the repository owner`},
 	}},
 	{"by an App that can't write pull requests", `{"actor":"owen","type":"app_installation_changed","payload":{"app":"acme-reader","org":"acme","repository_selection":"all","permissions":{"contents":"read","members":"read","metadata":"read","pull_requests":"read"}}}`, world.AppBot, 7, []updateAsk{
@@ -357,8 +356,7 @@ var reviewSubmitLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		{`event: COMMENT, body: ""`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview: GitHub's answer to a review write the domain refuses (nothing in it, a comment off the diff, or a bad side or range)`},
 	}},
 	{"by someone the owner blocked", `{"actor":"erin","type":"review_started","payload":{"repo":"acme/api","number":7}}` + "\n" + reviewBlock, world.Erin, 7, []updateAsk{
-		{`erin! {"event":"COMMENT","body":"x"}`, `ok
-+0 review_submitted {"review":316,"state":"commented","body":"x"}`},
+		{`erin! {"event":"COMMENT","body":"x"}`, `501 not implemented: a write by a viewer blocked by the repository owner`},
 		{`erin! event: COMMENT, body: "x"`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview by a viewer blocked by the repository owner`},
 		{`event: COMMENT, body: "x"`, `NOT_IMPLEMENTED not implemented: Mutation.submitPullRequestReview by a viewer blocked by the repository owner`},
 	}},

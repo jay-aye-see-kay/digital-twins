@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 )
 
@@ -47,6 +48,9 @@ func (s *service) PullsCreateReplyForReviewComment(ctx context.Context, req *oas
 		return nil, err
 	}
 	if err := x.issueWritable(p.Repository, false); err != nil {
+		return nil, err
+	}
+	if err := s.notBlocked(ctx, x, v, p.Repository, blocks.Pull(p)); err != nil {
 		return nil, err
 	}
 	comment, err := s.replySent(ctx, x, v, p, params.CommentID, req.Body)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 )
@@ -57,6 +58,9 @@ func (s *service) PullsSubmitReview(ctx context.Context, req *oas.PullsSubmitRev
 		return nil, err
 	}
 	if err := x.issueWritable(p.Repository, false); err != nil {
+		return nil, err
+	}
+	if err := s.notBlocked(ctx, x, v, p.Repository, blocks.Pull(p)); err != nil {
 		return nil, err
 	}
 	r, err := s.review(ctx, x, v, p, params.ReviewID)

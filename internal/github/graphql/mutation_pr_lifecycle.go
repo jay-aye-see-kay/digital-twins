@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -70,6 +71,9 @@ func (m mutationResolver) CreatePullRequest(ctx context.Context, input model.Cre
 	}
 	if repo.Archived {
 		return nil, notImplementedArg("Mutation." + field + " in an archived repository")
+	}
+	if err := m.r.notBlocked(ctx, field, repo, blocks.Author{}); err != nil {
+		return nil, err
 	}
 	open := prdomain.PROpened{
 		Repo: repo.FullName(), Title: input.Title, Body: deref(input.Body), Base: input.BaseRefName, Head: input.HeadRefName,
@@ -194,6 +198,11 @@ func (m mutationResolver) UpdatePullRequest(ctx context.Context, input model.Upd
 	p, err := m.r.lifecyclePull(ctx, field, input.PullRequestID)
 	if err != nil {
 		return nil, err
+	}
+	if (input.Title != nil || input.Body != nil || input.BaseRefName != nil) && p.Repository.Permission.AtLeast(orgdomain.Write) {
+		if err := m.r.notBlocked(ctx, field, p.Repository, blocks.Pull(p)); err != nil {
+			return nil, err
+		}
 	}
 	ask := pullwrite.PullUpdate{
 		Title: input.Title, Body: input.Body, Base: input.BaseRefName, MaintainerCanModify: input.MaintainerCanModify,

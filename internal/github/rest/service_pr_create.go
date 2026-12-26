@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -56,6 +57,9 @@ func (s *service) PullsCreate(ctx context.Context, req *oas.PullsCreateReq, para
 	if err := x.issueWritable(r, false); err != nil {
 		return nil, err
 	}
+	if err := s.notBlocked(ctx, x, v, r, blocks.Author{}); err != nil {
+		return nil, err
+	}
 	if f := sent(sentIf("issue", req.Issue.Set), sentIf("head_repo", req.HeadRepo.Set)); len(f) > 0 {
 		return nil, x.notImplemented(strings.Join(f, ", ") + " (an issue converted, or a head repository named apart from head)")
 	}
@@ -85,7 +89,6 @@ func (s *service) PullsCreate(ctx context.Context, req *oas.PullsCreateReq, para
 		invalid:    x.unrecorded("a pull request it refuses (no title, a branch name it refuses, no commits between the branches, or maintainer_can_modify where it isn't allowed)"),
 		reference:  x.unrecorded("a pull request whose base or head branch, or head repository, isn't there"),
 		exists:     x.unrecorded("a pull request joining branches an open one already joins"),
-		blocked:    x.unrecorded("a blocked user opening a pull request"),
 	}}})
 	if err != nil {
 		return nil, err

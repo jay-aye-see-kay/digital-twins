@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -175,6 +176,11 @@ func (m mutationResolver) updateIssueSubscription(ctx context.Context, input mod
 	is, read, err := m.r.threadOfNode(ctx, input.SubscribableID)
 	if err != nil {
 		return nil, err
+	}
+	if !is.Repository.Archived { // the domain refuses it there
+		if err := m.r.notBlocked(ctx, lowerFirst(mutation), is.Repository, blocks.Author{}); err != nil {
+			return nil, err
+		}
 	}
 	// The domain keeps no subscriptions (a mention may have made one), so the
 	// projection says whether this changes anything.

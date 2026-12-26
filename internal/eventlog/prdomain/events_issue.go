@@ -120,11 +120,10 @@ func (p IssueOpened) check(d *Domain, ev eventlog.Event) error {
 // for 091; believed, from GitHub's docs on blocking a user from an
 // organisation and from a personal account: "In repositories you own,
 // blocked users also cannot: Open issues"): refused if the repository's
-// owner, an organisation or a user, has blocked the actor. The docs list no
-// other issue write a block prevents on the blocked user's own issue (an
-// edit, a close, a reopen, a lock stay as they were: an edit of the
-// blocker's issue already needs write, which the block took), so only the
-// open is refused. GraphQL's viewerCanCreateIssues reads the same rule.
+// owner, an organisation or a user, has blocked the actor. It is the
+// only write a block refuses here, to a seed as well: both APIs refuse the
+// others before they append (internal/github/blocks). GraphQL's
+// viewerCanCreateIssues reads the same rule.
 func (d *Domain) blockedFromOpening(info orgdomain.RepoInfo, actor string) error {
 	owner, _, _ := orgdomain.SplitRepo(info.FullName)
 	if d.org.Blocked(owner, actor) {

@@ -68,44 +68,44 @@ var blockedWrites = []blockedWrite{ //nolint:gochecknoglobals // a constant tabl
 		`POST /repos/{repo}/pulls {"title":"x","base":"main","head":"erin:next","maintainer_can_modify":true}`,
 		`createPullRequest(repositoryId: {repo}, title: "x", baseRefName: "main", headRefName: "erin:next")`,
 	},
-		free: both(`ok +pr_opened`), owner: both(free), author: both(free)},
+		free: both(`ok +pr_opened`), owner: both(byOwner), author: both(free)},
 	{name: "comment on another's issue", ask: blockedAsk{`POST /repos/{repo}/issues/{issue}/comments {"body":"x"}`, `addComment(subjectId: {issue}, body: "x")`},
-		free: both(`ok +issue_comment_posted`), owner: both(free), author: both(free)},
+		free: both(`ok +issue_comment_posted`), owner: both(byOwner), author: both(`blocked by the issue's author`)},
 	{name: "comment on another's pull request", ask: blockedAsk{`POST /repos/{repo}/issues/{pull}/comments {"body":"x"}`, `addComment(subjectId: {pull}, body: "x")`},
-		free: both(`ok +issue_comment_posted`), owner: both(free), author: both(free)},
+		free: both(`ok +issue_comment_posted`), owner: both(byOwner), author: both(`blocked by the pull request's author`)},
 	{name: "comment on one's own issue", ask: blockedAsk{`POST /repos/{repo}/issues/{hers}/comments {"body":"x"}`, `addComment(subjectId: {hers}, body: "x")`},
-		free: both(`ok +issue_comment_posted`), owner: both(free), author: both(free)},
+		free: both(`ok +issue_comment_posted`), owner: both(byOwner), author: both(free)},
 	{name: "edit one's own comment", ask: blockedAsk{`PATCH /repos/{repo}/issues/comments/{her-comment} {"body":"x"}`, `updateIssueComment(id: {her-comment}, body: "x")`},
-		free: both(`ok +issue_comment_edited`), owner: both(free), author: both(free)},
+		free: both(`ok +issue_comment_edited`), owner: both(byOwner), author: both(free)},
 	{name: "hide one's own comment", ask: blockedAsk{"", `minimizeComment(subjectId: {her-comment}, classifier: RESOLVED)`},
-		free: blockedAsk{"", `ok +comment_minimized`}, owner: blockedAsk{"", free}, author: blockedAsk{"", free}},
+		free: blockedAsk{"", `ok +comment_minimized`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 	{name: "show one's own comment again", ask: blockedAsk{"", `unminimizeComment(subjectId: {her-hidden-comment})`},
-		free: blockedAsk{"", `ok +comment_unminimized`}, owner: blockedAsk{"", free}, author: blockedAsk{"", free}},
+		free: blockedAsk{"", `ok +comment_unminimized`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 	{name: "delete one's own comment", ask: blockedAsk{`DELETE /repos/{repo}/issues/comments/{her-comment}`, `deleteIssueComment(id: {her-comment})`},
 		free: both(`ok +issue_comment_deleted`), owner: both(free), author: both(free)},
 
 	{name: "retitle one's own issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{hers} {"title":"x"}`, `updateIssue(id: {hers}, title: "x")`},
-		free: both(`ok +issue_edited`), owner: both(free), author: both(free)},
+		free: both(`ok +issue_edited`), owner: both(byOwner), author: both(free)},
 	{name: "give one's own issue the title it has", ask: blockedAsk{`PATCH /repos/{repo}/issues/{hers} {"title":"Hers"}`, `updateIssue(id: {hers}, title: "Hers")`},
-		free: both(`ok`), owner: both(free), author: both(free)},
+		free: both(`ok`), owner: both(byOwner), author: both(free)},
 	{name: "label one's own issue", ask: blockedAsk{`POST /repos/{repo}/issues/{hers}/labels {"labels":["bug"]}`, `clearLabelsFromLabelable(labelableId: {hers})`},
 		free: blockedAsk{`403 Must have admin rights to Repository.`, "FORBIDDEN erin does not have the correct permissions to execute `ClearLabelsFromLabelable`"}, owner: both(free), author: both(free)},
 	{name: "ask for a label in an update", ask: blockedAsk{`PATCH /repos/{repo}/issues/{hers} {"labels":["bug"]}`, `updateIssue(id: {hers}, labelIds: [])`},
-		free: both(`ok`), owner: both(free), author: both(free)},
+		free: both(`ok`), owner: both(byOwner), author: both(free)},
 	{name: "close one's own issue by an update", ask: blockedAsk{`PATCH /repos/{repo}/issues/{hers} {"state":"closed"}`, `updateIssue(id: {hers}, state: CLOSED)`},
-		free: both(`ok +issue_closed`), owner: both(free), author: both(free)},
+		free: both(`ok +issue_closed`), owner: both(byOwner), author: both(free)},
 	{name: "close one's own issue", ask: blockedAsk{"", `closeIssue(issueId: {hers})`},
-		free: blockedAsk{"", `ok +issue_closed`}, owner: blockedAsk{"", free}, author: blockedAsk{"", free}},
+		free: blockedAsk{"", `ok +issue_closed`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 	{name: "close one's own closed issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{her-closed} {"state":"closed"}`, `closeIssue(issueId: {her-closed})`},
-		free: both(`ok`), owner: both(free), author: both(free)},
+		free: both(`ok`), owner: both(byOwner), author: both(free)},
 	{name: "close it for another reason", ask: blockedAsk{`PATCH /repos/{repo}/issues/{her-closed} {"state":"closed","state_reason":"not_planned"}`, `closeIssue(issueId: {her-closed}, stateReason: NOT_PLANNED)`},
-		free: both(`ok +issue_reason_changed`), owner: both(free), author: both(free)},
+		free: both(`ok +issue_reason_changed`), owner: both(byOwner), author: both(free)},
 	{name: "take back a duplicate's mark", ask: blockedAsk{"", `unmarkIssueAsDuplicate(duplicateId: {her-duplicate}, canonicalId: {hers})`},
-		free: blockedAsk{"", `ok +issue_reason_changed`}, owner: blockedAsk{"", free}, author: blockedAsk{"", free}},
+		free: blockedAsk{"", `ok +issue_reason_changed`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 	{name: "reopen one's own issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{her-closed} {"state":"open"}`, `reopenIssue(issueId: {her-closed})`},
-		free: both(`ok +issue_reopened`), owner: both(free), author: both(free)},
+		free: both(`ok +issue_reopened`), owner: both(byOwner), author: both(free)},
 	{name: "reopen one's own open issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{hers} {"state":"open"}`, `reopenIssue(issueId: {hers})`},
-		free: both(`ok`), owner: both(free), author: both(free)},
+		free: both(`ok`), owner: both(byOwner), author: both(free)},
 	{name: "retitle another's issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{issue} {"title":"x"}`, `updateIssue(id: {issue}, title: "x")`},
 		free: blockedAsk{`403 Must have admin rights to Repository.`, "FORBIDDEN erin does not have the correct permissions to execute `UpdateIssue`"}, owner: both(free), author: both(free)},
 	{name: "close another's issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{issue} {"state":"closed"}`, `closeIssue(issueId: {issue})`},
@@ -114,19 +114,19 @@ var blockedWrites = []blockedWrite{ //nolint:gochecknoglobals // a constant tabl
 		free: blockedAsk{`403 Must have admin rights to Repository.`, "FORBIDDEN erin does not have the correct permissions to execute `LockLockable`"}, owner: both(free), author: both(free)},
 
 	{name: "retitle one's own pull request", ask: blockedAsk{`PATCH /repos/{repo}/pulls/{her-pull} {"title":"x"}`, `updatePullRequest(pullRequestId: {her-pull}, title: "x")`},
-		free: both(`ok +pr_edited`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +pr_edited`), owner: both(byOwner), author: both(free)},
 	{name: "retitle it as an issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{her-pull} {"title":"x"}`, ""},
-		free: blockedAsk{`ok +pr_edited`, ""}, owner: blockedAsk{free, ""}, author: blockedAsk{free, ""}},
+		free: blockedAsk{`ok +pr_edited`, ""}, owner: blockedAsk{byOwner, ""}, author: blockedAsk{free, ""}},
 	{name: "give it the title it has", ask: blockedAsk{`PATCH /repos/{repo}/pulls/{her-pull} {"title":"Her pull"}`, `updatePullRequest(pullRequestId: {her-pull}, title: "Her pull")`},
-		free: both(`ok`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok`), owner: both(byOwner), author: both(free)},
 	{name: "move it to another base", ask: blockedAsk{`PATCH /repos/{repo}/pulls/{her-pull} {"base":"release"}`, `updatePullRequest(pullRequestId: {her-pull}, baseRefName: "release")`},
-		free: both(`ok +pr_edited`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +pr_edited`), owner: both(byOwner), author: both(free)},
 	{name: "close it", ask: blockedAsk{`PATCH /repos/{repo}/pulls/{her-pull} {"state":"closed"}`, `closePullRequest(pullRequestId: {her-pull})`},
-		free: both(`ok +pr_closed`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +pr_closed`), owner: both(byOwner), author: both(free)},
 	{name: "close it as an issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{her-pull} {"state":"closed"}`, ""},
-		free: blockedAsk{`ok +pr_closed`, ""}, owner: blockedAsk{free, ""}, author: blockedAsk{free, ""}},
+		free: blockedAsk{`ok +pr_closed`, ""}, owner: blockedAsk{byOwner, ""}, author: blockedAsk{free, ""}},
 	{name: "reopen one's own pull request", ask: blockedAsk{`PATCH /repos/{repo}/pulls/{her-closed-pull} {"state":"open"}`, `reopenPullRequest(pullRequestId: {her-closed-pull})`},
-		free: both(`ok +pr_reopened`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +pr_reopened`), owner: both(byOwner), author: both(free)},
 	{name: "make it a draft", ask: blockedAsk{"", `convertPullRequestToDraft(pullRequestId: {her-pull})`},
 		free: blockedAsk{"", `ok +pr_converted_to_draft`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 	{name: "mark a draft ready", ask: blockedAsk{"", `markPullRequestReadyForReview(pullRequestId: {her-draft})`},
@@ -141,94 +141,94 @@ var blockedWrites = []blockedWrite{ //nolint:gochecknoglobals // a constant tabl
 		free: blockedAsk{`501 not implemented: GitHub's answer to merging without write`, `NOT_IMPLEMENTED not implemented: Mutation.mergePullRequest: GitHub's answer to merging without write`}, owner: blockedAsk{free, byOwner}, author: both(free)},
 
 	{name: "review", ask: blockedAsk{`POST /repos/{repo}/pulls/{pull}/reviews {"event":"COMMENT","body":"x"}`, `addPullRequestReview(pullRequestId: {pull}, event: COMMENT, body: "x")`},
-		free: both(`ok +review_submitted`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_submitted`), owner: both(byOwner), author: both(`blocked by the pull request's author`)},
 	{name: "approve", ask: blockedAsk{`POST /repos/{repo}/pulls/{pull}/reviews {"event":"APPROVE"}`, `addPullRequestReview(pullRequestId: {pull}, event: APPROVE)`},
-		free: both(`ok +review_submitted`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_submitted`), owner: both(byOwner), author: both(`blocked by the pull request's author`)},
 	{name: "start a review", ask: blockedAsk{`POST /repos/{repo}/pulls/{pull}/reviews {}`, `addPullRequestReview(pullRequestId: {pull})`},
-		free: both(`ok +review_started`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_started`), owner: both(byOwner), author: both(`blocked by the pull request's author`)},
 	{name: "submit a pending review", ask: blockedAsk{`POST /repos/{repo}/pulls/{drafted-pull}/reviews/{her-pending}/events {"event":"COMMENT","body":"x"}`, `submitPullRequestReview(pullRequestReviewId: {her-pending}, event: COMMENT, body: "x")`},
-		free: both(`ok +review_submitted`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_submitted`), owner: both(byOwner), author: both(`blocked by the pull request's author`)},
 	{name: "delete a pending review", ask: blockedAsk{`DELETE /repos/{repo}/pulls/{drafted-pull}/reviews/{her-pending}`, `deletePullRequestReview(pullRequestReviewId: {her-pending})`},
-		free: both(`ok +review_deleted`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_deleted`), owner: both(free), author: both(free)},
 	{name: "edit one's own review", ask: blockedAsk{`PUT /repos/{repo}/pulls/{pull}/reviews/{her-review} {"body":"x"}`, `updatePullRequestReview(pullRequestReviewId: {her-review}, body: "x")`},
-		free: both(`ok +review_edited`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_edited`), owner: both(byOwner), author: both(free)},
 	{name: "comment on a line", ask: blockedAsk{
 		`POST /repos/{repo}/pulls/{pull}/comments {"path":"one.txt","line":1,"body":"x","commit_id":"{head}"}`,
 		`addPullRequestReviewThread(pullRequestId: {pull}, path: "one.txt", line: 1, body: "x")`,
 	},
-		free: blockedAsk{`ok +review_submitted`, `ok +review_started`}, owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: blockedAsk{`ok +review_submitted`, `ok +review_started`}, owner: both(byOwner), author: both(`blocked by the pull request's author`)},
 	{name: "comment on a line in a pending review", ask: blockedAsk{"", `addPullRequestReviewComment(pullRequestReviewId: {her-pending}, path: "two.txt", position: 1, body: "x")`},
-		free: blockedAsk{"", `ok +review_comment_drafted`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
+		free: blockedAsk{"", `ok +review_comment_drafted`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", `blocked by the pull request's author`}},
 	{name: "reply to a thread", ask: blockedAsk{`POST /repos/{repo}/pulls/{pull}/comments/{thread}/replies {"body":"x"}`, `addPullRequestReviewThreadReply(pullRequestReviewThreadId: {thread}, body: "x")`},
-		free: both(`ok +review_submitted`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_submitted`), owner: both(byOwner), author: both(`blocked by the pull request's author`)},
 	{name: "reply to a thread by its comment", ask: blockedAsk{
 		`POST /repos/{repo}/pulls/{pull}/comments {"in_reply_to":{thread},"body":"x","path":"one.txt","commit_id":"{head}"}`,
 		`addPullRequestReviewComment(inReplyTo: {thread-comment}, body: "x")`,
 	},
-		free: both(`ok +review_submitted`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_submitted`), owner: both(byOwner), author: both(`blocked by the pull request's author`)},
 	{name: "reply to another's thread on one's own pull request", ask: blockedAsk{`POST /repos/{repo}/pulls/{her-pull}/comments/{open-thread}/replies {"body":"x"}`, `addPullRequestReviewThreadReply(pullRequestReviewThreadId: {open-thread}, body: "x")`},
-		free: both(`ok +review_submitted`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_submitted`), owner: both(byOwner), author: both(free)},
 	{name: "edit one's own review comment", ask: blockedAsk{`PATCH /repos/{repo}/pulls/comments/{her-line} {"body":"x"}`, `updatePullRequestReviewComment(pullRequestReviewCommentId: {her-line}, body: "x")`},
-		free: both(`ok +review_comment_edited`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_comment_edited`), owner: both(byOwner), author: both(free)},
 	{name: "delete one's own review comment", ask: blockedAsk{`DELETE /repos/{repo}/pulls/comments/{her-line}`, `deletePullRequestReviewComment(id: {her-line})`},
-		free: both(`ok +review_comment_deleted`), owner: blockedAsk{free, byOwner}, author: both(free)},
+		free: both(`ok +review_comment_deleted`), owner: both(free), author: both(free)},
 	{name: "resolve a thread on one's own pull request", ask: blockedAsk{"", `resolveReviewThread(threadId: {open-thread})`},
 		free: blockedAsk{"", `ok +review_thread_resolved`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 	{name: "unresolve one", ask: blockedAsk{"", `unresolveReviewThread(threadId: {resolved-thread})`},
 		free: blockedAsk{"", `ok +review_thread_unresolved`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 
 	{name: "react to another's issue", ask: blockedAsk{`POST /repos/{repo}/issues/{issue}/reactions {"content":"eyes"}`, `addReaction(subjectId: {issue}, content: EYES)`},
-		free: both(`ok +reaction_added`), owner: both(free), author: both(free)},
+		free: both(`ok +reaction_added`), owner: both(byOwner), author: both(free)},
 	{name: "react to another's pull request", ask: blockedAsk{`POST /repos/{repo}/issues/{pull}/reactions {"content":"eyes"}`, `addReaction(subjectId: {pull}, content: EYES)`},
-		free: both(`ok +reaction_added`), owner: both(free), author: both(free)},
+		free: both(`ok +reaction_added`), owner: both(byOwner), author: both(free)},
 	{name: "react to another's comment", ask: blockedAsk{`POST /repos/{repo}/issues/comments/{comment}/reactions {"content":"eyes"}`, `addReaction(subjectId: {comment}, content: EYES)`},
-		free: both(`ok +reaction_added`), owner: both(free), author: both(free)},
+		free: both(`ok +reaction_added`), owner: both(byOwner), author: both(`blocked by the comment's author`)},
 	{name: "react to another's comment as one has", ask: blockedAsk{`POST /repos/{repo}/issues/comments/{comment}/reactions {"content":"heart"}`, `addReaction(subjectId: {comment}, content: HEART)`},
-		free: both(`ok`), owner: both(free), author: both(free)},
+		free: both(`ok`), owner: both(byOwner), author: both(`blocked by the comment's author`)},
 	{name: "react to another's review comment", ask: blockedAsk{`POST /repos/{repo}/pulls/comments/{open-comment}/reactions {"content":"eyes"}`, `addReaction(subjectId: {open-comment}, content: EYES)`},
-		free: both(`ok +reaction_added`), owner: both(free), author: both(free)},
+		free: both(`ok +reaction_added`), owner: both(byOwner), author: both(`blocked by the comment's author`)},
 	{name: "react to another's review", ask: blockedAsk{"", `addReaction(subjectId: {review}, content: EYES)`},
-		free: blockedAsk{"", `ok +reaction_added`}, owner: blockedAsk{"", free}, author: blockedAsk{"", free}},
+		free: blockedAsk{"", `ok +reaction_added`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", `blocked by the review's author`}},
 	{name: "react to one's own comment", ask: blockedAsk{`POST /repos/{repo}/issues/comments/{her-comment}/reactions {"content":"eyes"}`, `addReaction(subjectId: {her-comment}, content: EYES)`},
-		free: both(`ok +reaction_added`), owner: both(free), author: both(free)},
+		free: both(`ok +reaction_added`), owner: both(byOwner), author: both(free)},
 	{name: "take back a reaction to an issue", ask: blockedAsk{`DELETE /repos/{repo}/issues/{issue}/reactions/{her-reaction}`, `removeReaction(subjectId: {issue}, content: THUMBS_UP)`},
-		free: both(`ok +reaction_removed`), owner: both(free), author: both(free)},
+		free: both(`ok +reaction_removed`), owner: both(byOwner), author: both(free)},
 	{name: "take back a reaction to a comment", ask: blockedAsk{`DELETE /repos/{repo}/issues/comments/{comment}/reactions/{her-heart}`, `removeReaction(subjectId: {comment}, content: HEART)`},
-		free: both(`ok +reaction_removed`), owner: both(free), author: both(free)},
+		free: both(`ok +reaction_removed`), owner: both(byOwner), author: both(free)},
 
 	{name: "mark a file viewed", ask: blockedAsk{"", `markFileAsViewed(pullRequestId: {pull}, path: "one.txt")`},
-		free: blockedAsk{"", `ok +pr_file_viewed`}, owner: blockedAsk{"", free}, author: blockedAsk{"", free}},
+		free: blockedAsk{"", `ok +pr_file_viewed`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 	{name: "take the mark back", ask: blockedAsk{"", `unmarkFileAsViewed(pullRequestId: {drafted-pull}, path: "two.txt")`},
-		free: blockedAsk{"", `ok +pr_file_unviewed`}, owner: blockedAsk{"", free}, author: blockedAsk{"", free}},
+		free: blockedAsk{"", `ok +pr_file_unviewed`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 	{name: "subscribe to an issue", ask: blockedAsk{"", `updateSubscription(subscribableId: {quiet}, state: SUBSCRIBED)`},
-		free: blockedAsk{"", `ok +issue_subscription_set`}, owner: blockedAsk{"", free}, author: blockedAsk{"", free}},
+		free: blockedAsk{"", `ok +issue_subscription_set`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 	{name: "unsubscribe from an issue", ask: blockedAsk{"", `updateSubscription(subscribableId: {issue}, state: UNSUBSCRIBED)`},
-		free: blockedAsk{"", `ok +issue_subscription_set`}, owner: blockedAsk{"", free}, author: blockedAsk{"", free}},
+		free: blockedAsk{"", `ok +issue_subscription_set`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 }
 
 // sharedWrites are erin's to what is bob's in a repository where she has write, and neither
 // owns it: bob's block took nothing from her there.
 var sharedWrites = []blockedWrite{ //nolint:gochecknoglobals // a constant table
 	{name: "comment", ask: blockedAsk{`POST /repos/{repo}/issues/{issue}/comments {"body":"x"}`, `addComment(subjectId: {issue}, body: "x")`},
-		free: both(`ok +issue_comment_posted`), author: both(free)},
+		free: both(`ok +issue_comment_posted`), author: both(`blocked by the issue's author`)},
 	{name: "retitle an issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{issue} {"title":"x"}`, `updateIssue(id: {issue}, title: "x")`},
-		free: both(`ok +issue_edited`), author: both(free)},
+		free: both(`ok +issue_edited`), author: both(`blocked by the issue's author`)},
 	{name: "change an issue's body and close it", ask: blockedAsk{`PATCH /repos/{repo}/issues/{issue} {"body":"x","state":"closed"}`, `updateIssue(id: {issue}, body: "x", state: CLOSED)`},
-		free: both(`ok +issue_edited +issue_closed`), author: both(free)},
+		free: both(`ok +issue_edited +issue_closed`), author: both(`blocked by the issue's author`)},
 	{name: "close an issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{issue} {"state":"closed"}`, `closeIssue(issueId: {issue})`},
 		free: both(`ok +issue_closed`), author: both(free)},
 	{name: "retitle a pull request", ask: blockedAsk{`PATCH /repos/{repo}/pulls/{pull} {"title":"x"}`, `updatePullRequest(pullRequestId: {pull}, title: "x")`},
-		free: both(`ok +pr_edited`), author: both(free)},
+		free: both(`ok +pr_edited`), author: both(`blocked by the pull request's author`)},
 	{name: "retitle it as an issue", ask: blockedAsk{`PATCH /repos/{repo}/issues/{pull} {"title":"x"}`, ""},
-		free: blockedAsk{`ok +pr_edited`, ""}, author: blockedAsk{free, ""}},
+		free: blockedAsk{`ok +pr_edited`, ""}, author: blockedAsk{`blocked by the pull request's author`, ""}},
 	{name: "move it to another base", ask: blockedAsk{`PATCH /repos/{repo}/pulls/{pull} {"base":"release"}`, `updatePullRequest(pullRequestId: {pull}, baseRefName: "release")`},
-		free: both(`ok +pr_edited`), author: both(free)},
+		free: both(`ok +pr_edited`), author: both(`blocked by the pull request's author`)},
 	{name: "close a pull request", ask: blockedAsk{`PATCH /repos/{repo}/pulls/{pull} {"state":"closed"}`, `closePullRequest(pullRequestId: {pull})`},
 		free: both(`ok +pr_closed`), author: both(free)},
 	{name: "make it a draft", ask: blockedAsk{"", `convertPullRequestToDraft(pullRequestId: {pull})`},
 		free: blockedAsk{"", `ok +pr_converted_to_draft`}, author: blockedAsk{"", free}},
 	{name: "approve", ask: blockedAsk{`POST /repos/{repo}/pulls/{pull}/reviews {"event":"APPROVE"}`, `addPullRequestReview(pullRequestId: {pull}, event: APPROVE)`},
-		free: both(`ok +review_submitted`), author: both(free)},
+		free: both(`ok +review_submitted`), author: both(`blocked by the pull request's author`)},
 	{name: "resolve a thread", ask: blockedAsk{"", `resolveReviewThread(threadId: {thread})`},
 		free: blockedAsk{"", `ok +review_thread_resolved`}, author: blockedAsk{"", free}},
 	{name: "edit one's own comment", ask: blockedAsk{`PATCH /repos/{repo}/issues/comments/{her-comment} {"body":"x"}`, `updateIssueComment(id: {her-comment}, body: "x")`},
@@ -236,7 +236,7 @@ var sharedWrites = []blockedWrite{ //nolint:gochecknoglobals // a constant table
 	{name: "delete another's comment", ask: blockedAsk{`DELETE /repos/{repo}/issues/comments/{comment}`, `deleteIssueComment(id: {comment})`},
 		free: both(`ok +issue_comment_deleted`), author: both(free)},
 	{name: "react to a comment", ask: blockedAsk{`POST /repos/{repo}/issues/comments/{comment}/reactions {"content":"eyes"}`, `addReaction(subjectId: {comment}, content: EYES)`},
-		free: both(`ok +reaction_added`), author: both(free)},
+		free: both(`ok +reaction_added`), author: both(`blocked by the comment's author`)},
 	{name: "lock an issue", ask: blockedAsk{`PUT /repos/{repo}/issues/{issue}/lock`, `lockLockable(lockableId: {issue})`},
 		free: both(`ok +issue_locked`), author: both(free)},
 	{name: "merge a pull request", ask: blockedAsk{`PUT /repos/{repo}/pulls/{pull}/merge {}`, `mergePullRequest(pullRequestId: {pull})`},
@@ -505,6 +505,119 @@ func TestBlockedWrites(t *testing.T) {
 			})
 		}
 	}
+}
+
+// viewerFields are what GraphQL says beforehand of a write, and the write.
+var viewerFields = []struct{ field, on, write string }{ //nolint:gochecknoglobals // a constant table
+	{"viewerCanUpdate", "hers", `updateIssue(id: {hers}, title: "x")`},
+	{"viewerCanUpdate", "issue", `updateIssue(id: {issue}, title: "x")`},
+	{"viewerCanClose", "hers", `closeIssue(issueId: {hers})`},
+	{"viewerCanClose", "issue", `closeIssue(issueId: {issue})`},
+	{"viewerCanReopen", "her-closed", `reopenIssue(issueId: {her-closed})`},
+	{"viewerCanReact", "issue", `addReaction(subjectId: {issue}, content: EYES)`},
+	{"viewerCanSubscribe", "quiet", `updateSubscription(subscribableId: {quiet}, state: SUBSCRIBED)`},
+	{"viewerCanUpdate", "her-comment", `updateIssueComment(id: {her-comment}, body: "x")`},
+	{"viewerCanDelete", "her-comment", `deleteIssueComment(id: {her-comment})`},
+	{"viewerCanMinimize", "her-comment", `minimizeComment(subjectId: {her-comment}, classifier: RESOLVED)`},
+	{"viewerCanUnminimize", "her-hidden-comment", `unminimizeComment(subjectId: {her-hidden-comment})`},
+	{"viewerCanReact", "comment", `addReaction(subjectId: {comment}, content: EYES)`},
+	{"viewerCanReact", "her-comment", `addReaction(subjectId: {her-comment}, content: EYES)`},
+	{"viewerCanUpdate", "her-pull", `updatePullRequest(pullRequestId: {her-pull}, title: "x")`},
+	{"viewerCanClose", "her-pull", `closePullRequest(pullRequestId: {her-pull})`},
+	{"viewerCanClose", "pull", `closePullRequest(pullRequestId: {pull})`},
+	{"viewerCanReact", "pull", `addReaction(subjectId: {pull}, content: EYES)`},
+	{"viewerCanSubscribe", "drafted-pull", `updateSubscription(subscribableId: {drafted-pull}, state: IGNORED)`},
+	{"viewerCanLabel", "her-pull", `clearLabelsFromLabelable(labelableId: {her-pull})`},
+	{"viewerCanDisableAutoMerge", "her-waiting", `disablePullRequestAutoMerge(pullRequestId: {her-waiting})`},
+	{"viewerCanUpdate", "her-review", `updatePullRequestReview(pullRequestReviewId: {her-review}, body: "x")`},
+	{"viewerCanDelete", "her-pending", `deletePullRequestReview(pullRequestReviewId: {her-pending})`},
+	{"viewerCanReact", "review", `addReaction(subjectId: {review}, content: EYES)`},
+	{"viewerCanUpdate", "her-line", `updatePullRequestReviewComment(pullRequestReviewCommentId: {her-line}, body: "x")`},
+	{"viewerCanDelete", "her-line", `deletePullRequestReviewComment(id: {her-line})`},
+	{"viewerCanReact", "open-comment", `addReaction(subjectId: {open-comment}, content: EYES)`},
+	{"viewerCanReply", "thread", `addPullRequestReviewThreadReply(pullRequestReviewThreadId: {thread}, body: "x")`},
+	{"viewerCanResolve", "open-thread", `resolveReviewThread(threadId: {open-thread})`},
+	{"viewerCanUnresolve", "resolved-thread", `unresolveReviewThread(threadId: {resolved-thread})`},
+}
+
+// TestBlockedViewerFields checks that each viewerCan* says of its write what the write then
+// answers: true where it is taken, false where a role is missing, and the same person's
+// block, not implemented, where that is why it is refused.
+func TestBlockedViewerFields(t *testing.T) {
+	t.Parallel()
+	for _, k := range []struct {
+		name     string
+		shared   bool
+		blockers []string
+	}{
+		{"not blocked", false, nil},
+		{"by the owner", false, []string{"acme"}},
+		{"by the author", false, []string{world.Bob}},
+		{"by the author, with write", true, []string{world.Bob}},
+	} {
+		t.Run(k.name, func(t *testing.T) {
+			t.Parallel()
+			var s *blockedScene
+			for _, f := range viewerFields {
+				if s == nil {
+					s = newBlockedScene(t, "acme", world.Owner, k.shared, k.blockers...)
+				}
+				said := s.viewerField(f.field, f.on)
+				before := s.tw.Status().Seq
+				answer := s.send(t, f.write, true)
+				if s.tw.Status().Seq != before {
+					s = nil
+				}
+				want := "false"
+				_, by, blocked := strings.Cut(answer, " by a viewer ")
+				switch {
+				case strings.HasPrefix(answer, "ok"):
+					want = "true"
+				case blocked:
+					want = "NOT_IMPLEMENTED for a viewer " + by
+				}
+				if said != want {
+					t.Errorf("%s of %s: %s, and the write: %s", f.field, f.on, said, answer)
+				}
+			}
+		})
+	}
+}
+
+// viewerField is what a viewerCan* of the thing named is: its value, or its error's type and
+// the reason it ends with.
+func (s *blockedScene) viewerField(field, on string) string {
+	s.c.t.Helper()
+	kind, _, _, err := ids.ParseRepoNode(s.node[on])
+	if err != nil {
+		s.c.t.Fatal(err)
+	}
+	typ := map[ids.Kind]string{
+		ids.Issue: "Issue", ids.IssueComment: "IssueComment", ids.PullRequest: "PullRequest",
+		ids.PullRequestReview: "PullRequestReview", ids.ReviewComment: "PullRequestReviewComment", ids.ReviewThread: "PullRequestReviewThread",
+	}[kind]
+	query, err := json.Marshal(map[string]string{"query": fmt.Sprintf(`{ node(id: %q) { ... on %s { %s } } }`, s.node[on], typ, field)})
+	if err != nil {
+		s.c.t.Fatal(err)
+	}
+	r := s.c.do(http.MethodPost, "/graphql", string(query))
+	var got struct {
+		Data struct {
+			Node map[string]bool `json:"node"`
+		} `json:"data"`
+		Errors []struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(r.body), &got); err != nil {
+		s.c.t.Fatal(err)
+	}
+	if len(got.Errors) == 1 {
+		_, why, _ := strings.Cut(got.Errors[0].Message, " for ")
+		return got.Errors[0].Type + " for " + why
+	}
+	return strconv.FormatBool(got.Data.Node[field])
 }
 
 // TestBlockedWritesHidden checks that a repository somebody can't see answers their writes the

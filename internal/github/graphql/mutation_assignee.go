@@ -39,7 +39,7 @@ func (r *Resolver) assignableOfNode(ctx context.Context, id, mutation string) (c
 	if err != nil {
 		return commentSubject{}, err
 	}
-	if !s.perm.AtLeast(orgdomain.Triage) {
+	if !s.in.Permission.AtLeast(orgdomain.Triage) {
 		return commentSubject{}, noPermission(viewerOf(ctx), mutation)
 	}
 	return s, nil

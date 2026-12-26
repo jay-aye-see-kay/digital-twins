@@ -2,10 +2,10 @@ package graphql
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -64,12 +64,8 @@ func (r *Resolver) draftToggle(ctx context.Context, mutation, id string, draft b
 	if err != nil {
 		return nil, err
 	}
-	blocked, err := r.reader.IsBlocked(ctx, p.Repository.Owner.ID, string(viewerOf(ctx)))
-	if err != nil {
-		return nil, fmt.Errorf("twin: checking repository owner block: %w", err)
-	}
-	if blocked {
-		return nil, notImplementedArg("Mutation." + field + " by a viewer blocked by the repository owner")
+	if err := r.notBlocked(ctx, field, p.Repository, blocks.Author{}); err != nil {
+		return nil, err
 	}
 	switch {
 	case p.State != prdomain.Open:
