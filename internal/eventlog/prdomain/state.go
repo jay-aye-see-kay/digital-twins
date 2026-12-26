@@ -19,6 +19,9 @@ type Domain struct {
 	// waiting are the open pull requests with auto-merge enabled, in the order
 	// it was (auto_merge.go).
 	waiting []waitingPull
+	// running are the workflow runs with jobs still to be made, in the order
+	// they were requested (events_actions.go).
+	running []runningRun
 	// deletions are the head branches still to be deleted after a landing
 	// (queue_landing.go).
 	deletions landedHeads
@@ -358,6 +361,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		issueSubscriptionPayloads(),
 		prPayloads(),
 		autoMergePayloads(),
+		actionsPayloads(),
 		queuePayloads(),
 		commentPayloads(),
 		issueCommentPayloads(),

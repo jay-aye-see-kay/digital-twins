@@ -193,9 +193,6 @@
 5 in    commits/statuses
 5 in    checks/runs
 5 in    checks/suites
-5 later actions/workflows               | the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
-5 later actions/workflow-runs           | the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes (GraphQL's WorkflowRun and Workflow)
-5 later actions/workflow-jobs           | the Actions milestone: a job is a check run to milestone 5; logs, steps' timing and reruns are Actions'
 
 # ---------------------------------------------------------------- milestone 6
 # Branch protection (card 164, docs/domain-branch-protection.md): a branch's rule
@@ -232,3 +229,18 @@
 
 8 in    packages/packages
 8 later op:packages/list-docker-migration-conflicting-packages-* | the legacy Docker registry (docker.pkg.github.com), which the container registry replaced: what its migration couldn't move (docs/packages.md)
+
+# ---------------------------------------------------------------- milestone 9
+# Actions (card 296, docs/actions.md): workflow runs, their jobs and workflows. The
+# rest of Actions (settings, secrets, runners, caches, artifacts and concurrency
+# groups) is in no milestone yet.
+
+9 in    actions/workflows
+9 in    actions/workflow-runs
+9 in    actions/workflow-jobs
+9 out   op:actions/get-workflow-usage     | billable time: GitHub is closing it down (docs/actions.md#size)
+9 out   op:actions/get-workflow-run-usage | billable time: GitHub is closing it down (docs/actions.md#size)
+9 later op:actions/get-reviews-for-run    | environments and deployments, a design of their own (docs/actions.md#later)
+9 later op:actions/*-pending-deployments-for-run | environments and deployments, a design of their own (docs/actions.md#later)
+9 later op:actions/review-custom-gates-for-run | environments and deployments, a design of their own (docs/actions.md#later)
+9 later op:actions/approve-workflow-run   | approving a fork's run, with the setting that asks for it (docs/actions.md#later)

@@ -1,6 +1,6 @@
 # CI in both twins: a plan
 
-> Accepted by the owner on 2026-12-26, nothing built yet: doing [GitHub Actions](actions.md) and a [Buildkite twin](buildkite.md) together. What the two really share, the link between the twins, every decision for the owner in one list, an order of work, what needs his hands, and what the documentation didn't settle.
+> Accepted by the owner on 2026-12-26: doing [GitHub Actions](actions.md) and a [Buildkite twin](buildkite.md) together. What the two really share, the link between the twins, every decision for the owner in one list, an order of work, what needs his hands, and what the documentation didn't settle.
 
 The owner accepted every recommendation in [the list](#decisions) on 2026-12-26: both twins side by side, runs started by a pushed workflow as on GitHub, and everything built as believed from documentation and from what public repositories show. The first uses are backends beside Buildkite and GitHub: build logs for analytics, GitHub Apps that react to events and CI, review bots. So webhooks, logs and job tokens come before breadth, and long or heavy real pipelines aren't a goal.
 

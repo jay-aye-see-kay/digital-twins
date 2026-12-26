@@ -70,3 +70,5 @@ webhook-team-removed-from-repository.repository.web_commit_signoff_required extr
 issue.labels[].archived_at extra every recorded issue's labels have it (issues-rest)
 webhook-check-suite-*.check_suite.app.events[] value:sub_issues an App can subscribe to it, and the description's own schema of an App has any name; its lists of values here are samples, each another length (docs/rulesets.md, open question R140)
 webhook-check-suite-*.check_suite.app.events[] value:issue_dependencies an App can subscribe to it, and the description's own schema of an App has any name; its lists of values here are samples, each another length (docs/rulesets.md, open question R140)
+webhook-check-suite-*.check_suite.app.permissions.attestations extra GitHub Actions holds it (believed: GET /apps/github-actions), and the description's own app-permissions has it; the list of permissions here is another length in each schema
+webhook-check-suite-*.check_suite.app.permissions.models extra GitHub Actions holds it (believed: GET /apps/github-actions), and the description's own app-permissions has it; the list of permissions here is another length in each schema

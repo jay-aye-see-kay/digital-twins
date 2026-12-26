@@ -69,14 +69,13 @@ func readCast(e *env) cast {
 			Seq     int64  `json:"seq"`
 			Type    string `json:"type"`
 			Payload struct {
-				Login       string    `json:"login"`
-				Owner       string    `json:"owner"`
-				Name        string    `json:"name"`
-				Repo        string    `json:"repo"`
-				Org         string    `json:"org"` // a team's; Name is its (new) name
-				To          string    `json:"to"`  // a transferred issue's repository
-				HeadSHA     string    `json:"head_sha"`
-				WorkflowRun *struct{} `json:"workflow_run"`
+				Login string `json:"login"`
+				Owner string `json:"owner"`
+				Name  string `json:"name"`
+				Repo  string `json:"repo"`
+				Org   string `json:"org"` // a team's; Name is its (new) name
+				To    string `json:"to"`  // a transferred issue's repository
+				SHA   string `json:"sha"`
 			} `json:"payload"`
 		}
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
@@ -104,11 +103,9 @@ func readCast(e *env) cast {
 			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", ev.Payload.Repo, milestones[ev.Payload.Repo]))
 		case "check_run_created":
 			c.checkRuns = append(c.checkRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
-		case "check_suite_created":
-			if p := ev.Payload; p.WorkflowRun != nil {
-				// A suite belongs to the triggering commit, even if its branch moves.
-				c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", p.Repo, p.HeadSHA, ids.Child(ev.Seq, 1)))
-			}
+		case "workflow_run_requested":
+			// A suite belongs to the triggering commit, even if its branch moves.
+			c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", ev.Payload.Repo, ev.Payload.SHA, ids.Child(ev.Seq, 1)))
 		case "repository_ruleset_created":
 			c.rulesets = append(c.rulesets, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
 		case "issue_transferred":

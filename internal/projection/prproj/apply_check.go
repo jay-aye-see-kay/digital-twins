@@ -51,6 +51,8 @@ func checkTables() []string {
 		app_id INTEGER NOT NULL REFERENCES apps (id) ON DELETE NO ACTION,
 		head_sha TEXT NOT NULL,
 		name TEXT NOT NULL,
+		-- a GitHub Actions job's place in its run's plan (workflow_plan_jobs)
+		job INTEGER,
 		-- as the events left it; completed exactly when it has a conclusion
 		status TEXT NOT NULL CHECK (status IN ('queued', 'in_progress', 'completed')),
 		conclusion TEXT CHECK (conclusion IN ('action_required', 'cancelled', 'failure', 'neutral', 'success', 'skipped', 'timed_out')),
@@ -135,15 +137,16 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	if p.Output != nil {
 		title, summary, text = p.Output.Title, p.Output.Summary, p.Output.Text
 	}
-	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, status, conclusion,
+	var job any
+	if p.Job != 0 {
+		job = p.Job
+	}
+	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, status, conclusion,
 		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, string(status), null(string(conclusion)),
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, string(status), null(string(conclusion)),
 		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev),
 		projection.FormatTime(ev.At.Add(prdomain.CheckRunStaleAfter))); err != nil {
-		return err
-	}
-	if err := setSteps(ctx, tx, ev.Seq, p.Steps); err != nil {
 		return err
 	}
 	return annotate(ctx, tx, ev.Seq, ev.Seq, p.Output)
@@ -162,7 +165,7 @@ func suiteFor(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, app int6
 		return 0, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 	}
 	id = ids.Child(ev.Seq, 1)
-	return id, insertSuite(ctx, tx, ev, id, repo, app, sha)
+	return id, insertSuite(ctx, tx, ev, newSuite{id: id, repo: repo, app: app, sha: sha})
 }
 
 // annotate appends an output's annotations to a run's.
@@ -242,7 +245,7 @@ func applyCheckRunUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	if err := annotate(ctx, tx, ev.Seq, p.Run, p.Output); err != nil {
 		return err
 	}
-	if err := setSteps(ctx, tx, p.Run, p.Steps); err != nil {
+	if err := reportJob(ctx, tx, ev, p); err != nil {
 		return err
 	}
 	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite)

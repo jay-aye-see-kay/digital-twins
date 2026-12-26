@@ -1,0 +1,185 @@
+package prproj_test
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+)
+
+// TestWorkflowRunStates walks a run of build, ship (which needs it) and docs, on
+// the head of a pull request whose base requires ship, event by event: its suite,
+// the rollup and the merge gate tell one story, and the domain has the same
+// state. In particular the run isn't over between two jobs, when none is queued or
+// running.
+func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by event
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: "ship"})
+	ci := api.Workflow(".github/workflows/ci.yml", "CI").By("bob").PlansJobs(
+		prdomain.PlannedJob{Key: "docs", ContinueOnError: true},
+		prdomain.PlannedJob{Key: "build", Labels: []string{"self-hosted", "linux"}},
+		prdomain.PlannedJob{Key: "ship", Needs: []string{"build"}},
+	)
+	first := len(mustEvents(t, w))
+	run := ci.Run(api.RefSHA("feature"), "pull_request")
+	run.Job("docs").Starts().Succeeds()
+	run.Job("build").Starts().Succeeds()
+	run.Job("ship").Starts().Succeeds()
+	last := ci.RunTitled(api.RefSHA("feature"), "pull_request", "Again")
+	last.Job("build").Fails()
+	last.Job("docs").Fails()
+
+	var got []string
+	tw := newTwin(t)
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	events := mustEvents(t, w)
+	tw.replay(events, func(i int, ev eventlog.Event) {
+		if i < first {
+			return
+		}
+		api := repoID(t, tw, "acme/api")
+		sha := events[first].Payload.(prdomain.WorkflowRunRequested).SHA //nolint:forcetypeassert // the first event of the runs
+		id := run.SuiteID()
+		if ev.Seq > last.SuiteID()/1000-1 {
+			id = last.SuiteID()
+		}
+		suite := mustSuite(t, r, "bob", api, id)
+		info := tw.pr.CheckSuites("acme/api")[id]
+		if status, conclusion := info.Plan.State(info.Jobs); status != suite.Status || conclusion != suite.Conclusion {
+			t.Errorf("event %d: the domain has %s %q, the projection %s %q", ev.Seq, status, conclusion, suite.Status, suite.Conclusion)
+		}
+		if state, err := r.CheckSuiteState(t.Context(), id); err != nil || state.Status != suite.Status {
+			t.Errorf("event %d: webhooks read %s (%v), the API %s", ev.Seq, state.Status, err, suite.Status)
+		}
+		rollup, err := r.Rollup(t.Context(), "bob", api, sha)
+		if err != nil {
+			t.Fatal(err)
+		}
+		state := "none"
+		if !rollup.Empty() {
+			s, err := rollup.State()
+			if err != nil {
+				t.Fatal(err)
+			}
+			state = string(s)
+		}
+		p, err := r.Pull(t.Context(), "bob", "acme/api", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, strings.TrimSpace(fmt.Sprintf("%s %s", suite.Status, suite.Conclusion))+", rollup "+state+", "+p.MergeState())
+	})
+	blocked := ", rollup pending, " + prproj.MergeStateBlocked
+	want := []string{
+		"queued, rollup none, " + prproj.MergeStateBlocked, // requested
+		"queued" + blocked,      // docs queued
+		"queued" + blocked,      // build queued
+		"in_progress" + blocked, // docs starts
+		"queued" + blocked,      // docs succeeds
+		"in_progress" + blocked, // build starts
+		"in_progress, rollup success, " + prproj.MergeStateBlocked, // build succeeds: nothing is running, and ship hasn't been made
+		"queued" + blocked,      // ship queued
+		"in_progress" + blocked, // ship starts
+		"completed success, rollup success, " + prproj.MergeStateClean,    // ship succeeds
+		"queued, rollup success, " + prproj.MergeStateClean,               // requested again
+		"queued, rollup pending, " + prproj.MergeStateUnstable,            // docs queued
+		"queued, rollup pending, " + prproj.MergeStateUnstable,            // build queued
+		"queued, rollup failure, " + prproj.MergeStateUnstable,            // build fails
+		"queued, rollup failure, " + prproj.MergeStateUnstable,            // ship skipped
+		"completed failure, rollup failure, " + prproj.MergeStateUnstable, // docs fails, which it may
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("states\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	checkDomainAgreement(t, events, []string{"acme/api"})
+}
+
+// TestWorkflowJobRead: a run's number, plan, branch and who triggered it; a job's
+// labels from the plan, its runner and start from the report that starts it, and a
+// skipped job's times, all of one second.
+func TestWorkflowJobRead(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	ci := api.Workflow(".github/workflows/ci.yml", "CI").By("bob").PlansJobs(
+		prdomain.PlannedJob{Key: "build", Labels: []string{"self-hosted", "linux"}},
+		prdomain.PlannedJob{Key: "ship", When: prdomain.WhenNever},
+	)
+	sha := api.RefSHA("feature")
+	at := w.Now()
+	run := ci.Run(sha, "push")
+	build, ship := run.Job("build").ID(), run.Job("ship").ID()
+	other := api.App("ci").CheckRun(sha, "build").Queues()
+	w.Wait(time.Minute)
+	started := w.Now()
+	run.Job("build").Starts()
+	w.Do("bob", prdomain.WorkflowRunRequested{
+		Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: sha, Branch: "feature", Title: "Replayed",
+		RunNumber: 7, Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}},
+	})
+	next := ci.Run(sha, "push")
+
+	tw := newTwin(t)
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	id := int64(0)
+	tw.replay(mustEvents(t, w), func(_ int, ev eventlog.Event) {
+		if ev.Seq != build {
+			return
+		}
+		id = repoID(t, tw, "acme/api")
+		j, err := r.WorkflowJob(t.Context(), "bob", id, build)
+		if err != nil || j.Runner != nil || !slices.Equal(j.Labels, []string{"self-hosted", "linux"}) {
+			t.Errorf("queued: %+v, %v", j, err)
+		}
+		if run := jobRun(t, r, id, build); run.StartedAt == nil || !run.StartedAt.Equal(at) {
+			t.Errorf("a queued job started at %v, want %s", run.StartedAt, at)
+		}
+	})
+	j, err := r.WorkflowJob(t.Context(), "bob", id, build)
+	if err != nil || j.Runner == nil || j.Runner.Name != "GitHub Actions 1" {
+		t.Errorf("started: %+v, %v", j, err)
+	}
+	if run := jobRun(t, r, id, build); !run.StartedAt.Equal(started) || !run.CreatedAt.Equal(at) {
+		t.Errorf("started at %s, made at %s, want %s and %s", run.StartedAt, run.CreatedAt, started, at)
+	}
+	if run := jobRun(t, r, id, ship); !run.StartedAt.Equal(at) || !run.CompletedAt.Equal(at) || !run.CreatedAt.Equal(at) || run.Conclusion != prdomain.ConclusionSkipped {
+		t.Errorf("the skipped job: %+v", run)
+	}
+	if _, err := r.WorkflowJob(t.Context(), "bob", id, other.ID()); err == nil {
+		t.Error("another App's run is a job")
+	}
+	suite := mustSuite(t, r, "bob", id, run.SuiteID())
+	if deref(suite.HeadBranch) != "feature" || deref(suite.After) != sha || suite.WorkflowRun.RunNumber != 1 || len(suite.WorkflowRun.Plan) != 2 {
+		t.Errorf("the run: %+v %+v", suite, suite.WorkflowRun)
+	}
+	if n := mustSuite(t, r, "bob", id, next.SuiteID()).WorkflowRun.RunNumber; n != 8 {
+		t.Errorf("the run after run 7 is %d", n)
+	}
+}
+
+func jobRun(t *testing.T, r *prproj.Reader, repo, id int64) prproj.CheckRun {
+	t.Helper()
+	run, err := r.CheckRun(t.Context(), "bob", repo, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return run
+}
+
+func mustEvents(t *testing.T, w *story.World) []eventlog.Event {
+	t.Helper()
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return events
+}

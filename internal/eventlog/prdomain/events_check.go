@@ -211,12 +211,12 @@ type CheckRunCreated struct {
 	ExternalID  *string         `json:"external_id,omitempty"`
 	Output      *CheckOutput    `json:"output,omitempty"`
 	Actions     []CheckAction   `json:"actions,omitempty"`
-	// CheckSuite is the workflow run attempt (an Actions suite) a GitHub
-	// Actions job is in (card 146), and 0 for another App's run, which
-	// joins its App's one suite for the commit.
+	// CheckSuite is the workflow run's (an Actions suite) that a GitHub
+	// Actions job is in, and 0 for another App's run, which joins its App's
+	// one suite for the commit. The twin makes the jobs (Domain.Follow).
 	CheckSuite int64 `json:"check_suite_id,omitempty"`
-	// Steps are a GitHub Actions job's steps, which no other App's run has.
-	Steps []CheckStep `json:"steps,omitempty"`
+	// Job is a GitHub Actions job's place in its run's plan, from 1.
+	Job int `json:"job,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -240,6 +240,9 @@ type CheckRunUpdated struct {
 	// Steps, when given, replace a GitHub Actions job's steps with the
 	// job's steps as they are now.
 	Steps []CheckStep `json:"steps,omitempty"`
+	// Runner is the runner a GitHub Actions job is on, in the report that
+	// starts it.
+	Runner *JobRunner `json:"runner,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -267,6 +270,7 @@ type checkRun struct {
 	conclusion CheckConclusion
 	created    time.Time
 	actions    []CheckAction
+	job        int // a GitHub Actions job's place in its run's plan
 }
 
 // suiteKey is an App's suite for a commit: one per App per head SHA.
@@ -480,20 +484,14 @@ func (p CheckRunCreated) check(d *Domain, ev eventlog.Event) error {
 	if _, ok := d.git(a.rs).Commit(p.HeadSHA); !ok {
 		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
 	}
-	if err := checkSteps(ev.Actor, p.Steps); err != nil {
-		return err
+	if orgdomain.IsActions(ev.Actor) {
+		return p.checkJobMade(a.rs)
+	}
+	if p.CheckSuite != 0 || p.Job != 0 {
+		return fmt.Errorf("%w: only GitHub Actions names a check run's suite and job", eventlog.ErrInvalid)
 	}
 	cs := a.rs.checks()
 	suite, ok := cs.suites[suiteKey{appSlug(ev.Actor), p.HeadSHA}]
-	switch {
-	case orgdomain.IsActions(ev.Actor):
-		if err := cs.checkActionsSuite(p.CheckSuite, p.HeadSHA); err != nil {
-			return err
-		}
-		suite, ok = p.CheckSuite, true
-	case p.CheckSuite != 0:
-		return fmt.Errorf("%w: only GitHub Actions names a check run's suite", eventlog.ErrInvalid)
-	}
 	if ok && cs.names[nameKey{suite, p.Name}] >= MaxRunsPerName {
 		return unmodelled("the suite already has %d runs named %q", MaxRunsPerName, p.Name)
 	}
@@ -518,12 +516,13 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	}
 	cs.runs[ev.Seq] = &checkRun{
 		app: k.app, suite: suite, name: p.Name, status: status,
-		conclusion: p.Conclusion, created: ev.At, actions: p.Actions,
+		conclusion: p.Conclusion, created: ev.At, actions: p.Actions, job: p.Job,
 	}
 	cs.names[nameKey{suite, p.Name}]++
 	s := cs.suite[suite]
 	s.runs = append(s.runs, ev.Seq)
 	s.rerequested = false
+	d.runsPlanned()
 }
 
 func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
@@ -546,6 +545,13 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 	}
 	if err := checkSteps(ev.Actor, p.Steps); err != nil {
 		return err
+	}
+	if orgdomain.IsActions(ev.Actor) {
+		if err := p.checkJobReport(run); err != nil {
+			return err
+		}
+	} else if p.Runner != nil {
+		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner", eventlog.ErrInvalid)
 	}
 	completed := run.status == CheckCompleted
 	if !completed && !ev.At.Before(run.created.Add(CheckRunStaleAfter)) {

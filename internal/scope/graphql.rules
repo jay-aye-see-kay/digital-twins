@@ -92,10 +92,11 @@ type 5 in CheckRun CheckSuite CheckAnnotation CheckAnnotationPosition CheckAnnot
 mutation 5 in createCheckRun updateCheckRun createCheckSuite rerequestCheckSuite updateCheckSuitePreferences
 # A check suite GitHub Actions made names its workflow run: gh pr checks reads
 # checkSuite { workflowRun { event workflow { name } } }. Milestone 5 models a run
-# only as that suite's identity; the rest of a run is the Actions milestone's.
+# only as that suite's identity; the rest of a run is milestone 9's (Actions).
 type 5 in Workflow WorkflowRun
-type 5 later WorkflowRunConnection WorkflowRunEdge | reached only through Workflow.runs, deferred to the Actions milestone
-field 5 later Workflow.* WorkflowRun.* | the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
+type 9 in WorkflowRunConnection WorkflowRunEdge WorkflowRunFile
+field 9 in Workflow.* WorkflowRun.*
+field 9 later WorkflowRun.deploymentReviews WorkflowRun.pendingDeploymentRequests | environments and deployments, a design of their own (docs/actions.md#later)
 field 5 in Workflow.id Workflow.databaseId Workflow.name Workflow.createdAt Workflow.updatedAt Workflow.url Workflow.resourcePath Workflow.state
 field 5 in WorkflowRun.id WorkflowRun.databaseId WorkflowRun.runNumber WorkflowRun.runAttempt WorkflowRun.event WorkflowRun.displayTitle
 field 5 in WorkflowRun.createdAt WorkflowRun.updatedAt WorkflowRun.url WorkflowRun.resourcePath WorkflowRun.checkSuite WorkflowRun.workflow

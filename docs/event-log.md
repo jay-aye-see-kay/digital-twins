@@ -55,6 +55,8 @@ flowchart LR
 
 Some of GitHub's events have no caller: [auto-merge](domain-pull-requests.md#auto-merge) merges a pull request because an approval, a check or a changed rule removed the last thing holding it. The merge is recorded as an ordinary event, a cause like any other. Everything that reads the log (the projection, webhooks, git, a saved file) then needs to know nothing about it.
 
+[A workflow run's jobs](actions.md#derived-state) are queued and skipped the same way, by `github-actions[bot]`.
+
 **The mechanism.** A domain that implements `eventlog.Follower` is asked, after each event is admitted, `Follow(last) (Draft, bool)`: does the state now bring on another event? If so the log admits it at once through the same path (`Log.settle`), and asks again until the answer is no.
 
 - **When.** In the same append, before anything else can happen: after a live append, each event of a batch, each scheduled event released and each line loaded. No timer and no background job.
