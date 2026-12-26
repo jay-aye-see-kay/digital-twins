@@ -156,17 +156,7 @@ func (d *Domain) Apply(ev eventlog.Event) {
 // Missing implements eventlog.Completer: the digests of the blobs that aren't in
 // the store, with their sizes.
 func (d *Domain) Missing(p eventlog.Payload) []string {
-	n, ok := p.(blob.Namer)
-	if !ok {
-		return nil
-	}
-	var out []string
-	for _, r := range n.Blobs() {
-		if errors.Is(d.blobs.Check(r), blob.ErrMissing) {
-			out = append(out, fmt.Sprintf("%s (%d bytes)", r.Digest, r.Size))
-		}
-	}
-	return out
+	return blob.Missing(d.blobs, p)
 }
 
 // checkBlob is whether a blob is there, as an event log error.

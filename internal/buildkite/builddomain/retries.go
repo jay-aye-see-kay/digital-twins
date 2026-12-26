@@ -35,6 +35,24 @@ type Ending struct {
 	TimedOut       bool // its timeout ended it
 }
 
+// check refuses an ending that no job has.
+func (e Ending) check() error {
+	if e.Exit == nil || *e.Exit < -1 || *e.Exit > 255 {
+		return fmt.Errorf("%w: a job that finished has an exit_status, from -1 to 255", eventlog.ErrInvalid)
+	}
+	reasons := []string{"", "agent_stop", ReasonCancel, "process_run_error", "agent_refused", "signature_rejected", "stack_error", "agent_incompatible"}
+	if !slices.Contains(reasons, e.Reason) {
+		return fmt.Errorf("%w: signal_reason %q", eventlog.ErrInvalid, e.Reason)
+	}
+	return nil
+}
+
+// neverRan is that the reason is one of those that "indicate that the job never ran in the
+// first place", so that a job can end so that was taken and not begun.
+func (e Ending) neverRan() bool {
+	return slices.Contains([]string{"agent_refused", "agent_incompatible", "signature_rejected", "stack_error", "process_run_error"}, e.Reason)
+}
+
 // Standing is what of a job and its build decides whether an automatic retry can be made
 // at all. "Automatic retries never run for jobs that finish in the canceled state, or for
 // any job in a canceled build", and "pending automatic retries are not attempted" once
@@ -218,7 +236,7 @@ func (p JobRetried) apply(d *Domain, ev eventlog.Event) {
 
 // retry makes another job of a job's step.
 func (b *build) retry(j *job, next Retries, expires time.Time) {
-	again := &job{step: j.step, rule: j.rule, queue: j.queue, number: len(b.made), expires: expires, retries: next}
+	again := &job{step: j.step, rule: j.rule, queue: j.queue, number: len(b.made), expires: expires, retries: next, attempt: j.attempt + 1, before: j.agent, scheduled: j.scheduled, place: j.place}
 	again.report.Turn = j.report.Turn // the step's
 	j.retried = true
 	b.made = append(b.made, again)
@@ -283,6 +301,12 @@ type owed struct {
 
 // end is a job's command ending, as it was told or as the twin has it.
 func (d *Domain) end(b *build, j *job, e Ending, at time.Time) {
+	if a := j.agent; a != nil {
+		a.finished = d.turn
+		if e.Exit != nil && *e.Exit == 0 {
+			a.succeeded = d.turn
+		}
+	}
 	j.report.Exit, j.report.Late, e.TimedOut = e.Exit, b.told.Canceled, j.report.TimedOut
 	standing := Standing{Canceled: b.told.Canceled || j.report.Canceled, Lifetime: b.lifetime, Jobs: len(b.made)}
 	if next, ok := j.retries.Automatic(standing, e, at); ok {

@@ -281,6 +281,8 @@ func (p PipelineDeleted) check(d *Domain) error {
 
 func (p PipelineDeleted) apply(d *Domain) {
 	at := pipelineSlug{p.Organization, p.Pipeline}
-	delete(d.there, d.pipelines[at].id)
+	id := d.pipelines[at].id
+	delete(d.there, id)
 	delete(d.pipelines, at)
+	d.deleted(id)
 }

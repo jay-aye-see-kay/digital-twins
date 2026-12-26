@@ -42,6 +42,8 @@ A value a tick computes but GitHub shows late ([consistency settings](consistenc
 
 An observer of the log runs while an event is being admitted, where `Read` would release the log's due events and re-enter it. It reads inside `Projection.Pinned(at, fn)` instead: until `fn` returns, every `Read`, so every reader over the projection, is made at the given moment and releases nothing. An observer subscribed before the projection reads the old state there, and one after it the new. `at` is the event's time, so what is read is a function of the log. The [webhook outbox](webhooks.md#the-decision) is its one user.
 
+`Projection.Hold(at)`, until `Release`, is the same for a request that has written: its answer is read as the write left the world, though the clock has already brought more on. Buildkite's twin answers its writes so (`twin.Answer`); GitHub's doesn't.
+
 ## Read traces
 
 For the agreement tests ([read traces](api-agreement.md#read-traces)) a read can record what it read, so a test can later ask whether it would read the same. `Projection.Trace(t)` sets a `readtrace.Trace` that every statement records itself in until `Trace(nil)`; the twin sets it around one request, holding its lock (`Twin.Traced`), so nothing else runs meanwhile. The hooks are in the connection (`conn.go`, `trace.go`), below `database/sql`:

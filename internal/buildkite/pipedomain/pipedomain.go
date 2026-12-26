@@ -9,6 +9,7 @@ package pipedomain
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -22,6 +23,8 @@ type Domain struct {
 	pipelines map[pipelineSlug]*pipeline
 	made      int                  // pipelines, those deleted too
 	there     map[int]pipelineSlug // where those are that weren't, by their numbers
+	deleted   func(id int)         // OnDelete
+	last      time.Time            // of this domain's events
 }
 
 type clusterName struct{ organization, name string }
@@ -29,6 +32,7 @@ type clusterName struct{ organization, name string }
 type cluster struct {
 	id           int             // from 1, in the order they were made
 	paused       map[string]bool // each queue, by its key: whether dispatch is paused
+	different    map[string]bool // each queue whose retries go to another agent (PreferDifferent)
 	defaultQueue string          // its key, or empty
 }
 
@@ -47,7 +51,7 @@ var _ eventlog.Domain = (*Domain)(nil)
 
 // New returns a Domain with nothing in it, that asks org who there is.
 func New(org *orgdomain.Domain) *Domain {
-	return &Domain{org: org, clusters: map[clusterName]*cluster{}, pipelines: map[pipelineSlug]*pipeline{}, there: map[int]pipelineSlug{}}
+	return &Domain{org: org, clusters: map[clusterName]*cluster{}, pipelines: map[pipelineSlug]*pipeline{}, there: map[int]pipelineSlug{}, deleted: func(int) {}}
 }
 
 // payload is an event of this domain.
@@ -90,9 +94,16 @@ func (d *Domain) Check(ev eventlog.Event) error {
 // Apply implements eventlog.Domain.
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
+		d.last = ev.At
 		p.apply(d)
 	}
 }
+
+// Last is the time of the last event of this domain's.
+func (d *Domain) Last() time.Time { return d.last }
+
+// OnDelete has the domain of builds called with the number of each pipeline that is deleted.
+func (d *Domain) OnDelete(gone func(id int)) { d.deleted = gone }
 
 func (d *Domain) cluster(organization, name string) (*cluster, error) {
 	c := d.clusters[clusterName{organization, name}]

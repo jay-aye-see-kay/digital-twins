@@ -100,6 +100,8 @@ type Projection struct {
 	fresh   func() (time.Time, error)
 	// pin is the moment reads are made at inside Pinned, nil outside it.
 	pin *time.Time
+	// held is the same from Hold to Release.
+	held *time.Time
 	// readAt is the read clock as the last Read set it (ReadState), and
 	// readClock what it wrote to temp.read_clock in db ("" for nothing yet).
 	readAt    time.Time
@@ -315,11 +317,14 @@ func (p *Projection) Read(ctx context.Context) (ReadDB, error) {
 	return p.reads, nil
 }
 
-// moment is when a read is made: the pinned time, or after making the
+// moment is when a read is made: the pinned time or the held one, or after making the
 // projection current, the clock's now.
 func (p *Projection) moment() (time.Time, error) {
 	if p.pin != nil {
 		return *p.pin, nil
+	}
+	if p.held != nil {
+		return *p.held, nil
 	}
 	if p.fresh == nil {
 		return time.Time{}, ErrUnbound
@@ -347,6 +352,14 @@ func (p *Projection) Pinned(at time.Time, fn func() error) error {
 	defer func() { p.pin = nil }()
 	return fn()
 }
+
+// Hold has every Read made at the given moment and release nothing, until Release: for a
+// request that has written, whose answer is of what its write came to and not of what the
+// clock has already brought on since. Pinned goes before it.
+func (p *Projection) Hold(at time.Time) { p.held = &at }
+
+// Release ends Hold.
+func (p *Projection) Release() { p.held = nil }
 
 // ReadState says what the last Read read: the last event applied and the
 // read clock. A read through it depends on nothing else, so two reads made

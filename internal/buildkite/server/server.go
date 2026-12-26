@@ -39,9 +39,17 @@ func New(t *twin.Twin, apiURL string) (http.Handler, error) {
 	held := origin.Origin{Twin: t, Fail: func(w http.ResponseWriter, message string) {
 		control.WriteJSON(w, http.StatusInternalServerError, map[string]string{"message": message})
 	}}
+	answers := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Answer(func() { api.ServeHTTP(w, r) })
+	})
+	rules, err := t.RunnerRules()
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
 	own := webhooks(t.Outbox())
 	own["/_twin/limits"] = map[string]http.HandlerFunc{http.MethodGet: control.Reads(limits(t)), http.MethodPost: control.Causes(t.Shell, wantLimits, setLimits)}
-	return control.ReadBody(dated.Handler(t, control.Beside(held.Holding(api), control.New(t.Shell, own)))), nil
+	own[control.RunnersPath] = rules
+	return control.ReadBody(dated.Handler(t, control.Beside(held.Holding(answers), control.New(t.Shell, own)))), nil
 }
 
 // organizationLimits is an organisation's limits, for GET /_twin/limits.

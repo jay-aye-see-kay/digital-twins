@@ -7,6 +7,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
@@ -22,7 +23,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -54,14 +57,17 @@ type Config struct {
 type Twin struct {
 	*engine.Shell
 
-	held   engine.Held
-	reader *orgproj.Reader
-	pipes  *pipeproj.Reader
-	builds *buildproj.Reader
-	limits *ratelimit.Limiter
-	hooks  *hookproj.Reader
-	links  links.Signer
-	outbox *webhook.Outbox
+	held engine.Held
+	proj *projection.Projection
+	// answering is that a request is being answered (Answer).
+	answering bool
+	reader    *orgproj.Reader
+	pipes     *pipeproj.Reader
+	builds    *buildproj.Reader
+	limits    *ratelimit.Limiter
+	links     links.Signer
+	hooks     *hookproj.Reader
+	outbox    *webhook.Outbox
 }
 
 // Domains builds the domains of Buildkite's log, which find the logs and artifacts that
@@ -70,13 +76,14 @@ func Domains(blobs blob.Source) eventlog.Factory {
 	return func() []eventlog.Domain {
 		org := orgdomain.New()
 		pipes := pipedomain.New(org)
-		return []eventlog.Domain{org, pipes, builddomain.New(org, pipes, blobs), hookdomain.New(org, pipes)}
+		builds := builddomain.New(org, pipes, blobs)
+		return []eventlog.Domain{org, pipes, builds, builds.Runners(), hookdomain.New(org, pipes)}
 	}
 }
 
 // Modules are the projection's: each domain's, in the same order.
 func Modules() []projection.Module {
-	return []projection.Module{orgproj.New(), pipeproj.New(), buildproj.New(), hookproj.New()}
+	return []projection.Module{orgproj.New(), pipeproj.New(), buildproj.New(), projection.Tableless("runners", runners.Types()...), hookproj.New()}
 }
 
 // New builds a twin.
@@ -92,6 +99,7 @@ func New(cfg Config) (*Twin, error) {
 		Domains: Domains(source), Blobs: cfg.Blobs,
 		Modules: Modules(),
 		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
+			t.proj = p
 			t.reader, t.pipes, t.builds, t.hooks = orgproj.NewReader(p), pipeproj.NewReader(p), buildproj.NewReader(p), hookproj.NewReader(p)
 			if cfg.Webhooks == nil {
 				return nil, nil, nil
@@ -140,6 +148,11 @@ func (t *Twin) KeepDelivering(ctx context.Context) error {
 // Limits counts requests. Only use it inside Exclusive.
 func (t *Twin) Limits() *ratelimit.Limiter { return t.limits }
 
+// RunnerRules are the methods of control.RunnersPath.
+func (t *Twin) RunnerRules() (map[string]http.HandlerFunc, error) {
+	return control.Runners[builddomain.Outcome](t.Shell, t.held, `{"exit_status": 1, "log": "--- Tests\n"}`)
+}
+
 // Links signs the addresses of artifacts.
 func (t *Twin) Links() links.Signer { return t.links }
 
@@ -152,5 +165,21 @@ func (t *Twin) Writer() Writer { return Writer{t: t} }
 // Append appends one event caused by the user with the email address, stamped with
 // the clock's now, checked by the domains and applied when it returns.
 func (w Writer) Append(user string, p eventlog.Payload) (eventlog.Event, error) {
-	return w.t.held.Append(eventlog.Draft{Actor: user, Payload: p}) //nolint:wrapcheck // it names the event
+	ev, err := w.t.held.Append(eventlog.Draft{Actor: user, Payload: p})
+	if err == nil && w.t.answering {
+		w.t.proj.Hold(ev.At)
+	}
+	return ev, err //nolint:wrapcheck // it names the event
+}
+
+// Answer serves one request of an API, whose answer to a write is of what the write came
+// to: a runner rule that has a new job start at once does so after the answer, which has
+// the job scheduled. Only use it inside Exclusive.
+func (t *Twin) Answer(serve func()) {
+	t.answering = true
+	defer func() {
+		t.answering = false
+		t.proj.Release()
+	}()
+	serve()
 }

@@ -14,6 +14,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
@@ -91,10 +92,11 @@ type repairs struct {
 	all   map[int64]*repair
 	next  []repairAsked // what the last end brings on
 	shut  bool
+	last  time.Time
 }
 
 func newRepairs() []eventlog.Domain {
-	rules := runners.New(fix.check)
+	rules := runners.New(fix.check, blob.InlineOnly{})
 	return []eventlog.Domain{rules, &repairs{rules: rules, all: map[int64]*repair{}}}
 }
 
@@ -124,6 +126,7 @@ func (d *repairs) Check(ev eventlog.Event) error {
 func repairID(seq int64) string { return strconv.FormatInt(seq, 10) }
 
 func (d *repairs) Apply(ev eventlog.Event) {
+	d.last = ev.At
 	switch p := ev.Payload.(type) {
 	case repairAsked:
 		d.next = slices.DeleteFunc(d.next, func(n repairAsked) bool { return reflect.DeepEqual(n, p) })
@@ -167,23 +170,29 @@ func (d *repairs) Follow(eventlog.Event) (eventlog.Draft, bool) {
 
 // Wake is the first thing due that the shop allows.
 func (d *repairs) Wake() (time.Time, eventlog.Draft, bool) {
-	for _, due := range d.rules.Dues() {
-		id, err := strconv.ParseInt(due.Job, 10, 64)
-		if err != nil {
-			panic(err)
-		}
-		draft := eventlog.Draft{Actor: "mender", Payload: repairBegun{Repair: id, By: fmt.Sprintf("rule %d", due.Rule)}}
-		switch {
-		case due.Stopped:
-			draft.Payload = repairEnded{Repair: id, Verdict: "given up"}
-		case due.Ends:
-			draft.Payload = repairEnded{Repair: id, Verdict: due.Outcome.Verdict}
-		}
-		if d.Check(eventlog.Event{At: due.At, Actor: draft.Actor, Payload: draft.Payload}) == nil {
-			return due.At, draft, true
-		}
+	due, ok := d.rules.Next(d.last, func(due runners.Due[fix]) (time.Time, bool) {
+		does := does(due)
+		return due.At, d.Check(eventlog.Event{At: due.At, Actor: does.Actor, Payload: does.Payload}) == nil
+	})
+	if !ok {
+		return time.Time{}, eventlog.Draft{}, false
 	}
-	return time.Time{}, eventlog.Draft{}, false
+	return due.At, does(due), true
+}
+
+func does(due runners.Due[fix]) eventlog.Draft {
+	id, err := strconv.ParseInt(due.Job, 10, 64)
+	if err != nil {
+		panic(err)
+	}
+	draft := eventlog.Draft{Actor: "mender", Payload: repairBegun{Repair: id, By: fmt.Sprintf("rule %d", due.Rule)}}
+	switch {
+	case due.Stopped:
+		draft.Payload = repairEnded{Repair: id, Verdict: "given up"}
+	case due.Ends:
+		draft.Payload = repairEnded{Repair: id, Verdict: due.Outcome.Verdict}
+	}
+	return draft
 }
 
 // repairsTable is the projection's module.
