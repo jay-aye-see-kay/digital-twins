@@ -1,6 +1,6 @@
 # GitHub Actions domain
 
-> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, their reads and webhooks, and the reader of workflow files](#what-is-built), which starts nothing yet. The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
+> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, their reads and webhooks, the reader of workflow files, and the planner of a run from one](#what-is-built), which start nothing yet. The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
 
 It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the log's [follow-ups and deadlines](event-log.md#an-event-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
 
@@ -27,7 +27,7 @@ Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by i
 
 [The lists](#the-lists) of them, over REST, and `Workflow.runs` over GraphQL.
 
-[The reader of workflow files](#reading-a-workflow-file). So far it gives a workflow [its name](#which-workflows-there-are): no file starts a run.
+[The reader of workflow files](#reading-a-workflow-file), which so far gives a workflow [its name](#which-workflows-there-are), and [the planner](#planning-a-run-from-a-file), which has GitHub's expressions and matrices and gives a run's jobs. Nothing calls the planner yet: no file starts a run.
 
 Not yet: cancelling, re-runs, runs that the twin starts from a file, and everything after them ([the cards](../tasks/backlog/actions-cards.md)). GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
 
@@ -298,11 +298,11 @@ Not built: `GET …/actions/runs/{id}/attempts/{n}` and its `jobs`. An attempt h
 
 `workflowfile.Read` ([`internal/github/workflowfile`](../internal/github/workflowfile/workflow.go)) takes a file's text and gives the workflow, or every reason it can't. It is a pure function: no state, no clock, nothing looked up, and nothing evaluated.
 
-- **An expression stays in its text**, `${{ }}` and all, wherever the pages allow one: a name, an `if`, a label, a flag, a number, a matrix or a part of it. Whether it is one GitHub accepts there isn't checked yet. An `if` may be without the braces (P), so all of it is one.
+- **An expression stays in its text**, `${{ }}` and all, wherever the pages allow one: a name, an `if`, a label, a flag, a number, a matrix or a part of it. [The planner](#planning-a-run-from-a-file) checks that it is one GitHub accepts there. An `if` may be without the braces (P), so all of it is one.
 - **A job's name is as written**, so `Job.MatrixName` is what a plan's [`matrix_name`](#causes) needs: `test (${{ matrix.os }})`, or the job's ID for a matrix without a name (believed).
 - **What isn't said is told from what is**: `types` that are missing mean an event's default ones, which for `pull_request` and `pull_request_target` are `opened`, `synchronize` and `reopened`, and for any other all (P). `fail-fast` is true, a concurrency group's `queue` is `single` and an environment makes a deployment (P).
 - **One text does for a list of them**, as in `branches: main` and `types: published` (believed, but for `needs` and `runs-on`: P).
-- **What isn't checked here**, and is for whoever starts the run: that expressions can be evaluated, that a matrix makes [256 jobs at most](https://docs.github.com/en/actions/reference/limits), that a called workflow is there and takes what it is given, that a time zone exists, and the 5 minutes that are the shortest interval of a schedule.
+- **What isn't checked here**: that expressions can be evaluated and that a matrix makes 256 jobs at most, which [the planner](#planning-a-run-from-a-file) does; and, for whoever starts the run, that a called workflow is there and takes what it is given, that a time zone exists, and the 5 minutes that are the shortest interval of a schedule.
 
 ### What becomes of each attribute
 
@@ -375,6 +375,91 @@ All are given at once, GitHub's first: a file that GitHub refuses is refused as 
 
 The nodes come from `go-faster/yaml`, as for [Buildkite's steps](buildkite.md#yamls-traps). The two readers share no code: what is the same is a walk over the library's nodes, and what a plain value is, which refusals there are and what a merge does all differ.
 
+## Planning a run from a file
+
+`workflowplan.Of` ([`internal/github/workflowplan`](../internal/github/workflowplan/plan.go)) takes a workflow that was read and what is known of the run, and gives its title and its jobs as [a run's request](#causes) has them, or every reason it can't. It is a pure function too, and starts nothing. What an expression can't have where it is, by the page's table, is refused first, reached or not, in every attribute the reader reads.
+
+**What is known** is the caller's to say: `github` by property, with the event's payload, `inputs`, and `vars`. **Two kinds of nothing are kept apart**:
+
+- A property that isn't there is null, an empty text where one belongs (P). So are `inputs` of a run that wasn't dispatched, `matrix` in a job without one, `needs.x` of a job that isn't a direct need, and `github.token` and `github.job` outside of steps (P for each).
+- A value the twin doesn't know, such as any of `vars` until there are variables, isn't null. If the outcome depends on it the file is refused by name, and else it isn't: `github.event_name == 'push' && vars.X` is false for a pull request.
+
+### Expressions
+
+| Rule | How sure |
+| --- | --- |
+| Literals, operators and what binds most, functions, object filters; `format`'s braces; `case` | P |
+| `==` of two kinds compares them as numbers. A text is a number if it is one in JSON, so `'01'` and `'0x10'` aren't. Lists and maps are equal only to themselves | P |
+| Texts, properties, contexts and functions are told apart without their case | P; for contexts and functions, believed |
+| `&&` and `\|\|` give one of their operands | P, by an example |
+| `<` of two texts compares them as texts, so `'10' < '9'` | Believed (A42) |
+| A number is written in decimal, "exponential for large numbers" | P. That it has 15 digits, and `1E+15` from there, believed (A42) |
+| `toJSON` has two spaces a level | P, "pretty-print"; the two, believed |
+| An item past the end of a list is null | Believed |
+
+A list or a map where a text belongs is refused, as the page says only that it isn't converted. So is `contains(list, x)` where comparing loosely and as texts differ, as for `true` in `['true']`.
+
+**A text with several expressions** has each as a text. One that is a single `${{ }}` gives what it gives, a list of labels too. An `if` with anything beside its `${{ }}`, the end of a line in a `|` block among them, is refused: GitHub may well take it for a text, which is always true (A44).
+
+### A matrix from a file
+
+By the page on [variations of jobs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/run-job-variations), whose examples are the tests.
+
+- **Its jobs** are in the order the page has: the first variable changes last, and what only `include` has comes after. The IDs that GitHub gives them [aren't in that order](public-ci.md#actions) (O); the twin's are.
+- **`exclude`** takes out each combination that has all of an entry's values (P). **`include`**, after it, adds an entry to each combination whose own values it doesn't change, over what an earlier entry added, and is a combination of its own if it fits none (P).
+- **Values match** if they are the same. If they are only alike, as `16` and `'16'`, `x` and `X`, or a map and a part of one, it is refused where it decides (A43).
+- **At most 256 jobs** (P), counted after `exclude`. A matrix, a variable, `include` or `exclude` can be an expression, of anything known. From a job's output it is refused.
+- **A job's name** without a `name:`, or with one that has no expression, has the matrix's values after it: `test (default, 5, 10, large)`. O for the form, of 145 jobs whose last value is their runner's label; that they are the job's ID and its values is inferred, as the files weren't read. Believed (A40): values inside others are there in their order, those of `include` too, empty ones aren't, and a name over 100 characters is cut to 97 and `...`.
+- **A name with an expression** is what it comes to, or the job's ID if that is nothing (believed). In a matrix, one that reads neither `matrix` nor `strategy` is refused (A40).
+
+### When a job of a file runs
+
+GitHub asks an `if` when the job's needs are over; without a status function it is `success() && …` (P). The planner asks it when the run is requested, with all that is known then, and three things come of it:
+
+1. **A word**, [`when`](#causes), if it says the same as one whatever the needs come to. `always() && github.event_name == 'push'` is `always` for a push and `never` for a pull request, and `needs.build.result == 'success'` is `success`.
+2. **An expression**, of what is left: status functions, and `needs.x.result` and `needs.x.outputs.y`. `always() && contains(needs.*.result, 'failure') && github.ref == 'refs/heads/main'` leaves `contains(needs.*.result, 'failure')`.
+3. **A refusal**, if it depends on something the twin doesn't know.
+
+**A job that is certain to be skipped** has its result already. So what needs it is skipped too, or asked with `skipped` and no outputs. Such a job isn't refused for what a run can't be told of a job that runs, an environment or a workflow it calls, as none of it happens. A matrix that is certain to be skipped isn't expanded, and may come from an output, unless its labels tell its jobs apart.
+
+A job without needs is asked at once, and has a word always: one that a cancelled run would let go on is `always`.
+
+### Conditions a plan has no word for
+
+`!failure() && !cancelled()`, `needs.build.result != 'failure'` and `needs.changes.outputs.src == 'true'` are common, and `when` can't say them. **Proposed, not built**: the card that starts runs adds this first, and until then refuses such a file by name.
+
+- **`if` in a planned job**, in place of `when`: the expression that is left, as text, in GitHub's language. `check` refuses one with both, one that `workflowplan` can't read, or that reads a job that isn't a direct need. A story can write it by hand.
+- **`outputs` in the report that ends a job**: the names and texts its runner gave. It is a cause, which only the runner knows. A report of a job whose outputs a waiting `if` reads, and that tells none, is refused before it is recorded, as one that would skip a matrix without a name is. `{}` says that it set none, and one that isn't among those told is empty, as on GitHub. The outputs of a matrix's jobs are refused, as which of them counts depends on who ends last. A job that is skipped, or that the clock or a stop ends, has none (twin).
+- **Who asks**: `runs`, where it asks for `when` today, through `Condition.Holds`, a pure function of whether an ancestor failed or didn't pass, whether the run was asked to stop, and each direct need's result and outputs. A matrix's result is `failure` if one of its jobs failed, else `cancelled`, else `success`, else `skipped` (believed, A41). In a run asked to stop, a job is `skipped` if its `if` is false without the stop, `cancelled` if only the stop makes it false, and queued or left running if it still holds: the rules that `when` has.
+- **Replay**: all it asks about is in the log, so a log replays as it does with `when`. The context isn't in the event, and needn't be: what depended on it was worked out before. To correct `Holds` has the price of correcting `runs`: a log whose jobs would now come out otherwise is refused at the first of them, by name.
+- **Compatibility**: both fields are left out when empty. So every log and seed there is loads, and is written again to the same bytes, and no ID moves. Only a log that has an `if` can't be read by an older twin, which refuses the unknown field.
+
+### Why a file isn't planned
+
+Whose a reason is [means the same](#why-a-file-isnt-read) as for the reader's.
+
+| Reason | Whose | When |
+| --- | --- | --- |
+| `context-unavailable` | GitHub | A context where the page's table doesn't have it, as `secrets` or `matrix` in a job's `if`: they "may not be used anywhere else" |
+| `function-unavailable` | GitHub | The same for `hashFiles` and the status functions |
+| `double-quotes` | GitHub | `"` around a text, which "will throw an error" |
+| `matrix-too-big` | GitHub | Over 256 jobs of one matrix |
+| `job-output`, `job-result` | twin | An output or a result that a name, a label, a flag or a matrix has to have before the job is over |
+| `runner-only` | twin | A property of `github` that is about a step or a runner's files, such as `github.workspace` |
+| `value-unknown` | twin | Anything else that the caller didn't say |
+| `expression-malformed` | twin | It isn't an expression, or a `${{` isn't closed. GitHub surely refuses it, but no page says so |
+| `name-unknown`, `arguments-wrong` | twin | A context or a function that isn't there, and one without the values it needs |
+| `cast-unclear` | twin | A list or a map as a text, a property of what isn't known yet, a predicate of `case` that isn't true or false |
+| `json-invalid` | twin | `fromJSON` of a text that isn't JSON, an empty one too, or with a name twice but for its case |
+| `if-mixed` | twin | [Above](#expressions) |
+| `value-unusable` | twin | What an expression comes to doesn't belong there: a text for a flag, an empty label |
+| `match-unclear`, `exclude-unknown`, `matrix-empty` | twin | [Above](#a-matrix-from-a-file); an `exclude` of a name that is no variable; a matrix, or a variable of one, with nothing in it |
+| `name-unclear` | twin | [Above](#a-matrix-from-a-file) |
+| `too-much` | twin | An expression over 21,000 characters or nested over 50 deep, a text over 1 MiB, or a file that would take too long |
+| `unplanned-concurrency`, `unplanned-environment`, `unplanned-parallel`, `unplanned-group`, `unplanned-call` | twin | What a run's request has no words for yet: `concurrency` and, in a job that may run, `environment`, `max-parallel`, a group of runners, a workflow it calls. `max-parallel` only if it is lower than the number of jobs |
+
+Two jobs of one name are planned, and [refused](#refusals) when the run is requested. `permissions` aren't in a plan, as nothing here reads them before [job tokens](#later).
+
 ## What a workflow file starts
 
 Slice 3, not built. The twin starts runs from a file as GitHub's service does.
@@ -393,7 +478,7 @@ Slice 3, not built. The twin starts runs from a file as GitHub's service does.
 The table is P: a run "will use the version of the workflow that is present in the associated commit SHA or Git ref of the event", and the page on events has both for each. Also P: a commit message with a skip annotation starts nothing for a push or a pull request; what a job does with its own token starts no run, but for the two dispatches, and for a pull request it opens or pushes to, whose runs wait for an approval; a workflow that is dispatched has to be on the default branch; a pull request with a conflict starts no `pull_request` run.
 
 - **A run started this way** is the same `workflow_run_requested`, made as a follow-up of the event that triggered it, by that event's actor. One push can start several, in the order of their paths (twin).
-- **Jobs** come from `jobs:`, with a fixed `matrix` expanded. `if:`, `name`, `runs-on` and a matrix may hold expressions: an evaluator for `github`, `inputs`, `matrix` and `needs` is a card of its own. Secrets, and outputs that a runner would have to report, are refused.
+- **Jobs** come from `jobs:`, with a fixed `matrix` expanded. [The planner](#planning-a-run-from-a-file) gives them, from the file and a context that whoever starts the run has to make.
 - **A schedule** can owe thousands of runs when a test jumps a year. How many one move may make is capped, and a move over it refused (twin).
 
 ## Refusals
@@ -408,7 +493,8 @@ By name, before anything is recorded, as elsewhere.
 | An event that has a matrix of several jobs skipped, when the plan gives no [`matrix_name`](#causes) | (twin) |
 | A run started by what a job did with its own token | [job tokens](#later) |
 | `concurrency`, `max-parallel`; `fail-fast` (GitHub's default for a matrix, M) before cancelling is built | their cards |
-| `environment`, reusable workflows, a matrix from another job's output | later |
+| `environment`, reusable workflows, a group of runners, a matrix from another job's output | later |
+| An `if` that no word of [`when`](#causes) says, from a file | [the plan has the expression](#conditions-a-plan-has-no-word-for) |
 | A second report of a finished job; a report for an attempt that isn't the latest | (twin) |
 | Re-running a run over 30 days old (M: GitHub refuses it, words unknown), or one still going | A capture |
 | Deleting a run that isn't over | A capture (A11) |
@@ -468,6 +554,11 @@ By name, before anything is recorded, as elsewhere.
 | A32 | Is a run's `name` over REST its `run-name`, and what is it without one? | O: two runs of one workflow have names of their own, and `display_title` was reduced to its length | Capture. The workflow's name |
 | A33 | What state are a fork's workflows in before somebody turns them on? Are they listed? | D: `disabled_fork` is a state. P: a fork's scheduled workflows are disabled by default | Capture. Refused by name |
 | A34 | Which YAML does GitHub read: is `1.10` in a text `1.1`, and what of an unknown key, a key twice, `<<`? | P: links to the specification of 1.2 | Capture, with A30. By 1.2's core schema, and the rest refused by name |
+| A40 | What is a matrix's job called without a name of its own: are values inside others there, those that `include` adds, false and empty ones; where is it cut; and what of a `name` whose expression doesn't read the matrix, or comes to nothing? | O: `test (default, 5, 10, large)`, and the longest seen has 73 characters | Capture. [As above](#a-matrix-from-a-file) |
+| A41 | What is `needs.x.result` of a job that failed under `continue-on-error`, and of a matrix whose jobs ended otherwise? | P: the four values it can have | Capture. `success`; the worst of them |
+| A42 | How are large and small numbers written, how is `toJSON` laid out, does `'01' == 1`, and how are two texts ordered? | P: "exponential for large numbers"; a text is a number in "any legal JSON number format" | Capture. .NET's `G15`, two spaces, no, by their characters without their case |
+| A43 | In `exclude` and `include`, does `'16'` match 16, `X` match `x`, a map one that has more? What of an `exclude` of no variable, and a matrix with nothing in it? | P: "a partial match" of a configuration, by the page's examples a part of its variables | Capture. Refused by name |
+| A44 | What is an `if` that has a text beside its `${{ }}`, or only a line's end? What becomes of a run whose expression fails? | P: the braces can be left out | Capture. Refused by name |
 
 **A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7, A12 and A23 to A25.
 
@@ -477,4 +568,5 @@ By name, before anything is recorded, as elsewhere.
 - **P**, read 2026-12-26 for what is built, beside [the pages](public-ci.md#sources) the questions were answered from, under `docs.github.com/en/actions/reference/workflows-and-actions`: `workflow-syntax` (`jobs.<job_id>`, `needs`, `if`, `continue-on-error`, `fail-fast`), `expressions` (the status check functions), `contexts` (`run_number`), `workflow-cancellation`; and "About status checks" and "Troubleshooting required status checks" (a skipped job passes a required check). Under `docs.github.com/en/rest`: `actions/workflow-runs`, `actions/workflow-jobs` and `actions/workflows` (each "Get a …" and "List …", its token and its permission, and the limit on filtered runs), `search-github/…/understanding-the-search-syntax` (dates), and `authentication/permissions-required-for-github-apps`.
 - **P**, read 2026-12-27 for the [webhooks](#webhooks): "Webhook events and payloads" (`workflow_job`, `workflow_run`: the permission, who can subscribe, and the words for `completed`; those for the other actions are the description's), and "Events that trigger workflows" (`workflow_run`).
 - **P**, read 2026-12-27 for [workflow files](#reading-a-workflow-file), under `docs.github.com/en/actions`: `reference/workflows-and-actions/workflow-syntax` (all of it), `…/events-that-trigger-workflows` (all of it), `…/reusing-workflow-configurations` (what a calling job may have; anchors and aliases), `…/expressions` (literals; how a number is written), `…/contexts` (where each may be used); `reference/limits` (a file's size, a matrix's); `concepts/workflows-and-actions/workflows` (what a workflow must contain, and whose file runs); `how-tos/troubleshoot-workflows`, `how-tos/manage-workflow-runs/disable-and-enable-workflows`. Also `docs.github.com/en/rest/actions/workflows`.
+- **P**, read 2026-12-27 for [planning a run](#planning-a-run-from-a-file), under `docs.github.com/en/actions`: `reference/workflows-and-actions/expressions` and `…/contexts` (all of both), `…/workflow-syntax` (`run-name`, `jobs.<job_id>.if`, `name`, `runs-on`, `strategy`, `continue-on-error`), `…/events-that-trigger-workflows` and `…/variables` (their expressions), `reference/limits`; `how-tos/write-workflows/choose-what-workflows-do/run-job-variations` and `…/use-jobs`, `…/choose-when-workflows-run/control-jobs-with-conditions` and `…/trigger-a-workflow`; `how-tos/monitor-workflows/view-job-condition-logs`, which shows `success() && (…)`; `how-tos/troubleshoot-workflows`.
 - **From memory (M)**, to be read before the cards that use them, all under `docs.github.com/en/actions`: re-running a run, and the rest of the usage limits.

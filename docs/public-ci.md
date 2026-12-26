@@ -48,6 +48,8 @@ Written before the first request. At most 60 `GET`s of `api.github.com`, with no
 | Two runs of one workflow have names of their own, `PR reviewer: #199884` and `PR reviewer: #199712`: its `run-name`, we suppose. No run of the 721 is named by its file's path | 002 for the two; 002 to 006, 021, 022, 025, 026, 055, 065 for the rest | A30, A32 |
 | Two jobs of one name in one run, both listed, each with its ID | 014 | A10 |
 | A matrix that is skipped or cancelled before it is expanded is one job, whose name keeps its `${{ matrix.x }}` | 019, 020 | Matrices |
+| 145 jobs are called `test (default, 5, 10, mt-l-x86iavx512-16-128)`, after the names of the workflows that call theirs: values in brackets, with a comma between two, of which the fourth is the job's label in each. It is a matrix's default name, we suppose: the files weren't read. A fifth value, `unstable`, is there in some | 014, 016, 056 | A40 |
+| The jobs of one matrix are made in the same second, and their IDs aren't in its order: the shards of one follow each other as 5, 2, 3, 4, 6, 8, 7, 1 | 014, 016, 033, 056 | Matrices |
 | `path` has no `@` and ref in any of 718 runs | 002 to 006, 021, 022, 025, 026, 055, 065 | A13 |
 | On GitHub's own runners `runner_name` is `GitHub Actions <runner_id>`, the group's name `GitHub Actions` and its ID 0 | 009, 020, 030, 032 | A15 |
 | A job's node ID starts `CR_k`, and its ID is its check run's. A run's is `WFR_` and the MessagePack array [2, repository, ID] in all 721, where a suite's and a job's start with 0 | 002 to 065 | A17 |
