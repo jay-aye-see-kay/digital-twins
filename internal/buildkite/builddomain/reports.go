@@ -8,7 +8,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -76,10 +75,13 @@ func (d *Domain) reported(ev eventlog.Event, r JobRef, what string, from ...jobs
 	return b, j, nil
 }
 
+// working are the states of a job whose command runs, or is being stopped.
+func working() []jobs.State { return []jobs.State{jobs.Running, jobs.Canceling, jobs.TimingOut} }
+
 func (d *Domain) report(r JobRef, change func(b *build, j *job)) {
 	if b, j, err := d.job(r); err == nil {
 		change(b, j)
-		b.derive()
+		d.derive(b)
 	}
 }
 
@@ -125,8 +127,8 @@ func (p JobStarted) check(d *Domain, ev eventlog.Event) error {
 	return err
 }
 
-func (p JobStarted) apply(d *Domain, _ eventlog.Event) {
-	d.report(p.JobRef, func(_ *build, j *job) { j.report.Started = true })
+func (p JobStarted) apply(d *Domain, ev eventlog.Event) {
+	d.report(p.JobRef, func(b *build, j *job) { j.report.Started, j.started, b.told.Started = true, ev.At, true })
 }
 
 // JobLogWritten is a job that runs writing to its log: what it wrote since the last
@@ -145,7 +147,7 @@ func (JobLogWritten) EventType() eventlog.Type { return TypeJobLogWritten }
 func (p JobLogWritten) Blobs() []blob.Ref { return []blob.Ref{p.Log.Ref} }
 
 func (p JobLogWritten) check(d *Domain, ev eventlog.Event) error {
-	_, j, err := d.reported(ev, p.JobRef, "writing a log", jobs.Running, jobs.Canceling)
+	_, j, err := d.reported(ev, p.JobRef, "writing a log", working()...)
 	if err != nil {
 		return err
 	}
@@ -198,14 +200,18 @@ func (p JobFinished) Blobs() []blob.Ref {
 }
 
 func (p JobFinished) check(d *Domain, ev eventlog.Event) error {
-	b, j, err := d.reported(ev, p.JobRef, "finished", jobs.Running, jobs.Canceling)
+	from := working()
+	if p.neverRan() {
+		from = append(from, jobs.Accepted)
+	}
+	_, j, err := d.reported(ev, p.JobRef, "finished", from...)
 	if err != nil {
 		return err
 	}
 	if p.ExitStatus == nil || *p.ExitStatus < -1 || *p.ExitStatus > 255 {
 		return fmt.Errorf("%w: a job that finished has an exit_status, from -1 to 255", eventlog.ErrInvalid)
 	}
-	reasons := []string{"", "agent_stop", "cancel", "process_run_error", "agent_refused", "signature_rejected", "stack_error", "agent_incompatible"}
+	reasons := []string{"", "agent_stop", ReasonCancel, "process_run_error", "agent_refused", "signature_rejected", "stack_error", "agent_incompatible"}
 	if !slices.Contains(reasons, p.SignalReason) {
 		return fmt.Errorf("%w: signal_reason %q", eventlog.ErrInvalid, p.SignalReason)
 	}
@@ -214,42 +220,31 @@ func (p JobFinished) check(d *Domain, ev eventlog.Event) error {
 			return err
 		}
 	}
-	return p.checkRetry(b, j)
-}
-
-// checkRetry refuses an end that a rule of the job's step would have retried.
-func (p JobFinished) checkRetry(b *build, j *job) error {
-	// "Automatic retries never run … for any job in a canceled build."
-	if rule := p.retry(j.step.Command.Retry.Automatic); !b.canceled && rule != nil && rule.Limit > 0 {
-		return fmt.Errorf("%w: %w: the job's step retries it, which makes a new job", eventlog.ErrInvalid, orgdomain.ErrNotImplemented)
-	}
 	return nil
 }
 
-// retry is the first rule for retrying a job that ended so, or nil: "all conditions
-// must match", and "the first matching rule is applied".
-func (p JobFinished) retry(rules []steps.RetryRule) *steps.RetryRule {
-	signal := strings.TrimPrefix(strings.ToLower(p.Signal), "sig")
-	matches := func(wanted []string, got string) bool {
-		if got == "" {
-			got = "none"
-		}
-		return wanted == nil || slices.Contains(wanted, got)
-	}
-	for i, rule := range rules {
-		exit := slices.Contains(rule.ExitStatuses, *p.ExitStatus) || rule.ExitStatuses == nil && *p.ExitStatus >= 1
-		if exit && matches(rule.Signals, signal) && matches(rule.SignalReasons, p.SignalReason) {
-			return &rules[i]
-		}
-	}
-	return nil
+// ReasonCancel is the signal's reason of a job that was stopped: "which also happens when a
+// job times out".
+const ReasonCancel = "cancel"
+
+// neverRan is that the reason is one of those that "indicate that the job never ran in the
+// first place", so that a job can end so that was taken and not begun.
+func (p JobFinished) neverRan() bool {
+	return slices.Contains([]string{"agent_refused", "agent_incompatible", "signature_rejected", "stack_error", "process_run_error"}, p.SignalReason)
 }
 
-func (p JobFinished) apply(d *Domain, _ eventlog.Event) {
-	d.report(p.JobRef, func(b *build, j *job) {
-		j.report.Exit, j.report.Late = p.ExitStatus, b.canceled
-		if p.Log != nil {
-			j.log += p.Log.Size
-		}
-	})
+// Ending is how the job ended.
+func (p JobFinished) Ending() Ending {
+	return Ending{Exit: p.ExitStatus, Signal: p.Signal, Reason: p.SignalReason}
+}
+
+func (p JobFinished) apply(d *Domain, ev eventlog.Event) {
+	b, j, err := d.job(p.JobRef)
+	if err != nil {
+		return
+	}
+	if p.Log != nil {
+		j.log += p.Log.Size
+	}
+	d.end(b, j, p.Ending(), ev.At)
 }

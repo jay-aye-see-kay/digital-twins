@@ -97,11 +97,10 @@ func (p PipelineCreated) Resolve(taken Taken) (slug string, refusals []Refusal) 
 func (p PipelineCreated) apply(d *Domain) {
 	slug, _ := p.Resolve(d.taken(p.Organization, ""))
 	d.made++
-	d.there[d.made] = true
 	made := &pipeline{id: d.made, name: p.Name, cluster: d.clusters[clusterName{p.Organization, p.Cluster}], settings: DefaultSettings().With(p.ProviderSettings)}
 	made.Configuration = p.Configuration
 	made.set(p.Options, made.settings)
-	d.pipelines[pipelineSlug{p.Organization, slug}] = made
+	d.put(pipelineSlug{p.Organization, slug}, made)
 }
 
 // checkName refuses a name that another pipeline has: "Any attempt to create a new
@@ -210,8 +209,11 @@ func (p PipelineUpdated) apply(d *Domain) {
 	was.settings = was.settings.With(p.ProviderSettings)
 	was.set(p.Options, was.settings)
 	delete(d.pipelines, at)
-	d.pipelines[pipelineSlug{p.Organization, slug}] = was
+	d.put(pipelineSlug{p.Organization, slug}, was)
 }
+
+// put is a pipeline being where it is from now on.
+func (d *Domain) put(at pipelineSlug, p *pipeline) { d.pipelines[at], d.there[p.id] = p, at }
 
 // PipelineArchived is a pipeline being put away: it can be read, and neither changed
 // nor built.

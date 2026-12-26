@@ -29,18 +29,32 @@ func plan(t *testing.T, yaml string) jobs.Plan {
 
 // reports reads what was reported of each job, a word each: - for nothing, accepted,
 // started, open for unblocked, an exit status, or one with ! for one that came after
-// the build was cancelled.
+// the build was cancelled; canceled, timed-out and expired, with an exit status after a
+// colon, or started, if the job has one; ^ after any of them, or alone, if the step's turn
+// had come before.
 func reports(t *testing.T, text string) []jobs.Report {
 	t.Helper()
 	words := strings.Fields(text)
 	out := make([]jobs.Report, len(words))
 	for i, word := range words {
+		word, turn := strings.CutSuffix(word, "^")
+		stopped, how, _ := strings.Cut(word, ":")
+		switch stopped {
+		case "canceled":
+			out[i].Canceled, word = true, how
+		case "timed-out":
+			out[i].TimedOut, word = true, how
+		case "expired":
+			out[i].Expired, word = true, how
+		}
+		was := out[i]
 		switch word {
+		case "":
 		case "-":
 		case "accepted":
 			out[i].Accepted = true
 		case "started":
-			out[i] = jobs.Report{Accepted: true, Started: true}
+			out[i].Accepted, out[i].Started = true, true
 		case "open":
 			out[i].Unblocked = true
 		default:
@@ -48,8 +62,9 @@ func reports(t *testing.T, text string) []jobs.Report {
 			if err != nil {
 				t.Fatal(err)
 			}
-			out[i] = jobs.Report{Accepted: true, Started: true, Exit: &exit, Late: strings.HasSuffix(word, "!")}
+			out[i] = jobs.Report{Accepted: true, Started: true, Exit: &exit, Late: strings.HasSuffix(word, "!"), Canceled: was.Canceled, TimedOut: was.TimedOut}
 		}
+		out[i].Turn = turn
 	}
 	return out
 }
@@ -172,6 +187,43 @@ func examples() []example { //nolint:funlen // a table
 			{"- -", "failing: waiting_failed scheduled"},
 			{"- 0", "failed: waiting_failed finished"},
 		}},
+		{"cancelling a job: step-types/wait-step#continuing-after-cancelation", `[{command: a}, {wait: ~, continue_on_failure: true}, {command: b}]`, []stage{
+			{"canceled:started - -", "running: canceling waiting waiting"},
+			{"canceled:143 - -", "failed: canceled waiting_failed waiting_failed"},
+			{"canceled - -", "failed: canceled waiting_failed waiting_failed"},
+			{"expired - -", "failed: expired waiting_failed waiting_failed"},
+			{"timed-out:-1 - -", "failing: timed_out finished scheduled"},
+		}},
+		// "If you cancel a job, any subsequent steps with allow_dependency_failure: true do
+		// not execute", nor what waits for one of those (believed).
+		{"nor with leave: depends-on#allowing-dependency-failures", `[{command: a, key: a}, {command: b, key: b, depends_on: a, allow_dependency_failure: true}, {command: c, depends_on: b, allow_dependency_failure: true}]`, []stage{
+			{"canceled - -", "failed: canceled waiting_failed waiting_failed"},
+			{"timed-out:started - -", "running: timing_out waiting waiting"},
+			{"timed-out:-1 - -", "failing: timed_out scheduled waiting"},
+		}},
+		// "If you do not want the build to fail when you cancel a specific step, you can set
+		// soft_fail": canceling-builds#manually-cancel-a-job.
+		{"cancelling one that may fail", `[{command: a, soft_fail: true}, wait, {command: b}]`, []stage{
+			{"canceled - -", "scheduled: canceled~ finished scheduled"},
+			{"canceled:143 - 0", "passed: canceled~ finished finished"},
+			{"timed-out:-1 - 0", "passed: timed_out~ finished finished"},
+		}},
+		{"or with some statuses", `[{command: a, soft_fail: [{exit_status: 143}]}]`, []stage{
+			{"canceled:143", "passed: canceled~"}, {"canceled:1", "failed: canceled"}, {"canceled", "failed: canceled"},
+		}},
+		// "The history of retried jobs is preserved": what has run isn't taken back.
+		{"a retry before a wait that is over: retry", `[{command: a}, wait, {command: b}, wait, {command: c}]`, []stage{
+			{"^ ^ started^ - -", "running: scheduled finished running waiting waiting"},
+			{"^ ^ 0^ - -", "running: scheduled finished finished waiting waiting"},
+			{"1^ ^ 0^ - -", "failed: finished finished finished waiting_failed waiting_failed"},
+			{"0^ ^ 0^ - -", "running: finished finished finished finished scheduled"},
+			{"^ ^ ^ - -", "scheduled: scheduled finished scheduled waiting waiting"},
+		}},
+		{"a retry before a block that is open", `[{command: a}, {block: b}, {command: c}, wait]`, []stage{
+			{"^ ^ - -", "scheduled: scheduled blocked? blocked blocked"},
+			{"^ open^ 0^ -", "running: scheduled unblocked finished waiting"},
+			{"canceled^ open^ 0^ -", "failed: canceled unblocked_failed finished waiting_failed"},
+		}},
 		{"a failure beside a block", `[{command: a, key: a}, {command: b, depends_on: []}, {block: c, depends_on: a}, {command: d}]`, []stage{
 			{"0 - - -", "running: finished scheduled blocked? blocked"},
 			{"0 1 - -", "failed: finished finished blocked_failed blocked_failed"},
@@ -246,7 +298,7 @@ func TestUploads(t *testing.T) { //nolint:funlen // a table
 			t.Fatalf("%s: %v", e.name, err)
 		}
 		for _, s := range e.stages {
-			if got := told(p.Derive(reports(t, s.reports), false)); got != s.want {
+			if got := told(p.Derive(reports(t, s.reports), jobs.Told{})); got != s.want {
 				t.Errorf("%s, with %s:\n got %s\nwant %s", e.name, s.reports, got, s.want)
 			}
 		}
@@ -258,9 +310,21 @@ func TestExamples(t *testing.T) {
 	for _, e := range examples() {
 		p := plan(t, "steps: "+e.steps)
 		for _, s := range e.stages {
-			if got := told(p.Derive(reports(t, s.reports), false)); got != s.want {
+			if got := told(p.Derive(reports(t, s.reports), jobs.Told{})); got != s.want {
 				t.Errorf("%s, with %s:\n got %s\nwant %s", e.name, s.reports, got, s.want)
 			}
+		}
+	}
+}
+
+// TestClosed: a blocked build at the end of its lifetime. "Blocked jobs remain blocked"
+// (https://buildkite.com/docs/pipelines/configure/maximum-build-lifetime).
+func TestClosed(t *testing.T) {
+	t.Parallel()
+	for state, want := range map[string]string{"": "passed", ", blocked_state: passed": "passed", ", blocked_state: failed": "failed"} {
+		p := plan(t, `steps: [{command: a}, {block: b`+state+`}, {command: c}]`)
+		if got := told(p.Derive(reports(t, "0 - -"), jobs.Told{Closed: true})); got != want+": finished blocked blocked" {
+			t.Errorf("%q: %s", state, got)
 		}
 	}
 }
@@ -277,9 +341,12 @@ func TestCanceled(t *testing.T) {
 		{"1 9! - - - -", "canceled: finished canceled canceled broken waiting_failed blocked_failed"},
 		// What ends late decides nothing: e would never run if b had failed in time.
 		{"0 9! 0 - - -", "canceled: finished canceled finished broken canceled canceled"},
+		{"canceled:started 0 0 - - -", "canceling: canceling finished finished broken canceled canceled"},
+		{"timed-out:started 0 canceled - - -", "canceling: timing_out finished canceled broken waiting_failed blocked_failed"},
+		{"timed-out:9! 0 0 - - -", "canceled: timed_out finished finished broken canceled canceled"},
 		{"0 0 0 - open started", "canceling: finished finished finished broken unblocked canceling"},
 	} {
-		if got := told(p.Derive(reports(t, s.reports), true)); got != s.want {
+		if got := told(p.Derive(reports(t, s.reports), jobs.Told{Canceled: true})); got != s.want {
 			t.Errorf("%s:\n got %s\nwant %s", s.reports, got, s.want)
 		}
 	}
@@ -348,7 +415,7 @@ func TestLongBuild(t *testing.T) {
 	}
 	reports := make([]jobs.Report, len(list))
 	reports[0] = jobs.Report{Started: true, Exit: new(0)}
-	if got := p.Derive(reports, false); got.State != jobs.BuildRunning || got.Jobs[2].State != jobs.Scheduled || got.Jobs[3999].State != jobs.Waiting {
+	if got := p.Derive(reports, jobs.Told{}); got.State != jobs.BuildRunning || got.Jobs[2].State != jobs.Scheduled || got.Jobs[3999].State != jobs.Waiting {
 		t.Errorf("%s", got.State)
 	}
 }

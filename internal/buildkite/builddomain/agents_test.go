@@ -20,7 +20,7 @@ import (
 
 const (
 	ci1, ci2 = "agent:acme/ci-1", "agent:acme/ci-2"
-	never    = `[{command: a, retry: {automatic: [{exit_status: -1}]}}, {command: b, agents: {queue: big}}, {command: c, agents: {os: linux}}, {command: d, agents: {arch: "*"}}]`
+	never    = `[{command: a}, {command: b, agents: {queue: big}}, {command: c, agents: {os: linux}}, {command: d, agents: {arch: "*"}}]`
 )
 
 // theAgent is ci-1.
@@ -28,7 +28,7 @@ func theAgent() builddomain.AgentRef {
 	return builddomain.AgentRef{Organization: "acme", Agent: "ci-1"}
 }
 
-func TestAgentsThatCantBe(t *testing.T) { //nolint:funlen // a table
+func TestAgentsThatCantBe(t *testing.T) {
 	t.Parallel()
 	invalid, todo := eventlog.ErrInvalid, orgdomain.ErrNotImplemented
 	connected := func(change func(c *builddomain.AgentConnected)) builddomain.AgentConnected {
@@ -72,9 +72,7 @@ func TestAgentsThatCantBe(t *testing.T) { //nolint:funlen // a table
 			w.Do(ci1, builddomain.AgentDisconnected{AgentRef: theAgent()})
 		}},
 		{refusal{"lost, says a user", ann, builddomain.AgentLost{AgentRef: theAgent()}, eventlog.ErrNotAllowed, "heartbeat"}, nil},
-		{refusal{"lost with a job that is retried", twin, builddomain.AgentLost{AgentRef: theAgent()}, todo, "retries"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0).Start(0) }},
 		{refusal{"stopped twice", ann, builddomain.AgentStopping{AgentRef: theAgent()}, invalid, "stopping"}, func(_ *story.Build, w *story.World) { w.Do(ann, builddomain.AgentStopping{AgentRef: theAgent()}) }},
-		{refusal{"stopped at once with a job", ann, builddomain.AgentStopping{AgentRef: theAgent(), Force: true}, todo, "cancels the job"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0) }},
 		{refusal{"paused twice", ann, builddomain.AgentPaused{AgentRef: theAgent()}, invalid, "already"}, func(_ *story.Build, w *story.World) { w.Do(ann, builddomain.AgentPaused{AgentRef: theAgent()}) }},
 		{refusal{"paused for too long", ann, builddomain.AgentPaused{AgentRef: theAgent(), TimeoutInMinutes: new(10081)}, invalid, "10080"}, nil},
 		{refusal{"paused by the harness", twin, builddomain.AgentPaused{AgentRef: theAgent()}, eventlog.ErrNotAllowed, ""}, nil},

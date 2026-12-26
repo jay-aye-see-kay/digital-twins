@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -112,7 +111,7 @@ func (p ArtifactUploaded) Bytes() int64 {
 }
 
 func (p ArtifactUploaded) check(d *Domain, ev eventlog.Event) error {
-	_, j, err := d.reported(ev, p.JobRef, "uploading artifacts", jobs.Running, jobs.Canceling)
+	_, j, err := d.reported(ev, p.JobRef, "uploading artifacts", working()...)
 	if err != nil {
 		return err
 	}

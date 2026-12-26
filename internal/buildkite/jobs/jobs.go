@@ -3,9 +3,10 @@
 // and how sure each is, are in docs/buildkite.md, "Builds and jobs".
 //
 // It remembers nothing: the same steps and reports give the same states, whatever
-// order the reports came in, so a report that is taken back (a job retried) needs no
-// rule of its own. When a state was reached is for whoever keeps a build to say, as it
-// sees the states change.
+// order the reports came in. One report is the function's own to whoever keeps a build:
+// that a step's turn has come (Job.Turn, handed back as Report.Turn), as what is done to
+// an earlier step later, a retry of it, takes that back no more than anything else that
+// was. An upload alone does, of a job that nobody has taken: it can put a wait before it. When a state was reached is for them to say too, as they see the states change.
 package jobs
 
 import (
@@ -38,6 +39,9 @@ const (
 	Finished        State = "finished"
 	Canceling       State = "canceling"
 	Canceled        State = "canceled"
+	TimingOut       State = "timing_out"
+	TimedOut        State = "timed_out"
+	Expired         State = "expired"
 )
 
 // Pending says whether an upload that replaces "the rest of the pipeline" takes away a
@@ -48,13 +52,24 @@ func (s State) Pending() bool {
 	switch s {
 	case Waiting, WaitingFailed, Blocked, BlockedFailed, Scheduled:
 		return true
-	case Unblocked, UnblockedFailed, Broken, Accepted, Running, Finished, Canceling, Canceled:
+	case Unblocked, UnblockedFailed, Broken, Accepted, Running, Finished, Canceling, Canceled, TimingOut, TimedOut, Expired:
 	}
 	return false
 }
 
 // AtWork says whether the job is an agent's now.
-func (s State) AtWork() bool { return s == Accepted || s == Running || s == Canceling }
+func (s State) AtWork() bool {
+	return s == Accepted || s == Running || s == Canceling || s == TimingOut
+}
+
+// Ended says whether the job is over, at the time that is its end: "finished, canceled,
+// timed_out, skipped, or expired" of the pages, of which none is skipped here.
+func (s State) Ended() bool {
+	return s == Finished || s == Canceled || s == TimedOut || s == Expired
+}
+
+// Over is Ended, or that the job's configuration means that it never runs.
+func (s State) Over() bool { return s.Ended() || s == Broken }
 
 // REST is the state as the REST API has it, which "flattens finished into passed or
 // failed based on the job's exit status". A wait that is over has none, and passed.
@@ -147,6 +162,24 @@ type Report struct {
 	// Late is that it ended once the build had been cancelled.
 	Late      bool
 	Unblocked bool // by a person
+	// Turn is that the step's turn had come before now (Job.Turn), for whichever job of it.
+	Turn bool
+	// Canceled is that somebody cancelled the job alone, TimedOut that it ran for as long
+	// as it may, and Expired that nobody took it for so long. A job that was at work is
+	// still to end after the first two.
+	Canceled, TimedOut, Expired bool
+	// Retrying is that it ended and is about to be retried automatically, which makes
+	// another job of the step: how it ended counts for nothing.
+	Retrying bool
+}
+
+// Told is what was reported of a build itself.
+type Told struct {
+	Canceled bool
+	// Started is that some job of it has started, one that was retried since too.
+	Started bool
+	// Closed is that the build was blocked as it reached its maximum lifetime.
+	Closed bool
 }
 
 // Job is what a job is doing.
@@ -155,6 +188,8 @@ type Job struct {
 	SoftFailed bool
 	// Unblockable is that a block's or an input's turn has come.
 	Unblockable bool
+	// Turn is that all that the step waited for is over and lets it by, now or once.
+	Turn bool
 }
 
 // Build is what a build is doing, and each of its jobs, in the order of the steps.
@@ -337,10 +372,26 @@ func (in indexed) under(i int) []int {
 type outcome int
 
 const (
-	pending outcome = iota
-	good            // passed, failed softly, skipped, or unblocked
-	bad             // failed, or can never run
+	good    outcome = iota // passed, failed softly, skipped, or unblocked
+	pending                // of several that a step waits for, a greater one counts before a lesser
+	bad                    // failed, or can never run
+	stopped                // cancelled or expired, or can never run for that: no leave covers it
 )
+
+// before is how the steps before a wait or a block stand, whatever it lets by.
+type before struct {
+	pending bool    // one isn't over, or isn't again, as it is being retried
+	ill     outcome // the worst of those that are: good, bad or stopped
+}
+
+func (b before) and(got outcome) before {
+	if got == pending {
+		b.pending = true
+		return b
+	}
+	b.ill = max(b.ill, got)
+	return b
+}
 
 // derivation is one reading of a plan's reports.
 type derivation struct {
@@ -348,18 +399,18 @@ type derivation struct {
 
 	reports  []Report
 	outcomes []outcome
-	// despite are the waits that end though something before them failed, which a
-	// later wait or block doesn't forgive.
-	despite []bool
-	jobs    []Job
+	// behind is what is before each wait and block: a failure that a wait let by, or a job
+	// that is being retried. A command after it doesn't ask, and the next wait or block does.
+	behind []before
+	jobs   []Job
 	// hard is that a job failed and no soft_fail allows it, active that a job is an
 	// agent's or could be, and started that one has been.
 	hard, active, started bool
 }
 
-// Derive is what the build and its jobs are doing, given a report for each step, and
-// whether the build was cancelled.
-func (p Plan) Derive(reports []Report, canceled bool) Build {
+// Derive is what the build and its jobs are doing, given a report for each step, of its
+// latest job, and what was reported of the build.
+func (p Plan) Derive(reports []Report, told Told) Build {
 	d := p.read(reports, false)
 	// A dependency may yet be uploaded while a step that doesn't wait for it, too, has
 	// still to run. After that it never comes, which fails the build.
@@ -375,21 +426,29 @@ func (p Plan) Derive(reports []Report, canceled bool) Build {
 		d = p.read(reports, true)
 		d.hard = true
 	}
-	if canceled {
+	d.started = d.started || told.Started
+	if told.Canceled {
 		return d.canceled()
 	}
-	return d.build()
+	return d.build(told.Closed)
 }
 
 // read gives each step's state, without regard to what the build comes to.
 func (p Plan) read(reports []Report, hopeless bool) *derivation {
 	n := len(p.steps)
-	d := &derivation{Plan: p, reports: reports, outcomes: make([]outcome, n), despite: make([]bool, n), jobs: make([]Job, n)}
+	d := &derivation{Plan: p, reports: reports, outcomes: make([]outcome, n), behind: make([]before, n), jobs: make([]Job, n)}
 	held := d.held()
+	for i := range d.outcomes {
+		d.outcomes[i] = pending
+	}
 	for _, i := range p.order {
 		var ready outcome
-		ready, d.despite[i] = d.ready(i, hopeless)
+		ready, d.behind[i] = d.ready(i, hopeless)
+		if reports[i].Turn {
+			ready = good
+		}
 		d.outcomes[i], d.jobs[i] = d.step(i, ready, held[i])
+		d.jobs[i].Turn = ready == good
 	}
 	return d
 }
@@ -415,36 +474,40 @@ func (d *derivation) held() []bool {
 }
 
 // ready is whether what a step waits for is over, and if so whether the step can run.
-// despite is that something before it failed, which it lets by.
-func (d *derivation) ready(i int, hopeless bool) (_ outcome, despite bool) {
-	out, s := good, d.steps[i]
+// behind is what stands before it.
+func (d *derivation) ready(i int, hopeless bool) (out outcome, behind before) {
+	s := d.steps[i]
 	if d.lacks[i] {
-		if hopeless {
-			return bad, false
-		}
 		out = pending
+		if hopeless {
+			return bad, behind
+		}
 	}
 	for _, n := range d.needs[i] {
-		got, failed := d.outcomes[n.on], false
-		switch {
-		case n.named:
-			failed = got == bad && !n.leave
-		case d.steps[n.on].barrier():
-			// Nothing gets past a wait that can never end. One that ends despite a
-			// failure lets a command by, and the next wait or block looks behind it.
-			failed = got == bad || d.despite[n.on] && s.barrier() && !s.ContinueOnFailure
-			despite = despite || d.despite[n.on]
-		case got == bad:
-			failed, despite = !s.ContinueOnFailure, true
+		got := d.outcomes[n.on]
+		if n.named {
+			if got == bad && n.leave {
+				got = good
+			}
+			out = max(out, got)
+			continue
 		}
-		if got == pending {
-			out = pending
+		if !d.steps[n.on].barrier() {
+			behind = behind.and(got)
+			continue
 		}
-		if failed {
-			return bad, false
-		}
+		// Nothing gets past a wait that can never end. One that ends lets a command by, and
+		// the next wait or block looks behind it.
+		out, behind = max(out, got), behind.and(d.behind[n.on].ill)
+		behind.pending = behind.pending || d.behind[n.on].pending
 	}
-	return out, despite && s.barrier()
+	if s.barrier() && behind.pending {
+		out = max(out, pending)
+	}
+	if s.barrier() && (behind.ill != bad || !s.ContinueOnFailure) {
+		out = max(out, behind.ill)
+	}
+	return out, behind
 }
 
 // step is what a job is doing, by what was reported of it, or else by whether it could
@@ -455,12 +518,8 @@ func (d *derivation) step(i int, ready outcome, held bool) (outcome, Job) {
 	switch {
 	case s.Skip:
 		return good, Job{State: Broken}
-	case r.Exit != nil && !r.Late:
-		if soft := s.Soft(*r.Exit); *r.Exit == 0 || soft {
-			return good, Job{State: Finished, SoftFailed: soft}
-		}
-		d.hard = true
-		return bad, Job{State: Finished}
+	case r.Canceled, r.Expired, r.TimedOut, r.Exit != nil && !r.Late:
+		return d.ended(i)
 	case r.Started:
 		d.active = true
 		return pending, Job{State: Running}
@@ -481,10 +540,45 @@ func (d *derivation) step(i int, ready outcome, held bool) (outcome, Job) {
 	if held {
 		state = Blocked
 	}
-	if ready == bad {
+	if ready != pending {
 		state = state.failed()
 	}
 	return ready, Job{State: state}
+}
+
+// ended is what a job is that has ended, or has been told to: a command's.
+func (d *derivation) ended(i int) (outcome, Job) {
+	s, r := d.steps[i], d.reports[i]
+	job, how := Job{State: Finished}, bad
+	switch {
+	case r.Expired:
+		job.State, how = Expired, stopped
+	case r.Canceled:
+		job.State, how = Canceled, stopped
+	case r.TimedOut:
+		job.State = TimedOut
+	}
+	if r.Exit == nil && r.Started && !r.Expired { // its agent is still to stop it
+		job.State = Canceling
+		if !r.Canceled {
+			job.State = TimingOut
+		}
+		d.active = true
+		return pending, job
+	}
+	// One that was stopped may have no status, or 0 from an older agent: any will do for it.
+	job.SoftFailed = r.Exit != nil && s.Soft(*r.Exit) || job.State != Finished && s.SoftFail.Any
+	switch {
+	case r.Late: // which decides nothing: what waited for it was cancelled with the build
+		return pending, job
+	case r.Retrying:
+		d.active = true
+		return pending, job
+	case job.SoftFailed, job.State == Finished && *r.Exit == 0:
+		return good, job
+	}
+	d.hard = true
+	return how, job
 }
 
 // failed is what becomes of a state when the build fails, or the job can never run.
@@ -501,7 +595,7 @@ func (s State) failed() State {
 	}
 }
 
-func (d *derivation) build() Build {
+func (d *derivation) build(closed bool) Build {
 	b := Build{Jobs: d.jobs}
 	first := -1
 	for i, j := range d.jobs {
@@ -516,7 +610,7 @@ func (d *derivation) build() Build {
 	case d.hard:
 		b.State = BuildFailed
 		for i, j := range b.Jobs {
-			b.Jobs[i] = Job{State: j.State.failed(), SoftFailed: j.SoftFailed}
+			b.Jobs[i] = Job{State: j.State.failed(), SoftFailed: j.SoftFailed, Turn: j.Turn}
 		}
 	case d.active && d.started:
 		b.State = BuildRunning
@@ -526,6 +620,12 @@ func (d *derivation) build() Build {
 		b.State, b.BlockedState = BuildBlocked, d.steps[first].BlockedState
 		if b.BlockedState == "" {
 			b.BlockedState = string(BuildPassed) // "The default is passed"
+		}
+		if closed { // "marking a blocked build as passed or failed does not approve its block"
+			b.State, b.BlockedState = BuildState(b.BlockedState), ""
+			for i := range b.Jobs {
+				b.Jobs[i].Unblockable = false
+			}
 		}
 	case d.allSkipped():
 		b.State = BuildNotRun
@@ -555,13 +655,15 @@ func (d *derivation) canceled() Build {
 		switch j.State {
 		case Running:
 			if d.reports[i].Exit != nil {
-				b.Jobs[i] = Job{State: Canceled}
+				b.Jobs[i] = Job{State: Canceled, Turn: j.Turn}
 				continue
 			}
-			b.Jobs[i], b.State = Job{State: Canceling}, BuildCanceling
+			b.Jobs[i], b.State = Job{State: Canceling, Turn: j.Turn}, BuildCanceling
+		case Canceling, TimingOut:
+			b.State = BuildCanceling
 		case Waiting, Blocked, Scheduled, Accepted:
-			b.Jobs[i] = Job{State: Canceled}
-		case WaitingFailed, BlockedFailed, Unblocked, UnblockedFailed, Broken, Finished, Canceling, Canceled:
+			b.Jobs[i] = Job{State: Canceled, Turn: j.Turn}
+		case WaitingFailed, BlockedFailed, Unblocked, UnblockedFailed, Broken, Finished, Canceled, TimedOut, Expired:
 		}
 	}
 	return b

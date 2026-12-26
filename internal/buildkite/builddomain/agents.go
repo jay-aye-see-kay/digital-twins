@@ -220,24 +220,17 @@ func (p AgentLost) check(d *Domain, ev eventlog.Event) error {
 	if ev.Actor != eventlog.HarnessActor {
 		return fmt.Errorf("%w: the harness says that an agent is lost, as told agents have no heartbeat", eventlog.ErrNotAllowed)
 	}
-	a, err := d.agent(p.AgentRef)
-	if err != nil {
-		return err
-	}
-	if d.busy(a) {
-		return JobFinished{ExitStatus: new(ExitLost)}.checkRetry(a.build, a.job)
-	}
-	return nil
+	_, err := d.agent(p.AgentRef)
+	return err
 }
 
-func (p AgentLost) apply(d *Domain, _ eventlog.Event) {
+func (p AgentLost) apply(d *Domain, ev eventlog.Event) {
 	a, err := d.agent(p.AgentRef)
 	if err != nil {
 		return
 	}
 	if d.busy(a) {
-		a.job.report.Exit, a.job.report.Late = new(ExitLost), a.build.canceled
-		a.build.derive()
+		d.end(a.build, a.job, Ending{Exit: new(ExitLost)}, ev.At)
 	}
 	delete(d.agents, AgentActor(p.Organization, p.Agent))
 }
@@ -254,9 +247,6 @@ type AgentStopping struct {
 // EventType implements eventlog.Payload.
 func (AgentStopping) EventType() eventlog.Type { return TypeAgentStopping }
 
-// WordsForced is why an agent at work can't be stopped at once.
-const WordsForced = "stopping an agent at once that has a job, which cancels the job and its build"
-
 func (p AgentStopping) check(d *Domain, ev eventlog.Event) error {
 	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
@@ -268,15 +258,16 @@ func (p AgentStopping) check(d *Domain, ev eventlog.Event) error {
 	if a.stopping {
 		return fmt.Errorf("%w: agent %q is stopping", eventlog.ErrInvalid, p.Agent)
 	}
-	if p.Force && d.busy(a) {
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, orgdomain.ErrNotImplemented, WordsForced)
-	}
 	return nil
 }
 
 func (p AgentStopping) apply(d *Domain, _ eventlog.Event) {
 	if a, err := d.agent(p.AgentRef); err == nil {
 		a.stopping = true
+		if p.Force && d.busy(a) { // "the job and the build will be canceled"
+			a.build.told.Canceled = true
+			d.derive(a.build)
+		}
 	}
 }
 

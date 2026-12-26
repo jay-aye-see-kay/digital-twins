@@ -109,9 +109,6 @@ func TestAgents(t *testing.T) { //nolint:funlen // one story
 		t.Helper()
 		return h.tell("agents/"+what+"-agent", agents+"/"+id+"/"+what, all, body, status).raw
 	}
-	if got := put("stop", "", http.StatusNotImplemented); !strings.Contains(got, "cancels the job and its build") {
-		t.Errorf("stopped at once: %s", got)
-	}
 	h.want(answer{raw: put("resume", "{}", http.StatusUnprocessableEntity)}, `{"message":"Agent is not paused"}`)
 	h.want(answer{raw: put("pause", `{"timeout_in_minutes":10081}`, http.StatusUnprocessableEntity)}, `{"message":"Validation failed: Timeout in minutes must be less than or equal to 10080"}`)
 	put("pause", `{"note":"Look at it","timeout_in_minutes":60}`, http.StatusNoContent)

@@ -106,6 +106,9 @@ type RetryRule struct {
 	Signals       []string // lower case with no `sig`, or `none`; nil: any
 	SignalReasons []string // nil: any
 	Limit         int
+	// TimedOut is that the rule names the reason cancel and says no exit status, not "*"
+	// either: then it is for a job that timed out, whatever its status (believed; K53).
+	TimedOut bool `json:",omitzero"`
 }
 
 // ManualRetry says whether somebody may retry the job.
