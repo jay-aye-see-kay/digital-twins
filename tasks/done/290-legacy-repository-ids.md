@@ -46,4 +46,4 @@ Two of `internal/ids`'s tests listed `010:Repository1` among the IDs refused. It
 
 The agreement suite selects, samples and skips as before.
 
-New in the backlog: [a race in TestWebhookTimesOut](../backlog/webhook-timeout-test-race.md), which failed one run of `verify` on a loaded machine.
+New in the backlog: a race in TestWebhookTimesOut ([card 292](292-webhook-timeout-race.md) since), which failed one run of `verify` on a loaded machine.
