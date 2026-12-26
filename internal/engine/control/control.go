@@ -15,7 +15,8 @@
 // A twin adds its own (Routes). Fault rules and consistency settings are among
 // them in every twin, at /_twin/faults and /_twin/consistency: what a rule can do
 // and what can lag are the service's, and that each is an event the harness causes
-// is not. Reads and Causes make such an endpoint.
+// is not. Reads and Causes make such an endpoint. Runner rules, at /_twin/runners in
+// a twin that has jobs, differ in one value alone, and Runners makes theirs.
 //
 // Every write is the same as a seed line or an API write: it goes through
 // engine.Shell.Append or its clock methods.

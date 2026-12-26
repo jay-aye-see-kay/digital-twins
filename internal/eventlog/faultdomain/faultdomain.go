@@ -22,6 +22,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
@@ -169,11 +170,8 @@ const (
 // It matches a call by Path (with an optional Method) or by Operation, a
 // GraphQL operation name, or it matches git's requests, by Git, or webhook
 // deliveries, by Webhook. Of the
-// calls it matches, counted from when the rule became visible, the first After
-// pass through, and the next Times are faulted (every one after, if Times is
-// unset). So the nth call is {after: n-1, times: 1}, the next N calls
-// {times: N}, and every call from the kth on {after: k-1}. Deliveries are
-// counted the same, as they are derived.
+// calls it matches, counted from when the rule became visible, it faults those in
+// its Window. Deliveries are counted the same, as they are derived.
 //
 // With a Registry it matches that registry's requests, by Path, and none of the
 // API's; without, only the API's.
@@ -196,9 +194,8 @@ type Rule struct {
 	Git *GitMatch `json:"git,omitempty"`
 	// Webhook matches webhook deliveries, and no call.
 	Webhook *WebhookMatch `json:"webhook,omitempty"`
-	After   int           `json:"after,omitempty"`
-	Times   *int          `json:"times,omitempty"`
-	Effect  Effect        `json:"effect"`
+	rules.Window
+	Effect Effect `json:"effect"`
 	// Status overrides the effect's default status, among the ones it allows
 	// (403 or 429 for a rate limit on REST, 504 for a timeout). It is
 	// REST's: a GraphQL primary limit for a token is a 200.
@@ -375,10 +372,8 @@ func (r Rule) Validate() error {
 		return bad("give exactly one of path, operation, git and webhook")
 	case !slices.Contains(effects, r.Effect):
 		return bad("effect %q is not one of those on %s: %v", r.Effect, of, effects)
-	case r.After < 0:
-		return bad("after must be 0 or more")
-	case r.Times != nil && *r.Times < 1:
-		return bad("times must be 1 or more, or left out for every one")
+	case r.WindowProblem() != "":
+		return bad("%s", r.WindowProblem())
 	case r.Effect == Delay && (r.Seconds < 1 || r.Seconds > MaxDeliveryDelay):
 		return bad("a delay needs seconds, from 1 to %d", MaxDeliveryDelay)
 	case r.Effect != Delay && r.Seconds != 0:
@@ -590,15 +585,6 @@ func (r Rule) MatchesDelivery(d Delivery) bool {
 		(w.Event == "" || w.Event == d.Event) &&
 		(w.Action == "" || w.Action == d.Action) &&
 		(w.App == "" || strings.EqualFold(w.App, d.App))
-}
-
-// InWindow reports whether the nth call the rule matched (from 1) is one it
-// faults.
-func (r Rule) InWindow(n int64) bool {
-	if n <= int64(r.After) {
-		return false
-	}
-	return r.Times == nil || n <= int64(r.After)+int64(*r.Times)
 }
 
 func segments(path string) []string {

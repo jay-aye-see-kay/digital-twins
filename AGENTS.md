@@ -192,6 +192,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [events-feed](docs/events-feed.md): `activity/events`, for consumers that poll
 - [packages](docs/packages.md): the package model, the blob store, and the container and npm registries
 - [faults](docs/faults.md), [consistency](docs/consistency.md): scripted failures and delays
+- [runners](docs/runners.md): scripted runners for a twin's jobs
 - [base-world](docs/base-world.md): the world and stories
 - [rest-codegen](docs/rest-codegen.md), [graphql-codegen](docs/graphql-codegen.md): add an operation or a field
 
