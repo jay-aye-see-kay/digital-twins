@@ -22,7 +22,8 @@ run = [
 # the REST route table, trimmed description and ogen server (docs/rest-codegen.md),
 # the gqlgen server for the whole GraphQL schema (docs/graphql-codegen.md), the
 # schemas of the webhook payloads the twin makes (docs/webhooks.md), the route
-# table of Buildkite's REST API from our description of it (docs/buildkite.md), and
+# table and the ogen server of Buildkite's REST API from our description of it
+# (docs/buildkite.md), and
 # the seed files of the base world and the boundary stories (docs/base-world.md),
 # and the fidelity recordings normalised from captures/ (docs/fidelity.md).
 #
@@ -120,7 +121,11 @@ sources = [
   "internal/buildkite/rest/generate.go",
   "internal/buildkite/rest/gen/*.go",
   "internal/buildkite/rest/restdesc/*.go",
+  "internal/buildkite/rest/served.txt",
+  "internal/buildkite/rest/ogen.yml",
+  "internal/buildkite/rest/openapi.json",
   "internal/buildkite/rest/routes_gen.go",
+  "internal/buildkite/rest/oas/*.go",
 ]
 outputs = [".gen-stamps/buildkite"]
 run = [

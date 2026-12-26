@@ -103,6 +103,7 @@ linters:
             - "**/internal/projection/*.go"
             - "**/internal/readtrace/**"
             - "**/internal/rng/**"
+            - "**/internal/seedfile/**"
             - "!**/internal/projection/*_test.go" # tested with GitHub's domains
           allow:
             - github.com/jay-aye-see-kay/digital-twins/internal/blob
@@ -114,6 +115,7 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/projection$
             - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
+            - github.com/jay-aye-see-kay/digital-twins/internal/seedfile
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins
               desc: the engine imports no twin; a twin gives it what it needs (engine.Config)
@@ -134,6 +136,7 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/projection$
             - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
+            - github.com/jay-aye-see-kay/digital-twins/internal/seedfile
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins
               desc: Buildkite's twin stands on the engine alone; what it shares with GitHub's belongs there
@@ -195,6 +198,10 @@ linters:
       # shards' packages can share it (card 059); it spells out GitHub's
       # literal values as the tests do.
       - path: internal/github/agreement/
+        linters: [goconst]
+      # A body's keys are the description's, spelled out where the body is built. A
+      # misspelt one doesn't fit its schema (rep.go), so no constant is needed.
+      - path: internal/buildkite/rest/service.*\.go$
         linters: [goconst]
       # Tests use fixture tokens such as "alice-token" for the twin's
       # token_issued events. They are not credentials.

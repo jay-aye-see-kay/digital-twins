@@ -1,0 +1,63 @@
+# Each attribute of configure/step-types/command-step that slice 1 reads, by its name and
+# by its aliases, with the defaults that a pipeline can set for all.
+agents:
+  - "queue=default"
+  - "os=linux"
+priority: 100
+env:
+  RAILS_ENV: "test"
+image: "ubuntu:22.04"
+secrets: [API_ACCESS_TOKEN]
+checkout: { submodules: false }
+steps:
+  - label: "Tests"
+    key: "test-suite"
+    command: |
+      npm install
+      npm test
+    timeout_in_minutes: 60
+    priority: -1
+    soft_fail:
+      - exit_status: 1
+      - exit_status: 42
+    retry:
+      automatic:
+        - exit_status: -1
+          signal_reason: agent_refused
+          limit: 3
+        - exit_status: "*"
+          signal: [SIGKILL, term]
+      manual:
+        allowed: false
+        reason: "Sorry, you can't retry a deployment"
+    image: "node:18"
+    checkout:
+      depth: 50
+      sparse: { paths: [.buildkite/, src/] }
+    secrets:
+      MY_APP_ACCESS_TOKEN: API_ACCESS_TOKEN
+    cache:
+      paths: ["node_modules"]
+      size: 20g
+  - name: "By its aliases"
+    identifier: aliases
+    commands: "make"
+    timeout: 5
+    agent_query_rules: ["postgres=*"]
+    artifacts: "log/*"
+    soft_fail:
+      - exit_status: "*"
+    retry:
+      automatic: true
+      manual: { permit_on_passed: true }
+  - command: broken.sh
+    skip: "Currently broken and needs to be fixed"
+    soft_fail: true
+    retry: { manual: false, automatic: { limit: 3 } }
+    depends_on:
+      - test-suite
+      - step: aliases
+        allow_failure: true
+  - plugin: docker-login#v3.0.0
+    skip: ""
+    depends_on: aliases

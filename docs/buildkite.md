@@ -1,6 +1,6 @@
 # Buildkite twin
 
-> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), of which only [the REST API's description and its route table](#the-description) are built: what a twin of Buildkite Pipelines on this engine would be. The decisions for the owner, then the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
+> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), of which [who there is, their tokens and the REST API's frame](#what-is-built) and [the reader of steps](#reading-steps) are built: what a twin of Buildkite Pipelines on this engine is to be. The decisions for the owner, then what is built, the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
 
 It is the design [card 249](../tasks/ready/249-design-buildkite-twin.md) asked for, after the exploration in [more twins](../tasks/ideas/more-twins.md). Doing it together with [GitHub Actions](actions.md) is [the CI plan](ci-plan.md), which has both designs' decisions in one list. The cards are [Buildkite cards](../tasks/backlog/buildkite-cards.md).
 
@@ -89,6 +89,108 @@ Each was accepted as recommended on 2026-12-26.
 2. Decision 6: is a description we write ourselves an acceptable footing?
 3. Decision 10: is an account wanted now, later, or not until a consumer is tested?
 
+## What is built
+
+`buildkite-twin` serves five operations: `GET /v2/user`, `GET` and `DELETE /v2/access-token`, `GET /v2/organizations` and one organisation. Every other documented endpoint answers a 501 that names it.
+
+### Running it
+
+    go run ./cmd/buildkite-twin -seed-file seed.jsonl
+
+A seed is a line for each event, and `POST /_twin/events` takes the same lines, with `at` left out for now:
+
+```jsonl
+{"at":"2026-01-01T00:00:00Z","actor":"alice@acme.test","type":"user_created","payload":{"email":"alice@acme.test","name":"Alice"}}
+{"at":"2026-01-01T00:00:01Z","actor":"alice@acme.test","type":"organization_created","payload":{"slug":"acme","name":"Acme"}}
+{"at":"2026-01-01T00:00:02Z","actor":"alice@acme.test","type":"api_token_issued","payload":{"token":"alice-token","user":"alice@acme.test","organization":"acme","description":"Alice's","scopes":["read_user","read_organizations"]}}
+```
+
+    curl -H "Authorization: Bearer alice-token" http://127.0.0.1:8081/v2/user
+
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `-addr` (default `127.0.0.1:8081`, so that both can run), `-seed-file`, `-clock`, `-clock-start`, `-clock-step`, `-api-url` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and what was dropped. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). There are no fault rules, consistency settings, webhooks or blob store yet, and their endpoints are a 404, or a 501 for a blob's bytes.
+
+| Package | Has |
+| --- | --- |
+| `internal/buildkite/orgdomain`, `orgproj` | Who there is: the events and their rules, and their tables and reads. A later domain is a pair like it, listed in `twin.Domains` and `twin.New` |
+| `internal/buildkite/twin` | The engine with the domains, the readers and the counts of requests |
+| `internal/buildkite/rest` | The API ([serving an operation](#serving-an-operation)) |
+| `internal/buildkite/steps` | [Reading steps](#reading-steps), which nothing calls yet |
+| `internal/buildkite/ids`, `ratelimit` | [IDs](#derived-state), [rate limits](#rate-limits) |
+| `internal/buildkite/server`, `cmd/buildkite-twin` | HTTP, flags |
+| `internal/buildkite/story` | The story builder, for tests and seeds |
+
+### Who there is
+
+| Event | Payload | Rules |
+| --- | --- | --- |
+| `user_created` | `email`, `name` | By the user or the harness. Two addresses that differ in case are one (believed) |
+| `organization_created` | `slug`, `name` | By a user, who is its first administrator (believed), or the harness, and then it has no members. A slug is lowercase letters, digits and hyphens [B56] |
+| `member_added` | `organization`, `user`, `role` | By an administrator or the harness. `role` is `admin`; `member` is refused by name until [who may do what](#later). Buildkite's invitation isn't modelled |
+| `api_token_issued` | `token`, `user`, `organization`, `description`, `scopes`, `expires_at` | By the user, who has to be a member [B10], or the harness. One organisation, and scopes from B10's list. No `expires_at` is a token that never expires. The page gives a new one 7 days if nobody chooses: a fixture says what it wants (twin) |
+| `api_token_revoked` | `token` | By the token's user alone [B10], or the harness. For good |
+| `rate_limits_set` | `organization`, `rest`, `rest_user` | By the harness alone |
+
+- **An actor is an email address** (twin). Buildkite's users have no login, and what REST shows of who did something is a name and an address. The harness is `twin`, which is no address. An agent's name will need a form of its own.
+- **A token is kept as it is written**: any word, not only one that begins `bkua_` as Buildkite's do [B59]. They are fixtures, never real.
+- **What a user loses with their membership** isn't there, as nothing removes a member yet. Nor is an organisation without an active plan, which the API leaves out [B1].
+
+### Serving an operation
+
+```mermaid
+flowchart LR
+    R["the route table"] -->|"no such path"| N["404 Not Found"]
+    R --> A["the token"] -->|"none, or no good"| U["401"]
+    A --> L["both rate limits"] -->|"over one"| M["429"]
+    L --> S["the scopes"] -->|"one is missing"| F["403 Forbidden"]
+    S --> O["the path's organisation"] -->|"not the token's"| G["404 No organization found"]
+    O --> V["served.txt"] -->|"not listed"| I["501, by name"]
+    V --> H["ogen's server, then service.go"]
+```
+
+To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/served.txt), run `mise run gen`, and write its method in `internal/buildkite/rest`, which doesn't compile until it is there. By then the token, its scopes and the organisation of the path are checked.
+
+- **A body is built as an `object` and decoded into the generated type** (`represent`, `rep.go`). A field the description lacks, or a required one left out, is the twin's own 500 and never sent, so a mistake can't reach a consumer as a plausible value. It is done once for a whole body: what builds a part, such as `x.organization`, gives an `object` to put in another.
+- **A refusal is `x.fail`**, for every status, and what the twin doesn't model `x.notImplemented`.
+- **A query is read as sent** (`x.query`), and `x.page` and `x.link` do the lists that have pages.
+- **A path is taken as asked**: an empty segment is a 404, not a redirect to the path without it (believed).
+- **A write appends one event** as the token's user, through `Writer`, and its rules are the domain's, as on [the GitHub twin](event-log.md#writes).
+- **Addresses** of the API are at the origin the request reached, or `-api-url`, so that a client that follows one comes back. Those of Buildkite's own pages stay `https://buildkite.com`.
+- **Dates** have milliseconds, always `.000`, but in the access token's body, whose example has none (P).
+- **CORS**: the two headers the overview gives are on every answer. It writes the first as `Access-Controller-Allow-Origin`, taken as a slip for `Access-Control-` (believed).
+
+**What generates it.** `gen` trims the description to the operations of `served.txt` (`openapi.json`) and ogen makes a server of that. The trim takes out what is done by hand: the refusals, the query parameters (ogen takes `branch` and `branch[]` for one), the headers, and every default, which the decoder would fill in. An agent's `job` becomes a plain reference, never null: a job has an agent and an agent a job, and ogen's code of that loop with a null in it doesn't compile. The rest of slice 1 generates and compiles this way too, though no test compiles it. ogen writes the keys of an object that takes any key, such as `env`, in a random order: GitHub's server has a [step for that](rest-codegen.md#regenerating), which this one needs from its first such object.
+
+### Refusals of the API
+
+| Answer | Body | How sure |
+| --- | --- | --- |
+| 401: no token, another scheme (Basic isn't supported [B1]), or a token unknown, revoked or expired | `Authentication required. Please supply a valid API Access Token: https://buildkite.com/docs/apis/rest-api#authentication` | The status after a revocation: [B58]. The rest and the words: believed, from memory |
+| 403: the token lacks the operation's scope | `Forbidden` | The status: [B57] and many REST pages. The words are what three operations on pipelines quote for a refusal [B4]; for a scope, believed |
+| 404 for an organisation that isn't the token's, or isn't | `No organization found` | The page quotes it for one with no active plan [B1]; for these, believed |
+| 404 for a path nobody documents | `Not Found` | Believed |
+| 429 | [below](#rate-limits) | [B5] |
+| 501: an endpoint not served, or a JWT for a token (a public-key credential) | `not implemented`, the operation and its page | (twin) |
+
+**The order.** The scope comes before what a token reaches: "Missing a required scope returns `403 Forbidden`", and "Having the scope without Resource access" the 404 [B57], said of workload identities. The rest of the order is believed.
+
+### Rate limits
+
+Two counts a minute: 200 requests for an organisation, and 50 for each of its users in it [B5] [B6]. A request counts against both, and against the token's organisation whatever it asks for (K25).
+
+- **`GET /v2/organizations/{org.slug}/rate_limit` doesn't count**, and so is never a 429 [B5]. The twin doesn't serve it yet: it answers its 501, with how the limits stand in the headers (believed). `x-uncounted` in the description marks it.
+- **Every answer to a good token has both sets of headers**, a 403, a 404 and a 501 included, and each of those counts. A 401 has none (believed).
+- **What is refused counts too**: the page's 429 has `current` 55 for a `limit` of 50.
+- **`RateLimit-Warning` and `RateLimit-User-Warning`** are there while nothing remains, so on the last request that is served as well [B5].
+- **Over both**, the 429 names the organisation's (believed).
+- **A window is a minute of the clock**, for everybody at once (believed, K23).
+- **The counts aren't in the log**, as the GitHub twin's [budgets](rate-limits.md) aren't: they start empty with the twin.
+
+A read doesn't move a step or a manual clock, so a consumer that polls uses up its 50 and is then refused until the harness moves it. Raise the limits for such a test, as Buildkite does on request [B6]:
+
+    curl -X POST http://127.0.0.1:8081/_twin/limits -d '{"organization":"acme","rest":100000,"rest_user":100000}'
+
+`GET /_twin/limits` lists each organisation's. It is an event, so a seed can have it.
+
 ## Surfaces
 
 | Surface | Address | Documented | In the twin |
@@ -127,8 +229,7 @@ flowchart LR
 
 | Event | Actor | What it says |
 | --- | --- | --- |
-| `organization_created`, `user_created`, `member_added` | The harness; an admin | Who there is. Teams and their permissions are later |
-| `api_token_issued`, `api_token_revoked` | A user | A token, its scopes and its organisation [B10] |
+| `user_created`, `organization_created`, `member_added`, `api_token_issued`, `api_token_revoked`, `rate_limits_set` | [Built](#who-there-is) | Who there is, their tokens, and an organisation's limits. Teams and their permissions are later |
 | `cluster_created`, `queue_created`, `agent_token_issued`, `queue_dispatch_paused`, `queue_dispatch_resumed` | An admin or a maintainer | Where jobs run [B42] [B44] |
 | `pipeline_created`, `pipeline_updated`, `pipeline_archived`, `pipeline_unarchived`, `pipeline_deleted` | A user with `write_pipelines` | A pipeline: its repository, cluster, `configuration` as text, and settings [B4] |
 | `build_created` | Who asked: a user, the creator of a triggering build, the harness for a webhook's author | A build of a commit on a branch, with its message, `env`, `meta_data`, pull request and source [B2] |
@@ -140,7 +241,7 @@ flowchart LR
 | `job_timed_out`, `job_expired`, `build_lifetime_reached` | Buildkite, made by the twin | [Time](#time) |
 | `job_retried` with `"auto": true`; `build_created` from a trigger step | The job's own build's creator, made by the twin | [Follow-ups](#what-the-twin-does-by-itself) |
 
-- **A pipeline's steps are text, read when a build is made.** The control plane parses and validates steps [B40]. A `build_created` carries no steps: they are the pipeline's `configuration` at that point of the log, which a strict reader turns into steps or a refusal by name. Usually that is one step that runs `buildkite-agent pipeline upload` (believed), so most of a build's steps arrive in `steps_uploaded`.
+- **A pipeline's steps are text, read when a build is made.** The control plane parses and validates steps [B40]. A `build_created` carries no steps: they are the pipeline's `configuration` at that point of the log, which [a strict reader](#reading-steps) turns into steps or a refusal by name. Usually that is one step that runs `buildkite-agent pipeline upload` (believed), so most of a build's steps arrive in `steps_uploaded`.
 - **An upload carries steps as data**, after the agent has interpolated environment variables [B40] [B41]. Whether the agent sends YAML or JSON is [K3](#open-questions); the event holds the parsed steps either way. They go in after the step that uploaded them, and `replace` removes the steps not yet started [B40].
 - **A rebuild** is a `build_created` naming the build it copies, and a retry of all failed jobs is one `job_retried` for each [B2].
 - **Logs and artifacts are [blobs](packages.md#the-blob-store)**, named by digest in the event that reports them, as a package's layers are.
@@ -190,7 +291,7 @@ flowchart LR
 
 A finished build goes back to a state that isn't final when one of its jobs is retried [B22]. The build's number is one more than the pipeline's last, derived; Buildkite's may have gaps [B2]. `cancel_reason` says why a build was cancelled, from a documented list: `user_canceled_via_api`, `maximum_lifetime_reached` and others [B38].
 
-**IDs** (twin): a UUID made from the event's sequence and the job's place in it, in the shape public jobs have (K2): 48 bits of milliseconds first, which are the clock's, and version nibble 4. `graphql_id` is base64 of the kind, `---` and the UUID, as every example on the REST pages is: `Build---<uuid>`, `Job---<uuid>`, `User---<uuid>` [B2]. Buildkite gives no kind for a queue: its page's example has a cluster's [B44].
+**IDs** (twin): a UUID made from the event's sequence and the thing's place in it, in the shape public jobs have (K2): 48 bits of milliseconds first, which are the event's, and version nibble 4. The rest is a hash of the two numbers, so nothing is left to chance, and IDs of one second say nothing of their order. They depend on the log alone: the same for any clock, and whether an event is live or loaded. `graphql_id` is base64 of the kind, `---` and the UUID, as every example on the REST pages is: `Build---<uuid>`, `Job---<uuid>`, `User---<uuid>` [B2]. Buildkite gives no kind for a queue: its page's example has a cluster's [B44].
 
 ## What the twin does by itself
 
@@ -226,10 +327,98 @@ As [follow-ups](event-log.md#an-event-the-twin-makes) and [deadlines](event-log.
 **A backend that starts a build over REST, waits for it by polling or by webhook, reads its jobs, log and artifacts, and unblocks, retries or cancels it.** The jobs are run by the story or by a runner rule.
 
 - **Served**: `GET /v2/user`, `/v2/access-token`, organisations, clusters and queues, pipelines with their writes, builds (the three lists, one, create, cancel, rebuild), jobs (retry, unblock, the log, the environment), artifacts, agents. Webhooks `ping`, `build.scheduled`, `build.running`, `build.failing`, `build.finished`, `job.scheduled`, `job.started`, `job.finished`, `job.activated`, with either header [B18].
-- **Steps read**: `command`, `wait`, `block`, `input`, with `key`, `label`, `depends_on`, `allow_dependency_failure`, `soft_fail`, `retry`, `timeout_in_minutes`, `agents`, `priority`, `skip`, `artifact_paths`. What only an agent reads (`plugins`, `env`, `checkout`) is kept and ignored, from a list.
+- **Steps read**: `command`, `wait`, `block` and `input`, with [these attributes](#what-becomes-of-each-attribute). What only an agent reads is kept, from a list.
 - **Checked with**: a client workflow in a test, and `bk` if its commands stay within REST (K6).
 
 The cards are [in the backlog](../tasks/backlog/buildkite-cards.md), after two for the engine.
+
+## Reading steps
+
+`steps.Read` (`internal/buildkite/steps`) takes a pipeline as text, YAML or JSON, and gives its steps, or every reason it can't. It is a pure function: no state, no clock, nothing looked up. It reads a pipeline's `configuration` when a build is made, and an upload, which an agent sends as JSON (K3).
+
+- **A document** is a map with `steps`, or a list of steps, as many of the pages' examples are [B41]. An empty list is no steps: an upload can make no job [B60].
+- **A step** is told by the one of `command`, `plugins`, `plugin`, `wait`, `block`, `input`, `trigger` and `group` that it has. One with `plugins` and no command is a command step [B61]. `wait` can be a word alone [B22]; `block` and `input` too (believed).
+- **Null is as if the attribute weren't there**, as the page says of `concurrency` [B27]; for the others, believed. But `depends_on: ~` and `[]` say that a step depends on nothing [B28].
+- **Defaults are the pages'**: two retries [B31], `Continue` on a button [B24], a field that is required [B24]. Where a page gives none (`permit_on_passed`) or its absence means something (`blocked_state`, `depends_on`, `allow_failure`), the reader says that it wasn't said.
+- **The top level's `agents` and `priority`** are given beside the steps, not put into them. The priority is that of every step with none of its own [B34]; whether a step's `agents` replace the pipeline's or join them isn't documented (K27).
+- **A number, or `true`, where a text belongs** is the text it is written as, and `"15"` or `"true"` in quotes is the number or the flag: a variable that an agent puts in is always a text (believed).
+- **`$` is left alone.** Variables are the upload's to replace, not the control plane's [B41].
+- **What isn't checked here**: that a dependency exists, which fails the build and not the upload [B28]; that a key is free in the rest of the build; and the quotas of 500 jobs an upload, 500 uploads and 4,000 jobs a build [B6]. An attribute that waits isn't looked into either, so a mistake inside it is refused as the attribute.
+
+### What becomes of each attribute
+
+Every attribute in the pages' tables of these steps, its aliases in brackets. **Read**: it is in the result, by its first name. **Kept**: only an agent reads it, so it is in the result as it was written, as JSON with its keys in order, and nothing acts on it. **Refused**: it waits for a later slice, or isn't the control plane's to read. Any other key is refused as unknown, but for one kind: a key of the top level that holds a YAML anchor, as `common` and `retry_policy` do in the pages [B61] [B31]. The result names those. A test holds this table against the code.
+
+| Where | Read | Kept | Refused |
+| --- | --- | --- | --- |
+| The top level | `steps`, `agents`, `priority` | `env`, `image`, `secrets`, `checkout`, `cache` | `notify` |
+| A command step | `key` (`identifier`, `id`), `depends_on`, `allow_dependency_failure`, `command` (`commands`), `label` (`name`), `agents` (`agent_query_rules`), `artifact_paths` (`artifacts`), `timeout_in_minutes` (`timeout`), `soft_fail`, `retry`, `priority`, `skip` | `plugins`, `plugin`, `env`, `image`, `secrets`, `checkout`, `cache` | `if`, `branches`, `matrix`, `parallelism`, `concurrency`, `concurrency_group`, `concurrency_method`, `cancel_on_build_failing`, `notify`, `signature`, `if_changed` |
+| A wait step | `key` (`identifier`, `id`), `depends_on`, `allow_dependency_failure`, `wait`, `continue_on_failure` |  | `if`, `branches` |
+| A block step | `key` (`identifier`, `id`), `depends_on`, `allow_dependency_failure`, `prompt`, `submit`, `fields`, `blocked_state`, `block` |  | `if`, `branches`, `allowed_teams` |
+| An input step | `key` (`identifier`, `id`), `depends_on`, `allow_dependency_failure`, `prompt`, `submit`, `fields`, `blocked_state`, `input` |  | `if`, `branches`, `allowed_teams` |
+| `depends_on` | `step`, `allow_failure` |  |  |
+| `soft_fail` | `exit_status` |  |  |
+| `retry` | `automatic`, `manual` |  |  |
+| `retry.automatic` | `exit_status`, `signal`, `signal_reason`, `limit` |  |  |
+| `retry.manual` | `allowed`, `permit_on_passed`, `reason` |  |  |
+| A `text` field | `text`, `key`, `hint`, `required`, `default`, `format` |  |  |
+| A `select` field | `select`, `key`, `hint`, `required`, `default`, `multiple`, `options` |  |  |
+| An option | `label`, `value` |  |  |
+
+From [B22] to [B24], [B27], [B28], [B31], [B32], [B34], [B61] to [B64] and the input step's page [B65].
+
+### Why a pipeline isn't read
+
+Each reason has a name, a place such as `steps[2].retry.automatic[0].limit`, the line of YAML, and words. Whose it is decides the answer:
+
+- **Buildkite's**: a page says that it refuses this, or that it can't be. The twin answers as Buildkite would: a 422, or an upload that is `rejected` with the type `validation_error` [B60].
+- **The twin's**: it isn't built, or no page says what Buildkite does. The answer is "not implemented", and never looks like Buildkite's.
+
+All the reasons are given at once, Buildkite's first: a pipeline that Buildkite would refuse is refused as it does, whatever else the twin can't read in it. Buildkite's words are known for three, and the others' are the twin's own (K13).
+
+| Reason | Whose | When |
+| --- | --- | --- |
+| `blank` | Buildkite | There is nothing, or only comments. For a pipeline that is made or updated the page quotes the error: ``Step configuration is missing, expected `steps: { yaml: "..." }` `` [B4]; for an upload, believed |
+| `malformed` | Buildkite | It isn't YAML, an alias has no anchor, or it is inside its own [B40] |
+| `excessive-aliasing` | Buildkite | "document contains excessive aliasing" [B41], which is the agent's refusal; the control plane's, for a `configuration`, is believed. The limit isn't given: the twin's is 100,000 values made by aliases |
+| `step-key-taken` | Buildkite | "The key "…" has already been used by another step in this build" [B41], here of two steps in one document |
+| `step-key-uuid` | Buildkite | A key with the pattern of a UUID [B27] |
+| `field-key-invalid` | Buildkite | A field's key with other than letters, digits, slashes, dashes and underscores [B24] |
+| `nested-group` | Buildkite | A group in a group [B26] |
+| `plugin-and-plugins` | Buildkite | A step with both, or a `plugin` that is several [B61] |
+| `agent-applied` | Buildkite | `if_changed`: "not accepted in pipelines set using the Buildkite interface" [B27]. In an upload, where an agent has applied it and taken it out, believed |
+| `step-waits` | twin | A `trigger` or a `group` |
+| `attribute-waits` | twin | An attribute of the table that waits for a slice |
+| `attribute-unknown` | twin | A key that isn't in the table. Whether Buildkite refuses or ignores one isn't documented (K27) |
+| `attribute-twice` | twin | An attribute beside its alias |
+| `attribute-missing` | twin | One that the pages call required isn't there: a field's `key`, a choice's `options` |
+| `step-type-unclear` | twin | A step of no type or of two, or a word that isn't a step |
+| `steps-missing` | twin | A map with no `steps` |
+| `value-shape` | twin | A list where the pages have a text, and so on |
+| `value-not-documented` | twin | A value outside what the pages list: a `limit` over 10, a `skip` over 70 characters, a `blocked_state` of `blocked` |
+| `value-ambiguous` | twin | [Below](#yamls-traps) |
+| `key-twice` | twin | A key twice in one map, `<<` among them. YAML forbids it, and its readers differ |
+| `key-not-text` | twin | A map's key that is null, true or a list |
+| `merge-not-map` | twin | `<<` with something other than maps |
+| `tagged` | twin | A YAML tag but `!!str`. An `if` that begins with `!` is one unless it is quoted [B29] |
+| `several-documents` | twin | Two YAML documents. An agent takes a stream of them [B41]; a `configuration` isn't documented to |
+| `step-key-not-documented` | twin | A step's key with other than letters, digits, dashes and underscores. One page calls `unit.v2` invalid [B40], and another has an example with braces (K28) |
+
+### YAML's traps
+
+A `configuration` is read by Buildkite's control plane and a repository's file by its agent, and no page says by which rules (K26). So a plain value that YAML 1.1 and 1.2 read differently, or that would lose how it is written, is refused with the advice to quote it, in `env` and `plugins` too, as those are shown to a consumer:
+
+| Written                       | Could be                                                 |
+| ----------------------------- | -------------------------------------------------------- |
+| `yes`, `no`, `on`, `off`      | True or false, or the text                               |
+| `1.10`, `1.0`, `1e3`          | 1.1, 1 and 1000: the version loses its zero. In JSON too |
+| `0755`, `0x1F`, `1_000`, `+1` | A number in one base, in another, or a text              |
+| `22:22`                       | 1342, in base 60                                         |
+| `2026-01-02`                  | A date, or the text                                      |
+
+`1.9.4`, `8080:80`, `y` and `1.5` are read, as one thing: `y` is true in YAML 1.1 itself, but not to its readers that we know of (believed). Anchors, aliases and `<<` are read as YAML has them: a map's own keys win wherever they stand, and of several merged maps the first.
+
+The package is `go-faster/yaml`, which is in `go.mod` for the [description](#the-description). It is used for its nodes alone, before it makes values of them, so that the text as written, repeated keys and tags can be seen. Its words for too many aliases are the agent's, which suggests they have a parent in common (believed).
 
 ## Refusals
 
@@ -239,10 +428,10 @@ By name, before anything is recorded.
 | --- | --- |
 | Every documented REST endpoint outside the slice | Its card: the route table answers "not implemented" |
 | GraphQL, whole | [Its slice](#later) |
-| Steps `trigger`, `group`; attributes `if`, `branches`, `matrix`, `parallelism`, `concurrency`, `concurrency_group`, `cancel_on_build_failing`, `notify`, `signature`, `if_changed`; any key the reader doesn't know | Slice 2 |
-| A YAML alias or anchor in a configuration | A capture: the agent rejects "excessive" ones [B41] |
+| Steps `trigger` and `group`, the attributes that [wait](#what-becomes-of-each-attribute), and any key the reader doesn't know | Slice 2 |
+| What YAML's readers [disagree on](#yamls-traps) | A capture (K26) |
 | `assigned` and `reserved` as states; a job accepted by an agent that doesn't match it, or out of [order](#derived-state) | The Agent and Stacks APIs |
-| A build created on a pipeline whose configuration can't be read whole | The reader's refusal, in the 422 |
+| A build created on a pipeline whose configuration can't be read whole | [Whose refusal it is](#why-a-pipeline-isnt-read): a 422 for Buildkite's, a 501 for the twin's |
 | Teams, a user who isn't an administrator, a token's allowed addresses | Slice 2: who may do what |
 | Cancel and skip intermediate builds, `[skip ci]` | Slice 2 |
 | A public-key credential, OAuth, workload identities [B1] [B10] | Not planned |
@@ -272,7 +461,7 @@ By name, before anything is recorded.
 - **A request's default is described where it makes something**, not on an update, where a field left out changes nothing.
 - **Dates and IDs are plain strings.** A pipeline's `created_at` is `2013-09-03 13:24:38 UTC` in some examples and `2015-05-09T21:05:59.874Z` in others (K18), and the example IDs aren't all UUIDs.
 
-**The route table**, `internal/buildkite/rest/routes_gen.go`, is made from it by `mise run gen`, and `rest.Unimplemented` answers each route with a 501 that names the operation and its page, and any other path with a 404. A trailing slash is ignored, since the pages' own examples have one, and a `HEAD` is its path's `GET` where no page has a `HEAD` (believed). Three things in the table aren't an endpoint of the pages:
+**The route table**, `internal/buildkite/rest/routes_gen.go`, is made from it by `mise run gen`, with each operation's scopes and whether it is [served](#serving-an-operation). A trailing slash is ignored, since the pages' own examples have one, and a `HEAD` is its path's `GET` where no page has a `HEAD` (believed). Three things in the table aren't an endpoint of the pages:
 
 | Route | Why |
 | --- | --- |
@@ -291,12 +480,6 @@ Out of the table: the Agent API, `analytics-api.buildkite.com` and GraphQL, whic
 - of a schema: the fields its table has, their types and nulls against the examples, their `x-page` and `x-believed`, and which are required.
 
 **What they don't**: free text (summaries, descriptions, sentences in `x-believed`), our operation IDs and the server's address; the parameters, bodies and refusals of an operation outside slice 1, which aren't written down yet; the defaults of a provider's settings, which differ by provider; a rule only prose has. And a type no example shows is compared with a list in the test, so that is our reading twice.
-
-**For the server**: ogen (the version in `go.mod`) generates every operation as described, and the result compiles, but for three things its trim must change:
-
-- `branch` beside `branch[]` (and `commit`, `state`) in the builds lists, which it refuses as too similar. Query parameters are to be loosened as [GitHub's](rest-codegen.md#the-trimmed-description) are.
-- An agent's `job`, believed null when it has none. A job has an agent, and an agent a job: ogen loses the null in that loop, and its code doesn't compile. As a plain `$ref`, never null, it does.
-- The default `{}` of a build's `env` and `meta_data`, which it can't generate. Every default in a body is to be dropped, as GitHub's are, or the decoder fills in what a request left out. The lists of values on query parameters are for the handler too: only artifacts' `state` is documented to refuse others.
 
 ## Evidence
 
@@ -391,12 +574,20 @@ In this order, each a slice with a design section of its own first:
 | K20 | What is in a build's `pull_request` and a job's `matrix`? Every example has them empty or null [B2] | Open | Capture; K10's probe can't show it. Objects of any shape, marked believed |
 | K21 | Pausing a queue: is the note sent as `note` (the table) or `dispatch_paused_note` (the example)? [B44] | Open | Capture. Both are described |
 | K22 | Is a pipeline whose name is taken refused ("results in an error") or given the slug with `-1` (the slug rules)? The page has both [B4] | Open | Capture. The slug rules', which are the more detailed |
+| K23 | When does a rate limit's minute begin: with the clock's, or with an organisation's or a user's first request? | P: "the current time window", of 60 seconds. In both examples that show the two limits, one shared by many users and one a user's own, they have the same seconds left, and `reset_at` is on the minute [B5] | Capture, `owner-token`. The clock's minute |
+| K24 | What `page` and `per_page` do with a value that isn't a number from 1, or is over 100; the order of a `Link` header's parts, and the parts past the last page | P: only the default, the maximum and "zero or more of `next`, `prev`, `first` and `last`" [B1] | Capture. The default; 100; that order, each where it leads somewhere |
+| K25 | Which organisation's limit does `GET /v2/user` count against? One page says every answer has both sets of headers [B5], and another that the limit is on "Organization endpoints" [B6] | Open | Capture. The token's organisation |
+| K26 | By which YAML rules does the control plane read a `configuration`: is `yes` true, is `1.10` a text, does the last of two equal keys win? And the agent, before it sends JSON? | Open | Capture, `owner-token`, for the first: a job's environment shows `env`. The agent's source for the second. Refused by name |
+| K27 | Is an attribute nobody knows refused or ignored? The pages have such keys at the top level, to hold anchors. Do a step's `agents` replace the pipeline's, or join them? | P: a default applies "unless they are overridden by the step itself" [B22] | Capture. Refused, but for a key that holds an anchor. The second is for whoever makes the jobs |
+| K28 | What may be in a step's key, beside letters, digits, dashes and underscores? And is a `block`'s `label`, which no table has, an attribute? | P: only that a UUID's pattern may not [B27], and that `unit.v2` is invalid [B40] | Capture. Refused by name |
 
 ## Sources
 
 All under `https://buildkite.com/docs/` unless a full address is given.
 
+- **B6, B10 and B56 to B59** were read whole, or for the rules cited here, on 2026-12-27, from `buildkite.com/docs`. The four REST pages the [built operations](#what-is-built) come from say there what the copies in `specs/buildkite/pages/` say.
 - **B1 to B6, B9, B18 to B20, B22 to B26, B28 to B40, B44 to B47 and B53** were read again on 2026-12-26, whole or for the rules cited here, in the source of the pages: the documentation repository [B53] at the commit in `specs/buildkite/pins.env`. The REST pages at that commit are in `specs/buildkite/pages/`.
+- **B27, B41 and B60 to B65** were read there too, whole or for the attributes they have, on 2026-12-27.
 - **The others** were read on 2026-12-25, as the page's Markdown (the same path with `.md`) through a summarising fetch, so a detail may have been lost: a card reads its pages again.
 
 |  | Page |
@@ -456,6 +647,16 @@ All under `https://buildkite.com/docs/` unless a full address is given.
 | B53 | `https://github.com/buildkite/docs`: the source of these pages, its `LICENSE.md`, and `data/graphql/schema.graphql`, copied but not studied |
 | B54 | `https://github.com/buildkite/agent/tree/main/api`: the listing (`agents.go`, `jobs.go`, `pings.go`, `chunks.go`, `artifacts.go`, `pipelines.go`, `meta_data.go`, `annotations.go`, `oidc.go` and others). No file read |
 | B55 | `apis/agent-api/internal-job`: an API the agent serves to its own job on a socket, so nothing of the twin's |
+| B56 | `agent/self-hosted/gcp/elastic-ci-stack/configuration-parameters`: what an organisation's slug may contain |
+| B57 | `apis/workload-identity-federation/supported-endpoints` |
+| B58 | `platform/security/checklist`: a revocation rehearsed, "Expect `200`, then `204`, then `401`" |
+| B59 | `platform/security/tokens` |
+| B60 | `apis/rest-api/step-uploads` |
+| B61 | `pipelines/integrations/plugins/using` |
+| B62 | `pipelines/configure/git-checkout` |
+| B63 | `pipelines/security/secrets/buildkite-secrets` |
+| B64 | `agent/buildkite-hosted/cache-volumes` |
+| B65 | `pipelines/configure/step-types/input-step` |
 
 Also read, with nothing used: `apis/webhooks/pipelines/integrations`, and `llms.txt` for the list of pages.
 
@@ -465,6 +666,6 @@ So what this page says of them is believed:
 
 - The prose of REST's pages outside slice 1: members, teams, rules, templates, notification services and so on. Their endpoints are in the route table.
 - The GraphQL cookbooks, and the schema's contents.
-- The input step's own page, scheduled builds, cluster rules, OIDC, signed pipelines, the hosted agents' pages for each platform.
+- Scheduled builds, cluster rules, OIDC, signed pipelines, the hosted agents' pages for each platform.
 - The pricing page, and the catalogue at `api.buildkite.com/.well-known/api-catalog` that B1 names, which is on the API's host.
 - Any source file of the agent, `bk`, `go-buildkite` or the Terraform provider.

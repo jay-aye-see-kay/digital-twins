@@ -1,0 +1,10 @@
+# ogen configuration for the REST server of Buildkite's twin. The input is
+# openapi.json, already trimmed by ./gen to the operations in served.txt.
+# Unsupported features fail generation rather than being skipped: an operation we
+# list must generate. See docs/buildkite.md, "Serving an operation".
+generator:
+  features:
+    disable_all: true
+    enable:
+      - paths/server
+      - ogen/unimplemented

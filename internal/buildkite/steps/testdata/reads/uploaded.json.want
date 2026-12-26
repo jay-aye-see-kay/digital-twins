@@ -1,0 +1,127 @@
+{
+  "Steps": [
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": "🚀 Ship \u003cit\u003e",
+      "DependsOn": [],
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "ship.sh"
+        ],
+        "Agents": null,
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": null,
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 15,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": null
+    },
+    {
+      "Kind": "wait",
+      "Key": "",
+      "Label": "",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": null,
+      "Wait": {
+        "ContinueOnFailure": true
+      },
+      "Block": null,
+      "Kept": null
+    },
+    {
+      "Kind": "wait",
+      "Key": "",
+      "Label": "",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": null,
+      "Wait": {
+        "ContinueOnFailure": false
+      },
+      "Block": null,
+      "Kept": null
+    },
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": "",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "a",
+          "b"
+        ],
+        "Agents": null,
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": null,
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": 3,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": [
+        {
+          "Name": "plugins",
+          "Value": [
+            {
+              "zeta#v1": {
+                "b": 1.5,
+                "a": [
+                  true,
+                  null
+                ]
+              }
+            },
+            "alpha#v1"
+          ]
+        }
+      ]
+    }
+  ],
+  "Agents": [
+    "queue=hosted"
+  ],
+  "Priority": null,
+  "Kept": [
+    {
+      "Name": "env",
+      "Value": {
+        "DEPLOY": "true",
+        "EMPTY": null
+      }
+    }
+  ],
+  "Unused": null
+}

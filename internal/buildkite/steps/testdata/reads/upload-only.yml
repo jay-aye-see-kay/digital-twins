@@ -1,0 +1,4 @@
+# What most pipelines keep in Buildkite (defining-steps, "pipeline.yml file"): a list at
+# the top, and one step that uploads the rest.
+- label: ":pipeline: Pipeline upload"
+  command: buildkite-agent pipeline upload
