@@ -80,7 +80,7 @@ func (d *Domain) pushesTo(ev eventlog.Event, rs *repoState, was map[string]strin
 		}
 		branch, isBranch := strings.CutPrefix(ref, gitmodel.HeadsPrefix)
 		tag, isTag := strings.CutPrefix(ref, gitmodel.TagsPrefix)
-		if together := WrittenTogether(ev.Payload); !isBranch && !isTag || together != nil && (together.Branches > maxPushedBranches || isTag && together.Tags > maxPushedTags) {
+		if !isBranch && !isTag || tooManyTogether(ev.Payload, isTag) {
 			continue
 		}
 		c, ok := commitAt(g, now[ref])
@@ -108,6 +108,12 @@ func (d *Domain) pushesTo(ev eventlog.Event, rs *repoState, was map[string]strin
 		own = append(own, t)
 	}
 	return append(own, groups...)
+}
+
+// tooManyTogether says that a ref came with too many others for its events to be created.
+func tooManyTogether(p eventlog.Payload, tag bool) bool {
+	t := WrittenTogether(p)
+	return t != nil && (t.Branches > maxPushedBranches || tag && t.Tags > maxPushedTags)
 }
 
 // commitAt is the commit that a ref points at, by an annotated tag too.

@@ -39,7 +39,9 @@ func (d *Domain) otherTriggers(ev eventlog.Event, was runsBefore) []trigger {
 		return out
 	}
 	if repo, event, activity, ok := unbuiltActivity(ev.Payload); ok && !d.isPulls(ev.Payload, event) {
-		out.add(d, d.state(repo), event, activity, ev.Actor)
+		if t, ok := out.add(d, d.state(repo), event, activity, ev.Actor); ok {
+			d.ofReviewed(ev.Payload, t)
+		}
 	}
 	out.refs(d, ev, was)
 	out.pullTargets(d, ev, was)
@@ -54,6 +56,19 @@ func (d *Domain) isPulls(p eventlog.Payload, event string) bool {
 	}
 	repo, number := named.Issue()
 	return d.state(repo).prs[number] != nil
+}
+
+// ofReviewed gives a review's trigger the pull request's head and the files of its test
+// merge, where it has one.
+func (d *Domain) ofReviewed(p eventlog.Payload, t *trigger) {
+	named, ok := p.(IssueEvent)
+	if !ok || t.event != "pull_request_review" && t.event != "pull_request_review_comment" {
+		return
+	}
+	_, number := named.Issue()
+	if of, ok := d.pullTrigger(pullActivity{pullIn: pullIn{t.rs, t.rs.prs[number]}, activity: t.activity}, t.actor); ok {
+		t.sha, t.branch, t.from = of.sha, of.branch, of.from
+	}
 }
 
 type unbuiltTriggers []trigger
@@ -96,7 +111,7 @@ func (out *unbuiltTriggers) refs(d *Domain, ev eventlog.Event, was runsBefore) {
 		now := d.git(rs).RefMap()
 		for _, ref := range slices.Sorted(maps.Keys(now)) {
 			c, ok := commitAt(d.git(rs), now[ref])
-			if before[ref] != "" || !isBranchOrTag(ref) || !ok {
+			if before[ref] != "" || !isBranchOrTag(ref) || !ok || tooManyTogether(ev.Payload, strings.HasPrefix(ref, gitmodel.TagsPrefix)) {
 				continue
 			}
 			if t, ok := out.add(d, rs, "create", "", ev.Actor); ok {
@@ -104,7 +119,7 @@ func (out *unbuiltTriggers) refs(d *Domain, ev eventlog.Event, was runsBefore) {
 			}
 		}
 		for ref := range before {
-			if now[ref] == "" && isBranchOrTag(ref) {
+			if now[ref] == "" && isBranchOrTag(ref) && !tooManyTogether(ev.Payload, strings.HasPrefix(ref, gitmodel.TagsPrefix)) {
 				out.add(d, rs, "delete", "", ev.Actor)
 				break
 			}
@@ -119,8 +134,8 @@ func (out *unbuiltTriggers) pullTargets(d *Domain, ev eventlog.Event, was runsBe
 		if a.pr.cross() && info.Private {
 			continue
 		}
-		if t, ok := out.add(d, a.rs, "pull_request_target", a.activity, ev.Actor); ok {
-			t.admits = d.pullAdmits(a.pullIn)
+		if t, ok := out.add(d, a.rs, workflowfile.EventPullTarget, a.activity, ev.Actor); ok {
+			t.admits, t.sha, t.branch = d.pullAdmits(a.pullIn), d.headSHA(a.rs, a.pr), a.pr.head // observed
 		}
 	}
 }

@@ -2,6 +2,7 @@ package builddomain
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -48,6 +49,36 @@ type BuildCreated struct {
 	CleanCheckout bool `json:"clean_checkout,omitempty"`
 	// IgnoreFilters is that the pipeline's filters of branches aren't asked.
 	IgnoreFilters bool `json:"ignore_pipeline_branch_filters,omitempty"`
+	// RebuiltFrom is the number of the build that this one is made again from, whose
+	// steps, commit, branch, message, variables and first meta-data it has. The event
+	// then says none of them.
+	RebuiltFrom *int `json:"rebuilt_from,omitempty"`
+}
+
+// Rebuilt is a rebuild with what it copies put in. "To run a build against the current
+// state … use Create a build instead": the pipeline's filters aren't asked (believed).
+func (p BuildCreated) Rebuilt(from BuildCreated) BuildCreated {
+	from.Organization, from.Pipeline, from.Source, from.RebuiltFrom = p.Organization, p.Pipeline, p.Source, p.RebuiltFrom
+	from.Author, from.IgnoreFilters = "", true
+	return from
+}
+
+// resolve is the build to be made whole, and what it is made of: the pipeline as it is,
+// but for a rebuild's steps.
+func (d *Domain) resolve(p BuildCreated) (BuildCreated, int, pipedomain.Buildable, error) {
+	id, b, err := d.pipes.Buildable(p.Organization, p.Pipeline)
+	if err != nil || p.RebuiltFrom == nil {
+		return p, id, b, err //nolint:wrapcheck // it says what it is
+	}
+	from, err := d.build(BuildRef{Organization: p.Organization, Pipeline: p.Pipeline, Build: *p.RebuiltFrom})
+	if err != nil {
+		return p, id, b, err
+	}
+	if !reflect.DeepEqual(p, BuildCreated{Organization: p.Organization, Pipeline: p.Pipeline, Source: p.Source, RebuiltFrom: p.RebuiltFrom}) {
+		return p, id, b, fmt.Errorf("%w: a rebuild copies what it is made of, and says nothing of it", eventlog.ErrInvalid)
+	}
+	b.Configuration = from.configuration
+	return p.Rebuilt(from.asked), id, b, nil
 }
 
 // EventType implements eventlog.Payload.
@@ -57,9 +88,9 @@ func (p BuildCreated) check(d *Domain, ev eventlog.Event) error {
 	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	id, b, err := d.pipes.Buildable(p.Organization, p.Pipeline)
+	p, id, b, err := d.resolve(p)
 	if err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	if p.Author != "" {
 		if err := d.org.RequireMember(p.Organization, p.Author); err != nil {
@@ -84,18 +115,23 @@ func (p BuildCreated) check(d *Domain, ev eventlog.Event) error {
 	return pipedomain.Refused(refusals) //nolint:wrapcheck // as above
 }
 
-func (p BuildCreated) apply(d *Domain, _ eventlog.Event) {
-	id, b, err := d.pipes.Buildable(p.Organization, p.Pipeline)
+func (p BuildCreated) apply(d *Domain, ev eventlog.Event) {
+	p, id, b, err := d.resolve(p)
 	if err != nil {
 		return
 	}
+	settings := d.settingsOf(p.Organization)
 	planned, _ := PlanSteps(b)
-	made := &build{branch: p.Branch, cluster: d.pipes.ClusterOf(p.Organization, p.Pipeline)}
-	if err := made.add(planned, nil); err != nil {
+	planned.Limit(b.Timeouts.Over(settings.Timeouts))
+	made := &build{
+		number: len(d.builds[id]) + 1, pipeline: id, asked: p, configuration: b.Configuration, cluster: d.pipes.ClusterOf(p.Organization, p.Pipeline),
+		created: ev.At, lifetime: MinutesAfter(ev.At, settings.Lifetime), place: -1, order: len(d.all) + 1,
+	}
+	if err := made.add(planned, nil, MinutesAfter(ev.At, settings.Expiry)); err != nil {
 		return // which check refuses
 	}
-	made.derive()
-	d.builds[id] = append(d.builds[id], made)
+	d.builds[id], d.all = append(d.builds[id], made), append(d.all, made)
+	d.derive(made)
 }
 
 // Refusals is why there can be no such build of a pipeline as it is. earlier are the
@@ -110,6 +146,9 @@ func (p BuildCreated) Refusals(b pipedomain.Buildable, earlier []string) []piped
 	}
 	if b.Archived { // "won't run new builds"
 		all = append(all, pipedomain.Refusal{Field: "pipeline", Words: "is archived, and archived pipelines don't run new builds"})
+	}
+	if p.RebuiltFrom != nil && b.NoRebuilds {
+		all = append(all, pipedomain.Refusal{Field: "pipeline", Words: "doesn't allow its builds to be rebuilt"})
 	}
 	if b.Filtered && !p.IgnoreFilters {
 		all = append(all, pipedomain.Refusal{Field: "provider_settings.filter_enabled", Words: "a pipeline's condition for its builds isn't modelled", Twin: true})
@@ -160,11 +199,12 @@ func (p BuildCreated) From() Source {
 // Reason is why a build was cancelled, in Buildkite's words.
 type Reason string
 
-// The reasons of those that a person gives. The others are the twin's to give, and
-// come with what gives them.
+// The reasons of those that a person gives, and that of a build that is too old. The
+// others are the twin's to give, and come with what gives them.
 const (
-	ReasonAPI Reason = "user_canceled_via_api"
-	ReasonUI  Reason = "user_canceled_via_ui"
+	ReasonAPI      Reason = "user_canceled_via_api"
+	ReasonUI       Reason = "user_canceled_via_ui"
+	ReasonLifetime Reason = "maximum_lifetime_reached"
 )
 
 // BuildCanceled is a user stopping a build.
@@ -188,6 +228,8 @@ func (p BuildCanceled) check(d *Domain, ev eventlog.Event) error {
 	}
 	switch p.Reason {
 	case "", ReasonAPI, ReasonUI:
+	case ReasonLifetime: // which nobody gives: BuildLifetimeReached
+		fallthrough
 	default:
 		return fmt.Errorf("%w: reason %q", eventlog.ErrInvalid, p.Reason)
 	}
@@ -199,8 +241,8 @@ func (p BuildCanceled) check(d *Domain, ev eventlog.Event) error {
 
 func (p BuildCanceled) apply(d *Domain, _ eventlog.Event) {
 	if b, err := d.build(p.BuildRef); err == nil {
-		b.canceled = true
-		b.derive()
+		b.told.Canceled = true
+		d.derive(b)
 	}
 }
 

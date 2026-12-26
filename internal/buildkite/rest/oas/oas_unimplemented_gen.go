@@ -211,6 +211,24 @@ func (UnimplementedHandler) BuildsListBuildsForPipeline(ctx context.Context, par
 	return r, ht.ErrNotImplemented
 }
 
+// BuildsRebuildBuild implements builds/rebuild-build operation.
+//
+// Rebuild a build.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/rebuild
+func (UnimplementedHandler) BuildsRebuildBuild(ctx context.Context, params BuildsRebuildBuildParams) (r *Build, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// BuildsRetryFailedJobsForBuild implements builds/retry-failed-jobs-for-build operation.
+//
+// Retry failed jobs for a build.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/retry_failed_jobs
+func (UnimplementedHandler) BuildsRetryFailedJobsForBuild(ctx context.Context, params BuildsRetryFailedJobsForBuildParams) (r *Build, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ClustersGetCluster implements clusters/get-cluster operation.
 //
 // Get a cluster.
@@ -226,6 +244,24 @@ func (UnimplementedHandler) ClustersGetCluster(ctx context.Context, params Clust
 //
 // GET /v2/organizations/{org.slug}/clusters
 func (UnimplementedHandler) ClustersListClusters(ctx context.Context, params ClustersListClustersParams) (r []Cluster, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsCancelJob implements jobs/cancel-job operation.
+//
+// Cancel a job.
+//
+// PUT /v2/organizations/{org.slug}/jobs/{job.id}/cancel
+func (UnimplementedHandler) JobsCancelJob(ctx context.Context, params JobsCancelJobParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsCancelJobInBuild implements jobs/cancel-job-in-build operation.
+//
+// Cancel a job.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/cancel
+func (UnimplementedHandler) JobsCancelJobInBuild(ctx context.Context, params JobsCancelJobInBuildParams) (r *Job, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -253,6 +289,105 @@ func (UnimplementedHandler) JobsGetJobInBuild(ctx context.Context, params JobsGe
 //
 // GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs
 func (UnimplementedHandler) JobsListJobs(ctx context.Context, params JobsListJobsParams) (r *JobList, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsRetryJob implements jobs/retry-job operation.
+//
+// Retry a job.
+//
+// PUT /v2/organizations/{org.slug}/jobs/{job.id}/retry
+func (UnimplementedHandler) JobsRetryJob(ctx context.Context, params JobsRetryJobParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsRetryJobInBuild implements jobs/retry-job-in-build operation.
+//
+// Retry a job.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/retry
+func (UnimplementedHandler) JobsRetryJobInBuild(ctx context.Context, params JobsRetryJobInBuildParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsUnblockJob implements jobs/unblock-job operation.
+//
+// Unblock a job.
+//
+// PUT /v2/organizations/{org.slug}/jobs/{job.id}/unblock
+func (UnimplementedHandler) JobsUnblockJob(ctx context.Context, params JobsUnblockJobParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsUnblockJobInBuild implements jobs/unblock-job-in-build operation.
+//
+// Unblock a job.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/unblock
+func (UnimplementedHandler) JobsUnblockJobInBuild(ctx context.Context, params JobsUnblockJobInBuildParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesCreateNotificationService implements notification-services/create-notification-service operation.
+//
+// Create a notification service.
+//
+// POST /v2/organizations/{org.slug}/services
+func (UnimplementedHandler) NotificationServicesCreateNotificationService(ctx context.Context, params NotificationServicesCreateNotificationServiceParams) (r *NotificationService, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesDeleteNotificationService implements notification-services/delete-notification-service operation.
+//
+// Delete a notification service.
+//
+// DELETE /v2/organizations/{org.slug}/services/{uuid}
+func (UnimplementedHandler) NotificationServicesDeleteNotificationService(ctx context.Context, params NotificationServicesDeleteNotificationServiceParams) error {
+	return ht.ErrNotImplemented
+}
+
+// NotificationServicesDisableNotificationService implements notification-services/disable-notification-service operation.
+//
+// Disable a notification service.
+//
+// PUT /v2/organizations/{org.slug}/services/{uuid}/disable
+func (UnimplementedHandler) NotificationServicesDisableNotificationService(ctx context.Context, params NotificationServicesDisableNotificationServiceParams) (r *NotificationService, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesEnableNotificationService implements notification-services/enable-notification-service operation.
+//
+// Enable a notification service.
+//
+// PUT /v2/organizations/{org.slug}/services/{uuid}/enable
+func (UnimplementedHandler) NotificationServicesEnableNotificationService(ctx context.Context, params NotificationServicesEnableNotificationServiceParams) (r *NotificationService, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesGetNotificationService implements notification-services/get-notification-service operation.
+//
+// Get a notification service.
+//
+// GET /v2/organizations/{org.slug}/services/{uuid}
+func (UnimplementedHandler) NotificationServicesGetNotificationService(ctx context.Context, params NotificationServicesGetNotificationServiceParams) (r *NotificationService, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesListNotificationServices implements notification-services/list-notification-services operation.
+//
+// List notification services.
+//
+// GET /v2/organizations/{org.slug}/services
+func (UnimplementedHandler) NotificationServicesListNotificationServices(ctx context.Context, params NotificationServicesListNotificationServicesParams) (r *NotificationServiceList, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesUpdateNotificationService implements notification-services/update-notification-service operation.
+//
+// Update a notification service.
+//
+// PATCH /v2/organizations/{org.slug}/services/{uuid}
+func (UnimplementedHandler) NotificationServicesUpdateNotificationService(ctx context.Context, params NotificationServicesUpdateNotificationServiceParams) (r *NotificationService, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

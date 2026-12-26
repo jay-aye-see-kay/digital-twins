@@ -139,7 +139,7 @@ func checkStoredTimes(t *testing.T, events []eventlog.Event, delays bool) {
 	found := map[string]string{}
 	updated := map[string]string{}
 	for _, ev := range events {
-		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, At: ev.At, Payload: ev.Payload}); err != nil {
+		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload}); err != nil {
 			t.Fatalf("event %d (%s): %v", ev.Seq, ev.Type(), err)
 		}
 		now = ev.At

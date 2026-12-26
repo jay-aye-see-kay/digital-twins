@@ -70,13 +70,14 @@ type Meter struct {
 	requestID string
 }
 
-// For is the meter of a request whose credentials resolved to v (empty for
+// For is the meter of a request whose credentials resolved to c (the zero one for
 // anonymous). An anonymous caller is budgeted by its address, as on GitHub.
 // A user spends their own budget and a bot its installation's (keyed by the
-// bot, since the twin's token names no installation).
-func (ms *Meters) For(ctx context.Context, r *http.Request, v orgproj.Viewer) (*Meter, error) {
+// bot, since the twin's token names no installation). A GitHub Actions job's token
+// spends its repository's.
+func (ms *Meters) For(ctx context.Context, r *http.Request, c orgproj.Credential) (*Meter, error) {
 	m := &Meter{limits: ms.limits, clock: ms.clock, requestID: RequestID(ctx)}
-	ip := auth.ClientIP(r)
+	ip, v := auth.ClientIP(r), c.Viewer
 	if v == "" {
 		m.subject = ratelimit.Subject{Kind: ratelimit.Anonymous, Key: ip}
 		m.caller = faults.Caller{Kind: faults.KindAnonymous, IP: ip}
@@ -93,6 +94,9 @@ func (ms *Meters) For(ctx context.Context, r *http.Request, v orgproj.Viewer) (*
 		return nil, fmt.Errorf("rate-limit subject: %w", err)
 	case kind == orgproj.KindBot:
 		m.subject = ratelimit.Subject{Kind: ratelimit.Installation, Key: string(v)}
+		if g := c.Installation; g != nil && g.Job != 0 {
+			m.subject = ratelimit.Subject{Kind: ratelimit.JobToken, Key: fmt.Sprint(g.Repos)}
+		}
 		m.caller = faults.Caller{Kind: faults.KindBot, ID: id}
 	default:
 		m.subject = ratelimit.Subject{Kind: ratelimit.User, Key: string(v)}

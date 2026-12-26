@@ -24,6 +24,7 @@ import (
 	"github.com/ogen-go/ogen/ogenerrors"
 	"github.com/ogen-go/ogen/openapi"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -33,7 +34,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -210,7 +210,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // response after authentication; a 401 and an unknown route have none).
 func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, path string, cred auth.Credential) {
 	viewer := cred.Viewer
-	m, err := h.meters.For(r.Context(), r, viewer)
+	m, err := h.meters.For(r.Context(), r, cred)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: op.id, Status: "500"})
 		return
@@ -233,7 +233,7 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 		}
 	}
 	c := newCaptured()
-	x := &exchange{op: op, api: urls.Origin(r, h.apiURL), canonicalDownloads: strings.TrimRight(h.apiURL, "/") == "https://api.github.com", rawQuery: r.URL.RawQuery, viewer: viewer, cred: cred, meter: m,
+	x := &exchange{op: op, api: origin.URL(r, h.apiURL), canonicalDownloads: strings.TrimRight(h.apiURL, "/") == "https://api.github.com", rawQuery: r.URL.RawQuery, viewer: viewer, cred: cred, meter: m,
 		strayJWT: op.id == getBySlugOp && strayJWT(r), nextGlobalID: r.Header.Get(nextGlobalIDHeader) == "1"}
 	h.serve(c, r, x, path, m)
 	if c.finish(r, x, m) && !m.Anonymous() {

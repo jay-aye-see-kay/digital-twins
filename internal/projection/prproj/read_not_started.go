@@ -1,9 +1,11 @@
 package prproj
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -24,6 +26,76 @@ func (r *Reader) runsNotStarted(repo string) []prdomain.NotStarted {
 		return nil
 	}
 	return r.notStarted(repo)
+}
+
+// missingOn are the runs that couldn't be started on a commit of a repository.
+func (e *env) missingOn(ctx context.Context, repoID int64, sha string) ([]prdomain.NotStarted, error) {
+	if e.r.notStarted == nil {
+		return nil, nil
+	}
+	repo, err := e.repo(ctx, repoID)
+	if err != nil {
+		return nil, err
+	}
+	var out []prdomain.NotStarted
+	for _, n := range e.r.runsNotStarted(repo.FullName()) {
+		if n.SHA == sha && !n.None {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+// MissingRuns are the workflow runs that an answer lacks: those that couldn't be started on
+// the commits whose checks it read. Whoever answers says so beside it (docs/checks.md#a-check-that-is-missing).
+type MissingRuns struct{ found, pulls []prdomain.NotStarted }
+
+type missingRunsKey struct{}
+
+// WithMissingRuns has the reads under the context note what is missing, unless one around it
+// does already, and gives the notes.
+func WithMissingRuns(ctx context.Context) (context.Context, *MissingRuns) {
+	if m, ok := ctx.Value(missingRunsKey{}).(*MissingRuns); ok {
+		return ctx, m
+	}
+	m := &MissingRuns{}
+	return context.WithValue(ctx, missingRunsKey{}, m), m
+}
+
+// Runs are the runs noted, each once, in the order they went missing. mergeStates says that
+// the answer has the merge states of the pull requests it read, which such a run would change.
+func (m *MissingRuns) Runs(mergeStates bool) []prdomain.NotStarted {
+	if mergeStates {
+		m.found = append(m.found, m.pulls...)
+	}
+	slices.SortStableFunc(m.found, func(a, b prdomain.NotStarted) int {
+		return cmp.Or(cmp.Compare(a.Seq, b.Seq), cmp.Compare(a.Path, b.Path), cmp.Compare(a.Event, b.Event), cmp.Compare(a.Activity, b.Activity))
+	})
+	return slices.CompactFunc(m.found, func(a, b prdomain.NotStarted) bool {
+		return a.Seq == b.Seq && a.Path == b.Path && a.Event == b.Event && a.Activity == b.Activity && a.SHA == b.SHA
+	})
+}
+
+// NoteMissing notes that an answer tells of the checks of a commit: what reads them does,
+// and whoever shows what was made of them.
+func (r *Reader) NoteMissing(ctx context.Context, repo, sha string) {
+	r.noteMissing(ctx, repo, sha, false)
+}
+
+func (r *Reader) noteMissing(ctx context.Context, repo, sha string, pull bool) {
+	m, ok := ctx.Value(missingRunsKey{}).(*MissingRuns)
+	if !ok {
+		return
+	}
+	for _, n := range r.runsNotStarted(repo) {
+		switch {
+		case n.SHA != sha || n.None:
+		case pull:
+			m.pulls = append(m.pulls, n)
+		default:
+			m.found = append(m.found, n)
+		}
+	}
 }
 
 // checkNoneMissing refuses a list of runs that one which couldn't be started would be in.

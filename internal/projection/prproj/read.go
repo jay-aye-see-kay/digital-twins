@@ -606,6 +606,16 @@ func (e *env) pull(ctx context.Context, x pullRow) (Pull, error) { //nolint:funl
 		return Pull{}, err
 	}
 	p.AuthorAssociation = assoc[x.authorID]
+	if p.State == prdomain.Open {
+		g, missing, err := e.missingGate(ctx, p.RepoID, p.BaseBranch, p.HeadSHA)
+		if err != nil {
+			return Pull{}, err
+		}
+		if missing {
+			e.r.noteMissing(ctx, p.Repository.FullName(), p.HeadSHA, true)
+			p.checksGate = g.GateKind()
+		}
+	}
 	p.viewerState, err = e.viewerState(ctx, p)
 	return p, err
 }

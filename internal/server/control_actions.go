@@ -32,6 +32,19 @@ func setActions(body *json.Decoder) (*string, eventlog.Payload, error) {
 	return req.At, orgdomain.WorkflowRunsSet{Repo: req.Repo, Start: *req.StartRuns}, nil
 }
 
+const wantDismissal = `the workflow runs to dismiss, such as {"repo": "acme/api"}, with "seq" or "path" for some of them`
+
+type dismissRequest struct {
+	At *string `json:"at,omitempty"`
+	orgdomain.WorkflowRunsDismissed
+}
+
+func dismissRuns(body *json.Decoder) (*string, eventlog.Payload, error) {
+	var req dismissRequest
+	err := body.Decode(&req)
+	return req.At, req.WorkflowRunsDismissed, err //nolint:wrapcheck // control.Causes says what it is
+}
+
 type actionsJSON struct {
 	// StartRuns is the twin's switch, and Repositories those the harness named.
 	StartRuns    bool             `json:"start_runs"`
@@ -51,6 +64,8 @@ type notStartedJSON struct {
 	Branch   string   `json:"branch"`
 	Whose    string   `json:"refused_by"`
 	Why      []string `json:"reasons"`
+	// Checks are the names its jobs' checks would have, those that the file tells.
+	Checks []string `json:"checks,omitempty"`
 	// Lists is false for one that GitHub makes none of either, and that no list lacks.
 	Lists bool `json:"refuses_lists"`
 }
@@ -64,7 +79,7 @@ func (c *ownControl) actions(context.Context) (any, error) {
 	for _, n := range runs {
 		out.NotStarted = append(out.NotStarted, notStartedJSON{
 			Seq: n.Seq, At: projection.FormatTime(n.At), Actor: n.Actor, Repo: n.Repo, Path: n.Path, Event: n.Event, Activity: n.Activity,
-			SHA: n.SHA, Branch: n.Branch, Whose: string(n.Whose), Why: n.Why, Lists: !n.None,
+			SHA: n.SHA, Branch: n.Branch, Whose: string(n.Whose), Why: n.Why, Lists: !n.None, Checks: n.Checks,
 		})
 	}
 	return out, nil

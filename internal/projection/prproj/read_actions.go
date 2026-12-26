@@ -176,13 +176,17 @@ func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (m
 		var suite int64
 		var j prdomain.PlannedJob
 		var labels, needs string
-		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.If, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes); err != nil {
+		var permissions sql.NullString
+		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.If, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes, &permissions); err != nil {
 			return struct{}{}, scanErr(err)
 		}
 		err := errors.Join(unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
+		if permissions.Valid {
+			err = errors.Join(err, unmarshalList(permissions.String, &j.Permissions))
+		}
 		out[suite] = append(out[suite], j)
 		return struct{}{}, err
-	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes FROM workflow_plan_jobs
+	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions FROM workflow_plan_jobs
 		WHERE suite_id IN `+inList+` ORDER BY suite_id, pos`, idList(suites))
 	return out, err
 }
@@ -197,7 +201,7 @@ func runJobs(ctx context.Context, q projection.Querier, suite int64) (prdomain.R
 	return runs[suite].jobs, nil
 }
 
-func unmarshalList(text string, into *[]string) error {
+func unmarshalList(text string, into any) error {
 	if err := json.Unmarshal([]byte(text), into); err != nil {
 		return fmt.Errorf("%w: a planned job's list %s: %w", ErrInconsistent, text, err)
 	}
@@ -235,6 +239,9 @@ func (r *Reader) WorkflowJob(ctx context.Context, v Viewer, repoID, runID int64)
 	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return Job{}, err
+	}
+	if check.WorkflowRunID == 0 {
+		return Job{}, fmt.Errorf("%w: check run %d is no job", ErrNotFound, runID)
 	}
 	jobs, err := e.workflowJobs(ctx, check.SuiteID, []CheckRun{check})
 	if err != nil {
@@ -439,4 +446,22 @@ func checkSteps(ctx context.Context, q projection.Querier, runs []int64) (map[in
 	}, `SELECT run_id, name, number, status, conclusion, started_at, completed_at, external_id FROM check_steps
 		WHERE run_id IN `+inList+` ORDER BY run_id, number`, idList(runs))
 	return out, err
+}
+
+// RepoOfJob is the repository, "owner/name", of the GitHub Actions job with the ID, for no
+// viewer: the harness's own (twin.JobToken). ErrNotFound for none.
+func (r *Reader) RepoOfJob(ctx context.Context, job int64) (string, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return "", fmt.Errorf("read job: %w", err)
+	}
+	names, err := queryAll(ctx, db, scanOne[string], `SELECT o.login || '/' || r.name FROM check_runs c JOIN repos r ON r.id = c.repo_id
+		JOIN actors o ON o.id = r.owner_id WHERE c.id = ? AND c.job IS NOT NULL`, job)
+	if err != nil {
+		return "", err
+	}
+	if len(names) == 0 {
+		return "", fmt.Errorf("%w: job %d", ErrNotFound, job)
+	}
+	return names[0], nil
 }

@@ -86,7 +86,9 @@ func (p TokenIssued) check(d *Domain, ev eventlog.Event) error {
 		if p.Installation != 0 || p.Repositories != nil || p.Permissions != nil || p.ExpiresAt != nil {
 			return fmt.Errorf("%w: a user's token has no installation, repositories, permissions or expiry", eventlog.ErrInvalid)
 		}
-	case IsActions(p.Login), IsMergeQueue(p.Login):
+	case IsActions(p.Login):
+		return fmt.Errorf("%w: a token of %s is a job's (job_token_issued)", ErrBuiltinApp, p.Login)
+	case IsMergeQueue(p.Login):
 		return fmt.Errorf("%w: no token acts as %s", ErrBuiltinApp, p.Login)
 	case d.isBot(p.Login):
 		if err := p.checkInstallationToken(d, ev); err != nil {
@@ -186,7 +188,14 @@ func (p TokenRevoked) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p TokenRevoked) apply(d *Domain, _ eventlog.Event) { d.revoked[p.Token] = true }
+func (p TokenRevoked) apply(d *Domain, _ eventlog.Event) {
+	d.revoked[p.Token] = true
+	for _, t := range d.jobTokens {
+		if t.token == p.Token {
+			t.over = true
+		}
+	}
+}
 
 // installationByID is the installation with the ID, or nil.
 func (d *Domain) installationByID(id int64) *installation {
@@ -218,4 +227,15 @@ func checkScopes(scopes []string) error {
 		seen[sc] = true
 	}
 	return nil
+}
+
+// NewToken draws an installation token's string: "ghs_" and 36 letters and digits,
+// GitHub's classic format. draw is a number in [0, n) from a seeded source.
+func NewToken(draw func(n int) int) string {
+	const alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+	out := []byte("ghs_")
+	for range 36 {
+		out = append(out, alphabet[draw(len(alphabet))])
+	}
+	return string(out)
 }

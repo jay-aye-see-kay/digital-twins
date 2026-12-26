@@ -207,8 +207,8 @@ func TestRunnerRunsAPushedWorkflow(t *testing.T) { //nolint:funlen,gocognit // o
 
 // TestRunsThatArentStarted: what the twin can't start from a workflow file is no secret. The
 // push goes through; the lists that would lack the run are refused, with its file and the
-// reason, and no other; and a harness that tells of the run, or turns starting off, has them
-// back.
+// reason, and no other; and a harness that tells of the run, dismisses it or turns starting
+// off has them back.
 func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository, step by step
 	t.Parallel()
 	alice := newLifecycleClient(t)
@@ -285,6 +285,24 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 		return page.TotalCount
 	}
 	was := count()
+	ask(http.MethodPost, "/_twin/actions", `{"repo":"acme/api","start_runs":true}`, http.StatusOK)
+	bad := func(file string) { put(file, "on: push\nnope: 1\n") }
+	lists := func(want int) { t.Helper(); ask(http.MethodGet, repo+"/actions/runs", "", want) }
+	bad("bad1.yml") // and deploy.yml again
+	bad("bad2.yml")
+	lists(http.StatusNotImplemented)
+	ask(http.MethodPost, "/_twin/actions/dismiss", `{"repo":"acme/api","path":".github/workflows/bad1.yml"}`, http.StatusOK)
+	left := actions().NotStarted
+	if len(left) != 3 || left[0].Path != ".github/workflows/deploy.yml" { // of two pushes, and bad2.yml of the second
+		t.Errorf("one dismissed: %+v", left)
+	}
+	ask(http.MethodPost, "/_twin/actions/dismiss", `{"repo":"acme/api","path":".github/workflows/bad1.yml"}`, http.StatusUnprocessableEntity)
+	ask(http.MethodPost, "/_twin/actions/dismiss", `{"repo":"acme/api"}`, http.StatusOK)
+	lists(http.StatusOK)
+	bad("bad3.yml")
+	lists(http.StatusNotImplemented)
+	ask(http.MethodPost, "/_twin/actions", `{"repo":"acme/api","start_runs":false}`, http.StatusOK)
+	lists(http.StatusOK)
 	put("one.yml", "on: pull_request\n"+job)
 	if count() != was || !maps.Equal(actions().Repositories, map[string]bool{world.RepoAPI: false}) {
 		t.Error("turned off, a push starts a run")
@@ -293,6 +311,152 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 	put("two.yml", "on: pull_request\n"+job)
 	if got := count(); got != was+2 { // of both files
 		t.Errorf("%d runs, want %d", got, was+2)
+	}
+}
+
+// TestMissingRunsAreSaid: a second push to a pull request whose workflow cancels its older
+// runs, which the twin can't do yet, leaves a commit without its checks. Whoever reads those
+// is told what is missing: in a header over REST, in the answer's extensions over GraphQL.
+func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read each way
+	t.Parallel()
+	alice := newLifecycleClient(t)
+	const repo = "/repos/" + world.RepoAPI
+	var sha string
+	put := func(file, text string) {
+		t.Helper()
+		var made struct{ Commit struct{ SHA string } }
+		readerDecode(t, alice.do(http.MethodPut, repo+"/contents/"+file, fmt.Sprintf(`{"message":"Add","branch":"rework-routes","content":%q}`, base64.StdEncoding.EncodeToString([]byte(text)))), http.StatusCreated, &made)
+		sha = made.Commit.SHA
+	}
+	paths := func() []string {
+		return []string{"/commits/" + sha + "/check-runs", "/commits/" + sha + "/check-suites", "/commits/" + sha + "/status", "/pulls/11"}
+	}
+	says := func(path, want string) {
+		t.Helper()
+		if r := alice.do(http.MethodGet, repo+path, ""); r.status != http.StatusOK || r.header.Get("X-Twin-Missing-Runs") != want {
+			t.Errorf("%s: %d, %q, want %q", path, r.status, r.header.Get("X-Twin-Missing-Runs"), want)
+		}
+	}
+	extensions := func(selection string) string {
+		t.Helper()
+		var out struct{ Extensions json.RawMessage }
+		body, err := json.Marshal(map[string]string{"query": `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { ` + selection + ` } } }`})
+		if err != nil {
+			t.Fatal(err)
+		}
+		readerDecode(t, alice.do(http.MethodPost, "/graphql", string(body)), http.StatusOK, &out)
+		return string(out.Extensions)
+	}
+	const rollup, state = `commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`, `...on PullRequest { mergeStateStatus }`
+	put(".github/workflows/ci.yml", "name: CI\non: pull_request\nconcurrency: {group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true}\njobs: {build: {runs-on: x, steps: [{run: a}]}}\n")
+	for _, path := range paths() {
+		says(path, "")
+	}
+	put("next.txt", "x")
+	missing := ".github/workflows/ci.yml for pull_request at " + sha + "; see GET /_twin/actions"
+	for _, path := range paths() {
+		says(path, missing)
+	}
+	says("/pulls", "")
+	for _, selection := range []string{rollup, state} {
+		if got := extensions(selection); !strings.Contains(got, `"twin":{"missing_runs":[{"repo":"acme/api","path":".github/workflows/ci.yml","event":"pull_request","sha":"`+sha+`","reasons":["unplanned-concurrency: `) ||
+			!strings.Contains(got, `"see":"GET /_twin/actions"`) {
+			t.Errorf("%s: %s", selection, got)
+		}
+	}
+	if got := extensions("title"); got != "" {
+		t.Errorf("a title: %s", got)
+	}
+	ask := alice.do(http.MethodPost, "/_twin/actions/dismiss", `{"repo":"acme/api"}`)
+	if ask.status != http.StatusOK {
+		t.Fatal(ask.body)
+	}
+	for _, path := range paths() {
+		says(path, "")
+	}
+	if got := extensions(rollup + " mergeStateStatus"); got != "" {
+		t.Errorf("dismissed: %s", got)
+	}
+
+	// A check that the missing run would have holds the merge state of both APIs, though a
+	// status of its name passed.
+	if r := alice.do(http.MethodPost, "/_twin/events", `{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"checks":{"required":[{"context":"build"}]}}}}`); r.status != http.StatusOK {
+		t.Fatal(r.body)
+	}
+	put("last.txt", "x")
+	merge := func(rest, graphql string) {
+		t.Helper()
+		var pull struct {
+			State string `json:"mergeable_state"`
+		}
+		readerDecode(t, alice.do(http.MethodGet, repo+"/pulls/11", ""), http.StatusOK, &pull)
+		var data struct {
+			Repository struct {
+				PullRequest struct{ MergeStateStatus string }
+			}
+		}
+		alice.graphql(`{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { mergeStateStatus } } }`, &data)
+		if got := data.Repository.PullRequest.MergeStateStatus; pull.State != rest || got != graphql {
+			t.Errorf("%s and %s, want %s and %s", pull.State, got, rest, graphql)
+		}
+	}
+	if r := alice.do(http.MethodPost, repo+"/statuses/"+sha, `{"state":"success","context":"build"}`); r.status != http.StatusCreated {
+		t.Fatal(r.body)
+	}
+	merge("blocked", "BLOCKED")
+	if r := alice.do(http.MethodPut, repo+"/pulls/11/merge", ""); r.status != http.StatusMethodNotAllowed || !strings.Contains(r.body, `\"build\" is expected`) {
+		t.Errorf("%d %s", r.status, r.body)
+	}
+	alice.do(http.MethodPost, "/_twin/actions/dismiss", `{"repo":"acme/api"}`)
+	merge("clean", "CLEAN")
+}
+
+// TestPushedPermissionsReachTheToken: a workflow file that is pushed says what its jobs'
+// tokens may do, and what one of them pushes starts nothing.
+// https://docs.github.com/en/actions/concepts/security/github_token#when-github_token-triggers-workflow-runs
+func TestPushedPermissionsReachTheToken(t *testing.T) {
+	t.Parallel()
+	gittest.Require(t)
+	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart(), WithGitDir(t.TempDir()))
+	const repo = "/repos/" + world.RepoAPI
+	alice := world.Token(world.Alice)
+	text := "on: push\npermissions: {issues: write}\njobs:\n  bot:\n    runs-on: x\n    permissions: {contents: write, pull-requests: read}\n    steps: [{run: a}]\n  other: {runs-on: x, steps: [{run: a}]}\n"
+	j.call(alice, http.MethodPut, repo+"/contents/.github/workflows/bot.yml", fmt.Sprintf(`{"message":"Add","branch":"rework-routes","content":%q}`, base64.StdEncoding.EncodeToString([]byte(text))), http.StatusCreated)
+	runs := func() []any {
+		t.Helper()
+		list, _ := j.call(alice, http.MethodGet, repo+"/actions/runs?event=push&branch=rework-routes", "", http.StatusOK)["workflow_runs"].([]any)
+		return list
+	}
+	before := len(runs())
+	run := child(t, j.call(alice, http.MethodGet, repo+"/actions/runs", "", http.StatusOK), "workflow_runs")
+	jobs, _ := j.call(alice, http.MethodGet, fmt.Sprintf("%s/actions/runs/%.0f/jobs", repo, run["id"]), "", http.StatusOK)["jobs"].([]any)
+	tokens := map[string]issuedJobToken{}
+	for _, job := range jobs {
+		job, _ := job.(map[string]any)
+		id, _ := job["id"].(float64)
+		tokens[fmt.Sprint(job["name"])] = j.starts(world.RepoAPI, int64(id))
+	}
+	if want := map[string]string{"contents": "write", "pull_requests": "read", "metadata": "read"}; !maps.Equal(tokens["bot"].Permissions, want) {
+		t.Errorf("the job's own: %v", tokens["bot"].Permissions)
+	}
+	if want := map[string]string{"issues": "write", "metadata": "read"}; !maps.Equal(tokens["other"].Permissions, want) {
+		t.Errorf("the workflow's: %v", tokens["other"].Permissions)
+	}
+	dir := t.TempDir()
+	git := func(args ...string) { t.Helper(); runGit(t, dir, args...) }
+	git("clone", "--quiet", "--branch", "rework-routes", strings.Replace(j.f.srv.URL, "://", "://x-access-token:"+tokens["bot"].Token+"@", 1)+"/"+world.RepoAPI+".git", ".")
+	git("-c", "user.name=bot", "-c", "user.email=bot@acme.test", "commit", "--quiet", "--allow-empty", "--message", "By a job")
+	was := j.head(world.RepoAPI, "rework-routes")
+	git("push", "--quiet", "origin", "rework-routes")
+	if j.head(world.RepoAPI, "rework-routes") == was {
+		t.Error("the job's push moved nothing")
+	}
+	var is struct {
+		NotStarted []any `json:"not_started"`
+	}
+	readerDecode(t, j.f.do(http.MethodGet, "/_twin/actions", "", ""), http.StatusOK, &is)
+	if now := len(runs()); now != before || len(is.NotStarted) != 0 {
+		t.Errorf("%d runs, and were %d; missing %v", now, before, is.NotStarted)
 	}
 }
 

@@ -31,7 +31,7 @@ Card 11 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 - **A run is worked out as the event is applied, and offered as a follow-up** before any other: so its number and ID, which its expressions may read, are known. The deletion of a merged head comes after the runs its merge started, where nothing could come between before. A log saved before has no such runs, so none changes.
 - **Whether GitHub starts a run is asked of refs, pull requests and queues before and after**, not of a list of event types, as the webhooks do it.
 - **A run the twin can't start is no event and no guess.** It is derived with the rest of the domain, `GET /_twin/actions` shows it, and the lists of runs that would have it are refused by name, from the same place (`prproj.Reader.KnowNotStarted`). An event would have moved IDs, and frozen in saved logs what a later card will be able to start. Telling the run puts it in its place.
-- **The commit's checks don't say that a run is missing**, only Actions' own lists do. Otherwise one file with an environment would refuse a pull request's whole status. A required check of it reads expected.
+- **The commit's checks answer without the run, and say beside it that it is missing** ([after review](#after-review)).
 - **A file GitHub refuses** is listed for each push that has it, whatever its `on:` says: GitHub shows something for it, a failed run without a job by what I know of gh, but no page says what (A30), and a run without a job isn't modelled. So a repository with a broken file has its unfiltered list of runs refused from that push on.
 - **An event the twin starts nothing for yet** is listed when it happens and a file is for it (`event-unbuilt`). A schedule that comes due isn't seen.
 - **A branch deleted starts nothing** (A47), though a sentence of the page can be read otherwise.
@@ -66,3 +66,15 @@ Card 11 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 **Network.** 15 ordinary pages of `docs.github.com`. No API, account or token.
 
 `mise run verify` exit 0, `mise run contracts` exit 0. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained); no recording changed.
+
+### After review
+
+- **A commit whose run couldn't be started read green.** Its checks are still answered as without the run, as refusing them for one labeler would make a pull request unreadable, but REST has `X-Twin-Missing-Runs` and GraphQL `extensions.twin` beside them ([a check that is missing](../../docs/checks.md#a-check-that-is-missing)). `prproj`'s readers of checks note it (`NoteMissing`), so that a new operation that goes through them says it too.
+- **Nothing merges past it**: `prdomain.WithMissing` adds the checks the run would have by name to a commit's reports as expected, and has older runs of the workflow count no more. The names are `workflowplan.Names`', which plans as far as a name goes. The projection asks at the read, as its tick comes before the domain knows; so a webhook's payload of that very event doesn't have it.
+- **Runs can be dismissed**, `workflow_runs_dismissed` by `POST /_twin/actions/dismiss`, and turning the switch off dismisses.
+- `create` and `delete` keep to the limits of refs pushed at once, as `push` does.
+- **A workflow file is read once**, by its text, and a commit's are remembered. A push of 150 files that all start took 0.6 s here for 3, and of 1,000, of which 500 start, 2.8 s for 26: what is left is the projection's ticks.
+- **What isn't seen** has two more: a pull request merged by a push, and one whose head branch is deleted.
+- **With card 325 merged**: a file's `permissions` go into the plan (`planOf`), reach the job's token, and what that pushes starts nothing (`TestPushedPermissionsReachTheToken`).
+- **For the concurrency card**: `startFile` asks `inGroup` after planning; `Plan.Concurrency` has the group's name alone, so `cancel-in-progress` and `queue` are to be worked out there and put in the request beside it. A run that would be `pending` or cancel another is `unplanned-concurrency` until then.
+- **Assertions changed**: none. `TestJobTokenMergesAndCancels` has the switch off, as it tells its own run and pushes a workflow file that says nothing.

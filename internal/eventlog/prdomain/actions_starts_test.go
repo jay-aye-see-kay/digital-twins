@@ -442,14 +442,18 @@ func TestWhatRunsKnow(t *testing.T) {
 // https://docs.github.com/en/actions/reference/limits
 func TestLimitsOfPushes(t *testing.T) {
 	t.Parallel()
-	s := startWorld(t, workflowText("push"), workflowText("{push: {branches: ['**'], paths: ['z*']}}"))
+	s := startWorld(t, workflowText("push"), workflowText("{push: {branches: ['**'], paths: ['z*']}}"), workflowText("delete"), workflowText("{create: }")+"nope: 1\n")
 	sha := s.api.RefSHA("main")
 	for i := range 4 {
 		s.Do("alice", prdomain.RefCreated{Repo: "acme/api", Ref: fmt.Sprintf("refs/tags/t%d", i), SHA: sha, Together: &prdomain.RefsTogether{Tags: 4, Branches: 1}})
 	}
 	s.want("four tags at once")
+	for i := range 4 {
+		s.Do("alice", prdomain.RefDeleted{Repo: "acme/api", Ref: fmt.Sprintf("refs/tags/t%d", i), Together: &prdomain.RefsTogether{Tags: 4}})
+	}
+	s.want("nor when they are deleted")
 	s.Do("alice", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/heads/b", SHA: sha, Together: &prdomain.RefsTogether{Tags: 4, Branches: 1}})
-	s.want("and a branch with them", "a.yml push alice b: Add workflows")
+	s.want("and a branch with them", "a.yml push alice b: Add workflows", "!d.yml create: attribute-unknown")
 	s.Do("alice", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/heads/c", SHA: sha, Together: &prdomain.RefsTogether{Branches: 5001}})
 	s.want("over 5,000 branches")
 
@@ -464,14 +468,19 @@ func TestLimitsOfPushes(t *testing.T) {
 	s.want("a file among the first 3,000", "a.yml push alice main: 2999 files", "b.yml push alice main: 2999 files")
 	s.api.Branch("main").Push(many(3000))
 	s.want("a file after them", "a.yml push alice main: 3000 files")
+	s.Check(t)
+}
+
+// TestLargePushes: "If a push contains more than 1,000 commits, the workflow will always run".
+func TestLargePushes(t *testing.T) {
+	t.Parallel()
+	s := startWorld(t, workflowText("{push: {paths: ['z*']}}"))
 	commits := make([]*story.CommitSpec, 1001)
 	for i := range commits {
 		commits[i] = story.Commit("Step").File("steps", strconv.Itoa(i))
 	}
-	s.api.Branch("main").Push(commits[1:]...)
-	s.want("1,000 commits", "a.yml push alice main: Step")
 	s.api.Branch("d").From("main").Push(commits...)
-	s.want("over 1,000 commits", "a.yml push alice d: Step", "b.yml push alice d: Step")
+	s.want("over 1,000 commits", "a.yml push alice d: Step")
 	s.Check(t)
 }
 
@@ -539,4 +548,125 @@ func TestPullsOfOthers(t *testing.T) {
 	s.Do("bob", open)
 	s.want("from a private fork")
 	s.Check(t)
+}
+
+// TestNothingMergesPastAMissingRun: a check that a run which wasn't started would have by name
+// is expected, though another of the name passed; an older run of the workflow counts no more;
+// and once somebody tells the run, or the harness dismisses it, it is as they say.
+func TestNothingMergesPastAMissingRun(t *testing.T) {
+	t.Parallel()
+	const file = `name: CI
+on: pull_request
+concurrency: {group: "${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true}
+jobs:
+  build: {runs-on: x, steps: [{run: a}]}
+  test: {name: "test ${{ matrix.v }}", needs: build, strategy: {matrix: {v: [1, 2]}}, runs-on: "${{ vars.X || matrix.v }}", environment: prod, steps: [{run: a}]}
+  odd: {name: "${{ vars.X }}", runs-on: x, steps: [{run: a}]}
+  never: {if: false, runs-on: x, steps: [{run: a}]}
+  call: {uses: ./.github/workflows/b.yml}
+`
+	for name, c := range map[string]struct {
+		end  func(s *started)
+		held bool
+	}{
+		"left":      {func(*started) {}, true},
+		"dismissed": {func(s *started) { s.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsDismissed{Repo: "acme/api"}) }, false},
+		"dismissed, one": {func(s *started) {
+			s.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsDismissed{Repo: "acme/api", Seq: int64(s.from), Path: ".github/workflows/a.yml"})
+		}, false},
+		"turned off":     {func(s *started) { s.api.StartsRuns(false) }, false},
+		"all turned off": {func(s *started) { s.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsSet{}) }, false},
+		"told, to come": {func(s *started) {
+			s.api.Workflow(".github/workflows/a.yml", "CI").By("bob").On("x").PlansJobs(prdomain.PlannedJob{Key: "test", Name: "test 1"}).Run(s.api.RefSHA("x"), "pull_request")
+		}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := startWorld(t, file)
+			s.api.RequireChecks("main", false, prdomain.RequiredCheck{Context: "test 1"})
+			pr := s.pull()
+			s.mark()
+			s.from-- // the opening
+			missing := prDomain(t, s.World).NotStarted("acme/api")
+			if want := []string{"build", "test 1", "test 2"}; len(missing) != 1 || !slices.Equal(missing[0].Checks, want) {
+				t.Fatalf("%+v, want %q", missing, want)
+			}
+			s.api.Status(s.api.RefSHA("x"), "test 1").Success()
+			s.from = int(missing[0].Seq)
+			if err := refusedIn(t, s.World, "bob", prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: gitmodel.Squash}); !errors.Is(err, prdomain.ErrChecksRequired) || !strings.Contains(err.Error(), "is expected") {
+				t.Errorf("past it: %v", err)
+			}
+			c.end(s)
+			s.Check(t)
+			if gate := pullGate(t, s.World); (gate == "blocked") != c.held {
+				t.Errorf("the gate is %q", gate)
+			}
+			if !c.held {
+				pr.By("bob").Merge(gitmodel.Squash)
+				s.Check(t)
+			}
+		})
+	}
+	if err := refusedIn(t, startWorld(t).World, orgdomain.HarnessActor, orgdomain.WorkflowRunsDismissed{Repo: "acme/api"}); !errors.Is(err, eventlog.ErrReference) {
+		t.Errorf("none to dismiss: %v", err)
+	}
+	if err := refusedIn(t, startWorld(t).World, "alice", orgdomain.WorkflowRunsDismissed{Repo: "acme/api"}); !errors.Is(err, eventlog.ErrNotAllowed) {
+		t.Errorf("by a user: %v", err)
+	}
+}
+
+func pullGate(t *testing.T, w *story.World) string {
+	t.Helper()
+	pr, ok := prDomain(t, w).Pull("acme/api", 1)
+	if !ok {
+		t.Fatal("no pull request")
+	}
+	return pr.ChecksGate
+}
+
+// TestMissingInTheGate: which of a commit's reports count beside a run that is missing.
+func TestMissingInTheGate(t *testing.T) {
+	t.Parallel()
+	s := startWorld(t, "on: push\nconcurrency: g\njobs: {build: {runs-on: x, steps: [{run: a}]}}\n")
+	s.api.RequireChecks("main", false, prdomain.RequiredCheck{Context: "build"})
+	s.api.Branch("x").From("main").By("bob").Push(story.Commit("On x").File("x.go", "x")) // its group is taken by main's
+	s.api.OpenPR("bob", "About x").Head("x")
+	if gate := pullGate(t, s.World); gate != "blocked" {
+		t.Errorf("missing: %q", gate)
+	}
+	sha := s.api.RefSHA("x")
+	run := s.api.Workflow(".github/workflows/a.yml", "a").On("x").Plans("build").Run(sha, "workflow_dispatch")
+	run.Job("build").Starts().Succeeds()
+	if gate := pullGate(t, s.World); gate != "" {
+		t.Errorf("a newer run of the workflow passed: %q", gate)
+	}
+	s.api.CreateRef("refs/heads/y", "x")
+	if gate := pullGate(t, s.World); gate != "blocked" {
+		t.Errorf("a newer one is missing: %q", gate)
+	}
+	s.Check(t)
+}
+
+// TestFilesAreReadOnce: a push of many workflows takes no longer for each run it starts.
+func TestFilesAreReadOnce(t *testing.T) {
+	t.Parallel()
+	s := startWorld(t)
+	c := story.Commit("Many")
+	for i := range 1000 {
+		on := "push"
+		if i >= 200 {
+			on = "{push: {branches: [other]}}"
+		}
+		c.File(fmt.Sprintf(".github/workflows/%04d.yml", i), workflowText(on)+strings.Repeat("# more\n", 50))
+	}
+	s.api.Branch("main").Push(c)
+	runs := 0
+	for _, ev := range s.events() {
+		if ev.Type() == prdomain.TypeWorkflowRunRequested {
+			runs++
+		}
+	}
+	if runs != 200 {
+		t.Errorf("%d runs", runs)
+	}
 }

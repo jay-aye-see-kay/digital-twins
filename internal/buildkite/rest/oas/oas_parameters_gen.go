@@ -3051,6 +3051,348 @@ func decodeBuildsListBuildsForPipelineParams(args [2]string, argsEscaped bool, r
 	return params, nil
 }
 
+// BuildsRebuildBuildParams is parameters of builds/rebuild-build operation.
+type BuildsRebuildBuildParams struct {
+	OrgSlug      string
+	PipelineSlug string
+	BuildNumber  string
+}
+
+func unpackBuildsRebuildBuildParams(packed middleware.Parameters) (params BuildsRebuildBuildParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "pipeline.slug",
+			In:   "path",
+		}
+		params.PipelineSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "build.number",
+			In:   "path",
+		}
+		params.BuildNumber = packed[key].(string)
+	}
+	return params
+}
+
+func decodeBuildsRebuildBuildParams(args [3]string, argsEscaped bool, r *http.Request) (params BuildsRebuildBuildParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: pipeline.slug.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "pipeline.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PipelineSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "pipeline.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: build.number.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "build.number",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.BuildNumber = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "build.number",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// BuildsRetryFailedJobsForBuildParams is parameters of builds/retry-failed-jobs-for-build operation.
+type BuildsRetryFailedJobsForBuildParams struct {
+	OrgSlug      string
+	PipelineSlug string
+	BuildNumber  string
+}
+
+func unpackBuildsRetryFailedJobsForBuildParams(packed middleware.Parameters) (params BuildsRetryFailedJobsForBuildParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "pipeline.slug",
+			In:   "path",
+		}
+		params.PipelineSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "build.number",
+			In:   "path",
+		}
+		params.BuildNumber = packed[key].(string)
+	}
+	return params
+}
+
+func decodeBuildsRetryFailedJobsForBuildParams(args [3]string, argsEscaped bool, r *http.Request) (params BuildsRetryFailedJobsForBuildParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: pipeline.slug.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "pipeline.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PipelineSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "pipeline.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: build.number.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "build.number",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.BuildNumber = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "build.number",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // ClustersGetClusterParams is parameters of clusters/get-cluster operation.
 type ClustersGetClusterParams struct {
 	OrgSlug   string
@@ -3227,6 +3569,348 @@ func decodeClustersListClustersParams(args [1]string, argsEscaped bool, r *http.
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// JobsCancelJobParams is parameters of jobs/cancel-job operation.
+type JobsCancelJobParams struct {
+	OrgSlug string
+	JobID   string
+}
+
+func unpackJobsCancelJobParams(packed middleware.Parameters) (params JobsCancelJobParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "job.id",
+			In:   "path",
+		}
+		params.JobID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeJobsCancelJobParams(args [2]string, argsEscaped bool, r *http.Request) (params JobsCancelJobParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: job.id.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "job.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.JobID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "job.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// JobsCancelJobInBuildParams is parameters of jobs/cancel-job-in-build operation.
+type JobsCancelJobInBuildParams struct {
+	OrgSlug      string
+	PipelineSlug string
+	BuildNumber  string
+	JobID        string
+}
+
+func unpackJobsCancelJobInBuildParams(packed middleware.Parameters) (params JobsCancelJobInBuildParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "pipeline.slug",
+			In:   "path",
+		}
+		params.PipelineSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "build.number",
+			In:   "path",
+		}
+		params.BuildNumber = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "job.id",
+			In:   "path",
+		}
+		params.JobID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeJobsCancelJobInBuildParams(args [4]string, argsEscaped bool, r *http.Request) (params JobsCancelJobInBuildParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: pipeline.slug.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "pipeline.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PipelineSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "pipeline.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: build.number.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "build.number",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.BuildNumber = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "build.number",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: job.id.
+	if err := func() error {
+		param := args[3]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[3])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "job.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.JobID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "job.id",
 			In:   "path",
 			Err:  err,
 		}
@@ -3740,6 +4424,1410 @@ func decodeJobsListJobsParams(args [3]string, argsEscaped bool, r *http.Request)
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "build.number",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// JobsRetryJobParams is parameters of jobs/retry-job operation.
+type JobsRetryJobParams struct {
+	OrgSlug string
+	JobID   string
+}
+
+func unpackJobsRetryJobParams(packed middleware.Parameters) (params JobsRetryJobParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "job.id",
+			In:   "path",
+		}
+		params.JobID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeJobsRetryJobParams(args [2]string, argsEscaped bool, r *http.Request) (params JobsRetryJobParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: job.id.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "job.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.JobID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "job.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// JobsRetryJobInBuildParams is parameters of jobs/retry-job-in-build operation.
+type JobsRetryJobInBuildParams struct {
+	OrgSlug      string
+	PipelineSlug string
+	BuildNumber  string
+	JobID        string
+}
+
+func unpackJobsRetryJobInBuildParams(packed middleware.Parameters) (params JobsRetryJobInBuildParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "pipeline.slug",
+			In:   "path",
+		}
+		params.PipelineSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "build.number",
+			In:   "path",
+		}
+		params.BuildNumber = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "job.id",
+			In:   "path",
+		}
+		params.JobID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeJobsRetryJobInBuildParams(args [4]string, argsEscaped bool, r *http.Request) (params JobsRetryJobInBuildParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: pipeline.slug.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "pipeline.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PipelineSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "pipeline.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: build.number.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "build.number",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.BuildNumber = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "build.number",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: job.id.
+	if err := func() error {
+		param := args[3]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[3])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "job.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.JobID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "job.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// JobsUnblockJobParams is parameters of jobs/unblock-job operation.
+type JobsUnblockJobParams struct {
+	OrgSlug string
+	JobID   string
+}
+
+func unpackJobsUnblockJobParams(packed middleware.Parameters) (params JobsUnblockJobParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "job.id",
+			In:   "path",
+		}
+		params.JobID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeJobsUnblockJobParams(args [2]string, argsEscaped bool, r *http.Request) (params JobsUnblockJobParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: job.id.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "job.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.JobID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "job.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// JobsUnblockJobInBuildParams is parameters of jobs/unblock-job-in-build operation.
+type JobsUnblockJobInBuildParams struct {
+	OrgSlug      string
+	PipelineSlug string
+	BuildNumber  string
+	JobID        string
+}
+
+func unpackJobsUnblockJobInBuildParams(packed middleware.Parameters) (params JobsUnblockJobInBuildParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "pipeline.slug",
+			In:   "path",
+		}
+		params.PipelineSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "build.number",
+			In:   "path",
+		}
+		params.BuildNumber = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "job.id",
+			In:   "path",
+		}
+		params.JobID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeJobsUnblockJobInBuildParams(args [4]string, argsEscaped bool, r *http.Request) (params JobsUnblockJobInBuildParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: pipeline.slug.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "pipeline.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PipelineSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "pipeline.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: build.number.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "build.number",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.BuildNumber = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "build.number",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: job.id.
+	if err := func() error {
+		param := args[3]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[3])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "job.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.JobID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "job.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// NotificationServicesCreateNotificationServiceParams is parameters of notification-services/create-notification-service operation.
+type NotificationServicesCreateNotificationServiceParams struct {
+	OrgSlug string
+}
+
+func unpackNotificationServicesCreateNotificationServiceParams(packed middleware.Parameters) (params NotificationServicesCreateNotificationServiceParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	return params
+}
+
+func decodeNotificationServicesCreateNotificationServiceParams(args [1]string, argsEscaped bool, r *http.Request) (params NotificationServicesCreateNotificationServiceParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// NotificationServicesDeleteNotificationServiceParams is parameters of notification-services/delete-notification-service operation.
+type NotificationServicesDeleteNotificationServiceParams struct {
+	OrgSlug string
+	UUID    string
+}
+
+func unpackNotificationServicesDeleteNotificationServiceParams(packed middleware.Parameters) (params NotificationServicesDeleteNotificationServiceParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "uuid",
+			In:   "path",
+		}
+		params.UUID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeNotificationServicesDeleteNotificationServiceParams(args [2]string, argsEscaped bool, r *http.Request) (params NotificationServicesDeleteNotificationServiceParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: uuid.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "uuid",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.UUID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "uuid",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// NotificationServicesDisableNotificationServiceParams is parameters of notification-services/disable-notification-service operation.
+type NotificationServicesDisableNotificationServiceParams struct {
+	OrgSlug string
+	UUID    string
+}
+
+func unpackNotificationServicesDisableNotificationServiceParams(packed middleware.Parameters) (params NotificationServicesDisableNotificationServiceParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "uuid",
+			In:   "path",
+		}
+		params.UUID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeNotificationServicesDisableNotificationServiceParams(args [2]string, argsEscaped bool, r *http.Request) (params NotificationServicesDisableNotificationServiceParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: uuid.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "uuid",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.UUID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "uuid",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// NotificationServicesEnableNotificationServiceParams is parameters of notification-services/enable-notification-service operation.
+type NotificationServicesEnableNotificationServiceParams struct {
+	OrgSlug string
+	UUID    string
+}
+
+func unpackNotificationServicesEnableNotificationServiceParams(packed middleware.Parameters) (params NotificationServicesEnableNotificationServiceParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "uuid",
+			In:   "path",
+		}
+		params.UUID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeNotificationServicesEnableNotificationServiceParams(args [2]string, argsEscaped bool, r *http.Request) (params NotificationServicesEnableNotificationServiceParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: uuid.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "uuid",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.UUID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "uuid",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// NotificationServicesGetNotificationServiceParams is parameters of notification-services/get-notification-service operation.
+type NotificationServicesGetNotificationServiceParams struct {
+	OrgSlug string
+	UUID    string
+}
+
+func unpackNotificationServicesGetNotificationServiceParams(packed middleware.Parameters) (params NotificationServicesGetNotificationServiceParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "uuid",
+			In:   "path",
+		}
+		params.UUID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeNotificationServicesGetNotificationServiceParams(args [2]string, argsEscaped bool, r *http.Request) (params NotificationServicesGetNotificationServiceParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: uuid.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "uuid",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.UUID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "uuid",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// NotificationServicesListNotificationServicesParams is parameters of notification-services/list-notification-services operation.
+type NotificationServicesListNotificationServicesParams struct {
+	OrgSlug string
+}
+
+func unpackNotificationServicesListNotificationServicesParams(packed middleware.Parameters) (params NotificationServicesListNotificationServicesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	return params
+}
+
+func decodeNotificationServicesListNotificationServicesParams(args [1]string, argsEscaped bool, r *http.Request) (params NotificationServicesListNotificationServicesParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// NotificationServicesUpdateNotificationServiceParams is parameters of notification-services/update-notification-service operation.
+type NotificationServicesUpdateNotificationServiceParams struct {
+	OrgSlug string
+	UUID    string
+}
+
+func unpackNotificationServicesUpdateNotificationServiceParams(packed middleware.Parameters) (params NotificationServicesUpdateNotificationServiceParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "uuid",
+			In:   "path",
+		}
+		params.UUID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeNotificationServicesUpdateNotificationServiceParams(args [2]string, argsEscaped bool, r *http.Request) (params NotificationServicesUpdateNotificationServiceParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: uuid.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "uuid",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.UUID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "uuid",
 			In:   "path",
 			Err:  err,
 		}

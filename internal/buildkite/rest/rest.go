@@ -23,11 +23,13 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/links"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -51,6 +53,7 @@ type Readers struct {
 	Who       *orgproj.Reader
 	Pipelines *pipeproj.Reader
 	Builds    *buildproj.Reader
+	Hooks     *hookproj.Reader
 }
 
 // Config is what the API is made of.
@@ -67,21 +70,14 @@ type Config struct {
 	URL string
 }
 
-// Later is a writer of answers that can hold one back until the twin is let go, so that
-// a log or an artifact, which can be large, is sent with nobody waiting. The answer's
-// header is what was set before; f writes the rest. With any other writer the answer is
-// sent at once.
-type Later interface {
-	Later(f func(w http.ResponseWriter, r *http.Request))
-}
-
 // Handler is the REST API. It must run holding the twin (engine.Shell.Exclusive),
 // one request at a time.
 type Handler struct {
 	Config
 
-	routes *router
-	api    *oas.Server
+	routes     *router
+	configured configurations
+	api        *oas.Server
 	// hands are the operations that are served by hand (served.txt).
 	hands map[string]func(ctx context.Context) error
 }
@@ -130,7 +126,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	path := r.URL.EscapedPath()
 	op, ok := h.routes.match(r.Method, path)
-	x := &exchange{op: op, api: h.origin(r), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header(), asked: r}
+	x := &exchange{op: op, api: origin.URL(r, h.URL), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header(), asked: r, configured: &h.configured}
 	ctx := context.WithValue(r.Context(), exchangeKey{}, x)
 	r = r.WithContext(ctx)
 	err := x.fail(http.StatusNotFound, msgNotFound)
@@ -150,11 +146,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if x.after != nil {
-		if held, ok := w.(Later); ok {
-			held.Later(x.after)
-			return
-		}
-		x.after(w, r)
+		origin.Later(w, r, x.after)
 		return
 	}
 	r.Method = op.method // a HEAD of a GET
@@ -221,19 +213,6 @@ func (x *exchange) checkQuery(raw string) error {
 		return x.notImplemented("no page has these query parameters here: " + strings.Join(unknown, ", "))
 	}
 	return nil
-}
-
-// origin is where the API's addresses are rooted: Buildkite's are at
-// api.buildkite.com, and a client that follows one has to come back to the twin.
-func (h *Handler) origin(r *http.Request) string {
-	if h.URL != "" {
-		return h.URL
-	}
-	scheme := "http"
-	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-		scheme = "https"
-	}
-	return (&url.URL{Scheme: scheme, Host: r.Host}).String()
 }
 
 // failed answers the error that stopped a request: a refusal described on the

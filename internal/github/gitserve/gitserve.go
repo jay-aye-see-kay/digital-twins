@@ -38,6 +38,7 @@ import (
 	"net/url"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -360,7 +361,7 @@ func (h *Handler) backend(w *buffer, r *http.Request, name, rest string, body []
 // made directly, with HEAD naming
 // the default branch.
 func toGitrepo(s prproj.GitSnapshot) gitrepo.Snapshot {
-	out := gitrepo.Snapshot{Head: s.Repo.DefaultBranch, Commits: s.Commits, Objects: s.Objects}
+	out := gitrepo.Snapshot{Head: s.Repo.DefaultBranch, Commits: slices.Concat(s.Commits, s.TestMerges), Objects: s.Objects}
 	for name, sha := range s.Branches {
 		out.Refs = append(out.Refs, gitrepo.Ref{Name: "refs/heads/" + name, SHA: sha})
 	}

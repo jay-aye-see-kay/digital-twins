@@ -210,6 +210,9 @@ func (d *Domain) readyToQueue(ev eventlog.Event, a access, pr *pull, layers []La
 	if err := d.queueable(a.rs, pr, method); err != nil {
 		return err
 	}
+	if err := d.checkJobQueues(ev, a, pr, method); err != nil {
+		return err
+	}
 	var held []heldLayer
 	for _, l := range layers {
 		gates := slices.DeleteFunc(d.mergeGates(ev, a, pr, l, PRMerged{Repo: a.rs.fullName, Number: pr.number, Method: method}), func(g mergeGate) bool {
@@ -233,6 +236,19 @@ func (d *Domain) readyToQueue(ev eventlog.Event, a access, pr *pull, layers []La
 		return err
 	}
 	return fmt.Errorf("%w: #%d into the queue of %q in %s: %w", eventlog.ErrNotAllowed, pr.number, pr.base, a.rs.fullName, &protectedError{kind: BranchUpdate, violations: violations})
+}
+
+// checkJobQueues is checkJobRef for what a job's token would have a queue land, which is
+// the queue's doing then and no job's.
+func (d *Domain) checkJobQueues(ev eventlog.Event, a access, pr *pull, method gitmodel.MergeMethod) error {
+	if ev.Job == 0 {
+		return nil
+	}
+	commits, err := d.planMerge(a.rs, pr, PRMerged{Repo: a.rs.fullName, Number: pr.number, Method: method}, ev)
+	if err != nil {
+		return err
+	}
+	return d.checkJobRef(ev, a, d.git(a.rs), gitmodel.HeadsPrefix+pr.base, commits[len(commits)-1].SHA, commits...)
 }
 
 // EnqueueRefusal is GitHub's message for a pull request it doesn't enqueue; false

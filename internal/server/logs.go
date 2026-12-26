@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -42,38 +43,30 @@ func (l *logDownloads) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		logRefused(w, http.StatusMethodNotAllowed, "a log is read with GET")
 		return
 	}
-	buf := newBuffer()
 	freq := faultRequest(r, false)
-	var d *download
-	var refused error
-	err := l.twin.Exclusive(func() error { //nolint:contextcheck // the request carries it
+	held := origin.Origin{Twin: l.twin, Fail: failTwin}
+	held.Run(w, r, func(r *http.Request) (origin.Answer, error) { //nolint:contextcheck // the request carries it
 		*l.requests++
 		id := requestID(*l.requests)
+		buf := origin.NewBuffer()
 		r, faulted, err := l.in.inject(buf, r, freq, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if rule, ok := faults.Deferred(r.Context()); ok {
 			faults.Write(buf, rule, faults.Request{Now: l.twin.Clock().Now(), RequestID: id})
 			faulted = true
 		}
 		if faulted {
-			githubHeaders(buf.header, r, buf.status, false, *l.requests)
-			return nil
+			githubHeaders(buf.Head, r, buf.Status, false, *l.requests)
+			return buf.Send, nil
 		}
-		d, refused = l.follow(r)
-		return nil
+		d, err := l.follow(r)
+		if err != nil {
+			return func(w http.ResponseWriter, _ *http.Request) { l.refuse(w, err) }, nil //nolint:nilerr // a refusal is an answer
+		}
+		return func(w http.ResponseWriter, r *http.Request) { l.send(w, r, d) }, nil
 	})
-	switch {
-	case err != nil:
-		writeTwinError(w, err)
-	case refused != nil:
-		l.refuse(w, refused)
-	case d == nil:
-		buf.writeTo(w)
-	default:
-		l.send(w, r, d)
-	}
 }
 
 // errLink means a link isn't one of the twin's as it was made, or its minute is over.
@@ -156,5 +149,5 @@ func (l *logDownloads) send(w http.ResponseWriter, r *http.Request, d *download)
 func logRefused(w http.ResponseWriter, status int, why string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)
-	_, _ = io.WriteString(w, why+"\n")
+	_, _ = io.WriteString(w, why+"\n") //nolint:gosec // G705: plain text, in the words of the twin
 }

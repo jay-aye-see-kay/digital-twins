@@ -31,6 +31,10 @@ type Domain struct {
 	// yet (actions_starts.go), and over those whose last job it ended.
 	starting []eventlog.Draft
 	over     []runningRun
+	// workflowsAt are the workflow files of the commits asked about, by commit, and
+	// filesRead each file that was read, by its text.
+	workflowsAt map[string][]workflowAt
+	filesRead   map[string]*readFile
 }
 
 // repoState is what the domain knows of one repository. It is created the
@@ -230,9 +234,10 @@ type reactionKey struct {
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
 func New(org *orgdomain.Domain) *Domain {
-	d := &Domain{org: org, blobs: blob.InlineOnly{}, repos: map[string]*repoState{}}
+	d := &Domain{org: org, blobs: blob.InlineOnly{}, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}}
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
+	org.KnowRunsNotStarted(d.countNotStarted, d.dismissRuns)
 	org.OnUnassigned(d.unassigned)
 	org.KnowBranches(d.hasBranch)
 	org.KnowRules(func(repo string) bool {

@@ -942,14 +942,9 @@ func files(t *testing.T, dir string) map[string][]byte {
 	return out
 }
 
-// TestInstallationTokensClone: an installation token clones a private
-// repository with contents=read, and one narrowed to other repositories, or
-// without contents, can't; a public repository is anyone's (card 081,
-// believed).
-func TestInstallationTokensClone(t *testing.T) {
-	t.Parallel()
-	g := newGitTwin(t)
-	var inst int64
+// installation is the ID of an App's installation in the base world.
+func (g *gitTwin) installation(app string) int64 {
+	g.t.Helper()
 	for line := range strings.Lines(string(world.BaseJSONL())) {
 		var ev struct {
 			Seq     int64  `json:"seq"`
@@ -959,12 +954,24 @@ func TestInstallationTokensClone(t *testing.T) {
 			} `json:"payload"`
 		}
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
-			t.Fatal(err)
+			g.t.Fatal(err)
 		}
-		if ev.Type == "app_installed" && ev.Payload.App == world.App {
-			inst = ev.Seq
+		if ev.Type == "app_installed" && ev.Payload.App == app {
+			return ev.Seq
 		}
 	}
+	g.t.Fatalf("no installation of %s", app)
+	return 0
+}
+
+// TestInstallationTokensClone: an installation token clones a private
+// repository with contents=read, and one narrowed to other repositories, or
+// without contents, can't; a public repository is anyone's (card 081,
+// believed).
+func TestInstallationTokensClone(t *testing.T) {
+	t.Parallel()
+	g := newGitTwin(t)
+	inst := g.installation(world.App)
 	events := fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":"narrow","login":%q,"installation":%d,"repositories":["api"]}}
 {"actor":"twin","type":"token_issued","payload":{"token":"no-contents","login":%q,"installation":%d,"permissions":{"metadata":"read"}}}`,
 		world.AppBot, inst, world.AppBot, inst)

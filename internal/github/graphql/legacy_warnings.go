@@ -75,9 +75,9 @@ func (r *Resolver) repoByNode(ctx context.Context, id string, n int64) (orgproj.
 // for each ID, however often it was given, in the order the document's fields
 // name them, then as a field lists them (believed, both). Fields resolve in
 // no fixed order, so the order they were found in would vary.
-func (w *legacyWarnings) addTo(resp *gqlgen.Response) {
+func (w *legacyWarnings) addTo(resp *gqlgen.Response) *gqlgen.Response {
 	if len(w.found) == 0 {
-		return
+		return resp
 	}
 	slices.SortStableFunc(w.found, func(a, b legacyFound) int { return compareLocations(a.at, b.at) })
 	var out []legacyWarning
@@ -98,4 +98,5 @@ func (w *legacyWarnings) addTo(resp *gqlgen.Response) {
 		resp.Extensions = map[string]any{}
 	}
 	resp.Extensions["warnings"] = out
+	return resp
 }

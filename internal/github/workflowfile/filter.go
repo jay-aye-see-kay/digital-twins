@@ -20,6 +20,7 @@ var ErrPattern = errors.New("pattern-unclear")
 const (
 	EventPush       = "push"
 	EventPull       = eventPull
+	EventPullTarget = eventPullTarget
 	EventMergeGroup = "merge_group"
 )
 

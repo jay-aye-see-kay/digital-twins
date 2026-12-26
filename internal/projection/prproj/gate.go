@@ -304,13 +304,7 @@ func (r *Reader) ConversationsOpen(ctx context.Context, v Viewer, p Pull) (bool,
 // required contexts, each context's latest status and each suite's latest
 // run of each name, as the rollup takes them (read_rollup.go).
 func gateOf(ctx context.Context, q projection.Querier, repoID int64, branch, sha, now string) (prdomain.ChecksGate, error) {
-	required, err := queryAll(ctx, q, func(rows *sql.Rows) (prdomain.GateRequirement, error) {
-		var x prdomain.GateRequirement
-		err := rows.Scan(&x.Context, &x.App)
-		x.App = strings.ToLower(x.App)
-		return x, scanErr(err)
-	}, `SELECT c.context, COALESCE(a.slug, '') FROM branch_layer_checks c LEFT JOIN apps a ON a.id = c.app_id
-		WHERE c.repo_id = ? AND c.branch = ? ORDER BY c.ruleset_id, c.rule_id, c.position`, repoID, branch)
+	required, err := gateRequired(ctx, q, repoID, branch)
 	if err != nil {
 		return prdomain.ChecksGate{}, err
 	}
@@ -318,7 +312,19 @@ func gateOf(ctx context.Context, q projection.Querier, repoID int64, branch, sha
 	if err != nil {
 		return prdomain.ChecksGate{}, err
 	}
-	return prdomain.Gate(prdomain.RequiredOnce(required), reports), nil
+	return prdomain.Gate(required, reports), nil
+}
+
+// gateRequired are the contexts that a branch's layers require, each once.
+func gateRequired(ctx context.Context, q projection.Querier, repoID int64, branch string) ([]prdomain.GateRequirement, error) {
+	required, err := queryAll(ctx, q, func(rows *sql.Rows) (prdomain.GateRequirement, error) {
+		var x prdomain.GateRequirement
+		err := rows.Scan(&x.Context, &x.App)
+		x.App = strings.ToLower(x.App)
+		return x, scanErr(err)
+	}, `SELECT c.context, COALESCE(a.slug, '') FROM branch_layer_checks c LEFT JOIN apps a ON a.id = c.app_id
+		WHERE c.repo_id = ? AND c.branch = ? ORDER BY c.ruleset_id, c.rule_id, c.position`, repoID, branch)
+	return prdomain.RequiredOnce(required), err
 }
 
 // gateReports are what has been reported on a commit, for the gate.
@@ -329,6 +335,36 @@ func gateReports(ctx context.Context, q projection.Querier, repoID int64, sha, n
 	}
 	runs, err := gateRuns(ctx, q, repoID, sha, now)
 	return append(reports, runs...), err
+}
+
+// gateReports is the same with the workflow runs that couldn't be started on the commit
+// (prdomain.WithMissing), as the domain has it. A tick can't: the domain says which those are
+// after it. So what a tick kept of the gate is asked again where one is missing (missingGate).
+func (e *env) gateReports(ctx context.Context, repoID int64, sha, now string) ([]prdomain.GateReport, error) {
+	reports, err := gateReports(ctx, e.db, repoID, sha, now)
+	if err != nil {
+		return nil, err
+	}
+	missing, err := e.missingOn(ctx, repoID, sha)
+	return prdomain.WithMissing(reports, missing), err
+}
+
+// missingGate is the gate on a commit where a run is missing. ok is false where none is.
+func (e *env) missingGate(ctx context.Context, repoID int64, branch, sha string) (g prdomain.ChecksGate, ok bool, err error) {
+	missing, err := e.missingOn(ctx, repoID, sha)
+	if err != nil || len(missing) == 0 {
+		return g, false, err
+	}
+	now, err := one[string](ctx, e.db, `SELECT `+projection.ReadNow)
+	if err != nil {
+		return g, false, err
+	}
+	required, err := gateRequired(ctx, e.db, repoID, branch)
+	if err != nil {
+		return g, false, err
+	}
+	reports, err := gateReports(ctx, e.db, repoID, sha, now)
+	return prdomain.Gate(required, prdomain.WithMissing(reports, missing)), true, err
 }
 
 // gateStatuses are each context's latest status on a commit, for the gate.
@@ -370,16 +406,18 @@ func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now 
 		name, status, slug string
 		conclusion         sql.NullString
 		older              bool
+		workflow           string // of a workflow run's job
 	}
 	runs, err := queryAll(ctx, q, func(rows *sql.Rows) (run, error) {
 		var x run
-		return x, scanErr(rows.Scan(&x.suite, &x.name, &x.status, &x.conclusion, &x.slug, &x.older))
+		return x, scanErr(rows.Scan(&x.suite, &x.name, &x.status, &x.conclusion, &x.slug, &x.older, &x.workflow))
 	}, `SELECT c.suite_id, c.name,
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'completed' ELSE c.status END,
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'stale' ELSE c.conclusion END,
 			a.slug,
 			c.job IS NOT NULL AND c.suite_id NOT IN (SELECT max(s.id) FROM check_suites s JOIN workflow_runs wr ON wr.suite_id = s.id
-				WHERE s.repo_id = ?2 AND s.head_sha = ?3 GROUP BY wr.workflow_id)
+				WHERE s.repo_id = ?2 AND s.head_sha = ?3 GROUP BY wr.workflow_id),
+			CASE WHEN c.job IS NOT NULL THEN COALESCE((SELECT w.path FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.suite_id = c.suite_id), '') ELSE '' END
 		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 AND c.superseded = 0 ORDER BY c.id DESC`, now, repoID, sha)
 	if err != nil {
 		return nil, err
@@ -398,7 +436,7 @@ func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now 
 		latest[k] = true
 		reports = append(reports, prdomain.GateReport{
 			Context: x.name, Run: true, App: strings.ToLower(x.slug),
-			State: prdomain.RunGateState(prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)), Older: x.older,
+			State: prdomain.RunGateState(prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)), Older: x.older, Workflow: x.workflow, Suite: x.suite,
 		})
 	}
 	return reports, nil
@@ -411,7 +449,7 @@ func (e *env) layerChecks(ctx context.Context, repoID int64, layers []prdomain.L
 	if err != nil {
 		return nil, err
 	}
-	reports, err := gateReports(ctx, e.db, repoID, sha, now)
+	reports, err := e.gateReports(ctx, repoID, sha, now)
 	if err != nil {
 		return nil, err
 	}
@@ -477,6 +515,7 @@ func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull, layers []prd
 	if !head.Valid {
 		return MergeChecks{}, fmt.Errorf("%w: pull request %d has no head commit", ErrInconsistent, p.ID)
 	}
+	r.NoteMissing(ctx, e.repos[p.RepoID].FullName(), head.String)
 	gates, err := e.layerChecks(ctx, p.RepoID, layers, head.String)
 	return MergeChecks{Gates: gates, Behind: inHead.Valid && inHead.Int64 == 0}, err
 }

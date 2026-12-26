@@ -80,8 +80,6 @@ func applyNPMPublished(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkg
 		}
 	}
 	// The domain has refused a repository the field may not link to.
-	if source, ok := contents.SourceRepo(); ok {
-		return linkPublished(ctx, tx, n, source)
-	}
-	return nil
+	source, _ := contents.SourceRepo()
+	return linkPublished(ctx, tx, ev, n, source)
 }

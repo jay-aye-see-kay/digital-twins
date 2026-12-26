@@ -19,11 +19,12 @@ The gh CLI is a consumer the twin is checked against (`TestGhCLI`, `TestGhDiffer
 2. Regenerate the queries gh sends: start a twin as `scripts/gh-queries.sh`'s header says, and run it. It talks only to the twin.
 3. Run the tests and update what the new gh changed (as card 104 did for advanced search). A command that now differs from its recording against real GitHub is declared in `declaredGhDiffs` with its cause; the recording is not edited, and is re-recorded when the test org is available ([fidelity](fidelity.md)).
 
-npm is another consumer the twin is checked against (`TestNPM…` in `internal/github/registry/npm`, `internal/server` and `internal/npmdoc/npmtest`), pinned with its node the same way: `Pin` and `NodePin` in `internal/npmdoc/npmtest`. The flake has nixpkgs' `nodejs`, whose npm comes with it. To re-pin:
+npm is another consumer the twin is checked against (`TestNPM…` in `internal/github/registry/npm`, `internal/server`, `internal/npmdoc/npmtest` and `internal/npm`), pinned with its node the same way: `Pin` and `NodePin` in `internal/npmdoc/npmtest`. The flake has nixpkgs' `nodejs`, whose npm comes with it. To re-pin:
 
 1. In `nix develop`, run `npm --version` and `node --version`, and set both.
 2. Take the body of a publish again, which the tests compare with what npm sends: `TWIN_NPM_CAPTURE=$PWD/internal/github/registry/npm/testdata/publish.body mise run t -- ./internal/github/registry/npm -run 'TestNPMPublishes$'`. It talks only to the twin.
-3. Read what changed in it, run the tests, and fix what the new npm does otherwise: what it retries, its error codes, and the members of a manifest it normalises, which decide a webhook's [`npm_metadata`](packages.md#webhooks).
+3. Take what its commands ask npm's registry for again, which [the description of npm's API](npm.md#what-holds-it-to-the-evidence) is held against: `TWIN_NPM_SENT=1 mise run t -- ./internal/npm/spec -run 'TestNPMSends$'`.
+4. Read what changed in both, run the tests, and fix what the new npm does otherwise: what it retries, its error codes, and the members of a manifest it normalises, which decide a webhook's [`npm_metadata`](packages.md#webhooks).
 
 Without the pinned gh or npm the tests that need it are skipped, and say why; `TWIN_GH_REQUIRED`, which `check`, `verify` and the release gate set, makes them fail for either.
 

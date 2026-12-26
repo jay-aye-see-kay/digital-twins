@@ -89,7 +89,7 @@ flowchart TD
     git --> tw
     gq --> tw
     rt --> tw
-    pkg["container, npm: requests on<br/>origins of their own"] -->|"registry: decide holding the lock"| tw
+    pkg["container, npm: requests on<br/>origins of their own"] -->|"engine/origin: decide holding the lock"| tw
     pkg <-->|"then stream, no lock"| bl
     tw["twin.Twin on engine.Shell: one mutex<br/>Log + Clock + Projection"]
 ```
@@ -100,7 +100,7 @@ flowchart TD
 - `internal/github/gitserve` serves git's smart HTTP endpoints ([git](git.md)).
 - `internal/github/registry` is the [package registries' origins](packages.md#origins).
 - `internal/github/auth` turns credentials into a viewer for both APIs.
-- `cmd/github-twin` is flags, seed file, the listeners and graceful shutdown (`serve.go`): the API's requests in progress have 5 s to finish, a registry's none, and the twin is closed once no handler is running.
+- `cmd/github-twin` is flags, seed file and the listeners, on [what every twin's command has](#a-twins-command). At the stop the API's requests in progress have 5 s to finish and a registry's none.
 
 ## The engine
 
@@ -114,17 +114,44 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 | The observers' order, and the wake of who waits for a change | `Around`: observers before and after the projection, for what isn't in it, as the [outbox](#the-outbox) and the events feed are |
 | The one append function, for the harness's lines and for handlers | `Admit`: the refusals only those observers can make, asked before an append |
 | `/_twin`'s status, events, clock, dropped events and blobs, and the reading of a request's body before the twin is held (`internal/engine/control`); the `Date` of every answer (`internal/engine/dated`) | `control.Routes`: the rest |
+| [Answering without holding the twin](#answering) for as long as a client takes, and the root of the addresses in an answer (`internal/engine/origin`) | Its routes, and the shape of its own 500 |
+| The signature of an address that needs no credential, by a key from the seed (`internal/engine/signed`) | What is signed, how it is written, and when it ends |
+| [A command's](#a-twins-command) flags for the seed and the clock, and its stop (`internal/engine/command`) | The rest of its flags, and its origins |
+| A story's log and the cursor that dates its events (`internal/engine/storyline`) | The builder: who does what, in the service's words |
 
 - **`engine.New` returns two things.** The `Shell`, which anybody may use: each method takes the lock. And `Held`, for the package that makes the twin alone: what is right only while the lock is held (append, wake, look at the log), and the lock itself for a call that must let go between two holds. So the server can't reach the log past the append function.
 - **Fault rules and consistency settings are at `/_twin/faults` and `/_twin/consistency` in every twin, in its own words.** What a rule matches and does, and what can lag, are the service's: GitHub's stay in `faultdomain` and `consistdomain`. What is the same is that each is an event the harness causes, and `control.Causes`, `Clears` and `Reads` make such an endpoint.
 - **Runner rules are at `/_twin/runners`** in a twin that has jobs, the same in each but for how a job ends: [runners](runners.md).
 - **The harness is `twin` in every log** (`eventlog.HarnessActor`).
 - **An event only the twin records** (an attempt at a delivery) says so itself, as an `eventlog.SelfRecorded`: a seed may have it, `POST /_twin/events` may not.
-- **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` only the engine, and nothing else imports `internal/buildkite`. `internal/npmdoc`, [what npm's protocol says](npm.md#npms-documents), imports no twin either.
+- **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` and `internal/npm` nothing of another twin's, and nothing else imports them. Two packages are beside the engine for any twin: `internal/npmdoc`, [what npm's protocol says](npm.md#npms-documents), and `internal/restdesc`, which reads a description of a REST API for a generator and holds bodies against it. Neither imports a twin.
 - **The goroutine that works on a wall clock is [the outbox's](#the-outbox)** (`KeepDelivering`). In a twin without one, what falls due on a wall clock is released by the next request.
 - **Not in the engine**: **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
 
 `internal/engine/control/toy_test.go` is the smallest whole twin: doorbells, on all of the above.
+
+### Answering
+
+A handler never writes to a client while it holds the twin. `origin.Origin` is a twin and how it says that it failed, and has two ways:
+
+|  | For | Holding the twin | Once it is let go |
+| --- | --- | --- | --- |
+| `Run(w, r, decide)` | What is long, or takes the client's bytes: a blob, an upload | `Decide(r) (Answer, error)` reads and writes the twin and may open a blob. It has no `ResponseWriter`, and reading the request's body is an error | The `Answer(w, r)` reads the body and writes, for as long as the client takes. It may call `Run` again |
+| `Holding(handler)` | An API whose answers fit in memory, such as a generated server's | The handler runs as any does, its body read before (`control.ReadBody`), and writes to a `Buffer` | The `Buffer` is sent. What is too long for one, such as a job's log, the handler leaves with `origin.Later`: an `Answer` that is written then, behind the headers so far |
+
+- **An error is the twin's own**, a 500 that begins with `twin error:` or `twin broken:`. A refusal of the service's is an answer.
+- **`origin.Blob(store, digest, header)`** opens a blob and is the `Answer` that streams it, or the `Range` asked for; `Whole` gives all of it and speaks of no ranges. The file is open from the decision on, so what happens to its events meanwhile doesn't end the stream.
+- **GitHub's API has a wrapper of its own** (`exclusive`), around the same `Buffer`: its headers, faults and shared cache are worked out holding the twin.
+- **`control.Beside(api, control)`** is how an API and `/_twin` share an origin, with every path as it was asked for. GitHub's has an `http.ServeMux`, which cleans one first.
+
+`toy_origin_test.go` has the doorbells film who rings: a client that reads a long film slowly holds nobody up.
+
+### A twin's command
+
+- **`command.Seeded`** is `-seed-file`, `-clock`, `-clock-start` and `-clock-step`, read with the command's own flags. Each falls back to a variable behind the twin's prefix (`command.Env`).
+- **`command.Serve`** serves each origin until the command is told to stop or one of them fails. When it returns no handler is running, so the twin and its files can be closed.
+- **`Server.Grace`** is how long the requests in progress have to finish. What is left after it is cut off, and the command says so. An origin that streams has none, as a transfer can take minutes.
+- **`Server.Interrupts`** ends those requests' contexts at once, for an origin where one can wait (`/_twin/webhooks/wait`). It is on for all of GitHub's. A request whose body comes after the stop is then a 500 of the twin's; in Buildkite's twin, which has nothing that waits, it is answered.
 
 ### The outbox
 
@@ -132,17 +159,17 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 
 | The outbox has | A twin gives |
 | --- | --- |
-| Each call's ID, state and attempt, and the checks of an attempt as a log is loaded | `Rules.Owes`: the calls an event causes, each a URL, headers, body and due time, or the reason it can't be made |
+| Each call's ID, state and attempt, and the checks of an attempt as a log is loaded | `Rules.Owes`: the calls an event causes, each a URL, headers, body, due time and maybe a stamp, or the reason it can't be made |
 | Sending: one at a time, on every clock, to [allowed](webhooks.md#outbound-access) targets, and an `Outcome` in no service's words | `Rules.Attempt`: the event that records an outcome, in a type and words of its own. `Config.Timeout`: how long an answer may take |
 | What each [effect](webhooks.md#faults-and-disorder) does | `Call.Fault`: which calls, by its own fault rules |
 | `/_twin/webhooks`, `deliver` and `wait` | `Routes(show)`: a call as its JSON shows it |
 
 - **It plugs in by `Around`**, as an observer after the projection, and `Loaded` gives it the lock once `engine.New` has returned.
-- **A signature is a header.** It is made with the body, as the call is derived, so a time in it is the event's.
+- **A signature is a header.** It is made with the body, as the call is derived. One over the time of sending is `Call.Stamp`'s, headers made as the call is taken to be sent, off the twin's clock: [Buildkite's](buildkite.md#the-request) are.
 - **What a failure leads to is a rule like any other.** An attempt is an event, and `Owes` is asked about it too: GitHub's owes nothing for one. There is no setting for retries.
 - **One twin has one outbox**, whatever kinds of calls it owes: `Call.About` tells them apart, and one is in flight at a time across all.
 
-`internal/engine/control/toy_outbox_test.go` has the doorbells call a chime, signed with a time, and an API, with a token.
+`internal/engine/control/toy_outbox_test.go` has the doorbells call a chime, signed with the time it is sent, and an API, with a token.
 
 ## Concurrency
 
@@ -187,6 +214,7 @@ A token is declared by an event, so it goes through the one append function like
 - A user issues their own token (a personal access token). The harness (`twin`) may issue one for anyone, a bot's included, so a test can skip the App's JWT exchange ([Apps](#apps)).
 - A token is 1 to 255 letters, digits, `_`, `.` or `-`; it is unique and case-sensitive, and kept as it is. They are fixtures, never real credentials.
 - The projection stores it in `tokens` (orgproj), so a token dated in the future isn't a credential until the clock reaches it, and the control plane can issue one mid-test.
+- **A GitHub Actions job's token** has an event of its own, `job_token_issued`, and the control plane's `POST /_twin/actions/token` appends it: [job tokens](actions.md#job-tokens). No `token_issued` makes one.
 - `token_revoked` `{token}` ends a token for good, and its string is never issued again: a bot revokes its own (`DELETE /installation/token`), the harness any. A user's token never expires (believed, simpler than GitHub: a classic token can; see [token lifecycle](../tasks/backlog/token-lifecycle.md)).
 - A user's token is a classic OAuth token and must list its `scopes` (`[]` for none), each one of GitHub's classic scopes, none twice. `oauth_client_id` is optional: the OAuth app that minted it (gh's is `178c6fc778ccc68e1d6a`). A bot's token has neither: an installation token has permissions, not scopes.
 
@@ -212,7 +240,7 @@ sequenceDiagram
 - **The JWT** (`auth/jwt.go`): RS256 only, `iss` the App's client ID or ID, `iat` not in the future and `exp` after now and at most ten minutes away, all on the simulated clock. It is taken only as `Authorization: Bearer` (captured: gh's `token` scheme is refused), and only on the App's own operations: `GET /app`, its installations and the three installation lookups, suspending one and unsuspending it, its webhook's configuration, and making a token. Anything else there (a user's token, no credential) is 401 "A JSON web token could not be decoded" from the API, with no rate-limit or version headers (captured: `org-users`, every persona). GitHub's messages for an expired JWT, one too long-lived and one issued later are believed. `GET /apps/{slug}` takes a JWT or any token. A JWT anywhere else is looked up as a token: 401 "Bad credentials".
 - **Installation tokens.** `POST /app/installations/{id}/access_tokens` appends `token_issued` by the bot, with `installation` (its `app_installed` sequence), `expires_at` an hour on the clock, and `repositories` and `permissions` when the body narrows them; asking for more than the installation holds is a 422 (believed wording) and appends nothing. The token is `ghs_` and 36 letters and digits from the seeded source. An expired token, a revoked one, and one whose installation is gone are 401 "Bad credentials". A harness token may name no installation (the bot's first) and no expiry. A narrowed token's permissions are capped at what its installation holds now: one the installation loses later is gone from the token too (`orgdomain.Capped`). An empty `permissions`, `repositories` or `repository_ids` narrows the token to nothing, live and after replay. That is believed: GitHub's description gives everything only when they are "not specified", or not used, and no capture sends an empty one.
 - **Suspended installations.** The App suspends its installation with `PUT /app/installations/{id}/suspended` and its JWT (204; 404 for one that isn't its own), and lifts that with `DELETE`. An owner of the organisation does both on github.com, so only the seed or `/_twin/events` tells of it: `app_installation_suspended` and `app_installation_unsuspended`, `{"app", "org"}`. The installation stays, is listed, and has `suspended_at` and `suspended_by` wherever it is read. "The app's access to the GitHub API or webhook events is blocked for that account" (the pinned description), so none of its tokens works and none can be made, but GitHub's words for that aren't documented: REST, GraphQL, git and the registries answer 501 by name, without looking at what is asked. A token made before works again afterwards, until its hour is over. The App's own operations, with the JWT, go on. A seeded event that names a suspended `installation` is refused; one that names none isn't checked. All of it is believed, with [open questions](webhooks.md#open-questions) W160 to W167; the deliveries are in [webhooks](webhooks.md#who-gets-a-delivery).
-- **Permissions decide each operation.** Each REST operation's row in the [operations table](../internal/github/optable/optable.go) has its `X-Accepted-GitHub-Permissions`, sent on every answer to an installation token, and the sets of which the token must hold one. Without one, the answer is 403 "Resource not accessible by integration" before the operation runs; `metadata=read` is always held. GraphQL's fields have the same gate (`graphql/apps.go`), by field and by the type of what a field resolves to (so `node(id:)` can't get round it): FORBIDDEN with the rest of the data.
+- **Permissions decide each operation.** Each REST operation's row in the [operations table](../internal/github/optable/optable.go) has its `X-Accepted-GitHub-Permissions`, sent on every answer to an installation token, and the sets of which the token must hold one. Without one, the answer is 403 "Resource not accessible by integration" before the operation runs; `metadata=read` is always held. GraphQL's fields have the same gate (`graphql/apps.go`), by field and by the type of what a field resolves to (so `node(id:)` can't get round it): FORBIDDEN with the rest of the data. A public repository's git data takes no permission over either ([who may read it](domain-git.md#who-may-read-it)), and a test compares what the two ask.
 - **A token's reach.** A token reaches only its own installation's organisation, and of it only the repositories the installation covers and the token was narrowed to (`orgproj.Grant.Reaches`; `Reader.GrantCovers` adds a selected installation's repositories, for the writes to [comments, reviews and threads](app-writers.md#what-the-code-does-now) and checks). Its bot is one actor for every installation of its App, so this is the token's, not the bot's: the projection keeps each live token's own permission rows, and a read made with the token binds them (`orgproj.AccessKey`, from the credential in the request's context), so every lookup and list (an organisation's repositories, search, a team's, stars, pull requests, `node(id:)`) holds only what it reaches. Any other private repository is a 404 (NOT_FOUND), a write to a public one it doesn't reach a 403 (FORBIDDEN), and a team or concealed member is shown by the token's own `members` permission. Git clones follow it too: contents=read and the reach for a private repository. A write's event names the token's installation (`installation` in the envelope, [event log](event-log.md#jsonl)), and the domain checks the bot's role through that installation only. Believed, from GitHub's docs on installation tokens.
 - **Writes.** `auth.MayWrite` is the one rule for who may write, called by each API's write gate (`rest.service.writeGate`, `graphql.Resolver.writeGate`): a user's token may try any write; the JWT only the App's own (making a token, configuring its webhook); an installation token revoking itself, and a write it holds the permission for. Each write says how it treats an App (its row in the operations table in REST, `mutationWrites` in GraphQL): a repository's settings, deletion and collaborators are the bot's with `administration=write`, and the domain then checks the bot's role (`orgdomain.BotLevel`: admin with administration write, write with contents write, else read) as anyone's; an organisation's settings and blocks and creating a repository are "not implemented" for a bot; a pull request's comments are the bot's own to write with `issues` or `pull_requests` ([App writers](app-writers.md#marker-comments)), and its reviews, inline comments and threads with `pull_requests` ([with limits](app-writers.md#reviews), and `contents` too to [resolve](app-writers.md#inline-comments-and-threads)); a user's own writes (`/user/...`, an invitee's answer) are the 403. A write not listed refuses Apps.
 - **Who sees an App, and who installs it.** An App is private unless `app_registered` says `public`. `GET /apps/{slug}` and GraphQL's `node(id:)` of a private `App` answer its bot (a JWT or a token) and its owner; anyone else gets 404 or NOT_FOUND (the test org: a private App is a 404 to other users). A private App installs only on the organisation that owns it; a public one on any, and anyone sees it (believed, GitHub's docs: "Private GitHub Apps can only be installed on the account that owns the app", and `GET /apps/{app_slug}` needs no authentication for a public App). `GET /users/{slug}[bot]` is the bot, type `Bot`.
@@ -290,13 +318,15 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `DELETE /_twin/faults` | Clear the rules: a `faults_cleared` event |
 | `GET /_twin/consistency` | The [consistency settings](consistency.md) in force: `updated_at_delay`, `mergeable_delay`, `mergeable_push_delay`, `push_visibility_delay`, `search_delay`, `issue_lists_exclude_pulls`, `anonymous_cache`, `webhook_delay`, `events_delay`, `repo_setup_delay` |
 | `POST /_twin/consistency` | Change some of them (`at` optional): a `consistency_set` event, appended and answered as `POST /_twin/events` does |
-| `GET /_twin/actions` | Whether the twin [starts workflow runs](actions.md#the-switch) by itself (`start_runs`), the `repositories` the harness said something else of, and `not_started`: the [runs it couldn't start](actions.md#a-run-that-isnt-started), each with its event, file, commit, who refuses it and the `reasons` |
+| `GET /_twin/actions` | Whether the twin [starts workflow runs](actions.md#the-switch) by itself (`start_runs`), the `repositories` the harness said something else of, and `not_started`: the [runs it couldn't start](actions.md#a-run-that-isnt-started), each with its event, file, commit, who refuses it the `reasons`, and the `checks` it would have. [Answers about checks say so too](checks.md#a-check-that-is-missing) |
 | `POST /_twin/actions` | Turn that off or on: `{"start_runs": false}`, with a `repo` for one alone (`at` optional): a `workflow_runs_set` event, appended and answered as `POST /_twin/events` does |
+| `POST /_twin/actions/dismiss` | Forget [runs that weren't started](actions.md#a-run-that-isnt-started): `{"repo"}`, with a `seq` or a `path` for some: a `workflow_runs_dismissed` event. 422 if there is none |
 | `GET /_twin/limits` | GitHub's limits the harness may set: `invitation_rate_limit` (null, GitHub's 50 or 500 by organisation, until it is set) and `invitation_lifetime` in seconds (default 604800, 0 for never) ([rate limits](rate-limits.md#invitations)) |
 | `POST /_twin/limits` | Change one or both (`at` optional): an `invitation_limits_set` event, appended and answered as `POST /_twin/events` does |
 | `GET /_twin/webhooks` | The deliveries webhooks are owed, Apps', repositories' own and organisations' own, each with its request, or why the twin can't make it, and what the consumer answered ([webhooks](webhooks.md#driving-it)) |
 | `POST /_twin/webhooks/deliver` | Send what is due, one by one, until nothing is: `{"max", "from_sequence"}`, both optional. Answers what was sent and whether all is `settled`; 409 on a wall clock or while another runs, 503 if it was cut short ([webhooks](webhooks.md#driving-it)) |
 | `POST /_twin/webhooks/wait` | Answer once every delivery is settled, or an event of a type has come: `{"settled": true}` or `{"until": {"type", "after"}}`, with `timeout` in real seconds. 408 if it passes, 409 if a blocked delivery means it never settles ([webhooks](webhooks.md#driving-it)) |
+| `POST /_twin/actions/token` | Give a job of a workflow run that is in progress its `GITHUB_TOKEN`: `{"job": <ID>}`, and `token` for a string of your own. 201 with `token`, `expires_at`, `permissions`, `repository` and `job`; 422 for a job that isn't running or has one ([job tokens](actions.md#job-tokens)) |
 | `GET /_twin/blobs` | `{"blobs": [{"digest", "size", "inline"}]}`: each [blob](packages.md#the-blob-store) the log names, once, in the log's order. One that isn't `inline` has to be moved beside `GET /_twin/events` |
 | `GET /_twin/blobs/{digest}` | A stored blob's bytes, or a `Range` of them, whether or not the log names it. 404 if it isn't there |
 | `PUT /_twin/blobs/{digest}` | Store the body, of any size: 201 `{"digest", "size"}`. 422 if it isn't the digest's, 400 for a digest that isn't `sha256:` and lowercase hex |

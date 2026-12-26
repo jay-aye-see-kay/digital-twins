@@ -18,12 +18,12 @@
 package server
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
@@ -31,6 +31,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -120,7 +121,7 @@ type holder interface {
 // rules, and a rule that fires answers instead of the handler (faults.go).
 func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *injector, cache *sharedCache) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		buf := newBuffer()
+		buf := origin.NewBuffer()
 		var freq faultdomain.Request
 		if in != nil {
 			freq = faultRequest(r, graphQL)
@@ -139,14 +140,18 @@ func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *i
 				}
 			}
 			if !faulted {
-				next.ServeHTTP(buf, r)
+				ctx, missing := prproj.WithMissingRuns(r.Context())
+				next.ServeHTTP(buf, r.WithContext(ctx))
+				if !graphQL { // whose answer has them itself
+					sayMissing(buf.Head, missing.Runs(false))
+				}
 			}
 			*requests++
-			status := buf.status
+			status := buf.Status
 			if status == 0 {
 				status = http.StatusOK
 			}
-			githubHeaders(buf.header, r, status, graphQL, *requests)
+			githubHeaders(buf.Head, r, status, graphQL, *requests)
 			if cache != nil && !faulted {
 				return cache.serve(r, buf, status)
 			}
@@ -157,9 +162,9 @@ func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *i
 			return
 		}
 		if r.Method == http.MethodHead && !graphQL {
-			buf.dropBody()
+			buf.DropBody() // captured: root 007, 014, 021 and 028, and 013 of a 304
 		}
-		buf.writeTo(w)
+		buf.Send(w, r)
 	})
 }
 
@@ -167,10 +172,16 @@ func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *i
 // error shape with 500, which GitHub's own APIs can send but never with this
 // message.
 func writeTwinError(w http.ResponseWriter, err error) {
-	status := http.StatusInternalServerError
-	body := errorBody{Message: "twin error: " + err.Error(), Status: "500"}
-	if errors.Is(err, twin.ErrBroken) {
-		body.Message = "twin broken: " + err.Error()
-	}
-	control.WriteJSON(w, status, body)
+	failTwin(w, origin.Failure(err))
+}
+
+// failTwin is writeTwinError with the words of an error.
+func failTwin(w http.ResponseWriter, message string) {
+	control.WriteJSON(w, http.StatusInternalServerError, errorBody{Message: message, Status: "500"})
+}
+
+// errorBody is the shape of the twin's own error responses.
+type errorBody struct {
+	Message string `json:"message"`
+	Status  string `json:"status,omitempty"`
 }

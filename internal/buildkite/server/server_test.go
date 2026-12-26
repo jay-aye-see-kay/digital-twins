@@ -13,11 +13,12 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/restdesc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -79,15 +80,24 @@ func store(tb testing.TB) *blob.Store {
 // loadWith is load with the logs and artifacts that are in a store.
 func loadWith(t *testing.T, seed []byte, clk *clock.Clock, blobs *blob.Store) *fixture {
 	t.Helper()
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: blobs})
+	return loadConfig(t, twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: blobs})
+}
+
+// loadConfig is a twin of a config, whose webhooks have the server's address.
+func loadConfig(t *testing.T, cfg twin.Config) *fixture {
+	t.Helper()
+	srv := httptest.NewUnstartedServer(nil)
+	url := "http://" + srv.Listener.Addr().String()
+	cfg.Webhooks = rest.NewWebhookBodies(url)
+	tw, err := twin.New(cfg)
 	if err != nil {
+		srv.Close()
 		t.Fatal(err)
 	}
-	h, err := server.New(tw, "")
-	if err != nil {
+	if srv.Config.Handler, err = server.New(tw, ""); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(h)
+	srv.Start()
 	t.Cleanup(func() {
 		srv.Close()
 		_ = tw.Close()
@@ -96,7 +106,7 @@ func loadWith(t *testing.T, seed []byte, clk *clock.Clock, blobs *blob.Store) *f
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{t: t, twin: tw, url: srv.URL, desc: desc}
+	return &fixture{t: t, twin: tw, url: url, desc: desc}
 }
 
 // at is base on a manual clock, 18 seconds into a minute after the seed.

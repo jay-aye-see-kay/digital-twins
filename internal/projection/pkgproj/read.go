@@ -137,7 +137,7 @@ func NewReader(p *projection.Projection) *Reader { return &Reader{p: p} }
 // from a repository the token reaches (access.go).
 const (
 	packagesFrom = `FROM packages p JOIN actors o ON o.id = p.owner_id JOIN (SELECT ? AS key) viewer`
-	readable     = `(p.deleted_at IS NULL AND (p.visibility = 'public' OR ` + userRole + ` IS NOT NULL OR (p.inherits AND ` + covered + `)))`
+	readable     = `(p.deleted_at IS NULL AND (p.visibility = 'public' OR ` + userRole + ` IS NOT NULL OR (` + covered + ` AND (p.inherits OR ` + byJob + `))))`
 	isNamed      = `o.login_key = ? AND p.type = ? AND p.name = ?` // deleted or not
 	isPackage    = isNamed + ` AND p.deleted_at IS NULL`
 
@@ -176,9 +176,9 @@ func (r *Reader) Package(ctx context.Context, v orgproj.Viewer, n pkgdomain.Name
 // Packages lists an account's packages that the viewer can read, in the order
 // they were first published (believed: GitHub doesn't document one). An account
 // that doesn't exist has none. An installation's token gets no list, as only REST
-// has one and it takes none (ErrIntegration).
+// has one and it takes none (ErrIntegration), but for a job's.
 func (r *Reader) Packages(ctx context.Context, v orgproj.Viewer, owner string, q PackageQuery) (projection.Paged[Package], error) {
-	if isBot(v) {
+	if g := orgproj.CredentialFrom(ctx).Installation; isBot(v) && (g == nil || g.Job == 0) {
 		return projection.Paged[Package]{}, ErrIntegration
 	}
 	conds, args := []string{`o.login_key = ?`}, []any{orgdomain.Fold(owner)}

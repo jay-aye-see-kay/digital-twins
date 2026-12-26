@@ -140,6 +140,18 @@ type Handler interface {
 	//
 	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds
 	BuildsListBuildsForPipeline(ctx context.Context, params BuildsListBuildsForPipelineParams) ([]Build, error)
+	// BuildsRebuildBuild implements builds/rebuild-build operation.
+	//
+	// Rebuild a build.
+	//
+	// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/rebuild
+	BuildsRebuildBuild(ctx context.Context, params BuildsRebuildBuildParams) (*Build, error)
+	// BuildsRetryFailedJobsForBuild implements builds/retry-failed-jobs-for-build operation.
+	//
+	// Retry failed jobs for a build.
+	//
+	// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/retry_failed_jobs
+	BuildsRetryFailedJobsForBuild(ctx context.Context, params BuildsRetryFailedJobsForBuildParams) (*Build, error)
 	// ClustersGetCluster implements clusters/get-cluster operation.
 	//
 	// Get a cluster.
@@ -152,6 +164,18 @@ type Handler interface {
 	//
 	// GET /v2/organizations/{org.slug}/clusters
 	ClustersListClusters(ctx context.Context, params ClustersListClustersParams) ([]Cluster, error)
+	// JobsCancelJob implements jobs/cancel-job operation.
+	//
+	// Cancel a job.
+	//
+	// PUT /v2/organizations/{org.slug}/jobs/{job.id}/cancel
+	JobsCancelJob(ctx context.Context, params JobsCancelJobParams) (*Job, error)
+	// JobsCancelJobInBuild implements jobs/cancel-job-in-build operation.
+	//
+	// Cancel a job.
+	//
+	// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/cancel
+	JobsCancelJobInBuild(ctx context.Context, params JobsCancelJobInBuildParams) (*Job, error)
 	// JobsGetJob implements jobs/get-job operation.
 	//
 	// Get a job.
@@ -170,6 +194,72 @@ type Handler interface {
 	//
 	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs
 	JobsListJobs(ctx context.Context, params JobsListJobsParams) (*JobList, error)
+	// JobsRetryJob implements jobs/retry-job operation.
+	//
+	// Retry a job.
+	//
+	// PUT /v2/organizations/{org.slug}/jobs/{job.id}/retry
+	JobsRetryJob(ctx context.Context, params JobsRetryJobParams) (*Job, error)
+	// JobsRetryJobInBuild implements jobs/retry-job-in-build operation.
+	//
+	// Retry a job.
+	//
+	// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/retry
+	JobsRetryJobInBuild(ctx context.Context, params JobsRetryJobInBuildParams) (*Job, error)
+	// JobsUnblockJob implements jobs/unblock-job operation.
+	//
+	// Unblock a job.
+	//
+	// PUT /v2/organizations/{org.slug}/jobs/{job.id}/unblock
+	JobsUnblockJob(ctx context.Context, params JobsUnblockJobParams) (*Job, error)
+	// JobsUnblockJobInBuild implements jobs/unblock-job-in-build operation.
+	//
+	// Unblock a job.
+	//
+	// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/unblock
+	JobsUnblockJobInBuild(ctx context.Context, params JobsUnblockJobInBuildParams) (*Job, error)
+	// NotificationServicesCreateNotificationService implements notification-services/create-notification-service operation.
+	//
+	// Create a notification service.
+	//
+	// POST /v2/organizations/{org.slug}/services
+	NotificationServicesCreateNotificationService(ctx context.Context, params NotificationServicesCreateNotificationServiceParams) (*NotificationService, error)
+	// NotificationServicesDeleteNotificationService implements notification-services/delete-notification-service operation.
+	//
+	// Delete a notification service.
+	//
+	// DELETE /v2/organizations/{org.slug}/services/{uuid}
+	NotificationServicesDeleteNotificationService(ctx context.Context, params NotificationServicesDeleteNotificationServiceParams) error
+	// NotificationServicesDisableNotificationService implements notification-services/disable-notification-service operation.
+	//
+	// Disable a notification service.
+	//
+	// PUT /v2/organizations/{org.slug}/services/{uuid}/disable
+	NotificationServicesDisableNotificationService(ctx context.Context, params NotificationServicesDisableNotificationServiceParams) (*NotificationService, error)
+	// NotificationServicesEnableNotificationService implements notification-services/enable-notification-service operation.
+	//
+	// Enable a notification service.
+	//
+	// PUT /v2/organizations/{org.slug}/services/{uuid}/enable
+	NotificationServicesEnableNotificationService(ctx context.Context, params NotificationServicesEnableNotificationServiceParams) (*NotificationService, error)
+	// NotificationServicesGetNotificationService implements notification-services/get-notification-service operation.
+	//
+	// Get a notification service.
+	//
+	// GET /v2/organizations/{org.slug}/services/{uuid}
+	NotificationServicesGetNotificationService(ctx context.Context, params NotificationServicesGetNotificationServiceParams) (*NotificationService, error)
+	// NotificationServicesListNotificationServices implements notification-services/list-notification-services operation.
+	//
+	// List notification services.
+	//
+	// GET /v2/organizations/{org.slug}/services
+	NotificationServicesListNotificationServices(ctx context.Context, params NotificationServicesListNotificationServicesParams) (*NotificationServiceList, error)
+	// NotificationServicesUpdateNotificationService implements notification-services/update-notification-service operation.
+	//
+	// Update a notification service.
+	//
+	// PATCH /v2/organizations/{org.slug}/services/{uuid}
+	NotificationServicesUpdateNotificationService(ctx context.Context, params NotificationServicesUpdateNotificationServiceParams) (*NotificationService, error)
 	// OrganizationsGetOrganization implements organizations/get-organization operation.
 	//
 	// Get an organization.

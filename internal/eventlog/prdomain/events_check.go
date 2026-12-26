@@ -341,7 +341,7 @@ func (d *Domain) checkAccess(ev eventlog.Event, repo string) (access, error) {
 	if !d.org.ActorExists(ev.Actor) {
 		return access{}, fmt.Errorf("%w: actor %q", eventlog.ErrReference, ev.Actor)
 	}
-	if orgdomain.IsActions(ev.Actor) {
+	if byActions(ev) {
 		return d.actionsAccess(repo)
 	}
 	if !d.org.IsBot(ev.Actor) {
@@ -509,7 +509,7 @@ func (p CheckRunCreated) check(d *Domain, ev eventlog.Event) error {
 	if _, ok := d.git(a.rs).Commit(p.HeadSHA); !ok {
 		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
 	}
-	if orgdomain.IsActions(ev.Actor) {
+	if byActions(ev) {
 		return p.checkJobMade(a.rs)
 	}
 	if p.CheckSuite != 0 || p.Job != 0 || p.CopyOf != 0 {
@@ -517,6 +517,11 @@ func (p CheckRunCreated) check(d *Domain, ev eventlog.Event) error {
 	}
 	cs := a.rs.checks()
 	suite, ok := cs.suites[suiteKey{appSlug(ev.Actor), p.HeadSHA}]
+	if ev.Job != 0 {
+		if suite, ok = cs.suiteOfJob(ev.Job, p.HeadSHA); !ok {
+			return unmodelled("a check run by a job's token on another commit than its run's, %s: which suite GitHub puts it in isn't known (A53)", p.HeadSHA)
+		}
+	}
 	if ok && cs.names[nameKey{suite, p.Name}] >= MaxRunsPerName {
 		return unmodelled("the suite already has %d runs named %q", MaxRunsPerName, p.Name)
 	}
@@ -528,6 +533,8 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	k := suiteKey{appSlug(ev.Actor), p.HeadSHA}
 	suite, ok := cs.suites[k]
 	switch {
+	case ev.Job != 0:
+		suite, _ = cs.suiteOfJob(ev.Job, p.HeadSHA)
 	case p.CheckSuite != 0:
 		suite = p.CheckSuite
 	case !ok:
@@ -584,11 +591,17 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 	if err := checkSteps(ev.Actor, p.Steps); err != nil {
 		return err
 	}
-	if orgdomain.IsActions(ev.Actor) {
+	if (run.job == 0) != (ev.Job != 0) && orgdomain.IsActions(ev.Actor) {
+		if run.job == 0 {
+			return fmt.Errorf("%w: check run %d is no job, so no runner reports on it: the token that made it does", eventlog.ErrInvalid, p.Run)
+		}
+		return unmodelled("a job's token changing check run %d, which is a job's (A53)", p.Run)
+	}
+	if byActions(ev) {
 		if err := p.checkJobReport(a.rs.checks(), run, a.rs.fullName, ev.At); err != nil {
 			return err
 		}
-	} else if p.Runner != nil || p.Outputs != nil {
+	} else if p.Runner != nil || p.Outputs != nil || len(p.Steps) > 0 {
 		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner and outputs", eventlog.ErrInvalid)
 	}
 	if err := p.checkLogs(d, ev.Actor, run, p.isTwins(a.rs.checks().suite[run.suite], a.rs.fullName, ev.At)); err != nil {
@@ -623,6 +636,7 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 	if p.Conclusion != "" {
 		if run.job != 0 {
 			run.ended, run.outputs = ev.Seq, p.outputsOf(run)
+			d.org.EndJobToken(p.Run)
 			if p.isTwins(cs.suite[run.suite], d.state(p.Repo).fullName, ev.At) {
 				run.outputs = map[string]string{}
 			}

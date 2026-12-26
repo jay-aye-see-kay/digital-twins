@@ -29,9 +29,11 @@ type wire struct {
 	MayDrop json.RawMessage `json:"may_drop,omitempty"`
 	Actor   string          `json:"actor"`
 	// Installation is Event.Installation, left out when 0.
-	Installation int64           `json:"installation,omitempty"`
-	Type         Type            `json:"type"`
-	Payload      json.RawMessage `json:"payload"`
+	Installation int64 `json:"installation,omitempty"`
+	// Job is Event.Job, left out when 0.
+	Job     int64           `json:"job,omitempty"`
+	Type    Type            `json:"type"`
+	Payload json.RawMessage `json:"payload"`
 }
 
 // Save writes every event as JSONL, one event per line: the recorded events,
@@ -263,7 +265,7 @@ func encodeEvent(ev Event, mayDrop bool) ([]byte, error) {
 	if mayDrop {
 		mark = json.RawMessage("true")
 	}
-	line, err := json.Marshal(wire{Seq: ev.Seq, At: formatTime(ev.At), MayDrop: mark, Actor: ev.Actor, Installation: ev.Installation, Type: ev.Type(), Payload: payload})
+	line, err := json.Marshal(wire{Seq: ev.Seq, At: formatTime(ev.At), MayDrop: mark, Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, Type: ev.Type(), Payload: payload})
 	if err != nil {
 		return nil, fmt.Errorf("encode event %d: %w", ev.Seq, err)
 	}
@@ -296,7 +298,7 @@ func (l *Log) DecodeDraft(line []byte) (Draft, error) {
 	if mayDrop {
 		return Draft{}, fmt.Errorf("%w: may_drop is for a line of a seed", ErrDecode)
 	}
-	return Draft{Actor: ev.Actor, Installation: ev.Installation, At: ev.At, Payload: ev.Payload}, nil
+	return Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload}, nil
 }
 
 // decodeLine decodes one line; atRequired says whether a missing "at" is an
@@ -331,7 +333,7 @@ func (l *Log) decodeLine(line []byte, atRequired bool) (ev Event, mayDrop bool, 
 	if !ok {
 		return Event{}, false, fmt.Errorf("%w: %s is not a payload", ErrInvalid, reg.payload)
 	}
-	return Event{Seq: w.Seq, At: at, Actor: w.Actor, Installation: w.Installation, Payload: payload}, w.MayDrop != nil, nil
+	return Event{Seq: w.Seq, At: at, Actor: w.Actor, Installation: w.Installation, Job: w.Job, Payload: payload}, w.MayDrop != nil, nil
 }
 
 // strictUnmarshal rejects unknown fields and trailing data, so a misspelt

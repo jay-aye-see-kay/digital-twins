@@ -128,12 +128,7 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	if err != nil {
 		return err
 	}
-	suite := p.CheckSuite // a GitHub Actions job names its workflow run's suite
-	if suite != 0 {
-		err = execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite)
-	} else {
-		suite, err = suiteFor(ctx, tx, ev, repo, app, p.HeadSHA)
-	}
+	suite, err := suiteOfNew(ctx, tx, ev, repo, app, p)
 	if err != nil {
 		return err
 	}
@@ -172,12 +167,27 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	}
 	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, unexpanded, status, conclusion,
 		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)`,
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3 AND ?7 IS NOT NULL), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)`,
 		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, b2i(unexpanded), string(status), null(string(conclusion)),
 		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale); err != nil {
 		return err
 	}
 	return annotate(ctx, tx, ev.Seq, ev.Seq, p.Output)
+}
+
+// suiteOfNew is the suite a new run is in: the one that a GitHub Actions job names, its
+// workflow run's; the job's, of a run that a job makes with its token; or its App's for the
+// commit.
+func suiteOfNew(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, app int64, p prdomain.CheckRunCreated) (suite int64, err error) {
+	switch suite = p.CheckSuite; {
+	case ev.Job != 0:
+		if suite, err = one[int64](ctx, tx, `SELECT suite_id FROM check_runs WHERE id = ?`, ev.Job); err != nil {
+			return 0, err
+		}
+	case suite == 0:
+		return suiteFor(ctx, tx, ev, repo, app, p.HeadSHA)
+	}
+	return suite, execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite)
 }
 
 // suiteFor is the App's suite for the commit, made now, with the event's

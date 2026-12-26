@@ -8,6 +8,7 @@ import (
 	"net/url"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 )
 
 // Buildkite's messages. How sure each is: docs/buildkite.md, "Refusals of the API".
@@ -47,10 +48,12 @@ type exchange struct {
 	header http.Header
 	// asked is the request itself, for its headers.
 	asked *http.Request
+	// configured remembers configurations that were read.
+	configured *configurations
 	// problem is the refusal, once there is one.
 	problem problem
 	// after, if it isn't nil, writes the answer once the twin is let go.
-	after func(w http.ResponseWriter, r *http.Request)
+	after origin.Answer
 }
 
 type problem struct {

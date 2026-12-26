@@ -2598,17 +2598,29 @@ paths:
       summary: List notification services
       x-page: "organizations/notification-services#list-notification-services"
       x-scopes: [read_notification_services]
+      parameters:
+        - { $ref: "#/components/parameters/per_page" }
+        - { name: after, in: query, schema: { type: string }, x-page: "organizations/notification-services#list-notification-services" }
+        - { name: before, in: query, schema: { type: string }, x-page: "organizations/notification-services#list-notification-services" }
       responses:
-        "200": { description: OK }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NotificationServiceList" } } } }
         "404": { $ref: "#/components/responses/NoOrganization" }
+        "429": { $ref: "#/components/responses/RateLimitExceeded" }
     post:
       operationId: notification-services/create-notification-service
       summary: Create a notification service
       x-page: "organizations/notification-services#create-a-notification-service"
       x-scopes: [write_notification_services]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/NotificationServiceCreate" } } }
       responses:
-        "201": { description: Created }
+        "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/NotificationService" } } } }
         "404": { $ref: "#/components/responses/NoOrganization" }
+        "422":
+          description: Unprocessable Entity
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/services/{uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     get:
@@ -2617,16 +2629,23 @@ paths:
       x-page: "organizations/notification-services#get-a-notification-service"
       x-scopes: [read_notification_services]
       responses:
-        "200": { description: OK }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NotificationService" } } } }
         "404": { $ref: "#/components/responses/NoOrganization" }
+        "429": { $ref: "#/components/responses/RateLimitExceeded" }
     patch:
       operationId: notification-services/update-notification-service
       summary: Update a notification service
       x-page: "organizations/notification-services#update-a-notification-service"
       x-scopes: [write_notification_services]
+      requestBody:
+        content: { application/json: { schema: { $ref: "#/components/schemas/NotificationServiceUpdate" } } }
       responses:
-        "200": { description: OK }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NotificationService" } } } }
         "404": { $ref: "#/components/responses/NoOrganization" }
+        "422":
+          description: Unprocessable Entity
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/RateLimitExceeded" }
     delete:
       operationId: notification-services/delete-notification-service
       summary: Delete a notification service
@@ -2635,6 +2654,10 @@ paths:
       responses:
         "204": { description: No Content }
         "404": { $ref: "#/components/responses/NoOrganization" }
+        "422":
+          description: Unprocessable Entity
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/services/{uuid}/disable:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     put:
@@ -2643,8 +2666,9 @@ paths:
       x-page: "organizations/notification-services#disable-a-notification-service"
       x-scopes: [write_notification_services]
       responses:
-        "200": { description: OK }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NotificationService" } } } }
         "404": { $ref: "#/components/responses/NoOrganization" }
+        "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/services/{uuid}/enable:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     put:
@@ -2653,8 +2677,9 @@ paths:
       x-page: "organizations/notification-services#enable-a-notification-service"
       x-scopes: [write_notification_services]
       responses:
-        "200": { description: OK }
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/NotificationService" } } } }
         "404": { $ref: "#/components/responses/NoOrganization" }
+        "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/teams:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -3876,6 +3901,61 @@ components:
       x-page: builds#build-data-model
       properties:
         base_branch: { type: string, x-page: "builds#build-data-model", x-believed: type }
+    NotificationService:
+      type: object
+      x-page: organizations/notification-services#notification-service-data-model
+      required: [id, graphql_id, url, provider, description, enabled, scope, scope_uuids, branch_configuration, build_states, settings, created_at, created_by]
+      properties:
+        id: { type: string, x-page: "organizations/notification-services#notification-service-data-model" }
+        graphql_id: { type: string, nullable: true, x-page: "organizations/notification-services#notification-service-data-model" }
+        url: { type: string, x-page: "organizations/notification-services#notification-service-data-model" }
+        provider: { allOf: [{ $ref: "#/components/schemas/NotificationServiceProvider" }], x-page: "organizations/notification-services#notification-service-data-model" }
+        description: { type: string, nullable: true, x-page: "organizations/notification-services#create-a-notification-service", x-believed: nullable }
+        enabled: { type: boolean, x-page: "organizations/notification-services#notification-service-data-model" }
+        scope: { type: string, enum: [all, some_projects, exclude_projects, some_teams, some_clusters], x-page: "organizations/notification-services#notification-service-data-model" }
+        scope_uuids: { type: array, items: { type: string }, x-page: "organizations/notification-services#notification-service-data-model" }
+        branch_configuration: { type: string, x-page: "organizations/notification-services#notification-service-data-model" }
+        build_states: { type: object, additionalProperties: { type: boolean }, x-page: "organizations/notification-services#notification-service-data-model" }
+        settings: { type: object, additionalProperties: true, x-page: "organizations/notification-services#notification-service-data-model" }
+        created_at: { type: string, x-page: "organizations/notification-services#notification-service-data-model" }
+        created_by: { allOf: [{ $ref: "#/components/schemas/User" }], nullable: true, x-page: "organizations/notification-services#notification-service-data-model" }
+    NotificationServiceCreate:
+      type: object
+      x-page: organizations/notification-services#create-a-notification-service
+      required: [provider]
+      properties:
+        provider: { type: string, x-page: "organizations/notification-services#create-a-notification-service" }
+        description: { type: string, x-page: "organizations/notification-services#create-a-notification-service" }
+        branch_configuration: { type: string, x-page: "organizations/notification-services#create-a-notification-service" }
+        scope: { type: string, enum: [all, some_projects, exclude_projects, some_teams, some_clusters], default: all, x-page: "organizations/notification-services#create-a-notification-service" }
+        scope_uuids: { type: array, items: { type: string }, x-page: "organizations/notification-services#create-a-notification-service" }
+        build_states: { type: object, additionalProperties: { type: boolean }, x-page: "organizations/notification-services#create-a-notification-service" }
+        settings: { type: object, additionalProperties: true, x-page: "organizations/notification-services#create-a-notification-service" }
+    NotificationServiceList:
+      type: object
+      x-page: organizations/notification-services#list-notification-services
+      required: [items, links]
+      properties:
+        items: { type: array, items: { $ref: "#/components/schemas/NotificationService" }, x-page: "organizations/notification-services#list-notification-services" }
+        links: { allOf: [{ $ref: "#/components/schemas/CursorLinks" }], x-page: "organizations/notification-services#list-notification-services" }
+    NotificationServiceProvider:
+      type: object
+      x-page: organizations/notification-services#notification-service-data-model
+      required: [id, name]
+      properties:
+        id: { type: string, x-page: "organizations/notification-services#notification-service-data-model" }
+        name: { type: string, x-page: "organizations/notification-services#notification-service-data-model" }
+    NotificationServiceUpdate:
+      type: object
+      x-page: organizations/notification-services#update-a-notification-service
+      properties:
+        provider: { type: string, x-page: "organizations/notification-services#create-a-notification-service" }
+        description: { type: string, x-page: "organizations/notification-services#create-a-notification-service" }
+        branch_configuration: { type: string, x-page: "organizations/notification-services#create-a-notification-service" }
+        scope: { type: string, enum: [all, some_projects, exclude_projects, some_teams, some_clusters], x-page: "organizations/notification-services#create-a-notification-service" }
+        scope_uuids: { type: array, items: { type: string }, x-page: "organizations/notification-services#create-a-notification-service" }
+        build_states: { type: object, additionalProperties: { type: boolean }, x-page: "organizations/notification-services#create-a-notification-service" }
+        settings: { type: object, additionalProperties: true, x-page: "organizations/notification-services#create-a-notification-service" }
     Organization:
       type: object
       x-page: organizations#list-organizations

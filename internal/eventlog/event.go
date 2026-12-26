@@ -104,6 +104,10 @@ type Event struct {
 	// app_installed); 0 otherwise. The domains bound the bot's reach by it:
 	// a token acts for its own installation's account only.
 	Installation int64
+	// Job is, for an event that a GitHub Actions job caused with its own token, the
+	// job, by its check run's ID; 0 otherwise, for what a runner reports of it too. The
+	// domains bound what the event may do by the token's permissions.
+	Job int64
 	// Payload is the cause. Its EventType is the event's type.
 	Payload Payload
 }
@@ -122,6 +126,8 @@ type Draft struct {
 	// Installation is optional: the installation a bot acted through
 	// (Event.Installation).
 	Installation int64
+	// Job is optional: the job whose token was used (Event.Job).
+	Job int64
 	// At is optional: the zero time asks the log to stamp the event from its
 	// clock. A seed file or a builder sets it to give the event a fixed date;
 	// a date after the clock's now schedules the event until the clock gets there.

@@ -674,7 +674,7 @@ func (d *Domain) teamRepoAdmin(p TeamRepoRemoved, ev eventlog.Event, refused err
 		return nil, nil, refused
 	}
 	r, err := d.teamRepo(o, p.Repo)
-	if err != nil || d.effective(ev.Actor, ev.Installation, r) != Admin {
+	if err != nil || d.acting(ev, r) != Admin {
 		return nil, nil, refused
 	}
 	return o, t, nil

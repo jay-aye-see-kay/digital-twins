@@ -108,7 +108,15 @@ func Allows(c orgproj.Credential, via Via, a Action) error {
 		}
 		return nil
 	case c.App != "" || c.Installation != nil || isBot(c.Viewer):
-		// Every packages operation of REST is enabledForGitHubApps: false.
+		// Every packages operation of REST is enabledForGitHubApps: false, but a job's
+		// token deletes and restores there ("You can use a GITHUB_TOKEN … to delete or
+		// restore a package using the REST API"), and so reads (believed).
+		if g := c.Installation; g != nil && g.Job != 0 {
+			if !pkgdomain.JobRole(g.Permissions[packages]).AtLeast(a.Role()) {
+				return ErrIntegration
+			}
+			return nil
+		}
 		if via == ViaREST || c.App != "" || c.Installation == nil || !pkgdomain.BotRole(c.Installation.Permissions[packages]).AtLeast(a.Role()) {
 			return ErrIntegration
 		}
@@ -189,6 +197,10 @@ type standing struct {
 const covered = `EXISTS (SELECT 1 FROM viewer_ids vi JOIN repo_permissions rp ON rp.actor_id = vi.id
 	WHERE vi.viewer_key = viewer.key AND vi.id < 0 AND rp.repo_id = p.repo_id)`
 
+// byJob is whether the viewer is a GitHub Actions job's token, which has access to what is
+// linked to its repository, inherited or not (pkgdomain.JobRole).
+const byJob = `EXISTS (SELECT 1 FROM installation_tokens it WHERE it.job_id IS NOT NULL AND 'token ' || it.token = viewer.key)`
+
 // undecided is whether the package p is one of the organisation the viewer's
 // installation is on, and inherits from no repository (K5). One linked to a
 // repository the token doesn't reach is hidden like any other.
@@ -209,15 +221,19 @@ func (r *Reader) standing(ctx context.Context, v orgproj.Viewer, n pkgdomain.Nam
 	}
 	rows, err := projection.QueryAll(ctx, db, func(rows *sql.Rows) (standing, error) {
 		s := standing{exists: true}
-		var inherited bool
-		if err := rows.Scan(&s.role, &inherited, &s.undecided, &s.deleted); err != nil {
+		var inherited, linked bool
+		if err := rows.Scan(&s.role, &inherited, &s.undecided, &s.deleted, &linked); err != nil {
 			return s, err //nolint:wrapcheck // QueryAll wraps it
 		}
-		if g := orgproj.CredentialFrom(ctx).Installation; inherited && g != nil {
+		switch g := orgproj.CredentialFrom(ctx).Installation; {
+		case g == nil:
+		case g.Job != 0 && linked:
+			s.role = pkgdomain.JobRole(g.Permissions[packages])
+		case inherited:
 			s.role = pkgdomain.BotRole(g.Permissions[packages])
 		}
 		return s, nil
-	}, `SELECT COALESCE(`+userRole+`, IIF(p.visibility = 'public', 'read', '')), p.inherits AND `+covered+`, `+undecided+`, p.deleted_at IS NOT NULL
+	}, `SELECT COALESCE(`+userRole+`, IIF(p.visibility = 'public', 'read', '')), p.inherits AND `+covered+`, `+undecided+`, p.deleted_at IS NOT NULL, `+covered+`
 		`+packagesFrom+` WHERE `+where, append([]any{orgproj.AccessKey(ctx, v)}, packageArgs(n)...)...)
 	if err != nil {
 		return standing{}, fmt.Errorf("read package access: %w", err)
@@ -232,6 +248,12 @@ func (r *Reader) standing(ctx context.Context, v orgproj.Viewer, n pkgdomain.Nam
 // may not is told what somebody who can't read it is.
 func (r *Reader) mayCreate(ctx context.Context, c orgproj.Credential, n pkgdomain.Name) error {
 	if g := c.Installation; g != nil {
+		if g.Job != 0 { // Allows has asked its permission
+			if orgdomain.Fold(g.Org) == orgdomain.Fold(n.Owner) {
+				return nil
+			}
+			return notFound(n)
+		}
 		if orgdomain.Fold(g.Org) == orgdomain.Fold(n.Owner) {
 			return unlinkedApp(n)
 		}

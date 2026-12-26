@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
@@ -143,13 +144,13 @@ func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 	case onRepository && on.kind == sessions && on.reference != "":
 		h.session(w, r, on)
 	case onRepository && on.kind != sessions && reads:
-		h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) { return h.pull(r, on) })
+		h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) { return h.pull(r, on) })
 	case onRepository && on.kind == sessions && r.Method == http.MethodPost:
-		h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) { return h.begin(r, on) })
+		h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) { return h.begin(r, on) })
 	case onRepository && on.kind == manifests && r.Method == http.MethodPut:
-		h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) { return h.push(r, on) })
+		h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) { return h.push(r, on) })
 	case onRepository && r.Method == http.MethodDelete && (on.kind == manifests || on.kind == blobs):
-		h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+		h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 			if _, refused, err := h.enter(r, on.repository, pkgproj.Publish); err != nil || refused != nil {
 				return refused, err
 			}
@@ -178,12 +179,12 @@ func notImplemented(w http.ResponseWriter, r *http.Request) {
 }
 
 // declined is the answer to what the twin doesn't do, by name.
-func declined(what string) registry.Answer {
+func declined(what string) origin.Answer {
 	return failure(http.StatusNotImplemented, codeUnsupported, "not implemented by the twin: "+what)
 }
 
 // failure is the answer that is one error.
-func failure(status int, code, message string) registry.Answer {
+func failure(status int, code, message string) origin.Answer {
 	return func(w http.ResponseWriter, _ *http.Request) { writeError(w, status, code, message) }
 }
 

@@ -1,0 +1,1674 @@
+# What npm's own description (npm.json) lacks of its registry's API and its downloads
+# API, and what it says otherwise than was seen. Ours, and edited by hand. How to read
+# it, and what holds it to the evidence: docs/npm.md, "The description".
+#
+# x-seen    files of captures/20261226T162000Z-npm-public/ where a thing was seen
+#           (docs/public-npm.md). On a response it is every one with that answer.
+# x-from    a source by its letters in x-sources, and where in it.
+# x-believed, x-optional, x-absent, x-differs, x-unknown: why, in words.
+openapi: 3.0.3
+info:
+  title: npm's registry and its downloads API, where npm's own description is silent or differs
+  version: "1"
+servers:
+  - url: https://registry.npmjs.org
+
+x-sources:
+  A: https://api-docs.npmjs.com/
+  C: https://github.com/npm/cli/blob/7acc37758c66bd6c7fb04d80e21b61c2e886a71a/
+  C11: https://github.com/npm/cli/blob/v11.19.1/
+  D12: https://docs.npmjs.com/adding-dist-tags-to-packages
+  D17: https://docs.npmjs.com/about-registry-signatures
+  R1: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/download-counts.md
+  R2: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/responses/package-metadata.md
+  R3: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/REGISTRY-API.md
+  R4: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/REPLICATE-API.md
+  R5: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/hooks/endpoints.md
+  R6: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/user/
+
+# The Content-Type of every JSON answer of an origin, but the abbreviated packument's.
+x-content-types:
+  https://registry.npmjs.org: application/json
+  https://api.npmjs.org: application/json; charset=utf-8
+
+# Headers of every answer of an origin, a refusal too, beside those of each response.
+x-every-answer:
+  https://api.npmjs.org:
+    Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+    Access-Control-Allow-Headers: { required: true, schema: { type: string, enum: ["Authorization, Content-Type, If-None-Match"] } }
+    Access-Control-Allow-Methods: { required: true, schema: { type: string, enum: ["GET, HEAD, POST, PUT, DELETE, OPTIONS"] } }
+    Access-Control-Expose-Headers: { required: true, schema: { type: string, enum: ["WWW-Authenticate, Server-Authorization"] } }
+    Request-Id: { required: true, schema: { type: string, pattern: '^[0-9a-f]{16}_[0-9a-f]{4}$' } }
+
+# Endpoints that a source names and that have no route, and why.
+x-left-out:
+  - { what: "GET /-/all", from: R3#table-of-contents, why: "In the page's list of contents, with no section: nothing says what it answers" }
+  - { what: "GET /-/", from: R3#table-of-contents, why: "Likewise" }
+  - { what: "GET https://replicate.npmjs.com/_changes, and the rest of that host", from: R4, why: "A third origin, the change feed: left for later" }
+  - { what: "GET https://nodejs.org/dist/index.json", from: "C lib/commands/doctor.js", why: "Not npm's: npm doctor asks for node's releases" }
+  - { what: "Sigstore's hosts, for keys, certificates and the transparency log", from: "C lib/utils/verify-signatures.js", why: "Not npm's" }
+  - { what: "A CI provider's address for an identity token", from: "C lib/utils/oidc.js", why: "Not npm's" }
+
+paths:
+  # ---- Packages: what is published, and what is asked of it ----
+
+  /{package}:
+    parameters: [{ $ref: "#/components/parameters/package" }]
+    get:
+      operationId: getPackument
+      summary: A package, with every version of it
+      x-from: R2
+      security: [{}, { token: [] }]
+      parameters:
+        - { name: Accept, in: header, schema: { type: string }, x-seen: [2, 3, 4], x-from: R2, description: "application/vnd.npm.install-v1+json for the abbreviated form. Anything else gets the full one" }
+        - { name: If-None-Match, in: header, schema: { type: string }, x-seen: [6, 7] }
+        - { name: If-Modified-Since, in: header, schema: { type: string }, x-seen: 8, description: "Not looked at" }
+        - { name: write, in: query, schema: { type: boolean }, x-seen: 90, x-from: "C lib/commands/deprecate.js", description: "Sent by npm's client before a write: the answer isn't a cached one" }
+      responses:
+        "200":
+          description: The full form, or the abbreviated one
+          x-seen: [2, 3, 4, 7, 8, 24, 29, 31, 90, 95]
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+            Cache-Control: { $ref: "#/components/headers/PublicFiveMinutes" }
+            ETag: { $ref: "#/components/headers/ETag", x-optional: "Not with write=true (O090)" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified", x-optional: "Not with write=true (O090)" }
+            Vary: { $ref: "#/components/headers/Vary" }
+          content:
+            application/json: { schema: { $ref: "#/components/schemas/Packument" } }
+            application/vnd.npm.install-v1+json: { schema: { $ref: "#/components/schemas/Abbreviated" } }
+        "304":
+          description: As If-None-Match has it. If-Modified-Since isn't looked at (O008)
+          x-seen: 6
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+            Cache-Control: { $ref: "#/components/headers/PublicFiveMinutes" }
+            ETag: { $ref: "#/components/headers/ETag" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+        "404":
+          description: Nobody has it
+          x-seen: [18, 19, 48, 82, 91]
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin", x-optional: "Not for a name with a scope (O019, O048)" }
+            Cache-Control: { $ref: "#/components/headers/PublicFiveMinutes", x-optional: "Not for a name with a scope (O019, O048)" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, examples: { missing: { $ref: "#/components/examples/NotFound" } } } }
+    put:
+      operationId: publish
+      summary: Publish a version, deprecate versions, or star a package
+      x-from: "C workspaces/libnpmpublish/lib/publish.js"
+      x-differs: "npm's description has one body, of a publish. Its client sends two others to the same address, the whole packument back to deprecate and a list of users to star, and its publish isn't quite the one described: access may be null, a bundle's data is text and not base64, and length is the tarball's and not that of its base64"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: "#/components/schemas/Publish"
+                - $ref: "#/components/schemas/Packument"
+                - $ref: "#/components/schemas/Star"
+      responses:
+        default: { description: As npm's description has it }
+
+  /{package}/{version}:
+    parameters:
+      - { $ref: "#/components/parameters/package" }
+      - { name: version, in: path, required: true, schema: { type: string }, x-seen: [10, 11], x-from: R3#getpackageversion, description: "A number, or a dist-tag. Not a range (O012)" }
+    get:
+      operationId: getVersion
+      summary: One version of a package
+      x-from: R3#getpackageversion
+      security: [{}, { token: [] }]
+      responses:
+        "200":
+          description: Its manifest. It has no ETag
+          x-seen: [10, 11, 28]
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+            Cache-Control: { $ref: "#/components/headers/FiveMinutes" }
+            Vary: { $ref: "#/components/headers/Vary" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Manifest" } } }
+        "404":
+          description: No such package, or no such version of it. The body is a JSON string
+          x-seen: [12, 13, 21]
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+          content:
+            application/json:
+              schema: { type: string, pattern: '^(Not Found|version not found: .+)$' }
+              examples:
+                package: { $ref: "#/components/examples/NotFoundText" }
+                version: { value: "version not found: 9.9.9", x-seen: 13 }
+                range: { value: "version not found: ^1.0.0", x-seen: 12 }
+
+  /{package}/-/{file}:
+    parameters:
+      - { $ref: "#/components/parameters/package" }
+      - { $ref: "#/components/parameters/file" }
+    get:
+      operationId: getTarball
+      summary: A version's tarball, served by the registry itself
+      x-from: R2#dist
+      security: [{}, { token: [] }]
+      responses:
+        "200":
+          description: The bytes
+          x-seen: 78
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+            Cache-Control: { $ref: "#/components/headers/ImmutableYear" }
+            ETag: { $ref: "#/components/headers/ETag" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+          content: { application/octet-stream: { schema: { type: string, format: binary } } }
+        "404":
+          description: No such file
+          x-seen: 79
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+            Cache-Control: { $ref: "#/components/headers/PublicFiveMinutes" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, examples: { missing: { $ref: "#/components/examples/NotFound" } } } }
+
+  /{package}/-rev/{rev}:
+    parameters:
+      - { $ref: "#/components/parameters/package" }
+      - { $ref: "#/components/parameters/rev" }
+    put:
+      operationId: putPackument
+      summary: Set who maintains a package, or take a version out of it
+      x-from: "C lib/commands/owner.js"
+      security: [{ token: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              anyOf:
+                - $ref: "#/components/schemas/Owners"
+                - $ref: "#/components/schemas/Packument"
+      responses:
+        default: { description: "Not described", x-unknown: "The client reads nothing of a success. A 404 it takes for done when it unpublishes" }
+    delete:
+      operationId: unpublishPackage
+      summary: Unpublish a whole package
+      x-from: "C workspaces/libnpmpublish/lib/unpublish.js"
+      security: [{ token: [] }]
+      responses:
+        default: { description: "Not described", x-unknown: "The client reads nothing of a success. A 404 it takes for done" }
+
+  /{package}/-/{file}/-rev/{rev}:
+    parameters:
+      - { $ref: "#/components/parameters/package" }
+      - { $ref: "#/components/parameters/file" }
+      - { $ref: "#/components/parameters/rev" }
+    delete:
+      operationId: deleteTarball
+      summary: Remove the tarball of a version that was taken out
+      x-from: "C workspaces/libnpmpublish/lib/unpublish.js"
+      security: [{ token: [] }]
+      responses:
+        default: { description: "Not described", x-unknown: "The client reads nothing of a success. A 404 it takes for done" }
+
+  /-/package/{package}/dist-tags:
+    parameters: [{ $ref: "#/components/parameters/escapedPackage" }]
+    get:
+      operationId: getDistTags
+      summary: A package's dist-tags
+      x-from: "C lib/commands/dist-tag.js"
+      security: [{}, { token: [] }]
+      responses:
+        "200":
+          description: Each tag, and the version it is on
+          x-seen: 15
+          content: { application/json: { schema: { $ref: "#/components/schemas/DistTags" } } }
+        "404":
+          description: Nobody has the package. The body is a JSON string
+          x-seen: 20
+          content: { application/json: { schema: { type: string, enum: [Not Found] }, examples: { missing: { $ref: "#/components/examples/NotFoundText" } } } }
+
+  /-/package/{package}/dist-tags/{tag}:
+    parameters:
+      - { $ref: "#/components/parameters/escapedPackage" }
+      - { name: tag, in: path, required: true, schema: { type: string }, x-seen: 16, x-from: "C lib/commands/dist-tag.js" }
+    get:
+      operationId: getDistTag
+      summary: Refused. The list has them all
+      x-believed: "No source has it. It is here for its refusal, which was seen, and says which methods there are"
+      security: [{}, { token: [] }]
+      responses:
+        "405":
+          description: Only written
+          x-seen: 16
+          headers:
+            Allow: { required: true, schema: { type: string, enum: ["PUT, DELETE"] } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MethodNotAllowed" }
+              examples: { get: { value: { code: MethodNotAllowedError, message: GET is not allowed }, x-seen: 16 } }
+    put:
+      operationId: setDistTag
+      summary: Put a tag on a version
+      x-from: "C lib/commands/dist-tag.js"
+      security: [{ token: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: string, description: "The version, as a JSON string" } } }
+      responses:
+        default: { description: "Not described", x-unknown: "The client reads nothing of a success" }
+    delete:
+      operationId: deleteDistTag
+      summary: Remove a tag
+      x-from: "C lib/commands/dist-tag.js"
+      security: [{ token: [] }]
+      responses:
+        default: { description: "Not described", x-unknown: "The client reads nothing of a success" }
+
+  # ---- Search ----
+
+  /-/v1/search:
+    get:
+      operationId: getsearch
+      summary: Search for packages
+      x-from: R3#get-v1search
+      x-differs: "npm's description hasn't the three weights, which its client sends with each search, nor what size is if it isn't said and at most"
+      security: []
+      parameters:
+        - { name: text, in: query, required: true, schema: { type: string }, x-seen: [50, 53, 54], x-from: R3#get-v1search }
+        - { name: size, in: query, schema: { type: integer, default: 20, maximum: 250 }, x-seen: [50, 56], x-from: R3#get-v1search, description: "A greater one is taken as 250, in silence (O056)" }
+        - { name: from, in: query, schema: { type: integer }, x-seen: 52, x-from: R3#get-v1search }
+        - { name: quality, in: query, schema: { type: number }, x-from: R3#get-v1search, description: "Sent by npm's client with each search. The scores it weighed are now three ones" }
+        - { name: popularity, in: query, schema: { type: number }, x-from: R3#get-v1search }
+        - { name: maintenance, in: query, schema: { type: number }, x-from: R3#get-v1search }
+      responses:
+        "200":
+          description: A page of packages, by falling score
+          x-seen: [50, 51, 52, 55, 56, 57, 93, 94]
+          x-differs: "npm's description has dependents as a number. It was a string in most objects and a number in the rest. A publisher has members it doesn't name"
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+            Access-Control-Allow-Headers: { $ref: "#/components/headers/XRequestedWith" }
+            Cache-Control: { $ref: "#/components/headers/FiveMinutes" }
+            Vary: { $ref: "#/components/headers/Vary" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/SearchResults" } } }
+        "400":
+          description: No text, or an empty one. The body is as npm's description has it, which names no header
+          x-seen: [53, 54]
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+            Access-Control-Allow-Headers: { $ref: "#/components/headers/XRequestedWith" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorAndCode" }
+              examples: { text: { value: { error: "'text' query parameter is required", code: ERR_TEXT_MISSING }, x-seen: [53, 54] } }
+
+  # ---- Who has which access ----
+
+  /-/package/{package}/visibility:
+    parameters: [{ $ref: "#/components/parameters/escapedPackage" }]
+    get:
+      operationId: getPackageVisibility
+      summary: Whether a package is public
+      x-from: "C workspaces/libnpmpublish/lib/publish.js"
+      x-differs: "npm's description asks for a session. Nobody was answered"
+      security: [{}, { token: [] }]
+      responses:
+        "200":
+          description: Whether it is
+          x-seen: 38
+          x-differs: "npm's description has a map of packages to public or private"
+          headers: { npm-notice: { $ref: "#/components/headers/npm-notice" } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Visibility" }, examples: { public: { value: { public: true }, x-seen: 38 } } } }
+
+  /-/package/{package}/collaborators:
+    parameters: [{ $ref: "#/components/parameters/escapedPackage" }]
+    get:
+      operationId: getPackageCollaborators
+      summary: Who has which access to a package
+      x-from: "C workspaces/libnpmaccess/lib/index.js"
+      x-differs: "npm's description asks for a session. Nobody was answered, of a public package"
+      security: [{}, { token: [] }]
+      responses:
+        "200":
+          description: Access by user
+          x-seen: 39
+          x-differs: "npm's description has read-write in its example, which is what npm's client makes of it to show. It was write"
+          content: { application/json: { schema: { $ref: "#/components/schemas/AccessByName" } } }
+
+  /-/org/{org}/package:
+    parameters: [{ $ref: "#/components/parameters/org" }]
+    get:
+      operationId: getOrgPackages
+      summary: The packages an organisation has access to
+      x-from: "C workspaces/libnpmaccess/lib/index.js"
+      x-differs: "npm's description asks for a session. Nobody was answered"
+      security: [{}, { token: [] }]
+      responses:
+        "200":
+          description: Access by package
+          x-seen: 42
+          x-differs: "npm's description has read-write in its example, which is what npm's client makes of it to show. It was write"
+          content: { application/json: { schema: { $ref: "#/components/schemas/AccessByName" } } }
+
+  /-/user/{user}/package:
+    parameters: [{ $ref: "#/components/parameters/user" }]
+    get:
+      operationId: getUserPackages
+      summary: The packages a user has access to
+      x-from: "C workspaces/libnpmaccess/lib/index.js"
+      security: [{}, { token: [] }]
+      responses:
+        "200":
+          description: Access by package
+          x-seen: 41
+          content: { application/json: { schema: { $ref: "#/components/schemas/AccessByName" } } }
+
+  /-/package/{package}/access:
+    parameters: [{ $ref: "#/components/parameters/escapedPackage" }]
+    post:
+      operationId: setPackageAccess
+      summary: Make a package public or restricted, or say who may publish it
+      x-from: "C workspaces/libnpmaccess/lib/index.js"
+      x-differs: "npm's description has the values public and private. Its client sends restricted for a private one"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/AccessChange" } } }
+      responses:
+        default: { description: As npm's description has it }
+
+  /-/team/{org}/{team}/package:
+    parameters: [{ $ref: "#/components/parameters/org" }, { $ref: "#/components/parameters/team" }]
+    delete:
+      operationId: deleteTeamPackageGrant
+      summary: Take a package from a team
+      x-from: "C workspaces/libnpmaccess/lib/index.js"
+      x-differs: "npm's description has no body, and so nowhere to say which package. Its client names it in one"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PackageNamed" } } }
+      responses:
+        default: { description: As npm's description has it }
+
+  /-/team/{org}/{team}:
+    parameters: [{ $ref: "#/components/parameters/org" }, { $ref: "#/components/parameters/team" }]
+    delete:
+      operationId: deleteTeamAsClient
+      summary: Delete a team
+      x-from: "C workspaces/libnpmteam/lib/index.js"
+      x-differs: "npm's description has this at /-/org/{orgName}/{teamName}. Its client asks here"
+      security: [{ token: [] }]
+      responses:
+        default: { description: "As npm's description has it at its own address", x-unknown: "Whether both addresses answer" }
+
+  /-/team/{org}/{team}/user:
+    parameters: [{ $ref: "#/components/parameters/org" }, { $ref: "#/components/parameters/team" }]
+    get:
+      operationId: getTeamMembershipAsClient
+      summary: Who is in a team
+      x-from: "C workspaces/libnpmteam/lib/index.js"
+      x-differs: "npm's description has this at /-/org/{orgName}/{teamName}/user. Its client asks here"
+      security: [{ token: [] }]
+      parameters: [{ $ref: "#/components/parameters/format" }]
+      responses:
+        default: { description: "As npm's description has it at its own address", x-unknown: "Whether both addresses answer" }
+    put:
+      operationId: createTeamMembershipAsClient
+      summary: Put a user in a team
+      x-from: "C workspaces/libnpmteam/lib/index.js"
+      x-differs: "npm's description has this at /-/org/{orgName}/{teamName}/user. Its client asks here"
+      security: [{ token: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UserNamed" } } }
+      responses:
+        default: { description: "As npm's description has it at its own address", x-unknown: "Whether both addresses answer" }
+    delete:
+      operationId: deleteTeamMembershipAsClient
+      summary: Take a user out of a team
+      x-from: "C workspaces/libnpmteam/lib/index.js"
+      x-differs: "npm's description has this at /-/org/{orgName}/{teamName}/user. Its client asks here"
+      security: [{ token: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/UserNamed" } } }
+      responses:
+        default: { description: "As npm's description has it at its own address", x-unknown: "Whether both addresses answer" }
+
+  /-/org/{org}/team:
+    parameters: [{ $ref: "#/components/parameters/org" }]
+    get:
+      operationId: getScopeTeams
+      summary: An organisation's teams
+      x-from: "C workspaces/libnpmteam/lib/index.js"
+      x-differs: "Its client sends a parameter that npm's description doesn't name"
+      parameters: [{ $ref: "#/components/parameters/format" }]
+      responses:
+        default: { description: As npm's description has it }
+
+  # ---- Accounts: who is asking, signing in, tokens ----
+
+  /-/whoami:
+    get:
+      operationId: whoami
+      summary: The user whose token it is
+      x-from: "C lib/utils/get-identity.js"
+      security: [{ token: [] }]
+      responses:
+        "200":
+          description: Their name
+          x-from: "C lib/utils/get-identity.js"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Whoami" } } }
+        "401":
+          description: No token
+          x-seen: 35
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, examples: { nobody: { value: { error: Unauthorized }, x-seen: 35 } } } }
+
+  /-/npm/v1/tokens:
+    get:
+      operationId: listTokens
+      summary: One's tokens
+      x-from: "R6 authentication.md#token-list"
+      responses:
+        "401":
+          description: No token
+          x-seen: 36
+          x-differs: "npm's description has a body, {\"error\"}. There was none"
+          headers: { npm-notice: { $ref: "#/components/headers/npm-notice" } }
+    post:
+      operationId: createToken
+      summary: Make a token
+      x-from: "C lib/commands/token.js"
+      x-differs: "npm's client sends cidr_whitelist, description and packages_all, where npm's description has cidr, token_description and packages of [\"*\"]"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/TokenRequest" } } }
+      responses:
+        default: { description: As npm's description has it }
+
+  /-/npm/v1/user:
+    get:
+      operationId: getProfile
+      summary: One's profile
+      x-from: "R6 profile.md#user-detail"
+      security: [{ token: [] }]
+      responses:
+        "401":
+          description: No token, and no body
+          x-seen: 37
+          headers: { npm-notice: { $ref: "#/components/headers/npm-notice" } }
+        default: { description: "Not described", x-unknown: "R6 has a profile of 2017. The twin refuses profiles by name" }
+    post:
+      operationId: setProfile
+      summary: Change one's profile, password or two-factor
+      x-from: "R6 profile.md#user-update"
+      security: [{ token: [] }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, additionalProperties: true, description: What changes } } }
+      responses:
+        default: { description: "Not described", x-unknown: "R6 has a profile of 2017. The twin refuses profiles by name" }
+
+  "/-/user/org.couchdb.user:{user}":
+    parameters: [{ $ref: "#/components/parameters/user" }]
+    get:
+      operationId: getUser
+      summary: A user, for npm owner
+      x-from: "C lib/commands/owner.js"
+      security: [{ token: [] }]
+      responses:
+        "200":
+          description: Their name and address
+          x-from: "C lib/commands/owner.js"
+          content: { application/json: { schema: { $ref: "#/components/schemas/User" } } }
+        "401":
+          description: No token
+          x-seen: 40
+          headers: { npm-notice: { $ref: "#/components/headers/npm-notice" } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/NotOK" }, examples: { nobody: { value: { ok: false }, x-seen: 40 } } } }
+    put:
+      operationId: loginAsUser
+      summary: Sign in with a password, or make an account
+      x-from: "R6 authentication.md#login"
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Login" } } }
+      responses:
+        "201":
+          description: Signed in
+          x-from: "R6 authentication.md#login-response"
+          content: { application/json: { schema: { $ref: "#/components/schemas/LoggedIn" } } }
+        "401":
+          description: Not signed in
+          x-from: "R6 authentication.md#login"
+          content: { application/json: { schema: { $ref: "#/components/schemas/NotOK" } } }
+
+  "/-/user/org.couchdb.user:{user}/-rev/{rev}":
+    parameters: [{ $ref: "#/components/parameters/user" }, { $ref: "#/components/parameters/rev" }]
+    put:
+      operationId: loginAsUserAgain
+      summary: Sign in as a user who is there, after a 409
+      x-from: "C node_modules/npm-profile/lib/index.js"
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Login" } } }
+      responses:
+        default: { description: "Not described", x-unknown: "The client takes it to be as the first request's. Whether npm still has it isn't known" }
+
+  /-/user/token/{token}:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string }, x-from: "R6 authentication.md#routes" }]
+    delete:
+      operationId: logout
+      summary: Revoke the token in the address
+      x-from: "C lib/commands/logout.js"
+      security: [{ token: [] }]
+      responses:
+        default: { description: "Not described", x-unknown: "The client reads nothing of a success" }
+
+  /-/v1/login:
+    post:
+      operationId: login
+      summary: Begin to sign in with a browser
+      x-from: "C node_modules/npm-profile/lib/index.js"
+      security: []
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, description: "Empty" } } }
+      responses:
+        "200":
+          description: Where a person signs in, and where the client waits for it
+          x-from: "C node_modules/npm-profile/lib/index.js"
+          content: { application/json: { schema: { $ref: "#/components/schemas/LoginURLs" } } }
+
+  /-/v1/done:
+    get:
+      operationId: loginDone
+      summary: Whether the person has signed in, or has given a second factor
+      x-from: A#tag/Tokens/operation/createToken
+      security: []
+      parameters:
+        - { name: authId, in: query, required: true, schema: { type: string }, x-from: A#tag/Tokens/operation/createToken }
+      responses:
+        "200":
+          description: Done
+          x-from: "C node_modules/npm-profile/lib/index.js"
+          content: { application/json: { schema: { $ref: "#/components/schemas/LoginDone" } } }
+        "202":
+          description: Not yet
+          x-from: "C node_modules/npm-profile/lib/index.js"
+          headers:
+            Retry-After: { schema: { type: integer }, description: "In seconds", x-from: "C node_modules/npm-profile/lib/index.js" }
+
+  /-/package/{package}/trust:
+    parameters: [{ $ref: "#/components/parameters/escapedPackage" }]
+    get:
+      operationId: getTrustedPublishers
+      summary: A package's trusted publishers
+      x-from: "C lib/commands/trust/list.js"
+      responses:
+        "401":
+          description: No token
+          x-seen: 43
+          x-differs: "npm's description has other words, Unauthorized"
+          headers: { npm-notice: { $ref: "#/components/headers/npm-notice" } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Message" }, examples: { nobody: { value: { message: Bearer token authorization is required }, x-seen: 43 } } } }
+
+  /-/stage:
+    get:
+      operationId: getStageItems
+      summary: What is staged
+      x-from: "C lib/commands/stage/list.js"
+      responses:
+        "401":
+          description: No token
+          x-seen: 44
+          x-differs: "npm's description has a message alone. There was an error beside it"
+          headers: { npm-notice: { $ref: "#/components/headers/npm-notice" } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorAndMessage" }, examples: { nobody: { $ref: "#/components/examples/UnauthorizedTwice" } } } }
+
+  /-/stage/package/{package}:
+    parameters: [{ $ref: "#/components/parameters/escapedPackage" }]
+    post:
+      operationId: stagePackageVersion
+      summary: Stage a version
+      x-from: "C workspaces/libnpmpublish/lib/publish.js"
+      x-differs: "npm's description has access as public or private, and base64 for each attachment. Its client sends what it sends for a publish"
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/Publish" } } }
+      responses:
+        default: { description: As npm's description has it }
+
+  /-/package/{package}/version/{version}/status:
+    parameters:
+      - { $ref: "#/components/parameters/escapedPackage" }
+      - { name: version, in: path, required: true, schema: { type: string }, x-seen: 45 }
+    get:
+      operationId: getPackageVersionStatus
+      summary: Where a version stands
+      x-from: A#tag/Packages/operation/getPackageVersionStatus
+      responses:
+        "400":
+          description: Not an exact version, which is said before a token is asked for
+          x-seen: 46
+          x-differs: "npm's description has an error alone. There was a message beside it"
+          headers: { npm-notice: { $ref: "#/components/headers/npm-notice" } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorAndMessage" }
+              examples: { range: { value: { error: version must be an exact semver version, message: version must be an exact semver version }, x-seen: 46 } }
+        "401":
+          description: No token
+          x-seen: 45
+          x-differs: "npm's description has an error alone. There was a message beside it"
+          headers: { npm-notice: { $ref: "#/components/headers/npm-notice" } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/ErrorAndMessage" }, examples: { nobody: { $ref: "#/components/examples/UnauthorizedTwice" } } } }
+
+  # ---- Signatures ----
+
+  /-/npm/v1/keys:
+    get:
+      operationId: getKeys
+      summary: The public keys the registry signs with
+      x-from: D17
+      security: []
+      responses:
+        "200":
+          description: The keys
+          x-seen: 25
+          headers:
+            Cache-Control: { $ref: "#/components/headers/PublicWeek" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+            Vary: { $ref: "#/components/headers/Vary" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Keys" } } }
+
+  "/-/npm/v1/attestations/{package}@{version}":
+    parameters:
+      - { $ref: "#/components/parameters/escapedPackage" }
+      - { name: version, in: path, required: true, schema: { type: string }, x-seen: [26, 33] }
+    get:
+      operationId: getAttestations
+      summary: What is attested of a version
+      x-from: "C node_modules/pacote/lib/registry.js"
+      security: [{}, { token: [] }]
+      responses:
+        "200":
+          description: npm's own of the publish, and the publisher's provenance
+          x-seen: 33
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+            Cache-Control: { $ref: "#/components/headers/PublicYear" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+            Vary: { $ref: "#/components/headers/Vary" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Attestations" } } }
+        "404":
+          description: Nothing is
+          x-seen: 26
+          headers:
+            Access-Control-Allow-Origin: { $ref: "#/components/headers/AnyOrigin" }
+            Cache-Control: { $ref: "#/components/headers/Year" }
+            Vary: { $ref: "#/components/headers/Vary" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, examples: { missing: { $ref: "#/components/examples/NotFound" } } } }
+
+  # ---- The registry itself, and what is only refused ----
+
+  /:
+    get:
+      operationId: getRoot
+      summary: The registry
+      x-from: R3#get
+      security: []
+      responses:
+        "200":
+          description: "An empty object. R3 has a CouchDB's counts, which are gone"
+          x-seen: 81
+          headers: { Cache-Control: { $ref: "#/components/headers/ImmutableYear" } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Empty" }, examples: { empty: { value: {}, x-seen: 81 } } } }
+
+  /-/ping:
+    get:
+      operationId: ping
+      summary: Whether the registry answers
+      x-from: "C lib/utils/ping.js"
+      security: []
+      responses:
+        "200":
+          description: An empty object
+          x-seen: 80
+          content: { application/json: { schema: { $ref: "#/components/schemas/Empty" }, examples: { empty: { value: {}, x-seen: 80 } } } }
+
+  /-/_view/starredByUser:
+    get:
+      operationId: getStarred
+      summary: What a user has starred
+      x-from: "C11 lib/commands/stars.js"
+      parameters:
+        - { name: key, in: query, required: true, schema: { type: string }, x-from: "C11 lib/commands/stars.js", description: "The user's name, in double quotes" }
+      responses:
+        default: { description: "Not described", x-unknown: "npm 12 has no such command" }
+
+  /-/npm/v1/hooks:
+    get:
+      operationId: listHooks
+      summary: One's webhooks
+      x-from: R5#get-v1hooks
+      security: [{ token: [] }]
+      parameters:
+        - { name: package, in: query, schema: { type: string }, x-from: R5#get-v1hooks }
+        - { name: limit, in: query, schema: { type: integer }, x-from: R5#get-v1hooks }
+        - { name: offset, in: query, schema: { type: integer }, x-from: R5#get-v1hooks }
+      responses:
+        default: { description: "Not described", x-unknown: "Whether hooks are still there (Q20)" }
+
+  /-/npm/v1/hooks/hook:
+    post:
+      operationId: createHook
+      summary: Make a webhook
+      x-from: R5#post-v1hookshook
+      security: [{ token: [] }]
+      responses:
+        default: { description: "Not described", x-unknown: "Whether hooks are still there (Q20)" }
+
+  /-/npm/v1/hooks/hook/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string }, x-from: R5#get-v1hookshookid }]
+    get:
+      operationId: getHook
+      summary: One webhook
+      x-from: R5#get-v1hookshookid
+      security: [{ token: [] }]
+      responses:
+        default: { description: "Not described", x-unknown: "Whether hooks are still there (Q20)" }
+    put:
+      operationId: updateHook
+      summary: Change a webhook
+      x-from: R5#put-v1hookshookid
+      security: [{ token: [] }]
+      responses:
+        default: { description: "Not described", x-unknown: "Whether hooks are still there (Q20)" }
+    delete:
+      operationId: deleteHook
+      summary: Remove a webhook
+      x-from: R5#delete-v1hookshookid
+      security: [{ token: [] }]
+      responses:
+        default: { description: "Not described", x-unknown: "Whether hooks are still there (Q20)" }
+
+  # ---- Download counts, on an origin of their own ----
+
+  /downloads/point/{period}:
+    servers: [{ url: https://api.npmjs.org }]
+    parameters: [{ $ref: "#/components/parameters/period" }]
+    get:
+      operationId: getDownloads
+      summary: How often anything was downloaded over a period
+      x-from: R1#point-values
+      security: []
+      responses:
+        "200":
+          description: One count, with no package
+          x-seen: 64
+          headers: &counted
+            Cache-Control: { $ref: "#/components/headers/PublicFiveMinutes" }
+            Expires: { $ref: "#/components/headers/HTTPTime" }
+            Last-Modified: { $ref: "#/components/headers/Last-Modified" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Total" } } }
+
+  /downloads/point/{period}/{package}:
+    servers: [{ url: https://api.npmjs.org }]
+    parameters: [{ $ref: "#/components/parameters/period" }, { $ref: "#/components/parameters/packages" }]
+    get:
+      operationId: getPackageDownloads
+      summary: How often a package, or each of several, was downloaded over a period
+      x-from: R1#point-values
+      security: []
+      responses:
+        "200":
+          description: One count, or a map of them by name
+          x-seen: [59, 60, 61, 62, 66, 73, 76]
+          headers: *counted
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: "#/components/schemas/Point"
+                  - $ref: "#/components/schemas/PointByPackage"
+        "400":
+          description: A period or a list of names that isn't taken
+          x-seen: [70, 71, 75, 85]
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                date: { value: { error: invalid date }, x-seen: [70, 71] }
+                scoped: { value: { error: scoped packages are not currently supported in bulk lookups }, x-seen: 75 }
+                size: { value: { error: exceeded max bulk size of 128 }, x-seen: 85 }
+        "404":
+          description: One name, that nobody has
+          x-seen: 22
+          headers:
+            Cache-Control: { $ref: "#/components/headers/PublicFiveMinutes" }
+            Expires: { $ref: "#/components/headers/HTTPTime" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, examples: { missing: { value: { error: package digital-twins-probe-nothing-here not found }, x-seen: 22 } } } }
+
+  /downloads/range/{period}:
+    servers: [{ url: https://api.npmjs.org }]
+    parameters: [{ $ref: "#/components/parameters/period" }]
+    get:
+      operationId: getDownloadsByDay
+      summary: How often anything was downloaded, on each day
+      x-from: R1#ranges
+      security: []
+      responses:
+        "200":
+          description: Each day's count, with no package
+          x-from: R1#output-1
+          content: { application/json: { schema: { $ref: "#/components/schemas/TotalByDay" } } }
+
+  /downloads/range/{period}/{package}:
+    servers: [{ url: https://api.npmjs.org }]
+    parameters: [{ $ref: "#/components/parameters/period" }, { $ref: "#/components/parameters/packages" }]
+    get:
+      operationId: getPackageDownloadsByDay
+      summary: How often a package, or each of several, was downloaded on each day
+      x-from: R1#ranges
+      security: []
+      responses:
+        "200":
+          description: Each day's count, or a map of them by name
+          x-seen: [63, 65, 67, 68, 74]
+          headers: *counted
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - $ref: "#/components/schemas/Range"
+                  - $ref: "#/components/schemas/RangeByPackage"
+        "400":
+          description: A period that isn't taken
+          x-seen: [69, 84]
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                reversed: { value: { error: end date > start date }, x-seen: 69 }
+                days: { value: { error: exceeded max days of 365 for bulk query }, x-seen: 84 }
+
+  /versions/{package}/{period}:
+    servers: [{ url: https://api.npmjs.org }]
+    parameters:
+      - { name: package, in: path, required: true, schema: { type: string }, x-seen: [86, 87], x-from: R1#per-version-download-counts, description: "With the slash of a scope as %2f, which R1 says is needed" }
+      - { name: period, in: path, required: true, schema: { type: string, enum: [last-week] }, x-seen: [86, 87], x-from: R1#per-version-download-counts }
+    get:
+      operationId: getVersionDownloads
+      summary: How often each version of a package was downloaded in the last seven days
+      x-from: R1#per-version-download-counts
+      security: []
+      responses:
+        "200":
+          description: Counts by version. A package that nobody has has none
+          x-seen: [86, 87, 89]
+          headers: *counted
+          content: { application/json: { schema: { $ref: "#/components/schemas/ByVersion" } } }
+        "404":
+          description: Another period
+          x-seen: 88
+          headers:
+            Cache-Control: { $ref: "#/components/headers/PublicFiveMinutes" }
+            Expires: { $ref: "#/components/headers/HTTPTime" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorAndStatus" }
+              examples: { period: { value: { error: Not Found, statusCode: 404 }, x-seen: 88 } }
+
+components:
+  securitySchemes:
+    token: { type: http, scheme: bearer, description: "A granular token, a session's, or an exchanged one: npm's description says which for its own endpoints" }
+
+  parameters:
+    package: { name: package, in: path, required: true, schema: { type: string }, x-raw-slash: true, x-seen: [2, 19, 95], x-from: R3#getpackage, description: "The slash of a scope is taken as %2f (O019) or as it is (O095)" }
+    escapedPackage: { name: package, in: path, required: true, schema: { type: string }, x-seen: [15, 38, 39], x-from: A, description: "With the slash of a scope as %2f, which npm's description says is needed" }
+    packages: { name: package, in: path, required: true, schema: { type: string }, x-raw-slash: true, x-seen: [60, 73, 76], x-from: R1#bulk-queries, description: "One name, or several with commas: 128 at most, none with a scope" }
+    period:
+      name: period
+      in: path
+      required: true
+      schema: { type: string, pattern: '^(last-day|last-week|last-month|last-year|\d{4}-\d\d-\d\d(:\d{4}-\d\d-\d\d)?)$' }
+      x-seen: [59, 60, 61, 62, 65, 66]
+      x-from: R1#parameters
+      description: "A named period, a day, or two with a colon, both included"
+    file: { name: file, in: path, required: true, schema: { type: string }, x-seen: 78, x-from: R2#dist }
+    rev: { name: rev, in: path, required: true, schema: { type: string }, x-from: "C lib/commands/owner.js" }
+    org: { name: org, in: path, required: true, schema: { type: string }, x-seen: 42, x-from: A }
+    team: { name: team, in: path, required: true, schema: { type: string }, x-from: A }
+    user: { name: user, in: path, required: true, schema: { type: string }, x-seen: [40, 41], x-from: "C lib/commands/owner.js" }
+    format: { name: format, in: query, schema: { type: string, enum: [cli] }, x-from: "C workspaces/libnpmteam/lib/index.js" }
+
+  headers:
+    AnyOrigin: { required: true, schema: { type: string, enum: ["*"] } }
+    PublicFiveMinutes: { required: true, schema: { type: string, enum: ["public, max-age=300"] } }
+    FiveMinutes: { required: true, schema: { type: string, enum: ["max-age=300"] } }
+    PublicWeek: { required: true, schema: { type: string, enum: ["public, max-age=604800"] } }
+    PublicYear: { required: true, schema: { type: string, enum: ["public, max-age=31557600"] } }
+    Year: { required: true, schema: { type: string, enum: ["max-age=31557600"] } }
+    ImmutableYear: { required: true, schema: { type: string, enum: ["public, immutable, max-age=31557600"] } }
+    ETag: { required: true, schema: { type: string, pattern: '^"[0-9a-f]{32}"$' }, description: "The MD5 of the body" }
+    Last-Modified: { required: true, schema: { type: string, pattern: '^[A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d GMT$' } }
+    HTTPTime: { required: true, schema: { type: string, pattern: '^[A-Z][a-z]{2}, \d\d [A-Z][a-z]{2} \d{4} \d\d:\d\d:\d\d GMT$' }, description: "Five minutes after the answer" }
+    XRequestedWith: { required: true, schema: { type: string, enum: [X-Requested-With] } }
+    Vary: { required: true, schema: { type: string, enum: ["accept-encoding, accept"] } }
+    npm-notice: { required: true, schema: { type: string }, description: "The news of the day, which npm's client prints. The twin sends none" }
+
+  examples:
+    NotFound: { value: { error: Not found }, x-seen: [18, 19, 26, 48, 79, 82, 91] }
+    NotFoundText: { value: Not Found, x-seen: [20, 21] }
+    UnauthorizedTwice: { value: { error: Unauthorized, message: Unauthorized }, x-seen: [44, 45] }
+
+  schemas:
+    # ---- A package ----
+    Packument:
+      type: object
+      description: The full form of a package
+      x-from: R2#full-metadata-format
+      required: [_id, _rev, name, dist-tags, versions, time, maintainers]
+      x-optional:
+        description: The latest version's, if it has one
+        readme: Likewise
+        readmeFilename: Likewise
+      x-absent:
+        _attachments: "In R2's example, and in none of those seen"
+      properties:
+        _id: { type: string, x-seen: 2, x-from: R2 }
+        _rev: { type: string, pattern: '^\d+-[0-9a-f]{32}$', x-seen: 2, x-from: R2 }
+        name: { type: string, x-seen: 2, x-from: R2 }
+        dist-tags: { $ref: "#/components/schemas/DistTags", x-seen: 2, x-from: R2 }
+        versions: { type: object, additionalProperties: { $ref: "#/components/schemas/Manifest" }, x-seen: 2, x-from: R2 }
+        time: { $ref: "#/components/schemas/Times", x-seen: 2, x-from: R2 }
+        maintainers: { type: array, items: { $ref: "#/components/schemas/Person" }, x-seen: 2, x-from: R2 }
+        description: { type: string, x-seen: 2, x-from: R2 }
+        readme: { type: string, x-seen: 2, x-from: R2 }
+        readmeFilename: { type: string, x-seen: 2, x-from: R2 }
+        license: { $ref: "#/components/schemas/License", x-seen: 2, x-from: R2 }
+        author: { $ref: "#/components/schemas/Person", x-seen: 2, x-from: R2 }
+        contributors: { type: array, items: { $ref: "#/components/schemas/Person" }, x-seen: 29, x-from: R2 }
+        homepage: { type: string, x-seen: 24, x-from: R2 }
+        repository: { $ref: "#/components/schemas/Repository", x-seen: 24, x-from: R2 }
+        bugs: { $ref: "#/components/schemas/Bugs", x-seen: 24, x-from: R2 }
+        keywords: { type: array, items: { type: string }, x-seen: 29, x-from: R2 }
+        users: { type: object, additionalProperties: { type: boolean }, x-seen: 24, x-from: R2, description: "Who has starred it" }
+    DistTags:
+      type: object
+      description: Versions by tag. Each package has latest [R2]
+      required: [latest]
+      x-from: R2
+      additionalProperties: { $ref: "#/components/schemas/Version" }
+      properties:
+        latest: { $ref: "#/components/schemas/Version", x-seen: 2, x-from: R2 }
+    Times:
+      type: object
+      description: When each version was published, by its number, and two of the package's own
+      x-from: R2#full-metadata-format
+      required: [created, modified]
+      additionalProperties: { $ref: "#/components/schemas/Time" }
+      properties:
+        created: { $ref: "#/components/schemas/Time", x-seen: 2, x-from: R2 }
+        modified: { $ref: "#/components/schemas/Time", x-seen: 2, x-from: R2 }
+        unpublished: { $ref: "#/components/schemas/Unpublished", x-from: "C lib/commands/view.js" }
+    Unpublished:
+      type: object
+      description: Left of a package that was unpublished whole. The client reads no more of it (Q4)
+      x-from: "C lib/commands/view.js"
+      required: [time]
+      properties:
+        time: { $ref: "#/components/schemas/Time", x-from: "C lib/commands/view.js" }
+    Manifest:
+      type: object
+      description: >-
+        A version, as its publisher sent it, and with what the registry and npm's client add.
+        A publisher may have any other member
+      x-from: R2#full-metadata-format
+      required: [_id, name, version, dist]
+      additionalProperties: true
+      # Those that were seen and are the publisher's own, or their client's of long ago.
+      x-publishers: [_defaultsLoaded, _engineSupported, files, greenkeeper, tap, templateOSS]
+      x-optional:
+        description: The publisher's
+        _npmVersion: npm's client sends it. Another need not
+      properties:
+        _id: { type: string, pattern: '^.+@\d+\.\d+\.\d+.*$', x-seen: 10, x-from: R2 }
+        name: { type: string, x-seen: 10, x-from: R2 }
+        version: { $ref: "#/components/schemas/Version", x-seen: 10, x-from: R2 }
+        dist: { $ref: "#/components/schemas/Dist", x-seen: 10, x-from: R2 }
+        _npmUser: { $ref: "#/components/schemas/Publisher", x-seen: 10, x-from: R2, description: "Who published it" }
+        maintainers: { type: array, items: { $ref: "#/components/schemas/Person" }, x-seen: 10, x-from: R2, description: "Of the package, when it was published" }
+        deprecated: { type: string, x-seen: 28, x-from: R2 }
+        directories: { type: object, additionalProperties: { type: string }, x-seen: 24, x-from: R2 }
+        _hasShrinkwrap: { type: boolean, x-seen: 24, x-from: R2 }
+        _npmOperationalInternal: { $ref: "#/components/schemas/Storage", x-seen: 24 }
+        _nodeVersion: { type: string, x-seen: 10, x-from: R2 }
+        _npmVersion: { type: string, x-seen: 10, x-from: R2 }
+        _from: { type: string, x-seen: 10, description: "Sent by an old client" }
+        _shasum: { type: string, x-seen: 10, description: "Sent by an old client" }
+        gitHead: { type: string, x-seen: 24 }
+        readmeFilename: { type: string, x-seen: 24, x-from: R2 }
+        readme: { type: string, x-from: R2 }
+        description: { type: string, x-seen: 10, x-from: R2 }
+        license: { $ref: "#/components/schemas/License", x-seen: 10, x-from: R2 }
+        author: { $ref: "#/components/schemas/Person", x-seen: 10, x-from: R2 }
+        contributors: { type: array, items: { $ref: "#/components/schemas/Person" }, x-seen: 29, x-from: R2 }
+        homepage: { type: string, x-seen: 24, x-from: R2 }
+        repository: { $ref: "#/components/schemas/Repository", x-seen: 24, x-from: R2 }
+        bugs: { $ref: "#/components/schemas/Bugs", x-seen: 24, x-from: R2 }
+        keywords: { type: array, items: { type: string }, x-seen: 28, x-from: R2 }
+        main: { type: string, x-seen: 10, x-from: R2 }
+        scripts: { type: object, additionalProperties: { type: string }, x-seen: 10, x-from: R3 }
+        bin: { $ref: "#/components/schemas/Bin", x-seen: 24, x-from: R2 }
+        engines: { type: object, additionalProperties: { type: string }, x-seen: 24, x-from: R2 }
+        dependencies: { $ref: "#/components/schemas/Ranges", x-seen: 28, x-from: R2 }
+        devDependencies: { $ref: "#/components/schemas/Ranges", x-seen: 24, x-from: R2 }
+        optionalDependencies: { $ref: "#/components/schemas/Ranges", x-from: R2 }
+        peerDependencies: { $ref: "#/components/schemas/Ranges", x-from: R2 }
+        peerDependenciesMeta: { type: object, additionalProperties: { type: object, additionalProperties: true }, x-from: R2 }
+        acceptDependencies: { $ref: "#/components/schemas/Ranges", x-from: R2 }
+        bundleDependencies: { $ref: "#/components/schemas/Bundled", x-from: R2 }
+        funding: { $ref: "#/components/schemas/Funding", x-from: R2 }
+        cpu: { type: array, items: { type: string }, x-from: R2 }
+        os: { type: array, items: { type: string }, x-from: R2 }
+    Abbreviated:
+      type: object
+      description: "The form for an install: application/vnd.npm.install-v1+json"
+      x-from: R2#abbreviated-metadata-format
+      required: [name, modified, dist-tags, versions]
+      properties:
+        name: { type: string, x-seen: 3, x-from: R2 }
+        modified: { $ref: "#/components/schemas/Time", x-seen: 3, x-from: R2 }
+        dist-tags: { $ref: "#/components/schemas/DistTags", x-seen: 3, x-from: R2 }
+        versions: { type: object, additionalProperties: { $ref: "#/components/schemas/AbbreviatedVersion" }, x-seen: 3, x-from: R2 }
+    AbbreviatedVersion:
+      type: object
+      description: What an install needs of a version
+      x-from: R2#abbreviated-version-object
+      required: [name, version, dist]
+      x-absent:
+        directories: "In R2, and in none of the three versions seen in this form (O003, O095). Whether their full manifests have it wasn't seen, but for one, which hasn't (O002)"
+        _hasShrinkwrap: "Likewise"
+      properties:
+        name: { type: string, x-seen: 3, x-from: R2 }
+        version: { $ref: "#/components/schemas/Version", x-seen: 3, x-from: R2 }
+        dist: { $ref: "#/components/schemas/Dist", x-seen: 3, x-from: R2 }
+        deprecated: { type: string, x-from: R2 }
+        dependencies: { $ref: "#/components/schemas/Ranges", x-from: R2 }
+        acceptDependencies: { $ref: "#/components/schemas/Ranges", x-from: R2 }
+        optionalDependencies: { $ref: "#/components/schemas/Ranges", x-from: R2 }
+        devDependencies: { $ref: "#/components/schemas/Ranges", x-seen: 95, x-from: R2 }
+        bundleDependencies: { $ref: "#/components/schemas/Bundled", x-from: R2 }
+        peerDependencies: { $ref: "#/components/schemas/Ranges", x-from: R2 }
+        peerDependenciesMeta: { type: object, additionalProperties: { type: object, additionalProperties: true }, x-from: R2 }
+        bin: { $ref: "#/components/schemas/Bin", x-from: R2 }
+        engines: { type: object, additionalProperties: { type: string }, x-seen: 95, x-from: R2 }
+        hasInstallScript: { type: boolean, x-from: R2 }
+        funding: { $ref: "#/components/schemas/Funding", x-from: R2 }
+        cpu: { type: array, items: { type: string }, x-from: R2 }
+        os: { type: array, items: { type: string }, x-from: R2 }
+    Dist:
+      type: object
+      description: The tarball of a version
+      x-from: R2#dist
+      required: [tarball, shasum, integrity, signatures]
+      properties:
+        tarball: { type: string, pattern: '^https?://[^/]+/(@[^/]+/)?[^/@]+/-/[^/]+\.tgz$', x-seen: 10, x-from: R2 }
+        shasum: { type: string, pattern: '^[0-9a-f]{40}$', x-seen: 10, x-from: R2 }
+        integrity: { type: string, pattern: '^sha512-[A-Za-z0-9+/]{86}==$', x-seen: 10, x-from: R2 }
+        signatures: { type: array, items: { $ref: "#/components/schemas/Signature" }, x-seen: 10, x-from: D17 }
+        fileCount: { type: integer, x-seen: 24, x-from: R2 }
+        unpackedSize: { type: integer, x-seen: 24, x-from: R2 }
+        attestations: { $ref: "#/components/schemas/AttestationsLink", x-seen: 24 }
+        npm-signature: { type: string, x-seen: 28, x-from: R2, description: "Of 2018 to 2023 (D17)" }
+    Signature:
+      type: object
+      x-from: D17
+      required: [keyid, sig]
+      properties:
+        keyid: { $ref: "#/components/schemas/KeyID", x-seen: 10, x-from: D17 }
+        sig: { type: string, x-seen: 10, x-from: D17 }
+    AttestationsLink:
+      type: object
+      x-from: "C node_modules/pacote/lib/registry.js"
+      required: [url, provenance]
+      properties:
+        url: { type: string, pattern: '/-/npm/v1/attestations/[^/]+@[^/@]+$', x-seen: 24, x-from: "C node_modules/pacote/lib/registry.js", description: "The slash of a scope is %2f in it (O095)" }
+        provenance: { $ref: "#/components/schemas/ProvenanceLink", x-seen: 24 }
+    ProvenanceLink:
+      type: object
+      x-seen: 24
+      required: [predicateType]
+      properties:
+        predicateType: { type: string, x-seen: 24 }
+    Publisher:
+      type: object
+      description: Who published a version
+      x-from: R2#full-metadata-format
+      required: [name, email]
+      properties:
+        name: { type: string, x-seen: 10, x-from: R2 }
+        email: { type: string, x-seen: 10, x-from: R2 }
+        trustedPublisher: { $ref: "#/components/schemas/TrustedPublisher", x-seen: 24 }
+    TrustedPublisher:
+      type: object
+      description: The configuration that let a CI job publish
+      x-seen: 24
+      required: [id, oidcConfigId]
+      properties:
+        id: { type: string, enum: [github, gitlab, circleci], x-seen: 24, x-from: A, description: "Only github was seen. The others are the types of npm's description" }
+        oidcConfigId: { type: string, pattern: '^(oidc:)?[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$', x-seen: 24 }
+    Storage:
+      type: object
+      description: Where npm keeps a tarball. The twin leaves it out (Q2)
+      x-seen: 24
+      required: [host, tmp]
+      properties:
+        host: { type: string, x-seen: 24 }
+        tmp: { type: string, x-seen: 24 }
+    Person:
+      description: R2's "human", or a text, which npm left as an old client sent it
+      x-from: R2#human
+      anyOf:
+        - $ref: "#/components/schemas/Human"
+        - { type: string }
+    Human:
+      type: object
+      description: At least one of these [R2]
+      x-from: R2#human
+      x-optional: { name: "R2: at least one of the three" }
+      properties:
+        name: { type: string, x-seen: 10, x-from: R2 }
+        email: { type: string, x-seen: 10, x-from: R2 }
+        url: { type: string, x-from: R2 }
+    License:
+      description: "An SPDX name, or what a publisher had there: an object, or a list of them"
+      x-from: R2#full-metadata-format
+      anyOf:
+        - { type: string }
+        - { type: object, additionalProperties: true }
+        - { type: array, items: { type: object, additionalProperties: true } }
+    Repository:
+      description: As in a package.json
+      x-from: R2#repository
+      anyOf:
+        - { type: object, additionalProperties: { type: string } }
+        - { type: string }
+    Bugs:
+      description: As in a package.json
+      x-from: R2#full-metadata-format
+      anyOf:
+        - { type: object, additionalProperties: { type: string } }
+        - { type: string }
+    Bin:
+      description: Commands, by name. As in a package.json, one may be a text
+      x-from: R2#abbreviated-version-object
+      anyOf:
+        - { type: object, additionalProperties: { type: string } }
+        - { type: string }
+    Bundled:
+      description: Names, or whether all are
+      x-from: R2#abbreviated-version-object
+      anyOf:
+        - { type: array, items: { type: string } }
+        - { type: boolean }
+    Funding:
+      x-from: R2#abbreviated-version-object
+      anyOf:
+        - { type: object, additionalProperties: { type: string } }
+        - { type: string }
+        - { type: array, items: { anyOf: [{ type: string }, { type: object, additionalProperties: { type: string } }] } }
+    Ranges: { type: object, additionalProperties: { type: string }, x-from: R2#abbreviated-version-object }
+    Version: { type: string, pattern: '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$', x-from: R2 }
+    Time: { type: string, pattern: '^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$', x-from: R2 }
+    KeyID: { type: string, pattern: '^SHA256:[A-Za-z0-9+/]{43}$', x-from: D17 }
+
+    # ---- What is sent ----
+    Publish:
+      type: object
+      description: "One version of a package, as npm's client sends it"
+      x-from: "C workspaces/libnpmpublish/lib/publish.js"
+      required: [_id, name, dist-tags, versions, access, _attachments]
+      properties:
+        _id: { type: string, x-from: "C workspaces/libnpmpublish/lib/publish.js", description: "The package's name. npm's description has the version in it too" }
+        name: { type: string, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        description: { type: string, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        dist-tags: { type: object, additionalProperties: { $ref: "#/components/schemas/Version" }, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        versions: { type: object, additionalProperties: { $ref: "#/components/schemas/SentManifest" }, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        access: { type: string, nullable: true, enum: [public, restricted], x-from: "C workspaces/libnpmpublish/lib/publish.js", description: "null where nobody said" }
+        _attachments: { type: object, additionalProperties: { $ref: "#/components/schemas/Attachment" }, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+    SentManifest:
+      type: object
+      description: A version's manifest before the registry adds to it
+      x-from: "C workspaces/libnpmpublish/lib/publish.js"
+      required: [_id, name, version, dist, _nodeVersion]
+      x-optional: { _npmVersion: "libnpmpublish leaves it out for a client that doesn't give it one" }
+      additionalProperties: true
+      properties:
+        _id: { type: string, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        name: { type: string, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        version: { $ref: "#/components/schemas/Version", x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        dist: { $ref: "#/components/schemas/SentDist", x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        _nodeVersion: { type: string, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        _npmVersion: { type: string, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+    SentDist:
+      type: object
+      x-from: "C workspaces/libnpmpublish/lib/publish.js"
+      required: [integrity, shasum, tarball]
+      properties:
+        integrity: { type: string, pattern: '^sha512-[A-Za-z0-9+/]{86}==$', x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        shasum: { type: string, pattern: '^[0-9a-f]{40}$', x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        tarball: { type: string, x-from: "C workspaces/libnpmpublish/lib/publish.js", description: "Made up by the client, always http. The registry writes its own" }
+    Attachment:
+      type: object
+      x-from: "C workspaces/libnpmpublish/lib/publish.js"
+      required: [content_type, data, length]
+      properties:
+        content_type: { type: string, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+        data: { type: string, x-from: "C workspaces/libnpmpublish/lib/publish.js", description: "A .tgz in base64, or a .sigstore as text" }
+        length: { type: integer, x-from: "C workspaces/libnpmpublish/lib/publish.js", description: "The tarball's bytes, or the text's length" }
+    Star:
+      type: object
+      x-from: "C11 lib/commands/star.js"
+      required: [_id, _rev, users]
+      properties:
+        _id: { type: string, x-from: "C11 lib/commands/star.js" }
+        _rev: { type: string, x-from: "C11 lib/commands/star.js" }
+        users: { type: object, additionalProperties: { type: boolean }, x-from: "C11 lib/commands/star.js" }
+    Owners:
+      type: object
+      x-from: "C lib/commands/owner.js"
+      required: [_id, _rev, maintainers]
+      properties:
+        _id: { type: string, x-from: "C lib/commands/owner.js" }
+        _rev: { type: string, x-from: "C lib/commands/owner.js" }
+        maintainers: { type: array, items: { $ref: "#/components/schemas/Human" }, x-from: "C lib/commands/owner.js" }
+    AccessChange:
+      type: object
+      x-from: "C workspaces/libnpmaccess/lib/index.js"
+      properties:
+        access: { type: string, enum: [public, restricted], x-from: "C lib/commands/access.js" }
+        publish_requires_tfa: { type: boolean, x-from: "C workspaces/libnpmaccess/lib/index.js" }
+        automation_token_overrides_tfa: { type: boolean, x-from: "C workspaces/libnpmaccess/lib/index.js" }
+    PackageNamed:
+      type: object
+      x-from: "C workspaces/libnpmaccess/lib/index.js"
+      required: [package]
+      properties:
+        package: { type: string, x-from: "C workspaces/libnpmaccess/lib/index.js" }
+    UserNamed:
+      type: object
+      x-from: "C workspaces/libnpmteam/lib/index.js"
+      required: [user]
+      properties:
+        user: { type: string, x-from: "C workspaces/libnpmteam/lib/index.js" }
+    TokenRequest:
+      type: object
+      x-from: "C lib/commands/token.js"
+      required: [name, password]
+      properties:
+        name: { type: string, x-from: "C lib/commands/token.js" }
+        password: { type: string, x-from: "C lib/commands/token.js" }
+        description: { type: string, x-from: "C lib/commands/token.js" }
+        packages: { type: array, items: { type: string }, x-from: "C lib/commands/token.js" }
+        packages_all: { type: boolean, x-from: "C lib/commands/token.js" }
+        scopes: { type: array, items: { type: string }, x-from: "C lib/commands/token.js" }
+        orgs: { type: array, items: { type: string }, x-from: "C lib/commands/token.js" }
+        packages_and_scopes_permission: { type: string, enum: [no-access, read-only, read-write, read-write-stage-only], x-from: "C lib/commands/token.js" }
+        orgs_permission: { type: string, enum: [no-access, read-only, read-write], x-from: "C lib/commands/token.js" }
+        expires: { type: integer, x-from: "C lib/commands/token.js", description: "In days" }
+        cidr_whitelist: { type: array, items: { type: string }, x-from: "C lib/commands/token.js" }
+        bypass_2fa: { type: boolean, x-from: "C lib/commands/token.js" }
+    Login:
+      type: object
+      x-from: "C node_modules/npm-profile/lib/index.js"
+      required: [_id, name, password, type, roles, date]
+      properties:
+        _id: { type: string, x-from: "C node_modules/npm-profile/lib/index.js" }
+        name: { type: string, x-from: "C node_modules/npm-profile/lib/index.js" }
+        password: { type: string, x-from: "C node_modules/npm-profile/lib/index.js" }
+        email: { type: string, x-from: "C11 node_modules/npm-profile/lib/index.js", description: "To make an account" }
+        type: { type: string, enum: [user], x-from: "C node_modules/npm-profile/lib/index.js" }
+        roles: { type: array, items: { type: string }, x-from: "C node_modules/npm-profile/lib/index.js" }
+        date: { $ref: "#/components/schemas/Time", x-from: "C node_modules/npm-profile/lib/index.js" }
+
+    # ---- Search ----
+    SearchResults:
+      type: object
+      x-from: A#tag/Search/operation/getsearch
+      required: [objects, total, time]
+      properties:
+        objects: { type: array, items: { $ref: "#/components/schemas/SearchResult" }, x-seen: 50, x-from: A }
+        total: { type: integer, x-seen: 50, x-from: A }
+        time: { $ref: "#/components/schemas/Time", x-seen: 50, x-from: A }
+    SearchResult:
+      type: object
+      x-from: A#tag/Search/operation/getsearch
+      required: [downloads, dependents, updated, searchScore, package, score, flags]
+      properties:
+        downloads: { $ref: "#/components/schemas/SearchDownloads", x-seen: 50, x-from: A }
+        dependents: { x-seen: 50, x-from: A, anyOf: [{ type: integer }, { type: string, pattern: '^\d+$' }] }
+        updated: { $ref: "#/components/schemas/Time", x-seen: 50, x-from: A }
+        searchScore: { type: number, x-seen: 50, x-from: A }
+        package: { $ref: "#/components/schemas/SearchPackage", x-seen: 50, x-from: A }
+        score: { $ref: "#/components/schemas/Score", x-seen: 50, x-from: A }
+        flags: { $ref: "#/components/schemas/Flags", x-seen: 50, x-from: A }
+    SearchDownloads:
+      type: object
+      x-from: A#tag/Search/operation/getsearch
+      required: [monthly, weekly]
+      properties:
+        monthly: { type: integer, x-seen: 50, x-from: A }
+        weekly: { type: integer, x-seen: 50, x-from: A }
+    SearchPackage:
+      type: object
+      x-from: A#tag/Search/operation/getsearch
+      required: [name, keywords, version, sanitized_name, publisher, maintainers, date, links]
+      x-optional:
+        description: The latest version's, if it has one
+        license: Likewise
+      properties:
+        name: { type: string, x-seen: 50, x-from: A }
+        keywords: { type: array, items: { type: string }, x-seen: 50, x-from: A }
+        version: { $ref: "#/components/schemas/Version", x-seen: 50, x-from: A }
+        description: { type: string, x-seen: 50, x-from: A }
+        sanitized_name: { type: string, x-seen: 50, x-from: A }
+        publisher: { $ref: "#/components/schemas/SearchPublisher", x-seen: 50, x-from: A }
+        maintainers: { type: array, items: { $ref: "#/components/schemas/SearchPerson" }, x-seen: 50, x-from: A }
+        license: { type: string, x-seen: 50, x-from: A }
+        date: { $ref: "#/components/schemas/Time", x-seen: 50, x-from: A }
+        links: { $ref: "#/components/schemas/Links", x-seen: 50, x-from: A }
+    SearchPerson:
+      type: object
+      x-from: A#tag/Search/operation/getsearch
+      required: [username, email]
+      properties:
+        username: { type: string, x-seen: 50, x-from: A }
+        email: { type: string, x-seen: 50, x-from: A }
+    SearchPublisher:
+      type: object
+      x-from: A#tag/Search/operation/getsearch
+      required: [username, email]
+      properties:
+        username: { type: string, x-seen: 50, x-from: A }
+        email: { type: string, x-seen: 50, x-from: A }
+        trustedPublisher: { $ref: "#/components/schemas/TrustedPublisher", x-seen: 50 }
+        approver: { $ref: "#/components/schemas/Approver", x-seen: 93, description: "Who approved a staged version" }
+        actor: { $ref: "#/components/schemas/Actor", x-seen: 94, description: "Not known when: on one of the 15 seen, published by hand" }
+    Actor:
+      type: object
+      x-seen: 94
+      required: [name, type, email]
+      properties:
+        name: { type: string, x-seen: 94 }
+        type: { type: string, enum: [user], x-seen: 94 }
+        email: { type: string, x-seen: 94 }
+    Approver:
+      type: object
+      x-seen: 93
+      required: [name, email]
+      properties:
+        name: { type: string, x-seen: 93 }
+        email: { type: string, x-seen: 93 }
+    Links:
+      type: object
+      x-from: A#tag/Search/operation/getsearch
+      required: [npm]
+      x-optional:
+        homepage: The latest version's, if it has one. npm gives one without it the repository's (believed)
+        repository: The latest version's, if it has one
+      properties:
+        npm: { type: string, x-seen: 50, x-from: A }
+        homepage: { type: string, x-seen: 50, x-from: A }
+        repository: { type: string, x-seen: 50, x-from: A }
+        bugs: { type: string, x-seen: 50, x-from: A }
+    Score:
+      type: object
+      x-from: A#tag/Search/operation/getsearch
+      required: [final, detail]
+      properties:
+        final: { type: number, x-seen: 50, x-from: A }
+        detail: { $ref: "#/components/schemas/ScoreDetail", x-seen: 50, x-from: A }
+    ScoreDetail:
+      type: object
+      x-from: A#tag/Search/operation/getsearch
+      required: [popularity, quality, maintenance]
+      properties:
+        popularity: { type: integer, enum: [1], x-seen: 50, x-from: A }
+        quality: { type: integer, enum: [1], x-seen: 50, x-from: A }
+        maintenance: { type: integer, enum: [1], x-seen: 50, x-from: A }
+    Flags:
+      type: object
+      x-from: A#tag/Search/operation/getsearch
+      required: [insecure]
+      properties:
+        insecure: { type: integer, enum: [0], x-seen: 50, x-from: A }
+
+    # ---- Download counts ----
+    Total:
+      type: object
+      x-from: R1#output
+      required: [downloads, start, end]
+      properties:
+        downloads: { type: integer, x-seen: 64, x-from: R1 }
+        start: { $ref: "#/components/schemas/Day", x-seen: 64, x-from: R1 }
+        end: { $ref: "#/components/schemas/Day", x-seen: 64, x-from: R1 }
+    Point:
+      type: object
+      description: A package's downloads over a period, the one that was used and not always the one asked for
+      x-from: R1#output
+      required: [downloads, start, end, package]
+      properties:
+        downloads: { type: integer, x-seen: 60, x-from: R1 }
+        start: { $ref: "#/components/schemas/Day", x-seen: 60, x-from: R1 }
+        end: { $ref: "#/components/schemas/Day", x-seen: 60, x-from: R1 }
+        package: { type: string, x-seen: 60, x-from: R1 }
+    PointByPackage:
+      type: object
+      description: Of several packages, by name. null is one that nobody has (O073)
+      x-from: R1#bulk-queries
+      additionalProperties: { nullable: true, allOf: [{ $ref: "#/components/schemas/Point" }] }
+    TotalByDay:
+      type: object
+      x-from: R1#output-1
+      required: [start, end, downloads]
+      properties:
+        start: { $ref: "#/components/schemas/Day", x-from: R1 }
+        end: { $ref: "#/components/schemas/Day", x-from: R1 }
+        downloads: { type: array, items: { $ref: "#/components/schemas/DayCount" }, x-from: R1 }
+    Range:
+      type: object
+      description: A package's downloads on each day of a period, those with none too
+      x-from: R1#output-1
+      required: [start, end, package, downloads]
+      properties:
+        start: { $ref: "#/components/schemas/Day", x-seen: 63, x-from: R1 }
+        end: { $ref: "#/components/schemas/Day", x-seen: 63, x-from: R1 }
+        package: { type: string, x-seen: 63, x-from: R1 }
+        downloads: { type: array, items: { $ref: "#/components/schemas/DayCount" }, x-seen: 63, x-from: R1 }
+    RangeByPackage:
+      type: object
+      description: Of several packages, by name. null is one that nobody has, as for a point (believed)
+      x-from: R1#bulk-queries
+      additionalProperties: { nullable: true, x-believed: "null, as it was seen for a point (O073)", allOf: [{ $ref: "#/components/schemas/Range" }] }
+    DayCount:
+      type: object
+      x-from: R1#output-1
+      required: [downloads, day]
+      properties:
+        downloads: { type: integer, x-seen: 63, x-from: R1 }
+        day: { $ref: "#/components/schemas/Day", x-seen: 63, x-from: R1 }
+    ByVersion:
+      type: object
+      x-from: R1#per-version-download-counts
+      required: [package, downloads]
+      properties:
+        package: { type: string, x-seen: 86 }
+        downloads: { type: object, additionalProperties: { type: integer }, x-seen: 86 }
+    Day: { type: string, pattern: '^\d{4}-\d\d-\d\d$', x-from: R1 }
+
+    # ---- Access and accounts ----
+    Visibility:
+      type: object
+      x-from: "C workspaces/libnpmpublish/lib/publish.js"
+      required: [public]
+      properties:
+        public: { type: boolean, x-seen: 38, x-from: "C workspaces/libnpmpublish/lib/publish.js" }
+    AccessByName:
+      type: object
+      description: "By user, of a package, or by package"
+      x-from: "C workspaces/libnpmaccess/lib/index.js"
+      # npm's client has both, and shows them as read-write and read-only, which are the words that npm's
+      # description has.
+      additionalProperties: { type: string, enum: [write, read], x-from: "C lib/commands/access.js" }
+    Whoami:
+      type: object
+      x-from: "C lib/utils/get-identity.js"
+      required: [username]
+      properties:
+        username: { type: string, x-from: "C lib/utils/get-identity.js" }
+    User:
+      type: object
+      description: "What the client reads. npm may send more: this one is open"
+      x-from: "C lib/commands/owner.js"
+      required: [name, email]
+      additionalProperties: true
+      properties:
+        name: { type: string, x-from: "C lib/commands/owner.js" }
+        email: { type: string, x-from: "C lib/commands/owner.js" }
+    LoggedIn:
+      type: object
+      x-from: "R6 authentication.md#login-response"
+      required: [token, ok, id, rev]
+      properties:
+        token: { type: string, x-from: "R6 authentication.md#login-response" }
+        ok: { type: boolean, x-from: "R6 authentication.md#login-response" }
+        id: { type: string, x-from: "R6 authentication.md#login-response" }
+        rev: { type: string, x-from: "R6 authentication.md#login-response" }
+    LoginURLs:
+      type: object
+      x-from: "C node_modules/npm-profile/lib/index.js"
+      required: [loginUrl, doneUrl]
+      properties:
+        loginUrl: { type: string, x-from: "C node_modules/npm-profile/lib/index.js" }
+        doneUrl: { type: string, x-from: "C node_modules/npm-profile/lib/index.js" }
+    LoginDone:
+      type: object
+      x-from: "C node_modules/npm-profile/lib/index.js"
+      required: [token]
+      properties:
+        token: { type: string, x-from: "C node_modules/npm-profile/lib/index.js" }
+
+    # ---- Signatures ----
+    Keys:
+      type: object
+      x-from: D17
+      required: [keys]
+      properties:
+        keys: { type: array, items: { $ref: "#/components/schemas/Key" }, x-seen: 25, x-from: D17 }
+    Key:
+      type: object
+      x-from: D17
+      required: [expires, keyid, keytype, scheme, key]
+      properties:
+        expires: { nullable: true, allOf: [{ $ref: "#/components/schemas/Time" }], x-seen: 25, x-from: D17 }
+        keyid: { $ref: "#/components/schemas/KeyID", x-seen: 25, x-from: D17 }
+        keytype: { type: string, enum: [ecdsa-sha2-nistp256], x-seen: 25, x-from: D17 }
+        scheme: { type: string, enum: [ecdsa-sha2-nistp256], x-seen: 25, x-from: D17 }
+        key: { type: string, x-seen: 25, x-from: D17 }
+    Attestations:
+      type: object
+      x-from: "C node_modules/pacote/lib/registry.js"
+      required: [attestations]
+      properties:
+        attestations: { type: array, items: { $ref: "#/components/schemas/Attestation" }, x-seen: 33, x-from: "C node_modules/pacote/lib/registry.js" }
+    Attestation:
+      type: object
+      x-from: "C node_modules/pacote/lib/registry.js"
+      required: [predicateType, bundle, signedAccessSignatureUrl]
+      properties:
+        predicateType: { type: string, x-seen: 33, x-from: "C node_modules/pacote/lib/registry.js" }
+        bundle: { $ref: "#/components/schemas/Bundle", x-seen: 33, x-from: "C node_modules/pacote/lib/registry.js" }
+        signedAccessSignatureUrl: { type: string, x-seen: 33 }
+    Bundle:
+      type: object
+      description: A bundle of Sigstore's. What npm's client reads of it, and what was seen beside
+      x-from: "C node_modules/pacote/lib/registry.js"
+      required: [mediaType, verificationMaterial, dsseEnvelope]
+      properties:
+        mediaType: { type: string, x-seen: 33 }
+        verificationMaterial: { $ref: "#/components/schemas/VerificationMaterial", x-seen: 33, x-from: "C node_modules/pacote/lib/registry.js" }
+        dsseEnvelope: { $ref: "#/components/schemas/Envelope", x-seen: 33, x-from: "C node_modules/pacote/lib/registry.js" }
+    VerificationMaterial:
+      type: object
+      x-seen: 33
+      required: [tlogEntries, timestampVerificationData]
+      properties:
+        publicKey: { type: object, additionalProperties: { type: string }, x-seen: 33, description: "npm's own: the hint is a key's ID" }
+        certificate: { type: object, additionalProperties: { type: string }, x-seen: 33, description: "A publisher's" }
+        tlogEntries: { type: array, items: { type: object, additionalProperties: true }, x-seen: 33, x-from: "C node_modules/pacote/lib/registry.js" }
+        timestampVerificationData: { type: object, additionalProperties: true, x-seen: 33 }
+    Envelope:
+      type: object
+      x-from: "C node_modules/pacote/lib/registry.js"
+      required: [payload, payloadType, signatures]
+      properties:
+        payload: { type: string, x-seen: 33, x-from: "C node_modules/pacote/lib/registry.js", description: "The statement, in base64" }
+        payloadType: { type: string, x-seen: 33 }
+        signatures: { type: array, items: { $ref: "#/components/schemas/EnvelopeSignature" }, x-seen: 33, x-from: "C node_modules/pacote/lib/registry.js" }
+    EnvelopeSignature:
+      type: object
+      x-from: "C node_modules/pacote/lib/registry.js"
+      required: [sig, keyid]
+      properties:
+        sig: { type: string, x-seen: 33, x-from: "C node_modules/pacote/lib/registry.js" }
+        keyid: { type: string, x-seen: 33, x-from: "C node_modules/pacote/lib/registry.js", description: "Empty where a certificate says whose it is" }
+
+    # ---- Refusals, of which each part of npm has its own ----
+    Empty: { type: object, x-seen: 80, properties: {} }
+    Error:
+      type: object
+      x-seen: 18
+      required: [error]
+      properties:
+        error: { type: string, x-seen: 18 }
+    Message:
+      type: object
+      x-seen: 43
+      required: [message]
+      properties:
+        message: { type: string, x-seen: 43 }
+    ErrorAndMessage:
+      type: object
+      x-seen: 44
+      required: [error, message]
+      properties:
+        error: { type: string, x-seen: 44 }
+        message: { type: string, x-seen: 44 }
+    ErrorAndCode:
+      type: object
+      x-seen: 53
+      required: [error, code]
+      properties:
+        error: { type: string, x-seen: 53, x-from: A }
+        code: { type: string, x-seen: 53, x-from: A }
+    ErrorAndStatus:
+      type: object
+      x-seen: 88
+      required: [error, statusCode]
+      properties:
+        error: { type: string, x-seen: 88 }
+        statusCode: { type: integer, enum: [404], x-seen: 88 }
+    MethodNotAllowed:
+      type: object
+      x-seen: 16
+      required: [code, message]
+      properties:
+        code: { type: string, x-seen: 16 }
+        message: { type: string, x-seen: 16 }
+    NotOK:
+      type: object
+      x-seen: 40
+      required: [ok]
+      properties:
+        ok: { type: boolean, enum: [false], x-seen: 40 }

@@ -10,11 +10,13 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -42,7 +44,8 @@ func TestEveryEventTypeIsApplied(t *testing.T) {
 	}
 }
 
-// everyEvent is a story with an event of every type, one of them twice in a second.
+// everyEvent is a story with an event of every type that can be scheduled, one of them
+// twice in a second.
 func everyEvent(t *testing.T) []byte {
 	t.Helper()
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -61,6 +64,9 @@ func everyEvent(t *testing.T) []byte {
 	}
 	for _, d := range domains() {
 		for _, p := range d.Payloads() {
+			if _, ok := p.(eventlog.Unscheduled); ok {
+				continue
+			}
 			if !bytes.Contains(seed, []byte(`"type":"`+string(p.EventType())+`"`)) {
 				t.Fatalf("the story has no %s", p.EventType())
 			}
@@ -114,6 +120,61 @@ func tellBuilds(w *story.World) {
 	acme.Build("short", "main", "HEAD", "Gone").Run(0, 0)
 	w.Do(alice, pipedomain.PipelineDeleted{Organization: "late", Pipeline: "short"})
 	tellAgents(w, acme)
+	tellTime(w)
+	tellRules(w)
+}
+
+// tellRules has both events of runner rules, with every option given, and builds that they
+// run: one whole, and one whose job is cancelled as it runs.
+func tellRules(w *story.World) {
+	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
+	ruled := w.Organization("ruled", "Ruled", alice).Cluster("Linux", "small").Agent("ci-1", "Linux").
+		Pipeline("App", "Linux", repository, "steps: [{command: up, key: up, retry: {automatic: {limit: 1}}}]")
+	log, file := blob.Text("--- <a>\n"), blob.Content{Ref: blob.NewRef([]byte{0xff, 0})}
+	w.Do(eventlog.HarnessActor, scripted(runners.Rule[builddomain.Outcome]{
+		Name: "up", Labels: []string{"pipeline=app"}, Times: new(1), Runner: "ci-*", StartAfter: 1, RunFor: new(int64(2)),
+		Outcome: &builddomain.Outcome{ExitStatus: new(1), Signal: "SIGTERM", SignalReason: "agent_stop", Log: &log,
+			Uploads:   []builddomain.OutcomeSteps{{Definition: "[{command: b, key: b}]"}, {Definition: "[{command: c}]", Replace: true}},
+			Artifacts: []builddomain.OutcomeFile{{Path: "a/b", MimeType: "x/y", Content: &file, SHA1Sum: "da33e41954997c24ad31f6c1845e18510b384f67"}}},
+	})).Do(eventlog.HarnessActor, scripted(runners.Rule[builddomain.Outcome]{StartAfter: 1, RunFor: new(int64(60)), Outcome: &builddomain.Outcome{ExitStatus: new(0)}}))
+	ruled.Build("app", "main", "HEAD", "One")
+	w.Wait(5 * time.Second)
+	ruled.Build("app", "main", "HEAD", "Two")
+	w.Wait(5 * time.Second)
+	ruled.TheBuild("app", 2).CancelJob(0)
+	w.Do(eventlog.HarnessActor, runners.Cleared{}).Wait(5 * time.Minute)
+	ruled.Pipeline("Last", "Linux", repository, "steps: [wait]")
+}
+
+func scripted(r runners.Rule[builddomain.Outcome]) runners.Scripted[builddomain.Outcome] {
+	return runners.Scripted[builddomain.Outcome]{Rule: r}
+}
+
+// tellTime has every event of retries, unblocking and time, with every option given. Those
+// that the twin makes itself come among them as they would.
+func tellTime(w *story.World) {
+	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
+	soon := w.Organization("soon", "Soon", alice).Cluster("Linux", "small").
+		Pipeline("App", "Linux", repository, `steps:
+  - {command: a, key: a, retry: {automatic: [{exit_status: 7, signal: sigkill, signal_reason: none, limit: 1}], manual: {permit_on_passed: true, reason: why}}}
+  - {block: b, fields: [{text: t, key: t, required: false, default: "<d>", format: ".+"}, {select: s, key: s, multiple: true, options: [{label: x, value: x}, {label: "y", value: "y"}]}]}
+  - {command: c}
+`)
+	w.Do(alice, builddomain.TimeoutsSet{Organization: "soon", Default: new(1), Maximum: new(2), Expiry: new(3)}).
+		Do(eventlog.HarnessActor, builddomain.TimeoutsSet{Organization: "soon", Lifetime: new(5)})
+	b := soon.Build("app", "main", "HEAD", "Retry").Accept(0).Start(0)
+	w.Do(eventlog.HarnessActor, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: new(7), Signal: "SIGKILL"})
+	b.Run(3, 0).Retry(3).Run(4, 0)
+	w.Do(alice, builddomain.JobUnblocked{JobRef: b.Job(1), Fields: map[string]string{"s": "x\ny"}, Unblocker: alice})
+	b.Accept(2).Start(2)
+	w.Wait(2 * time.Minute) // it times out, and ends by itself
+	w.Do(alice, builddomain.BuildCreated{Organization: "soon", Pipeline: "app", RebuiltFrom: new(1), Source: builddomain.SourceUI})
+	soon.TheBuild("app", 2).CancelJob(0).Retry(0).CancelJob(3)
+	w.Do(alice, builddomain.JobsRetried{Organization: "soon", Pipeline: "app", Build: 2, Jobs: []int{3}})
+	w.Wait(10 * time.Minute) // the retry expires
+	soon.Pipeline("Gate", "Linux", repository, "steps: [{block: b, blocked_state: failed}]").Build("gate", "main", "HEAD", "Late")
+	w.Wait(10 * time.Minute)
+	soon.Pipeline("Last", "Linux", repository, "steps: [wait]")
 }
 
 // tellAgents has every event of agents, logs, uploads and artifacts, with every option
@@ -131,7 +192,7 @@ func tellAgents(w *story.World, late *story.Organization) {
 		Do(eventlog.HarnessActor, builddomain.AgentConnected{Organization: "late", Name: "bare", Cluster: "Linux"})
 	b := late.Build("up", "main", "HEAD", "Up").By(bot.Agent).Accept(0).Start(0).Log(0, "\x1b_bk;t=1796774400000\x07--- <a> & \u2028 b\r\n").Upload(0, `{"env":{"C":"3"},"steps":[{"command":"d","key":"d"}]}`)
 	first, one := b.Job(0), 1
-	bytes := builddomain.Content{Ref: blob.NewRef([]byte{0xff, 0, '<'})}
+	bytes := blob.Content{Ref: blob.NewRef([]byte{0xff, 0, '<'})}
 	w.Do(builddomain.AgentActor("late", bot.Agent), builddomain.StepsUploaded{JobRef: first, Definition: "steps:\n  - wait\n", Replace: true}).
 		Do(eventlog.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "a/b.txt", MimeType: "text/plain", State: builddomain.ArtifactNew, SHA1Sum: strings.Repeat("0", 40), Size: new(int64(3))}).
 		Do(eventlog.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "c", MimeType: "text/plain", State: builddomain.ArtifactError, SHA1Sum: strings.Repeat("0", 40), Size: new(int64(0))}).
@@ -141,6 +202,23 @@ func tellAgents(w *story.World, late *story.Organization) {
 	w.Do(alice, builddomain.AgentStopping{AgentRef: bot, Force: true}).Do(builddomain.AgentActor("late", bot.Agent), builddomain.AgentDisconnected{AgentRef: bot})
 	late.Build("up", "main", "HEAD", "Lost").By("bare").Accept(0).Start(0)
 	w.Do(eventlog.HarnessActor, builddomain.AgentLost{Organization: "late", Agent: "bare"})
+	tellServices(w)
+}
+
+// tellServices has every event of notification services, with every option given.
+func tellServices(w *story.World) {
+	const alice = "alice@acme.test"
+	first := hookdomain.ServiceRef{Organization: "late", Service: 1}
+	w.Do(alice, hookdomain.ServiceCreated{Organization: "late", Provider: hookdomain.Provider,
+		Description: new("d"), URL: new("https://bot.test/hook"), Token: new("secret"), TokenMode: new(hookdomain.ModeSignature), TLSVerify: new(false),
+		Events: hookdomain.Events(), Queues: []hookdomain.QueueRef{{Cluster: "Linux", Queue: "small"}}, Branches: new("main rel/*"),
+		Scope: new(hookdomain.ScopeExceptPipelines), Pipelines: []string{"web", "up"}, BuildStates: map[string]bool{"build_failed": true, "build_blocked": false},
+	}).
+		Do(alice, hookdomain.ServiceUpdated{ServiceRef: first, Scope: new(hookdomain.ScopeSomeClusters), Clusters: []string{"Linux"}, Queues: []hookdomain.QueueRef{}}).
+		Do(alice, hookdomain.ServiceDisabled{ServiceRef: first}).Do(alice, hookdomain.ServiceEnabled{ServiceRef: first}).
+		Do(alice, hookdomain.ServiceUpdated{ServiceRef: first, Scope: new(hookdomain.ScopeSomePipelines), Pipelines: []string{"up"}})
+	w.TheOrganization("late", alice).Webhook("http://127.0.0.1:1/", "t", hookdomain.EventPing)
+	w.Do(alice, hookdomain.ServiceDeleted{Organization: "late", Service: 2})
 }
 
 // TestSeedSavesToTheSameBytes: whether all of it is past or most is scheduled, and

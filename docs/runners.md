@@ -4,14 +4,14 @@
 
 A twin plays the service, which makes jobs and never runs one. So a job waits until somebody outside reports on it, as on the service with no runner. A **runner rule** is that somebody: "jobs matching this start after 5 seconds and end like so after 30". A backend that starts a build and waits for it then just works.
 
-**The engine's half is built** (`internal/engine/runners`). No twin uses it yet: GitHub's has no `/_twin/runners`, and nor has [Buildkite's](buildkite.md). Its rules are the harness's own, so there is nothing of either service's in them to capture or to believe.
+The engine has what is the same for every service (`internal/engine/runners`). [Buildkite's twin](buildkite.md#rules-that-run-jobs) uses it, and GitHub's doesn't yet, so it has no `/_twin/runners`. The rules are the harness's own: there is nothing of a service's in them to capture or to believe.
 
 ```mermaid
 flowchart LR
     h[harness] -->|"POST /_twin/runners"| ev["runner_scripted"]
     ev --> r["runners.Domain:<br/>rules, and the jobs they have"]
     j["the twin's own domain"] -->|"Wait, Start, Stop, Over,<br/>as it applies its events"| r
-    r -->|"Dues: what, when"| w["its Wake, a deadline"]
+    r -->|"Next: what, when"| w["its Wake, a deadline"]
     w -->|"the twin's own events:<br/>started, ended"| j
 ```
 
@@ -31,8 +31,9 @@ The next job called `test` that asks for `linux` starts after 5 seconds, and fai
 | `name` | One of the names the twin gives the job: its own, or one it shares, as a matrix's jobs share a key. Exact, but that `*` stands for any text: `test (*, 1.26)`. Left out, any |
 | `labels` | Labels the job must have, all of them, ignoring case. It may have others. Which it has is the twin's to say: what it asks of a runner (`queue=default`), and whatever else jobs should be told apart by |
 | `after`, `times` | Which of the jobs it matches, as [a fault rule's](faults.md#scripting-a-rule): the nth is `{"after": n-1, "times": 1}`, the next N `{"times": N}`, and all with neither |
+| `runner` | The runner that takes them, by its name, `*` being any text: for a twin whose runners have names. What a job then waits for is the twin's to say, as [Buildkite's](buildkite.md#which-agent) does |
 | `start_after` | Seconds from when the rule and the job met to the job's start (default 0) |
-| `run_for`, `outcome` | Seconds from its start to its end, and how it ends, in the twin's words. Given together, or both left out: the job then starts and nobody says another word of it, as when a runner is lost, which is how to test a timeout |
+| `run_for`, `outcome` | Seconds from its start to its end, and how it ends, in the twin's words ([Buildkite's](buildkite.md#rules-that-run-jobs)). Given together, or both left out: the job then starts and nobody says another word of it, as when a runner is lost, which is how to test a timeout |
 | `at` | Optional: when the rule comes into force. A time after the clock's now schedules it, like any event |
 
 | Endpoint |  |
@@ -52,24 +53,25 @@ The next job called `test` that asks for `linux` starts after 5 seconds, and fai
 - **A job cancelled as it runs** is over at once where the service ends it itself. Where it asks the runner to stop and waits, the rule's runner stops that second, and the twin says so in its own words. One that a rule without an `outcome` started never answers, so the service's own limit ends it.
 - **Somebody else starts a job a rule has taken**, or ends one it runs, by `POST /_twin/events`: from then on it is theirs. A start reported at the very second the rule's is due can't be told from it, and is the rule's.
 - **The clock jumps past a start and an end.** Each happens at its own second, and so does what it brings on: the job that needed it is queued, met, started and ended in the same move. They are [deadlines](event-log.md#a-deadline).
-- **What the service wouldn't do now** (start a job on a paused queue, report in an archived repository) isn't due until it would. It then happens at once, and `run_for` counts from the real start.
+- **What the service wouldn't do now** (start a job on a paused queue, report in an archived repository) isn't due until it would. It then happens at once, and `run_for` counts from the real start. Of several held up so, the order is [the runner's](#which-job-first), not that of their seconds.
+- **What an outcome names by digest** is put [in the blob store](packages.md#the-blob-store) before the rule is scripted, and a load that lacks it says so.
 - **A saved log** has the rules and all they made, and loads to the same bytes. Loaded half way through a job, it goes on as it would have.
 - **A rule that matches nothing** changes nothing but the sequence numbers after it, and so the IDs. Neither a rule nor what it has happen moves a step clock.
 - **A retried job is another job**, and is matched and counted again.
 
-A rule has as many runners as there are jobs for it: nothing waits because all are busy.
+A rule has as many runners as there are jobs for it: nothing waits because all are busy, unless the rule names a `runner` and the twin's can be.
 
 ### Which job first
 
-By the priority the twin gives the job, then the order they began to wait. It decides when several begin to wait at once, when a rule finds several waiting, and between what is due at one second.
+By the priority the twin gives the job, then by an order of the service's own if it has one, then the order they began to wait. It decides when several begin to wait at once, when a rule finds several waiting, and between what is due at one second.
 
 ## What a twin supplies
 
 | Piece | What |
 | --- | --- |
-| An outcome type `O` | A struct with JSON tags, decoded strictly, and a function that refuses one no job can have. `runners.New` takes it. An outcome that passes and that the twin then refuses as the job ends is a job that never ends |
-| Its jobs' state | From its own domain's `Apply`: `Wait` for jobs anyone could now start, with the time and each one's `Job` (an ID, names, labels, a priority); `Start` once one runs, whoever said so; `Stop` when its runner is asked to stop; `Over` once it is over, cancelled or gone with its repository. Saying any of them again changes nothing, so a twin that derives its jobs' states can say all of them after each event |
-| Its events | In its `Wake`: the first of `Dues` whose event its own `Check` takes, beside its other deadlines. A due says which job, whether it starts, ends or was stopped, and the rule's outcome |
+| An outcome type `O` | A struct with JSON tags, decoded strictly, and a function that refuses one no job can have. `runners.New` takes it, and the store of blobs. An outcome that names some is a `blob.Namer`. One that passes and that the twin then refuses as the job ends is a job that never ends, so a twin whose outcomes can meet that has to end the job otherwise |
+| Its jobs' state | From its own domain's `Apply`: `Wait` for jobs anyone could now start, with the time and each one's `Job` (an ID, names, labels, a priority, an order); `Take` once a runner has one that it hasn't started, where the service tells the two apart; `Start` once one runs, whoever said so; `Stop` when its runner is asked to stop; `Over` once it is over, cancelled or gone with its repository. Saying any of them again changes nothing, so a twin that derives its jobs' states can say all of them after each event |
+| Its events | In its `Wake`: `Next`, beside its other deadlines, with the time of the last event it knows of and whether the service would have a due now, or from when. A due says which job, whether it starts, ends or was stopped, the runner and the outcome. `Of` says the same of one job. If an end is several events, the twin counts what has been told of them as it applies them, so that a saved log goes on from there |
 | The wiring | The domain in the log's factory, one instance shared with the twin's own domain; `projection.Tableless("runners", runners.Types()...)` among the modules; `control.Runners[O]` at `control.RunnersPath` |
 
 `internal/engine/control/toy_runners_test.go` is the smallest whole one: the doorbells' repairs, with a chain, a retry, a priority, cancelling and a shop that shuts.
@@ -81,4 +83,5 @@ By the priority the twin gives the job, then the order they began to wait. It de
 - **No table.** The rules, and the jobs they have, are in the log's domain, where `Wake` needs them. `GET /_twin/runners` reads that same domain (`eventlog.Log.Domains`), so what it shows can't differ from what happened. No API is served from it.
 - **Names and labels are enough**, with no callback for matching. A twin gives a job several names, and labels of its own beside those the service has: a repository, a workflow, a pipeline.
 - **The outcome is a type of the twin's**, not raw JSON, so a misspelt one is refused as the rule is scripted, not as the job ends.
+- **A line sorted by when each is due**, not a look at every job: `Wake` is asked with every event, and [a thousand builds of ten jobs](../tasks/done/327-buildkite-runner-rules.md#outcome) can wait at once.
 - **The twin's `Wake` makes the events**, not the engine's domain: which report a start is, and whether the service takes it now, are the service's.

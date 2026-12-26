@@ -55,6 +55,8 @@ type (
 		id, inst int64
 		perms    map[string]string
 		repos    map[int64]bool
+		// job says it is a GitHub Actions job's, of no installation.
+		job bool
 	}
 	grants struct {
 		base      map[int64]orgdomain.Permission // by org
@@ -308,22 +310,24 @@ func loadInstallations(ctx context.Context, tx *sql.Tx, g *grants) error {
 // revoked, and of an installation still there.
 func loadTokenGrants(ctx context.Context, tx *sql.Tx, g *grants) error {
 	type tokRow struct {
-		id, inst             int64
+		id                   int64
+		inst                 sql.NullInt64
 		token                string
 		permsTold, reposTold bool
+		job                  bool
 	}
 	toks, err := queryAll(ctx, tx, func(r *sql.Rows) (tokRow, error) {
 		var x tokRow
-		return x, scanErr(r.Scan(&x.id, &x.inst, &x.token, &x.permsTold, &x.reposTold))
-	}, `SELECT it.id, it.installation_id, it.token, it.permissions_told, it.repos_told FROM installation_tokens it
-		WHERE it.installation_id IN (SELECT id FROM installations)
+		return x, scanErr(r.Scan(&x.id, &x.inst, &x.token, &x.permsTold, &x.reposTold, &x.job))
+	}, `SELECT it.id, it.installation_id, it.token, it.permissions_told, it.repos_told, it.job_id IS NOT NULL FROM installation_tokens it
+		WHERE (it.installation_id IN (SELECT id FROM installations) OR it.job_id IS NOT NULL AND it.ended = 0)
 			AND NOT EXISTS (SELECT 1 FROM revoked_tokens rt WHERE rt.token = it.token)
 		ORDER BY it.id`)
 	if err != nil {
 		return err
 	}
 	for _, t := range toks {
-		tg := tokenGrant{id: t.id, inst: t.inst}
+		tg := tokenGrant{id: t.id, inst: t.inst.Int64, job: t.job}
 		if t.permsTold {
 			if tg.perms, err = levels(ctx, tx, `SELECT name, level FROM installation_token_permissions WHERE token = ? ORDER BY name`, t.token); err != nil {
 				return err
@@ -354,6 +358,12 @@ func loadTokenGrants(ctx context.Context, tx *sql.Tx, g *grants) error {
 // (orgdomain.Capped, orgdomain.BotLevel). None for any other: a public one
 // is read as anyone reads it, by RepoVisible.
 func (g *grants) tokenAccess(r repoRow, t tokenGrant) orgdomain.Permission {
+	if t.job {
+		if !t.repos[r.id] {
+			return orgdomain.None
+		}
+		return orgdomain.BotLevel(t.perms)
+	}
 	in := g.byID[t.inst]
 	if in == nil || r.ownerID != in.org || (!in.all && !in.repoSet[r.id]) || (t.repos != nil && !t.repos[r.id]) {
 		return orgdomain.None

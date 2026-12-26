@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -70,7 +69,7 @@ type ArtifactUploaded struct {
 	MimeType string `json:"mime_type"`
 	// State is new or error for an artifact with no content.
 	State   ArtifactState `json:"state,omitempty"`
-	Content *Content      `json:"content,omitempty"`
+	Content *blob.Content `json:"content,omitempty"`
 	// SHA1Sum and Size are the file's, as the agent says. They have to be said where the
 	// event hasn't the bytes: of one that is new or failed, both, and of a blob too
 	// large for its event the sum.
@@ -112,13 +111,23 @@ func (p ArtifactUploaded) Bytes() int64 {
 }
 
 func (p ArtifactUploaded) check(d *Domain, ev eventlog.Event) error {
-	_, j, err := d.reported(ev, p.JobRef, "uploading artifacts", jobs.Running, jobs.Canceling)
+	_, j, err := d.reported(ev, p.JobRef, "uploading artifacts", working()...)
 	if err != nil {
 		return err
 	}
-	invalid := func(format string, args ...any) error {
-		return fmt.Errorf("%w: artifact %q: %s", eventlog.ErrInvalid, p.Path, fmt.Sprintf(format, args...))
+	if len(j.artifacts) >= MaxArtifacts && j.waits(p.Path) == nil {
+		return p.invalid("a job has %d artifacts at most", MaxArtifacts)
 	}
+	return p.checkFile(d)
+}
+
+func (p ArtifactUploaded) invalid(format string, args ...any) error {
+	return fmt.Errorf("%w: artifact %q: %s", eventlog.ErrInvalid, p.Path, fmt.Sprintf(format, args...))
+}
+
+// checkFile is what can be said of the file whatever job left it.
+func (p ArtifactUploaded) checkFile(d *Domain) error {
+	invalid := p.invalid
 	for segment := range strings.SplitSeq(p.Path, "/") {
 		if segment == "" || segment == "." || segment == ".." { // which a client folds away in an address
 			return invalid("a path names a file, from the job's directory, with nothing empty, . or .. in it")
@@ -148,14 +157,11 @@ func (p ArtifactUploaded) check(d *Domain, ev eventlog.Event) error {
 	} else if bare := (ArtifactUploaded{Content: p.Content}).Sum(); bare != "" && bare != sum {
 		return invalid("its sha1sum is %s", bare)
 	}
-	if len(j.artifacts) >= MaxArtifacts && j.waits(p.Path) == nil {
-		return invalid("a job has %d artifacts at most", MaxArtifacts)
-	}
 	return nil
 }
 
 func (p ArtifactUploaded) apply(d *Domain, _ eventlog.Event) {
-	_, j, err := d.job(p.JobRef)
+	b, j, err := d.job(p.JobRef)
 	if err != nil {
 		return
 	}
@@ -165,6 +171,7 @@ func (p ArtifactUploaded) apply(d *Domain, _ eventlog.Event) {
 		j.artifacts = append(j.artifacts, a)
 	}
 	a.waiting = p.State == ArtifactNew
+	d.did(b, j, p.JobRef, p)
 }
 
 // ArtifactDeleted is a user deleting an artifact, for good.

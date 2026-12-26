@@ -34,6 +34,9 @@ func field(name string, v workflowplan.Value) workflowplan.Field {
 // context is the `github` context of a run of a workflow, by its file, name, ID and number.
 // `run_attempt` and `triggering_actor` are left out, as a re-run has the first attempt's plan.
 func (t trigger) context(path, name string, run int64, number int) map[string]workflowplan.Value {
+	if t.known == nil {
+		return nil // an event that starts nothing yet
+	}
 	out := t.known()
 	text := workflowplan.Text
 	out["event_name"], out["ref"], out["actor"] = text(t.event), text(t.ref), text(t.actor)

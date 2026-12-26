@@ -8,6 +8,7 @@
 package workflowplan
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -40,6 +41,9 @@ type Job struct {
 	// FailFast is set to false for a matrix that goes on when one of its jobs fails.
 	FailFast       *bool `json:"fail_fast,omitempty"`
 	TimeoutMinutes int   `json:"timeout_minutes,omitempty"` // 0 if it doesn't say
+	// Permissions are its token's, by the App permissions' names: the job's, else the
+	// workflow's, nil if neither says.
+	Permissions map[string]string `json:"permissions,omitzero"`
 }
 
 // Of plans a run of a workflow, or gives every reason it can't, never both. If an
@@ -59,6 +63,36 @@ func Of(w workflowfile.Workflow, c Context) (Plan, []Refusal) {
 	return Plan{}, p.refusals
 }
 
+// Names are the names that the checks of a workflow's run would have, as far as they can be
+// told: for a run that can't be planned, or be made. A job whose name isn't known is left
+// out, as is one that is certain to be skipped, and one that calls a workflow, whose checks
+// have the names of that one's jobs.
+func Names(w workflowfile.Workflow, c Context) []string {
+	p := newPlanner(c)
+	p.workflow(w)
+	if len(p.refusals) > 0 {
+		return nil
+	}
+	p.names = true
+	var out []string
+	for i, j := range w.Jobs {
+		j.RunsOn, j.ContinueOnError, j.Timeout = nil, workflowfile.Flag{}, workflowfile.Count{} // nothing of a name
+		if j.Strategy != nil {
+			strategy := *j.Strategy
+			strategy.MaxParallel = workflowfile.Count{}
+			j.Strategy = &strategy
+		}
+		w.Jobs = slices.Clone(w.Jobs)
+		w.Jobs[i] = j
+	}
+	for _, j := range p.plan(w).Jobs {
+		if j.When != WhenNever {
+			out = append(out, j.Name)
+		}
+	}
+	return out
+}
+
 func rank(r Refusal) int {
 	if r.Reason.Whose() == workflowfile.GitHub {
 		return 0
@@ -71,8 +105,11 @@ type planner struct {
 
 	context Context
 	spent   *int
+	names   bool            // only the jobs' names are asked for (Names)
 	fates   map[string]fate // by job
 	jobs    map[string][]Job
+	// permissions are the workflow's, for a job without its own.
+	permissions *workflowfile.Permissions
 }
 
 func newPlanner(c Context) *planner {
@@ -97,6 +134,7 @@ func (p *planner) plan(w workflowfile.Workflow) Plan {
 			p.refuse("concurrency.group", Refusal{Reason: ValueUnusable, Detail: "it comes to an empty name"})
 		}
 	}
+	p.permissions = w.Permissions
 	// Those that a job needs come first, as it asks what became of them.
 	byID := map[string]workflowfile.Job{}
 	for _, j := range w.Jobs {
@@ -141,16 +179,23 @@ func (p *planner) job(j workflowfile.Job) []Job {
 		return nil
 	}
 	when, ok := p.condition(j.ID, j.If, j.Needs)
-	if !ok {
+	switch {
+	case ok:
+	case !p.names:
 		return nil
+	default:
+		when = Condition{When: WhenAlways}
 	}
 	never := when.When == WhenNever
 	f := p.above(j.Needs)
 	f.never = never
 	p.fates[j.ID] = f
 	base := Job{Key: j.ID, MatrixName: j.MatrixName(), Needs: j.Needs, Condition: when}
-	if !never && !p.plannable(at, j) {
+	if p.names && j.Call != nil || !p.names && !never && !p.plannable(at, j) {
 		return nil
+	}
+	if !never { // a job that is skipped has no token
+		base.Permissions = cmp.Or(j.Permissions, p.permissions).Levels()
 	}
 	e := p.evaluator(p.needed(j.Needs))
 	e.contexts[ctxMatrix] = Map()

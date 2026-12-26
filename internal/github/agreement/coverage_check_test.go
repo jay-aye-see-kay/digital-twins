@@ -16,6 +16,9 @@ var checkRESTUnmatched = []reasoned{
 	{"actions/download-step-logs-for-workflow-run-job", "as actions/download-job-logs-for-workflow-run"},
 	{"actions/download-workflow-run-logs", "as actions/download-job-logs-for-workflow-run"},
 	{"actions/download-workflow-run-attempt-logs", "as actions/download-job-logs-for-workflow-run"},
+	// card 325
+	{"actions/get-github-actions-default-workflow-permissions-repository", "GraphQL has none of Actions' settings; TestWorkflowPermissions in internal/github/rest, and what a job's token then has in TestJobTokenPermissions in internal/server"},
+	{"actions/get-github-actions-default-workflow-permissions-organization", "as actions/get-github-actions-default-workflow-permissions-repository"},
 }
 
 // checkGQLUnmatched are the check and status domain's lines of gqlUnmatched

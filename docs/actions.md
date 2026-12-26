@@ -1,6 +1,6 @@
 # GitHub Actions domain
 
-> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, over REST and in webhooks, cancelling, re-running and deleting them, turning a workflow off, and the runs that a push, a pull request and a merge group start from a repository's workflow files](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
+> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, over REST and in webhooks, cancelling, re-running and deleting them, turning a workflow off, the token of a job, and the runs that a push, a pull request and a merge group start from a repository's workflow files](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
 
 It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the log's [follow-ups and deadlines](event-log.md#an-event-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
 
@@ -36,6 +36,8 @@ Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by i
 [Running a run again](#re-running), all of it or a part, over REST and GraphQL, and the attempts that come of it.
 
 [The logs](#logs) of its jobs, over REST, as their runner told them.
+
+[The token of a job](#job-tokens), `GITHUB_TOKEN`: a harness gets one for a job that runs, and uses GitHub's APIs, git and the registries with it.
 
 [The reader of workflow files](#reading-a-workflow-file), and [the planner](#planning-a-run-from-a-file), which has GitHub's expressions and matrices and gives a run's jobs.
 
@@ -126,6 +128,9 @@ flowchart LR
 | `workflow_run_rerequested` (`run`, and `failed` or `job`) | A user with write, or an App with `actions:write` | [A new attempt](#re-running): all jobs, those that failed, or one |
 | `check_run_created` with `copy_of` | `github-actions[bot]`, made by the twin | A job of the last attempt that isn't run again |
 | `workflow_run_cancel_requested` (`run`, `force`) | the same, or `github-actions[bot]`, made by the twin when the run is out of time | Stop it |
+| `job_token_issued` (`job`, `token`) | `github-actions[bot]`: for a runner, through the seed or `/_twin` | The job is given [its token](#job-tokens) |
+| Anything a job does with it | `github-actions[bot]`, with the job in the event's `job` | As by any App |
+| `workflow_permissions_set` (`repo` or `org`, `default_workflow_permissions`, `can_approve_pull_request_reviews`) | Who administers it | What such a token [may do by default](#job-tokens) |
 | `workflow_run_logs_deleted` (`run`) | the same | Its [logs](#logs) deleted, and not the run |
 | `workflow_run_deleted` (`run`), `workflow_disabled`, `workflow_enabled` (`path`) | the same | As named |
 | `workflow_dispatched` (`ref`, `inputs`) | the same | A manual trigger; the run follows |
@@ -146,14 +151,14 @@ flowchart LR
 }
 ```
 
-- **The plan's jobs**: `key` is the job's name in the file (P: a letter or `_`, then letters, digits, `-` and `_`); the jobs of a matrix share one. `needs` names keys. `when` is `success` unless told, or `always`, `failure` or `not_cancelled`, after the functions a job's `if:` may use (P), or `never` (twin): an `if:` that is false whatever the needs did, as a deploy job's is on a pull request. `if`, in place of it, is [any other condition](#conditions-a-plan-has-no-word-for), in GitHub's language. `continue_on_error` keeps a failure from failing the run (P). `timeout_minutes` is how long it may run, [360 unless told](#what-the-clock-does) (P).
+- **The plan's jobs**: `key` is the job's name in the file (P: a letter or `_`, then letters, digits, `-` and `_`); the jobs of a matrix share one. `needs` names keys. `when` is `success` unless told, or `always`, `failure` or `not_cancelled`, after the functions a job's `if:` may use (P), or `never` (twin): an `if:` that is false whatever the needs did, as a deploy job's is on a pull request. `if`, in place of it, is [any other condition](#conditions-a-plan-has-no-word-for), in GitHub's language. `continue_on_error` keeps a failure from failing the run (P). `timeout_minutes` is how long it may run, [360 unless told](#what-the-clock-does) (P). `permissions` are [its token's](#job-tokens).
 - **A matrix** is told expanded, a job for each combination, with the same `key`, `needs`, and `when` or `if`. `matrix_name` is optional, the same for each: the name they have before the matrix is expanded, as the file has it, `test (${{ matrix.os }})`. It is what a reader of the file has before it expands anything. `fail_fast`, the same for each too, is true unless told, as GitHub's is: [one that fails cancels the others](#cancelling). At most 256 jobs (P).
 - **`concurrency`**, in the request beside `jobs`, is the name of the [group](#concurrency) the run is in, if it is in one.
 - **`branch`** is a branch or tag of the repository, or the head of a pull request to it. It is the suite's `head_branch` over REST, a tag's name too (believed: the description only calls it a nullable string, and no run of a tag was looked at). GraphQL's `CheckSuite.branch` is a `Ref` that its schema calls "the name of the branch for this check suite" (D), so for a tag, which is no branch, the twin answers null (believed).
 - **The run number is derived**, one more than the workflow's last (P: it begins at 1). An event may give a higher one, to replay a recording (`run_number`).
 - **A told job** is refused unless it is the very one the twin makes, which [is that event](event-log.md#an-event-the-twin-makes). So a saved log loads the same. `check_run_created` has the job's place in the plan, from 1 (`job`): a job isn't known by its name, which two can share (O, A10).
 - **A run told** that the twin [has started already](#the-switch) is refused.
-- **No API makes a run** but a dispatch and a re-run (D), and none reports a job. Nobody can hold a token of the App's until [job tokens](#later).
+- **No API makes a run** but a dispatch and a re-run (D), and none reports a job. A [job's token](#job-tokens) can't do it either.
 
 ### Derived state
 
@@ -356,7 +361,7 @@ Built, over REST in both versions, for anyone who can read the repository. [`rep
 - **A matrix skipped or cancelled before it was expanded** has the labels its jobs have in common (O). If they run on different ones, the labels name the matrix, and the job is refused by name (A21).
 - **A workflow** is found by its ID or its file's name (D), in the case it has (believed); by a whole path it is refused. [Which there are](#which-workflows-there-are), and what each is called, is below. Its `html_url` is the file on the default branch and its `badge_url` has its name, after the description's examples, with their slips corrected (believed). Its times have milliseconds and the reader's time zone, as those examples and as [an invitation's](rest-organisation.md) (believed).
 - **`WorkflowRun.file`** of GraphQL has the workflow's path, a link to it at the run's commit, the repository as `owner/name`, and a page under the run's, `/workflow` (all believed). A run told of a commit without the file is refused by name, as a null would say that GitHub has none. Whether an App can push is refused too.
-- **Who**: a classic token needs `repo` for a private repository, else a 404 (D, P). An App needs `actions` at read (P). Each page adds that no permission is needed "if only public resources are requested", which the twin doesn't follow for any operation: its 403 to such an App on a public repository is probably not GitHub's ([backlog](../tasks/backlog/apps-public-reads.md)).
+- **Who**: a classic token needs `repo` for a private repository, else a 404 (D, P). An App needs `actions` at read (P). Each page adds that no permission is needed "if only public resources are requested", which the twin follows for [git data](domain-git.md#who-may-read-it) alone: its 403 to such an App on a public repository is probably not GitHub's ([backlog](../tasks/backlog/apps-public-reads.md)).
 - Another App's check run is no job, a 404 (I).
 
 ### Which workflows there are
@@ -507,6 +512,68 @@ sequenceDiagram
 **Deleting them** (`DELETE …/runs/{id}/logs`, 204) is for who can write (P) and an App with `actions` at write (P). It takes the logs of every job the run has had (P, "all logs"), those never told too. The run, its jobs and its `updated_at` stay as they are (believed). Of a run that goes on it is refused by name, and done twice it records nothing (A38). No webhook tells of it (D).
 
 **Debug logging** isn't in anything that reads a run: a run and a job have no field for it (D). `enable_debug_logging` with a [re-run](#re-running) asks its runners to write more, so the request's event has `debug` for a harness to see in `/_twin/events`, and what it then tells is its own to choose (twin).
+
+### Job tokens
+
+Built. "At the start of each workflow job, GitHub automatically creates a unique `GITHUB_TOKEN`" (P), an installation token of the Actions App. In code: [`events_job_token.go`](../internal/eventlog/prdomain/events_job_token.go) gives one and ends it, [`job_token.go`](../internal/eventlog/orgdomain/job_token.go) has what it may do and holds every domain's events to it.
+
+```mermaid
+sequenceDiagram
+    participant H as Harness, playing a runner
+    participant T as Twin
+    H->>T: POST /_twin/events: check_run_updated, the job starts
+    H->>T: POST /_twin/actions/token {"job": 292}
+    T-->>H: 201 {"token": "ghs_…", "expires_at", "permissions", "repository", "job"}
+    H->>T: GitHub's API, git, the registries, with the token
+    T-->>H: as github-actions[bot]
+    H->>T: POST /_twin/events: check_run_updated, the job ends
+    H->>T: the API again
+    T-->>H: 401
+```
+
+**Getting one is the twin's own way** (twin). GitHub hands it to the runner inside its own protocol, and no API of GitHub's gives one or shows that there is one: nor does the twin's, outside `/_twin`. A runner in a harness asks for it once its job is in progress. The string is drawn from the seeded source, or is the `token` of the request. A seed tells the same with `{"actor":"github-actions[bot]","type":"job_token_issued","payload":{"repo":"acme/api","job":292,"token":"build-token"}}`, and a story with `.Job("build").Starts().Token("build-token")`. A job has one (P, "unique"), so a second request is refused, and so is one for a job that is queued or over. `github.token` in a file is null when it is [planned](#planning-a-run-from-a-file).
+
+**In the log** the string is as it is, as [any token's](server.md#tokens): a made-up one, that is good for nothing but this twin. A [job's log](#logs) is served as it was told: hiding a secret in it as `***` is the runner's work.
+
+**Its permissions** are worked out as it is given, from the job's plan and the settings as they are then:
+
+| First that says | The token has | How sure |
+| --- | --- | --- |
+| The job's `permissions`, else the workflow's | Those alone: "all of those that are not specified are set to none". `read-all` and `write-all` are "all of the available permissions", with `vulnerability-alerts` at read in both | P. That `read-all` hasn't `id-token` and `copilot-requests`, which the page gives no `read`, is believed |
+| The repository's default, or its organisation's where that is the stricter | `read`: `contents` and `packages` at read | P |
+|  | `write`: "read and write access for all permissions" | P; that `id-token` isn't among them, believed (A56) |
+
+- **A plan** has the first in a job's `permissions`, by the names an App's have and at `read` or `write`: `{"pull_requests":"write"}`. Left out, they are the defaults, and `{}` is none. [The planner](#planning-a-run-from-a-file) fills them from a file, a job's own in place of the workflow's.
+- **`metadata`** is at read always, as every App's (believed, A56).
+- **A pull request from a fork** makes each `write` a `read`, for "a pull request event other than `pull_request_target`" (P), a review's too (I). Which pull request a run is for is found [as its head repository is](#derived-state), and where that can't be told the token is refused by name. The setting that sends write tokens to forks isn't modelled.
+- **The defaults** are GitHub's own four operations, `GET` and `PUT` of `/repos/{owner}/{repo}` and `/orgs/{org}` `…/actions/permissions/workflow`, in both versions. A new repository of a person's and a new organisation have `read`, and no approving (P); an organisation's repository has its organisation's until somebody chooses, and never more (P): asking for more is a 409 (D). A person needs to administer it, with `repo` or `admin:org` (P), and an App `administration` (P). What a `PUT` leaves out stays (believed).
+
+**Its reach** is the repository of its workflow (P), a person's too, where no other App can be installed in the twin. Of any other it reads what is public.
+
+**It ends** when it is revoked (`DELETE /installation/token`), or when its job does, whoever ends that: its runner, a cancel or [the clock](#what-the-clock-does). Else 24 hours after it was given (P: "it can only be refreshed for up to 24 hours", and on GitHub's own runners a job has 6). From then it is a 401 `Bad credentials`, as any expired token (believed, A57), and an event that says such a job did something is refused. So is one after a [re-run](#re-running): the new attempt's jobs are other jobs, with tokens of their own.
+
+**What it does** is by `github-actions[bot]`: a comment's `user`, with `performed_via_github_app` the Actions App, GraphQL's `author`, a push's pusher, `merged_by`, and a webhook's `sender`. It can do [what the twin lets an App do](app-writers.md), by its permissions, and [publish packages](packages.md#who-may-do-what), which another App can't. Beside that:
+
+| It can't | Answer | How sure |
+| --- | --- | --- |
+| Start a run, but by the two dispatches, and by a pull request it opens or pushes to, whose runs wait for approval | [None is made](#what-a-workflow-file-starts) | P |
+| Push a commit that changes a workflow file, [to any ref](#workflow-files) | git's refusal: "refusing to allow a GitHub App to create or update workflow … without `workflows` permission" | Believed: `workflows` isn't among a workflow's permissions (P), the words are remembered |
+| Give a branch somebody else's change of one, by a push, a merge, an update of a pull request's branch or a merge queue | [By name](#workflow-files) | A55 |
+| Approve, or ask for changes | By name, 501. The setting that allows approving is stored and served, and decides nothing yet | A54 |
+| Open a pull request, write to a plain issue and the rest that [no App can](app-writers.md) | By name | (twin) |
+| Read `viewer`, or anything of a person's own | The 403 of any installation token | [As any App's](server.md#apps) |
+
+<a id="workflow-files"></a>**Workflow files.** `checkJobRef` asks it of each ref that a job makes or moves, a tag's and any other's too:
+
+- **A commit that no ref of the repository had** may not write a workflow file: have one that is in none of its parents, or be without one that all have. Each is asked, not only the last, so that none comes in by a tag, on a second ref of the push or under a commit that takes it back.
+- **A branch that is there keeps its workflow files as they are.** A fast-forward of `main` to a branch where somebody else changed one is refused, as a merge of that branch over the API is, and an update of a pull request's branch that brings in its base's change. GitHub may let a job do these, as the commits are there already: no page says, so each is refused by name (A55). Merging a branch that changes none goes through.
+- **A branch made at a commit the repository has is taken**, and so is a tag made or moved there: that writes nothing, and is what a job that starts a backport or moves `v1` does. So a job can delete a branch that isn't protected and make it again elsewhere, which a rule for branches wouldn't see.
+
+**A check run it makes** goes in its own run's check suite (believed, A53), and is no job: the jobs API doesn't have it, no `workflow_job` tells of it, its page is `/runs/{id}`, and it doesn't change how the run ends. It stays, as one of an attempt, when the run is [run again](#re-running) (believed), and goes with the run when that is deleted. Asking for it again is refused by name: that resets its check suite, which here is a workflow run. A required check of its name reads it. One on another commit than its run's is refused by name, and so is changing a job's own check run.
+
+**The mark.** An event that a job caused has the job's ID beside its actor: `{"actor":"github-actions[bot]","job":292,…}`. Whether a job's token did something is read from the actor alone, as on GitHub nobody else is that bot: a push told by a seed as `github-actions[bot]` is a token's, whichever job's. What decides that a run isn't started asks that of each trigger, so that the dispatches can pass.
+
+**Its rate limit** is [its repository's](rate-limits.md#whose-budget), 1,000 requests an hour (P).
 
 ## Reading a workflow file
 
@@ -690,7 +757,7 @@ Whose a reason is [means the same](#why-a-file-isnt-read) as for the reader's.
 | `too-much` | twin | An expression over 21,000 characters or nested over 50 deep, a text over 1 MiB, or a file that would take too long |
 | `unplanned-concurrency`, `unplanned-environment`, `unplanned-parallel`, `unplanned-group`, `unplanned-call` | twin | What a run's request has no words for yet, in a job that may run: `concurrency`, `environment`, `max-parallel`, a group of runners, a workflow it calls. `max-parallel` only if it is lower than the number of jobs |
 
-Two jobs of one name are planned, and [refused](#refusals) when the run is requested. `permissions` aren't in a plan, as nothing here reads them before [job tokens](#later).
+Two jobs of one name are planned, and [refused](#refusals) when the run is requested. `permissions` go into the plan of each job that may run, [for its token](#job-tokens).
 
 ## What a workflow file starts
 
@@ -747,7 +814,7 @@ By the pages' words and examples, which are the tests ([`filter.go`](../internal
 
 A file with `concurrency` at its top level starts a run **if no other run of its group goes on**: then there is nothing to wait for, whatever the rest of it says (P, "only one workflow or job with that key runs at any given time"). Groups are the repository's, whichever the workflow, and are told apart without their case (P).
 
-If one does, the run isn't started, and is listed by name: that it is `pending`, or cancels the other, isn't modelled. Re-running a run into a group that is taken is refused, as is a told run. A job's own `concurrency` is [refused by the planner](#why-a-file-isnt-planned).
+If one does, the run isn't started, and is listed by name: that it is `pending`, or cancels the other, isn't modelled. Re-running a run into a group that is taken is refused, as is a told run. A job's own `concurrency` is [refused by the planner](#why-a-file-isnt-planned). All of it is the next card.
 
 ### What the twin knows of a run
 
@@ -762,8 +829,10 @@ For [the expressions](#planning-a-run-from-a-file) of a file that starts by itse
 **The push goes through, and nothing breaks.** The run that GitHub makes, or may make, is listed in `GET /_twin/actions`, with the event, the file, who refuses it and why. Then:
 
 - **A list that would have it is refused by name**: the repository's or the workflow's runs, over REST and GraphQL, unless a filter leaves it out (`branch`, `event`, `head_sha`, `actor`, `created`, `check_suite_id`). A filter by `status` doesn't, as its state isn't known. So are the list of workflows, and the workflow by its file, where no other run nor the default branch has named it.
-- **The commit's checks don't say so**: they read as without the run, and a required check of its jobs is expected.
+- **Whoever reads the commit's checks is told**, beside the answer, which is as without the run: [a header over REST, `extensions` over GraphQL](checks.md#a-check-that-is-missing). A labeler that can't start doesn't make a pull request unreadable.
+- **Nothing merges past it.** The checks its jobs would have, as far as the file tells their names, are expected: a required one of such a name waits, though a status or another run's job of the name passed. If the run would be the newest of its workflow on the commit, the older ones [count no more](#re-running). That is for a push, a pull request, `pull_request_target`, a review and a merge group, whose checks are the ones GitHub reads (P). A name that hangs on what isn't known, the jobs of a called workflow and those of a file that can't be read whole aren't told, so a required check of such a name waits only until something else reports it.
 - **Tell the run** (`workflow_run_requested`, with the same path, event, commit and branch), and it is in its place, and no longer missing.
+- **Or dismiss it**, if it doesn't matter to the test: `POST /_twin/actions/dismiss` with `{"repo": "acme/api"}` for all of a repository's, and `seq` (the event's) or `path` for some. It is an event, `workflow_runs_dismissed`, by the harness. Nothing says any more that they are missing, and no merge waits for them. Turning [the switch](#the-switch) off dismisses those of the repositories that it turns off.
 
 | Reason | Whose | When |
 | --- | --- | --- |
@@ -785,14 +854,16 @@ curl localhost:8080/_twin/actions -d '{"start_runs": false}'
 curl localhost:8080/_twin/actions -d '{"repo": "acme/api", "start_runs": true}'
 ```
 
-- **It is an event**, `workflow_runs_set` (`start`, and `repo` or none), by the harness alone, so a seed and a saved log have it. It is about what comes after it.
+- **It is an event**, `workflow_runs_set` (`start`, and `repo` or none), by the harness alone, so a seed and a saved log have it. It is about what comes after it, and turned off it [dismisses](#a-run-that-isnt-started) the runs that are missing.
 - **`no_workflow_runs` in `repo_created` and `repo_generated`** is the same word at a repository's making. It takes no event of its own, so [a log of v0.0.8](releases/v0.0.9.md#workflow-files-start-runs-by-themselves) is repaired by it without moving an ID.
 - **Runs can be told either way.** While it is on, one that the twin has started, of the same workflow, event, commit and branch, is refused with its ID: a harness that told all runs itself would have each twice.
 - **In a story**, `Repo(…).StartsRuns(false)`, and `Workflow(path, "").Started(sha, event)` is a run that the twin started, to play the runner of.
 
 ### Other events
 
-Not built: `workflow_dispatch`, `repository_dispatch`, `workflow_run`, `pull_request_target`, `schedule` and the rest of the page's 33 ([cards 12 and 13](../tasks/backlog/actions-cards.md)). When one happens that a file on the default branch is for (a created ref's own file for `create`), the run is [listed by name](#a-run-that-isnt-started) as `event-unbuilt`: `pull_request_target`, `workflow_run` (`requested` and `completed`), `create`, `delete`, `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment` (`edited` and `deleted`), `label`, `milestone`, `status`, `check_run`, `branch_protection_rule`. **These aren't seen, and aren't listed**: a `schedule` that comes due, `fork`, `watch`, `public`, `registry_package`, `check_suite`, a comment that comes with a review.
+Not built: `workflow_dispatch`, `repository_dispatch`, `workflow_run`, `pull_request_target`, `schedule` and the rest of the page's 33 ([cards 12 and 13](../tasks/backlog/actions-cards.md)). When one happens that a file on the default branch is for (a created ref's own file for `create`), the run is [listed by name](#a-run-that-isnt-started) as `event-unbuilt`: `pull_request_target`, `workflow_run` (`requested` and `completed`), `create`, `delete`, `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment` (`edited` and `deleted`), `label`, `milestone`, `status`, `check_run`, `branch_protection_rule`. **These aren't seen, and aren't listed**: a `schedule` that comes due, `fork`, `watch`, `public`, `registry_package`, `check_suite`, a comment that comes with a review. Nor is what the twin doesn't model of the event itself: **a pull request that a push merges** (`git push origin feature:main`) stays open here, where GitHub marks it merged (M), so its `closed` workflows are neither started nor listed; and one whose head branch is deleted, which GitHub closes ([W24](webhooks.md#open-questions)), is listed for `closed` in neither.
+
+A run for `pull_request_target` or a review is listed at the pull request's head: the two seen have the contributor's branch as `head_branch` and the fork as `head_repository` (O).
 
 For those cards (P): a dispatched workflow has to be on the default branch; `pull_request_target`, `schedule`, `workflow_run` and `repository_dispatch` run the default branch's file, at its tip; a job's token may dispatch.
 
@@ -808,7 +879,8 @@ By name, before anything is recorded, as elsewhere.
 | A run without a job | A capture |
 | Two jobs of one name in a run: both are listed (O), but what the rollup and a required check make of them isn't known (A10) | A capture |
 | An event that has a matrix of several jobs skipped, when the plan gives no [`matrix_name`](#causes) | (twin) |
-| A run told by GitHub Actions' bot | It starts none (P) |
+| A run told of as started by what a job did with its own token | [GitHub makes none](#job-tokens), but for the dispatches |
+| A job's token approving, merging what changes a workflow, making a check run on another commit, or changing a job's | A capture (A53 to A55) |
 | A run whose [concurrency group](#concurrency) is taken, and a job's `concurrency`; `max-parallel` | their cards |
 | A run told that [the twin has started](#the-switch) | (twin) |
 | `environment`, reusable workflows, a group of runners, a matrix from another job's output | later |
@@ -825,17 +897,16 @@ By name, before anything is recorded, as elsewhere.
 
 ## Where other things meet it
 
-- **A runner** needs four things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, and somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)). All but the token and the artifacts are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else.
+- **A runner** needs four things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, and somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)). All but the artifacts are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
 - **A Buildkite twin** reaches GitHub as any CI does: it hears `push` and `pull_request`, and reports statuses or an App's checks. It never uses anything on this page. [What the two share](ci-plan.md#the-overlap) is in the engine, and the plan of jobs isn't among it.
 - **The merge queue** lands on the checks of a workflow on `merge_group`, which [runs for each group](#what-a-workflow-file-starts).
 
 ## Later
 
 - **Artifacts**: five operations, as [logs](#logs) are, with names, sizes and expiry on the clock.
-- **Job tokens**: an installation token of the Actions App for one job, with the file's `permissions:`. The [registries](packages.md) want it too, and it is what the rule about runs that start no runs asks.
 - **Environments and deployments**: reviews, wait timers, `waiting` jobs, 21 operations, 4 webhook events and 2 mutations. A domain of its own that Actions uses.
 - **Approving a run** (`action_required`), of a fork's pull request or of what a job's token did, with the setting that asks for it.
-- **Settings**: whether Actions is on, secrets, variables, runners, caches, OIDC. Each is stored and read back; only the first would change a rule above.
+- **Settings**, but for [a token's defaults](#job-tokens): whether Actions is on, secrets, variables, runners, caches, OIDC. Each is stored and read back; only the first would change a rule above.
 
 ## Open questions
 
@@ -892,6 +963,11 @@ By name, before anything is recorded, as elsewhere.
 | A50 | What is compared for a new branch that brings no commit, or whose commits come by a merge? | P: "against the parent of the ancestor of the deepest commit pushed" | Capture. No file; along first parents |
 | A51 | Does a renamed file count for `paths` under its old name? Which 3,000 files are the first? | Open | Capture. Refused where it decides; by path |
 | A52 | Is a member of the organisation, or who can write, a first-time contributor? | P: "some outside contributors", and "Only users who have never had a commit or pull request merged" | Capture, with an account of each kind. No |
+| A53 | Which check suite is a check run in that a job makes with its token, on its run's commit and on another? Can the token change a job's own check run? Does it move the run's conclusion? | P: `checks: write` "permits an action to create a check run" | Capture. Its run's; refused by name for the other two; no |
+| A54 | What does an approval by `github-actions[bot]` count for, and what is answered where the setting doesn't allow one? | P: the setting, off by default | Capture, with someone who can change the setting. Refused by name |
+| A55 | Can a job's token give a branch a change of a workflow file that somebody else committed: by a merge, an update of a branch, or a push? | Remembered: it can't | Capture, with a push that moves a branch to commits that are there. [Refused by name](#workflow-files), but for a new branch or a tag at such a commit |
+| A56 | What exactly has the permissive default: `id-token`, `copilot-requests`? Is `metadata` there with `permissions: {}`? | P: "read and write access for all permissions" | Capture: a run's log lists them, under "GITHUB_TOKEN Permissions". All but `id-token`; it is |
+| A57 | How soon after a job's end is its token no good, and what is the answer? | P: "expires when the job finishes" | Capture. At once, a 401 |
 
 **A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7, A12 and A23 to A25.
 
@@ -908,3 +984,4 @@ By name, before anything is recorded, as elsewhere.
 - **P**, read 2026-12-27 for [conditions](#conditions-a-plan-has-no-word-for) and [outputs](#outputs-of-a-job), under `docs.github.com/en/actions/reference/workflows-and-actions`: `workflow-syntax` (`jobs.<job_id>.outputs`), `contexts` (`needs`), `expressions` (the status check functions) and `workflow-cancellation`.
 - **P**, read 2026-12-27 for [re-running](#re-running): `how-tos/manage-workflow-runs/re-run-workflows-and-jobs` and `reference/limits`; "Events that trigger workflows" (`workflow_run`); `rest/actions/workflow-runs` (the three "Re-run …", "Get a workflow run attempt") and `rest/actions/workflow-jobs`; `rest/checks/runs` and `rest/checks/suites` ("Rerequest …").
 - **P**, read 2026-12-27 for [what a file starts](#what-a-workflow-file-starts): under `docs.github.com/en/actions`: `reference/workflows-and-actions/events-that-trigger-workflows` (`push`, `pull_request`, `merge_group`), `…/workflow-syntax` (`on`, its filters, "Git diff comparisons", the filter pattern cheat sheet, `concurrency`, `run-name`), `…/contexts` (`github`), `reference/limits` (runs queued); `concepts/workflows-and-actions/workflows`, `concepts/security/github_token`; `how-tos/manage-workflow-runs/skip-workflow-runs` and `…/approve-runs-from-forks`, `how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow` and `…/control-workflow-concurrency`, `how-tos/troubleshoot-workflows`; and "Managing GitHub Actions settings for a repository" (forks), "Troubleshooting required status checks", "Managing a merge queue".
+- **P**, read 2026-12-27 for [job tokens](#job-tokens), under `docs.github.com/en`: `actions/concepts/security/github_token`, `actions/tutorials/authenticate-with-github_token`, `actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow`; `actions/reference/workflows-and-actions/workflow-syntax` (`permissions`, `jobs.<job_id>.permissions`, "How permissions are calculated for a workflow job"); "Managing GitHub Actions settings for a repository" and "Disabling or limiting GitHub Actions for your organization" (the workflow permissions); `rest/actions/permissions` (the four "… default workflow permissions …"); "Rate limits for the REST API" and "Rate limits and query limits for the GraphQL API"; "Publishing and installing a package with GitHub Actions".

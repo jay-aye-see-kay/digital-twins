@@ -143,7 +143,7 @@ Rules that still turn on the bot's role, and who checks the token for each:
 | Getting past a branch's rule | `WhoPasses`: the bypass list, and `administration:write` on the installation, refused by name (B13) even to a token narrowed off it |
 | `viewerCan*` on an issue comment, a review, a review comment and a thread | For an App each asks its mutation's own gate and guards |
 
-The domain's rule holds for seeded events too: a story's App needs the grant when it writes. The domain doesn't refuse a plain issue's comment by an App with `issues:write`: that is the APIs' unsupported case, not a rule of GitHub's. GitHub Actions' bot has no installation, so its grant isn't checked.
+The domain's rule holds for seeded events too: a story's App needs the grant when it writes. The domain doesn't refuse a plain issue's comment by an App with `issues:write`: that is the APIs' unsupported case, not a rule of GitHub's. GitHub Actions' bot has no installation: with a [job's token](actions.md#job-tokens) the job's permissions are checked in its place, and what a seed tells of it without a job isn't checked.
 
 Not closed: a repository's settings answer as to a reader, not no-grant, on a public repository outside a selected installation ([backlog](../tasks/backlog/app-administration-reach.md)).
 
@@ -231,6 +231,7 @@ GitHub has no "upsert": finding the marker and choosing create or update is the 
 
 - **Inline comments** (REST's `comments`, GraphQL's `threads` and deprecated `comments`) go with it, and change nothing about its verdict: `AppVerdict` is asked of a review with threads, sent at once or submitted from a draft, as of one without.
 - Pending reviews are keyed by the bot's login, so any token of the App owns one. A push after it started leaves it on the old commit, when it can be discarded but not submitted, as a person's.
+- A review's `commit` over GraphQL takes `contents:read` in a private repository, on the answer to a write too: without it the review is written, and `commit` is null beside a `FORBIDDEN` ([who may read it](domain-git.md#who-may-read-it)). REST's `commit_id` doesn't.
 - A bot's review ends nobody's review request. A person dismisses a bot's verdict by the rules for anyone's.
 - **Its own pull request.** An approval is the 422 (REST) or `UNPROCESSABLE`, whatever the token's contents. As for people, REST answers a request for changes, and any verdict that submits a pending review, 501: GitHub's words there aren't recorded.
 
@@ -274,7 +275,7 @@ A counted verdict behaves as a person's with write, a visible one as a person's 
 
 A bot with `administration:write` and no `contents:write` is a writer to `latestOpinionatedReviews(writersOnly: true)` and `authorCanPushToRepository`, which read its role; only the decision treats it as unknown.
 
-GitHub Actions' bot, which only a seed can make review, is unknown throughout: whether it may approve is a setting of its own.
+GitHub Actions' bot is unknown throughout, whether a seed tells of its review or a [job](actions.md#job-tokens) asks for one, which is refused: whether it may approve is a setting of its own ([A54](actions.md#open-questions)).
 
 **A code owner's approval, and one of the last push.** An App's counted approval is one of the last push, if the App didn't push it and approved after it, and never a code owner's: a CODEOWNERS file can't name an App in a way the twin models ([B18](domain-branch-protection.md#open-questions)). An approval that isn't counted is neither. So under "require review from code owners" a person who owns the files must approve beside the App, and under "require approval of the most recent push" the App can approve a fix that a person pushed, not its own ([the rules](domain-branch-protection.md#what-a-rule-does-to-a-merge)). `TestConsumerNeedsAnOwner` plays it.
 

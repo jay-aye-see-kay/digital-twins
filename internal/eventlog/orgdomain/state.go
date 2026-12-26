@@ -20,6 +20,7 @@ type Domain struct {
 	apps          map[string]*app
 	installations map[string]*installation              // by lowercase "org/slug"
 	tokens        map[string]string                     // token to the holder's lowercase login
+	jobTokens     map[int64]*jobToken                   // by job (job_token.go)
 	forked        []func(RepoForked)                    // OnForked
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
 	unassign      []func(repo, user string)             // OnUnassigned
@@ -47,6 +48,9 @@ type Domain struct {
 	inviteLifetime *time.Duration
 	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
 	noRuns bool
+	// notStarted and dismissRuns are KnowRunsNotStarted's.
+	notStarted  func(repo string, seq int64, path string) int
+	dismissRuns func(ev eventlog.Event, repo string, seq int64, path string)
 }
 
 type user struct {
@@ -75,6 +79,8 @@ type org struct {
 	plan string
 	// webhooks are its own (events_org_webhook.go).
 	webhooks ownWebhooks
+	// workflows is what its workflows' token may do (events_workflow_permissions.go).
+	workflows WorkflowPermissions
 
 	Settings
 }
@@ -203,6 +209,8 @@ type repo struct {
 	isTemplate    bool        // a template repository (is_template), which RepoGenerated copies
 	webhooks      ownWebhooks // its own (events_repo_webhook.go)
 	startsRuns    *bool       // what the harness said of it (WorkflowRunsSet), nil for nothing
+	// workflows is what its workflows' token may do, nil until somebody sets it.
+	workflows *WorkflowPermissions
 }
 
 type app struct {
@@ -264,6 +272,7 @@ func New() *Domain {
 		apps:          builtinApps(),
 		installations: map[string]*installation{},
 		tokens:        map[string]string{},
+		jobTokens:     map[int64]*jobToken{},
 		teams:         map[string]*team{},
 		blocks:        map[string]map[string]bool{},
 		stars:         map[starKey]bool{},
@@ -299,6 +308,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		repoWebhookPayloads(),
 		orgWebhookPayloads(),
 		tokenPayloads(),
+		workflowPermissionsPayloads(),
 		teamPayloads(),
 		blockPayloads(),
 		socialPayloads(),
@@ -326,8 +336,12 @@ func (d *Domain) Check(ev eventlog.Event) error {
 
 // CheckActing validates an event's Installation: none, or an installation of
 // the App whose bot is the actor, not suspended. Every domain whose events a bot may cause
-// calls it (prdomain too), so a write can't claim another App's reach.
+// calls it (prdomain too), so a write can't claim another App's reach. An event made with
+// a job's token (Event.Job) needs one that was good then.
 func (d *Domain) CheckActing(ev eventlog.Event) error {
+	if ev.Job != 0 {
+		return d.checkJob(ev)
+	}
 	if ev.Installation == 0 {
 		return nil
 	}
@@ -460,7 +474,7 @@ func (d *Domain) Permission(actor, fullName string) (p Permission, ok bool) {
 	if !ok {
 		return None, false
 	}
-	return d.effective(actor, 0, r), true
+	return d.effective(actor, through{}, r), true
 }
 
 // PermissionOf is Permission for the event's actor, through the
@@ -482,6 +496,9 @@ func (d *Domain) PermissionOf(ev eventlog.Event, fullName string) (p Permission,
 // status, card 139) checks it in place of BotLevel's coarse role.
 func (d *Domain) BotGrant(ev eventlog.Event, fullName, permission string) string {
 	r, ok := d.repos[fold(fullName)]
+	if ok && ev.Job != 0 {
+		return d.jobGrant(ev.Job, r)[permission]
+	}
 	if !ok || !r.ownerIsOrg {
 		return ""
 	}
@@ -500,7 +517,7 @@ func (d *Domain) BotGrant(ev eventlog.Event, fullName, permission string) string
 // acting is the event's actor's effective permission on r, through its
 // installation if it acted with one.
 func (d *Domain) acting(ev eventlog.Event, r *repo) Permission {
-	return d.effective(ev.Actor, ev.Installation, r)
+	return d.effective(ev.Actor, through{ev.Installation, ev.Job}, r)
 }
 
 // Network is the root of a repository's fork network: the repository its
@@ -546,13 +563,22 @@ func (d *Domain) CanReadOf(ev eventlog.Event, fullName string) bool {
 	return ok && p.AtLeast(Read)
 }
 
-func (d *Domain) effective(actor string, installation int64, r *repo) Permission {
-	return d.access(actor, installation, r).Permission()
+// through is what a bot acted through: an installation, a job's token, or neither.
+type through struct{ installation, job int64 }
+
+func (d *Domain) effective(actor string, by through, r *repo) Permission {
+	return d.access(actor, by, r).Permission()
 }
 
 // access is what the permission rule reads about the actor and the repository.
-func (d *Domain) access(actor string, installation int64, r *repo) Access {
+func (d *Domain) access(actor string, by through, r *repo) Access {
 	a := Access{Public: r.visibility == Public}
+	if by.job != 0 {
+		if perms := d.jobGrant(by.job, r); perms != nil {
+			a.Bot = BotLevel(perms)
+		}
+		return a
+	}
 	if p, ok := r.collaborators[fold(actor)]; ok {
 		a.Direct = p
 	}
@@ -565,7 +591,7 @@ func (d *Domain) access(actor string, installation int64, r *repo) Access {
 	a.OrgMember = m != nil && !m.pending
 	a.OrgOwner = o.isOwner(actor)
 	a.Base = o.BasePermission
-	a.Bot = d.botPermission(actor, installation, o, r)
+	a.Bot = d.botPermission(actor, by.installation, o, r)
 	a.Team = d.teamGrant(o, actor, r)
 	return a
 }

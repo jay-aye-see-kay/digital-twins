@@ -6,12 +6,15 @@ import (
 	"errors"
 	"flag"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 )
 
 const seed = `{"seq":1,"at":"2026-03-01T00:00:00Z","actor":"a@x","type":"user_created","payload":{"email":"a@x","name":"A"}}
@@ -81,7 +84,7 @@ func TestRun(t *testing.T) {
 func TestOptions(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{
-		{"extra"}, {"-clock", "sundial"}, {"-clock-step", "x"}, {"-clock-step", "-1s"}, {"-clock-start", "noon"}, {"-clock-start", "9999-12-31T23:59:59-12:00"}, {"-clock", "manual", "-clock-start", "2026-01-01T00:00:00.5Z"},
+		{"extra"}, {"-clock", "sundial"}, {"-clock-step", "x"}, {"-clock-step", "-1s"}, {"-clock-start", "noon"}, {"-webhook-allow", "http://x"}, {"-clock-start", "9999-12-31T23:59:59-12:00"}, {"-clock", "manual", "-clock-start", "2026-01-01T00:00:00.5Z"},
 	} {
 		if err := run(t.Context(), args, none, io.Discard, nil); !errors.Is(err, ErrUsage) {
 			t.Errorf("%v: %v", args, err)
@@ -102,7 +105,7 @@ func TestOptions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tw, err := o.newTwin(io.Discard, nil)
+		tw, err := o.newTwin(io.Discard, &net.TCPAddr{}, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -140,5 +143,50 @@ func TestBlobDir(t *testing.T) {
 	}
 	if kept, err := os.Stat(filepath.Join(dir, "sha256", digest[:2], digest)); err != nil || kept.Size() != 1 {
 		t.Errorf("it is kept as %v, %v", kept, err)
+	}
+}
+
+// TestAWaitEndsAsTheTwinStops, and doesn't hold it for the five seconds that a request has.
+func TestAWaitEndsAsTheTwinStops(t *testing.T) {
+	t.Parallel()
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	ready, done := make(chan string, 1), make(chan error, 1)
+	var log bytes.Buffer
+	go func() {
+		done <- run(ctx, []string{"-addr", "127.0.0.1:0"}, none, &log, func(addr string) { ready <- addr })
+	}()
+	answered := make(chan int, 1)
+	addr := <-ready
+	go func() {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+"/_twin/webhooks/wait", strings.NewReader(`{"until":{"type":"user_created","after":0},"timeout":60}`))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			answered <- 0 // cut off before it waited
+			return
+		}
+		_ = resp.Body.Close()
+		answered <- resp.StatusCode
+	}()
+	begun := make(chan struct{})
+	defer clock.RealTimers(200*time.Millisecond, func() { close(begun) })()
+	select { // there is nothing to see of a wait that has begun
+	case status := <-answered:
+		t.Fatalf("it didn't wait: %d", status)
+	case <-begun:
+	}
+	stop()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+	if status := <-answered; status != http.StatusServiceUnavailable && status != 0 {
+		t.Errorf("the wait was answered with a %d", status)
+	}
+	if strings.Contains(log.String(), "still open") {
+		t.Errorf("the stop was held: %s", log.String())
 	}
 }

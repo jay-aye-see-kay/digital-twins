@@ -1,6 +1,6 @@
 # npm twin
 
-> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Nothing of the twin is built; the half of npm's protocol that it shares with the GitHub twin is.
+> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Built so far: [the description of npm's API and a route for every endpoint](#the-description), which answers "not implemented", the half of npm's protocol that it shares with the GitHub twin, and what it shares with every twin.
 
 [Card 312](../tasks/done/312-design-npm-twin.md) asked for it, and the cards that build it are [npm cards](../tasks/backlog/npm-cards.md). It isn't GitHub's npm registry, which is [in the GitHub twin](packages.md#the-npm-registry).
 
@@ -23,11 +23,11 @@ How sure each rule is:
 
 The owner accepted the direction. These are taken as recommended, but for the [three that are his](#what-is-the-owners).
 
-**1. In this repository, a binary of its own, a log of its own.** `npm-twin` beside the other two, its packages under `internal/npm`, on [the engine](server.md#the-engine). As [Buildkite's first two decisions](buildkite.md#decisions-to-make), for the same reasons. The lint rule that keeps twins apart gets a third.
+**1. In this repository, a binary of its own, a log of its own.** `npm-twin` beside the other two, its packages under `internal/npm`, on [the engine](server.md#the-engine). As [Buildkite's first two decisions](buildkite.md#decisions-to-make), for the same reasons. The lint rule that keeps twins apart has a third.
 
 **2. Two origins, as npm has.** `registry.npmjs.org` and `api.npmjs.org` are two listeners with an address flag each, since a client is told each host by itself. `/_twin` is on the registry's: no package's name starts with `_` [C].
 
-**3. npm's own description where it has one, ours for the rest.** npm publishes an OpenAPI description of 33 operations (access, organisations, teams, tokens, trust, staging, publish, search) [A]. Its [terms](#the-description) let it be copied. The packument, dist-tags, `whoami`, attestations, keys and all of the downloads API aren't in it, so a second file is written by us, as [Buildkite's](buildkite.md#the-description) was.
+**3. npm's own description where it has one, ours for the rest.** npm publishes an OpenAPI description of 33 operations (access, organisations, teams, tokens, trust, staging, publish, search) [A]. Its [terms](#the-description) let it be copied. The packument, dist-tags, `whoami`, attestations, keys and all of the downloads API aren't in it, so [a second file](#the-description) is ours, as [Buildkite's](buildkite.md#the-description) is.
 
 - _Not taken_: generating Go types. A packument is an open object whose members are the publisher's, and handlers of a few JSON shapes are short. What is generated is the route table that says "not implemented"; what is checked against both files, in tests, is every body.
 
@@ -76,14 +76,14 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 | Signing in, two-factor | `/-/v1/login`, `/-/user/org.couchdb.user:{user}`, `npm-otp` | [A] [C] [R6] | 3 |
 | Unpublishing | `PUT` and `DELETE …/-rev/{rev}` | [C] [D9] | 3 |
 
-**Left for later, and refused by name**: audits (`/-/npm/v1/security/advisories/bulk` [A]: advisories are GitHub's data, and an empty answer would say that a package is safe); the profile (`/-/npm/v1/user`); stars (`users`); the change feed. **Not planned**: npm's website and its private endpoints, billing, invitations by email, npm Enterprise, and webhooks: npm's repository documents hooks [R5], but its client no longer has the command [C], so whether they still exist is Q20.
+**Left for later, and refused by name**: audits (`/-/npm/v1/security/advisories/bulk` [A]: advisories are GitHub's data, and an empty answer would say that a package is safe); the profile (`/-/npm/v1/user`); stars (`users`, and `/-/_view/starredByUser`, which npm 11 asks for and npm 12 doesn't); the change feed. **Not planned**: npm's website and its private endpoints, billing, invitations by email, npm Enterprise, and webhooks: npm's repository documents hooks [R5], but its client no longer has the command [C], so whether they still exist is Q20.
 
 **Conventions of the registry's origin**
 
 - **There is no one shape of error.** Each part of npm has its own: `{"error"}`, `{"message"}`, both, `{"code","message"}`, a bare JSON string, or no body (O012, O016, O018, O020, O035 to O046). The table of [refusals](#refusals-and-their-order) says which is whose. npm's client reads `error`, then `message` [C].
-- **`npm-notice`** is a line npm's client prints. The accounts' endpoints send the news of the day in it (O036 to O046): the twin sends none (twin).
-- **The path of a scoped name** is taken with its slash as `%2f` or as it is (O095). Names are matched with their case (O082).
-- **Headers**: `Content-Type`, `Cache-Control: public, max-age=300`, `Vary: accept-encoding, accept`, `ETag`, `Last-Modified`, `Access-Control-Allow-Origin: *`. Cloudflare's own aren't sent (twin).
+- **`npm-notice`** is a line npm's client prints. The accounts' endpoints send the news of the day in it (O036 to O038, O040, O043 to O046): the twin sends none (twin).
+- **The path of a scoped name** is taken with its slash as `%2f` or as it is where the name comes first (O019, O095) and in the counts of a period (O076). Everywhere else it is documented to need `%2f` ([A] [R1]), and the twin takes no other (Q22). Names are matched with their case (O082).
+- **Headers** differ by endpoint, and [the description](#the-description) has each one's. Of a packument they are `Content-Type`, `Cache-Control: public, max-age=300`, `Vary: accept-encoding, accept`, `ETag`, `Last-Modified` and `Access-Control-Allow-Origin: *`; a 404 for a scoped name has none of these but the first (O019, O048). Cloudflare's own aren't sent (twin).
 - **Conditional requests**: `If-None-Match` with the `ETag`, which is the MD5 of the body, is a 304, and `If-Modified-Since` isn't looked at (O002 to O008). A single version has no `ETag` (O010).
 
 ## A first slice
@@ -151,9 +151,9 @@ flowchart LR
 | `modified` | Moves with a publish, and with a dist-tag, a deprecation and an owner | That it moves with no publish O029; with which of these believed (Q5) |
 | `latest` | On what a publish with no tag publishes, and on the first version whatever its tag. It can be on a lower version than others | [D12] [R2], O031 |
 | `_rev` | The number of changes the package has had, `-`, and 32 hexadecimal digits | The form O002; the count believed |
-| The abbreviated packument | `name`, `modified`, `dist-tags`, `versions` with the members an install needs, and `hasInstallScript` if it has one | [R2]. Without `directories` and `_hasShrinkwrap`, O003, O095 |
-| A trusted publisher's `_npmUser` | `{"name":"GitHub Actions","email":"npm-oidc-no-reply@github.com","trustedPublisher":{"id":"github","oidcConfigId"}}` | O024 |
-| Who has which access | `write` or `read`, by user, of a package; and by package, of a user or an organisation | O039, O041, O042. [A] has `read-write` and `read-only` |
+| The abbreviated packument | `name`, `modified`, `dist-tags`, `versions` with the members an install needs, and `hasInstallScript` if it has one | [R2]. Without `directories` and `_hasShrinkwrap`, which none of three versions had (O003, O095). That is weak: the one of them whose full manifest was seen has neither there either (O002) |
+| A trusted publisher's `_npmUser` | `{"name":"GitHub Actions","email":"npm-oidc-no-reply@github.com","trustedPublisher":{"id":"github","oidcConfigId"}}` | O024. The `oidcConfigId` is a UUID, or one after `oidc:` (O093) |
+| Who has which access | `write` or `read`, by user, of a package; and by package, of a user or an organisation | `write` O039, O041, O042; `read` [C]. The client shows them as `read-write` and `read-only`, which is what [A] has |
 
 - **Milliseconds**: the clock has whole seconds, so times end in `.000Z` (twin).
 - **IDs** (a token's key, a stage's, a trusted publisher's) are UUIDs hashed from the event's type and how many of that type came before it. Not from its sequence number, as the other twins' are: a download that is counted would move them (twin).
@@ -192,6 +192,7 @@ flowchart LR
 | `point`: `downloads`, `start`, `end`, `package`. `range`: `start`, `end`, `package`, and `downloads` as a list of `{"downloads","day"}`. `start` and `end` are what was used, not what was asked | O059, O063, O068 |
 | With no package, the total of every package the twin has, and no `package` | The shape [R1], O064; the total (twin) |
 | Several unscoped names with commas: a map by name, `null` for one that isn't there. 128 names and 365 days at most | [R1], O073, O074, O084, O085 |
+| Every answer, a refusal too, has a `Request-Id` and the headers of CORS: `Access-Control-Allow-Origin`, `-Allow-Headers`, `-Allow-Methods` and `-Expose-Headers`. One that may be cached has `Expires` too | O022, O059 to O089 |
 | By version: `{"package","downloads":{"<version>":n}}`, for `last-week` alone | [R1], O086, O088. That a version nobody downloaded is left out is believed (Q9) |
 | A package that isn't there: a 404 by itself, `null` among several, no versions by version | O022, O073, O089 |
 
@@ -360,22 +361,79 @@ Built: `internal/npmdoc`, which both twins may import, and which a lint rule let
 
 ### What a third twin shares
 
-Not built, and read on 2026-12-27.
+Built. Both twins stand on each but for `control.Beside`, which is Buildkite's alone so far, `internal/restdesc`, which GitHub's has no use for, and `Holding`: GitHub's API has [a wrapper of its own](server.md#answering) around the same `Buffer`.
 
-- **From `internal/github/registry/registry.go`**, to `internal/engine/origin`: `Decide`, `Answer`, the two steps, and the streaming of a blob. `Front`'s count of requests, request ID and fault rule stay GitHub's.
-- **From Buildkite's twin**, a third user makes these shared: the buffered answer, the routing past `/_twin`, the reader and checker of a description (`rest/restdesc`), the command's clock flags and shutdown, the story builder's cursor.
+| Piece | Where | For npm's twin |
+| --- | --- | --- |
+| Deciding while holding the twin, and streaming without it; a stored blob as an answer | `origin.Origin.Run`, `Blob`, `Whole` ([answering](server.md#answering)) | A tarball, which npm serves itself (O078), and a publish's body. GitHub's count of requests, request ID and faults (`registry.Origin.Front`) stay GitHub's |
+| An answer held in memory | `origin.Origin.Holding`, `origin.Buffer` | Everything small, on both origins |
+| `/_twin` beside an API | `control.Beside` | The registry's origin. `control.ReadBody` holds 32 MB at most and reads all of it first, so it can't be around a publish |
+| Signed addresses | `signed.Key` | None planned: a tarball needs no redirect |
+| Flags of the seed and the clock, and the stop | `command.Seeded`, `command.Serve` ([a twin's command](server.md#a-twins-command)) | Two `Server`s, one for each origin |
+| A story's log and cursor | `storyline.Line` | Under its builder |
+| A description, and bodies held against it | `internal/restdesc` | Both files: npm's, and [ours](#the-description). For npm's it also takes a value of one shape or another, and holds a text to its form |
+
+- **The lint rule** lets `internal/npm` and `cmd/npm-twin` import the engine, `npmdoc` and `restdesc`, and no twin.
 - **What npm's evidence says of GitHub's twin**: nothing is changed by it. GitHub's packuments remain K13's question, as GitHub isn't npm.
 
 ## The description
 
-- **`api-docs.npmjs.com` is one page with the description inside it**, OpenAPI 3.0.3, version 1.0.0, last changed on 2026-11-30. There is no address for the file alone.
-- **Its terms**: `info.license` in the description itself says MIT, with a link to its text, and names no copyright holder. Nothing else on the page states terms. So it may be copied into `specs/npm/` with that statement, the MIT text and where it came from beside it. That is a card's to do; nothing is copied yet.
-- **It is wrong in places**, against the client, itself or what was observed: the paths of a team's members (`/-/org/{org}/{team}/user`, where the client has `/-/team/{scope}/{team}/user` [C]); `read-write` where npm says `write` (O039); visibility as a map of packages (O038); what needs a session (O038 to O042); `expiry` for what the client calls `expires` and `cidr` for `cidr_whitelist` [C]. The copy isn't edited: our second file says what wins, and why.
+Two files in `specs/npm/`, both OpenAPI 3.0, are what npm's API is held to be, on both of its origins.
+
+| File | What | Who changes it |
+| --- | --- | --- |
+| `npm.json` | npm's own description, as its page has it but for a logo | `refresh.sh update`, and nobody by hand |
+| `ours.yaml` | What that lacks: packuments, versions, tarballs, dist-tags, who is asking, signing in, attestations, keys, and all of the downloads API. And what it says otherwise than was seen | By hand |
+
+**npm's.** `api-docs.npmjs.com` is one page with the description inside it, OpenAPI 3.0.3, version 1.0.0, last changed on 2026-11-30. There is no address for the file alone, so `pins.env` has the page's hash and the copy's.
+
+- **Its terms**: `info.license` in the description itself says MIT, with a link to its text, and names no copyright holder. Nothing else on the page states terms. So it is copied with that statement and the MIT text beside it (`specs/npm/LICENSE`). OpenAPI has that member for "the exposed API", so it is npm's word for the description only as far as the two are one: that is a reading, and nobody was asked.
+- **npm's logo isn't copied**: the page has it in the description, and it is a trademark, with [a policy of its own](https://docs.npmjs.com/policies/logos-and-usage).
 - **The rest of npm's documentation isn't copied.** The documentation's text is CC BY 4.0, the client's source under the Artistic License 2.0, and the registry's repository states no licence. They are cited.
+- **When the page changes**: `specs/npm/refresh.sh diff` says what, an operation or a value to a line with where it is, and `update` copies it. Both refuse a page whose licence is another. Then the tests of `internal/npm/spec` name what of ours no longer goes with it.
+
+**Ours.**
+
+- **It wins, status by status.** An endpoint that both have is npm's, under npm's ID, but for the answers, the body and the parameters that ours has. Each such difference says what was observed (`x-differs`).
+- **Everything says where it is known from**: `x-seen` has the numbers of the evidence's files, which for an answer are all of them; `x-from` a source by the letters used here; `x-believed` why nobody has it. What a source has and the evidence hasn't (`x-absent`), and what each object seen had and need not (`x-optional`), say why.
+- **A schema is closed**, but for a version's manifest and what the client reads of a user. Of a manifest, the members that were seen and are the publisher's own are listed (`x-publishers`).
+- **`required` is what every object seen had**, but for those with a reason.
+- **A refusal's body is an example of its answer**, as it was seen, in every member and word. The words of one that wasn't aren't made up.
+- **An answer nobody knows is `default`**, and says why (`x-unknown`): the client reads nothing of most successes (Q24).
+- **The publish that npm's client sends** is described from its source and from what the pinned npm sent.
+
+**Where npm's own is wrong**, or was not what was seen:
+
+| npm's description | What is so | Evidence |
+| --- | --- | --- |
+| Collaborators, and an organisation's packages, need a session | Nobody is answered, of what is public | O038, O039, O042 |
+| Access is `read-write` or `read-only` | `write` or `read`. The other words are what the client shows | O039, O042 [C] |
+| Visibility is a map of packages | `{"public":true}` | O038 |
+| `dependents` is a number | A text in most results | O050 |
+| A 401 for one's tokens has a body, that for a package's trust says `Unauthorized`, those of stages and of a version's status have one member | None; other words; both `error` and `message` | O036, O043 to O046 |
+| A publish's `_id` has the version, its `length` is that of the base64, and its provenance is base64 | The name alone; the tarball's bytes; text | [C] |
+| A package's `access` is made `private`, and a stage's is `public` or `private` | The client sends `restricted`, and `null` where nobody said | [C] |
+| A package is taken from a team by a `DELETE` with no body | The body names the package | [C] |
+| A token is asked for with `cidr` and `token_description` | `cidr_whitelist` and `description` | [C] |
+| A team is deleted, and its members are, at `/-/org/{org}/{team}` | The client asks at `/-/team/{org}/{team}` (Q23) | [C] |
+
+### The route table
+
+`internal/npm/route/routes_gen.go` is made from both by `mise run gen`: each endpoint with its origin, its ID and where it is documented. `route.New(origin)` finds which one a request is for, with the names in its path unescaped, and as a handler answers a 501 with the twin's own words, which npm's client shows: `not implemented: getDistTags (GET /-/package/{package}/dist-tags)`. A path that no source has is a 501 too, as what npm answers there wasn't seen.
+
+- **`-` is no package's name** in a path, as npm's own endpoints are under it; nor is a scope alone.
+- **A `HEAD` is its path's `GET`**, and a slash at the end is ignored (believed; an example in [R5] has one).
+- **Every endpoint that npm's client asks for is in it**, of 12.2.3 and of the pinned 11.19.1. What a source names and has no route is in `ours.yaml`, with why (`x-left-out`): `/-/all`, the change feed's host, and hosts that aren't npm's.
+
+### What holds it to the evidence
+
+`compare`, in `internal/npm/spec`, goes both ways: each of the [78 answers](public-npm.md) against its endpoint's status, type, headers, schema and, for a refusal, its words; and each thing that ours says against the answers, or against a source. It also takes what the pinned npm sends, which `testdata/sent.json` has and a test holds the real npm to: a run of each command that needs neither a person nor an installed project. `mistakes_test.go` breaks ours one way at a time, to show that each kind is seen.
+
+**What it doesn't see**: free text (summaries, descriptions, reasons); a source cited wrongly, or no more, for what was seen as well; the addresses in `x-sources`. What the evidence hasn't got (an install's rarer members, a day by day total, signing in) is held against lists in `facts_test.go`, written from the sources again: that is our reading twice, and catches a slip and not a misreading. npm's own description isn't held to anything where nothing was seen of it, which is most of it: publishing, stages, tokens and teams.
 
 ## Evidence
 
-- **What there is**: [78 anonymous requests](public-npm.md), of public packages. A test of each card compares the twin's answer with the file's: the members, types and statuses, and for a refusal every byte.
+- **What there is**: [78 anonymous requests](public-npm.md), of public packages. [The description](#what-holds-it-to-the-evidence) is held against them, and a test of each card compares the twin's answer with the file's: the members, types and statuses, and for a refusal every byte. `internal/npm/seen` reads them, with what the reduction added taken out and what it left out marked.
 - **Offline**: the real `npm`, pinned, as an oracle: publish, view, dist-tag, deprecate, search, access, stage. The flake's is 11.19.1. Staging needs 11.15 and dist-tags by a trusted publisher 11.21 [D12].
 - **What captures would take**, by role, each from [configuration](capture-plans.md#configuration):
 
@@ -416,13 +474,17 @@ Until a question is settled, the last column holds.
 | Q19 | On which day in January 2027 does a granular token stop publishing, and what does it answer? | [D1] gives the month | [As today](#what-is-the-owners) |
 | Q20 | Do npm's webhooks still exist? | Documented [R5], and gone from the client [C] | Refused by name |
 | Q21 | What does the change feed have in it now? | [R4], of a CouchDB that is gone | Refused by name |
+| Q22 | Does an endpoint under `/-/package/` take a scoped name with its slash as it is? | A packument does (O095), and [A] says that these need `%2f`. npm's client always sends `%2f` | It is no endpoint the twin knows |
+| Q23 | Do both addresses of a team's members answer, [A]'s `/-/org/{org}/{team}/user` and the client's `/-/team/{org}/{team}/user`? And of deleting a team? | The client can't work without its own | Both have a route |
+| Q24 | What do a success of a dist-tag's `PUT` and `DELETE`, of `/-rev/`, of a logout and of a deprecation answer? | The client reads nothing of them [C] | [A]'s `{"success":true}` for what goes to `PUT /{package}`; the rest is the card's that serves it, labelled believed |
+| Q25 | When has the publisher of a search result an `actor`, `{"name","type":"user","email"}`? | On one of 15 that were kept, which nobody approved and no CI published (O094) | Left out |
 
 ## Sources
 
 Read 2026-12-26 and 27.
 
 - **[A]**: `https://api-docs.npmjs.com/`, whose description was read whole (SHA-256 of the page `e49ed618…a4b4f346`).
-- **[C]**: `github.com/npm/cli` at `7acc3775`, npm 12.2.3: `lib/commands` (`publish`, `unpublish`, `deprecate`, `owner`, `dist-tag`, `token`, `stage`, `trust`, `view`), `lib/utils` (`oidc`, `auth`, `get-identity`, `error-message`), `workspaces/libnpm*`, `node_modules/npm-profile` and `npm-registry-fetch`, `mock-registry`, and the commands' pages in `docs/lib/content/commands`.
+- **[C]**: `github.com/npm/cli` at `7acc3775`, npm 12.2.3: `lib/commands` (`publish`, `unpublish`, `deprecate`, `owner`, `dist-tag`, `token`, `stage`, `trust`, `view`), `lib/utils` (`oidc`, `auth`, `get-identity`, `error-message`), `workspaces/libnpm*`, `node_modules/npm-profile` and `npm-registry-fetch`, `mock-registry`, and the commands' pages in `docs/lib/content/commands`. `ours.yaml` has C11 for the pinned 11.19.1, where the two differ.
 - **[D*n*]**: pages of `docs.npmjs.com`, from their source, `github.com/npm/documentation` at `c8e4e53d`.
 - **[R*n*]**: files of `github.com/npm/registry` at `ae49abf1`, last changed in May 2024 and mostly much older.
 

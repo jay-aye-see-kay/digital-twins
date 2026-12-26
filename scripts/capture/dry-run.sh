@@ -65,6 +65,7 @@ jq -c --rawfile k "$WORK/keys/ghtwin-app-reader.pub" --argjson p "$perms" \
   'if .type == "app_registered" and .payload.slug == "ghtwin-app-reader" then .payload.public_key = $k | .payload.url = "https://example.com/ghtwin-app-reader" | .payload.permissions = $p else . end' \
   "$WORK/lab.jsonl" >"$WORK/seed.jsonl"
 
+: >"$WORK/twin.log" # or a loop may read it before the background shell makes it
 "$WORK/github-twin" -addr 127.0.0.1:0 -container-addr 127.0.0.1:0 -npm-addr 127.0.0.1:0 -seed-file "$WORK/seed.jsonl" -clock wall 2>"$WORK/twin.log" &
 TWIN_PID=$!
 ADDR=

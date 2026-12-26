@@ -23,7 +23,7 @@ const (
 	agentID = `(SELECT id FROM agents WHERE organization_id = (SELECT id FROM organizations WHERE slug = ?) AND name = ? AND disconnected_at IS NULL AND lost_at IS NULL)`
 
 	// atWork are the states of a job that is an agent's now (jobs.State.AtWork).
-	atWork = `state IN ('accepted', 'running', 'canceling')`
+	atWork = `state IN ('accepted', 'running', 'canceling', 'timing_out')`
 )
 
 func theAgent(r builddomain.AgentRef, set ...any) []any { return append(set, r.Organization, r.Agent) }
@@ -47,26 +47,40 @@ func applyAgentDisconnected(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 }
 
 func applyAgentLost(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.AgentLost) error {
-	if _, err := tx.ExecContext(ctx, `UPDATE jobs SET exit_status = ?, `+late+` WHERE agent_id = `+agentID+` AND `+atWork,
-		theAgent(p.AgentRef, builddomain.ExitLost)...); err != nil {
-		return fmt.Errorf("%w: a lost agent's job: %w", projection.ErrDatabase, err)
+	builds, err := workOf(ctx, tx, p.AgentRef)
+	if err != nil {
+		return err
+	}
+	if len(builds) > 0 {
+		if err := end(ctx, tx, ev, builddomain.Ending{Exit: new(builddomain.ExitLost)}, `j.agent_id = `+agentID+` AND j.`+atWork, theAgent(p.AgentRef)...); err != nil {
+			return err
+		}
 	}
 	return exec(ctx, tx, `UPDATE agents SET lost_at = ? WHERE id = `+agentID, theAgent(p.AgentRef, projection.FormatTime(ev.At))...)
 }
 
-// deriveLost works out again the build whose job an agent had that was lost by an event.
-func deriveLost(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	p, _ := ev.Payload.(builddomain.AgentLost)
+// workOf are the builds of the jobs that an agent has, whether or not it has just gone:
+// one or none.
+func workOf(ctx context.Context, tx *sql.Tx, r builddomain.AgentRef) ([]int64, error) {
 	builds, err := projection.QueryAll(ctx, tx, func(r *sql.Rows) (int64, error) {
 		var id int64
 		return id, r.Scan(&id)
-	}, `SELECT j.build_id FROM jobs j WHERE j.`+atWork+` AND j.exit_status IS NOT NULL AND j.agent_id =
-		(SELECT a.id FROM agents a JOIN organizations o ON o.id = a.organization_id WHERE o.slug = ? AND a.name = ? ORDER BY a.id DESC LIMIT 1)`, p.Organization, p.Agent)
+	}, `SELECT j.build_id FROM jobs j WHERE j.`+atWork+` AND j.agent_id =
+		(SELECT a.id FROM agents a JOIN organizations o ON o.id = a.organization_id WHERE o.slug = ? AND a.name = ? ORDER BY a.id DESC LIMIT 1)`, r.Organization, r.Agent)
 	if err != nil {
-		return fmt.Errorf("a lost agent's build: %w", err)
+		return nil, fmt.Errorf("an agent's work: %w", err)
+	}
+	return builds, nil
+}
+
+// deriveAgents works out again the build whose job an agent has, or had until an event.
+func deriveAgents(ctx context.Context, tx *sql.Tx, r builddomain.AgentRef, c change) error {
+	builds, err := workOf(ctx, tx, r)
+	if err != nil {
+		return err
 	}
 	for _, id := range builds {
-		if err := derive(ctx, tx, id, ev.At); err != nil {
+		if err := derive(ctx, tx, id, c); err != nil {
 			return err
 		}
 	}
@@ -74,7 +88,20 @@ func deriveLost(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 }
 
 func applyAgentStopping(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.AgentStopping) error {
-	return exec(ctx, tx, `UPDATE agents SET stopping_at = ? WHERE id = `+agentID, theAgent(p.AgentRef, projection.FormatTime(ev.At))...)
+	at := projection.FormatTime(ev.At)
+	if p.Force {
+		builds, err := workOf(ctx, tx, p.AgentRef)
+		if err != nil {
+			return err
+		}
+		for _, id := range builds {
+			// No page has a reason for it, and one that was cancelled before keeps its own.
+			if _, err := tx.ExecContext(ctx, `UPDATE builds SET canceled_at = ? WHERE id = ? AND canceled_at IS NULL`, at, id); err != nil {
+				return fmt.Errorf("%w: a stopped agent's build: %w", projection.ErrDatabase, err)
+			}
+		}
+	}
+	return exec(ctx, tx, `UPDATE agents SET stopping_at = ? WHERE id = `+agentID, theAgent(p.AgentRef, at)...)
 }
 
 func applyAgentPaused(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.AgentPaused) error {

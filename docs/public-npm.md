@@ -40,10 +40,10 @@ Written before the first request. At most 80 `GET`s in all, with no credential a
 | `latest` is on a version lower than others: `0.0.2-security` after 1.0.2 | 031 | Dist-tags |
 | `modified` moves with no publish: 2026-05 for a package last published in 2023. After a publish it is a fraction of a second later than the version's time | 024, 029 | `modified` |
 | A version keeps the maintainers it was published with. The package's own list is today's | 029, 031 | Who maintains what |
-| A version published by a trusted publisher has `_npmUser` `GitHub Actions` with a `trustedPublisher` of `id` and `oidcConfigId`. One approved from staging has an `approver` beside it, seen in search alone | 024, 093 | Trusted publishing |
+| A version published by a trusted publisher has `_npmUser` `GitHub Actions` with a `trustedPublisher` of `id` and `oidcConfigId`. One approved from staging has an `approver` beside it, seen in search alone, where another publisher has an `actor`. An `oidcConfigId` is a UUID, or one after `oidc:` | 024, 093, 094 | Trusted publishing |
 | `dist` has `signatures`, in old versions too, and `attestations` with a URL where there is provenance. The three newest versions of `semver` have two signatures by one key †, and the others one. `npm-signature` is on some of 2018 to 2021 | 002, 024, 028, 031, 095 | Signatures |
 | `deprecated` is a string in the version's manifest, in `/request/latest` too | 028 | Deprecation |
-| The abbreviated form has no `directories` or `_hasShrinkwrap`, though npm's description lists both | 003, 095 | The packument |
+| The abbreviated form of three versions has no `directories` or `_hasShrinkwrap`, though npm's description lists both. The full manifest of one of them, `tiny-tarball`'s, has neither either, and those of the others weren't asked for | 002, 003, 095 | The packument |
 | One version, by number or by tag. A range isn't taken: 404 with the JSON string `"version not found: ^1.0.0"`. No `ETag` | 010 to 013 | One version |
 | A `GET` of one dist-tag: 405, `Allow: PUT, DELETE`, `{"code":"MethodNotAllowedError","message":"GET is not allowed"}` | 016 | Dist-tags |
 | A package nobody has: 404 `{"error":"Not found"}`, scoped or not, and `"Not Found"`, a JSON string, for its dist-tags or one version | 018 to 021 | What isn't there |
@@ -68,7 +68,7 @@ No package that is unpublished whole was found: four names were tried, of which 
 | Collaborators | 200, `{"<user>":"write"}` | 039 |
 | A user's packages, an organisation's | 200, a map of package to `write`, of 127 | 041, 042 |
 
-npm's published description of its API says that the last three rows need a session, and that access is `read-write`.
+npm's published description of its API says that the last three rows need a session, and that access is `read-write`. Eight of these answers, and none elsewhere, have an `npm-notice`: 036 to 038, 040 and 043 to 046.
 
 ## Search
 
@@ -99,6 +99,8 @@ Asked at 16:22 UTC on 2026-12-26.
 | One that isn't there, by itself: 404 `{"error":"package … not found"}` | 022 |
 | By version, `last-week` alone: another period is a 404 `{"error":"Not Found","statusCode":404}`. A package that isn't there is a 200 with `"downloads":{}` | 086 to 089 |
 | **The versions' counts add up to the package's**, exactly, for both packages asked: 1,178,531,071 and 470,486 | 060, 076, 086, 087 |
+
+Every answer of this origin has a `Request-Id` and four headers of CORS, and those that may be cached an `Expires`, five minutes on. A search has two of the four, with `Access-Control-Allow-Headers: X-Requested-With`.
 
 ## What is left
 

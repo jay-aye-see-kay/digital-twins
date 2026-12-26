@@ -26,6 +26,10 @@ var bodies = map[string]requestBody{
 		"dispatch_paused_note": {kind: "string"},
 		"note":                 {kind: "string"},
 	}}},
+	"jobs/unblock-job": {listed: false, shape: shape{kind: "object", fields: map[string]shape{
+		"fields":    {kind: "object", values: &shape{}},
+		"unblocker": {kind: "string"},
+	}}},
 	"pipelines/create-pipeline": {listed: true, shape: shape{kind: "object", required: []string{"name", "cluster_id", "repository"}, fields: map[string]shape{
 		"allow_rebuilds":                      {kind: "boolean"},
 		"branch_configuration":                {kind: "string", null: true},
@@ -238,5 +242,30 @@ var bodies = map[string]requestBody{
 		"pull_request_id":                {kind: "integer"},
 		"pull_request_labels":            {kind: "array", items: &shape{kind: "string"}},
 		"pull_request_repository":        {kind: "string"},
+	}}},
+	"jobs/unblock-job-in-build": {listed: false, shape: shape{kind: "object", fields: map[string]shape{
+		"fields":    {kind: "object", values: &shape{}},
+		"unblocker": {kind: "string"},
+	}}},
+	"builds/retry-failed-jobs-for-build": {listed: false, shape: shape{kind: "object", fields: map[string]shape{
+		"states": {kind: "string"},
+	}}},
+	"notification-services/create-notification-service": {listed: false, shape: shape{kind: "object", required: []string{"provider"}, fields: map[string]shape{
+		"branch_configuration": {kind: "string"},
+		"build_states":         {kind: "object", values: &shape{kind: "boolean"}},
+		"description":          {kind: "string"},
+		"provider":             {kind: "string"},
+		"scope":                {kind: "string", enum: []string{"all", "some_projects", "exclude_projects", "some_teams", "some_clusters"}},
+		"scope_uuids":          {kind: "array", items: &shape{kind: "string"}},
+		"settings":             {kind: "object", values: &shape{}},
+	}}},
+	"notification-services/update-notification-service": {listed: false, shape: shape{kind: "object", fields: map[string]shape{
+		"branch_configuration": {kind: "string"},
+		"build_states":         {kind: "object", values: &shape{kind: "boolean"}},
+		"description":          {kind: "string"},
+		"provider":             {kind: "string"},
+		"scope":                {kind: "string", enum: []string{"all", "some_projects", "exclude_projects", "some_teams", "some_clusters"}},
+		"scope_uuids":          {kind: "array", items: &shape{kind: "string"}},
+		"settings":             {kind: "object", values: &shape{}},
 	}}},
 }

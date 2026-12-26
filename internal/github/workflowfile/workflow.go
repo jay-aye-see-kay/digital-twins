@@ -9,6 +9,7 @@ package workflowfile
 import (
 	"cmp"
 	"slices"
+	"strings"
 )
 
 // Workflow is a file that was read whole.
@@ -95,6 +96,35 @@ type Count struct {
 type Permissions struct {
 	All    string  `json:",omitempty"` // `read` or `write`, of `read-all` and `write-all`
 	Scopes []Scope `json:",omitempty"`
+}
+
+// Levels are the permissions by the names that an App's have, `pull_requests`, each at
+// `read` or `write`, and nil if the file has none: one that is none isn't there. `read-all`
+// and `write-all` are of every permission there is, `vulnerability-alerts` at read (the page
+// says so), and `read-all` not of those that can't be read (believed).
+func (p *Permissions) Levels() map[string]string {
+	if p == nil {
+		return nil
+	}
+	out := map[string]string{}
+	set := func(name, access string) { out[strings.ReplaceAll(name, "-", "_")] = access }
+	for _, s := range p.Scopes {
+		if s.Access != "none" {
+			set(s.Name, s.Access)
+		}
+	}
+	if p.All == "" {
+		return out
+	}
+	for name, access := range scopes() {
+		switch {
+		case slices.Contains(access, p.All):
+			set(name, p.All)
+		case p.All == "write":
+			set(name, "read")
+		}
+	}
+	return out
 }
 
 // Scope is one permission.

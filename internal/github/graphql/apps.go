@@ -3,6 +3,7 @@ package graphql
 import (
 	"context"
 	"fmt"
+	"iter"
 	"reflect"
 	"strconv"
 	"strings"
@@ -28,6 +29,8 @@ const (
 	// permIssues and permPulls are the issue and pull request permissions (card 092).
 	permIssues = "issues"
 	permPulls  = "pull_requests"
+	// permContents is the permission a repository's git data asks for (card 328).
+	permContents = "contents"
 	// permChecks is the checks permission (cards 142 and 143).
 	permChecks = "checks"
 )
@@ -84,6 +87,9 @@ func fieldPermissions(coord string) auth.Permissions {
 	case "Ref.branchProtectionRule", "Repository.branchProtectionRules":
 		return needAdministration
 	}
+	if contentsField(coord) {
+		return needContents
+	}
 	return nil
 }
 
@@ -108,7 +114,7 @@ func typePermissions(typeName string) auth.Permissions {
 	// Card 146: Actions workflows and runs are exposed through checks, so
 	// require checks=read even if a different field reaches them.
 	// WorkflowRunFile is a run's.
-	case typeName == "Workflow", typeName == "WorkflowRun", typeName == "WorkflowRunFile":
+	case typeName == "Workflow", strings.HasPrefix(typeName, "WorkflowRun"):
 		return needChecks
 	case strings.HasPrefix(typeName, "StatusCheckRollup"):
 		return needRollup
@@ -126,7 +132,9 @@ func typePermissions(typeName string) auth.Permissions {
 		return nil
 	case strings.HasPrefix(typeName, "Team"):
 		return needMembers
-	case strings.HasPrefix(typeName, "PullRequest"):
+	case strings.HasPrefix(typeName, "PullRequest"),
+		// Card 328: which node(id:) finds too, as pulls/list-requested-reviewers.
+		typeName == "ReviewRequest", typeName == "ReviewRequestConnection", typeName == "ReviewRequestEdge":
 		return needPulls
 	case strings.HasPrefix(typeName, "Label"), strings.HasPrefix(typeName, "IssueComment"):
 		return needIssuesOrPulls
@@ -137,9 +145,16 @@ func typePermissions(typeName string) auth.Permissions {
 		return needMembers
 	case strings.HasPrefix(typeName, "RepositoryInvitation"):
 		return needAdministration
-	// Card 092: a plain issue issues=read, as REST's issues/get (believed).
-	case typeName == "Issue":
+	// Card 092: a plain issue issues=read, as REST's issues/get (believed). Card 328:
+	// and a list of them, whose count tells too, or of those pinned; a milestone, as
+	// REST's issues/get-milestone.
+	case typeName == "Issue", typeName == "IssueConnection", typeName == "IssueEdge",
+		typeName == "PinnedIssue", typeName == "PinnedIssueConnection", typeName == "PinnedIssueEdge":
 		return needIssues
+	case typeName == "Milestone", typeName == "MilestoneConnection", typeName == "MilestoneEdge":
+		return needIssuesOrPulls
+	case contentsType(typeName):
+		return needContents
 	}
 	return nil
 }
@@ -153,12 +168,21 @@ func typePermissions(typeName string) auth.Permissions {
 // Query.node and the rest) need nothing here: the projection reads as the
 // token (orgproj.AccessKey), so a list holds only repositories of its
 // installation's account that it was narrowed to (security review H2, H3).
-func installationGate(ctx context.Context, coord string) error {
+func (g gate) installationGate(ctx context.Context, fc *gqlgen.FieldContext) error {
+	in := auth.CredentialFrom(ctx).Installation
+	if in == nil {
+		return nil
+	}
+	coord := fc.Object + "." + fc.Field.Name
 	switch coord {
 	case "Commit.statusCheckRollup", "PullRequest.statusCheckRollup", "Status.combinedContexts":
 		return requireRollupPermissions(ctx, coord)
 	}
-	return requireInstallationPermissions(ctx, fieldPermissions(coord))
+	ok, err := g.permitted(ctx, fc, in.Permissions, fieldPermissions(coord), nil)
+	if err == nil && !ok {
+		return integrationForbidden()
+	}
+	return err
 }
 
 func requireInstallationPermissions(ctx context.Context, sets auth.Permissions) error {
@@ -187,23 +211,29 @@ func requireRollupPermissions(ctx context.Context, coord string) error {
 // (typePermissions; a list holding one is too), and a private repository it
 // doesn't reach NOT_FOUND, as one it can't see (the projection's reads
 // already hide one; this is the check on what came back).
-func reachable(ctx context.Context, v any) (any, error) {
-	g := auth.CredentialFrom(ctx).Installation
-	if g == nil || v == nil {
+func (g gate) reachable(ctx context.Context, fc *gqlgen.FieldContext, v any) (any, error) {
+	in := auth.CredentialFrom(ctx).Installation
+	if in == nil || v == nil {
 		return v, nil
 	}
-	if _, denied := deniedType(v, g.Permissions); denied {
-		return nil, integrationForbidden()
+	if name, denied := deniedType(v, in.Permissions); denied {
+		if !contentsType(name) {
+			return nil, integrationForbidden()
+		}
+		if ok, err := g.publicContents(ctx, fc, in.Permissions, v); err != nil {
+			return nil, err
+		} else if !ok {
+			return nil, integrationForbidden()
+		}
 	}
 	repo, ok := v.(*model.Repository)
 	if !ok || repo == nil || !repo.IsPrivate || repo.DatabaseID == nil {
 		return v, nil
 	}
 	owner, _, _ := strings.Cut(repo.NameWithOwner, "/")
-	if g.Reaches(owner, int64(*repo.DatabaseID)) {
+	if in.Reaches(owner, int64(*repo.DatabaseID)) {
 		return v, nil
 	}
-	fc := gqlgen.GetFieldContext(ctx)
 	if fc.Args != nil {
 		if owner, ok := fc.Args["owner"].(string); ok {
 			if name, ok := fc.Args["name"].(string); ok {
@@ -215,30 +245,46 @@ func reachable(ctx context.Context, v any) (any, error) {
 }
 
 // deniedType is the GraphQL type of v (an object, or a list's element)
-// whose typePermissions have doesn't satisfy, if there is one. Only objects
-// (pointers to model structs) are asked: an enum named for a type
-// (PullRequestMergeMethod on a repository) is the field's, not the
-// object's.
+// whose typePermissions have doesn't satisfy, if there is one.
 func deniedType(v any, have map[string]string) (string, bool) {
-	rv := reflect.ValueOf(v)
-	if rv.Kind() == reflect.Slice {
+	for name := range objectsOf(v) {
+		if !typePermissions(name).Permits(have) {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+// objectsOf are the objects a field resolved to, one or a list's, each with its
+// GraphQL type. Only objects (pointers to model structs) are asked for their
+// permissions: an enum named for a type (PullRequestMergeMethod on a
+// repository) is the field's, not the object's.
+func objectsOf(v any) iter.Seq2[string, any] {
+	return func(yield func(string, any) bool) {
+		rv := reflect.ValueOf(v)
+		if rv.Kind() != reflect.Slice {
+			if name, ok := objectType(rv); ok {
+				yield(name, v)
+			}
+			return
+		}
 		for i := range rv.Len() {
-			if el := rv.Index(i); el.IsValid() && (el.Kind() != reflect.Interface || !el.IsNil()) {
-				if name, ok := deniedType(el.Interface(), have); ok {
-					return name, true
-				}
+			el := rv.Index(i)
+			if el.Kind() == reflect.Interface {
+				el = el.Elem()
+			}
+			if name, ok := objectType(el); ok && !yield(name, el.Interface()) {
+				return
 			}
 		}
-		return "", false
 	}
+}
+
+func objectType(rv reflect.Value) (string, bool) {
 	if rv.Kind() != reflect.Pointer || rv.IsNil() || rv.Elem().Kind() != reflect.Struct {
 		return "", false
 	}
-	name := rv.Elem().Type().Name()
-	if !typePermissions(name).Permits(have) {
-		return name, true
-	}
-	return "", false
+	return rv.Elem().Type().Name(), true
 }
 
 // appNode is node(id:) of an App ("A_" or legacy): public Apps are seen by

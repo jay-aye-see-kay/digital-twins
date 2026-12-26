@@ -62,6 +62,8 @@ app_installation_suspended                | safe | family
 app_installation_unsuspended              | safe | family
 app_uninstalled                           | safe | family
 app_permissions_changed                   | safe | silent: an App hears of new permissions as each installation accepts them
+# Card 325: what the token of a workflow's jobs may do by default.
+workflow_permissions_set                  | safe | silent: GitHub documents no webhook for it
 token_issued                              | safe | silent: GitHub documents no webhook for it
 token_revoked                             | safe | silent: GitHub documents no webhook for it
 user_two_factor_set                       | safe | silent: GitHub documents no webhook for it
@@ -122,3 +124,4 @@ organization_webhook_redelivery_requested | safe | silent: it makes a delivery o
 
 # Card 324: the harness's switch of the workflow runs the twin starts by itself.
 workflow_runs_set                         | safe | silent: the harness's own, nothing on GitHub
+workflow_runs_dismissed                   | safe | silent: the harness's own, nothing on GitHub

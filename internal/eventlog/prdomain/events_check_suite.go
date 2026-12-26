@@ -125,6 +125,7 @@ type checkSuite struct {
 	branch  string
 	group   string // the concurrency group it is in, "" for none
 	created time.Time
+	from    runOrigin // whose branch it is of
 	// Its latest attempt: its number, from 1, when it was asked for, whether it was asked
 	// to stop, and its jobs that exist, by place: until one that isn't run again has been
 	// copied (checkSuite.copying), the last attempt's.
@@ -327,7 +328,11 @@ func (p CheckRunRerequested) check(d *Domain, ev eventlog.Event) error {
 	if d.org.IsBot(ev.Actor) && run.app != appSlug(ev.Actor) {
 		return fmt.Errorf("%w: run %d", ErrCheckRerequestApp, p.Run)
 	}
-	if cs.suite[run.suite].isActions() {
+	switch {
+	case !cs.suite[run.suite].isActions():
+	case run.job == 0:
+		return unmodelled("rerequesting check run %d, which a job of GitHub Actions' made with its token: it would reset its check suite, which is the job's workflow run, and what becomes of that isn't known (A53)", p.Run)
+	default:
 		return unmodelled("rerequesting check run %d, a job of GitHub Actions': its suite says runs_rerequestable is false, and with which answer GitHub refuses isn't known (A4). Re-run the job", p.Run)
 	}
 	if err := rerequestable(run.runNow(ev.At).Status, "run", p.Run); err != nil {

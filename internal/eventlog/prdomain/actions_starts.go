@@ -49,9 +49,14 @@ type NotStarted struct {
 	Whose workflowfile.Party
 	// Why are the reasons, by name.
 	Why []string
+	// Checks are the names its jobs' checks would have, as far as the file tells.
+	Checks []string
 	// None is that GitHub makes no such run either: it is here to be seen, and no list
 	// lacks it.
 	None bool
+	// place is the sequence the run would have been requested at, which says whether another
+	// of its workflow on the commit is newer.
+	place int64
 }
 
 // runKey is what tells a run that the twin started from any other of its workflow.
@@ -152,18 +157,6 @@ func (d *Domain) pullNow(rs *repoState, pr *pull) pullBefore {
 	return b
 }
 
-// headSHA is the commit a pull request's head is, "" for none.
-func (d *Domain) headSHA(rs *repoState, pr *pull) string {
-	switch {
-	case pr.frozenHead != "":
-		return pr.frozenHead
-	case pr.cross():
-		return pr.crossHead
-	}
-	sha, _ := d.git(rs).Ref(gitmodel.HeadsPrefix + pr.head)
-	return sha
-}
-
 // repoMoved is the repository whose refs an event may be the first to make.
 func repoMoved(p eventlog.Payload) (string, bool) {
 	switch p := p.(type) {
@@ -202,12 +195,68 @@ func (d *Domain) start(ev eventlog.Event, t trigger) {
 	if t.from == nil || (t.event == workflowfile.EventPush || t.event == workflowfile.EventPull) && workflowfile.Skips(t.message) {
 		return
 	}
-	for _, path := range workflowPaths(t.from) {
-		if wf := t.rs.checks().workflow(path); wf != nil && wf.disabled {
+	for _, at := range d.workflowsOf(t.from) {
+		if !at.listensFor(t) {
+			continue
+		}
+		if wf := t.rs.checks().workflow(at.path); wf != nil && wf.disabled {
 			continue // "A disabled workflow does not respond to its triggers."
 		}
-		d.startFile(ev, t, path, []byte(t.from.Files[path]))
+		d.startFile(ev, t, at)
 	}
+}
+
+// readFile is a workflow file as it was read: whole, or why not, and then what it is for, if
+// that can be told.
+type readFile struct {
+	workflow workflowfile.Workflow
+	unread   []workflowfile.Refusal
+	on       []workflowfile.Trigger
+	known    bool // on is
+}
+
+// workflowAt is a workflow file of a commit.
+type workflowAt struct {
+	path string
+	*readFile
+}
+
+// maxCommitsRead is how many commits' workflow files are remembered.
+const maxCommitsRead = 1000
+
+// workflowsOf are the workflow files of a commit, by path. A file is read once, whichever
+// commits have it: every event asks for those of the default branch.
+func (d *Domain) workflowsOf(c *gitmodel.Commit) []workflowAt {
+	if out, ok := d.workflowsAt[c.SHA]; ok {
+		return out
+	}
+	paths := workflowPaths(c)
+	out := make([]workflowAt, len(paths))
+	for i, path := range paths {
+		text := c.Files[path]
+		f := d.filesRead[text]
+		if f == nil {
+			f = &readFile{}
+			f.workflow, f.unread = workflowfile.Read([]byte(text))
+			f.on, f.known = f.workflow.On, true
+			if len(f.unread) > 0 {
+				f.on, f.known = workflowfile.TriggersOf([]byte(text))
+			}
+			d.filesRead[text] = f
+		}
+		out[i] = workflowAt{path, f}
+	}
+	if len(d.workflowsAt) == maxCommitsRead {
+		clear(d.workflowsAt)
+		clear(d.filesRead)
+	}
+	d.workflowsAt[c.SHA] = out
+	return out
+}
+
+// listensFor says quickly that a file may be for a trigger's event.
+func (f *readFile) listensFor(t trigger) bool {
+	return !f.known || len(f.unread) > 0 || slices.ContainsFunc(f.on, func(on workflowfile.Trigger) bool { return on.Event == t.event })
 }
 
 // workflowPaths are the workflow files of a commit, as the projection's workflow_files
@@ -224,14 +273,23 @@ func workflowPaths(c *gitmodel.Commit) []string {
 }
 
 // startFile starts a workflow's run if it listens for the trigger, or notes why it can't.
-func (d *Domain) startFile(ev eventlog.Event, t trigger, path string, text []byte) {
-	none := func(whose workflowfile.Party, why ...string) {
-		t.rs.notStarted = append(t.rs.notStarted, t.missing(ev, path, whose, why...))
+func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
+	seq, path, w := ev.Seq+int64(len(d.starting))+1, at.path, at.workflow
+	name := cmp.Or(w.Name, path)
+	known := func() workflowplan.Context {
+		return workflowplan.Context{GitHub: t.context(path, name, ids.Child(seq, 2), d.nextNumber(t.rs, path)), Inputs: workflowplan.Map()}
 	}
-	w, unread := workflowfile.Read(text)
-	if len(unread) > 0 {
-		if whose := unread[0].Reason.Whose(); t.mayListen(text, whose) {
-			none(whose, texts(unread)...)
+	none := func(whose workflowfile.Party, why ...string) {
+		n := t.missing(ev, path, whose, why...)
+		n.place = seq
+		if len(at.unread) == 0 && countsForChecks(t.event) {
+			n.Checks = workflowplan.Names(w, known())
+		}
+		t.rs.notStarted = append(t.rs.notStarted, n)
+	}
+	if len(at.unread) > 0 {
+		if whose := at.unread[0].Reason.Whose(); t.mayListen(at.readFile, whose) {
+			none(whose, texts(at.unread)...)
 		}
 		return
 	}
@@ -248,9 +306,7 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, path string, text []byt
 		d.blocked(ev, t, path)
 		return
 	}
-	seq := ev.Seq + int64(len(d.starting)) + 1
-	name := cmp.Or(w.Name, path)
-	plan, unplanned := workflowplan.Of(w, workflowplan.Context{GitHub: t.context(path, name, ids.Child(seq, 2), d.nextNumber(t.rs, path)), Inputs: workflowplan.Map()})
+	plan, unplanned := workflowplan.Of(w, known())
 	if len(unplanned) > 0 {
 		none(unplanned[0].Reason.Whose(), texts(unplanned)...)
 		return
@@ -315,7 +371,7 @@ func planOf(p workflowplan.Plan) Plan {
 	for i, j := range p.Jobs {
 		out[i] = PlannedJob{
 			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Labels: j.Labels, Needs: j.Needs, When: JobWhen(j.When), If: j.If,
-			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes,
+			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes, Permissions: j.Permissions,
 		}
 	}
 	return out
@@ -342,16 +398,15 @@ func (t trigger) listens(on []workflowfile.Trigger) (bool, error) {
 // mayListen says that a file which can't be read whole may be for the trigger. What GitHub
 // shows of one that it refuses isn't known, nor on which events (A30), so any push counts;
 // for the rest it is what its `on` says, if that can be read.
-func (t trigger) mayListen(text []byte, whose workflowfile.Party) bool {
+func (t trigger) mayListen(f *readFile, whose workflowfile.Party) bool {
 	if whose == workflowfile.GitHub && t.event == workflowfile.EventPush {
 		return true
 	}
-	on, ok := workflowfile.TriggersOf(text)
-	if !ok {
+	if !f.known {
 		return t.event == workflowfile.EventPush || (workflowfile.Trigger{Event: t.event}).HasType(t.activity) &&
 			(t.event == workflowfile.EventPull || t.event == workflowfile.EventMergeGroup)
 	}
-	listens, err := t.listens(on)
+	listens, err := t.listens(f.on)
 	return listens || err != nil
 }
 
@@ -440,4 +495,34 @@ func (d *Domain) StartedRun(repo, path, event, sha string) (run int64, ok bool) 
 		}
 	}
 	return run, ok
+}
+
+// countNotStarted is how many runs a dismissal is of (orgdomain.KnowRunsNotStarted): those of
+// a repository, of one event if seq isn't 0, and of one workflow if path isn't "".
+func (d *Domain) countNotStarted(repo string, seq int64, path string) int {
+	n := 0
+	if rs := d.current(repo); rs != nil {
+		for _, m := range rs.notStarted {
+			if m.dismissedBy(seq, path) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func (n NotStarted) dismissedBy(seq int64, path string) bool {
+	return (seq == 0 || seq == n.Seq) && (path == "" || path == n.Path)
+}
+
+// dismissRuns forgets runs that couldn't be started: those that the harness dismisses, and
+// those of the repositories it turned the switch off for, with repo "". What they held is
+// asked again.
+func (d *Domain) dismissRuns(ev eventlog.Event, repo string, seq int64, path string) {
+	for _, rs := range d.repos {
+		if repo == "" && !d.org.StartsRuns(rs.fullName) || repo != "" && d.current(repo) == rs {
+			rs.notStarted = slices.DeleteFunc(rs.notStarted, func(n NotStarted) bool { return n.dismissedBy(seq, path) })
+		}
+	}
+	d.runQueues(ev)
 }

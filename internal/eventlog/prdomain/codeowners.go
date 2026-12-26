@@ -403,8 +403,11 @@ func (d *Domain) checkReopenOwners(rs *repoState, pr *pull, head string) error {
 	return err
 }
 
-// checkMove is checkUpdate, and then checkHeadOwners.
+// checkMove is checkJobRef and checkUpdate, and then checkHeadOwners.
 func (d *Domain) checkMove(ev eventlog.Event, a access, store *gitmodel.Store, branch, tip string, planned ...*gitmodel.Commit) error {
+	if err := d.checkJobRef(ev, a, store, gitmodel.HeadsPrefix+branch, tip, planned...); err != nil {
+		return err
+	}
 	if err := d.checkUpdate(ev, a, store, branch, tip, planned...); err != nil {
 		return err
 	}

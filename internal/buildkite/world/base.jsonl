@@ -57,3 +57,28 @@
 {"seq":57,"at":"2025-06-03T09:10:01Z","actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"api","build":6,"job":0}}
 {"seq":58,"at":"2025-06-03T09:10:02Z","actor":"twin","type":"job_started","payload":{"organization":"acme","pipeline":"api","build":6,"job":0}}
 {"seq":59,"at":"2025-06-03T09:15:00Z","actor":"bob@acme.test","type":"build_created","payload":{"organization":"acme","pipeline":"api","commit":"718a9facbdccdbeaf908172634455667788990ab","branch":"faster-tests","message":"Run the tests in parallel"}}
+{"seq":60,"at":"2025-06-04T09:00:00Z","actor":"owen@acme.test","type":"pipeline_created","payload":{"organization":"acme","name":"Web","cluster":"Default cluster","repository":"git@github.com:acme/web.git","configuration":"steps:\n  - label: \":jest: Tests\"\n    key: tests\n    command: npm test\n    timeout_in_minutes: 10\n    retry:\n      automatic:\n        - exit_status: 1\n          limit: 2\n  - block: \":rocket: Deploy?\"\n    key: approve\n    fields:\n      - text: Version\n        key: version\n      - select: Regions\n        key: regions\n        multiple: true\n        default: [eu]\n        options:\n          - {label: Europe, value: eu}\n          - {label: Oceania, value: au}\n  - label: \":rocket: Deploy\"\n    key: deploy\n    command: npm run deploy\n    retry:\n      manual:\n        permit_on_passed: true\n"}}
+{"seq":61,"at":"2025-06-04T10:00:00Z","actor":"alice@acme.test","type":"build_created","payload":{"organization":"acme","pipeline":"web","commit":"8293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5","branch":"main","message":"Show the metrics"}}
+{"seq":62,"at":"2025-06-04T10:00:01Z","actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"web","build":1,"job":0}}
+{"seq":63,"at":"2025-06-04T10:00:02Z","actor":"twin","type":"job_started","payload":{"organization":"acme","pipeline":"web","build":1,"job":0}}
+{"seq":64,"at":"2025-06-04T10:03:03Z","actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"web","build":1,"job":0,"exit_status":1}}
+{"seq":65,"at":"2025-06-04T10:03:03Z","actor":"twin","type":"job_retried","payload":{"organization":"acme","pipeline":"web","build":1,"job":0,"auto":true}}
+{"seq":66,"at":"2025-06-04T10:03:09Z","actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"web","build":1,"job":3}}
+{"seq":67,"at":"2025-06-04T10:03:10Z","actor":"twin","type":"job_started","payload":{"organization":"acme","pipeline":"web","build":1,"job":3}}
+{"seq":68,"at":"2025-06-04T10:06:11Z","actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"web","build":1,"job":3,"exit_status":0}}
+{"seq":69,"at":"2025-06-04T10:16:12Z","actor":"alice@acme.test","type":"job_unblocked","payload":{"organization":"acme","pipeline":"web","build":1,"job":1,"fields":{"regions":"eu\nau","version":"2.1.0"}}}
+{"seq":70,"at":"2025-06-04T10:16:13Z","actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"web","build":1,"job":2}}
+{"seq":71,"at":"2025-06-04T10:16:14Z","actor":"twin","type":"job_started","payload":{"organization":"acme","pipeline":"web","build":1,"job":2}}
+{"seq":72,"at":"2025-06-04T10:16:15Z","actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"web","build":1,"job":2,"exit_status":0}}
+{"seq":73,"at":"2025-06-04T10:16:16Z","actor":"alice@acme.test","type":"job_retried","payload":{"organization":"acme","pipeline":"web","build":1,"job":2}}
+{"seq":74,"at":"2025-06-04T10:16:17Z","actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"web","build":1,"job":4}}
+{"seq":75,"at":"2025-06-04T10:16:18Z","actor":"twin","type":"job_started","payload":{"organization":"acme","pipeline":"web","build":1,"job":4}}
+{"seq":76,"at":"2025-06-04T10:16:19Z","actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"web","build":1,"job":4,"exit_status":0}}
+{"seq":77,"at":"2025-06-04T11:00:00Z","actor":"bob@acme.test","type":"build_created","payload":{"organization":"acme","pipeline":"web","commit":"93a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6","branch":"charts","message":"Draw charts"}}
+{"seq":78,"at":"2025-06-04T11:00:01Z","actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"web","build":2,"job":0}}
+{"seq":79,"at":"2025-06-04T11:00:02Z","actor":"twin","type":"job_started","payload":{"organization":"acme","pipeline":"web","build":2,"job":0}}
+{"seq":80,"at":"2025-06-04T11:10:02Z","actor":"twin","type":"job_timed_out","payload":{"organization":"acme","pipeline":"web","build":2,"job":0}}
+{"seq":81,"at":"2025-06-04T11:10:12Z","actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"web","build":2,"job":0,"exit_status":-1,"signal":"SIGTERM","signal_reason":"cancel"}}
+{"seq":82,"at":"2025-06-04T11:15:00Z","actor":"bob@acme.test","type":"build_created","payload":{"organization":"acme","pipeline":"web","commit":"a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7","branch":"charts","message":"Draw smaller charts"}}
+{"seq":83,"at":"2025-06-04T11:15:01Z","actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"web","build":3,"job":0}}
+{"seq":84,"at":"2025-06-04T11:15:02Z","actor":"twin","type":"job_started","payload":{"organization":"acme","pipeline":"web","build":3,"job":0}}

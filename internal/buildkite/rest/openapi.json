@@ -538,6 +538,84 @@
         }
       ]
     },
+    "/v2/organizations/{org.slug}/jobs/{job.id}/cancel": {
+      "put": {
+        "summary": "Cancel a job",
+        "operationId": "jobs/cancel-job",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/jobs/{job.id}/retry": {
+      "put": {
+        "summary": "Retry a job",
+        "operationId": "jobs/retry-job",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/jobs/{job.id}/unblock": {
+      "put": {
+        "summary": "Unblock a job",
+        "operationId": "jobs/unblock-job",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
     "/v2/organizations/{org.slug}/pipelines": {
       "get": {
         "summary": "List pipelines",
@@ -967,6 +1045,160 @@
         }
       ]
     },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/cancel": {
+      "put": {
+        "summary": "Cancel a job",
+        "operationId": "jobs/cancel-job-in-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/retry": {
+      "put": {
+        "summary": "Retry a job",
+        "operationId": "jobs/retry-job-in-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/unblock": {
+      "put": {
+        "summary": "Unblock a job",
+        "operationId": "jobs/unblock-job-in-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/rebuild": {
+      "put": {
+        "summary": "Rebuild a build",
+        "operationId": "builds/rebuild-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Build"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/retry_failed_jobs": {
+      "put": {
+        "summary": "Retry failed jobs for a build",
+        "operationId": "builds/retry-failed-jobs-for-build",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Build"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        }
+      ]
+    },
     "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/unarchive": {
       "post": {
         "summary": "Unarchive a pipeline",
@@ -990,6 +1222,148 @@
         },
         {
           "$ref": "#/components/parameters/pipeline.slug"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/services": {
+      "get": {
+        "summary": "List notification services",
+        "operationId": "notification-services/list-notification-services",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationServiceList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a notification service",
+        "operationId": "notification-services/create-notification-service",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationService"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/services/{uuid}": {
+      "get": {
+        "summary": "Get a notification service",
+        "operationId": "notification-services/get-notification-service",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationService"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a notification service",
+        "operationId": "notification-services/delete-notification-service",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update a notification service",
+        "operationId": "notification-services/update-notification-service",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationService"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/uuid"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/services/{uuid}/disable": {
+      "put": {
+        "summary": "Disable a notification service",
+        "operationId": "notification-services/disable-notification-service",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationService"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/uuid"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/services/{uuid}/enable": {
+      "put": {
+        "summary": "Enable a notification service",
+        "operationId": "notification-services/enable-notification-service",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationService"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/uuid"
         }
       ]
     },
@@ -2357,6 +2731,127 @@
           }
         }
       },
+      "NotificationService": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "graphql_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          },
+          "provider": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NotificationServiceProvider"
+              }
+            ]
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "all",
+              "some_projects",
+              "exclude_projects",
+              "some_teams",
+              "some_clusters"
+            ]
+          },
+          "scope_uuids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "branch_configuration": {
+            "type": "string"
+          },
+          "build_states": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "graphql_id",
+          "url",
+          "provider",
+          "description",
+          "enabled",
+          "scope",
+          "scope_uuids",
+          "branch_configuration",
+          "build_states",
+          "settings",
+          "created_at",
+          "created_by"
+        ]
+      },
+      "NotificationServiceList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationService"
+            }
+          },
+          "links": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CursorLinks"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "links"
+        ]
+      },
+      "NotificationServiceProvider": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
+      },
       "Organization": {
         "type": "object",
         "properties": {
@@ -3071,6 +3566,14 @@
       },
       "queue.id": {
         "name": "queue.id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "uuid": {
+        "name": "uuid",
         "in": "path",
         "required": true,
         "schema": {

@@ -43,7 +43,7 @@ const (
 )
 
 func actionsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}}
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, JobTokenIssued{}}
 }
 
 // Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
@@ -309,7 +309,7 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 	wf.maxRun = max(wf.maxRun+1, p.RunNumber)
 	suite, run := ids.Child(ev.Seq, 1), ids.Child(ev.Seq, 2)
 	cs.suite[suite] = &checkSuite{
-		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, name: p.Name, branch: p.Branch, group: p.Concurrency, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At,
+		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, name: p.Name, branch: p.Branch, group: p.Concurrency, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At, from: d.originOf(rs, p),
 		attempt: 1, requested: ev.At, jobs: map[int]int64{},
 	}
 	cs.workflowRuns[run] = suite
@@ -350,7 +350,7 @@ func (cs *checkState) runOver(s *checkSuite) bool {
 func (p WorkflowRunCancelRequested) check(d *Domain, ev eventlog.Event) error {
 	var a access
 	var err error
-	if orgdomain.IsActions(ev.Actor) {
+	if byActions(ev) {
 		a, err = d.actionsAccess(p.Repo)
 	} else {
 		a, err = d.actionsWriter(ev, p.Repo)
@@ -362,7 +362,7 @@ func (p WorkflowRunCancelRequested) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if orgdomain.IsActions(ev.Actor) {
+	if byActions(ev) {
 		if !s.theTwins(a.rs.fullName, ev.At, func(next eventlog.Payload) bool { return next == eventlog.Payload(p) }) {
 			return fmt.Errorf("%w: GitHub Actions cancels workflow run %d once it is out of time, and it isn't", eventlog.ErrInvalid, p.Run)
 		}

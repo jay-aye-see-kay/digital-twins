@@ -11,9 +11,9 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
 
@@ -29,7 +29,7 @@ type pushed struct {
 
 // push answers the PUT of a manifest: it lets the caller in, reads the manifest
 // without the twin, and takes the twin again to record it.
-func (h *handler) push(r *http.Request, on target) (registry.Answer, error) {
+func (h *handler) push(r *http.Request, on target) (origin.Answer, error) {
 	if _, refused, err := h.enter(r, on.repository, pkgproj.Publish); err != nil || refused != nil {
 		return refused, err
 	}
@@ -41,7 +41,7 @@ func (h *handler) push(r *http.Request, on target) (registry.Answer, error) {
 		want digest.Digest
 	)
 	if strings.Contains(on.reference, ":") {
-		var refused registry.Answer
+		var refused origin.Answer
 		if want, refused = parseDigest(on.reference); refused != nil {
 			return refused, nil
 		}
@@ -64,14 +64,14 @@ func (h *handler) push(r *http.Request, on target) (registry.Answer, error) {
 		case want != "" && digest.FromBytes(m.data) != want:
 			digestInvalid(w, r)
 		default:
-			h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) { return h.record(r, on, m) })
+			h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) { return h.record(r, on, m) })
 		}
 	}, nil
 }
 
 // record appends the event of a manifest, if who sent it may still push and all
 // that it names is there, and answers from the projection.
-func (h *handler) record(r *http.Request, on target, m pushed) (registry.Answer, error) {
+func (h *handler) record(r *http.Request, on target, m pushed) (origin.Answer, error) {
 	p, refused, err := h.enter(r, on.repository, pkgproj.Publish)
 	if err != nil || refused != nil {
 		return refused, err
@@ -126,7 +126,7 @@ func (h *handler) layers(store *blob.Store, p entry, c pkgdomain.Contents) ([]bl
 }
 
 // pushRefusal is how a refused manifest is answered, or the twin's own failure.
-func pushRefusal(err error) (registry.Answer, error) {
+func pushRefusal(err error) (origin.Answer, error) {
 	switch {
 	case errors.Is(err, pkgdomain.ErrDeclined):
 		return refusal(err)
