@@ -43,7 +43,7 @@ Idea: a seeded random-history oracle. Build random histories in the model (branc
 - `criss-cross`: 1007 of the 1893 criss-cross merges in that run differ. The virtual base was not built: the smallest case already needs the bases' conflict written into the base with git's markers, which `mergeText` can't write. Idea: [criss-cross-virtual-base](282-criss-cross-virtual-base.md), which says the part where the bases merge cleanly is the smaller one and could go first.
 - `renames`: 4029 merges in that run. Every one equals git's merge with renames off. Idea: [merge-rename-detection](246-merge-rename-detection.md).
 
-Not in the oracle: submodules ([merge-oracle-submodules](../backlog/merge-oracle-submodules.md)).
+Not in the oracle: submodules ([merge-oracle-submodules](291-submodules-merge-oracle.md)).
 
 **Cost.** The normal checks run 40 histories, about 300 merges: 1.5 s of CPU for the oracle and the fixed cases together, git included, most of it `gitrepo.Write`'s loose objects (measured with `time` on the test binary). `TWIN_MERGE_ORACLE=<n>` runs n histories; 8000 take a few minutes. Coverage floors fail the test if the random cases stop reaching a kind of conflict or a declared class.
 

@@ -28,6 +28,8 @@ type timer struct {
 // itself, with the time its timers wait for passed by the test.
 type wallTwin struct {
 	*fixture
+	// timers are those the twin asked for, but for a wait's: a request to wait
+	// and the delivery it waits for ask in either order. A wait never times out.
 	timers chan timer
 	// stop ends the sending, as a server's shutdown does, and waits for the end,
 	// which is to be a clean one.
@@ -55,7 +57,9 @@ func newWallTwinFrom(t *testing.T, seed []byte, now time.Time) *wallTwin {
 	f := serveTwin(t, "", seed, twin.Config{
 		Clock: clock.NewWallFrom(func() time.Time { return now }),
 		Timers: func(d time.Duration, fire func()) func() {
-			timers <- timer{d, fire}
+			if d != waitTimeout {
+				timers <- timer{d, fire}
+			}
 			return func() {}
 		},
 	})
@@ -73,7 +77,12 @@ func waitFor(t *testing.T, f *fixture, body string, status int) waitJSON {
 	return out.waitJSON
 }
 
-const settled = `{"settled":true,"timeout":60}`
+const (
+	settled = `{"settled":true,"timeout":60}`
+	// waitTimeout is the timeout of settled, and of every wait on a wallTwin, by
+	// which its timer is told from a delivery's.
+	waitTimeout = 60 * time.Second
+)
 
 // TestWebhookTimesOut is an App that never answers one delivery, on a wall
 // clock: GitHub's 10 seconds pass, the twin hangs up and records a timeout, and

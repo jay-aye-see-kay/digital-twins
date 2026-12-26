@@ -54,21 +54,17 @@ func (c mergeCase) baseOnly() mergeCase {
 // last commits have several best common ancestors, whose own can be several
 // too. Its cases are a merge of two of the lines, both ways round, and each
 // one's base alone.
-func randomCrissCross(r *rng.Source) []mergeCase {
-	m := &historyMaker{r: r}
+func randomCrissCross(r *rng.Source, pins bool) []mergeCase {
+	m := &historyMaker{r: r, pins: pins}
 	path, edit := randomPath, editTree
 	if r.IntN(2) == 0 {
 		path, edit = movePath, moveFiles
 	}
-	var root histCommit
-	for range 2 + r.IntN(6) {
-		put(&root, path(r), randomFile(r), "")
-	}
-	m.h = []histCommit{root}
+	m.h = []histCommit{m.root(2+r.IntN(6), path)}
 	work := func(on int) int {
 		m.add([]int{on}, m.h[on].Files, m.h[on].Modes, 0)
 		for range 1 + r.IntN(3) {
-			edit(r, &m.h[len(m.h)-1])
+			m.edit(&m.h[len(m.h)-1], edit, path)
 		}
 		return len(m.h) - 1
 	}
