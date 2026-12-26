@@ -3,12 +3,14 @@ package graphql
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -23,7 +25,8 @@ import (
 // deprecated addPullRequestReviewComment, on the domain events REST's review
 // writes append (prdomain's review_started, review_submitted,
 // review_deleted, review_dismissed and review_edited), with the cases the
-// twin refuses before appending shared with REST (reviewwrite).
+// twin refuses before appending shared with REST (reviewwrite), and
+// submitting a review shared whole (pullwrite.Review).
 //
 // No capture sends a review mutation, so every answer here is believed,
 // from the schema (specs/github/schema.docs.graphql) and REST's captured
@@ -80,24 +83,10 @@ func reviewRefusals(field string, state prdomain.ReviewState) refusals {
 	return rf
 }
 
-// appVerdict and appDismissal are reviewwrite's refusals of an App's token. A
-// person's write passes.
-func (r *Resolver) appVerdict(ctx context.Context, field string, p prproj.Pull, state prdomain.ReviewState) error {
-	u, err := reviewwrite.AppVerdict(ctx, r.pulls, auth.CredentialFrom(ctx).Installation, viewerOf(ctx), p, state)
-	return refusedArg(field, u, err)
-}
-
+// appDismissal is reviewwrite's refusal of an App's token. A person's write
+// passes.
 func appDismissal(ctx context.Context, field string) error {
-	return refusedArg(field, reviewwrite.AppDismissal(auth.CredentialFrom(ctx).Installation), nil)
-}
-
-// refusedArg is the answer to a check of reviewwrite's that reads the
-// projection: nil if it refuses nothing.
-func refusedArg(field string, u *reviewwrite.Unsupported, err error) error {
-	switch {
-	case err != nil:
-		return fmt.Errorf("twin: an App's review: %w", err)
-	case u != nil:
+	if u := reviewwrite.AppDismissal(auth.CredentialFrom(ctx).Installation); u != nil {
 		return unsupportedArg(field, u)
 	}
 	return nil
@@ -297,38 +286,21 @@ func (m mutationResolver) AddPullRequestReview(ctx context.Context, input model.
 	if err := m.r.reviewPull(ctx, field, p); err != nil {
 		return nil, err
 	}
-	commit, comments, err := m.r.reviewComments(ctx, field, p, input)
+	if len(input.Comments) > 0 && len(input.Threads) > 0 {
+		return nil, notImplementedArg("Mutation." + field + " with both comments and threads (the order GitHub makes them in isn't known)")
+	}
+	id, err := m.r.review(ctx, field, p, pullwrite.ReviewAsk{
+		Event: (*string)(input.Event), Body: input.Body, Commit: input.CommitOid,
+		Comments: slices.Concat(positionComments(field, input.Comments), reviewThreads(field, input.Threads)),
+	})
 	if err != nil {
 		return nil, err
 	}
-	body := deref(input.Body)
-	var ev eventlog.Payload = prdomain.ReviewStarted{Repo: p.Repo, Number: p.Number, Body: body, Commit: commit, Comments: comments}
-	var state prdomain.ReviewState
-	if input.Event != nil {
-		var ok bool
-		if state, ok = reviewwrite.Verdict(string(*input.Event)); !ok {
-			return nil, notImplementedArg("Mutation." + field + " with event DISMISS")
-		}
-		if err := m.r.appVerdict(ctx, field, p, state); err != nil {
-			return nil, err
-		}
-		if u := reviewwrite.ChangesWithoutBody(state, body); u != nil {
-			return nil, unsupportedArg(field, u)
-		}
-		if err := m.r.teamAsked(ctx, field, p, false, "a review"); err != nil {
-			return nil, err
-		}
-		ev = prdomain.ReviewSubmitted{Repo: p.Repo, Number: p.Number, State: state, Body: body, Commit: commit, Comments: comments}
-	}
-	appended, err := m.r.commandEvent(ctx, "Mutation."+field, ev, reviewRefusals(field, state))
+	rv, err := m.r.reviewRead(ctx, id)
 	if err != nil {
 		return nil, err
 	}
-	rv, err := m.r.reviewRead(ctx, appended.Seq)
-	if err != nil {
-		return nil, err
-	}
-	cursor, err := m.r.lastReviewCursor(ctx, p.ID, appended.Seq)
+	cursor, err := m.r.lastReviewCursor(ctx, p.ID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -339,61 +311,52 @@ func (m mutationResolver) AddPullRequestReview(ctx context.Context, input model.
 	}, nil
 }
 
-// reviewComments are the commit addPullRequestReview's commitOID names (""
-// for the head, card 134b) and its threads or deprecated comments, placed
-// on that commit's diff.
-func (r *Resolver) reviewComments(ctx context.Context, field string, p prproj.Pull, input model.AddPullRequestReviewInput) (string, []prdomain.InlineComment, error) {
-	if len(input.Comments) > 0 && len(input.Threads) > 0 {
-		return "", nil, notImplementedArg("Mutation." + field + " with both comments and threads (the order GitHub makes them in isn't known)")
-	}
-	commit, err := r.commitSent(ctx, field, "a review of", input.CommitOid, p)
+// review makes the review asked for (pullwrite.Review, as REST's operations do), and is
+// its ID, or the mutation field's answer to why it wasn't made.
+func (r *Resolver) review(ctx context.Context, field string, p prproj.Pull, ask pullwrite.ReviewAsk) (int64, error) {
+	out, err := pullwrite.Review(ctx, r.pulls, auth.CredentialFrom(ctx).Installation, viewerOf(ctx), p, ask, r.appender(ctx, "Mutation."+field))
 	if err != nil {
-		return "", nil, err
+		return 0, fmt.Errorf("twin: %w", err)
 	}
-	at := r.positionAt(ctx, p, commit)
-	var comments []prdomain.InlineComment // nil for none, as a saved event has it
-	switch {
-	case len(input.Comments) > 0:
-		comments, err = positionComments(field, at, input.Comments)
-	case len(input.Threads) > 0:
-		comments, err = reviewThreads(field, at, input.Threads)
+	switch out.Result {
+	case pullwrite.ReviewMade:
+		return out.Review, nil
+	case pullwrite.ReviewUnsupported:
+		return 0, unsupportedArg(field, out.Unsupported)
+	case pullwrite.ReviewEventUnknown:
+		return 0, notImplementedArg("Mutation." + field + " with event DISMISS")
+	case pullwrite.ReviewRefused:
 	}
-	return commit, comments, err
+	return 0, reviewRefusals(field, out.State).refused("Mutation."+field, out.Refusal)
 }
 
 // reviewThreads are addPullRequestReview's threads as the comments of the
-// review it appends.
-func reviewThreads(field string, at reviewwrite.PositionAt, threads []*model.DraftPullRequestReviewThread) ([]prdomain.InlineComment, error) {
-	comments := make([]prdomain.InlineComment, len(threads))
+// review it makes.
+func reviewThreads(field string, threads []*model.DraftPullRequestReviewThread) []pullwrite.ReviewComment {
+	comments := make([]pullwrite.ReviewComment, len(threads))
 	for i, t := range threads {
 		if t == nil || t.Path == nil {
-			return nil, notImplementedArg("Mutation." + field + " with a thread without a path")
+			comments[i].Unread = notImplementedArg("Mutation." + field + " with a thread without a path")
+			continue
 		}
-		c, err := placed(field, at, threadPlace(t.Path, t.Body, t.Line, t.StartLine, t.Side, t.StartSide))
-		if err != nil {
-			return nil, err
-		}
-		comments[i] = c
+		comments[i].Place = threadPlace(t.Path, t.Body, t.Line, t.StartLine, t.Side, t.StartSide)
 	}
-	return comments, nil
+	return comments
 }
 
 // positionComments are addPullRequestReview's deprecated comments, each at
 // a position of a file's diff (card 134), as the comments of the review it
-// appends, in the order given.
-func positionComments(field string, at reviewwrite.PositionAt, drafts []*model.DraftPullRequestReviewComment) ([]prdomain.InlineComment, error) {
-	comments := make([]prdomain.InlineComment, len(drafts))
+// makes, in the order given.
+func positionComments(field string, drafts []*model.DraftPullRequestReviewComment) []pullwrite.ReviewComment {
+	comments := make([]pullwrite.ReviewComment, len(drafts))
 	for i, d := range drafts {
 		if d == nil {
-			return nil, notImplementedArg("Mutation." + field + " with a null comment")
+			comments[i].Unread = notImplementedArg("Mutation." + field + " with a null comment")
+			continue
 		}
-		c, err := placed(field, at, reviewwrite.Place{Path: d.Path, Body: d.Body, Position: d.Position, PositionSet: true})
-		if err != nil {
-			return nil, err
-		}
-		comments[i] = c
+		comments[i].Place = reviewwrite.Place{Path: d.Path, Body: d.Body, Position: d.Position, PositionSet: true}
 	}
-	return comments, nil
+	return comments
 }
 
 // placed is a place as the event holds it, or the mutation's
@@ -457,25 +420,11 @@ func (m mutationResolver) SubmitPullRequestReview(ctx context.Context, input mod
 	if err != nil {
 		return nil, err
 	}
-	state, ok := reviewwrite.Verdict(string(input.Event))
-	if !ok {
-		return nil, notImplementedArg("Mutation." + field + " with event DISMISS")
-	}
-	if err := m.r.appVerdict(ctx, field, p, state); err != nil {
+	id, err := m.r.review(ctx, field, p, pullwrite.ReviewAsk{Pending: &rv, Event: (*string)(&input.Event), Body: input.Body})
+	if err != nil {
 		return nil, err
 	}
-	body := deref(input.Body)
-	if u := reviewwrite.Submission(p, rv, state, body, input.Body != nil); u != nil {
-		return nil, unsupportedArg(field, u)
-	}
-	if err := m.r.teamAsked(ctx, field, p, false, "a review"); err != nil {
-		return nil, err
-	}
-	ev := prdomain.ReviewSubmitted{Repo: p.Repo, Number: p.Number, Review: rv.ID, State: state, Body: body}
-	if err := m.r.command(ctx, "Mutation."+field, ev, reviewRefusals(field, state)); err != nil {
-		return nil, err
-	}
-	got, err := m.r.reviewRead(ctx, rv.ID)
+	got, err := m.r.reviewRead(ctx, id)
 	if err != nil {
 		return nil, err
 	}

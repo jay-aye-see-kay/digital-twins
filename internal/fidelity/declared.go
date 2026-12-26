@@ -55,7 +55,7 @@ const (
 	anyPrivateRepository = "every read of a private repository gets a fresh credential"
 	anyMintedToken       = "every token the capture minted is redacted"
 	anyOlderComment      = "every read of a comment in a capture from before the rollout lacks pin"
-	anyGitHubCommit      = "every commit GitHub made itself is signed with its key and linked to its account, wherever one is read"
+	anyGitHubCommit      = "every commit GitHub made itself is signed with its key, wherever one is read"
 	anyComparison        = "every comparison's permalink holds the abbreviated SHAs"
 )
 
