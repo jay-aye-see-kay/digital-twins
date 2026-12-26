@@ -5,6 +5,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgnpm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
 // NPM is an npm package, there or not: its first Publish makes it. Get one from
@@ -85,7 +86,7 @@ func (p *NPM) Publish(version string, parts ...NPMPart) *NPM {
 		}})
 	}
 	if v.tags == nil {
-		v.tags = []string{pkgdomain.LatestTag}
+		v.tags = []string{npmdoc.LatestTag}
 	}
 	published, err := v.Publish(v.tags...)
 	if err != nil {

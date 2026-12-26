@@ -391,8 +391,8 @@ An installation event goes to its App whatever that subscribed to.
 | `check_suite` (built) | `requested` | A push that made the App's suite, to that App. One the App made itself is [W13](#open-questions), a branch the twin makes no suite for, a merge group's among them, [W36](#open-questions) |
 |  | `completed` | The run event after which the derived status becomes `completed`, to every App with Checks: read. One that was so already is [W35](#open-questions) |
 |  | `rerequested` | `check_suite_rerequested`, to its App |
-| `workflow_job` (built) | `queued`, `in_progress`, `completed` | A [GitHub Actions job](actions.md#webhooks) queued or skipped (`check_run_created`), and a runner's report that starts or ends it (`check_run_updated`). Sent by who triggered the run. One started and ended by one report has its `in_progress` `withheld` |
-| `workflow_run` (built) | `requested`, `in_progress`, `completed` | `workflow_run_requested`, the start of the first of its jobs, and the event that ends its last, each once |
+| `workflow_job` (built) | `queued`, `in_progress`, `completed` | A [GitHub Actions job](actions.md#webhooks) queued, skipped or cancelled (`check_run_created`), and a runner's report that starts or ends it, or the end that [a cancel or the clock](actions.md#cancelling) makes (`check_run_updated`). Sent by who triggered the run. One started and ended by one report has its `in_progress` `withheld` |
+| `workflow_run` (built) | `requested`, `in_progress`, `completed` | `workflow_run_requested`, the start of the first of its jobs, and the event that ends its last, each once. `workflow_run_cancel_requested` is silent: the jobs it ends tell of it |
 | `status` (built) | (no action) | `status_posted`, whoever posted it and whatever the state |
 | `push` (built) | (no action) | One per branch and tag that the event moved, made or deleted, whatever the event: the repository's refs are compared before and after. `prdomain.MovesRefs` says which types can, and a test holds it to what happens |
 |  | (no action) | A repository made from a template: its default branch [S1]. Its other branches, a fork, and a repository made with a first commit are [W55](#open-questions) |
@@ -470,7 +470,7 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W11 | How long until a delivery normally comes, and in what order do a push's events come? | At once, in the order above |
 | W12 | Does an App get deliveries for what it did itself? | Yes, with its bot as `sender` |
 | W13 | Does a suite an App makes itself, by asking or by its first run, send it `requested`? Only a push's is documented | `withheld` |
-| W14 | Is a run that goes stale after 14 days announced? No event causes it here | Nothing is sent, and nothing shows it |
+| W14 | Is a check run that goes stale after 14 days announced? No event causes it here, and a job of GitHub Actions' [never does](actions.md#what-the-clock-does) | Nothing is sent, and nothing shows it |
 | W15 | What do `GET` and `PATCH /app/hook/config` answer for an App with no webhook? And a `PATCH` with no field, a `content_type`, `insecure_ssl` or URL GitHub doesn't take, an empty secret, or the mask as the secret? | 501, by name, changing nothing |
 | W16 | Does `events` list the automatic `check_run` and `check_suite`? For an App with no webhook too? (The recorded App has Checks: read and an empty list, so it settles neither) | Listed with a webhook, and not without one |
 | W17 | What does an installation that only loses permissions send? | `withheld` |

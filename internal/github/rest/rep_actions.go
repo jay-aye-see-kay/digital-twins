@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -72,11 +71,8 @@ func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer
 
 // workflowJobObj is a job, which is a check run with its ID.
 func (x *exchange) workflowJobObj(r orgproj.Repo, j prproj.Job) (*obj, error) {
-	switch {
-	case j.Conclusion == prdomain.ConclusionStale:
-		return nil, x.notImplemented("a job that went stale: the description has no such conclusion (A14)")
-	case j.Labels == nil:
-		return nil, x.notImplemented("the labels of a matrix skipped before it was expanded, whose jobs run on different ones (A21)")
+	if j.Labels == nil {
+		return nil, x.notImplemented("the labels of a matrix skipped or cancelled before it was expanded, whose jobs run on different ones (A21)")
 	}
 	var conclusion any
 	if j.Conclusion != "" {
@@ -128,11 +124,7 @@ func (s *service) workflowObj(ctx context.Context, x *exchange, r orgproj.Repo, 
 	case err != nil:
 		return nil, fmt.Errorf("workflow name: %w", err)
 	}
-	state := "active"
-	switch {
-	case w.DeletedAt != nil:
-		state = stateDeleted
-	case w.Idle:
+	if w.Idle {
 		return nil, x.notImplemented("the state of " + w.Path + ", a fork's workflow that has never run (docs/actions.md, open question A33)")
 	}
 	zone, err := s.zoneOf(ctx, x.viewer)
@@ -141,7 +133,7 @@ func (s *service) workflowObj(ctx context.Context, x *exchange, r orgproj.Repo, 
 	}
 	page := webURL + r.FullName()
 	o := newObj().set("id", w.ID).set("node_id", w.NodeID()).set("name", name).set("path", w.Path).
-		set("state", state).set("created_at", localTimestamp(w.CreatedAt, zone)).set("updated_at", localTimestamp(w.UpdatedAt, zone)).
+		set("state", string(w.State)).set("created_at", localTimestamp(w.CreatedAt, zone)).set("updated_at", localTimestamp(w.UpdatedAt, zone)).
 		set("url", x.workflowURL(r.FullName(), w.ID)).
 		set("html_url", page+"/blob/"+escapedPath(r.DefaultBranch)+"/"+escapedPath(w.Path)).
 		set("badge_url", page+"/workflows/"+url.PathEscape(name)+"/badge.svg")

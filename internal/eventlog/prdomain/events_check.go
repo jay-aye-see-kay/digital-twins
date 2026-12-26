@@ -270,7 +270,10 @@ type checkRun struct {
 	conclusion CheckConclusion
 	created    time.Time
 	actions    []CheckAction
-	job        int // a GitHub Actions job's place in its run's plan
+	// A GitHub Actions job's place in its run's plan, when a runner took it, and when it
+	// was told to stop, by a cancelled run or by a failure in its matrix.
+	job               int
+	started, stopping time.Time
 }
 
 // suiteKey is an App's suite for a commit: one per App per head SHA.
@@ -293,13 +296,15 @@ type checkState struct {
 	prefs map[int64]bool
 	// workflows are GitHub Actions' workflows (card 146), by path.
 	workflows map[string]*workflow
+	// workflowRuns are the suites workflow runs are, by the run's ID.
+	workflowRuns map[int64]int64
 }
 
 func (rs *repoState) checks() *checkState {
 	if rs.check == nil {
 		rs.check = &checkState{
 			runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{},
-			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{},
+			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{},
 		}
 	}
 	return rs.check
@@ -522,7 +527,7 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	s := cs.suite[suite]
 	s.runs = append(s.runs, ev.Seq)
 	s.rerequested = false
-	d.runsPlanned()
+	d.runChanged(d.state(p.Repo), suite, ev.At)
 }
 
 func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
@@ -547,14 +552,14 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	if orgdomain.IsActions(ev.Actor) {
-		if err := p.checkJobReport(a.rs.checks(), run); err != nil {
+		if err := p.checkJobReport(a.rs.checks(), run, a.rs.fullName, ev.At); err != nil {
 			return err
 		}
 	} else if p.Runner != nil {
 		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner", eventlog.ErrInvalid)
 	}
 	completed := run.status == CheckCompleted
-	if !completed && !ev.At.Before(run.created.Add(CheckRunStaleAfter)) {
+	if !completed && run.staleAt(ev.At) {
 		return unmodelled("run %d went stale at %s", p.Run, run.created.Add(CheckRunStaleAfter).Format(time.RFC3339))
 	}
 	if p.Conclusion == "" {
@@ -571,7 +576,7 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p CheckRunUpdated) apply(d *Domain, _ eventlog.Event) {
+func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 	cs := d.state(p.Repo).checks()
 	run := cs.runs[p.Run]
 	if p.Name != nil && *p.Name != run.name {
@@ -584,10 +589,14 @@ func (p CheckRunUpdated) apply(d *Domain, _ eventlog.Event) {
 	} else if p.Status != "" {
 		run.status = p.Status
 	}
+	if p.Runner != nil {
+		run.started = ev.At
+	}
 	if len(p.Actions) > 0 {
 		run.actions = p.Actions
 	}
 	cs.suite[run.suite].rerequested = false
+	d.runChanged(d.state(p.Repo), run.suite, ev.At)
 }
 
 func (p CheckRunActionRequested) check(d *Domain, ev eventlog.Event) error {

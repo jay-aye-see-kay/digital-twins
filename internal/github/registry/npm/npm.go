@@ -1,8 +1,8 @@
 // Package npm is the npm registry's origin, npm.pkg.github.com's
 // (docs/packages.md#the-npm-registry): installing, which is the packument
 // (packument.go), its tarballs and its dist-tags (installs.go), and publishing
-// (publishes.go), whose body is read as a stream (body.go). Every other path is a
-// 501, in the registry's own shape.
+// (publishes.go), whose body is read as a stream (body.go). What npm's protocol says
+// of either is npmdoc's. Every other path is a 501, in the registry's own shape.
 package npm
 
 import (

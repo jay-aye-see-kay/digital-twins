@@ -76,6 +76,11 @@ type hookPayload struct {
 		HeadSHA string `json:"head_sha"`
 		HeadRef string `json:"head_ref"`
 	} `json:"merge_group"`
+	WorkflowRun struct {
+		ID         int64   `json:"id"`
+		HeadBranch string  `json:"head_branch"`
+		Conclusion *string `json:"conclusion"`
+	} `json:"workflow_run"`
 	Reason string `json:"reason"`
 	// Ref, Before, After and Commits are a push's.
 	Ref             string     `json:"ref"`

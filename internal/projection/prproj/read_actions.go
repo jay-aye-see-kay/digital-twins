@@ -22,17 +22,21 @@ import (
 type Workflow struct {
 	ID, RepoID int64
 	Path       string
+	// State is deleted once its file has gone from the default branch, whether or not it
+	// was turned off: nothing can trigger it. It is what it was if the file comes back.
+	State prdomain.WorkflowState
 	// RunName is what its latest run called it, and BlobSHA its file on the default
 	// branch, or the last one there, "" if there was none. WorkflowName has its name.
 	RunName, BlobSHA string
 	// CreatedAt is when the default branch first had its file or a run first named it,
-	// and UpdatedAt when the branch last changed the file, or CreatedAt for one that
-	// never was there (both believed).
+	// and UpdatedAt when the branch last changed the file, or it was last turned off or
+	// on, or CreatedAt if neither ever was (all believed).
 	CreatedAt, UpdatedAt time.Time
 	// DeletedAt is when its file went from the default branch, nil if it didn't.
 	DeletedAt *time.Time
-	// Idle is that it is a fork's and has never run. GitHub runs nothing in a fork until
-	// somebody turns its workflows on, and what state they are in before isn't known.
+	// Idle is that it is a fork's, is there, has never run and was never turned off or on. GitHub
+	// runs nothing in a fork until somebody turns its workflows on, and what state they
+	// are in before isn't known.
 	Idle bool
 }
 
@@ -51,8 +55,10 @@ type WorkflowRun struct {
 	// Repo is the repository's full name, for the run's and workflow's web
 	// pages.
 	Repo string
-	// Plan is its jobs, those GitHub hasn't queued or skipped yet too.
+	// Plan is its jobs, those GitHub hasn't queued or skipped yet too, and Stop
+	// whether it was asked to stop.
 	Plan prdomain.Plan
+	Stop prdomain.Stop
 	// HeadRepository is the repository its branch is in: its own, or the fork a
 	// pull request comes from. It is nil if the twin can't tell, the fork is
 	// deleted or the viewer can't see it.
@@ -64,14 +70,14 @@ type WorkflowRun struct {
 // NodeID is the run's node ID (ids.WorkflowRun).
 func (w WorkflowRun) NodeID() string { return ids.NodeInRepo(ids.WorkflowRun, w.RepoID, w.ID) }
 
-const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wr.run_attempt, wr.workflow_name, wr.event, wr.display_title, wr.head_repo_id, ` + workflowColumns
+const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wr.run_attempt, wr.stop, wr.workflow_name, wr.event, wr.display_title, wr.head_repo_id, ` + workflowColumns
 
 const workflowRunFrom = ` FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id` + workflowFileJoin
 
 // workflowColumns are of a workflow w with workflowFileJoin, for workflowRow.
 const (
-	workflowColumns = `w.id, w.repo_id, w.path, w.name, w.created_at, COALESCE(wf.blob_sha, ''), COALESCE(wf.changed_at, w.created_at), wf.gone_at,
-	EXISTS (SELECT 1 FROM repos f WHERE f.id = w.repo_id AND f.fork = 1) AND NOT EXISTS (SELECT 1 FROM workflow_runs x WHERE x.workflow_id = w.id)`
+	workflowColumns = `w.id, w.repo_id, w.path, w.name, w.state, w.created_at, COALESCE(wf.blob_sha, ''), max(COALESCE(wf.changed_at, w.created_at), COALESCE(w.switched_at, w.created_at)), wf.gone_at,
+	EXISTS (SELECT 1 FROM repos f WHERE f.id = w.repo_id AND f.fork = 1) AND w.last_run_number = 0 AND w.switched_at IS NULL`
 	workflowFileJoin = ` LEFT JOIN workflow_files wf ON wf.workflow_id = w.id`
 )
 
@@ -83,7 +89,7 @@ type workflowRow struct {
 }
 
 func (x *workflowRow) into() []any {
-	return []any{&x.ID, &x.RepoID, &x.Path, &x.RunName, &x.created, &x.BlobSHA, &x.updated, &x.gone, &x.Idle}
+	return []any{&x.ID, &x.RepoID, &x.Path, &x.RunName, &x.State, &x.created, &x.BlobSHA, &x.updated, &x.gone, &x.Idle}
 }
 
 func (x *workflowRow) finish() (Workflow, error) {
@@ -91,13 +97,16 @@ func (x *workflowRow) finish() (Workflow, error) {
 	x.CreatedAt, err[0] = parseTime(x.created, "workflow created_at", x.ID)
 	x.UpdatedAt, err[1] = parseTime(x.updated, "workflow updated_at", x.ID)
 	x.DeletedAt, err[2] = parseOptionalTime(x.gone, "workflow deleted_at", x.ID)
+	if x.DeletedAt != nil {
+		x.State, x.Idle = prdomain.WorkflowDeleted, false
+	}
 	return x.Workflow, errors.Join(err[:]...)
 }
 
 func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 	var x WorkflowRun
 	var w workflowRow
-	if err := rows.Scan(append([]any{&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID}, w.into()...)...); err != nil {
+	if err := rows.Scan(append([]any{&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID}, w.into()...)...); err != nil {
 		return x, scanErr(err)
 	}
 	x.RepoID = w.RepoID
@@ -156,13 +165,13 @@ func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (m
 		var suite int64
 		var j prdomain.PlannedJob
 		var labels, needs string
-		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.ContinueOnError); err != nil {
+		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes); err != nil {
 			return struct{}{}, scanErr(err)
 		}
 		err := errors.Join(unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
 		out[suite] = append(out[suite], j)
 		return struct{}{}, err
-	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, continue_on_error FROM workflow_plan_jobs
+	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, continue_on_error, fail_fast, timeout_minutes FROM workflow_plan_jobs
 		WHERE suite_id IN `+inList+` ORDER BY suite_id, pos`, idList(suites))
 	return out, err
 }
@@ -248,7 +257,7 @@ func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) 
 		}
 		j := at[check]
 		j.HeadBranch = optional(branch)
-		if labels, ok := run.Plan.LabelsOf(place, j.Conclusion == prdomain.ConclusionSkipped); ok {
+		if labels, ok := run.Plan.LabelsOf(place, j.Name); ok {
 			j.Labels = append([]string{}, labels...)
 		}
 		if id.Valid {

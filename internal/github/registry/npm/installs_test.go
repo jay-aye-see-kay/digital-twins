@@ -29,6 +29,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgnpm"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -417,7 +418,7 @@ func (f *registryOf) dist(version string) string {
 	f.t.Helper()
 	for _, e := range f.twin.EventsAfter(0) {
 		if p, ok := e.Payload.(pkgdomain.NPMVersionPublished); ok && p.Package == secret && p.Version == version {
-			h := pkgdomain.NewDistHash()
+			h := npmdoc.NewDistHash()
 			_, _ = h.Write(p.Tarball.Data)
 			d := h.Dist()
 			return `"dist":{"integrity":"` + d.Integrity + `","shasum":"` + d.Shasum + `","tarball":"` + f.srv.URL + `/download/@acme/secret/` + version + `/` + d.Shasum + `"}`
@@ -571,10 +572,10 @@ func TestATarballOutlivesItsPackage(t *testing.T) {
 	tarball := bytes.Repeat([]byte("0123456789abcdef"), 2<<20) // 32 MiB
 	big := body(pkgtest.NPM("@acme/big", "1.0.0", "", "", "latest"))
 	start := strings.Index(big, `"data":"`) + len(`"data":"`)
-	h := pkgdomain.NewDistHash()
+	h := npmdoc.NewDistHash()
 	_, _ = h.Write(tarball)
 	small := pkgtest.NPM("@acme/big", "1.0.0", "", "", "latest")
-	old := pkgdomain.NewDistHash()
+	old := npmdoc.NewDistHash()
 	_, _ = old.Write(small.Tarball.Data)
 	big = big[:start] + base64.StdEncoding.EncodeToString(tarball) + big[start+strings.Index(big[start:], `"`):]
 	big = strings.NewReplacer(old.Dist().Integrity, h.Dist().Integrity, old.Dist().Shasum, h.Dist().Shasum,
