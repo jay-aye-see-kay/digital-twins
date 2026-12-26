@@ -47,4 +47,4 @@ Card 3 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub Ac
 - **Cancelling**: a request to stop can itself end a run, so its event needs a row in both families. A job cancelled as it is made sends `completed` alone, as a skipped one does.
 - **Waiting jobs**: `workflow_job` takes a job made without a conclusion to be queued.
 - **A runner, end to end**: `workflow_job` `queued` has the labels and the ID that a report needs.
-- New idea: [gh's differential test races its own log](../backlog/gh-differential-race.md), which failed once under the whole suite.
+- `TestGhDifferential` failed once under the whole suite, as `scripts/gh-differential.sh` read its log before it was made: fixed on main.
