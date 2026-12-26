@@ -1,4 +1,4 @@
-# Releases github-twin when a version tag is pushed (docs/releasing.md).
+# Releases the twins of scripts/release/twins.txt when a version tag is pushed (docs/releasing.md).
 # `mise run release` makes the tag.
 name: release
 
@@ -70,5 +70,5 @@ jobs:
           # An upgrade note for this tag goes above the generated notes.
           notes=() file="docs/releases/$GITHUB_REF_NAME.md"
           if [ -f "$file" ]; then notes=(--notes-file "$file"); fi
-          nix develop -c gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS \
+          nix develop -c gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*SHA256SUMS \
             --title "github-twin $GITHUB_REF_NAME" "${notes[@]}" --generate-notes --verify-tag $prerelease
