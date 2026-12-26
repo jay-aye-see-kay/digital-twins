@@ -99,7 +99,7 @@ func tellBuilds(w *story.World) {
 	w.Do(alice, pipedomain.PipelineUpdated{Organization: "late", Pipeline: "app", Name: new("Web"), Configuration: new("steps: [wait]")})
 	acme.TheBuild("web", 1).Cancel()
 	w.Do(eventlog.HarnessActor, builddomain.JobFinished{
-		Organization: "late", Pipeline: "web", Build: 1, Job: 1,
+		Organization: "late", Pipeline: "web", Build: 1, Job: new(1),
 		ExitStatus: new(255), Signal: "SIGTERM", SignalReason: "cancel",
 	})
 	w.Do(alice, orgdomain.MemberAdded{Organization: "late", User: "bob@acme.test", Role: orgdomain.Admin})

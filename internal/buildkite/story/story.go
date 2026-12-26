@@ -176,7 +176,7 @@ type Build struct {
 }
 
 func (b *Build) job(n int) builddomain.JobRef {
-	return builddomain.JobRef{BuildRef: b.ref, Job: n}
+	return builddomain.JobRef{BuildRef: b.ref, Job: &n}
 }
 
 // Accept has an agent take a job, which the harness tells of.

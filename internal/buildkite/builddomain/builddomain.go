@@ -24,8 +24,11 @@ type Domain struct {
 }
 
 type build struct {
-	branch   string
-	planned  Planned
+	branch  string
+	planned Planned
+	// queues are those of the cluster that the pipeline was in, by their keys, with
+	// whether each is paused now. The pipeline may have moved since.
+	queues   map[string]bool
 	reports  []jobs.Report
 	canceled bool
 	now      jobs.Build

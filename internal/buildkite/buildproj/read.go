@@ -111,6 +111,16 @@ func (c *conditions) either(column string, values []string, patterns bool) {
 	c.and(strings.Join(one, ` OR `), args...)
 }
 
+// whole is a bound as whole seconds, which every time kept is: a part of one is rounded
+// up, so that the same builds are on each side of it. The last second that can be kept,
+// of the year 9999, stays.
+func whole(t time.Time) time.Time {
+	if up := t.Add(time.Second - 1).Truncate(time.Second); up.UTC().Year() <= 9999 {
+		return up
+	}
+	return t
+}
+
 // Builds are an organisation's, the newest first.
 func (r *Reader) Builds(ctx context.Context, organization int64, f Filter, page projection.PageArgs) (projection.Paged[Build], error) {
 	c := conditions{[]string{`b.organization_id = ?`}, []any{organization}}
@@ -128,7 +138,7 @@ func (r *Reader) Builds(ctx context.Context, organization int64, f Filter, page 
 		at        *time.Time
 	}{{`b.created_at >= ?`, f.CreatedFrom}, {`b.created_at < ?`, f.CreatedTo}, {`b.finished_at >= ?`, f.FinishedFrom}} {
 		if bound.at != nil {
-			c.and(bound.condition, projection.FormatTime(*bound.at))
+			c.and(bound.condition, projection.FormatTime(whole(*bound.at)))
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(f.MetaData)) {

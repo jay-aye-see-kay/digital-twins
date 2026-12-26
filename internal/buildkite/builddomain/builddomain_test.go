@@ -133,7 +133,7 @@ func TestIntermediateBuilds(t *testing.T) {
 func TestReportsThatCantBe(t *testing.T) {
 	t.Parallel()
 	ref := func(build, job int) builddomain.JobRef {
-		return builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: build, Job: job}
+		return builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: build, Job: &job}
 	}
 	invalid := eventlog.ErrInvalid
 	const configuration = `steps: [{command: a, retry: {automatic: [{exit_status: 3, limit: 0}, {exit_status: [3, 4]}, {signal: kill, signal_reason: agent_stop, limit: 1}]}}, wait, {command: b, agents: {queue: big}}]`

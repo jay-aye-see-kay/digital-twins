@@ -77,13 +77,11 @@ func (p BuildCreated) check(d *Domain, ev eventlog.Event) error {
 	if b.Replaces() {
 		earlier = d.shown(id, p.Branch)
 	}
-	if err := pipedomain.Refused(p.Refusals(b, earlier)); err != nil {
-		return err //nolint:wrapcheck // as above
-	}
-	if code, words := p.Unqualified(b); code != "" {
+	refusals := p.Refusals(b, earlier)
+	if code, words := p.Unqualified(b, refusals); code != "" {
 		return fmt.Errorf("%w: %s: %s", eventlog.ErrInvalid, code, words)
 	}
-	return nil
+	return pipedomain.Refused(refusals) //nolint:wrapcheck // as above
 }
 
 func (p BuildCreated) apply(d *Domain) {
@@ -92,7 +90,7 @@ func (p BuildCreated) apply(d *Domain) {
 		return
 	}
 	planned, _ := PlanSteps(b)
-	made := &build{branch: p.Branch, planned: planned, reports: make([]jobs.Report, len(planned.Steps))}
+	made := &build{branch: p.Branch, planned: planned, queues: b.Queues, reports: make([]jobs.Report, len(planned.Steps))}
 	made.derive()
 	d.builds[id] = append(d.builds[id], made)
 }
@@ -125,9 +123,12 @@ func (p BuildCreated) Refusals(b pipedomain.Buildable, earlier []string) []piped
 }
 
 // Unqualified is why a build "doesn't qualify to run", as the code that REST gives it
-// and words of the twin's, or two empty texts.
-func (p BuildCreated) Unqualified(b pipedomain.Buildable) (code, words string) {
+// and words of the twin's, or two empty texts. It is asked with the Refusals: those of
+// Buildkite's come before it (believed), and it before the twin's own.
+func (p BuildCreated) Unqualified(b pipedomain.Buildable, refusals []pipedomain.Refusal) (code, words string) {
 	switch {
+	case slices.ContainsFunc(refusals, func(r pipedomain.Refusal) bool { return !r.Twin }):
+		return "", ""
 	case p.IgnoreFilters: // "These codes aren't returned"
 		return "", ""
 	case p.Message != nil && skips(*p.Message):

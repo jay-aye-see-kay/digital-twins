@@ -52,3 +52,18 @@ Card K5 of [Buildkite cards](../backlog/buildkite-cards.md); the design is [the 
 **Least sure**: what a build is when something failed beside an open block, and when a missing dependency fails it (K38); that a blocked build is found by `state=blocked` alone (K36); the five counts of a pipeline (K34).
 
 `mise run verify` exit 0, `mise run gen:check` exit 0, `mise run contracts` 214 of 214. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: pages of `buildkite.com/docs` only, two of its diagrams among them.
+
+### After the review
+
+An outside model, written from the pages before the code was read, agreed with the function over 150,000 random plans and 544,000 moments. Fixed around it, each with a test that failed before:
+
+- **A build keeps the cluster it was planned in**: a paused queue was looked up in the pipeline's present one.
+- **The 422 with a `code` comes before the twin's own refusals**, over REST and of an event, and after Buildkite's others.
+- **The time filters are read in one order**, so several bad ones always give the same answer. No other map's order reaches an answer in `internal/buildkite`.
+- **A query that can't be read, and a parameter no page has for the operation, are a 501 by name**, for every operation served. Both listed every build. No page says what Buildkite does (K39). The names come from the description, in the route table.
+- **A part of a second in a time filter counts.**
+- **An event has to say which job.** It was job 0; the other names were refused already.
+
+Labels corrected in the doc: an input past a wait, `allow_dependency_failure` with no `depends_on`, and what speaks against K38.
+
+After these, `mise run verify` and `mise run gen:check` exit 0, and the fidelity total is the same.

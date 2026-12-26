@@ -18,7 +18,8 @@ type Buildable struct {
 	// branch.
 	SkipQueued, CancelRunning Intermediate
 	// Clustered is that the pipeline is in a cluster, which has Queues, by their keys,
-	// and maybe a DefaultQueue.
+	// each with whether its dispatch is paused, and maybe a DefaultQueue. From a Domain,
+	// Queues is the cluster's own, to be read alone, and says how they are later too.
 	Clustered    bool
 	Queues       map[string]bool
 	DefaultQueue string
@@ -123,11 +124,4 @@ func (d *Domain) Buildable(organization, slug string) (id int, b Buildable, err 
 		b.Clustered, b.Queues, b.DefaultQueue = true, p.cluster.paused, p.cluster.defaultQueue
 	}
 	return p.id, b, nil
-}
-
-// QueuePaused says whether dispatch is paused of a queue of the cluster that a
-// pipeline is in.
-func (d *Domain) QueuePaused(organization, slug, key string) bool {
-	p, err := d.pipeline(organization, slug)
-	return err == nil && p.cluster != nil && p.cluster.paused[key]
 }

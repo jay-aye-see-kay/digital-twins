@@ -132,7 +132,7 @@ func (b *told) check(t *testing.T, r *buildproj.Reader) {
 func (b *told) next(r *rng.Source) (string, eventlog.Payload) {
 	var can []func() (string, eventlog.Payload)
 	for i, j := range b.was.Jobs {
-		ref, report := builddomain.JobRef{BuildRef: b.ref, Job: i}, &b.reports[i]
+		ref, report := builddomain.JobRef{BuildRef: b.ref, Job: &i}, &b.reports[i]
 		switch j.State { //nolint:exhaustive // nothing is reported of the others
 		case jobs.Scheduled:
 			can = append(can, func() (string, eventlog.Payload) {

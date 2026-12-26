@@ -22,8 +22,9 @@ const (
 type JobRef struct {
 	BuildRef
 
-	// Job is its place among the build's jobs, from 0, in the order they were made.
-	Job int `json:"job"`
+	// Job is its place among the build's jobs, from 0, in the order they were made. It
+	// has to be said.
+	Job *int `json:"job"`
 }
 
 // reported is the build and its job, if whoever reports it may, and the job is in one
@@ -38,18 +39,21 @@ func (d *Domain) reported(ev eventlog.Event, r JobRef, what string, from ...jobs
 	if err != nil {
 		return nil, err
 	}
-	if r.Job < 0 || r.Job >= len(b.now.Jobs) {
-		return nil, fmt.Errorf("%w: build %d of %s has no job %d", eventlog.ErrReference, r.Build, r.Pipeline, r.Job)
+	if r.Job == nil {
+		return nil, fmt.Errorf("%w: which job of build %d isn't said", eventlog.ErrInvalid, r.Build)
 	}
-	if now := b.now.Jobs[r.Job].State; !slices.Contains(from, now) {
-		return nil, fmt.Errorf("%w: job %d is %s, and can't be %s", eventlog.ErrInvalid, r.Job, now, what)
+	if *r.Job < 0 || *r.Job >= len(b.now.Jobs) {
+		return nil, fmt.Errorf("%w: build %d of %s has no job %d", eventlog.ErrReference, r.Build, r.Pipeline, *r.Job)
+	}
+	if now := b.now.Jobs[*r.Job].State; !slices.Contains(from, now) {
+		return nil, fmt.Errorf("%w: job %d is %s, and can't be %s", eventlog.ErrInvalid, *r.Job, now, what)
 	}
 	return b, nil
 }
 
 func (d *Domain) report(r JobRef, change func(b *build, to *jobs.Report)) {
 	if b, err := d.build(r.BuildRef); err == nil {
-		change(b, &b.reports[r.Job])
+		change(b, &b.reports[*r.Job])
 		b.derive()
 	}
 }
@@ -65,7 +69,7 @@ func (p JobAccepted) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if queue := b.planned.Queues[p.Job]; queue != "" && d.pipes.QueuePaused(p.Organization, p.Pipeline, queue) {
+	if queue := b.planned.Queues[*p.Job]; b.queues[queue] {
 		return fmt.Errorf("%w: dispatch of queue %q is paused", eventlog.ErrInvalid, queue)
 	}
 	return nil
@@ -118,7 +122,7 @@ func (p JobFinished) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: signal_reason %q", eventlog.ErrInvalid, p.SignalReason)
 	}
 	// "Automatic retries never run … for any job in a canceled build."
-	if rule := p.retry(b.planned.Steps[p.Job].Command.Retry.Automatic); !b.canceled && rule != nil && rule.Limit > 0 {
+	if rule := p.retry(b.planned.Steps[*p.Job].Command.Retry.Automatic); !b.canceled && rule != nil && rule.Limit > 0 {
 		return fmt.Errorf("%w: %w: the job's step retries it, which makes a new job", eventlog.ErrInvalid, orgdomain.ErrNotImplemented)
 	}
 	return nil
