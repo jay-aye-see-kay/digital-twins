@@ -67,6 +67,7 @@ if [ "$SIDE" = twin ]; then
     exit 2
   fi
   (cd "$root" && go build -o "$WORK/github-twin" ./cmd/github-twin)
+  : >"$WORK/twin.log" # or the loop may read it before the background shell makes it
   "$WORK/github-twin" -addr 127.0.0.1:0 -seed-file "$SEED" -clock manual 2>"$WORK/twin.log" &
   TWIN_PID=$!
   for _ in $(seq 1 100); do

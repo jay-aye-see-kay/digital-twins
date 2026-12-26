@@ -1,0 +1,82 @@
+package rest
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/url"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+)
+
+// Buildkite's messages. How sure each is: docs/buildkite.md, "Refusals of the API".
+const (
+	msgNotFound       = "Not Found"
+	msgNoOrganization = "No organization found"
+	msgForbidden      = "Forbidden"
+	msgUnauthorized   = "Authentication required. Please supply a valid API Access Token: https://buildkite.com/docs/apis/rest-api#authentication"
+)
+
+// ErrProblem is what stops a request whose refusal is on its exchange: every refusal
+// goes this one way, an operation's own too. The generated server has the answers of
+// a success alone.
+var ErrProblem = errors.New("refused")
+
+// exchange is one request as its operation sees it.
+type exchange struct {
+	op operation
+	// token is the caller's.
+	token orgproj.Token
+	// api is the origin the API's addresses are rooted at.
+	api string
+	// path is the request's, and query what it asks for. A query is read here and
+	// not by the generated server, which would refuse what Buildkite may not.
+	path  string
+	query url.Values
+	// header is the answer's, for what isn't its body: Link.
+	header http.Header
+	// problem is the refusal, once there is one.
+	problem problem
+}
+
+type problem struct {
+	status int
+	body   any
+}
+
+// fail refuses the request in Buildkite's words.
+func (x *exchange) fail(status int, message string) error {
+	x.problem = problem{status, refusal{Message: message}}
+	return ErrProblem
+}
+
+// notImplemented refuses what the twin doesn't model: the operation or, with what, a
+// part of it. Buildkite answers none of its endpoints with a 501, so a consumer can't
+// take it for Buildkite's.
+func (x *exchange) notImplemented(what string) error {
+	message := "not implemented"
+	if what != "" {
+		message += ": " + what
+	}
+	x.problem = problem{http.StatusNotImplemented, refusal{Message: message, Operation: x.op.id, Docs: x.op.docs}}
+	return ErrProblem
+}
+
+type exchangeKey struct{}
+
+// exchangeFrom is the exchange of the operation being served.
+func exchangeFrom(ctx context.Context) *exchange {
+	x, ok := ctx.Value(exchangeKey{}).(*exchange)
+	if !ok {
+		return &exchange{}
+	}
+	return x
+}
+
+// refusal is the body of an error: Buildkite's has a message. The twin's own says
+// also which operation, and where it is documented.
+type refusal struct {
+	Message   string `json:"message"`
+	Operation string `json:"operation,omitempty"`
+	Docs      string `json:"documentation_url,omitempty"`
+}

@@ -578,3 +578,21 @@ issue.repository only in REST's lists across repositories and its answers about 
 issue.parent_issue_url captured only in REST's list of sub-issues (issues-rest), and the twin's GET of an issue doesn't have it
 ?webhook-sub-issues-*.organization a user's repository is in none
 ?repository-webhooks.custom_properties an organisation's repositories have them, and a user's has none
+webhook-workflow-*.enterprise the twin has no enterprises
+webhook-workflow-job-*.deployment a job for an environment has one, and environments aren't modelled (docs/actions.md)
+webhook-workflow-run-*.workflow_run.actor.name not sent for an account inside another object, as over REST
+webhook-workflow-run-*.workflow_run.actor.email not sent for an account inside another object, as over REST
+webhook-workflow-run-*.workflow_run.actor.deleted REST doesn't serve it: no capture has shown it
+webhook-workflow-run-*.workflow_run.triggering_actor.name not sent for an account inside another object, as over REST
+webhook-workflow-run-*.workflow_run.triggering_actor.email not sent for an account inside another object, as over REST
+webhook-workflow-run-*.workflow_run.triggering_actor.deleted REST doesn't serve it: no capture has shown it
+webhook-workflow-run-*.workflow_run.repository.owner.name not sent for an account inside another object, as over REST
+webhook-workflow-run-*.workflow_run.repository.owner.email not sent for an account inside another object, as over REST
+webhook-workflow-run-*.workflow_run.repository.owner.deleted REST doesn't serve it: no capture has shown it
+webhook-workflow-run-*.workflow_run.head_repository.owner.name not sent for an account inside another object, as over REST
+webhook-workflow-run-*.workflow_run.head_repository.owner.email not sent for an account inside another object, as over REST
+webhook-workflow-run-*.workflow_run.head_repository.owner.deleted REST doesn't serve it: no capture has shown it
+webhook-workflow-run-*.workflow_run.head_commit.author.date REST's run has only the author's name and email, as its schema does
+webhook-workflow-run-*.workflow_run.head_commit.author.username REST's run has only the author's name and email, as its schema does
+webhook-workflow-run-*.workflow_run.head_commit.committer.date REST's run has only the committer's name and email, as its schema does; timestamp is beside them
+webhook-workflow-run-*.workflow_run.head_commit.committer.username REST's run has only the committer's name and email, as its schema does
