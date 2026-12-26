@@ -50,6 +50,7 @@ func handlers() map[eventlog.Type]projection.Handler {
 		builddomain.TypeTimeoutsSet:          orgproj.On(applyTimeoutsSet),
 		builddomain.TypeJobUnblocked:         orgproj.On(applyJobUnblocked),
 		builddomain.TypeJobRetried:           orgproj.On(applyJobRetried),
+		builddomain.TypeJobsRetried:          orgproj.On(applyJobsRetried),
 		builddomain.TypeJobCanceled:          orgproj.On(applyJobCanceled),
 		builddomain.TypeJobTimedOut:          orgproj.On(applyJobTimedOut),
 		builddomain.TypeJobExpired:           orgproj.On(applyJobExpired),
@@ -122,6 +123,7 @@ func (Module) Schema() []string { //nolint:funlen // its tables
 		) STRICT`,
 		`CREATE INDEX builds_by_organization ON builds (organization_id, id)`,
 		`CREATE INDEX builds_by_pipeline ON builds (pipeline_id, id)`,
+		`CREATE INDEX builds_by_origin ON builds (rebuilt_from) WHERE rebuilt_from IS NOT NULL`, // or deleting one scans them all
 		`CREATE INDEX builds_at_work ON builds (pipeline_id, state, scheduled_jobs, running_jobs)`,
 		`CREATE TABLE jobs (
 			id INTEGER PRIMARY KEY, -- in the order they were made
@@ -178,6 +180,7 @@ func (Module) Schema() []string { //nolint:funlen // its tables
 			UNIQUE (build_id, number)
 		) STRICT`,
 		`CREATE INDEX jobs_by_place ON jobs (build_id, place, number)`,
+		`CREATE INDEX jobs_by_source ON jobs (retry_of) WHERE retry_of IS NOT NULL`, // as builds_by_origin
 		`CREATE INDEX jobs_by_agent ON jobs (agent_id, finished_at)`,
 		`CREATE TABLE log_parts (
 			id INTEGER PRIMARY KEY, -- the event's sequence number, so in order
@@ -585,8 +588,8 @@ func end(ctx context.Context, tx *sql.Tx, ev eventlog.Event, e builddomain.Endin
 		encoded  []byte
 		retries  builddomain.Retries
 	)
-	err := tx.QueryRowContext(ctx, `SELECT j.id, b.canceled_at IS NOT NULL, j.canceled, b.created_at, b.lifetime, b.jobs_made, j.retries FROM jobs j JOIN builds b ON b.id = j.build_id WHERE `+which, args...).
-		Scan(&id, &late, &standing.Canceled, orgproj.Time(&made), &lifetime, &standing.Jobs, &encoded)
+	err := tx.QueryRowContext(ctx, `SELECT j.id, b.canceled_at IS NOT NULL, j.canceled, j.timed_out, b.created_at, b.lifetime, b.jobs_made, j.retries FROM jobs j JOIN builds b ON b.id = j.build_id WHERE `+which, args...).
+		Scan(&id, &late, &standing.Canceled, &e.TimedOut, orgproj.Time(&made), &lifetime, &standing.Jobs, &encoded)
 	if err == nil {
 		err = json.Unmarshal(encoded, &retries) //nolint:musttag // as it was written
 	}
@@ -612,10 +615,24 @@ const (
 	RetryAutomatic = "automatic"
 )
 
-// applyJobRetried makes another job of a job's step, in its place among the build's. "A
-// retry retains the original job's scheduling timestamp".
 func applyJobRetried(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.JobRetried) error {
-	how, uuid := RetryManual, ids.UUID(ev.At, ev.Seq, 1)
+	return retryJob(ctx, tx, ev, p, 1)
+}
+
+func applyJobsRetried(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.JobsRetried) error {
+	for i, number := range p.Jobs {
+		if err := retryJob(ctx, tx, ev, builddomain.JobRetried{BuildRef: p.BuildRef, Job: &number}, 1+i); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// retryJob is one of the jobs that an event retries, whose new job is the i-th thing that
+// the event makes: in the place of the first among the build's. "A retry retains the
+// original job's scheduling timestamp".
+func retryJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.JobRetried, i int) error {
+	how, uuid := RetryManual, ids.UUID(ev.At, ev.Seq, i)
 	if p.Auto {
 		how = RetryAutomatic
 	}

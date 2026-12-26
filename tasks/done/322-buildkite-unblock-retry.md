@@ -32,7 +32,7 @@ The reviews' findings are written here as what should hold.
 
 ## Outcome
 
-**A backend can unblock, retry, rebuild and cancel over REST, and time does the rest.** Eight operations more (a job's unblocking, retry and cancellation by both addresses, a build's rebuild and `retry_failed_jobs`), on seven event types more, three of which the twin makes itself. The rules, and how sure each is: [unblocking, retries and time](../../docs/buildkite.md#unblocking-retries-and-time). All is documented or believed; nothing is captured.
+**A backend can unblock, retry, rebuild and cancel over REST, and time does the rest.** Eight operations more (a job's unblocking, retry and cancellation by both addresses, a build's rebuild and `retry_failed_jobs`), on eight event types more, three of which the twin makes itself. The rules, and how sure each is: [unblocking, retries and time](../../docs/buildkite.md#unblocking-retries-and-time). All is documented or believed; nothing is captured.
 
 **For flaky tests**: `retries_count`, `retried_in_job_id`, `retry_source`, `retry_type` and `retried_by` are served, by hand and by rule, and [the table](../../docs/buildkite.md#by-hand) says which is on which job. The pages show a retry and never a job that was retried, so half of the table is put together from the tables' words and the GraphQL schema (K47). A test that fails and passes when it is retried never has its build `failing`.
 
@@ -66,7 +66,6 @@ The reviews' findings are written here as what should hold.
 
 - K7: a job that is `timing_out` waits for its runner as one that is `canceling` does: `runners.Stop`. A retry is a job of its own ID, with a number of its own, and `scheduled_at` is its first job's.
 - 323: compare `finishes`, not `state`, for `build.finished`; `build_lifetime_reached` that ends a blocked build sends nothing. A build can run and finish more than once.
-- 321: `twin.Writer` has `AppendAll`, as GitHub's has.
 - Slice 2: a synchronous child takes its parent's deadline; the function has what a concurrency group needs of a retry (its `scheduled_at`), and no `limited` state.
 - Not served, by name: `reprioritize`, a job's timeout changed while it runs (the Agent API's), `allowed_teams`.
 - On a wall clock the example world is long past its lifetimes, so its open builds end as it is loaded.
@@ -74,3 +73,15 @@ The reviews' findings are written here as what should hold.
 `mise run verify`, `mise run gen:check` and `mise run contracts` (227 of 227, on a second run: the first met a port of `TestReviewerApp` that something else had, which nothing here touches) exit 0. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. The race detector passed on the server and the twin. Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: pages of `buildkite.com/docs` only.
 
 **Least sure**: what the API refuses of a block's fields (K47); `retries_count` of the job that was retried; that a forced stop has a null `cancel_reason` (K52); that a rebuild has the build's steps and not the pipeline's (K51); and `automatic: true` not retrying a lost agent, which is the page to the letter.
+
+### After the review
+
+An outside model agreed over 6,000 random builds. Fixed, each with a test:
+
+- **Deleting a pipeline scanned whole tables**, minutes for 5,000 builds: `builds.rebuilt_from` and `jobs.retry_of` have indexes now, and it takes 0.4 s for 5,000 builds of ten jobs. `TestDeletingScansNothing` asks the schema of every key that refers to a row which can be deleted; there were no others.
+- **A rule with `signal_reason: cancel` and no `exit_status` retries a timeout**, the twin's -1 too, as a sentence of the page is about just that (believed, K53). `automatic: true` and `"*"` stay 1 to 255.
+- **`retry_failed_jobs` is one event, `jobs_retried`**, and one change of the build. As one event for each job it went through `failing` within the request, which 323's webhooks would have told.
+- **`"states": "failed,"`** says that a name is empty.
+- What a runner rule owes a job that is stopped is in [K7](../backlog/buildkite-cards.md).
+
+Main, with card 321's shared server and command, is merged. The changed assertions: `TestConsumerRetriesAFailure` counts one event, and `TestKeptStatesAreTheFunctions` wants 5 lifetimes where it wanted 10, as its random events are others now.

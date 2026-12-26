@@ -462,6 +462,7 @@ func (r *reader) retryRule(p place) RetryRule {
 				"agent_incompatible", "process_run_error", "signature_rejected", "stack_error"))
 		}
 	}
+	rule.TimedOut = !got["exit_status"].given() && slices.Contains(rule.SignalReasons, "cancel")
 	if limit := got["limit"]; limit.given() {
 		n, ok := r.integer(limit, "a number of retries")
 		if ok && (n < 0 || n > maxRetryLimit) {

@@ -136,7 +136,8 @@ func tellTime(w *story.World) {
 	b.Accept(2).Start(2)
 	w.Wait(2 * time.Minute) // it times out, and ends by itself
 	w.Do(alice, builddomain.BuildCreated{Organization: "soon", Pipeline: "app", RebuiltFrom: new(1), Source: builddomain.SourceUI})
-	soon.TheBuild("app", 2).CancelJob(0).Retry(0)
+	soon.TheBuild("app", 2).CancelJob(0).Retry(0).CancelJob(3)
+	w.Do(alice, builddomain.JobsRetried{Organization: "soon", Pipeline: "app", Build: 2, Jobs: []int{3}})
 	w.Wait(10 * time.Minute) // the retry expires
 	soon.Pipeline("Gate", "Linux", repository, "steps: [{block: b, blocked_state: failed}]").Build("gate", "main", "HEAD", "Late")
 	w.Wait(10 * time.Minute)

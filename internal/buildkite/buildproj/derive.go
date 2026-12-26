@@ -28,6 +28,8 @@ func deriveStates(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		ref, c.unblocked = p.BuildRef, true
 	case builddomain.JobRetried:
 		ref, c.retried = p.BuildRef, true
+	case builddomain.JobsRetried:
+		ref, c.retried = p.BuildRef, true
 	case builddomain.JobCanceled:
 		ref = p.BuildRef
 	case builddomain.JobTimedOut:
