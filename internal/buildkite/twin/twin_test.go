@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
@@ -18,12 +20,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
+func domains() []eventlog.Domain { return twin.Domains(blob.InlineOnly{})() }
+
 // TestEveryEventTypeIsApplied: each domain's events have a module that applies them,
 // and no module waits for one that no domain has.
 func TestEveryEventTypeIsApplied(t *testing.T) {
 	t.Parallel()
 	known := map[eventlog.Type]bool{}
-	for _, d := range twin.Domains() {
+	for _, d := range domains() {
 		for _, p := range d.Payloads() {
 			known[p.EventType()] = true
 		}
@@ -55,7 +59,7 @@ func everyEvent(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range twin.Domains() {
+	for _, d := range domains() {
 		for _, p := range d.Payloads() {
 			if !bytes.Contains(seed, []byte(`"type":"`+string(p.EventType())+`"`)) {
 				t.Fatalf("the story has no %s", p.EventType())
@@ -109,6 +113,34 @@ func tellBuilds(w *story.World) {
 	})
 	acme.Build("short", "main", "HEAD", "Gone").Run(0, 0)
 	w.Do(alice, pipedomain.PipelineDeleted{Organization: "late", Pipeline: "short"})
+	tellAgents(w, acme)
+}
+
+// tellAgents has every event of agents, logs, uploads and artifacts, with every option
+// given, and an agent that is lost with a job.
+func tellAgents(w *story.World, late *story.Organization) {
+	const alice = "alice@acme.test"
+	bot := builddomain.AgentRef{Organization: "late", Agent: "bot <1>"}
+	late.Pipeline("Up", "Linux", "git@github.com:acme/api.git", "{env: {A: 1}, steps: [{command: up, env: {B: null}}, {command: b}, {command: c}]}")
+	w.Do(alice, builddomain.AgentConnected{
+		Organization: "late", Name: bot.Agent, Cluster: "Linux", Tags: []string{"queue=small", "os=linux"}, Priority: new(-3),
+		Hostname: "h", IPAddress: "10.0.0.1", Version: "3.1.0", OS: "linux", Arch: "arm64",
+	}).
+		Do(alice, builddomain.AgentPaused{AgentRef: bot, Note: new("why"), TimeoutInMinutes: new(1)}).
+		Do(alice, builddomain.AgentResumed{AgentRef: bot}).
+		Do(eventlog.HarnessActor, builddomain.AgentConnected{Organization: "late", Name: "bare", Cluster: "Linux"})
+	b := late.Build("up", "main", "HEAD", "Up").By(bot.Agent).Accept(0).Start(0).Log(0, "\x1b_bk;t=1796774400000\x07--- <a> & \u2028 b\r\n").Upload(0, `{"env":{"C":"3"},"steps":[{"command":"d","key":"d"}]}`)
+	first, one := b.Job(0), 1
+	bytes := builddomain.Content{Ref: blob.NewRef([]byte{0xff, 0, '<'})}
+	w.Do(builddomain.AgentActor("late", bot.Agent), builddomain.StepsUploaded{JobRef: first, Definition: "steps:\n  - wait\n", Replace: true}).
+		Do(eventlog.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "a/b.txt", MimeType: "text/plain", State: builddomain.ArtifactNew, SHA1Sum: strings.Repeat("0", 40), Size: new(int64(3))}).
+		Do(eventlog.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "c", MimeType: "text/plain", State: builddomain.ArtifactError, SHA1Sum: strings.Repeat("0", 40), Size: new(int64(0))}).
+		Do(eventlog.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "a/b.txt", MimeType: "x/y", Content: &bytes}).
+		Do(alice, builddomain.ArtifactDeleted{JobRef: first, Artifact: &one}).
+		Do(builddomain.AgentActor("late", bot.Agent), builddomain.JobFinished{JobRef: first, ExitStatus: new(0), Log: &bytes})
+	w.Do(alice, builddomain.AgentStopping{AgentRef: bot, Force: true}).Do(builddomain.AgentActor("late", bot.Agent), builddomain.AgentDisconnected{AgentRef: bot})
+	late.Build("up", "main", "HEAD", "Lost").By("bare").Accept(0).Start(0)
+	w.Do(eventlog.HarnessActor, builddomain.AgentLost{Organization: "late", Agent: "bare"})
 }
 
 // TestSeedSavesToTheSameBytes: whether all of it is past or most is scheduled, and
@@ -149,7 +181,7 @@ func TestSeedSavesToTheSameBytes(t *testing.T) {
 // log have the same rows, IDs included.
 func TestRebuildIsTheSame(t *testing.T) {
 	t.Parallel()
-	l, err := eventlog.Load(bytes.NewReader(everyEvent(t)), nil, twin.Domains)
+	l, err := eventlog.Load(bytes.NewReader(everyEvent(t)), nil, twin.Domains(blob.InlineOnly{}))
 	if err != nil {
 		t.Fatal(err)
 	}

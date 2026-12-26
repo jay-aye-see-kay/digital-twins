@@ -45,6 +45,28 @@ func New(dir string) (*Store, error) {
 	return &Store{dir: dir, uploads: uploads, offered: map[digest.Digest][]byte{}}, nil
 }
 
+// OpenDir is New at a directory, which is made if need be and stays, or for "" at a
+// temporary one, called by name, that cleanup removes. Either way cleanup removes what
+// was still being uploaded. It is what a twin's command does with its -blob-dir.
+func OpenDir(dir, name string) (store *Store, cleanup func(), err error) {
+	remove := func() {}
+	if dir == "" {
+		if dir, err = os.MkdirTemp("", name); err != nil {
+			return nil, nil, fmt.Errorf("%w: %w", ErrStore, err)
+		}
+		remove = func() { _ = os.RemoveAll(dir) }
+	}
+	store, err = New(dir)
+	if err != nil {
+		remove()
+		return nil, nil, err
+	}
+	return store, func() {
+		_ = store.Close() // shutting down; nothing to do about a failure
+		remove()
+	}, nil
+}
+
 // Close removes the uploads that weren't committed. An upload still being
 // written then fails to commit.
 func (s *Store) Close() error {

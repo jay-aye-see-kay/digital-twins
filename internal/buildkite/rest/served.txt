@@ -2,10 +2,25 @@
 # (operationId), one a line. The generator (gen) makes a typed server of exactly
 # these, so one listed here doesn't compile until service.go implements it; every
 # other operation answers "not implemented" (docs/buildkite.md, "Serving an
-# operation"). The file merges as the union of both sides' lines (.gitattributes),
+# operation"). One followed by "by hand" isn't generated: its answer isn't one body
+# of JSON, and rest.go's hands has it. The file merges as the union of both sides' lines (.gitattributes),
 # and a line listed twice is refused: remove one.
 access-token/get-current-token
 access-token/revoke-current-token
+agents/get-agent
+agents/list-agents
+agents/pause-agent
+agents/resume-agent
+agents/stop-agent
+artifacts/delete-artifact
+artifacts/delete-artifact-in-build
+artifacts/download-artifact
+artifacts/download-artifact-in-build
+artifacts/get-artifact
+artifacts/get-artifact-in-build
+artifacts/list-artifacts-for-build
+artifacts/list-artifacts-for-job
+artifacts/list-artifacts-for-job-in-build
 builds/cancel-build
 builds/create-build
 builds/get-build
@@ -15,7 +30,19 @@ builds/list-builds-for-pipeline
 clusters/get-cluster
 clusters/list-clusters
 jobs/get-job
+jobs/get-job-env by hand
+jobs/get-job-env-as-txt by hand
+jobs/get-job-env-as-txt-in-build by hand
+jobs/get-job-env-in-build by hand
 jobs/get-job-in-build
+jobs/get-job-log by hand
+jobs/get-job-log-as-html by hand
+jobs/get-job-log-as-html-in-build by hand
+jobs/get-job-log-as-txt by hand
+jobs/get-job-log-as-txt-in-build by hand
+jobs/get-job-log-in-build by hand
+jobs/get-log-size-without-downloading by hand
+jobs/get-log-size-without-downloading-in-build by hand
 jobs/list-jobs
 organizations/get-organization
 organizations/list-organizations

@@ -84,13 +84,16 @@ func (p BuildCreated) check(d *Domain, ev eventlog.Event) error {
 	return pipedomain.Refused(refusals) //nolint:wrapcheck // as above
 }
 
-func (p BuildCreated) apply(d *Domain) {
+func (p BuildCreated) apply(d *Domain, _ eventlog.Event) {
 	id, b, err := d.pipes.Buildable(p.Organization, p.Pipeline)
 	if err != nil {
 		return
 	}
 	planned, _ := PlanSteps(b)
-	made := &build{branch: p.Branch, planned: planned, queues: b.Queues, reports: make([]jobs.Report, len(planned.Steps))}
+	made := &build{branch: p.Branch, cluster: d.pipes.ClusterOf(p.Organization, p.Pipeline)}
+	if err := made.add(planned, nil); err != nil {
+		return // which check refuses
+	}
 	made.derive()
 	d.builds[id] = append(d.builds[id], made)
 }
@@ -194,7 +197,7 @@ func (p BuildCanceled) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p BuildCanceled) apply(d *Domain) {
+func (p BuildCanceled) apply(d *Domain, _ eventlog.Event) {
 	if b, err := d.build(p.BuildRef); err == nil {
 		b.canceled = true
 		b.derive()

@@ -21,7 +21,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/links"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
@@ -51,28 +53,50 @@ type Readers struct {
 	Builds    *buildproj.Reader
 }
 
+// Config is what the API is made of.
+type Config struct {
+	Clock  Clock
+	Read   Readers
+	Limits *ratelimit.Limiter
+	Writer Writer
+	// Blobs is the store of logs and artifacts, or nil for a twin that has none.
+	Blobs *blob.Store
+	Links links.Signer
+	// URL, if not empty, is the origin that the addresses in bodies and Link headers are
+	// rooted at, in place of the one each request reached.
+	URL string
+}
+
+// Later is a writer of answers that can hold one back until the twin is let go, so that
+// a log or an artifact, which can be large, is sent with nobody waiting. The answer's
+// header is what was set before; f writes the rest. With any other writer the answer is
+// sent at once.
+type Later interface {
+	Later(f func(w http.ResponseWriter, r *http.Request))
+}
+
 // Handler is the REST API. It must run holding the twin (engine.Shell.Exclusive),
 // one request at a time.
 type Handler struct {
-	clock  Clock
-	read   Readers
-	limits *ratelimit.Limiter
+	Config
+
 	routes *router
 	api    *oas.Server
-	// apiURL is the origin of the API's own addresses, or "" for the one each
-	// request reached.
-	apiURL string
+	// hands are the operations that are served by hand (served.txt).
+	hands map[string]func(ctx context.Context) error
 }
 
-// New returns the REST handler. apiURL, if not empty, is the origin that the
-// addresses in bodies and Link headers are rooted at.
-func New(clock Clock, read Readers, limits *ratelimit.Limiter, writer Writer, apiURL string) (*Handler, error) {
-	h := &Handler{clock: clock, read: read, limits: limits, routes: newRouter(operations), apiURL: strings.TrimRight(apiURL, "/")}
+// New returns the REST handler.
+func New(cfg Config) (*Handler, error) {
+	cfg.URL = strings.TrimRight(cfg.URL, "/")
+	h := &Handler{Config: cfg, routes: newRouter(operations)}
 	disagree := func(w http.ResponseWriter, r *http.Request) {
 		failed(r.Context(), w, r, fmt.Errorf("%w: %s %s", ErrRouting, r.Method, r.URL.EscapedPath()))
 	}
+	s := &service{cfg}
+	h.hands = s.hands()
 	var err error
-	h.api, err = oas.NewServer(&service{read: read, writer: writer},
+	h.api, err = oas.NewServer(s,
 		oas.WithErrorHandler(failed),
 		oas.WithNotFound(disagree),
 		oas.WithMethodNotAllowed(func(w http.ResponseWriter, r *http.Request, _ string) { disagree(w, r) }),
@@ -81,6 +105,20 @@ func New(clock Clock, read Readers, limits *ratelimit.Limiter, writer Writer, ap
 		return nil, fmt.Errorf("rest: %w", err)
 	}
 	return h, nil
+}
+
+// hands has each operation of served.txt that is "by hand".
+func (s *service) hands() map[string]func(ctx context.Context) error {
+	out := map[string]func(ctx context.Context) error{}
+	for _, where := range []string{"", "-in-build"} {
+		out["jobs/get-job-env"+where] = s.jobEnv
+		out["jobs/get-job-env-as-txt"+where] = s.jobEnv
+		out["jobs/get-job-log"+where] = s.jobLog
+		out["jobs/get-job-log-as-html"+where] = s.jobLog
+		out["jobs/get-job-log-as-txt"+where] = s.jobLog
+		out["jobs/get-log-size-without-downloading"+where] = s.jobLogSize
+	}
+	return out
 }
 
 // ServeHTTP answers a request.
@@ -92,23 +130,50 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	path := r.URL.EscapedPath()
 	op, ok := h.routes.match(r.Method, path)
-	x := &exchange{op: op, api: h.origin(r), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header()}
+	x := &exchange{op: op, api: h.origin(r), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header(), asked: r}
 	ctx := context.WithValue(r.Context(), exchangeKey{}, x)
 	r = r.WithContext(ctx)
 	err := x.fail(http.StatusNotFound, msgNotFound)
 	switch {
 	case ok:
 		err = h.admit(x, r)
+	case strings.HasPrefix(path, links.Path):
+		err = h.download(ctx, x, r)
 	case strings.HasPrefix(path, deliveries):
 		err = x.notImplemented("a webhook from a source provider")
+	}
+	if err == nil && op.byHand {
+		err = h.byHand(ctx, op)
 	}
 	if err != nil {
 		failed(ctx, w, r, err)
 		return
 	}
+	if x.after != nil {
+		if held, ok := w.(Later); ok {
+			held.Later(x.after)
+			return
+		}
+		x.after(w, r)
+		return
+	}
 	r.Method = op.method // a HEAD of a GET
 	r.URL = &url.URL{Path: literal(x.path), RawPath: x.path, RawQuery: r.URL.RawQuery}
 	h.api.ServeHTTP(w, r)
+}
+
+func (h *Handler) byHand(ctx context.Context, op operation) error {
+	serve, ok := h.hands[op.id]
+	if !ok {
+		return fmt.Errorf("%w: nothing serves %s by hand", ErrRouting, op.id)
+	}
+	if err := serve(ctx); err != nil {
+		return err
+	}
+	if exchangeFrom(ctx).after == nil {
+		return fmt.Errorf("%w: %s gave no answer", ErrRouting, op.id)
+	}
+	return nil
 }
 
 // admit is what comes before every operation, and its refusals in their order. The
@@ -161,8 +226,8 @@ func (x *exchange) checkQuery(raw string) error {
 // origin is where the API's addresses are rooted: Buildkite's are at
 // api.buildkite.com, and a client that follows one has to come back to the twin.
 func (h *Handler) origin(r *http.Request) string {
-	if h.apiURL != "" {
-		return h.apiURL
+	if h.URL != "" {
+		return h.URL
 	}
 	scheme := "http"
 	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {

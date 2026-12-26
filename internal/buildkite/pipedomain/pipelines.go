@@ -97,6 +97,7 @@ func (p PipelineCreated) Resolve(taken Taken) (slug string, refusals []Refusal) 
 func (p PipelineCreated) apply(d *Domain) {
 	slug, _ := p.Resolve(d.taken(p.Organization, ""))
 	d.made++
+	d.there[d.made] = true
 	made := &pipeline{id: d.made, name: p.Name, cluster: d.clusters[clusterName{p.Organization, p.Cluster}], settings: DefaultSettings().With(p.ProviderSettings)}
 	made.Configuration = p.Configuration
 	made.set(p.Options, made.settings)
@@ -277,5 +278,7 @@ func (p PipelineDeleted) check(d *Domain) error {
 }
 
 func (p PipelineDeleted) apply(d *Domain) {
-	delete(d.pipelines, pipelineSlug{p.Organization, p.Pipeline})
+	at := pipelineSlug{p.Organization, p.Pipeline}
+	delete(d.there, d.pipelines[at].id)
+	delete(d.pipelines, at)
 }

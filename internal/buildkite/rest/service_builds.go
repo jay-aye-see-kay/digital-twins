@@ -55,7 +55,7 @@ func (s *service) listBuilds(ctx context.Context, f buildproj.Filter) ([]oas.Bui
 	}
 	with.atWork = f.AtWork
 	p := x.page()
-	got, err := s.read.Builds.Builds(ctx, x.token.Organization.ID, f, p.args())
+	got, err := s.Read.Builds.Builds(ctx, x.token.Organization.ID, f, p.args())
 	if err != nil {
 		return nil, fmt.Errorf("list: %w", err)
 	}
@@ -240,13 +240,13 @@ func (s *service) BuildsCreateBuild(ctx context.Context, params oas.BuildsCreate
 		}
 		made.Author, faults = author, append(faults, f...)
 	}
-	buildable, err := s.read.Pipelines.Buildable(ctx, p.ID)
+	buildable, err := s.Read.Pipelines.Buildable(ctx, p.ID)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	var earlier []string
 	if buildable.Replaces() {
-		if earlier, err = s.read.Builds.StatesOf(ctx, p.ID, in.Branch); err != nil {
+		if earlier, err = s.Read.Builds.StatesOf(ctx, p.ID, in.Branch); err != nil {
 			return nil, err //nolint:wrapcheck // as above
 		}
 	}
@@ -261,7 +261,7 @@ func (s *service) BuildsCreateBuild(ctx context.Context, params oas.BuildsCreate
 	if err != nil {
 		return nil, err
 	}
-	b, err := s.read.Builds.ByID(ctx, ev.Seq)
+	b, err := s.Read.Builds.ByID(ctx, ev.Seq)
 	if err != nil {
 		return nil, fmt.Errorf("read it back: %w", err)
 	}
@@ -275,7 +275,7 @@ func (s *service) author(ctx context.Context, name, email *string) (string, []fa
 	if email == nil {
 		return "", []fault{{"author.email", "no page says what an author without one is", true}}, nil
 	}
-	user, err := s.read.Who.Member(ctx, exchangeFrom(ctx).token.Organization.ID, *email)
+	user, err := s.Read.Who.Member(ctx, exchangeFrom(ctx).token.Organization.ID, *email)
 	switch {
 	case errors.Is(err, orgproj.ErrNotFound):
 		return "", []fault{{"author.email", unknown, true}}, nil
@@ -302,7 +302,7 @@ func (s *service) BuildsCancelBuild(ctx context.Context, params oas.BuildsCancel
 	if _, err := s.append(ctx, builddomain.BuildCanceled{BuildRef: ref}); err != nil {
 		return nil, err
 	}
-	if b, err = s.read.Builds.ByID(ctx, b.ID); err != nil {
+	if b, err = s.Read.Builds.ByID(ctx, b.ID); err != nil {
 		return nil, fmt.Errorf("read it back: %w", err)
 	}
 	return s.answerBuild(ctx, b, parts{jobs: true, pipeline: true})
@@ -320,7 +320,7 @@ func (s *service) build(ctx context.Context, slug, number string) (pipeproj.Pipe
 	if err != nil || strconv.Itoa(n) != number {
 		return p, buildproj.Build{}, x.fail(http.StatusNotFound, msgNoBuild)
 	}
-	b, err := s.read.Builds.Build(ctx, p.ID, n)
+	b, err := s.Read.Builds.Build(ctx, p.ID, n)
 	return p, b, x.found(err, msgNoBuild)
 }
 
@@ -343,11 +343,11 @@ func (s *service) builds(ctx context.Context, list []buildproj.Build, with parts
 			pipelineIDs = append(pipelineIDs, b.PipelineID)
 		}
 	}
-	pipelines, err := s.read.Pipelines.ByID(ctx, pipelineIDs)
+	pipelines, err := s.Read.Pipelines.ByID(ctx, pipelineIDs)
 	if err != nil {
 		return nil, fmt.Errorf("the builds' pipelines: %w", err)
 	}
-	counts, err := s.read.Builds.Counts(ctx, pipelineIDs)
+	counts, err := s.Read.Builds.Counts(ctx, pipelineIDs)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
@@ -357,9 +357,13 @@ func (s *service) builds(ctx context.Context, list []buildproj.Build, with parts
 	}
 	var jobsOf map[int64][]buildproj.Job
 	if with.jobs || with.counts {
-		if jobsOf, err = s.read.Builds.JobsOf(ctx, buildIDs, with.atWork); err != nil {
+		if jobsOf, err = s.Read.Builds.JobsOf(ctx, buildIDs, with.atWork); err != nil {
 			return nil, err //nolint:wrapcheck // it says what it is
 		}
+	}
+	agents, err := s.agentsOf(ctx, slices.Concat(slices.Collect(maps.Values(jobsOf))...))
+	if err != nil {
+		return nil, err
 	}
 	all := make([]object, len(list))
 	for i, b := range list {
@@ -372,7 +376,7 @@ func (s *service) builds(ctx context.Context, list []buildproj.Build, with parts
 		for _, j := range jobsOf[b.ID] {
 			states[j.REST]++
 			if len(with.jobStates) == 0 || slices.Contains(with.jobStates, j.REST) {
-				bodies = append(bodies, x.job(at, j))
+				bodies = append(bodies, x.job(at, j, agents))
 			}
 		}
 		if with.jobs {
@@ -383,6 +387,18 @@ func (s *service) builds(ctx context.Context, list []buildproj.Build, with parts
 		}
 	}
 	return all, nil
+}
+
+// agentsOf are the agents that have or had some jobs, by their IDs.
+func (s *service) agentsOf(ctx context.Context, list []buildproj.Job) (map[int64]buildproj.Agent, error) {
+	var ids []int64
+	for _, j := range list {
+		if j.Agent != nil {
+			ids = append(ids, *j.Agent)
+		}
+	}
+	slices.Sort(ids)
+	return s.Read.Builds.AgentsByID(ctx, slices.Compact(ids)) //nolint:wrapcheck // it says what it is
 }
 
 // address is where a build is, in the API and among Buildkite's pages.

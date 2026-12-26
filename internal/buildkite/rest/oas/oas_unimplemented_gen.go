@@ -31,6 +31,132 @@ func (UnimplementedHandler) AccessTokenRevokeCurrentToken(ctx context.Context) e
 	return ht.ErrNotImplemented
 }
 
+// AgentsGetAgent implements agents/get-agent operation.
+//
+// Get an agent.
+//
+// GET /v2/organizations/{org.slug}/agents/{id}
+func (UnimplementedHandler) AgentsGetAgent(ctx context.Context, params AgentsGetAgentParams) (r *Agent, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// AgentsListAgents implements agents/list-agents operation.
+//
+// List agents.
+//
+// GET /v2/organizations/{org.slug}/agents
+func (UnimplementedHandler) AgentsListAgents(ctx context.Context, params AgentsListAgentsParams) (r []Agent, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// AgentsPauseAgent implements agents/pause-agent operation.
+//
+// Pause an agent.
+//
+// PUT /v2/organizations/{org.slug}/agents/{id}/pause
+func (UnimplementedHandler) AgentsPauseAgent(ctx context.Context, params AgentsPauseAgentParams) error {
+	return ht.ErrNotImplemented
+}
+
+// AgentsResumeAgent implements agents/resume-agent operation.
+//
+// Resume an agent.
+//
+// PUT /v2/organizations/{org.slug}/agents/{id}/resume
+func (UnimplementedHandler) AgentsResumeAgent(ctx context.Context, params AgentsResumeAgentParams) error {
+	return ht.ErrNotImplemented
+}
+
+// AgentsStopAgent implements agents/stop-agent operation.
+//
+// Stop an agent.
+//
+// PUT /v2/organizations/{org.slug}/agents/{id}/stop
+func (UnimplementedHandler) AgentsStopAgent(ctx context.Context, params AgentsStopAgentParams) error {
+	return ht.ErrNotImplemented
+}
+
+// ArtifactsDeleteArtifact implements artifacts/delete-artifact operation.
+//
+// Delete an artifact.
+//
+// DELETE /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}
+func (UnimplementedHandler) ArtifactsDeleteArtifact(ctx context.Context, params ArtifactsDeleteArtifactParams) error {
+	return ht.ErrNotImplemented
+}
+
+// ArtifactsDeleteArtifactInBuild implements artifacts/delete-artifact-in-build operation.
+//
+// Delete an artifact.
+//
+// DELETE /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}
+func (UnimplementedHandler) ArtifactsDeleteArtifactInBuild(ctx context.Context, params ArtifactsDeleteArtifactInBuildParams) error {
+	return ht.ErrNotImplemented
+}
+
+// ArtifactsDownloadArtifact implements artifacts/download-artifact operation.
+//
+// Download an artifact.
+//
+// GET /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}/download
+func (UnimplementedHandler) ArtifactsDownloadArtifact(ctx context.Context, params ArtifactsDownloadArtifactParams) (r *ArtifactDownload, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ArtifactsDownloadArtifactInBuild implements artifacts/download-artifact-in-build operation.
+//
+// Download an artifact.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}/download
+func (UnimplementedHandler) ArtifactsDownloadArtifactInBuild(ctx context.Context, params ArtifactsDownloadArtifactInBuildParams) (r *ArtifactDownload, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ArtifactsGetArtifact implements artifacts/get-artifact operation.
+//
+// Get an artifact.
+//
+// GET /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}
+func (UnimplementedHandler) ArtifactsGetArtifact(ctx context.Context, params ArtifactsGetArtifactParams) (r *Artifact, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ArtifactsGetArtifactInBuild implements artifacts/get-artifact-in-build operation.
+//
+// Get an artifact.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}
+func (UnimplementedHandler) ArtifactsGetArtifactInBuild(ctx context.Context, params ArtifactsGetArtifactInBuildParams) (r *Artifact, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ArtifactsListArtifactsForBuild implements artifacts/list-artifacts-for-build operation.
+//
+// List artifacts for a build.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/artifacts
+func (UnimplementedHandler) ArtifactsListArtifactsForBuild(ctx context.Context, params ArtifactsListArtifactsForBuildParams) (r []Artifact, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ArtifactsListArtifactsForJob implements artifacts/list-artifacts-for-job operation.
+//
+// List artifacts for a job.
+//
+// GET /v2/organizations/{org.slug}/jobs/{job.id}/artifacts
+func (UnimplementedHandler) ArtifactsListArtifactsForJob(ctx context.Context, params ArtifactsListArtifactsForJobParams) (r []Artifact, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ArtifactsListArtifactsForJobInBuild implements artifacts/list-artifacts-for-job-in-build operation.
+//
+// List artifacts for a job.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts
+func (UnimplementedHandler) ArtifactsListArtifactsForJobInBuild(ctx context.Context, params ArtifactsListArtifactsForJobInBuildParams) (r []Artifact, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // BuildsCancelBuild implements builds/cancel-build operation.
 //
 // Cancel a build.

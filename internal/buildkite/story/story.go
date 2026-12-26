@@ -10,6 +10,12 @@
 //	acme.Build("api", "main", "HEAD", "Try it").Run(0, 1)
 //	seed, err := w.JSONL()
 //
+// An agent that is named takes a job and leaves a log and more:
+//
+//	acme.Agent("ci-1", "Default cluster", "queue=deploy")
+//	acme.Build("api", "main", "HEAD", "Try it").By("ci-1").Accept(0).Start(0).
+//		Log(0, "--- Tests\n").Upload(0, "steps: [{command: deploy}]").Finish(0, 0)
+//
 // It has no rules of its own. Every step appends an event to a real log with the
 // twin's domains, so what the twin would refuse, the story does. The first failure
 // is kept, and every later step does nothing: Err and what reads the story out
@@ -28,6 +34,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
@@ -48,9 +55,13 @@ type World struct {
 }
 
 // New begins a story at a time: whole seconds in UTC.
-func New(start time.Time) *World {
+func New(start time.Time) *World { return WithBlobs(start, blob.InlineOnly{}) }
+
+// WithBlobs is New for a story that names logs and artifacts too large for their events,
+// which are in blobs already.
+func WithBlobs(start time.Time, blobs blob.Source) *World {
 	w := &World{cursor: start, step: time.Second, builds: map[[2]string]int{}}
-	w.log, w.err = eventlog.New(nil, twin.Domains)
+	w.log, w.err = eventlog.New(nil, twin.Domains(blobs))
 	return w
 }
 
@@ -156,6 +167,13 @@ func (o *Organization) Pipeline(name, cluster, repository, configuration string)
 	return o
 }
 
+// Agent has the administrator start an agent in a cluster, with tags such as
+// queue=deploy. One that differs is told with Do.
+func (o *Organization) Agent(name, cluster string, tags ...string) *Organization {
+	o.w.Do(o.admin, builddomain.AgentConnected{Organization: o.slug, Name: name, Cluster: cluster, Tags: tags})
+	return o
+}
+
 // Build has the administrator ask for a build of a pipeline, by its slug. One that
 // differs is told with Do, and spoken of with TheBuild, as is one of a pipeline whose
 // slug has changed.
@@ -166,35 +184,62 @@ func (o *Organization) Build(pipeline, branch, commit, message string) *Build {
 
 // TheBuild is a build that there is, by its number.
 func (o *Organization) TheBuild(pipeline string, number int) *Build {
-	return &Build{o: o, ref: builddomain.BuildRef{Organization: o.slug, Pipeline: pipeline, Build: number}}
+	return &Build{o: o, ref: builddomain.BuildRef{Organization: o.slug, Pipeline: pipeline, Build: number}, reporter: eventlog.HarnessActor}
 }
 
-// Build is a build of the story. Its jobs are spoken of by their places in it, from 0.
+// Build is a build of the story. Its jobs are spoken of by their numbers, in the order
+// they were made, from 0.
 type Build struct {
-	o   *Organization
-	ref builddomain.BuildRef
+	o        *Organization
+	ref      builddomain.BuildRef
+	reporter string // of its jobs: an actor
 }
 
-func (b *Build) job(n int) builddomain.JobRef {
+// By is the build as an agent reports of its jobs, by its name. Until then the harness
+// does, and says of no agent that it has one.
+func (b *Build) By(agent string) *Build {
+	return &Build{o: b.o, ref: b.ref, reporter: builddomain.AgentActor(b.o.slug, agent)}
+}
+
+func (b *Build) report(p eventlog.Payload) *Build {
+	b.o.w.Do(b.reporter, p)
+	return b
+}
+
+// Job names a job of the build, for an event that Do tells.
+func (b *Build) Job(n int) builddomain.JobRef {
 	return builddomain.JobRef{BuildRef: b.ref, Job: &n}
 }
 
-// Accept has an agent take a job, which the harness tells of.
+// Accept has an agent take a job.
 func (b *Build) Accept(job int) *Build {
-	b.o.w.Do(eventlog.HarnessActor, builddomain.JobAccepted{JobRef: b.job(job)})
-	return b
+	return b.report(builddomain.JobAccepted{JobRef: b.Job(job)})
 }
 
 // Start has the agent that took a job begin it.
 func (b *Build) Start(job int) *Build {
-	b.o.w.Do(eventlog.HarnessActor, builddomain.JobStarted{JobRef: b.job(job)})
-	return b
+	return b.report(builddomain.JobStarted{JobRef: b.Job(job)})
 }
 
 // Finish has a job that runs end with an exit status.
 func (b *Build) Finish(job, exit int) *Build {
-	b.o.w.Do(eventlog.HarnessActor, builddomain.JobFinished{JobRef: b.job(job), ExitStatus: &exit})
-	return b
+	return b.report(builddomain.JobFinished{JobRef: b.Job(job), ExitStatus: &exit})
+}
+
+// Log has a job that runs write to its log.
+func (b *Build) Log(job int, text string) *Build {
+	return b.report(builddomain.JobLogWritten{JobRef: b.Job(job), Log: builddomain.Text(text)})
+}
+
+// Upload has a job that runs add steps to the build, given as YAML or JSON.
+func (b *Build) Upload(job int, definition string) *Build {
+	return b.report(builddomain.StepsUploaded{JobRef: b.Job(job), Definition: definition})
+}
+
+// Artifact has a job that runs leave a file.
+func (b *Build) Artifact(job int, path, mimeType, text string) *Build {
+	content := builddomain.Text(text)
+	return b.report(builddomain.ArtifactUploaded{JobRef: b.Job(job), Path: path, MimeType: mimeType, Content: &content})
 }
 
 // Run has a job taken, begun and ended.
