@@ -10,6 +10,8 @@
 
 **Evidence is the easiest of any twin**: npm's registry answers reads with no account. Only writes and refusals need one.
 
-**To settle first**: what a package the twin doesn't have answers. A 404 is honest and makes most installs fail, as their dependencies aren't there; passing it on to the real registry isn't deterministic; a seed made by recording a lockfile's packages may be the answer.
+**What it is for** (the owner, 2026-12-26): publishing, and asking about packages: their metadata, versions, history and download statistics, as a backend or a dashboard does. Installing a project from it isn't a main use. So the statistics API (`api.npmjs.org`) and search are in the first slices, not the tail.
 
-Depends on the engine's shell ([E1](buildkite-cards.md#e1-the-shell-takes-its-domains)). Then a design card, the extraction, and a first slice: install, publish, dist-tags, tokens and `whoami`, with the real client.
+**What isn't there is what npm says of it**: a package nobody published is npm's 404. No falling through to the real registry, and no special way to seed a project's dependencies.
+
+Depends on the engine's shell ([E1](buildkite-cards.md#e1-the-shell-takes-its-domains)). Then a design card, the extraction, and a first slice: publish, reads, dist-tags, tokens and `whoami` with the real client, and download counts.
