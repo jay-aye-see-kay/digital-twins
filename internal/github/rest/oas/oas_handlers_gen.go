@@ -325,6 +325,615 @@ func (s *Server) handleActionsGetWorkflowRunRequest(args [3]string, argsEscaped 
 	}
 }
 
+// handleActionsListJobsForWorkflowRunRequest handles actions/list-jobs-for-workflow-run operation.
+//
+// Lists jobs for a workflow run. You can use parameters to narrow the list of results. For more
+// information about using parameters, see [Parameters].
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs
+//
+// [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
+func (s *Server) handleActionsListJobsForWorkflowRunRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListJobsForWorkflowRunOperation,
+			ID:   "actions/list-jobs-for-workflow-run",
+		}
+	)
+	params, err := decodeActionsListJobsForWorkflowRunParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListJobsForWorkflowRunOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListJobsForWorkflowRunOperation,
+			OperationSummary: "List jobs for a workflow run",
+			OperationID:      "actions/list-jobs-for-workflow-run",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "run_id",
+					In:   "path",
+				}: params.RunID,
+				{
+					Name: "filter",
+					In:   "query",
+				}: params.Filter,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListJobsForWorkflowRunParams
+			Response = *ActionsListJobsForWorkflowRunOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListJobsForWorkflowRunParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListJobsForWorkflowRun(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListJobsForWorkflowRun(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListJobsForWorkflowRunResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListRepoWorkflowsRequest handles actions/list-repo-workflows operation.
+//
+// Lists the workflows in a repository.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/workflows
+func (s *Server) handleActionsListRepoWorkflowsRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListRepoWorkflowsOperation,
+			ID:   "actions/list-repo-workflows",
+		}
+	)
+	params, err := decodeActionsListRepoWorkflowsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListRepoWorkflowsOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListRepoWorkflowsOperation,
+			OperationSummary: "List repository workflows",
+			OperationID:      "actions/list-repo-workflows",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListRepoWorkflowsParams
+			Response = *ActionsListRepoWorkflowsOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListRepoWorkflowsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListRepoWorkflows(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListRepoWorkflows(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListRepoWorkflowsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListWorkflowRunArtifactsRequest handles actions/list-workflow-run-artifacts operation.
+//
+// Lists artifacts for a workflow run.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts
+func (s *Server) handleActionsListWorkflowRunArtifactsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListWorkflowRunArtifactsOperation,
+			ID:   "actions/list-workflow-run-artifacts",
+		}
+	)
+	params, err := decodeActionsListWorkflowRunArtifactsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListWorkflowRunArtifactsOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListWorkflowRunArtifactsOperation,
+			OperationSummary: "List workflow run artifacts",
+			OperationID:      "actions/list-workflow-run-artifacts",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "run_id",
+					In:   "path",
+				}: params.RunID,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "name",
+					In:   "query",
+				}: params.Name,
+				{
+					Name: "direction",
+					In:   "query",
+				}: params.Direction,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListWorkflowRunArtifactsParams
+			Response = *ActionsListWorkflowRunArtifactsOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListWorkflowRunArtifactsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListWorkflowRunArtifacts(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListWorkflowRunArtifacts(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListWorkflowRunArtifactsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListWorkflowRunsRequest handles actions/list-workflow-runs operation.
+//
+// List all workflow runs for a workflow. You can replace `workflow_id` with the workflow file name.
+// For example, you could use `main.yaml`. You can use parameters to narrow the list of results. For
+// more information about using parameters, see [Parameters].
+//
+// # Anyone with read access to the repository can use this endpoint
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// This endpoint will return up to 1,000 results for each search when using the following parameters:
+// `actor`, `branch`, `check_suite_id`, `created`, `event`, `head_sha`, `status`.
+//
+// GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs
+//
+// [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
+func (s *Server) handleActionsListWorkflowRunsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListWorkflowRunsOperation,
+			ID:   "actions/list-workflow-runs",
+		}
+	)
+	params, err := decodeActionsListWorkflowRunsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListWorkflowRunsOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListWorkflowRunsOperation,
+			OperationSummary: "List workflow runs for a workflow",
+			OperationID:      "actions/list-workflow-runs",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "workflow_id",
+					In:   "path",
+				}: params.WorkflowID,
+				{
+					Name: "actor",
+					In:   "query",
+				}: params.Actor,
+				{
+					Name: "branch",
+					In:   "query",
+				}: params.Branch,
+				{
+					Name: "event",
+					In:   "query",
+				}: params.Event,
+				{
+					Name: "status",
+					In:   "query",
+				}: params.Status,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "created",
+					In:   "query",
+				}: params.Created,
+				{
+					Name: "exclude_pull_requests",
+					In:   "query",
+				}: params.ExcludePullRequests,
+				{
+					Name: "check_suite_id",
+					In:   "query",
+				}: params.CheckSuiteID,
+				{
+					Name: "head_sha",
+					In:   "query",
+				}: params.HeadSha,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListWorkflowRunsParams
+			Response = *ActionsListWorkflowRunsOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListWorkflowRunsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListWorkflowRuns(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListWorkflowRuns(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListWorkflowRunsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListWorkflowRunsForRepoRequest handles actions/list-workflow-runs-for-repo operation.
+//
+// Lists all workflow runs for a repository. You can use parameters to narrow the list of results. For
+// more information about using parameters, see [Parameters].
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// This endpoint will return up to 1,000 results for each search when using the following parameters:
+// `actor`, `branch`, `check_suite_id`, `created`, `event`, `head_sha`, `status`.
+//
+// GET /repos/{owner}/{repo}/actions/runs
+//
+// [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
+func (s *Server) handleActionsListWorkflowRunsForRepoRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListWorkflowRunsForRepoOperation,
+			ID:   "actions/list-workflow-runs-for-repo",
+		}
+	)
+	params, err := decodeActionsListWorkflowRunsForRepoParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsListWorkflowRunsForRepoRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListWorkflowRunsForRepoOperation,
+			OperationSummary: "List workflow runs for a repository",
+			OperationID:      "actions/list-workflow-runs-for-repo",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "actor",
+					In:   "query",
+				}: params.Actor,
+				{
+					Name: "branch",
+					In:   "query",
+				}: params.Branch,
+				{
+					Name: "event",
+					In:   "query",
+				}: params.Event,
+				{
+					Name: "status",
+					In:   "query",
+				}: params.Status,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "created",
+					In:   "query",
+				}: params.Created,
+				{
+					Name: "exclude_pull_requests",
+					In:   "query",
+				}: params.ExcludePullRequests,
+				{
+					Name: "check_suite_id",
+					In:   "query",
+				}: params.CheckSuiteID,
+				{
+					Name: "head_sha",
+					In:   "query",
+				}: params.HeadSha,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListWorkflowRunsForRepoParams
+			Response = ActionsListWorkflowRunsForRepoRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListWorkflowRunsForRepoParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListWorkflowRunsForRepo(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListWorkflowRunsForRepo(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListWorkflowRunsForRepoResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActivityCheckRepoIsStarredByAuthenticatedUserRequest handles activity/check-repo-is-starred-by-authenticated-user operation.
 //
 // Whether the authenticated user has starred the repository.

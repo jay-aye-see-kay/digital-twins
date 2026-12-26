@@ -576,6 +576,10 @@ models:
       creator: { resolver: true }
       matchingPullRequests: { resolver: true }
       repository: { resolver: true }
+  # Card 305: a workflow's runs.
+  Workflow:
+    fields:
+      runs: { resolver: true }
   StatusContext:
     fields:
       avatarUrl: { resolver: true }

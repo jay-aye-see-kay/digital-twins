@@ -22,6 +22,8 @@ import (
 type Memo struct {
 	mu             sync.Mutex
 	reviewComments map[memoKey]ReviewComment
+	// commits are those PreloadCommits read: Commit keeps none itself.
+	commits map[commitKey]Commit
 }
 
 type memoKey struct {
@@ -30,11 +32,18 @@ type memoKey struct {
 	id              int64
 }
 
+// commitKey is a commit of the repository whose ID the memoKey has.
+type commitKey struct {
+	memoKey
+
+	sha string
+}
+
 type memoCtxKey struct{}
 
 // WithMemo returns ctx with a new, empty Memo for the reads made with it.
 func WithMemo(ctx context.Context) context.Context {
-	return context.WithValue(ctx, memoCtxKey{}, &Memo{reviewComments: map[memoKey]ReviewComment{}})
+	return context.WithValue(ctx, memoCtxKey{}, &Memo{reviewComments: map[memoKey]ReviewComment{}, commits: map[commitKey]Commit{}})
 }
 
 // memoOf is ctx's Memo, or nil (which keeps nothing).
@@ -66,4 +75,20 @@ func (m *Memo) keepReviewComment(k memoKey, c ReviewComment) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.reviewComments[k] = c
+}
+
+func (m *Memo) commit(k commitKey) (Commit, bool) {
+	if m == nil {
+		return Commit{}, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.commits[k]
+	return c, ok
+}
+
+func (m *Memo) keepCommit(k commitKey, c Commit) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.commits[k] = c
 }

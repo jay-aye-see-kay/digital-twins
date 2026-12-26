@@ -186,3 +186,54 @@ func headCommit(r reply) map[string]any {
 	commits := obj(obj(obj(obj(r.Data)["repository"])["pullRequest"])["commits"])
 	return obj(obj(arr(commits["nodes"])[0])["commit"])
 }
+
+// TestWorkflowRuns: Workflow.runs is newest first, and oldest first when asked, with
+// cursors that page both ways and a count of them all.
+func TestWorkflowRuns(t *testing.T) {
+	t.Parallel()
+	f := readBase(t)
+	r := f.ask("dana", `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { commits(last: 1) { nodes { commit {
+  checkSuites(first: 1) { nodes { workflowRun { workflow { id } } } } } } } } } }`)
+	workflow := str(lookup(headCommit(r), "checkSuites", "nodes", 0, "workflowRun", "workflow", "id"))
+	runs := func(args string) (numbers string, page any) {
+		t.Helper()
+		r := f.ask("dana", fmt.Sprintf(`{ node(id: %q) { ... on Workflow { runs(%s) { totalCount
+			pageInfo { hasNextPage hasPreviousPage endCursor startCursor } edges { cursor node { runNumber } } nodes { runNumber checkSuite { conclusion } workflow { id } } } } } }`, workflow, args))
+		if len(r.Errors) != 0 {
+			t.Fatalf("%s: %s", args, r.Raw)
+		}
+		conn := lookup(r.Data, "node", "runs")
+		if num(lookup(conn, "totalCount")) != 2 {
+			t.Errorf("%s: %s", args, r.Raw)
+		}
+		nodes := arr(lookup(conn, "nodes"))
+		got := make([]string, 0, len(nodes))
+		for _, n := range nodes {
+			if str(lookup(n, "checkSuite", "conclusion")) != "SUCCESS" || str(lookup(n, "workflow", "id")) != workflow {
+				t.Errorf("%s: %v", args, n)
+			}
+			got = append(got, fmt.Sprint(num(lookup(n, "runNumber"))))
+		}
+		return strings.Join(got, " "), lookup(conn, "pageInfo")
+	}
+	for args, want := range map[string]string{
+		"first: 5": "2 1", "last: 1": "1",
+		"first: 5, orderBy: {field: CREATED_AT, direction: ASC}":  "1 2",
+		"first: 5, orderBy: {field: CREATED_AT, direction: DESC}": "2 1",
+	} {
+		if got, _ := runs(args); got != want {
+			t.Errorf("%s: %s, want %s", args, got, want)
+		}
+	}
+	first, page := runs("first: 1")
+	if first != "2" || !flag(lookup(page, "hasNextPage")) {
+		t.Errorf("the first page: %s %v", first, page)
+	}
+	second, page := runs(fmt.Sprintf("first: 1, after: %q", str(lookup(page, "endCursor"))))
+	if second != "1" || flag(lookup(page, "hasNextPage")) || !flag(lookup(page, "hasPreviousPage")) {
+		t.Errorf("the second page: %s %v", second, page)
+	}
+	if back, _ := runs(fmt.Sprintf("last: 1, before: %q", str(lookup(page, "startCursor")))); back != "2" {
+		t.Errorf("back: %s", back)
+	}
+}

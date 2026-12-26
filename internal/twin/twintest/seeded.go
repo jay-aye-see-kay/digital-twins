@@ -44,7 +44,9 @@ func Seeded(cfg twin.Config, seed []byte) (*twin.Twin, error) {
 // The image is of a twin of the base alone with its clock at the base's last
 // event, built for it when the second twin is asked for. It is about a megabyte
 // for the base world and is kept for the life of the binary, which is why a
-// base only one test loads has none.
+// base only one test loads has none. A twin that is closed leaves its database,
+// put back as the image has it, for the next (twin.Image.Reusing): a test must
+// close its twin for that, and may not use it after, which fails.
 //
 // A seed that doesn't begin with the base is its own base. A twin that can't
 // start from the image is built from its seed, every time: one with a blob
@@ -112,5 +114,5 @@ func imageOf(seed []byte) *twin.Image {
 	if errors.Join(err, tw.Close()) != nil {
 		return nil
 	}
-	return img
+	return img.Reusing()
 }

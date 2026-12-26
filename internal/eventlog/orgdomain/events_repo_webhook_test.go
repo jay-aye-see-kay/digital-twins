@@ -45,7 +45,7 @@ func TestRepoWebhookRefusals(t *testing.T) {
 		{"no event", "alice", repoHook(nil), eventlog.ErrInvalid, "no event"},
 		{"an event twice", "alice", repoHook(nil, "push", "push"), eventlog.ErrInvalid, "twice"},
 		{"all events and one", "alice", repoHook(nil, "push", "*"), eventlog.ErrInvalid, `"*"`},
-		{"an event the twin doesn't send", "alice", repoHook(nil, "workflow_run"), eventlog.ErrInvalid, `"workflow_run"`},
+		{"an event the twin doesn't send", "alice", repoHook(nil, "workflow_dispatch"), eventlog.ErrInvalid, `"workflow_dispatch"`},
 		{"an App's event", "alice", repoHook(nil, "installation"), eventlog.ErrInvalid, `can't subscribe to the webhook event "installation"`},
 		{"ping", "alice", repoHook(nil, "ping"), eventlog.ErrInvalid, `"ping"`},
 		{"another's configuration and an event of it", "alice", repoHook(nil, "check_run", "push"), eventlog.ErrExists, "in common"},

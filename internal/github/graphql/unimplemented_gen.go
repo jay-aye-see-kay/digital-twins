@@ -441,6 +441,12 @@ func (Unimplemented) UserStatus() exec.UserStatusResolver { return Unimplemented
 // UnimplementedUserStatus answers "not implemented" for every field of UserStatus.
 type UnimplementedUserStatus struct{}
 
+// Workflow returns exec.WorkflowResolver implementation.
+func (Unimplemented) Workflow() exec.WorkflowResolver { return UnimplementedWorkflow{} }
+
+// UnimplementedWorkflow answers "not implemented" for every field of Workflow.
+type UnimplementedWorkflow struct{}
+
 func (UnimplementedAddCommentPayload) TimelineEdge(ctx context.Context, obj *model.AddCommentPayload) (*model.IssueTimelineItemEdge, error) {
 	var zero *model.IssueTimelineItemEdge
 	return zero, notImplemented(ctx)
@@ -3235,5 +3241,9 @@ func (UnimplementedUserStatus) EmojiHTML(ctx context.Context, obj *model.UserSta
 }
 func (UnimplementedUserStatus) Organization(ctx context.Context, obj *model.UserStatus) (*model.Organization, error) {
 	var zero *model.Organization
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedWorkflow) Runs(ctx context.Context, obj *model.Workflow, after *string, before *string, first *int, last *int, orderBy *model.WorkflowRunOrder) (*model.WorkflowRunConnection, error) {
+	var zero *model.WorkflowRunConnection
 	return zero, notImplemented(ctx)
 }

@@ -90,6 +90,7 @@ type ResolverRoot interface {
 	UpdateIssuePayload() UpdateIssuePayloadResolver
 	User() UserResolver
 	UserStatus() UserStatusResolver
+	Workflow() WorkflowResolver
 }
 
 type DirectiveRoot struct {
@@ -10912,6 +10913,9 @@ type UserStatusResolver interface {
 	EmojiHTML(ctx context.Context, obj *model.UserStatus) (*string, error)
 
 	Organization(ctx context.Context, obj *model.UserStatus) (*model.Organization, error)
+}
+type WorkflowResolver interface {
+	Runs(ctx context.Context, obj *model.Workflow, after *string, before *string, first *int, last *int, orderBy *model.WorkflowRunOrder) (*model.WorkflowRunConnection, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -358697,7 +358701,8 @@ func (ec *executionContext) _Workflow_runs(ctx context.Context, field graphql.Co
 			return ec.fieldContext_Workflow_runs(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Runs, nil
+			fc := graphql.GetFieldContext(ctx)
+			return ec.Resolvers.Workflow().Runs(ctx, obj, fc.Args["after"].(*string), fc.Args["before"].(*string), fc.Args["first"].(*int), fc.Args["last"].(*int), fc.Args["orderBy"].(*model.WorkflowRunOrder))
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.WorkflowRunConnection) graphql.Marshaler {
@@ -358711,8 +358716,8 @@ func (ec *executionContext) fieldContext_Workflow_runs(ctx context.Context, fiel
 	fc = &graphql.FieldContext{
 		Object:     "Workflow",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_WorkflowRunConnection(ctx, field)
 		},
@@ -471075,47 +471080,48 @@ func (ec *executionContext) _Workflow(ctx context.Context, sel ast.SelectionSet,
 		case "createdAt":
 			out.Values[i] = ec._Workflow_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._Workflow_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "id":
 			out.Values[i] = ec._Workflow_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._Workflow_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "resourcePath":
 			out.Values[i] = ec._Workflow_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "runs":
-			out.Values[i] = ec._Workflow_runs(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Workflow_runs(ctx, field, obj)
+				})
 		case "state":
 			out.Values[i] = ec._Workflow_state(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._Workflow_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._Workflow_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

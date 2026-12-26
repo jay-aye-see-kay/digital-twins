@@ -1,6 +1,6 @@
 # GitHub Actions domain
 
-> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, and one of each over REST](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
+> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, one of each over REST, and their webhooks](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
 
 It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the log's [follow-ups and deadlines](event-log.md#an-event-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
 
@@ -13,7 +13,7 @@ How sure each rule is:
 | **M** | From memory of GitHub's docs or behaviour, written offline. **To be read again before a card relies on it** |
 | **I** | Inferred from a neighbouring rule |
 | **O** | Observed on [public repositories](public-ci.md#actions) on 2026-12-26: it supports a rule or refutes it, and never proves it |
-| **P** | A page of GitHub's documentation says so, [read that day](public-ci.md#sources) |
+| **P** | A page of GitHub's documentation says so, [read then or since](#sources) |
 | **(twin)** | The twin's own choice |
 | **A*n*** | An [open question](#open-questions) |
 
@@ -23,9 +23,11 @@ How sure each rule is:
 
 A run told by a seed or `/_twin/events`, with its plan; its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions that the domain and the projection both call: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `events_actions.go` beside it.
 
-Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by its ID.
+Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by its ID. The same bodies are sent by [webhooks](#webhooks) as a run and its jobs go on.
 
-Not yet: the lists, the webhooks, cancelling, re-runs, workflow files, and everything after them ([the cards](../tasks/backlog/actions-cards.md)). GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
+[The lists](#the-lists) of them, over REST, and `Workflow.runs` over GraphQL.
+
+Not yet: cancelling, re-runs, workflow files, and everything after them ([the cards](../tasks/backlog/actions-cards.md)). GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
 
 ## Decisions to make
 
@@ -202,30 +204,33 @@ A finished run only. The attempt goes up by one, and the jobs asked for are queu
 
 ## Webhooks
 
-For an App with Actions: read, and for a repository's and an organisation's own webhooks (D).
+Built: `workflow_run` and `workflow_job`, for an App with Actions: read, and for a repository's and an organisation's own webhooks (P, D). [How deliveries work](webhooks.md) is there. `workflow_dispatch` is a design still: `workflow_dispatched` sends it, without an action, to Apps with Contents: read (D).
 
-| Event | Action | Sent when |
-| --- | --- | --- |
-| `workflow_run` | `requested` | `workflow_run_requested`. Not for a re-run (M, A5) |
-|  | `in_progress` | The run's first job of an attempt starts |
-|  | `completed` | The derived status becomes `completed`, once an attempt |
-| `workflow_job` | `queued` | The twin queues a job |
-|  | `in_progress` | A report starts it. One of more steps sends nothing (M) |
-|  | `completed` | It has an outcome. For one skipped, without a `queued` before it (M, A6) |
-|  | `waiting` | Never: it waits for an environment's approval, which isn't modelled |
-| `workflow_dispatch` | (none) | `workflow_dispatched`, to Apps with Contents: read (D) |
+| Event | Action | Sent when | How sure |
+| --- | --- | --- | --- |
+| `workflow_run` | `requested` | `workflow_run_requested` | D, "was triggered". Not for a re-run (P) |
+|  | `in_progress` | A runner takes the first of the attempt's jobs, so once an attempt | D, "started processing on a runner"; that it is sent once is believed |
+|  | `completed` | The last job is over, once an attempt | P, "regardless of whether the workflow was successful" |
+| `workflow_job` | `queued` | The twin queues a job, which is once its needs are done | D, "was created" |
+|  | `in_progress` | The report that gives it its runner. A report of more steps sends nothing | D, "started processing on a runner"; nothing for steps, as there is no action for it (I) |
+|  | `completed` | It has an outcome, `skipped` too | P, "regardless of whether the job was successful"; D has `skipped` among the conclusions |
+|  | `waiting` | Never: it waits for an environment's approval, which isn't modelled |  |
 
-- **Payloads** are REST's own run, job and workflow. Differences in the schemas are listed as [any event's](webhooks.md#adding-an-event). `workflow_job`'s `deployment` is left out, being optional (D).
-- **`sender`** is who triggered the attempt (M, A7), not the bot.
-- **Order** (twin): `workflow_run` `requested`, `workflow_job`, `check_run`, `check_suite`, and `workflow_run`'s other two last, so a run is over after its jobs.
-- `check_run` and `check_suite` are sent for Actions as they are now.
-- A job told as finished without having started is withheld for `workflow_job`, as a check run is ([W6](webhooks.md#open-questions)).
+- **A run's `in_progress` isn't a change of its status**, which can go [back to `queued`](#derived-state). A run none of whose jobs a runner took, all skipped or cancelled first, goes from `requested` to `completed` (believed).
+- **A skipped job sends `completed` alone** (believed, A6): no runner processes it, and it is never queued. Nothing shows the `queued` that GitHub may send. A skipped matrix is one job, and one delivery.
+- **A job that one report starts and ends** has its `completed` sent. Its `in_progress` is [withheld](webhooks.md#driving-it), as is the run's if the run is over with it: there was no such state to tell of. A harness reports the start first.
+- **A job or a run that ends by [going stale](#derived-state)** sends nothing, and nothing shows it ([W14](webhooks.md#open-questions)).
+- **Payloads** are REST's own [run, job and workflow](#a-run-a-job-and-a-workflow), as a `GET` just after the event has them, with the `workflow` beside a run (D). So a run's status in `requested` is `queued` (A12), and in `in_progress` it is `queued` when another job is (A25): go by the action. `workflow_job`'s `deployment` is left out, being optional (D).
+- **What REST refuses by name is withheld**, that delivery alone: a run whose head repository isn't known, a skipped matrix whose jobs run on different labels.
+- **`sender`** is who triggered the attempt, for a job's too (believed, A7; the page says only "a GitHub user"). The [`check_run`](webhooks.md#events) of the same job is still sent by `github-actions[bot]`.
+- **Private repositories** (twin, A24). An App is told of the head repository and the pull requests its installation can read. An own webhook's payload is read as an owner, who may read more than whoever receives it: of a private repository it names only its own, and for an organisation's webhook the organisation's others. A pull request into another private repository is left out of `pull_requests`, and a run from another private repository is withheld. Its jobs, which name no other repository, are sent.
+- **Order** (twin, A23), within one event: `workflow_job`, `check_run`, `check_suite`, `workflow_run`, so a run is over after its jobs. A job's `completed` comes before the `queued` of those that needed it, and all of them before [a merge](event-log.md#an-event-the-twin-makes) they allow. All are due in the second of their cause; `webhook_delay` and [fault rules](webhooks.md#faults-and-disorder) change that.
 
 ## Reading it
 
 ### A run, a job and a workflow
 
-Built, over REST in both versions, for anyone who can read the repository. [`rep_actions.go`](../internal/github/rest/rep_actions.go) has one function for each body, which the lists and the webhooks can call.
+Built, over REST in both versions, for anyone who can read the repository. [`rep_actions.go`](../internal/github/rest/rep_actions.go) has one function for each body, which the [webhooks](#webhooks) call too.
 
 - **Compared with public repositories** field by field: which fields there are, their types and nulls in each state, addresses, how the times stand to each other, runner and group names, node IDs (`TestActionsBodiesMatchPublic`, `TestActionsIDsMatchPublic`; [what differs](public-ci.md#beside-the-twins-bodies)). So a run and a job are O, but for what the next points say. **No workflow was seen**: its body is the description's.
 - **A queued job** starts when it was made, until it does (believed, A8). A skipped or cancelled one that no runner took has nulls for its runner and an empty list of steps (O).
@@ -234,17 +239,36 @@ Built, over REST in both versions, for anyone who can read the repository. [`rep
 - **Who**: a classic token needs `repo` for a private repository, else a 404 (D, P). An App needs `actions` at read (P). Each page adds that no permission is needed "if only public resources are requested", which the twin doesn't follow for any operation: its 403 to such an App on a public repository is probably not GitHub's ([backlog](../tasks/backlog/apps-public-reads.md)).
 - Another App's check run is no job, a 404 (I).
 
-### The lists, and GraphQL
+### The lists
 
-| REST | Notes |
+Built, over REST in both versions ([`service_actions_lists.go`](../internal/github/rest/service_actions_lists.go)), for whoever may read [one of the things listed](#a-run-a-job-and-a-workflow), each of which is as it is read alone.
+
+| REST | What it lists |
 | --- | --- |
-| `GET …/actions/runs`, `…/workflows/{id}/runs` | Newest first (I). `status` takes a status or a conclusion (D). With any filter, up to 1,000 results (D). `created` takes a range in search's syntax (D) |
-| `GET …/actions/runs/{id}/attempts/{n}` | An attempt has its own status, times and `triggering_actor`; `previous_attempt_url` links back (D) |
-| `GET …/runs/{id}/jobs`, `…/attempts/{n}/jobs` | [A job](#a-run-a-job-and-a-workflow) each |
-| `GET …/actions/workflows` | Until files are read, a repository whose default branch has a workflow file that no run has named answers the list with "not implemented", rather than leave it out |
+| `GET …/actions/runs`, `…/actions/workflows/{id or file}/runs` | Runs by `created_at`, newest first, a re-run where it was (O). In one second GitHub's are in no order of their IDs (O); the twin's are newest first (twin) |
+| `GET …/actions/runs/{id}/jobs` | Jobs by ID, oldest first (O). `filter` takes `latest` or `all` (D), which are the same until there are re-runs |
+| `GET …/actions/workflows` | Workflows by ID, oldest first (believed, as the description's example is) |
+| `GET …/actions/runs/{id}/artifacts` | Nothing, for a run there is: no event can say that a run left an artifact. `gh run view` asks it of every run, and fails without an answer. What [artifacts](#later) will change |
 
-- **Who may write**: a classic token needs `repo` (D), an App `actions` at write (P).
-- **GraphQL** adds `Workflow.runs` and, with files, `WorkflowRun.file`. The rest of a run is its suite's.
+**Filters** of the lists of runs. Several narrow each other (I).
+
+| Parameter | Keeps |
+| --- | --- |
+| `status` | A status or a conclusion (D), as the run reads at that moment: so a run that has started can be under [`queued`](#derived-state). No run of the twin's is `requested`, `waiting`, `pending`, `action_required` or `neutral`, so those lists are empty |
+| `actor` | Who triggered the first attempt, in any case (believed). An unknown login has no runs (believed) |
+| `branch` | The run's `head_branch`, a fork's too (I), or a tag, exactly |
+| `event`, `head_sha`, `check_suite_id` | Exactly. A SHA has to be whole |
+| `created` | A date or a range in [search's syntax](rest-organisation.md#search) (P): `>=2026-01-01`, `2026-01-01..2026-01-31`, `*..2026-01-01T09:00:00Z`. A date is its whole day, in UTC (believed) |
+| `exclude_pull_requests` | Every run, with `pull_requests` empty (D). It is no filter |
+
+- **A list with a filter has 1,000 runs at most** (P), of a `total_count` that stops at 2,500 (O, of six lists). GitHub's `Link` goes on to the last page of that count (O: 25 of 100), so the pages after the 1,000th run are there and empty (believed, A26). To read more, narrow `created`. A list without a filter has and counts every run (I).
+- **A value whose reading isn't known is refused by name**: an empty one, a status the description doesn't list, a short SHA, a date in another form, such as one whose `+` wasn't escaped as `%2B`.
+- **A page with a run or a job that the twin can't represent is refused** by name, with the cause and its ID, as one [read alone](#a-run-a-job-and-a-workflow) is: a gap in a list would be seen by nobody. The other pages answer, as does a filter that leaves it out. A run is refused only when its fork is deleted or unseen or can't be told; a job only when it is a skipped matrix over different labels or went stale, and the list of runs isn't touched by either.
+- **The list of workflows** is refused, whichever page is asked, while the default branch has a `.yml` or `.yaml` file in `.github/workflows/` that no run has named, and names it. A workflow whose file isn't there any more is still listed as `active` (believed).
+- **Cost**: a page takes the same number of queries whatever its size, but for the open pull requests its runs are for, at two each, and none with `exclude_pull_requests`. `status` works out the state of every run that the other filters keep.
+- **GraphQL** has only `Workflow.runs`: by `CREATED_AT`, newest first unless told (D), ties by ID (twin), without a cap (I). It has no list of a repository's runs or workflows, so a client goes there from a run it knows, or by `node(id:)`. With files it adds `WorkflowRun.file`. The rest of a run is its suite's.
+
+Not built: `GET …/actions/runs/{id}/attempts/{n}` and its `jobs`. An attempt has its own status, times and `triggering_actor`, and `previous_attempt_url` links back (D). **Who may write**: a classic token needs `repo` (D), an App `actions` at write (P).
 
 ## A workflow file
 
@@ -314,9 +338,9 @@ By name, before anything is recorded, as elsewhere.
 | A2 | A run's conclusion from its jobs; and is its suite's the same? (C1) | **O: the order as listed**: `cancelled` when it was asked to stop, though a job failed afterwards; else `failure`, with 21 jobs cancelled beside 2 failed; `skipped`; `success`. A suite read as its run in all five compared, so C1's order for other Apps' suites isn't Actions'. P: a job's `continue-on-error` keeps the run from failing. **Open**: a lone `timed_out`, a lone `cancelled` | Capture; until then as listed |
 | A3 | After re-running failed jobs, are the others in the new attempt, with which IDs and `run_attempt`? | **O: yes, as copies**: a new ID, the new `run_attempt` and `created_at`, and the old `started_at`, `completed_at` and runner. So "as they were" was wrong | Capture confirms, and says what the rollup shows |
 | A4 | Does rerequesting an Actions suite or job, over either API, re-run it? Who may? | Open: it is a write | Capture. It does, for who may re-run |
-| A5 | Which `workflow_run` actions does a re-run send? | P: not `requested`. The other two aren't named | Capture. `in_progress` and `completed` |
-| A6 | What a skipped job sends, and when a job that waits for its needs first exists | **O: when its needs are done**, a skipped one too. What is sent can't be read by others. **Open**: which waiting jobs are `cancelled` and which `skipped` when a run is stopped | Capture. `completed` alone |
-| A7 | `sender` of both webhooks, for each action | Open: a delivery isn't public | Capture. Who triggered the attempt |
+| A5 | Which `workflow_run` actions does a re-run send? | P: not `requested`, of the workflow trigger of that name. The other two aren't named | Capture. `in_progress` and `completed` |
+| A6 | What a skipped job sends, and when a job that waits for its needs first exists | **O: when its needs are done**, a skipped one too. What is sent can't be read by others. D: `queued` is for a job that "was created", which a skipped one is too; `in_progress` for one "processing on a runner", which it isn't; `completed` whatever the outcome. **Open**: whether a skipped one sends `queued`; which waiting jobs are `cancelled` and which `skipped` when a run is stopped | Capture. `completed` alone |
+| A7 | `sender` of both webhooks, for each action | Open: a delivery isn't public, and the page says "a GitHub user" | Capture. Who triggered the attempt |
 | A8 | `started_at` of a queued job, and of a skipped one | **O: a skipped one's is its `created_at`**, and `completed_at` that second or the one before. **Open**: a queued one's | [Two requests](public-ci.md#what-is-left). Its `created_at` |
 | A9 | Whose file does `pull_request_target` use? GitHub has changed this | **P: the default branch's**, whichever branch the pull request targets; `GITHUB_SHA` is its last commit | Settled |
 | A10 | Two jobs of one name in a run: what do the rollup and a required check see? | O: it happens, and the jobs list has both, each a check run. The rest is open | Capture. Refused by name |
@@ -332,11 +356,16 @@ By name, before anything is recorded, as elsewhere.
 | A20 | `updated_at` of a run: does each job's report move it? | **O: it does**: a finished run's is its last job's end, one in progress moves as jobs start | Settled |
 | A21 | What does a skipped or cancelled matrix of several jobs look like? | **O: one job**, named with its raw `${{ matrix.x }}` text. P: a job's `if` is asked before its matrix is applied. **Open**: its labels, when they name the matrix too | Capture. [As built](#derived-state) |
 | A22 | A run's status while some of its jobs are queued, some in progress and some over | O: one with 26 jobs running and none queued read `queued` 66 seconds later, too soon for them to have ended, so a queued job very probably counts first. Not seen side by side | [Two requests](public-ci.md#what-is-left). As in the [table](#derived-state), believed |
+| A23 | In what order do `workflow_run`, `workflow_job`, `check_run` and `check_suite` come for one change, and how far apart? | Open: a delivery isn't public. P: GitHub [promises no order](webhooks.md#time-and-failure) | Capture. [As above](#webhooks), in one second |
+| A24 | What does a repository's or an organisation's own webhook say of a private fork that a run comes from, or that a run's branch has a pull request into? | Open | Capture, with a private fork. The run is withheld, the pull request left out |
+| A25 | Is a run's status in `in_progress`'s payload `in_progress` when other jobs are still queued? | D: the schema allows `queued` there | Capture. What REST reads then, by A22 |
+| A26 | What is after the 1,000th run of a list with a filter? | P: "up to 1,000 results for each search". O: the count and the last page's link go on to 2,500, which the page doesn't say | [One request](public-ci.md#what-is-left). Empty pages |
 
-**A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7 and A12.
+**A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7, A12 and A23 to A25.
 
 ## Sources
 
 - **spec, schema**: `specs/github/`, both REST versions with their webhook schemas, and the GraphQL schema.
-- **P**, read 2026-12-26 for what is built, beside [the pages](public-ci.md#sources) the questions were answered from, under `docs.github.com/en/actions/reference/workflows-and-actions`: `workflow-syntax` (`jobs.<job_id>`, `needs`, `if`, `continue-on-error`, `fail-fast`), `expressions` (the status check functions), `contexts` (`run_number`), `workflow-cancellation`; and "About status checks" and "Troubleshooting required status checks" (a skipped job passes a required check). Under `docs.github.com/en/rest`: `actions/workflow-runs`, `actions/workflow-jobs` and `actions/workflows` (each "Get a …", its token and its permission), and `authentication/permissions-required-for-github-apps`.
-- **From memory (M)**, to be read before the cards that use them, all under `docs.github.com/en/actions`: the events that trigger workflows, re-running a run, and usage limits.
+- **P**, read 2026-12-26 for what is built, beside [the pages](public-ci.md#sources) the questions were answered from, under `docs.github.com/en/actions/reference/workflows-and-actions`: `workflow-syntax` (`jobs.<job_id>`, `needs`, `if`, `continue-on-error`, `fail-fast`), `expressions` (the status check functions), `contexts` (`run_number`), `workflow-cancellation`; and "About status checks" and "Troubleshooting required status checks" (a skipped job passes a required check). Under `docs.github.com/en/rest`: `actions/workflow-runs`, `actions/workflow-jobs` and `actions/workflows` (each "Get a …" and "List …", its token and its permission, and the limit on filtered runs), `search-github/…/understanding-the-search-syntax` (dates), and `authentication/permissions-required-for-github-apps`.
+- **P**, read 2026-12-27 for the [webhooks](#webhooks): "Webhook events and payloads" (`workflow_job`, `workflow_run`: the permission, who can subscribe, and the words for `completed`; those for the other actions are the description's), and "Events that trigger workflows" (`workflow_run`).
+- **From memory (M)**, to be read before the cards that use them, all under `docs.github.com/en/actions`: the other events that trigger workflows, re-running a run, and usage limits.

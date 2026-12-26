@@ -36,7 +36,19 @@ import (
 // The connection is also where read traces see every statement (trace.go):
 // slot is the projection's trace of the request being served, if any.
 func openDB(dsn string, slot *traceSlot) *sql.DB {
-	return sql.OpenDB(stmtConnector{dsn: dsn, driver: &sqlite.Driver{}, slot: slot})
+	return sql.OpenDB(stmtConnector{dsn: dsn, driver: driverOf(), slot: slot})
+}
+
+func driverOf() driver.Driver { return &sqlite.Driver{} }
+
+// oneConn keeps db to one connection, which never expires: an in-memory
+// database lives in its connection.
+func oneConn(db *sql.DB) *sql.DB {
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	db.SetConnMaxLifetime(0)
+	db.SetConnMaxIdleTime(0)
+	return db
 }
 
 // maxIdleStatements bounds the statements a connection keeps idle. The SQL
@@ -105,11 +117,19 @@ type stmtConn struct {
 	inner innerConn
 	slot  *traceSlot // nil in tests that make a connection alone
 
+	// home is the image the connection goes back to when it is closed, inside
+	// whose transaction it runs meanwhile (reuse.go). Nil for any other, which
+	// is every one of the command's.
+	home *Image
+	// spoiled is whether a held connection ran what a rollback doesn't undo.
+	spoiled bool
+
 	// mu guards idle: database/sql may close rows from another goroutine
 	// when a context ends.
 	mu    sync.Mutex
 	idle  map[string][]innerStmt
 	nIdle int
+	out   int // the statements taken and not given back or dropped
 	// prepared counts the statements prepared for ExecContext and
 	// QueryContext, for the tests.
 	prepared int
@@ -128,11 +148,20 @@ var (
 
 // take is an idle statement for query, or a new one.
 func (c *stmtConn) take(ctx context.Context, query string) (innerStmt, error) {
+	if c.home != nil && !undoable(query) {
+		c.spoiled = true
+	}
+	return c.fetch(ctx, query)
+}
+
+// fetch is take for the connection's own statements too.
+func (c *stmtConn) fetch(ctx context.Context, query string) (innerStmt, error) {
 	c.mu.Lock()
 	if l := c.idle[query]; len(l) > 0 {
 		s := l[len(l)-1]
 		c.idle[query] = l[:len(l)-1]
 		c.nIdle--
+		c.out++
 		c.mu.Unlock()
 		return s, nil
 	}
@@ -146,7 +175,18 @@ func (c *stmtConn) take(ctx context.Context, query string) (innerStmt, error) {
 	if !ok {
 		return nil, errors.Join(fmt.Errorf("%w: statement %T", ErrDriver, ds), ds.Close())
 	}
+	c.mu.Lock()
+	c.out++
+	c.mu.Unlock()
 	return s, nil
+}
+
+// drop closes a statement that was taken and isn't to be run again.
+func (c *stmtConn) drop(s innerStmt) error {
+	c.mu.Lock()
+	c.out--
+	c.mu.Unlock()
+	return s.Close() //nolint:wrapcheck // the driver's own error
 }
 
 // give puts a statement back once its run is over, or closes it if the
@@ -156,11 +196,12 @@ func (c *stmtConn) give(query string, s innerStmt) error {
 	if c.idle != nil && c.nIdle < maxIdleStatements {
 		c.idle[query] = append(c.idle[query], s)
 		c.nIdle++
+		c.out--
 		c.mu.Unlock()
 		return nil
 	}
 	c.mu.Unlock()
-	return s.Close() //nolint:wrapcheck // the driver's own error
+	return c.drop(s)
 }
 
 // ExecContext runs query on a kept statement.
@@ -170,11 +211,14 @@ func (c *stmtConn) ExecContext(ctx context.Context, query string, args []driver.
 	if err != nil {
 		return nil, err
 	}
+	if c.home != nil {
+		ctx = context.WithoutCancel(ctx) // as keptStmt.ExecContext (reuse.go)
+	}
 	res, err := s.ExecContext(ctx, args)
 	if err != nil {
 		// modernc resets a statement after a failed run too, but one that
 		// failed isn't kept: errors are rare, and this can't go wrong.
-		return nil, errors.Join(err, s.Close())
+		return nil, errors.Join(err, c.drop(s))
 	}
 	return res, c.give(query, s)
 }
@@ -190,13 +234,24 @@ func (c *stmtConn) QueryContext(ctx context.Context, query string, args []driver
 	r, err := s.QueryContext(ctx, args)
 	if err != nil {
 		c.slot.failed(ctx, query, err)
-		return nil, errors.Join(err, s.Close()) // as ExecContext
+		return nil, errors.Join(err, c.drop(s)) // as ExecContext
 	}
 	return c.slot.observe(ctx, query, args, &stmtRows{Rows: r, conn: c, query: query, stmt: s}), nil
 }
 
-// Close closes the kept statements, then the connection.
+// Close closes the connection, or leaves it for the next projection of the
+// image it goes back to.
 func (c *stmtConn) Close() error {
+	if c.home != nil {
+		if kept, err := c.putBack(); kept {
+			return err
+		}
+	}
+	return c.discard()
+}
+
+// discard closes the kept statements, then the connection.
+func (c *stmtConn) discard() error {
 	c.mu.Lock()
 	idle := c.idle
 	c.idle, c.nIdle = nil, 0
@@ -218,8 +273,15 @@ func (c *stmtConn) Prepare(query string) (driver.Stmt, error) {
 }
 
 // PrepareContext is modernc's, with the statement's runs observed for read
-// traces (trace.go).
+// traces (trace.go). A connection that is used again keeps the statement.
 func (c *stmtConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
+	if c.home != nil {
+		s, err := c.take(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		return &observedStmt{innerStmt: &keptStmt{innerStmt: s, conn: c, query: query}, conn: c, query: query}, nil
+	}
 	ds, err := c.inner.PrepareContext(ctx, query)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // forwarded
@@ -237,6 +299,9 @@ func (c *stmtConn) Begin() (driver.Tx, error) {
 }
 
 func (c *stmtConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
+	if c.home != nil {
+		return c.beginTick(ctx)
+	}
 	return c.inner.BeginTx(ctx, opts) //nolint:wrapcheck // forwarded
 }
 
@@ -276,7 +341,7 @@ func (r *stmtRows) Close() error {
 	r.once.Do(func() {
 		if err != nil {
 			// A statement that failed to reset isn't safe to run again.
-			err = errors.Join(err, r.stmt.Close())
+			err = errors.Join(err, r.conn.drop(r.stmt))
 			return
 		}
 		err = r.conn.give(r.query, r.stmt)

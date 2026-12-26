@@ -5,6 +5,10 @@ package agreement
 var checkRESTUnmatched = []reasoned{
 	// card 139
 	{"repos/list-commit-statuses-for-ref", "every status on a commit, newest first, superseded ones too: GraphQL shows only the latest of each context (Status.contexts, which the commit statuses entity compares); tested by TestCommitStatusReads in internal/github/rest and TestConsumerGatesOnCommitStatus in internal/server"},
+	// card 305
+	{"actions/list-workflow-runs-for-repo", "GraphQL lists runs by workflow alone (Workflow.runs, compared with a workflow's own list); TestActionsRunsAreTheirOwn compares the rows with each run read by itself, and TestActionsRunFilters the filters"},
+	{"actions/list-repo-workflows", "GraphQL has no list of workflows; TestActionsWorkflows compares the rows with each workflow read by itself"},
+	{"actions/list-workflow-run-artifacts", "GraphQL has no artifacts, and no run has any; TestActionsArtifacts"},
 }
 
 // checkGQLUnmatched are the check and status domain's lines of gqlUnmatched

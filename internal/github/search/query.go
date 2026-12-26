@@ -326,10 +326,19 @@ func bounds(v string, read func(string) (lower, upper int64, err error)) (lower,
 // UTC, believed).
 var dateLayouts = []string{"2006-01-02T15:04:05Z07:00", "2006-01-02T15:04:05", "2006-01-02"} //nolint:gochecknoglobals // constant layouts
 
-// dateRange reads a date qualifier's value, as intRange does. A date alone
-// is its whole day in UTC (believed), and a time its second.
+// dateRange reads a date qualifier's value, as intRange does.
 func dateRange(t token) (func(time.Time) bool, error) {
-	lo, hi, err := bounds(t.value, func(s string) (lower, upper int64, err error) {
+	lo, hi, err := dateBounds(t.value)
+	if err != nil {
+		return nil, badValue(t)
+	}
+	return func(at time.Time) bool { s := at.Unix(); return s >= lo && s < hi }, nil
+}
+
+// dateBounds reads a date or a range of them as [lower, upper) in Unix seconds. A
+// date alone is its whole day in UTC (believed), and a time its second.
+func dateBounds(v string) (lower, upper int64, err error) {
+	return bounds(v, func(s string) (lower, upper int64, err error) {
 		for i, layout := range dateLayouts {
 			d, err := time.Parse(layout, s)
 			if err != nil {
@@ -343,10 +352,22 @@ func dateRange(t token) (func(time.Time) bool, error) {
 		}
 		return 0, 0, ErrNotImplemented
 	})
+}
+
+// Dates reads a range of dates outside a query, as a parameter that takes the
+// created: qualifier's syntax has it: [from, to), either zero if it is open.
+func Dates(v string) (from, to time.Time, err error) {
+	lo, hi, err := dateBounds(v)
 	if err != nil {
-		return nil, badValue(t)
+		return from, to, fmt.Errorf("%w: the dates %q", ErrNotImplemented, v)
 	}
-	return func(at time.Time) bool { s := at.Unix(); return s >= lo && s < hi }, nil
+	if lo != minBound {
+		from = time.Unix(lo, 0).UTC()
+	}
+	if hi != maxBound {
+		to = time.Unix(hi, 0).UTC()
+	}
+	return from, to, nil
 }
 
 // boolValue reads true or false.

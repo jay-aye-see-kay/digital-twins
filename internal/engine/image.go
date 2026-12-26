@@ -74,6 +74,16 @@ func (s *Shell) Image() (*Image, error) {
 	return img, nil
 }
 
+// Reusing is the image with its twins' databases used again: closing a twin
+// puts its database back as the image has it, for the next twin to start from
+// (projection.Image.Reusing). It is for tests, which close their twins; what
+// one wrote no later one sees, and the twins are the image's in every answer.
+func (i *Image) Reusing() *Image {
+	out := *i
+	out.proj = i.proj.Reusing()
+	return &out
+}
+
 // Events are the image's recorded events, which a twin made from it isn't told of
 // again. Don't change them.
 func (i *Image) Events() []eventlog.Event { return i.events }

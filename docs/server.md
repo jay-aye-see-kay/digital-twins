@@ -61,6 +61,7 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 | `gh pr diff`, `--patch` | works |
 | `gh pr status` | works with user tokens, including pending review requests and check summaries; the base reader App cannot resolve the current user |
 | `gh issue list` | works |
+| `gh run list` with its filters, `gh run view`, `--verbose`, `--json`, `gh workflow list` | works with user tokens; `--log` isn't implemented, and `--commit` takes a whole SHA. The base reader App lacks the Actions permission |
 
 `scripts/gh-queries.sh` keeps every GraphQL query gh sends in `internal/github/graphql/testdata/gh-queries.json`, and `scripts/gh-differential.sh` runs the same commands against the test org and the twin's lab world (below).
 

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 )
 
 // ErrImage means an image isn't one of this projection's: it was made by other
@@ -21,6 +22,8 @@ type Image struct {
 	db      []byte
 	applied int64
 	schema  string
+	// reuse is whether the databases made from it are used again (Reusing).
+	reuse bool
 }
 
 // Applied is the sequence number of the last event the image has, 0 for none.
@@ -33,8 +36,8 @@ type serializer interface {
 	Deserialize(buf []byte) error
 }
 
-// raw runs fn on the database's one connection, below the statements it keeps.
-func raw(ctx context.Context, db *sql.DB, fn func(serializer) error) error {
+// onConn runs fn on the database's one connection.
+func onConn(ctx context.Context, db *sql.DB, fn func(*stmtConn) error) error {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("%w: connection: %w", ErrDatabase, err)
@@ -44,16 +47,26 @@ func raw(ctx context.Context, db *sql.DB, fn func(serializer) error) error {
 		if !ok {
 			return fmt.Errorf("%w: connection %T", ErrDriver, dc)
 		}
+		return fn(sc)
+	})
+	if cerr := conn.Close(); cerr != nil {
+		err = errors.Join(err, fmt.Errorf("%w: release the connection: %w", ErrDatabase, cerr))
+	}
+	return err
+}
+
+// raw runs fn on the database's one connection, below the statements it keeps.
+func raw(ctx context.Context, db *sql.DB, fn func(serializer) error) error {
+	return onConn(ctx, db, func(sc *stmtConn) error {
+		if err := sc.settle(ctx); err != nil {
+			return err
+		}
 		s, ok := sc.inner.(serializer)
 		if !ok {
 			return fmt.Errorf("%w: connection %T can't serialise", ErrDriver, sc.inner)
 		}
 		return fn(s)
 	})
-	if cerr := conn.Close(); cerr != nil {
-		err = errors.Join(err, fmt.Errorf("%w: release the connection: %w", ErrDatabase, cerr))
-	}
-	return err
 }
 
 // schemaText is the modules' whole schema, which an image must have been made
@@ -105,7 +118,11 @@ func FromImage(img *Image, modules ...Module) (*Projection, error) {
 	if img == nil || len(img.db) == 0 || img.schema != p.schemaText() {
 		return nil, fmt.Errorf("%w: the modules' schema isn't the image's", ErrImage)
 	}
-	db, err := p.restore(context.Background(), img)
+	open := p.restore
+	if img.reuse {
+		open = p.reused
+	}
+	db, err := open(context.Background(), img)
 	if err != nil {
 		return nil, err
 	}
@@ -139,23 +156,44 @@ func (p *Projection) restore(ctx context.Context, img *Image) (*sql.DB, error) {
 	return db, nil
 }
 
-// empty opens a database with every module's schema and no event, for a
-// rebuild: made as New makes it the first time, and from the image of that one
-// after, since making the tables is most of what a short rebuild costs.
+// blanks are the images of the empty tables, by the schema's text: one for each
+// set of modules the process has made a projection of, so one in the command.
+var blanks = struct { //nolint:gochecknoglobals // immutable images of what the modules' own text says, made once a process
+	mu sync.Mutex
+	by map[string]*Image
+}{by: map[string]*Image{}}
+
+// empty opens a database with every module's schema and no event, for New and
+// for a rebuild. The first of a process is made table by table, and leaves its
+// image for the ones after: making the tables is most of what a small test's
+// projection, or a short rebuild, costs.
 func (p *Projection) empty(ctx context.Context) (*sql.DB, error) {
-	if p.blank != nil {
-		return p.restore(ctx, p.blank)
+	schema := p.schemaText()
+	db, blank, err := p.firstEmpty(ctx, schema)
+	if db != nil || err != nil {
+		return db, err
+	}
+	return p.restore(ctx, blank)
+}
+
+// firstEmpty is the image of the empty tables if there is one, or else the
+// database made to take it from. One that fails leaves no image.
+func (p *Projection) firstEmpty(ctx context.Context, schema string) (*sql.DB, *Image, error) {
+	blanks.mu.Lock()
+	defer blanks.mu.Unlock()
+	if blank := blanks.by[schema]; blank != nil {
+		return nil, blank, nil
 	}
 	db, err := p.open(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	blank := &Image{schema: p.schemaText()}
+	blank := &Image{schema: schema}
 	if blank.db, err = serialise(ctx, db); err != nil {
-		return nil, errors.Join(err, db.Close())
+		return nil, nil, errors.Join(err, db.Close())
 	}
-	p.blank = blank
-	return db, nil
+	blanks.by[schema] = blank
+	return db, blank, nil
 }
 
 // readClockTable makes the read clock (open) outside a transaction, for a

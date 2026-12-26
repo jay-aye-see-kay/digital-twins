@@ -44,6 +44,77 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs/{run_id}
 	ActionsGetWorkflowRun(ctx context.Context, params ActionsGetWorkflowRunParams) (*WorkflowRun, error)
+	// ActionsListJobsForWorkflowRun implements actions/list-jobs-for-workflow-run operation.
+	//
+	// Lists jobs for a workflow run. You can use parameters to narrow the list of results. For more
+	// information about using parameters, see [Parameters].
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs
+	ActionsListJobsForWorkflowRun(ctx context.Context, params ActionsListJobsForWorkflowRunParams) (*ActionsListJobsForWorkflowRunOKHeaders, error)
+	// ActionsListRepoWorkflows implements actions/list-repo-workflows operation.
+	//
+	// Lists the workflows in a repository.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/workflows
+	ActionsListRepoWorkflows(ctx context.Context, params ActionsListRepoWorkflowsParams) (*ActionsListRepoWorkflowsOKHeaders, error)
+	// ActionsListWorkflowRunArtifacts implements actions/list-workflow-run-artifacts operation.
+	//
+	// Lists artifacts for a workflow run.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts
+	ActionsListWorkflowRunArtifacts(ctx context.Context, params ActionsListWorkflowRunArtifactsParams) (*ActionsListWorkflowRunArtifactsOKHeaders, error)
+	// ActionsListWorkflowRuns implements actions/list-workflow-runs operation.
+	//
+	// List all workflow runs for a workflow. You can replace `workflow_id` with the workflow file name.
+	// For example, you could use `main.yaml`. You can use parameters to narrow the list of results. For
+	// more information about using parameters, see [Parameters].
+	//
+	// Anyone with read access to the repository can use this endpoint
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// This endpoint will return up to 1,000 results for each search when using the following parameters:
+	// `actor`, `branch`, `check_suite_id`, `created`, `event`, `head_sha`, `status`.
+	//
+	// [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
+	//
+	// GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs
+	ActionsListWorkflowRuns(ctx context.Context, params ActionsListWorkflowRunsParams) (*ActionsListWorkflowRunsOKHeaders, error)
+	// ActionsListWorkflowRunsForRepo implements actions/list-workflow-runs-for-repo operation.
+	//
+	// Lists all workflow runs for a repository. You can use parameters to narrow the list of results. For
+	// more information about using parameters, see [Parameters].
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// This endpoint will return up to 1,000 results for each search when using the following parameters:
+	// `actor`, `branch`, `check_suite_id`, `created`, `event`, `head_sha`, `status`.
+	//
+	// [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
+	//
+	// GET /repos/{owner}/{repo}/actions/runs
+	ActionsListWorkflowRunsForRepo(ctx context.Context, params ActionsListWorkflowRunsForRepoParams) (ActionsListWorkflowRunsForRepoRes, error)
 	// ActivityCheckRepoIsStarredByAuthenticatedUser implements activity/check-repo-is-starred-by-authenticated-user operation.
 	//
 	// Whether the authenticated user has starred the repository.

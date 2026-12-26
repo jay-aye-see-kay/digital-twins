@@ -23,8 +23,9 @@ func (x *exchange) workflowRunURL(repo string, id int64) string {
 }
 
 // workflowRunObj is the workflow run a check suite is, in its latest attempt.
-// withPulls is false for exclude_pull_requests, which empties pull_requests.
-func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, suite prproj.CheckSuite, withPulls bool) (*obj, error) {
+// pulls are its pull_requests (prproj.Reader.WorkflowRunPulls), none for
+// exclude_pull_requests.
+func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, suite prproj.CheckSuite, pulls []prproj.Pull) (*obj, error) {
 	run := suite.WorkflowRun
 	if run.HeadRepository == nil {
 		return nil, x.notImplemented("the head_repository of a workflow run whose branch is in a repository that is deleted, that the viewer can't see, or that the twin can't tell")
@@ -37,15 +38,9 @@ func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer
 	if err != nil {
 		return nil, fmt.Errorf("workflow run actor: %w", err)
 	}
-	prs := []*obj{}
-	if withPulls {
-		pulls, err := s.pulls.WorkflowRunPulls(ctx, v, suite)
-		if err != nil {
-			return nil, fmt.Errorf("workflow run pull requests: %w", err)
-		}
-		for _, p := range pulls {
-			prs = append(prs, x.checkPullObj(p, r))
-		}
+	prs := make([]*obj, 0, len(pulls))
+	for _, p := range pulls {
+		prs = append(prs, x.checkPullObj(p, r))
 	}
 	var conclusion any
 	if suite.Conclusion != "" {
