@@ -35,6 +35,36 @@ It serves `git clone` too, at GitHub's paths, with a token as the password ([doc
 
 Flags (each also an environment variable) choose the listen address, the seed file, the clock (`step`, `manual` or `wall`), its start and step, the random seed, and where the served repositories are written. `github-twin -h` lists them, and [docs/server.md](docs/server.md) explains them and the control plane. Point a consumer at it by setting its API base URL (Octokit's `baseUrl`, for example).
 
+## Running the Buildkite twin
+
+`buildkite-twin` is a second twin, of Buildkite Pipelines' REST API. It is younger: people, tokens, clusters, queues, pipelines, builds and jobs are there, and [the list of what is served](internal/buildkite/rest/served.txt) is exact. Every other documented endpoint answers a 501 that names it. All of it is written from Buildkite's documentation, or [believed where that says nothing](docs/buildkite.md#what-is-built): **nothing has been compared with the real Buildkite yet**.
+
+It has binaries on the same [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases), from v0.0.9 on, and an image with [an example world](docs/buildkite.md#the-example-world):
+
+    docker run --rm -p 127.0.0.1:8081:8081 ghcr.io/jay-aye-see-kay/buildkite-twin:edge
+
+Or from source:
+
+    go run ./cmd/buildkite-twin -seed-file internal/buildkite/world/base.jsonl
+
+It serves what `api.buildkite.com` does, and the `/_twin` control plane, on `127.0.0.1:8081`, so both twins can run. With the example world, try:
+
+    curl -s localhost:8081/_twin/status
+    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8081/v2/user
+    curl -s -H 'Authorization: Bearer fake-token-alice' 'localhost:8081/v2/organizations/acme/builds?state=failed'
+
+Ask for a build, say what an agent did with its one job, and read what became of it:
+
+    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8081/v2/organizations/acme/pipelines/docs/builds \
+      -d '{"commit":"HEAD","branch":"main","message":"Try the twin"}'
+    curl -s localhost:8081/_twin/events -d '
+      {"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"docs","build":3,"job":0}}
+      {"actor":"twin","type":"job_started","payload":{"organization":"acme","pipeline":"docs","build":3,"job":0}}
+      {"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"docs","build":3,"job":0,"exit_status":0}}'
+    curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8081/v2/organizations/acme/pipelines/docs/builds/3
+
+A token has Buildkite's 50 requests a minute, and the minute is the twin's: a consumer that polls needs [the clock moved, or a higher limit](docs/buildkite.md#rate-limits). [The Buildkite twin](docs/buildkite.md#running-it) has its flags, events and rules.
+
 ## What can I exercise?
 
 Run `mise run contracts` in the dev shell for [offline workflow checks](docs/contracts.md). Each example names a source and its limits. This is a count of working examples, not a percentage of GitHub's API.
@@ -61,6 +91,7 @@ Run `mise run fidelity` in the dev shell to replay real GitHub recordings offlin
 | Path | What |
 | --- | --- |
 | `cmd/github-twin/` | The binary: flags, seed file, graceful shutdown |
+| `cmd/buildkite-twin/`, `internal/buildkite/` | The Buildkite twin on the same engine: its binary, and its domains, API and example world |
 | `internal/server/` | HTTP routing, the lock around API requests, `/_twin` |
 | `internal/engine/` | What any twin stands on: log, clock, projection and the one mutex, and the `/_twin` every twin has |
 | `internal/twin/` | The GitHub twin on the engine: its domains, webhooks, events feed and budgets |

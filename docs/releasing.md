@@ -1,8 +1,10 @@
 # Releasing
 
-> How `github-twin` is released as alpha `v0.0.N` binaries on GitHub Releases: a local `mise run release` tags a commit, and a tag-triggered workflow gates, builds and publishes it. Pushes to main also publish development images.
+> How the twins, `github-twin` and `buildkite-twin`, are released together as alpha `v0.0.N` binaries on GitHub Releases: a local `mise run release` tags a commit, and a tag-triggered workflow gates, builds and publishes it. Pushes to main also publish development images.
 
 Checks run locally while working (`mise run check`, `verify`). Only version tags run the full release gate in Actions. Not every commit to main is released: you choose which, by tagging it.
+
+**Which twins**: [`scripts/release/twins.txt`](../scripts/release/twins.txt), a line for each with its command and the seed in its image. The scripts and both workflows read it, and nothing else lists them. For another twin add its line, a `docker/<twin>/Dockerfile`, and its port and requests in `smoke-image.sh`; `TestEveryTwinIsReleased` fails until all are there, and for a `cmd/*-twin` that has no line.
 
 ```mermaid
 flowchart LR
@@ -51,24 +53,24 @@ The workflow runs the same script in the flake's dev shell on Linux, so the rele
 
 - `gate`: installs Nix, then `nix develop -c scripts/release/gate.sh`.
 - `image`: after the gate, publish the versioned image as below.
-- `publish` (after the gate and image): `scripts/release/build.sh` cross-compiles with `CGO_ENABLED=0` for linux and darwin, amd64 and arm64, stamping `-X main.version=<tag>`, into `dist/github-twin_<tag>_<os>_<arch>.tar.gz` (binary, LICENSE, README) and `SHA256SUMS`. Then `gh release create` publishes them with generated notes, below the version's [upgrade note](#upgrade-notes) if it has one. A `v0.*` tag is marked a pre-release.
+- `publish` (after the gate and image): `scripts/release/build.sh` cross-compiles with `CGO_ENABLED=0` for linux and darwin, amd64 and arm64, stamping `-X main.version=<tag>`, into `dist/<twin>_<tag>_<os>_<arch>.tar.gz` (binary, LICENSE, README), with `SHA256SUMS` for `github-twin`'s and `<twin>_SHA256SUMS` for each other twin's, so that `sha256sum -c SHA256SUMS` never asks for another twin's files. Then `gh release create` publishes them with generated notes, below the version's [upgrade note](#upgrade-notes) if it has one. A `v0.*` tag is marked a pre-release.
 
 A failed gate leaves only the tag: delete it (`git push --delete origin vX.Y.Z && git tag -d vX.Y.Z`), fix, and release again, or release the next number.
 
 ## The binary
 
-`github-twin -version` prints the version it was built as (`dev` from `go build`), and startup logs it. It needs `git` on `PATH` at runtime for clones and pushes, and degrades without it ([tools and shipping](tools-and-shipping.md)). The container includes Git.
+`-version` prints the version a twin was built as (`dev` from `go build`), and startup logs it. `buildkite-twin` needs nothing else. `github-twin` needs `git` on `PATH` at runtime for clones and pushes, and degrades without it ([tools and shipping](tools-and-shipping.md)). Its container includes Git.
 
 ## Container images
 
-`.github/workflows/image.yml` builds and tests Linux amd64 and arm64 natively. Each job packages the static binary with Git (including the HTTP backend) and the example world, checks the version, readiness, REST, Git refs and shutdown, then pushes by digest with provenance and an SBOM. Only after both jobs succeed does the workflow publish a multi-platform index at `ghcr.io/jay-aye-see-kay/github-twin`:
+`.github/workflows/image.yml` builds and tests Linux amd64 and arm64 natively. Each job packages every twin's static binary with its example world (and, for `github-twin`, Git with the HTTP backend), checks its version, readiness, REST, shutdown and `github-twin`'s Git refs (`build-images.sh`, which runs on any machine with Docker), then pushes them by digest with provenance and an SBOM. Only after both jobs succeed does the workflow publish a multi-platform index for each, at `ghcr.io/jay-aye-see-kay/github-twin` and `ghcr.io/jay-aye-see-kay/buildkite-twin`:
 
 - Push to main: `sha-<first 12 commit digits>` and, for the current tip, `edge`. These are smoke-tested, not release-gated.
 - Release workflow: the version tag, e.g. `v0.0.3`. For reproducible builds pin the index digest (`@sha256:…`) from the workflow summary, not a movable tag.
 
-The workflow uses its own token with `packages: write`. After first publication, check package settings and make the package public for anonymous pulls. Verify with a clean Docker config and `docker buildx imagetools inspect ghcr.io/jay-aye-see-kay/github-twin:edge`.
+The workflow uses its own token with `packages: write`. **A twin's first image is private**: after its first publication, check the package's settings and make it public for anonymous pulls. Verify with a clean Docker config and `docker buildx imagetools inspect ghcr.io/jay-aye-see-kay/<twin>:edge`.
 
-The container runs as UID 10001, listens on all interfaces inside the container and uses temporary storage. Publish its ports on loopback only:
+A container runs as UID 10001, listens on all interfaces inside the container and uses temporary storage. Publish its ports on loopback only. `buildkite-twin` has one, 8081. `github-twin`'s:
 
 | Port | What                                                | Served                              |
 | ---- | --------------------------------------------------- | ----------------------------------- |
@@ -78,4 +80,4 @@ The container runs as UID 10001, listens on all interfaces inside the container 
 
     docker run --rm -p 127.0.0.1:8080:8080 -p 127.0.0.1:8082:8082 ghcr.io/jay-aye-see-kay/github-twin:edge -container-addr 0.0.0.0:8082
 
-The host's port may be another: what a client follows has the address it used. The registries' ports are a convention, not a default. Mount seeds read-only and readable by that UID. Pass `-seed-file=` for an empty world. The health check assumes port 8080; override it if changing the internal port.
+The host's port may be another: what a client follows has the address it used. The registries' ports are a convention, not a default. Mount seeds read-only and readable by that UID. Pass `-seed-file=` for an empty world. The health check assumes the twin's own port, 8080 or 8081; override it if changing the internal port.
