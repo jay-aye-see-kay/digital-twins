@@ -133,7 +133,7 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 
 A handler never writes to a client while it holds the twin. `origin.Origin` is a twin and how it says that it failed, and has two ways:
 
-| | For | Holding the twin | Once it is let go |
+|  | For | Holding the twin | Once it is let go |
 | --- | --- | --- | --- |
 | `Run(w, r, decide)` | What is long, or takes the client's bytes: a blob, an upload | `Decide(r) (Answer, error)` reads and writes the twin and may open a blob. It has no `ResponseWriter`, and reading the request's body is an error | The `Answer(w, r)` reads the body and writes, for as long as the client takes. It may call `Run` again |
 | `Holding(handler)` | An API whose answers fit in memory, such as a generated server's | The handler runs as any does, its body read before (`control.ReadBody`), and writes to a `Buffer` | The `Buffer` is sent |
