@@ -48,7 +48,7 @@ func (p ClusterCreated) check(d *Domain) error {
 	if d.clusters[clusterName{p.Organization, p.Name}] != nil {
 		return fmt.Errorf("%w: %s's cluster %q", eventlog.ErrExists, p.Organization, p.Name)
 	}
-	return refused(checkColor(p.Color))
+	return Refused(checkColor(p.Color))
 }
 
 func (p ClusterCreated) apply(d *Domain) {
@@ -83,7 +83,11 @@ func (p ClusterUpdated) check(d *Domain) error {
 	return err
 }
 
-func (ClusterUpdated) apply(*Domain) {}
+func (p ClusterUpdated) apply(d *Domain) {
+	if c, err := d.cluster(p.Organization, p.Cluster); err == nil {
+		c.defaultQueue = p.DefaultQueue
+	}
+}
 
 // Affinity is which agent gets a job that is retried.
 type Affinity string
@@ -115,7 +119,7 @@ func (p QueueCreated) check(d *Domain) error {
 		return err
 	}
 	_, taken := c.paused[p.Key]
-	return refused(p.Refusals(taken))
+	return Refused(p.Refusals(taken))
 }
 
 func (p QueueCreated) apply(d *Domain) {

@@ -6,8 +6,17 @@
 # and a line listed twice is refused: remove one.
 access-token/get-current-token
 access-token/revoke-current-token
+builds/cancel-build
+builds/create-build
+builds/get-build
+builds/list-builds
+builds/list-builds-for-organization
+builds/list-builds-for-pipeline
 clusters/get-cluster
 clusters/list-clusters
+jobs/get-job
+jobs/get-job-in-build
+jobs/list-jobs
 organizations/get-organization
 organizations/list-organizations
 pipelines/archive-pipeline

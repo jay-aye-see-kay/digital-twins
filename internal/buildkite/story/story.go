@@ -7,6 +7,7 @@
 //	acme.Token("alice@acme.test", "alice-token", "read_user", "read_builds")
 //	acme.Cluster("Default cluster", "default", "deploy")
 //	acme.Pipeline("API", "Default cluster", "git@github.com:acme/api.git", "steps: [{command: make}]")
+//	acme.Build("api", "main", "HEAD", "Try it").Run(0, 1)
 //	seed, err := w.JSONL()
 //
 // It has no rules of its own. Every step appends an event to a real log with the
@@ -27,6 +28,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
@@ -41,12 +43,13 @@ type World struct {
 	log    *eventlog.Log
 	cursor time.Time
 	step   time.Duration
+	builds map[[2]string]int // how many each pipeline has had, by its organisation and slug
 	err    error
 }
 
 // New begins a story at a time: whole seconds in UTC.
 func New(start time.Time) *World {
-	w := &World{cursor: start, step: time.Second}
+	w := &World{cursor: start, step: time.Second, builds: map[[2]string]int{}}
 	w.log, w.err = eventlog.New(nil, twin.Domains)
 	return w
 }
@@ -59,6 +62,9 @@ func (w *World) Do(actor string, p eventlog.Payload) *World {
 	if _, err := w.log.Append(eventlog.Draft{Actor: actor, At: w.cursor, Payload: p}); err != nil {
 		w.err = fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, p.EventType(), actor, w.cursor.Format(time.RFC3339), err)
 		return w
+	}
+	if made, ok := p.(builddomain.BuildCreated); ok {
+		w.builds[[2]string{made.Organization, made.Pipeline}]++
 	}
 	w.cursor = w.cursor.Add(w.step)
 	return w
@@ -102,6 +108,11 @@ func (w *World) User(email, name string) *World {
 // Organization has a user make an organisation, which they then administer.
 func (w *World) Organization(slug, name, by string) *Organization {
 	w.Do(by, orgdomain.OrganizationCreated{Slug: slug, Name: name})
+	return w.TheOrganization(slug, by)
+}
+
+// TheOrganization is one that there is, as one of its administrators speaks of it.
+func (w *World) TheOrganization(slug, by string) *Organization {
 	return &Organization{w: w, slug: slug, admin: by}
 }
 
@@ -143,4 +154,54 @@ func (o *Organization) Cluster(name string, queues ...string) *Organization {
 func (o *Organization) Pipeline(name, cluster, repository, configuration string) *Organization {
 	o.w.Do(o.admin, pipedomain.PipelineCreated{Organization: o.slug, Name: name, Cluster: cluster, Repository: repository, Configuration: configuration})
 	return o
+}
+
+// Build has the administrator ask for a build of a pipeline, by its slug. One that
+// differs is told with Do, and spoken of with TheBuild, as is one of a pipeline whose
+// slug has changed.
+func (o *Organization) Build(pipeline, branch, commit, message string) *Build {
+	o.w.Do(o.admin, builddomain.BuildCreated{Organization: o.slug, Pipeline: pipeline, Commit: commit, Branch: branch, Message: &message})
+	return o.TheBuild(pipeline, o.w.builds[[2]string{o.slug, pipeline}])
+}
+
+// TheBuild is a build that there is, by its number.
+func (o *Organization) TheBuild(pipeline string, number int) *Build {
+	return &Build{o: o, ref: builddomain.BuildRef{Organization: o.slug, Pipeline: pipeline, Build: number}}
+}
+
+// Build is a build of the story. Its jobs are spoken of by their places in it, from 0.
+type Build struct {
+	o   *Organization
+	ref builddomain.BuildRef
+}
+
+func (b *Build) job(n int) builddomain.JobRef {
+	return builddomain.JobRef{BuildRef: b.ref, Job: n}
+}
+
+// Accept has an agent take a job, which the harness tells of.
+func (b *Build) Accept(job int) *Build {
+	b.o.w.Do(eventlog.HarnessActor, builddomain.JobAccepted{JobRef: b.job(job)})
+	return b
+}
+
+// Start has the agent that took a job begin it.
+func (b *Build) Start(job int) *Build {
+	b.o.w.Do(eventlog.HarnessActor, builddomain.JobStarted{JobRef: b.job(job)})
+	return b
+}
+
+// Finish has a job that runs end with an exit status.
+func (b *Build) Finish(job, exit int) *Build {
+	b.o.w.Do(eventlog.HarnessActor, builddomain.JobFinished{JobRef: b.job(job), ExitStatus: &exit})
+	return b
+}
+
+// Run has a job taken, begun and ended.
+func (b *Build) Run(job, exit int) *Build { return b.Accept(job).Start(job).Finish(job, exit) }
+
+// Cancel has the administrator stop the build over the API.
+func (b *Build) Cancel() *Build {
+	b.o.w.Do(b.o.admin, builddomain.BuildCanceled{BuildRef: b.ref})
+	return b
 }

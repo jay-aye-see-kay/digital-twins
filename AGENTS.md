@@ -166,7 +166,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-git](docs/domain-git.md): objects, refs, commits, contents
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
 - [actions](docs/actions.md): workflow runs with their jobs planned, who reports them, and the design of the rest, workflow files among it
-- [buildkite](docs/buildkite.md): a second twin, of Buildkite: the design of its builds, jobs, agents and link to GitHub; so far users, organisations, tokens, rate limits, the frame of its REST API, the reader of a pipeline's steps, clusters, queues and pipelines are built
+- [buildkite](docs/buildkite.md): a second twin, of Buildkite: the design of its builds, jobs, agents and link to GitHub; so far users, organisations, tokens, rate limits, the frame of its REST API, the reader of a pipeline's steps, clusters, queues, pipelines, builds and the states of their jobs are built
 - [domain-branch-protection](docs/domain-branch-protection.md): rules by pattern, merges and pushes under them, bypass, CODEOWNERS
 - [rulesets](docs/rulesets.md): the design: how they combine with protection, bypass, refusals
 - [merge-queue](docs/merge-queue.md): entries, groups, required checks on a group, landing and timeouts, webhooks; by a ruleset or by protection

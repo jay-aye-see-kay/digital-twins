@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
@@ -44,6 +45,7 @@ type Writer interface {
 type Readers struct {
 	Who       *orgproj.Reader
 	Pipelines *pipeproj.Reader
+	Builds    *buildproj.Reader
 }
 
 // Handler is the REST API. It must run holding the twin (engine.Shell.Exclusive),

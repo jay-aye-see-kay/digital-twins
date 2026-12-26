@@ -106,6 +106,9 @@ func (d *Domain) requireMember(slug, email string) error {
 	return nil
 }
 
+// RequireMember refuses somebody who isn't in the organisation.
+func (d *Domain) RequireMember(slug, email string) error { return d.requireMember(slug, email) }
+
 // requireSelf refuses an actor who is neither the user nor the harness.
 func requireSelf(ev eventlog.Event, email, what string) error {
 	if ev.Actor != eventlog.HarnessActor && Fold(ev.Actor) != Fold(email) {
