@@ -64,7 +64,7 @@ func (r *Resolver) socialRepo(ctx context.Context, id string, unmodelled map[ids
 	if err != nil || kind != ids.Repository {
 		return orgproj.Repo{}, unresolvable(id)
 	}
-	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), n)
+	repo, err := r.repoByNode(ctx, id, n)
 	switch {
 	case errors.Is(err, orgproj.ErrNotFound):
 		return orgproj.Repo{}, unresolvable(id)

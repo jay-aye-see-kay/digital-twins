@@ -24,6 +24,7 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity"
+	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 )
 
 // github is the invented GitHub: ghcr.io, npm.pkg.github.com and where they
@@ -199,6 +200,7 @@ type rig struct {
 
 func newRig(t *testing.T, g *github) *rig {
 	t.Helper()
+	testinput.Files(t, ".", "config")
 	found := map[string]string{}
 	for _, tool := range []string{"bash", "curl", "jq", "openssl", "grep", "base64"} {
 		path, err := exec.LookPath(tool)
@@ -566,6 +568,7 @@ func TestRegistryRefusals(t *testing.T) {
 // How a signed URL and a token are written, by samples: AWS's, Azure's, ones
 // that nothing is known of, and what each decodes to.
 func TestRegistryRedaction(t *testing.T) {
+	testinput.Files(t, "registry.jq")
 	jq, err := exec.LookPath("jq")
 	if err != nil {
 		t.Skip("jq is not on PATH")
