@@ -198,6 +198,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
 - [fidelity](docs/fidelity.md): recordings, replay, scoring, declarations
 - [raw-captures](docs/raw-captures.md): real GitHub's answers
+- [public-ci](docs/public-ci.md): what public repositories show of Actions and Buildkite, observed and not captured
 - [capture-plans](docs/capture-plans.md): captures ready to run, for any account
 - [test-org](docs/test-org.md): the lab org, actors, runbooks; [setup](docs/test-org-setup.md)
 - [contracts](docs/contracts.md): consumer workflows checked offline

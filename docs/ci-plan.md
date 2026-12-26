@@ -142,7 +142,7 @@ Accepted with the plan; each is written into its card as that is numbered.
 | Writing both twins' capture plans by role, and rehearsing them on the twins |     |
 | Pinning Buildkite's `schema.graphql`, if its licence allows                 |     |
 
-**Agreed on 2026-12-26**: a probe that reads, anonymously, the statuses and check runs Buildkite left on public GitHub repositories. It is traffic to GitHub from no account.
+**Agreed on 2026-12-26**, and made: a probe that reads public GitHub repositories anonymously, for both designs ([what it showed](public-ci.md)).
 
 ## Open questions
 
@@ -150,7 +150,7 @@ Not settled by any page read. Each twin's own are in [Actions](actions.md#open-q
 
 1. **Is E1 as small as hoped?** The shell's imports were read, not its code. If `internal/twin` can't take its domains as arguments without touching its callers, wave 1 can't hold A1 and E1 together.
 2. **Do runner rules fit Actions' jobs?** A job is matched by its `runs-on` labels, and a matrix's jobs share a key. If a rule needs to tell them apart by more than name and labels, the shared matching grows a callback, and seam 3 is worth less.
-3. **What Buildkite sends GitHub**, exactly: a status's description, link and author, and when `pending` first appears. The link's design waits on it ([K10](buildkite.md#open-questions)).
+3. **What Buildkite sends GitHub** for a cancelled build, and as a check run. The rest was [seen](public-ci.md#buildkite-on-github) ([K10](buildkite.md#open-questions)).
 4. **Whether a webhook from Buildkite is retried**, and how it is signed: the page contradicts itself ([K7](buildkite.md#open-questions)).
 5. **What the Free plan refuses.** If a second user or a scope is missing, the evidence for who may do what needs a trial, which ends.
 6. **Whether two clocks could ever be right.** A harness that drives both twins in separate processes and moves each to the same next time might be enough for some stories. One process is recommended because it is certainly right.

@@ -11,10 +11,12 @@ How sure each rule is:
 | **D** | GitHub's pinned specs in `specs/github/` say so |
 | **M** | From memory of GitHub's docs or behaviour, written offline. **To be read again before a card relies on it** |
 | **I** | Inferred from a neighbouring rule |
+| **O** | Observed on [public repositories](public-ci.md#actions) on 2026-12-26: it supports a rule or refutes it, and never proves it |
+| **P** | A page of GitHub's documentation says so, [read that day](public-ci.md#sources) |
 | **(twin)** | The twin's own choice |
 | **A*n*** | An [open question](#open-questions) |
 
-**Nothing about Actions is captured**, and no page was read for this: only the pinned specs.
+**Nothing about Actions is captured.** The rules were written from the pinned specs; the [open questions](#open-questions) also have what was observed and read since.
 
 ## Decisions to make
 
@@ -257,32 +259,34 @@ By name, before anything is recorded, as elsewhere.
 
 ## Open questions
 
-Until each is settled, the last column holds.
+**O** and **P** are the [labels above](#github-actions-domain); O's files are in [what public repositories show](public-ci.md#actions). Until a question is settled, the last column holds. **Where an answer contradicts a rule above, the answer holds**, until the card that builds the rule corrects it: A3, and the run's status, next.
 
-|  | Question | What settles it | Until then |
+**A run that has started can read `queued` again** (O), so the [table of statuses](#derived-state) is wrong to keep `queued` for one where no job has started. It was `in_progress` with jobs completed and running, and `queued` a minute later. Probably a queued job makes it so; what happens with jobs running beside it is open, and takes [two requests](public-ci.md#what-is-left).
+
+|  | Question | Answer so far | What settles it, and until then |
 | --- | --- | --- | --- |
-| A1 | Does a re-run keep its check suite's ID? (C12) | Capture: sitting C | It does |
-| A2 | A run's conclusion from its jobs: a failure with cancelled ones, a lone `timed_out`, `continue_on_error`; and is its suite's the same? (C1) | Docs in part; a capture of a matrix that fails fast, and one cancelled | As listed |
-| A3 | After re-running failed jobs, are the others in the new attempt, with which IDs and `run_attempt`? | Capture | They count for the run and are listed with it, as they were |
-| A4 | Does rerequesting an Actions suite or job, over either API, re-run it? Who may? | Capture | It does, for who may re-run |
-| A5 | Which `workflow_run` actions does a re-run send? | Docs on the trigger of that name; capture | `in_progress` and `completed` |
-| A6 | What a skipped job sends, and when a job that waits for its needs first exists | Capture | `completed` alone; when its needs are done |
-| A7 | `sender` of both webhooks, for each action | Capture | Who triggered the attempt |
-| A8 | `started_at` of a queued job, and of a skipped one | Capture | Its `created_at` |
-| A9 | Whose file does `pull_request_target` use? GitHub has changed this | Docs | Not started |
-| A10 | Two jobs of one name in a run: what do the rollup and a required check see? | Capture | Refused by name |
-| A11 | Which runs can be deleted, and do their check runs go too? | Docs; capture | Refused unless over; they go |
-| A12 | Is the status in `requested`'s payload `queued` or `requested`? The schema allows both | Capture | `queued` |
-| A13 | Does `path` end in `@main`? The description's example does | Capture | It doesn't |
-| A14 | What ends a job that no runner takes, or that runs too long, and with which conclusion? Does the [14-day rule](domain-checks.md#derived-state) for check runs hold for jobs? | Docs for the limits; no cheap capture | Nothing ends it but that rule |
-| A15 | A runner's ID, name and group when GitHub hosts it | Capture | What the report says |
-| A16 | The words of the 409s and 403s for cancelling, re-running and dispatching | Capture | The code, with words labelled believed |
-| A17 | Prefixes of the node IDs of a job and a workflow file (C11 has the run's) | Capture | A job's is its check run's, `CR_` |
-| A18 | When a schedule fires late, and as whom it runs | Docs | On the minute; refused if the author has gone |
-| A19 | A dispatch's inputs: which are refused, and how | Docs; capture | Those the file doesn't have, by name |
-| A20 | `updated_at` of a run: does each job's report move it? | Capture | It does, as a suite's |
+| A1 | Does a re-run keep its check suite's ID? (C12) | **O: it does**, and its run's ID. The suite then reads the latest attempt | Capture confirms: sitting C |
+| A2 | A run's conclusion from its jobs; and is its suite's the same? (C1) | **O: the order as listed**: `cancelled` when it was asked to stop, though a job failed afterwards; else `failure`, with 21 jobs cancelled beside 2 failed; `skipped`; `success`. A suite read as its run in all five compared, so C1's order for other Apps' suites isn't Actions'. P: a job's `continue-on-error` keeps the run from failing. **Open**: a lone `timed_out`, a lone `cancelled` | Capture; until then as listed |
+| A3 | After re-running failed jobs, are the others in the new attempt, with which IDs and `run_attempt`? | **O: yes, as copies**: a new ID, the new `run_attempt` and `created_at`, and the old `started_at`, `completed_at` and runner. So "as they were" was wrong | Capture confirms, and says what the rollup shows |
+| A4 | Does rerequesting an Actions suite or job, over either API, re-run it? Who may? | Open: it is a write | Capture. It does, for who may re-run |
+| A5 | Which `workflow_run` actions does a re-run send? | P: not `requested`. The other two aren't named | Capture. `in_progress` and `completed` |
+| A6 | What a skipped job sends, and when a job that waits for its needs first exists | **O: when its needs are done**, a skipped one too. What is sent can't be read by others. **Open**: which waiting jobs are `cancelled` and which `skipped` when a run is stopped | Capture. `completed` alone |
+| A7 | `sender` of both webhooks, for each action | Open: a delivery isn't public | Capture. Who triggered the attempt |
+| A8 | `started_at` of a queued job, and of a skipped one | **O: a skipped one's is its `created_at`**, and `completed_at` that second or the one before. **Open**: a queued one's | [Two requests](public-ci.md#what-is-left). Its `created_at` |
+| A9 | Whose file does `pull_request_target` use? GitHub has changed this | **P: the default branch's**, whichever branch the pull request targets; `GITHUB_SHA` is its last commit | Settled |
+| A10 | Two jobs of one name in a run: what do the rollup and a required check see? | O: it happens, and the jobs list has both, each a check run. The rest is open | Capture. Refused by name |
+| A11 | Which runs can be deleted, and do their check runs go too? | **P: one that is completed, or over two weeks old**, by who can write. The check runs aren't mentioned | Capture. They go |
+| A12 | Is the status in `requested`'s payload `queued` or `requested`? The schema allows both | Open: a delivery isn't public | Capture. `queued` |
+| A13 | Does `path` end in `@main`? The description's example does | **O: it doesn't**, in 718 runs | Settled, but for a reusable or required workflow |
+| A14 | What ends a job that no runner takes, or that runs too long, and with which conclusion? Does the [14-day rule](domain-checks.md#derived-state) for check runs hold for jobs? | P: on a self-hosted runner, a queued job is cancelled after 24 hours. `timeout-minutes` (360 by default) "cancels" a job; past 6 hours, or 5 days self-hosted, it "is terminated and fails". The two pages don't name a conclusion. O: runs two months old still read `queued`, so not everything is ended | A capture, of a short `timeout-minutes`. Nothing ends it but that rule |
+| A15 | A runner's ID, name and group when GitHub hosts it | **O**: any ID, the name `GitHub Actions <ID>`, the group 0, `GitHub Actions` | Settled |
+| A16 | The words of the 409s and 403s for cancelling, re-running and dispatching | Open: they are writes | Capture. The code, with words labelled believed |
+| A17 | Prefixes of the node IDs of a job and a workflow file (C11 has the run's) | **O: a job's is its check run's, `CR_`**, and a run's `WFR_`. A file's is GraphQL's alone, which refuses anonymous callers | Capture, for the file's |
+| A18 | When a schedule fires late, and as whom it runs | P: it can be delayed or dropped under load, by how much isn't said. UTC, or the `timezone` given; at most every 5 minutes; off after 60 days without activity in a public repository. Its actor can be who last changed the `cron` of a deactivated one, or changed the default branch, and leaving the organisation doesn't stop it | On the minute. An actor who left the organisation still runs it, which was refused here |
+| A19 | A dispatch's inputs: which are refused, and how | P: at most 25, of 65,535 characters; types `boolean`, `choice`, `number`, `environment`, `string`; `required` and `default`. What the API refuses, and its words, aren't said | Capture. Those the file doesn't have, by name |
+| A20 | `updated_at` of a run: does each job's report move it? | **O: it does**: a finished run's is its last job's end, one in progress moves as jobs start | Settled |
 
-**A repository in the test org, with alpha's `workflow` scope, settles most of them.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7 and A12.
+**A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7 and A12.
 
 ## Sources
 

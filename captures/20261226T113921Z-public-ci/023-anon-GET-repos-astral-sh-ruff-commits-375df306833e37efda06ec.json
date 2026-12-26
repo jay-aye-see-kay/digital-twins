@@ -1,0 +1,631 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:43:46Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/astral-sh/ruff/commits/375df306833e37efda06ec49900f4dff5342e8ce/check-suites?app_id=15368&per_page=100",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:43:47 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"b3e8e9531b0035ed31a1e2cec6140d39152080b82efde0341115577875eaa1dc\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "41"
+      ],
+      [
+        "x-ratelimit-used",
+        "19"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F1C6:E9BA0:64420E4:9EA0FC0:6B2FA872"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "total_count": 5,
+      "check_suites": [
+        {
+          "id": 139966469334,
+          "node_id": "CS_kwDOHy0Bzc8AAAAglqbU1g",
+          "head_branch": "<branch>",
+          "head_sha": "375df306833e37efda06ec49900f4dff5342e8ce",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "url": "https://api.github.com/repos/astral-sh/ruff/check-suites/139966469334",
+          "before": null,
+          "after": null,
+          "pull_requests": [],
+          "app": {
+            "id": 15368,
+            "client_id": "Iv1.05c79e9ad1f6bdfa",
+            "slug": "github-actions",
+            "node_id": "MDM6QXBwMTUzNjg=",
+            "owner": {
+              "login": "github",
+              "type": "Organization",
+              "id": 9919
+            },
+            "name": "GitHub Actions",
+            "description": "Automate your workflow from idea to production",
+            "html_url": "https://github.com/apps/github-actions",
+            "created_at": "2018-07-30T09:30:17Z",
+            "updated_at": "2026-06-18T16:17:48Z",
+            "permissions": {
+              "actions": "write",
+              "administration": "read",
+              "artifact_metadata": "write",
+              "attestations": "write",
+              "checks": "write",
+              "code_quality": "write",
+              "contents": "write",
+              "copilot_requests": "write",
+              "deployments": "write",
+              "discussions": "write",
+              "drives": "write",
+              "issues": "write",
+              "merge_queues": "write",
+              "metadata": "read",
+              "models": "read",
+              "packages": "write",
+              "pages": "write",
+              "pull_requests": "write",
+              "repository_hooks": "write",
+              "repository_projects": "write",
+              "security_events": "write",
+              "statuses": "write",
+              "vulnerability_alerts": "read"
+            },
+            "events": [
+              "branch_protection_rule",
+              "check_run",
+              "check_suite",
+              "create",
+              "delete",
+              "deployment",
+              "deployment_status",
+              "discussion",
+              "discussion_comment",
+              "fork",
+              "gollum",
+              "issues",
+              "issue_comment",
+              "label",
+              "merge_group",
+              "milestone",
+              "page_build",
+              "public",
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "push",
+              "registry_package",
+              "release",
+              "repository",
+              "repository_dispatch",
+              "status",
+              "watch",
+              "workflow_dispatch",
+              "workflow_run"
+            ]
+          },
+          "created_at": "2026-12-25T12:43:46Z",
+          "updated_at": "2026-12-25T12:48:15Z",
+          "rerequestable": true,
+          "runs_rerequestable": false,
+          "latest_check_runs_count": 8,
+          "head_commit": {
+            "id": "375df306833e37efda06ec49900f4dff5342e8ce",
+            "tree_id": "f4bfd4cb15174d9fd20faf23604a8d2f7f36a365",
+            "timestamp": "2026-12-25T12:43:36Z"
+          },
+          "repository": {
+            "full_name": "astral-sh/ruff",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 139966469385,
+          "node_id": "CS_kwDOHy0Bzc8AAAAglqbVCQ",
+          "head_branch": "<branch>",
+          "head_sha": "375df306833e37efda06ec49900f4dff5342e8ce",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://api.github.com/repos/astral-sh/ruff/check-suites/139966469385",
+          "before": null,
+          "after": null,
+          "pull_requests": [],
+          "app": {
+            "id": 15368,
+            "client_id": "Iv1.05c79e9ad1f6bdfa",
+            "slug": "github-actions",
+            "node_id": "MDM6QXBwMTUzNjg=",
+            "owner": {
+              "login": "github",
+              "type": "Organization",
+              "id": 9919
+            },
+            "name": "GitHub Actions",
+            "description": "Automate your workflow from idea to production",
+            "html_url": "https://github.com/apps/github-actions",
+            "created_at": "2018-07-30T09:30:17Z",
+            "updated_at": "2026-06-18T16:17:48Z",
+            "permissions": {
+              "actions": "write",
+              "administration": "read",
+              "artifact_metadata": "write",
+              "attestations": "write",
+              "checks": "write",
+              "code_quality": "write",
+              "contents": "write",
+              "copilot_requests": "write",
+              "deployments": "write",
+              "discussions": "write",
+              "drives": "write",
+              "issues": "write",
+              "merge_queues": "write",
+              "metadata": "read",
+              "models": "read",
+              "packages": "write",
+              "pages": "write",
+              "pull_requests": "write",
+              "repository_hooks": "write",
+              "repository_projects": "write",
+              "security_events": "write",
+              "statuses": "write",
+              "vulnerability_alerts": "read"
+            },
+            "events": [
+              "branch_protection_rule",
+              "check_run",
+              "check_suite",
+              "create",
+              "delete",
+              "deployment",
+              "deployment_status",
+              "discussion",
+              "discussion_comment",
+              "fork",
+              "gollum",
+              "issues",
+              "issue_comment",
+              "label",
+              "merge_group",
+              "milestone",
+              "page_build",
+              "public",
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "push",
+              "registry_package",
+              "release",
+              "repository",
+              "repository_dispatch",
+              "status",
+              "watch",
+              "workflow_dispatch",
+              "workflow_run"
+            ]
+          },
+          "created_at": "2026-12-25T12:43:46Z",
+          "updated_at": "2026-12-25T12:45:38Z",
+          "rerequestable": true,
+          "runs_rerequestable": false,
+          "latest_check_runs_count": 2,
+          "head_commit": {
+            "id": "375df306833e37efda06ec49900f4dff5342e8ce",
+            "tree_id": "f4bfd4cb15174d9fd20faf23604a8d2f7f36a365",
+            "timestamp": "2026-12-25T12:43:36Z"
+          },
+          "repository": {
+            "full_name": "astral-sh/ruff",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 139966469472,
+          "node_id": "CS_kwDOHy0Bzc8AAAAglqbVYA",
+          "head_branch": "<branch>",
+          "head_sha": "375df306833e37efda06ec49900f4dff5342e8ce",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "url": "https://api.github.com/repos/astral-sh/ruff/check-suites/139966469472",
+          "before": null,
+          "after": null,
+          "pull_requests": [],
+          "app": {
+            "id": 15368,
+            "client_id": "Iv1.05c79e9ad1f6bdfa",
+            "slug": "github-actions",
+            "node_id": "MDM6QXBwMTUzNjg=",
+            "owner": {
+              "login": "github",
+              "type": "Organization",
+              "id": 9919
+            },
+            "name": "GitHub Actions",
+            "description": "Automate your workflow from idea to production",
+            "html_url": "https://github.com/apps/github-actions",
+            "created_at": "2018-07-30T09:30:17Z",
+            "updated_at": "2026-06-18T16:17:48Z",
+            "permissions": {
+              "actions": "write",
+              "administration": "read",
+              "artifact_metadata": "write",
+              "attestations": "write",
+              "checks": "write",
+              "code_quality": "write",
+              "contents": "write",
+              "copilot_requests": "write",
+              "deployments": "write",
+              "discussions": "write",
+              "drives": "write",
+              "issues": "write",
+              "merge_queues": "write",
+              "metadata": "read",
+              "models": "read",
+              "packages": "write",
+              "pages": "write",
+              "pull_requests": "write",
+              "repository_hooks": "write",
+              "repository_projects": "write",
+              "security_events": "write",
+              "statuses": "write",
+              "vulnerability_alerts": "read"
+            },
+            "events": [
+              "branch_protection_rule",
+              "check_run",
+              "check_suite",
+              "create",
+              "delete",
+              "deployment",
+              "deployment_status",
+              "discussion",
+              "discussion_comment",
+              "fork",
+              "gollum",
+              "issues",
+              "issue_comment",
+              "label",
+              "merge_group",
+              "milestone",
+              "page_build",
+              "public",
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "push",
+              "registry_package",
+              "release",
+              "repository",
+              "repository_dispatch",
+              "status",
+              "watch",
+              "workflow_dispatch",
+              "workflow_run"
+            ]
+          },
+          "created_at": "2026-12-25T12:43:46Z",
+          "updated_at": "2026-12-25T12:48:13Z",
+          "rerequestable": true,
+          "runs_rerequestable": false,
+          "latest_check_runs_count": 2,
+          "head_commit": {
+            "id": "375df306833e37efda06ec49900f4dff5342e8ce",
+            "tree_id": "f4bfd4cb15174d9fd20faf23604a8d2f7f36a365",
+            "timestamp": "2026-12-25T12:43:36Z"
+          },
+          "repository": {
+            "full_name": "astral-sh/ruff",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 139966469572,
+          "node_id": "CS_kwDOHy0Bzc8AAAAglqbVxA",
+          "head_branch": "<branch>",
+          "head_sha": "375df306833e37efda06ec49900f4dff5342e8ce",
+          "status": "completed",
+          "conclusion": "success",
+          "url": "https://api.github.com/repos/astral-sh/ruff/check-suites/139966469572",
+          "before": null,
+          "after": null,
+          "pull_requests": [],
+          "app": {
+            "id": 15368,
+            "client_id": "Iv1.05c79e9ad1f6bdfa",
+            "slug": "github-actions",
+            "node_id": "MDM6QXBwMTUzNjg=",
+            "owner": {
+              "login": "github",
+              "type": "Organization",
+              "id": 9919
+            },
+            "name": "GitHub Actions",
+            "description": "Automate your workflow from idea to production",
+            "html_url": "https://github.com/apps/github-actions",
+            "created_at": "2018-07-30T09:30:17Z",
+            "updated_at": "2026-06-18T16:17:48Z",
+            "permissions": {
+              "actions": "write",
+              "administration": "read",
+              "artifact_metadata": "write",
+              "attestations": "write",
+              "checks": "write",
+              "code_quality": "write",
+              "contents": "write",
+              "copilot_requests": "write",
+              "deployments": "write",
+              "discussions": "write",
+              "drives": "write",
+              "issues": "write",
+              "merge_queues": "write",
+              "metadata": "read",
+              "models": "read",
+              "packages": "write",
+              "pages": "write",
+              "pull_requests": "write",
+              "repository_hooks": "write",
+              "repository_projects": "write",
+              "security_events": "write",
+              "statuses": "write",
+              "vulnerability_alerts": "read"
+            },
+            "events": [
+              "branch_protection_rule",
+              "check_run",
+              "check_suite",
+              "create",
+              "delete",
+              "deployment",
+              "deployment_status",
+              "discussion",
+              "discussion_comment",
+              "fork",
+              "gollum",
+              "issues",
+              "issue_comment",
+              "label",
+              "merge_group",
+              "milestone",
+              "page_build",
+              "public",
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "push",
+              "registry_package",
+              "release",
+              "repository",
+              "repository_dispatch",
+              "status",
+              "watch",
+              "workflow_dispatch",
+              "workflow_run"
+            ]
+          },
+          "created_at": "2026-12-25T12:43:46Z",
+          "updated_at": "2026-12-25T12:44:28Z",
+          "rerequestable": true,
+          "runs_rerequestable": false,
+          "latest_check_runs_count": 19,
+          "head_commit": {
+            "id": "375df306833e37efda06ec49900f4dff5342e8ce",
+            "tree_id": "f4bfd4cb15174d9fd20faf23604a8d2f7f36a365",
+            "timestamp": "2026-12-25T12:43:36Z"
+          },
+          "repository": {
+            "full_name": "astral-sh/ruff",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 139966470994,
+          "node_id": "CS_kwDOHy0Bzc8AAAAglqbbUg",
+          "head_branch": "<branch>",
+          "head_sha": "375df306833e37efda06ec49900f4dff5342e8ce",
+          "status": "completed",
+          "conclusion": "cancelled",
+          "url": "https://api.github.com/repos/astral-sh/ruff/check-suites/139966470994",
+          "before": null,
+          "after": null,
+          "pull_requests": [],
+          "app": {
+            "id": 15368,
+            "client_id": "Iv1.05c79e9ad1f6bdfa",
+            "slug": "github-actions",
+            "node_id": "MDM6QXBwMTUzNjg=",
+            "owner": {
+              "login": "github",
+              "type": "Organization",
+              "id": 9919
+            },
+            "name": "GitHub Actions",
+            "description": "Automate your workflow from idea to production",
+            "html_url": "https://github.com/apps/github-actions",
+            "created_at": "2018-07-30T09:30:17Z",
+            "updated_at": "2026-06-18T16:17:48Z",
+            "permissions": {
+              "actions": "write",
+              "administration": "read",
+              "artifact_metadata": "write",
+              "attestations": "write",
+              "checks": "write",
+              "code_quality": "write",
+              "contents": "write",
+              "copilot_requests": "write",
+              "deployments": "write",
+              "discussions": "write",
+              "drives": "write",
+              "issues": "write",
+              "merge_queues": "write",
+              "metadata": "read",
+              "models": "read",
+              "packages": "write",
+              "pages": "write",
+              "pull_requests": "write",
+              "repository_hooks": "write",
+              "repository_projects": "write",
+              "security_events": "write",
+              "statuses": "write",
+              "vulnerability_alerts": "read"
+            },
+            "events": [
+              "branch_protection_rule",
+              "check_run",
+              "check_suite",
+              "create",
+              "delete",
+              "deployment",
+              "deployment_status",
+              "discussion",
+              "discussion_comment",
+              "fork",
+              "gollum",
+              "issues",
+              "issue_comment",
+              "label",
+              "merge_group",
+              "milestone",
+              "page_build",
+              "public",
+              "pull_request",
+              "pull_request_review",
+              "pull_request_review_comment",
+              "push",
+              "registry_package",
+              "release",
+              "repository",
+              "repository_dispatch",
+              "status",
+              "watch",
+              "workflow_dispatch",
+              "workflow_run"
+            ]
+          },
+          "created_at": "2026-12-25T12:43:46Z",
+          "updated_at": "2026-12-25T12:48:42Z",
+          "rerequestable": true,
+          "runs_rerequestable": false,
+          "latest_check_runs_count": 40,
+          "head_commit": {
+            "id": "375df306833e37efda06ec49900f4dff5342e8ce",
+            "tree_id": "f4bfd4cb15174d9fd20faf23604a8d2f7f36a365",
+            "timestamp": "2026-12-25T12:43:36Z"
+          },
+          "repository": {
+            "full_name": "astral-sh/ruff",
+            "fork": false,
+            "private": false
+          }
+        }
+      ]
+    }
+  }
+}

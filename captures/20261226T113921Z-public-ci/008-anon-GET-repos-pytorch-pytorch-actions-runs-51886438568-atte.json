@@ -1,0 +1,201 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:41:06Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568/attempts/1",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:41:06 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"66ad948997142ada52cf04cbade5ce342dbf2e2403a2b9b97d450d721354dbb9\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "54"
+      ],
+      [
+        "x-ratelimit-used",
+        "6"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "content-length",
+        "13096"
+      ],
+      [
+        "x-github-request-id",
+        "F1B2:33B05:64AF72F:9EF1606:6B2FA7D2"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "id": 51886438568,
+      "name": "Lint",
+      "node_id": "WFR_kwLOA-j9z88AAAAMFKw4qA",
+      "head_branch": "<branch>",
+      "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+      "path": ".github/workflows/lint.yml",
+      "display_title": "<86 characters>",
+      "run_number": 829089,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "workflow_id": 1316,
+      "check_suite_id": 140249787263,
+      "check_suite_node_id": "CS_kwDOA-j9z88AAAAgp4nrfw",
+      "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+      "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568",
+      "pull_requests": [],
+      "created_at": "2026-12-26T02:50:54Z",
+      "updated_at": "2026-12-26T02:50:54Z",
+      "actor": {
+        "login": "<user 80>",
+        "type": "User"
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [
+        {
+          "path": "pytorch/pytorch/.github/workflows/_lint.yml@50edfe84e760383a23ab8bb94c2a262e13ca543e",
+          "sha": "50edfe84e760383a23ab8bb94c2a262e13ca543e",
+          "ref": "refs/pull/193567/merge"
+        },
+        {
+          "path": "pytorch/pytorch/.github/workflows/_link_check.yml@50edfe84e760383a23ab8bb94c2a262e13ca543e",
+          "sha": "50edfe84e760383a23ab8bb94c2a262e13ca543e",
+          "ref": "refs/pull/193567/merge"
+        },
+        {
+          "path": "pytorch/pytorch/.github/workflows/_get-changed-files.yml@50edfe84e760383a23ab8bb94c2a262e13ca543e",
+          "sha": "50edfe84e760383a23ab8bb94c2a262e13ca543e",
+          "ref": "refs/pull/193567/merge"
+        },
+        {
+          "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+          "sha": "ef1c5cc950ebeda883953c82ec768be5518db009",
+          "ref": "refs/heads/main"
+        }
+      ],
+      "run_started_at": "2026-12-26T02:50:54Z",
+      "triggering_actor": {
+        "login": "<user 80>",
+        "type": "User"
+      },
+      "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568/attempts/1/jobs",
+      "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140249787263",
+      "previous_attempt_url": null,
+      "head_commit": {
+        "id": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+        "tree_id": "d2c3b72ae43538db5ad843804d65d6bd6f4ba841",
+        "timestamp": "2026-12-26T02:50:10Z"
+      },
+      "repository": {
+        "full_name": "pytorch/pytorch",
+        "fork": false,
+        "private": false
+      },
+      "head_repository": {
+        "full_name": "<user 80>/pytorch",
+        "fork": true,
+        "private": false
+      }
+    }
+  }
+}

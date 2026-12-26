@@ -1,0 +1,211 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:41:27Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741/attempts/1",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:41:27 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"a45232953388b4c1d854de36add7ccef0c6374e3c2541e186186b3543883f82b\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "50"
+      ],
+      [
+        "x-ratelimit-used",
+        "10"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "content-length",
+        "13109"
+      ],
+      [
+        "x-github-request-id",
+        "F1B6:0C8E:2A11545:42A3C39:6B2FA7E7"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "id": 51931771741,
+      "name": "pull",
+      "node_id": "WFR_kwLOA-j9z88AAAAMF1_zXQ",
+      "head_branch": "<branch>",
+      "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+      "path": ".github/workflows/pull.yml",
+      "display_title": "<44 characters>",
+      "run_number": 589002,
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "failure",
+      "workflow_id": 16521569,
+      "check_suite_id": 140379427216,
+      "check_suite_node_id": "CS_kwDOA-j9z88AAAAgr0QRkA",
+      "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+      "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741",
+      "pull_requests": [],
+      "created_at": "2026-12-26T10:01:22Z",
+      "updated_at": "2026-12-26T10:52:07Z",
+      "actor": {
+        "login": "<user 79>",
+        "type": "User"
+      },
+      "run_attempt": 1,
+      "referenced_workflows": [
+        {
+          "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+          "sha": "b97eaadf2d2a4851eb9e742bc3c60075c4fd6b11",
+          "ref": "refs/heads/main"
+        },
+        {
+          "path": "pytorch/pytorch/.github/workflows/job-filter.yml@dc5a12f08a704c4eef2f54b4f1a3542c5234bac9",
+          "sha": "dc5a12f08a704c4eef2f54b4f1a3542c5234bac9",
+          "ref": "refs/pull/209427/merge"
+        },
+        {
+          "path": "pytorch/pytorch/.github/workflows/llm_td_retrieval.yml@dc5a12f08a704c4eef2f54b4f1a3542c5234bac9",
+          "sha": "dc5a12f08a704c4eef2f54b4f1a3542c5234bac9",
+          "ref": "refs/pull/209427/merge"
+        },
+        {
+          "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@dc5a12f08a704c4eef2f54b4f1a3542c5234bac9",
+          "sha": "dc5a12f08a704c4eef2f54b4f1a3542c5234bac9",
+          "ref": "refs/pull/209427/merge"
+        },
+        {
+          "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@dc5a12f08a704c4eef2f54b4f1a3542c5234bac9",
+          "sha": "dc5a12f08a704c4eef2f54b4f1a3542c5234bac9",
+          "ref": "refs/pull/209427/merge"
+        },
+        {
+          "path": "pytorch/pytorch/.github/workflows/target_determination.yml@dc5a12f08a704c4eef2f54b4f1a3542c5234bac9",
+          "sha": "dc5a12f08a704c4eef2f54b4f1a3542c5234bac9",
+          "ref": "refs/pull/209427/merge"
+        }
+      ],
+      "run_started_at": "2026-12-26T10:01:22Z",
+      "triggering_actor": {
+        "login": "<user 79>",
+        "type": "User"
+      },
+      "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741/attempts/1/jobs",
+      "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140379427216",
+      "previous_attempt_url": null,
+      "head_commit": {
+        "id": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+        "tree_id": "edaa39439a1c01f3133ba83cf025955d81ef6c54",
+        "timestamp": "2026-12-26T10:00:35Z"
+      },
+      "repository": {
+        "full_name": "pytorch/pytorch",
+        "fork": false,
+        "private": false
+      },
+      "head_repository": {
+        "full_name": "<user 79>/pytorch",
+        "fork": true,
+        "private": false
+      }
+    }
+  }
+}

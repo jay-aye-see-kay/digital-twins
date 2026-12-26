@@ -1,0 +1,586 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:46:12Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/vllm-project/vllm/pulls?state=open&sort=updated&direction=desc&per_page=30",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "content-length",
+        "950785"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:46:12 GMT"
+      ],
+      [
+        "etag",
+        "\"a805dcab358159a8e2dff8a226c73661d73f30c9e47b52c2a5725d8790f5c325\""
+      ],
+      [
+        "link",
+        "<https://api.github.com/repositories/599547518/pulls?state=open&sort=updated&direction=desc&per_page=30&page=2>; rel=\"next\", <https://api.github.com/repositories/599547518/pulls?state=open&sort=updated&direction=desc&per_page=30&page=351>; rel=\"last\""
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "vary",
+        "Accept, Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "24"
+      ],
+      [
+        "x-ratelimit-used",
+        "36"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F1F6:E9BA0:644B50E:9EAF945:6B2FA904"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "number": 63998,
+        "draft": false,
+        "created_at": "2026-10-27T08:25:32Z",
+        "updated_at": "2026-12-26T11:35:56Z",
+        "merged_at": null,
+        "head": {
+          "sha": "da67c5ceda9e51b465f9e51a7512e4ef8c3c4eed",
+          "repo": {
+            "full_name": "<user 178>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 72260,
+        "draft": true,
+        "created_at": "2026-12-06T17:40:47Z",
+        "updated_at": "2026-12-26T11:32:33Z",
+        "merged_at": null,
+        "head": {
+          "sha": "040379ffbb9d4e32d5c8a7002f2d7c7cd6833136",
+          "repo": {
+            "full_name": "<user 199>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 77881,
+        "draft": true,
+        "created_at": "2026-12-25T16:14:00Z",
+        "updated_at": "2026-12-26T11:31:13Z",
+        "merged_at": null,
+        "head": {
+          "sha": "426ff82ae47e98d5f9ab0b0ec3c47e0555c2dddb",
+          "repo": {
+            "full_name": "<user 145>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 77391,
+        "draft": true,
+        "created_at": "2026-12-24T05:12:16Z",
+        "updated_at": "2026-12-26T11:31:11Z",
+        "merged_at": null,
+        "head": {
+          "sha": "c9d9e78a03141ec822479d85854c067018d1c338",
+          "repo": {
+            "full_name": "<user 145>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 77390,
+        "draft": true,
+        "created_at": "2026-12-24T05:12:14Z",
+        "updated_at": "2026-12-26T11:31:09Z",
+        "merged_at": null,
+        "head": {
+          "sha": "b620c4763db9b0e6d48a0de7c440b5d96701da01",
+          "repo": {
+            "full_name": "<user 145>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 77389,
+        "draft": true,
+        "created_at": "2026-12-24T05:12:11Z",
+        "updated_at": "2026-12-26T11:31:07Z",
+        "merged_at": null,
+        "head": {
+          "sha": "f854c93b3e3c453fa187db446f9178376e1df9f1",
+          "repo": {
+            "full_name": "<user 145>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 65786,
+        "draft": false,
+        "created_at": "2026-11-05T02:24:02Z",
+        "updated_at": "2026-12-26T11:26:11Z",
+        "merged_at": null,
+        "head": {
+          "sha": "7b17c136ff73855f685febcdc3e2eb63fc3120c1",
+          "repo": {
+            "full_name": "<user 161>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 75980,
+        "draft": true,
+        "created_at": "2026-12-20T12:31:26Z",
+        "updated_at": "2026-12-26T11:20:50Z",
+        "merged_at": null,
+        "head": {
+          "sha": "16a517663b3a14d212b87f7d5d944bcfd275cb54",
+          "repo": {
+            "full_name": "<user 156>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 76852,
+        "draft": false,
+        "created_at": "2026-12-22T12:18:20Z",
+        "updated_at": "2026-12-26T11:19:09Z",
+        "merged_at": null,
+        "head": {
+          "sha": "7ca7f413e93cf609e3149b2842974e38574b8099",
+          "repo": {
+            "full_name": "<user 139>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 78077,
+        "draft": true,
+        "created_at": "2026-12-26T11:17:59Z",
+        "updated_at": "2026-12-26T11:18:35Z",
+        "merged_at": null,
+        "head": {
+          "sha": "c5ede56c5f12a3f3a7120fd6366ed9399ca04fe9",
+          "repo": {
+            "full_name": "<user 174>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 68700,
+        "draft": false,
+        "created_at": "2026-11-19T13:31:11Z",
+        "updated_at": "2026-12-26T11:17:09Z",
+        "merged_at": null,
+        "head": {
+          "sha": "69483ff2cea92e5ebba6acfacae0d4d2c6a82300",
+          "repo": {
+            "full_name": "<user 189>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 78076,
+        "draft": false,
+        "created_at": "2026-12-26T11:13:44Z",
+        "updated_at": "2026-12-26T11:14:21Z",
+        "merged_at": null,
+        "head": {
+          "sha": "ee2d3011b57f7dd011898d0b16f1f6bc9379d3d3",
+          "repo": {
+            "full_name": "<user 177>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 73639,
+        "draft": false,
+        "created_at": "2026-12-11T11:52:18Z",
+        "updated_at": "2026-12-26T11:10:53Z",
+        "merged_at": null,
+        "head": {
+          "sha": "090529791d9942bafa102549f79d5806a13de856",
+          "repo": {
+            "full_name": "<user 172>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 78075,
+        "draft": false,
+        "created_at": "2026-12-26T11:09:20Z",
+        "updated_at": "2026-12-26T11:09:56Z",
+        "merged_at": null,
+        "head": {
+          "sha": "6bedd0220d14f70b6aad72274545fc3f246d8e61",
+          "repo": {
+            "full_name": "<user 185>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 76995,
+        "draft": false,
+        "created_at": "2026-12-23T01:44:21Z",
+        "updated_at": "2026-12-26T11:08:00Z",
+        "merged_at": null,
+        "head": {
+          "sha": "7c50c94008cfd7966db31b5063392c17d8c3fa0d",
+          "repo": {
+            "full_name": "<user 165>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 75122,
+        "draft": false,
+        "created_at": "2026-12-17T03:27:47Z",
+        "updated_at": "2026-12-26T11:07:46Z",
+        "merged_at": null,
+        "head": {
+          "sha": "8e28ca5f8a6e8be1bd64cfd92a315178655d9759",
+          "repo": {
+            "full_name": "<user 134>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 76733,
+        "draft": false,
+        "created_at": "2026-12-22T06:40:34Z",
+        "updated_at": "2026-12-26T11:04:53Z",
+        "merged_at": null,
+        "head": {
+          "sha": "535848c5b901a48221d221a17d2f72479fa09f51",
+          "repo": {
+            "full_name": "<user 205>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 77535,
+        "draft": false,
+        "created_at": "2026-12-24T12:39:21Z",
+        "updated_at": "2026-12-26T10:50:49Z",
+        "merged_at": null,
+        "head": {
+          "sha": "6e636fc03465871119834f35680bb3143adad9c6",
+          "repo": {
+            "full_name": "<user 197>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 76732,
+        "draft": false,
+        "created_at": "2026-12-22T06:38:47Z",
+        "updated_at": "2026-12-26T10:49:59Z",
+        "merged_at": null,
+        "head": {
+          "sha": "e87bebbf17d85e28c0ae6232cc3db6c78216e8e5",
+          "repo": {
+            "full_name": "<user 163>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 76042,
+        "draft": false,
+        "created_at": "2026-12-20T18:49:50Z",
+        "updated_at": "2026-12-26T10:49:45Z",
+        "merged_at": null,
+        "head": {
+          "sha": "7eab12053c3ff4f975aca86b3293f1e0352c34e5",
+          "repo": {
+            "full_name": "<user 163>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 73970,
+        "draft": false,
+        "created_at": "2026-12-13T06:14:49Z",
+        "updated_at": "2026-12-26T10:49:39Z",
+        "merged_at": null,
+        "head": {
+          "sha": "52fe5fdef5cbe4a57de18ee9b34a5c92b0f00d1f",
+          "repo": {
+            "full_name": "<user 147>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 76041,
+        "draft": false,
+        "created_at": "2026-12-20T18:49:48Z",
+        "updated_at": "2026-12-26T10:49:17Z",
+        "merged_at": null,
+        "head": {
+          "sha": "0fc044a7c4071d7ea478d109ce0ab89b3e52db46",
+          "repo": {
+            "full_name": "<user 163>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 68196,
+        "draft": false,
+        "created_at": "2026-11-17T16:09:52Z",
+        "updated_at": "2026-12-26T10:48:47Z",
+        "merged_at": null,
+        "head": {
+          "sha": "455b92501f0b131ac3f649709c82f8d45f0e359e",
+          "repo": {
+            "full_name": "<user 151>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 75886,
+        "draft": true,
+        "created_at": "2026-12-19T21:17:15Z",
+        "updated_at": "2026-12-26T10:46:35Z",
+        "merged_at": null,
+        "head": {
+          "sha": "3f47d729660f1216ec18dd07c3251ce8c624c2a1",
+          "repo": {
+            "full_name": "<user 176>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 74749,
+        "draft": false,
+        "created_at": "2026-12-15T22:55:45Z",
+        "updated_at": "2026-12-26T10:43:56Z",
+        "merged_at": null,
+        "head": {
+          "sha": "e372fda7f9d53f4a375c3905ee2ba5f6be59b35d",
+          "repo": {
+            "full_name": "<user 146>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 48854,
+        "draft": false,
+        "created_at": "2026-07-16T15:21:06Z",
+        "updated_at": "2026-12-26T10:39:53Z",
+        "merged_at": null,
+        "head": {
+          "sha": "114a34e3f6a91e179b7a103aa9a294f9e4a3d4fa",
+          "repo": {
+            "full_name": "<user 188>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 76090,
+        "draft": false,
+        "created_at": "2026-12-21T03:28:41Z",
+        "updated_at": "2026-12-26T10:36:04Z",
+        "merged_at": null,
+        "head": {
+          "sha": "ac219893f2ca6f192bf0b80f3aed810ce92ea7a2",
+          "repo": {
+            "full_name": "<user 191>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 54971,
+        "draft": false,
+        "created_at": "2026-09-02T14:06:51Z",
+        "updated_at": "2026-12-26T10:33:45Z",
+        "merged_at": null,
+        "head": {
+          "sha": "3ba0b082e546b2c57e3c15ca8857e03663d042ea",
+          "repo": {
+            "full_name": "<user 183>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 78074,
+        "draft": true,
+        "created_at": "2026-12-26T10:27:39Z",
+        "updated_at": "2026-12-26T10:30:42Z",
+        "merged_at": null,
+        "head": {
+          "sha": "b9d08d7eb6c4c2b87bf4b85f505e0db110229e9a",
+          "repo": {
+            "full_name": "<user 196>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 77968,
+        "draft": false,
+        "created_at": "2026-12-26T02:50:25Z",
+        "updated_at": "2026-12-26T10:30:26Z",
+        "merged_at": null,
+        "head": {
+          "sha": "db054b4cf2f48e37d8253208d5fb186e9a5b4d42",
+          "repo": {
+            "full_name": "<user 157>/vllm",
+            "fork": true,
+            "private": false
+          }
+        }
+      }
+    ]
+  }
+}

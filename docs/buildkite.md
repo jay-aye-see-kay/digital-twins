@@ -6,14 +6,16 @@ It is the design [card 249](../tasks/ready/249-design-buildkite-twin.md) asked f
 
 How sure each rule is:
 
-| Label        | Meaning                                                                           |
-| ------------ | --------------------------------------------------------------------------------- |
-| **[B*n*]**   | Buildkite's documentation says so: a page in [Sources](#sources), read 2026-12-25 |
-| **believed** | From memory, or inferred from a neighbouring rule; no page read for it            |
-| **(twin)**   | The twin's own choice                                                             |
-| **K*n***     | An [open question](#open-questions)                                               |
+| Label | Meaning |
+| --- | --- |
+| **[B*n*]** | Buildkite's documentation says so: a page in [Sources](#sources), read 2026-12-25 |
+| **O** | Observed on [public repositories](public-ci.md#buildkite-on-github) on 2026-12-26: it supports a rule, and never proves it |
+| **P** | A page read again that day ([which](public-ci.md#sources)) |
+| **believed** | From memory, or inferred from a neighbouring rule; no page read for it |
+| **(twin)** | The twin's own choice |
+| **K*n*** | An [open question](#open-questions) |
 
-**Nothing about Buildkite is captured.** No account was made and no API was called: only public documentation pages were read. A page that was looked for and not read is listed [as such](#not-read).
+**Nothing about Buildkite is captured.** No account was made and no API of Buildkite's was called: only public documentation pages were read, and what Buildkite [left on GitHub](public-ci.md#buildkite-on-github). A page that was looked for and not read is listed [as such](#not-read).
 
 ## Decisions to make
 
@@ -269,7 +271,7 @@ Nothing is evidence until it is recorded from Buildkite. What recording would ta
 
 - **The plan.** Free has one cluster, 50 queues, 15 webhook services, a 4-hour job timeout and hosted Linux agents [B6]. Whether it allows a second user and every scope wasn't read (K9). A trial has more and ends.
 - **The budget** is small beside the limits: 50 requests a minute for a user [B5]. Plans would be written by role with a stated budget, as GitHub's are, and rehearsed on the twin.
-- **Without an account**: the documentation, the schema file and the agent's source. And one probe that only reads: the commit statuses and check runs Buildkite has left on public GitHub repositories that use it, read from GitHub anonymously, which would settle most of K10.
+- **Without an account**: the documentation, the schema file and the agent's source. And what Buildkite [left on public GitHub repositories](public-ci.md#buildkite-on-github), which settles most of K10.
 
 ## The link to GitHub
 
@@ -287,7 +289,7 @@ sequenceDiagram
 ```
 
 - **In.** A pipeline's webhook is subscribed to pushes, pull requests, deployments and merge groups [B49]. Its URL holds a secret, which is all Buildkite checks [B52]. A push builds a branch; a pull request from the same repository is built from its `push`, a fork's from `synchronize` [B49]. A `merge_group` builds the group's branch, and the push to `gh-readonly-queue/*` is then ignored [B51].
-- **Out.** A commit status with context `buildkite/<pipeline-slug>`, in `pending`, `success` or `failure`; one for each step if the pipeline asks [B49] [B50]. A blocked build reads `success`, or `pending` by a setting [B50]. With the GitHub App, `notify: github_check` makes a check run instead, `action_required` while blocked [B24] [B50]. The description and the target URL of a status aren't documented (K10).
+- **Out.** A commit status with context `buildkite/<pipeline-slug>`, in `pending`, `success` or `failure`; one for each step if the pipeline asks [B49] [B50]. A blocked build reads `success`, or `pending` by a setting [B50]. With the GitHub App, `notify: github_check` makes a check run instead, `action_required` while blocked [B24] [B50]. The description, the target URL and the author of a status aren't documented, but were [seen](public-ci.md#buildkite-on-github) (K10).
 - **Statuses first, checks second** (twin): the default is a status, and GitHub's twin gates merges on either.
 
 ### What the GitHub twin must have first
@@ -319,26 +321,26 @@ In this order, each a slice with a design section of its own first:
 
 ## Open questions
 
-Until each is settled, the last column holds.
+**O** is what was [seen on GitHub](public-ci.md#buildkite-on-github), and **P** a page read again. Until a question is settled, the last column holds.
 
-|  | Question | What settles it | Until then |
+|  | Question | Answer so far | What settles it, and until then |
 | --- | --- | --- | --- |
-| K1 | Which fields do REST's objects have that no page shows? | Capture, `owner-token` | Only what a page shows |
-| K2 | The shape of a UUID and of a `graphql_id` | Capture | A version 7 look from the sequence; base64 of the kind and the UUID |
-| K3 | Does an upload send YAML or JSON, and what does the control plane refuse? | The agent's source; a capture through a proxy | Parsed steps in the event |
-| K4 | Is a concurrency group one for the organisation [B30] or for a cluster? The job's concurrency endpoint has a `scope` and a `cluster_id` [B3] | Capture | Refused with slice 2 |
-| K5 | Before 2027-01-11, does a build live forever? | The page, again, after that date | 30 days always |
-| K6 | Which of `bk`'s commands use GraphQL? | Its source | A test client first |
-| K7 | A webhook that fails: retried? In what order do two arrive? And is the signature over the body, or over the timestamp, a dot and the body? The page says both [B18] | Capture, `hook` | No retry; the log's order; the dotted form, as the page's example |
-| K8 | May `schema.graphql` be copied into this repository? | Its repository's licence | It is pinned by commit and fetched, not copied |
-| K9 | What the Free plan lacks that slice 1 serves | The pricing page; the account | Nothing |
-| K10 | A status's description, target URL and author; when `pending` is first posted; what a skipped build posts: `failure` [B50]? | The read-only probe; capture, `github-link` | Refused by name where no page says |
-| K11 | The state names in a webhook's `job`: REST's or the internal ones? | Capture, `hook` | REST's |
-| K12 | Does a step that is `waiting_failed` or `broken` have a job, with which ID? | Capture | It does: REST lists `waiter` and `manual` jobs [B2] |
-| K13 | The words of each 422, 403 and 404 beyond those the pages quote | Capture | The quoted ones; else the code with words labelled believed |
-| K14 | The lists of a build's states differ between pages: `creating` and `failing` in one, `waiting` and `waiting_failed` in another [B22] [B2] | Capture | The first page's |
-| K15 | What a queue with dispatch paused does to a job already assigned [B44] | Capture | Nothing: only new dispatch stops |
-| K16 | The address of a pipeline's webhook, and what a wrong secret answers | Capture, `github-link` | A path of the twin's own |
+| K1 | Which fields do REST's objects have that no page shows? | Open: it needs a token | Capture, `owner-token`. Only what a page shows |
+| K2 | The shape of a UUID and of a `graphql_id` | **O: a job's UUID** begins with a time in milliseconds, in 48 bits, but has version 4, not 7. **P: a build's `graphql_id`** is base64 of `Build---` and its UUID | Capture, for the other kinds. The same shapes for all |
+| K3 | Does an upload send YAML or JSON, and what does the control plane refuse? | **O, the agent's source: JSON**, `uuid`, `pipeline` and `replace`, then a poll for a `state` and `message`. The refusals are open | A capture through a proxy. Parsed steps in the event |
+| K4 | Is a concurrency group one for the organisation [B30] or for a cluster? The job's concurrency endpoint has a `scope` and a `cluster_id` [B3] | P: "available to all Pipelines in that organization". The endpoint's `scope` isn't explained | Capture. Refused with slice 2 |
+| K5 | Before 2027-01-11, does a build live forever? | P: not said; the page speaks only of enforcement from that date | The page, again, after it. 30 days always |
+| K6 | Which of `bk`'s commands use GraphQL? | O, in part: it has five GraphQL operations in files, for builds by a user's email, `job list`, a pipeline's webhook and inviting a user. Its commands' code wasn't read | Its source. A test client first |
+| K7 | A webhook that fails: retried? In what order do two arrive? And is the signature over the body, or over the timestamp, a dot and the body? The page says both [B18] | P: still both, but the dotted form has the page's code and "the timestamp is included in the HMAC". Retries and order aren't mentioned | Capture, `hook`. No retry; the log's order; the dotted form |
+| K8 | May `schema.graphql` be copied into this repository? | **O: yes, with its notice**: `buildkite/docs` is under the MIT licence | Settled |
+| K9 | What the Free plan lacks that slice 1 serves | P: it has one cluster, 4 hours a job, 30 days of builds, Linux AMD64 hosted agents only [B6]. Second users and scopes aren't mentioned | The account. Nothing |
+| K10 | A status's description, target URL and author; when `pending` is first posted; what a skipped build posts | **O**: `pending` when the build is scheduled and again when it starts, then `success` or `failure`; the words, links and author are [there](public-ci.md#buildkite-on-github). A blocked build: `success`, "passed and blocked". **P: a skipped build is a failed status**, and a `neutral` check. **Open**: a cancelled build, the words for a skipped one, `error`, and a check run's whole shape, as none was seen | [Two requests](public-ci.md#what-is-left) for a cancelled one; capture, `github-link`. Refused by name where nothing says |
+| K11 | The state names in a webhook's `job`: REST's or the internal ones? | P: the `job` is "the Job" of REST's page, whose states are REST's. The example leaves the state out | Capture, `hook`. REST's |
+| K12 | Does a step that is `waiting_failed` or `broken` have a job, with which ID? | **P: it does**: "each of the steps in the pipeline ends up as a job", and REST has both states, with a `broken_reason` | Capture, for the ID. One like any job's |
+| K13 | The words of each 422, 403 and 404 beyond those the pages quote | Open | Capture. The quoted ones; else the code with words labelled believed |
+| K14 | The lists of a build's states differ between pages: `creating` and `failing` in one, `waiting` and `waiting_failed` in another [B22] [B2] | P: they still do. But the second page's own `state` filter takes the first's list, with `finished` | Capture. The first page's |
+| K15 | What a queue with dispatch paused does to a job already assigned [B44] | **P: nothing**: jobs already dispatched "will continue to run", and new ones wait | Settled |
+| K16 | The address of a pipeline's webhook, and what a wrong secret answers | Open | Capture, `github-link`. A path of the twin's own |
 
 ## Sources
 

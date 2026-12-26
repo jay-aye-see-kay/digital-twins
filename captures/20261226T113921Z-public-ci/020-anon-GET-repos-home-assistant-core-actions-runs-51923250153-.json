@@ -1,0 +1,1549 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:42:54Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153/jobs?per_page=100",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:42:57 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"2d3080222cd4b53c46d91bb6c3b4243829979fe05c3cb3b12b163676c74c7c6d\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "44"
+      ],
+      [
+        "x-ratelimit-used",
+        "16"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F1C3:26FB8A:653D3C1:9FA06BF:6B2FA83E"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "total_count": 45,
+      "jobs": [
+        {
+          "id": 160535378883,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYKd7ww",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535378883",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535378883",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:41:57Z",
+          "started_at": "2026-12-26T08:42:03Z",
+          "completed_at": "2026-12-26T08:42:26Z",
+          "name": "Collect information & changes data",
+          "steps": {
+            "passed": 9,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535378883",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677461,
+          "runner_name": "GitHub Actions 1007677461",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535549292,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYKoVbA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535549292",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535549292",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:42:26Z",
+          "started_at": "2026-12-26T08:42:32Z",
+          "completed_at": "2026-12-26T08:43:10Z",
+          "name": "Build hassfest package",
+          "steps": {
+            "passed": 9,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535549292",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677472,
+          "runner_name": "GitHub Actions 1007677472",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535549300,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYKoVdA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535549300",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535549300",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:42:26Z",
+          "started_at": "2026-12-26T08:42:31Z",
+          "completed_at": "2026-12-26T08:43:04Z",
+          "name": "Build pylint-homeassistant package",
+          "steps": {
+            "passed": 9,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535549300",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677473,
+          "runner_name": "GitHub Actions 1007677473",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535549308,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYKoVfA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535549308",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535549308",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:42:26Z",
+          "started_at": "2026-12-26T08:42:31Z",
+          "completed_at": "2026-12-26T08:43:17Z",
+          "name": "Prepare dependencies (3.14.10)",
+          "steps": {
+            "passed": 10,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535549308",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677476,
+          "runner_name": "GitHub Actions 1007677476",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535549326,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYKoVjg",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535549326",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535549326",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:42:26Z",
+          "started_at": "2026-12-26T08:42:32Z",
+          "completed_at": "2026-12-26T08:43:02Z",
+          "name": "Check script/hassfest/docker/Dockerfile",
+          "steps": {
+            "passed": 7,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535549326",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677471,
+          "runner_name": "GitHub Actions 1007677471",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535549332,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYKoVlA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535549332",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535549332",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:42:26Z",
+          "started_at": "2026-12-26T08:42:33Z",
+          "completed_at": "2026-12-26T08:43:02Z",
+          "name": "Check Dockerfile.dev",
+          "steps": {
+            "passed": 7,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535549332",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677475,
+          "runner_name": "GitHub Actions 1007677475",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535549356,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYKoVrA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535549356",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535549356",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:42:26Z",
+          "started_at": "2026-12-26T08:42:32Z",
+          "completed_at": "2026-12-26T08:43:25Z",
+          "name": "Build pytest-homeassistant package",
+          "steps": {
+            "passed": 10,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535549356",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677477,
+          "runner_name": "GitHub Actions 1007677477",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535549386,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYKoVyg",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535549386",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535549386",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:42:26Z",
+          "started_at": "2026-12-26T08:42:33Z",
+          "completed_at": "2026-12-26T08:44:00Z",
+          "name": "Run prek checks",
+          "steps": {
+            "passed": 7,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535549386",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677474,
+          "runner_name": "GitHub Actions 1007677474",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535549430,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYKoV9g",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535549430",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535549430",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:42:26Z",
+          "started_at": "2026-12-26T08:42:31Z",
+          "completed_at": "2026-12-26T08:43:00Z",
+          "name": "Check Dockerfile",
+          "steps": {
+            "passed": 7,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535549430",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677478,
+          "runner_name": "GitHub Actions 1007677478",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535550884,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYKobpA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535550884",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535550884",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-26T08:42:27Z",
+          "started_at": "2026-12-26T08:42:27Z",
+          "completed_at": "2026-12-26T08:42:26Z",
+          "name": "Check recorder database versions",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535550884",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160535832126,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5mPg",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535832126",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535832126",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:23Z",
+          "completed_at": "2026-12-26T08:53:18Z",
+          "name": "Check pylint",
+          "steps": {
+            "passed": 8,
+            "others": [
+              {
+                "name": "Run pylint (partially)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-26T08:53:17Z",
+                "completed_at": "2026-12-26T08:53:17Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535832126",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677490,
+          "runner_name": "GitHub Actions 1007677490",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535832133,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5mRQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535832133",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535832133",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:23Z",
+          "completed_at": "2026-12-26T08:44:04Z",
+          "name": "Check mypy",
+          "steps": {
+            "passed": 11,
+            "others": [
+              {
+                "name": "Run mypy (partially)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T08:44:00Z",
+                "completed_at": "2026-12-26T08:44:00Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535832133",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677489,
+          "runner_name": "GitHub Actions 1007677489",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535832135,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5mRw",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535832135",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535832135",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:23Z",
+          "completed_at": "2026-12-26T08:44:03Z",
+          "name": "Audit licenses (3.14.10)",
+          "steps": {
+            "passed": 9,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535832135",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677488,
+          "runner_name": "GitHub Actions 1007677488",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535832163,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5mYw",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535832163",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535832163",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:24Z",
+          "completed_at": "2026-12-26T08:53:50Z",
+          "name": "Check pylint on tests",
+          "steps": {
+            "passed": 8,
+            "others": [
+              {
+                "name": "Run pylint (partially)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-26T08:53:46Z",
+                "completed_at": "2026-12-26T08:53:46Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535832163",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677485,
+          "runner_name": "GitHub Actions 1007677485",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535832173,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5mbQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535832173",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535832173",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:22Z",
+          "completed_at": "2026-12-26T08:44:03Z",
+          "name": "Check all requirements",
+          "steps": {
+            "passed": 7,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535832173",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677487,
+          "runner_name": "GitHub Actions 1007677487",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535832191,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5mfw",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535832191",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535832191",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:24Z",
+          "completed_at": "2026-12-26T08:43:46Z",
+          "name": "Dependency review",
+          "steps": {
+            "passed": 5,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535832191",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677484,
+          "runner_name": "GitHub Actions 1007677484",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535832199,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5mhw",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535832199",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535832199",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:23Z",
+          "completed_at": "2026-12-26T08:44:39Z",
+          "name": "Split tests for full run",
+          "steps": {
+            "passed": 12,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535832199",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677483,
+          "runner_name": "GitHub Actions 1007677483",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535832246,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5mtg",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535832246",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535832246",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:22Z",
+          "completed_at": "2026-12-26T08:44:37Z",
+          "name": "Check hassfest",
+          "steps": {
+            "passed": 9,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535832246",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677486,
+          "runner_name": "GitHub Actions 1007677486",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160535833624,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5sGA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535833624",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535833624",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:17Z",
+          "completed_at": "2026-12-26T08:43:17Z",
+          "name": "Run benchmarks",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535833624",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160535834733,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5wbQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535834733",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535834733",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:17Z",
+          "completed_at": "2026-12-26T08:43:17Z",
+          "name": "Run tests Python ${{ matrix.python-version }} (${{ matrix.group }})",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535834733",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160535835412,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYK5zFA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160535835412",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160535835412",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-26T08:43:17Z",
+          "started_at": "2026-12-26T08:43:17Z",
+          "completed_at": "2026-12-26T08:43:17Z",
+          "name": "Upload test coverage to Codecov (partial suite)",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160535835412",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160536285616,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVRsA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285616",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285616",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:42Z",
+          "completed_at": "2026-12-26T08:46:45Z",
+          "name": "Run SQLite 3.53.4 tests Python 3.14.10",
+          "steps": {
+            "passed": 15,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285616",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677529,
+          "runner_name": "GitHub Actions 1007677529",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536285617,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVRsQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285617",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285617",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:43Z",
+          "completed_at": "2026-12-26T08:47:24Z",
+          "name": "Run SQLite 3.40.1 tests Python 3.14.10",
+          "steps": {
+            "passed": 15,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285617",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677528,
+          "runner_name": "GitHub Actions 1007677528",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536285713,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVSEQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285713",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285713",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:44Z",
+          "completed_at": "2026-12-26T08:49:21Z",
+          "name": "Run postgres:12.22 tests Python 3.14.10",
+          "steps": {
+            "passed": 20,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285713",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677537,
+          "runner_name": "GitHub Actions 1007677537",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536285717,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVSFQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285717",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285717",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:42Z",
+          "completed_at": "2026-12-26T08:48:35Z",
+          "name": "Run postgres:18.7 tests Python 3.14.10",
+          "steps": {
+            "passed": 20,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285717",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677530,
+          "runner_name": "GitHub Actions 1007677530",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536285732,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVSJA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285732",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285732",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:42Z",
+          "completed_at": "2026-12-26T08:48:34Z",
+          "name": "Run postgres:15.20 tests Python 3.14.10",
+          "steps": {
+            "passed": 20,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285732",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677533,
+          "runner_name": "GitHub Actions 1007677533",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536285741,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVSLQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285741",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285741",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:44Z",
+          "completed_at": "2026-12-26T08:48:46Z",
+          "name": "Run mariadb:10.11.2 tests Python 3.14.10",
+          "steps": {
+            "passed": 18,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285741",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677532,
+          "runner_name": "GitHub Actions 1007677532",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536285761,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVSQQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285761",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285761",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:43Z",
+          "completed_at": "2026-12-26T08:48:32Z",
+          "name": "Run mariadb:12.3.3 tests Python 3.14.10",
+          "steps": {
+            "passed": 18,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285761",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677534,
+          "runner_name": "GitHub Actions 1007677534",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536285770,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVSSg",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285770",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285770",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:43Z",
+          "completed_at": "2026-12-26T08:48:15Z",
+          "name": "Run mariadb:11.4.9 tests Python 3.14.10",
+          "steps": {
+            "passed": 18,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285770",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677531,
+          "runner_name": "GitHub Actions 1007677531",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536285790,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVSXg",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285790",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285790",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:43Z",
+          "completed_at": "2026-12-26T08:48:23Z",
+          "name": "Run mariadb:11.8.8 tests Python 3.14.10",
+          "steps": {
+            "passed": 18,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285790",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677538,
+          "runner_name": "GitHub Actions 1007677538",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536285799,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVSZw",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285799",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285799",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:42Z",
+          "completed_at": "2026-12-26T08:47:38Z",
+          "name": "Run mariadb:10.6.10 tests Python 3.14.10",
+          "steps": {
+            "passed": 18,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285799",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677536,
+          "runner_name": "GitHub Actions 1007677536",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536285831,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVShw",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536285831",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536285831",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:44Z",
+          "completed_at": "2026-12-26T08:52:53Z",
+          "name": "Run mysql:8.0.32 tests Python 3.14.10",
+          "steps": {
+            "passed": 18,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536285831",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677535,
+          "runner_name": "GitHub Actions 1007677535",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536286637,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLVVrQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536286637",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536286637",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:38Z",
+          "started_at": "2026-12-26T08:44:44Z",
+          "completed_at": "2026-12-26T08:48:53Z",
+          "name": "Run mariadb:10.3.32 tests Python 3.14.10",
+          "steps": {
+            "passed": 18,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536286637",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677539,
+          "runner_name": "GitHub Actions 1007677539",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536296989,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLV-HQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536296989",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536296989",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:40Z",
+          "started_at": "2026-12-26T08:44:46Z",
+          "completed_at": "2026-12-26T08:56:51Z",
+          "name": "Run tests Python 3.14.10 (5)",
+          "steps": {
+            "passed": 17,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536296989",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677541,
+          "runner_name": "GitHub Actions 1007677541",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536297013,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLV-NQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536297013",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536297013",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:40Z",
+          "started_at": "2026-12-26T08:44:46Z",
+          "completed_at": "2026-12-26T08:55:58Z",
+          "name": "Run tests Python 3.14.10 (3)",
+          "steps": {
+            "passed": 17,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536297013",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677544,
+          "runner_name": "GitHub Actions 1007677544",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536297017,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLV-OQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536297017",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536297017",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:40Z",
+          "started_at": "2026-12-26T08:44:46Z",
+          "completed_at": "2026-12-26T08:54:03Z",
+          "name": "Run tests Python 3.14.10 (9)",
+          "steps": {
+            "passed": 17,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536297017",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677542,
+          "runner_name": "GitHub Actions 1007677542",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536297019,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLV-Ow",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536297019",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536297019",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:40Z",
+          "started_at": "2026-12-26T08:44:46Z",
+          "completed_at": "2026-12-26T08:53:35Z",
+          "name": "Run tests Python 3.14.10 (2)",
+          "steps": {
+            "passed": 17,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536297019",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677546,
+          "runner_name": "GitHub Actions 1007677546",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536297026,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLV-Qg",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536297026",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536297026",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:40Z",
+          "started_at": "2026-12-26T08:44:45Z",
+          "completed_at": "2026-12-26T08:53:40Z",
+          "name": "Run tests Python 3.14.10 (6)",
+          "steps": {
+            "passed": 17,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536297026",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677543,
+          "runner_name": "GitHub Actions 1007677543",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536297033,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLV-SQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536297033",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536297033",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:40Z",
+          "started_at": "2026-12-26T08:44:44Z",
+          "completed_at": "2026-12-26T08:51:28Z",
+          "name": "Run tests Python 3.14.10 (4)",
+          "steps": {
+            "passed": 17,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536297033",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677547,
+          "runner_name": "GitHub Actions 1007677547",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536297038,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLV-Tg",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536297038",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536297038",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:40Z",
+          "started_at": "2026-12-26T08:44:44Z",
+          "completed_at": "2026-12-26T08:53:10Z",
+          "name": "Run tests Python 3.14.10 (7)",
+          "steps": {
+            "passed": 17,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536297038",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677549,
+          "runner_name": "GitHub Actions 1007677549",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536297046,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLV-Vg",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536297046",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536297046",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:40Z",
+          "started_at": "2026-12-26T08:44:46Z",
+          "completed_at": "2026-12-26T08:53:23Z",
+          "name": "Run tests Python 3.14.10 (10)",
+          "steps": {
+            "passed": 17,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536297046",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677545,
+          "runner_name": "GitHub Actions 1007677545",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536297078,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLV-dg",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536297078",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536297078",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T08:44:40Z",
+          "started_at": "2026-12-26T08:44:45Z",
+          "completed_at": "2026-12-26T08:50:30Z",
+          "name": "Run tests Python 3.14.10 (1)",
+          "steps": {
+            "passed": 17,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536297078",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677548,
+          "runner_name": "GitHub Actions 1007677548",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160536297084,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYLV-fA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160536297084",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160536297084",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-26T08:44:40Z",
+          "started_at": "2026-12-26T08:44:46Z",
+          "completed_at": "2026-12-26T08:55:32Z",
+          "name": "Run tests Python 3.14.10 (8)",
+          "steps": {
+            "passed": 12,
+            "others": [
+              {
+                "name": "Run pytest",
+                "status": "completed",
+                "conclusion": "failure",
+                "number": 8,
+                "started_at": "2026-12-26T08:45:32Z",
+                "completed_at": "2026-12-26T08:55:28Z"
+              },
+              {
+                "name": "Upload coverage artifact",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 10,
+                "started_at": "2026-12-26T08:55:29Z",
+                "completed_at": "2026-12-26T08:55:29Z"
+              },
+              {
+                "name": "Beautify test results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 11,
+                "started_at": "2026-12-26T08:55:29Z",
+                "completed_at": "2026-12-26T08:55:29Z"
+              },
+              {
+                "name": "Remove pytest_buckets",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T08:55:30Z",
+                "completed_at": "2026-12-26T08:55:30Z"
+              },
+              {
+                "name": "Check dirty",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 14,
+                "started_at": "2026-12-26T08:55:30Z",
+                "completed_at": "2026-12-26T08:55:30Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160536297084",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": 1007677550,
+          "runner_name": "GitHub Actions 1007677550",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160540334345,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYPMZCQ",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160540334345",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160540334345",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-26T08:56:52Z",
+          "started_at": "2026-12-26T08:56:52Z",
+          "completed_at": "2026-12-26T08:56:52Z",
+          "name": "Upload test coverage to Codecov (full suite)",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160540334345",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160540335140,
+          "run_id": 51923250153,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/home-assistant/core/actions/runs/51923250153",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOAMSroc8AAAAlYPMcJA",
+          "head_sha": "a16c1830bd5141dbacb67d32cab979f5405af1a4",
+          "url": "https://api.github.com/repos/home-assistant/core/actions/jobs/160540335140",
+          "html_url": "https://github.com/home-assistant/core/actions/runs/51923250153/job/160540335140",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-26T08:56:52Z",
+          "started_at": "2026-12-26T08:56:52Z",
+          "completed_at": "2026-12-26T08:56:52Z",
+          "name": "Upload test results to Codecov",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/home-assistant/core/check-runs/160540335140",
+          "labels": [
+            "ubuntu-26.04"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        }
+      ]
+    }
+  }
+}
