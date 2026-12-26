@@ -74,7 +74,30 @@ func (x *exchange) agentOfJob(a buildproj.Agent) object {
 
 // agentWithJob is an agent whole, with the job it has.
 func (s *service) agentWithJob(ctx context.Context, a buildproj.Agent) (object, error) {
-	x := exchangeFrom(ctx)
+	has, err := s.jobOf(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	return exchangeFrom(ctx).agent(a, has), nil
+}
+
+// jobOf is the job that an agent has, with what it is of, or nil.
+func (s *service) jobOf(ctx context.Context, a buildproj.Agent) (*located, error) {
+	if a.Job == nil {
+		return nil, nil //nolint:nilnil // most have none
+	}
+	j, err := s.Read.Builds.JobByID(ctx, *a.Job)
+	if err != nil {
+		return nil, fmt.Errorf("an agent's job: %w", err)
+	}
+	p, b, err := s.whole(ctx, j.BuildID)
+	if err != nil {
+		return nil, err
+	}
+	return &located{address: exchangeFrom(ctx).buildAddress(p, b), pipeline: p, build: b, job: j}, nil
+}
+
+func (x *exchange) agent(a buildproj.Agent, has *located) object {
 	o := x.agentOfJob(a)
 	for name, value := range map[string]*string{"version": a.Version, "os_id": a.OS, "arch": a.Arch} {
 		if value != nil {
@@ -85,20 +108,12 @@ func (s *service) agentWithJob(ctx context.Context, a buildproj.Agent) (object, 
 	o["queue"], o["registration"], o["priority"], o["meta_data"] = a.QueueKey, nil, a.Priority, a.Tags
 	o["connected_at"], o["disconnected_at"], o["lost_at"] = millis(a.ConnectedAt), maybeMillis(a.DisconnectedAt), maybeMillis(a.LostAt)
 	o["stopped_at"], o["last_job_finished_at"], o["job"] = maybeMillis(a.StoppingAt), maybeMillis(a.LastJobFinishedAt), nil
-	if a.Job == nil {
-		return o, nil
+	if has != nil {
+		j := has.job
+		j.Agent, j.Taken = nil, false // the example's job has a null one
+		o["job"] = x.job(has.address, j, nil)
 	}
-	j, err := s.Read.Builds.JobByID(ctx, *a.Job)
-	if err != nil {
-		return nil, fmt.Errorf("an agent's job: %w", err)
-	}
-	p, b, err := s.whole(ctx, j.BuildID)
-	if err != nil {
-		return nil, err
-	}
-	j.Agent, j.Taken = nil, false // the example's job has a null one
-	o["job"] = x.job(x.buildAddress(p, b), j, nil)
-	return o, nil
+	return o
 }
 
 func (x *exchange) agentRef(a buildproj.Agent) builddomain.AgentRef {

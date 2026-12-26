@@ -230,12 +230,13 @@ func (Module) Schema() []string { //nolint:funlen // its tables
 			UNIQUE (job_id, number)
 		) STRICT`,
 		`CREATE INDEX artifacts_by_build ON artifacts (build_id, id)`,
+		changesTable,
 	}
 }
 
 // Systems implements projection.Module.
 func (Module) Systems() []projection.System {
-	return []projection.System{{Name: "build states", Run: deriveStates}}
+	return []projection.System{{Name: "the last changes", Run: forgetChanges}, {Name: "build states", Run: deriveStates}}
 }
 
 // Apply implements projection.Module.

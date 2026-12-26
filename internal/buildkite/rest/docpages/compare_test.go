@@ -102,7 +102,7 @@ func slice1(op Operation) bool {
 	case "jobs/create-remote-desktop-session", "jobs/create-ssh-session", "jobs/get-job-diagnostics":
 		return false
 	}
-	return slices.Contains([]string{"access-token", "user", "organizations", "clusters", "clusters/queues", "pipelines", "builds", "jobs", "artifacts", "agents"}, page)
+	return slices.Contains([]string{"access-token", "user", "organizations", "clusters", "clusters/queues", "pipelines", "builds", "jobs", "artifacts", "agents", "organizations/notification-services"}, page)
 }
 
 // scoped says whether an operation is asked of one organisation.
@@ -110,7 +110,11 @@ func scoped(op Operation) bool { return strings.Contains(op.Path, "/organization
 
 const (
 	unreadable = "pipelines#create-a-visual-step-pipeline" // whose example isn't JSON even when mended: a piece is missing from the page
-	noOrg      = `{"message":"No organization found"}`
+	// The sections that have what those of the operations on notification services refer to.
+	serviceModel  = "organizations/notification-services#notification-service-data-model"
+	serviceCreate = "organizations/notification-services#create-a-notification-service"
+
+	noOrg = `{"message":"No organization found"}`
 )
 
 // pagesOf is the sections about an operation: two where the pages describe it
@@ -121,6 +125,10 @@ func pagesOf(op Operation) []string {
 		return []string{op.Page, unreadable}
 	case "queues/create-queue":
 		return []string{op.Page, "clusters/queues#create-a-buildkite-hosted-queue"}
+	case "notification-services/get-notification-service": // whose example is the model's
+		return []string{op.Page, serviceModel}
+	case "notification-services/update-notification-service": // "accepts the same optional properties as create"
+		return []string{op.Page, serviceCreate}
 	}
 	return []string{op.Page}
 }
