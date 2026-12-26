@@ -45,6 +45,8 @@ The third matching call gets a secondary rate limit; the calls before and after 
 | `over_nodes` | Makes a `query_timeout` the [size rule](#the-size-rule) |
 | `at` | Optional: when the rule starts. A time after the clock's now schedules it, like any event |
 
+What a [link to a job's logs](actions.md#logs) leads to is a call too, at `/_logs/**`.
+
 So the nth call is `{"after": n-1, "times": 1}`, the next N calls `{"times": N}`, and every call from the kth on `{"after": k-1}`.
 
 | Endpoint |  |

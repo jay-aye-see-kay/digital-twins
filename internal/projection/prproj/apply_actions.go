@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -108,7 +109,8 @@ func actionsTables() []string {
 		matrix_name TEXT NOT NULL,
 		labels TEXT NOT NULL,
 		needs TEXT NOT NULL,
-		runs_when TEXT NOT NULL,
+		runs_when TEXT NOT NULL, -- one of the two, or neither for success
+		runs_if TEXT NOT NULL,
 		continue_on_error INTEGER NOT NULL CHECK (continue_on_error IN (0, 1)),
 		fail_fast INTEGER CHECK (fail_fast IN (0, 1)), -- NULL where the plan doesn't say
 		timeout_minutes INTEGER NOT NULL,
@@ -191,8 +193,8 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 		if err != nil {
 			return fmt.Errorf("%w: job %q's needs: %w", projection.ErrApply, j.Name, err)
 		}
-		if err := exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, labels, needs, runs_when, continue_on_error, fail_fast, timeout_minutes)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, i+1, j.Key, j.Name, j.MatrixName, string(labels), string(needs), string(j.When), b2i(j.ContinueOnError),
+		if err := exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, i+1, j.Key, j.Name, j.MatrixName, string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
 			j.FailFast, j.TimeoutMinutes); err != nil {
 			return err
 		}
@@ -286,13 +288,20 @@ func applyWorkflowRunRerequested(ctx context.Context, tx *sql.Tx, ev eventlog.Ev
 	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(ev), suite)
 }
 
+// standsForMatrix says that the job made at a place, over at once, stands for its matrix, as
+// none of the others is there (prdomain.Plan.Unexpanded).
+func standsForMatrix(ctx context.Context, tx *sql.Tx, suite int64, place int) (bool, error) {
+	return one[bool](ctx, tx, `SELECT NOT EXISTS (SELECT 1 FROM check_runs c JOIN workflow_plan_jobs o ON o.suite_id = c.suite_id AND o.pos = c.job
+		WHERE c.suite_id = ?1 AND c.superseded = 0 AND c.job != ?2 AND o.job_key = (SELECT job_key FROM workflow_plan_jobs WHERE suite_id = ?1 AND pos = ?2))`, suite, place)
+}
+
 // copyJob makes the check run that a job not run again has in a new attempt: that of the
 // last with another ID, made now (observed, docs/public-ci.md). One no runner took has no
 // start of its own: it starts, as any such job, as it is made, and keeps its end.
 func copyJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, of int64) error {
-	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, copy_of, unexpanded, status, conclusion,
+	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, copy_of, unexpanded, outputs, status, conclusion,
 			started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, annotations_count, created_at, stale_at)
-		SELECT ?1, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.name, c.job, wr.run_attempt, c.id, c.unexpanded, c.status, c.conclusion,
+		SELECT ?1, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.name, c.job, wr.run_attempt, c.id, c.unexpanded, c.outputs, c.status, c.conclusion,
 			IIF(EXISTS (SELECT 1 FROM job_runners r WHERE r.run_id = c.id), c.started_at, ?2), c.completed_at,
 			c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, ?2, c.stale_at
 		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ?3`, ev.Seq, ts(ev), of); err != nil {
@@ -302,6 +311,8 @@ func copyJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, of int64) error
 		`INSERT INTO job_runners (run_id, id, name, group_id, group_name) SELECT ?1, id, name, group_id, group_name FROM job_runners WHERE run_id = ?2`,
 		`INSERT INTO check_steps (run_id, number, name, status, conclusion, started_at, completed_at, external_id)
 			SELECT ?1, number, name, status, conclusion, started_at, completed_at, external_id FROM check_steps WHERE run_id = ?2`,
+		`INSERT INTO job_logs (run_id, step, digest, size) SELECT ?1, step, digest, size FROM job_logs WHERE run_id = ?2`,
+		`INSERT INTO job_logs_deleted (run_id) SELECT ?1 FROM job_logs_deleted WHERE run_id = ?2`,
 	} {
 		if err := exec(ctx, tx, copied, ev.Seq, of); err != nil {
 			return err
@@ -366,11 +377,20 @@ func headRepoOfRun(ctx context.Context, tx *sql.Tx, repo int64, p prdomain.Workf
 }
 
 // reportJob records what a report on an Actions job has that no other App's run
-// does: its steps, and the runner it was given, when it also started unless the
-// report says when.
+// does: its steps, its log, its outputs, and the runner it was given, when it also started
+// unless the report says when.
 func reportJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
 	r := p.Runner
-	if err := setSteps(ctx, tx, p.Run, p.Steps); err != nil {
+	if p.Outputs != nil {
+		outputs, err := json.Marshal(p.Outputs)
+		if err != nil {
+			return fmt.Errorf("%w: job %d's outputs: %w", projection.ErrApply, p.Run, err)
+		}
+		if err := execOne(ctx, tx, `UPDATE check_runs SET outputs = ? WHERE id = ?`, string(outputs), p.Run); err != nil {
+			return err
+		}
+	}
+	if err := errors.Join(setSteps(ctx, tx, p.Run, p.Steps), reportLogs(ctx, tx, p)); err != nil {
 		return err
 	}
 	if p.Conclusion == prdomain.ConclusionCancelled && len(p.Steps) == 0 {

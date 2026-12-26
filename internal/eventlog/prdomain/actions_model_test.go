@@ -10,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -29,6 +30,11 @@ type modelJob struct {
 	mine  bool   // this attempt made it
 	told  bool   // to stop, and running
 	whole bool   // stands for its matrix
+	cond  *cond  // its if:
+	last  int    // when it ended, among the others
+	// outputs is what y is of its outputs, and said whether anybody told.
+	output string
+	said   bool
 }
 
 func (j *modelJob) outcome() string {
@@ -43,15 +49,23 @@ func (j *modelJob) outcome() string {
 }
 
 type modelRun struct {
-	jobs []*modelJob
-	stop string
+	jobs  []*modelJob
+	stop  string
+	ended int
+	err   string // a decision that hung on what nobody told
 }
 
-func newModelRun(p prdomain.Plan) *modelRun {
+// end ends a job, with what y is of its outputs.
+func (m *modelRun) end(j *modelJob, end, output string, said bool) {
+	m.ended++
+	j.phase, j.end, j.told, j.last, j.output, j.said = "completed", end, false, m.ended, output, said
+}
+
+func newModelRun(p prdomain.Plan, conds map[string]*cond) *modelRun {
 	m := &modelRun{}
 	for _, j := range p {
 		m.jobs = append(m.jobs, &modelJob{
-			key: j.Key, when: string(j.When), needs: j.Needs, mayFail: j.ContinueOnError, slowFails: j.FailFast != nil && !*j.FailFast,
+			key: j.Key, when: string(j.When), cond: conds[j.If], needs: j.Needs, mayFail: j.ContinueOnError, slowFails: j.FailFast != nil && !*j.FailFast,
 		})
 	}
 	return m
@@ -86,12 +100,13 @@ func (m *modelRun) settle() {
 		changed = false
 		for _, j := range m.jobs {
 			if j.phase == "queued" || j.phase == "in_progress" {
-				ends := m.stop == "force" || m.stop == "cancel" && j.when != "always" && j.when != "failure"
+				ends := m.stop == "force" || m.stop == "cancel" && !m.asked(j)
 				for _, other := range m.of(j.key) {
 					ends = ends || !j.slowFails && other.mine && other.outcome() == "failure"
 				}
 				if j.told = ends; ends && (j.phase == "queued" || m.stop == "force") {
-					j.phase, j.end, j.told, changed = "completed", "cancelled", false, true
+					m.end(j, "cancelled", "", true)
+					changed = true
 				}
 			}
 			if j.phase == "" && !slices.ContainsFunc(m.of(j.key), func(o *modelJob) bool { return o.whole }) && m.make(j) {
@@ -110,22 +125,18 @@ func (m *modelRun) make(j *modelJob) bool {
 			}
 		}
 	}
-	failed, passed := false, true
-	for key := range m.ancestors(j) {
-		for _, a := range m.of(key) {
-			failed = failed || a.outcome() == "failure"
-			passed = passed && (a.outcome() == "success" || a.outcome() == "cancelled" && m.stop != "")
-		}
-	}
-	runs := map[string]bool{"": passed, "failure": failed, "always": true, "not_cancelled": true, "never": false}[j.when]
 	j.mine = true
+	runs := m.asked(j)
+	alone := !slices.ContainsFunc(m.jobs, func(o *modelJob) bool { return o != j && o.key == j.key && o.phase != "" })
 	switch {
-	case !runs:
-		j.phase, j.end, j.whole = "completed", "skipped", true
-	case m.stop == "force" || m.stop == "cancel" && j.when != "always" && j.when != "failure":
-		j.phase, j.end, j.whole = "completed", "cancelled", true
-	default:
+	case runs && m.stop != "force":
 		j.phase = "queued"
+	case runs || m.stop != "" && m.unasked(j):
+		m.end(j, "cancelled", "", true)
+		j.whole = alone
+	default:
+		m.end(j, "skipped", "", true)
+		j.whole = alone
 	}
 	return true
 }
@@ -181,7 +192,7 @@ func (m *modelRun) rerun(asked func(int, *modelJob) bool) bool {
 	for i, j := range m.jobs {
 		j.mine = false
 		if again[i] {
-			j.phase, j.end, j.whole = "", "", false
+			j.phase, j.end, j.whole, j.said = "", "", false, false
 		}
 	}
 	return true
@@ -241,8 +252,8 @@ func (a *actionsLog) checkModel(m *modelRun, attempt int, did []string) {
 	}
 	got += gotSb230.String()
 	want += wantSb230.String()
-	if got != want {
-		a.t.Fatalf("%+v\nafter %s\n the domain has %s\nthe model has  %s", s.Plan, strings.Join(did, ", "), got, want)
+	if got != want || m.err != "" {
+		a.t.Fatalf("%+v\nafter %s\n the domain has %s\nthe model has  %s\n%s", s.Plan, strings.Join(did, ", "), got, want, m.err)
 	}
 }
 
@@ -252,10 +263,11 @@ func (a *actionsLog) checkModel(m *modelRun, attempt int, did []string) {
 func TestRunsBesideAModel(t *testing.T) {
 	t.Parallel()
 	seen := map[string]int{}
-	for seed := range uint64(400) {
+	for seed := range uint64(800) {
 		r := rng.New(seed)
 		p := randomPlan(r)
-		a, m := playRun(t, p), newModelRun(p)
+		conds := randomConds(r, p)
+		a, m := playRun(t, p), newModelRun(p, conds)
 		m.settle()
 		attempt, did := 1, []string{"requested"}
 		past := map[int64]prdomain.CheckRunInfo{}
@@ -283,6 +295,7 @@ func TestRunsBesideAModel(t *testing.T) {
 			m.settle()
 			a.checkModel(m, attempt, did)
 		}
+
 		for id, was := range past {
 			if now, _ := a.domain.CheckRun("acme/api", id); now != was {
 				t.Fatalf("check run %d of a past attempt was %+v, and is %+v", id, was, now)
@@ -292,10 +305,13 @@ func TestRunsBesideAModel(t *testing.T) {
 			a.checkReload()
 		}
 	}
-	for _, kind := range []string{"starts", "success", "failure", "timed_out", "cancelled", "cancel", "force", "wait", "rerun-all", "rerun-failed", "rerun-job", "refused"} {
+	for _, kind := range []string{"starts", "success", "failure", "timed_out", "cancelled", "cancel", "force", "wait", "rerun-all", "rerun-failed", "rerun-job", "refused", "untold"} {
 		if seen[kind] < 20 {
 			t.Errorf("only %d of %q in all the runs: %v", seen[kind], kind, seen)
 		}
+	}
+	if seen["untold-rerun"] < 5 {
+		t.Errorf("only %d re-runs were refused for want of a copied job's outputs", seen["untold-rerun"])
 	}
 }
 
@@ -316,9 +332,7 @@ func (a *actionsLog) stepBeside(m *modelRun, r *rng.Source, p prdomain.Plan) str
 	switch op := r.IntN(20); {
 	case op < 9 && running >= 0:
 		end := []string{"success", "success", "success", "failure", "failure", "cancelled", "timed_out"}[r.IntN(7)]
-		a.report(p[running].Name, end)
-		m.jobs[running].phase, m.jobs[running].end, m.jobs[running].told = "completed", end, false
-		return p[running].Name + " " + end
+		return a.endBeside(m, r, running, p[running].Name, end)
 	case op < 17 && queued >= 0:
 		a.report(p[queued].Name, "in_progress")
 		m.jobs[queued].phase = "in_progress"
@@ -337,12 +351,34 @@ func (a *actionsLog) stepBeside(m *modelRun, r *rng.Source, p prdomain.Plan) str
 		a.wait(prdomain.CancelTimeout)
 		for _, j := range m.jobs {
 			if j.told {
-				j.phase, j.end, j.told = "completed", "cancelled", false
+				m.end(j, "cancelled", "", true)
 			}
 		}
 		return "wait"
 	}
 	return ""
+}
+
+// endBeside has a runner end the job at a place, with outputs or without. "untold" is for a
+// report that is refused, as a job reads those it left out.
+func (a *actionsLog) endBeside(m *modelRun, r *rng.Source, place int, name, end string) string {
+	a.t.Helper()
+	output, said := []string{"", "true", "no"}[r.IntN(3)], r.IntN(3) > 0
+	id, _ := a.domain.WorkflowJob("acme/api", a.suite, name)
+	up := prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.CheckConclusion(end)}
+	if said {
+		up.Outputs = map[string]string{"y": output, "other": "x"}
+	}
+	before := len(a.Events())
+	if _, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up}); err != nil {
+		wantErr(a.t, "a report that says no outputs", err, prdomain.ErrCheckUnmodelled)
+		if said || len(a.Events()) != before || !m.readsY(m.jobs[place].key) {
+			a.t.Fatalf("%+v is refused: %v", up, err)
+		}
+		return "untold"
+	}
+	m.end(m.jobs[place], end, output, said)
+	return name + " " + end
 }
 
 // rerunBeside runs a finished run again, in the domain and the model, and keeps the jobs it
@@ -370,6 +406,12 @@ func (a *actionsLog) rerunBeside(m *modelRun, r *rng.Source, past map[int64]prdo
 		asked = func(i int, _ *modelJob) bool { return i == place }
 	}
 	_, err := a.Append(eventlog.Draft{Actor: "alice", Payload: ask})
+	if err != nil && strings.Contains(err.Error(), "no report said") {
+		if !slices.ContainsFunc(m.jobs, func(j *modelJob) bool { return !j.said && m.readsY(j.key) }) {
+			a.t.Fatalf("%s is refused: %v", what, err)
+		}
+		return "refused untold-rerun"
+	}
 	if !m.rerun(asked) {
 		wantErr(a.t, "a run whose jobs all passed", err, prdomain.ErrWorkflowRunPassed)
 		return "refused"

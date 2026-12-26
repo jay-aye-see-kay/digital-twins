@@ -228,8 +228,10 @@ func tellActions(w *story.World) {
 	ci := api.Workflow(CIWorkflow, "CI").By(Alice).Plans("build", "lint")
 	head := api.RefSHA("rework-routes")
 	for _, run := range []*story.WorkflowRunRef{ci.Run(head, "push"), ci.Run(head, "pull_request")} {
-		run.Job("build").Steps("Set up job", "Run actions/checkout@v4", "Run go test ./...", "Complete job").Starts().Succeeds()
-		run.Job("lint").Steps("Set up job", "Run golangci-lint", "Complete job").Succeeds()
+		run.Job("build").Steps("Set up job", "Run actions/checkout@v4", "Run go test ./...", "Complete job").
+			Logs(setUpLog, checkoutLog, testLog, completeLog).Starts().Succeeds()
+		run.Job("lint").Steps("Set up job", "Run golangci-lint", "Complete job").
+			Logs(setUpLog, lintLog, completeLog).Succeeds()
 	}
 }
 
@@ -407,3 +409,32 @@ var baseJSONL []byte
 // BaseJSONL is the committed seed of the base world. A test checks it is what
 // Base tells.
 func BaseJSONL() []byte { return slices.Clone(baseJSONL) }
+
+// What the steps of the CI workflow's jobs wrote, made up after a runner's own
+// (docs/actions.md#logs).
+const (
+	setUpLog = `Current runner version: '2.331.0'
+##[group]Runner Image
+Image: ubuntu-24.04
+##[endgroup]
+`
+	checkoutLog = `##[group]Run actions/checkout@v4
+with:
+  repository: acme/api
+##[endgroup]
+Syncing repository: acme/api
+`
+	testLog = `##[group]Run go test ./...
+go test ./...
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+ok  	acme/api	0.412s
+`
+	lintLog = `##[group]Run golangci-lint run
+golangci-lint run
+shell: /usr/bin/bash -e {0}
+##[endgroup]
+0 issues.
+`
+	completeLog = "Cleaning up orphan processes\n"
+)

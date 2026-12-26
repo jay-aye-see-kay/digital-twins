@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -246,6 +247,13 @@ type CheckRunUpdated struct {
 	// Runner is the runner a GitHub Actions job is on, in the report that
 	// starts it.
 	Runner *JobRunner `json:"runner,omitempty"`
+	// Log is what a GitHub Actions job wrote so far, all of it, for a runner that doesn't
+	// say which step wrote what (events_actions_log.go).
+	Log *blob.Content `json:"log,omitempty"`
+	// Outputs are what a GitHub Actions job set for the jobs that need it, in the report
+	// that ends it: {} says that it set none, and left out that nobody told, which is
+	// refused if the if: of one reads them (docs/actions.md#outputs-of-a-job).
+	Outputs map[string]string `json:"outputs,omitzero"`
 }
 
 // EventType implements eventlog.Payload.
@@ -277,9 +285,12 @@ type checkRun struct {
 	// was told to stop, by a cancelled run or by a failure in its matrix.
 	job               int
 	started, stopping time.Time
+	logs              jobLogs
 	// The attempt of its run it is of, and what SuiteRun has of it.
 	attempt            int
 	copied, unexpanded bool
+	outputs            map[string]string
+	ended              int64
 }
 
 // suiteKey is an App's suite for a commit: one per App per head SHA.
@@ -533,9 +544,14 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	cs.names[nameKey{suite, p.Name}]++
 	s := cs.suite[suite]
 	if p.Job != 0 {
-		run.attempt, run.unexpanded = s.attempt, p.Conclusion != ""
+		run.attempt = s.attempt
+		if p.Conclusion != "" {
+			run.unexpanded = s.plan.Unexpanded(cs.jobs(s), p.Job)
+			run.outputs, run.ended = map[string]string{}, ev.Seq
+		}
 		if p.CopyOf != 0 {
-			run.copied, run.unexpanded = true, cs.runs[p.CopyOf].unexpanded
+			of := cs.runs[p.CopyOf]
+			run.copied, run.unexpanded, run.logs, run.outputs, run.ended = true, of.unexpanded, of.logs, of.outputs, of.ended
 		}
 		s.jobs[p.Job] = ev.Seq
 	}
@@ -569,8 +585,11 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 		if err := p.checkJobReport(a.rs.checks(), run, a.rs.fullName, ev.At); err != nil {
 			return err
 		}
-	} else if p.Runner != nil {
-		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner", eventlog.ErrInvalid)
+	} else if p.Runner != nil || p.Outputs != nil {
+		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner and outputs", eventlog.ErrInvalid)
+	}
+	if err := p.checkLogs(d, ev.Actor, run, p.isTwins(a.rs.checks().suite[run.suite], a.rs.fullName, ev.At)); err != nil {
+		return err
 	}
 	completed := run.status == CheckCompleted
 	if !completed && run.staleAt(ev.At) {
@@ -599,6 +618,12 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 		cs.names[nameKey{run.suite, run.name}]++
 	}
 	if p.Conclusion != "" {
+		if run.job != 0 {
+			run.ended, run.outputs = ev.Seq, p.outputsOf(run)
+			if p.isTwins(cs.suite[run.suite], d.state(p.Repo).fullName, ev.At) {
+				run.outputs = map[string]string{}
+			}
+		}
 		run.status, run.conclusion = CheckCompleted, p.Conclusion
 	} else if p.Status != "" {
 		run.status = p.Status
@@ -609,6 +634,7 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 	if len(p.Actions) > 0 {
 		run.actions = p.Actions
 	}
+	p.applyLogs(run)
 	cs.suite[run.suite].rerequested = false
 	d.runChanged(d.state(p.Repo), run.suite, ev.At)
 }

@@ -175,7 +175,7 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 
 ## The blob store
 
-The first state outside the log. The reason is size: ghcr takes layers of 10 GB [container], which no JSONL line or `[]byte` can hold.
+The first state outside the log, for packages and for [the logs of Actions' jobs](actions.md#logs). The reason is size: ghcr takes layers of 10 GB [container], which no JSONL line or `[]byte` can hold.
 
 **In code**, `internal/blob`: files at `<dir>/sha256/<first two>/<hex>`, written to a temporary name and renamed when the digest is right. So a file under its digest is always whole, a second copy takes no more room, and two twins can share a directory. Nothing is synced to the disk by hand, so this holds when a twin is killed, not when the machine loses power.
 
@@ -213,7 +213,7 @@ The first state outside the log. The reason is size: ghcr takes layers of 10 GB 
 
 ## Origins
 
-Each registry is an origin of its own: a listener and a handler in the one binary (`cmd/github-twin/serve.go`), sharing the twin and its lock. What the two have in common is `internal/github/registry`; the routes and words of each are its own package below it, `container` and `npm`.
+Each registry is an origin of its own: a listener and a handler in the one binary (`cmd/github-twin/serve.go`), sharing the twin and its lock. What the two have in common is `internal/github/registry`, on [the engine's `origin`](server.md#answering); the routes and words of each are its own package below it, `container` and `npm`.
 
 | Flag | Environment | Default |
 | --- | --- | --- |
@@ -227,14 +227,7 @@ Bodies that name the registry without asking a client to follow it (a webhook's 
 
 **No lock over the network.** The API's wrapper buffers a whole response under the lock, which 10 GB can't be. A registry request takes the lock to find the caller, check access and choose an answer, lets go, and then streams. An upload takes it again at its end. An open file outlives a delete, so a pull that has begun finishes.
 
-In code, a handler calls `Origin.Run(w, r, decide)`:
-
-| Step | Holds the twin | May |
-| --- | --- | --- |
-| `Decide(r) (Answer, error)` | yes | Read and write the twin, open a blob. It has no `ResponseWriter`, and reading the body is an error, so it can't wait for the client. An error is the twin's own, a 500: a refusal is an `Answer` |
-| `Answer(w, r)` | no | Read the body and write the response, for as long as the client takes, and call `Run` again: an upload's end |
-
-`registry.Blob(store, digest, header)`, called in a `Decide`, opens a blob and is the `Answer` that streams it, `Range` included. A small body that the decision needs, such as a manifest, is read before `Run`. `Origin.URL(r)` is the root of what a client follows. `Origin.Front` meets each request first: it takes the lock to count it, which is where a [fault rule](#faults-and-the-clock) is matched, and a broken twin's 500 comes from there.
+In code, a handler calls `Origin.Run(w, r, decide)`, [the engine's two steps](server.md#answering). A small body that the decision needs, such as a manifest, is read before `Run`. `Origin.URL(r)` is the root of what a client follows. `Origin.Front` meets each request first: it takes the lock to count it, which is where a [fault rule](#faults-and-the-clock) is matched, and a broken twin's 500 comes from there.
 
 **Stopping** cuts a registry's transfers at once: they can take minutes, so any grace would only delay the stop. A client sees a body short of its length, and what was uploaded is removed. The twin is closed when the last handler has returned.
 

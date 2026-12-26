@@ -61,7 +61,8 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 | `gh pr diff`, `--patch` | works |
 | `gh pr status` | works with user tokens, including pending review requests and check summaries; the base reader App cannot resolve the current user |
 | `gh issue list` | works |
-| `gh run list` with its filters, `gh run view`, `--verbose`, `--json`, `gh workflow list` | works with user tokens; `--log` isn't implemented, and `--commit` takes a whole SHA. The base reader App lacks the Actions permission |
+| `gh run view --log`, `--log-failed`, with `--job` too | works with user tokens, for a run whose runner [told its logs](actions.md#logs). gh keeps the archive of a run it has read, and doesn't ask again |
+| `gh run list` with its filters, `gh run view`, `--verbose`, `--json`, `gh workflow list` | works with user tokens; `--commit` takes a whole SHA. The base reader App lacks the Actions permission |
 
 `scripts/gh-queries.sh` keeps every GraphQL query gh sends in `internal/github/graphql/testdata/gh-queries.json`, and `scripts/gh-differential.sh` runs the same commands against the test org and the twin's lab world (below).
 
@@ -88,7 +89,7 @@ flowchart TD
     git --> tw
     gq --> tw
     rt --> tw
-    pkg["container, npm: requests on<br/>origins of their own"] -->|"registry: decide holding the lock"| tw
+    pkg["container, npm: requests on<br/>origins of their own"] -->|"engine/origin: decide holding the lock"| tw
     pkg <-->|"then stream, no lock"| bl
     tw["twin.Twin on engine.Shell: one mutex<br/>Log + Clock + Projection"]
 ```
@@ -99,7 +100,7 @@ flowchart TD
 - `internal/github/gitserve` serves git's smart HTTP endpoints ([git](git.md)).
 - `internal/github/registry` is the [package registries' origins](packages.md#origins).
 - `internal/github/auth` turns credentials into a viewer for both APIs.
-- `cmd/github-twin` is flags, seed file, the listeners and graceful shutdown (`serve.go`): the API's requests in progress have 5 s to finish, a registry's none, and the twin is closed once no handler is running.
+- `cmd/github-twin` is flags, seed file and the listeners, on [what every twin's command has](#a-twins-command). At the stop the API's requests in progress have 5 s to finish and a registry's none.
 
 ## The engine
 
@@ -113,17 +114,44 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 | The observers' order, and the wake of who waits for a change | `Around`: observers before and after the projection, for what isn't in it, as the [outbox](#the-outbox) and the events feed are |
 | The one append function, for the harness's lines and for handlers | `Admit`: the refusals only those observers can make, asked before an append |
 | `/_twin`'s status, events, clock, dropped events and blobs, and the reading of a request's body before the twin is held (`internal/engine/control`); the `Date` of every answer (`internal/engine/dated`) | `control.Routes`: the rest |
+| [Answering without holding the twin](#answering) for as long as a client takes, and the root of the addresses in an answer (`internal/engine/origin`) | Its routes, and the shape of its own 500 |
+| The signature of an address that needs no credential, by a key from the seed (`internal/engine/signed`) | What is signed, how it is written, and when it ends |
+| [A command's](#a-twins-command) flags for the seed and the clock, and its stop (`internal/engine/command`) | The rest of its flags, and its origins |
+| A story's log and the cursor that dates its events (`internal/engine/storyline`) | The builder: who does what, in the service's words |
 
 - **`engine.New` returns two things.** The `Shell`, which anybody may use: each method takes the lock. And `Held`, for the package that makes the twin alone: what is right only while the lock is held (append, wake, look at the log), and the lock itself for a call that must let go between two holds. So the server can't reach the log past the append function.
 - **Fault rules and consistency settings are at `/_twin/faults` and `/_twin/consistency` in every twin, in its own words.** What a rule matches and does, and what can lag, are the service's: GitHub's stay in `faultdomain` and `consistdomain`. What is the same is that each is an event the harness causes, and `control.Causes`, `Clears` and `Reads` make such an endpoint.
 - **Runner rules are at `/_twin/runners`** in a twin that has jobs, the same in each but for how a job ends: [runners](runners.md).
 - **The harness is `twin` in every log** (`eventlog.HarnessActor`).
 - **An event only the twin records** (an attempt at a delivery) says so itself, as an `eventlog.SelfRecorded`: a seed may have it, `POST /_twin/events` may not.
-- **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` only the engine, and nothing else imports `internal/buildkite`. `internal/npmdoc`, [what npm's protocol says](npm.md#npms-documents), imports no twin either.
+- **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` and `internal/npm` (not there yet) nothing of another twin's, and nothing else imports them. Two packages are beside the engine for any twin: `internal/npmdoc`, [what npm's protocol says](npm.md#npms-documents), and `internal/restdesc`, which reads a description of a REST API for a generator and holds bodies against it. Neither imports a twin.
 - **The goroutine that works on a wall clock is [the outbox's](#the-outbox)** (`KeepDelivering`). In a twin without one, what falls due on a wall clock is released by the next request.
 - **Not in the engine**: **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
 
 `internal/engine/control/toy_test.go` is the smallest whole twin: doorbells, on all of the above.
+
+### Answering
+
+A handler never writes to a client while it holds the twin. `origin.Origin` is a twin and how it says that it failed, and has two ways:
+
+|  | For | Holding the twin | Once it is let go |
+| --- | --- | --- | --- |
+| `Run(w, r, decide)` | What is long, or takes the client's bytes: a blob, an upload | `Decide(r) (Answer, error)` reads and writes the twin and may open a blob. It has no `ResponseWriter`, and reading the request's body is an error | The `Answer(w, r)` reads the body and writes, for as long as the client takes. It may call `Run` again |
+| `Holding(handler)` | An API whose answers fit in memory, such as a generated server's | The handler runs as any does, its body read before (`control.ReadBody`), and writes to a `Buffer` | The `Buffer` is sent. What is too long for one, such as a job's log, the handler leaves with `origin.Later`: an `Answer` that is written then, behind the headers so far |
+
+- **An error is the twin's own**, a 500 that begins with `twin error:` or `twin broken:`. A refusal of the service's is an answer.
+- **`origin.Blob(store, digest, header)`** opens a blob and is the `Answer` that streams it, or the `Range` asked for; `Whole` gives all of it and speaks of no ranges. The file is open from the decision on, so what happens to its events meanwhile doesn't end the stream.
+- **GitHub's API has a wrapper of its own** (`exclusive`), around the same `Buffer`: its headers, faults and shared cache are worked out holding the twin.
+- **`control.Beside(api, control)`** is how an API and `/_twin` share an origin, with every path as it was asked for. GitHub's has an `http.ServeMux`, which cleans one first.
+
+`toy_origin_test.go` has the doorbells film who rings: a client that reads a long film slowly holds nobody up.
+
+### A twin's command
+
+- **`command.Seeded`** is `-seed-file`, `-clock`, `-clock-start` and `-clock-step`, read with the command's own flags. Each falls back to a variable behind the twin's prefix (`command.Env`).
+- **`command.Serve`** serves each origin until the command is told to stop or one of them fails. When it returns no handler is running, so the twin and its files can be closed.
+- **`Server.Grace`** is how long the requests in progress have to finish. What is left after it is cut off, and the command says so. An origin that streams has none, as a transfer can take minutes.
+- **`Server.Interrupts`** ends those requests' contexts at once, for an origin where one can wait (`/_twin/webhooks/wait`). It is on for all of GitHub's. A request whose body comes after the stop is then a 500 of the twin's; in Buildkite's twin, which has nothing that waits, it is answered.
 
 ### The outbox
 
@@ -153,6 +181,7 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 - **One goroutine, on a wall clock only.** `Twin.KeepDelivering` sends the deliveries as they fall due, by the same steps as `deliver`, and is one more writer that takes the mutex. The command starts it once the twin is made and waits for its end before it closes the twin, so nothing outlives the server; the `twin` package starts nothing itself, so a test runs and stops it as the command does. While nothing is due it sleeps until an event is recorded or scheduled, a delivery is blocked or the twin breaks (`Held.Changes`, closed under the mutex by whoever made the change), or until the next due time, by a timer from `internal/clock`. That also releases a scheduled event, or a [deadline](event-log.md#a-deadline), on time when nobody is asking for anything. What it does depends on real time and the App, as anything on a wall clock does: the saved log is what replays.
 - **A wait holds nothing.** `POST /_twin/webhooks/wait` (`Twin.Wait`) takes the mutex to look, and sleeps on the same `Changes` between looks. It doesn't poll.
 - **Blobs are streamed without it.** `GET` and `PUT /_twin/blobs/{digest}` use the [blob store](packages.md#the-blob-store), which is files and no state of the twin's, and take the mutex only to read the clock for `Date`: a blob can be 10 GB.
+- **A log's download is sent without it.** `/_logs/` takes the mutex to find what a [link](actions.md#logs) leads to, and lets go before it reads and sends that.
 - **A registry request takes two steps** ([packages](packages.md#origins)). It is decided inside `Exclusive`, and what was decided then streams either way without the mutex, so a client half way through a 10 GB layer holds nothing up. A long upload takes the mutex again at its end. The decision can't reach the client: it has no `ResponseWriter`, and the body is an error to read. It mustn't start a second one inside itself, which would wait for ever.
 - **`Date` is the simulated clock's now** on every answer of every origin, read as the answer is sent (`internal/engine/dated`), so after a write has stepped the clock. An answer from the [shared cache](consistency.md#the-shared-cache) keeps its first. net/http answers `OPTIONS *` itself, with the machine's.
 - **A request's body is read whole before the lock is taken** (`control.ReadBody`, up to 32 MiB; a blob's isn't, as above), so a client that sends one slowly holds only itself up.

@@ -98,6 +98,19 @@ func Reads(read func(ctx context.Context) (any, error)) http.HandlerFunc {
 	}
 }
 
+// Beside is a twin's handler: api, and the control plane at /_twin/. A path is taken as
+// it was asked for: http.ServeMux would first clean it, and send whoever asks for
+// organizations//builds to the organisation called builds.
+func Beside(api, control http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/_twin/") {
+			control.ServeHTTP(w, r)
+			return
+		}
+		api.ServeHTTP(w, r)
+	})
+}
+
 // Causes is an endpoint that appends one event as the harness, and answers as POST
 // /_twin/events with the event's line would. decode reads the event from the body,
 // and when it is to happen if the body says ("at", as the line has it): nil is

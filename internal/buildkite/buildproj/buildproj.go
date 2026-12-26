@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
@@ -558,7 +559,7 @@ func applyJobLogWritten(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p bu
 	return addLog(ctx, tx, ev, p.JobRef, p.Log)
 }
 
-func addLog(ctx context.Context, tx *sql.Tx, ev eventlog.Event, r builddomain.JobRef, log builddomain.Content) error {
+func addLog(ctx context.Context, tx *sql.Tx, ev eventlog.Event, r builddomain.JobRef, log blob.Content) error {
 	return exec(ctx, tx, `INSERT INTO log_parts (id, job_id, digest, size, written_at) SELECT ?, id, ?, ?, ? FROM jobs`+theJob,
 		job(r, ev.Seq, string(log.Digest), log.Size, projection.FormatTime(ev.At))...)
 }

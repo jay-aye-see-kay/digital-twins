@@ -9,12 +9,12 @@ import (
 	"net/http"
 	"path"
 	"slices"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 )
 
 func (s *service) ArtifactsListArtifactsForBuild(ctx context.Context, params oas.ArtifactsListArtifactsForBuildParams) ([]oas.Artifact, error) {
@@ -225,17 +225,15 @@ func (h *Handler) download(ctx context.Context, x *exchange, r *http.Request) er
 	if h.Blobs == nil {
 		return x.notImplemented(noStore)
 	}
-	f, err := h.Blobs.Open(a.Digest)
+	stream, err := origin.Blob(h.Blobs, a.Digest, http.Header{"Content-Type": {a.MimeType}})
 	if err != nil {
 		return fmt.Errorf("an artifact's bytes: %w", err)
 	}
 	x.after = func(w http.ResponseWriter, r *http.Request) {
-		defer f.Close() //nolint:errcheck // a read-only file
-		w.Header().Set("Content-Type", a.MimeType)
 		if r.Header.Get("Range") != "" {
 			w = &rangeOf{ResponseWriter: w}
 		}
-		http.ServeContent(w, r, "", time.Time{}, f)
+		stream(w, r)
 	}
 	return nil
 }

@@ -78,7 +78,7 @@ func (r *RepoRef) Delete() {
 func (r *RepoRef) Milestone(title string) *Milestone {
 	r.w.settle()
 	number := 1
-	for _, ev := range r.w.log.Events() {
+	for _, ev := range r.w.line.Events() {
 		if p, ok := ev.Payload.(prdomain.MilestoneCreated); ok && sameRepo(p.Repo, r.name) {
 			number++
 		}
@@ -393,7 +393,7 @@ func (p *PR) create() {
 // takes: they share one counter.
 func (w *World) nextNumber(repo string) int {
 	n := 1
-	for _, ev := range w.log.Events() {
+	for _, ev := range w.line.Events() {
 		switch o := ev.Payload.(type) {
 		case prdomain.PROpened:
 			if sameRepo(o.Repo, repo) {

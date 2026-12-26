@@ -92,12 +92,12 @@ func TestConditions(t *testing.T) {
 		{"build", "!failure()", "!failure()", "!failure()"},
 		{"build", "success() || failure()", "success() || failure()", "success() || failure()"},
 		{"build", "!failure() && !cancelled()", "!failure() && !cancelled()", "!failure() && !cancelled()"},
-		{"build", "${{ always() && needs.build.result == 'success' && github.actor == 'alice' }}", "needs.build.result == 'success'", "needs.build.result == 'success'"},
-		{"build, test", "always() && contains(needs.*.result, 'failure')", "contains(needs.*.result, 'failure')", "contains(needs.*.result, 'failure')"},
+		{"build", "${{ always() && needs.build.result == 'success' && github.actor == 'alice' }}", "always() && needs.build.result == 'success'", "always() && needs.build.result == 'success'"},
+		{"build, test", "always() && contains(needs.*.result, 'failure')", "always() && contains(needs.*.result, 'failure')", "always() && contains(needs.*.result, 'failure')"},
 		{"build", "!cancelled() && needs.build.result != 'failure'", "!cancelled() && needs.build.result != 'failure'", "!cancelled() && needs.build.result != 'failure'"},
-		{"build, lint", "always() && (needs.build.result == 'success' || needs.build.result == 'skipped')", "needs.build.result == 'success' || needs.build.result == 'skipped'", "needs.build.result == 'success' || needs.build.result == 'skipped'"},
-		{"build", "always() && contains(fromJSON('[\"success\", \"skipped\"]'), needs.build.result)", `contains(fromJSON('["success","skipped"]'), needs.build.result)`, `contains(fromJSON('["success","skipped"]'), needs.build.result)`},
-		{"build", "always() && join(needs.*.result, ',') != 'success'", "join(needs.*.result, ',') != 'success'", "join(needs.*.result, ',') != 'success'"},
+		{"build, lint", "always() && (needs.build.result == 'success' || needs.build.result == 'skipped')", "always() && (needs.build.result == 'success' || needs.build.result == 'skipped')", "always() && (needs.build.result == 'success' || needs.build.result == 'skipped')"},
+		{"build", "always() && contains(fromJSON('[\"success\", \"skipped\"]'), needs.build.result)", `always() && contains(fromJSON('["success","skipped"]'), needs.build.result)`, `always() && contains(fromJSON('["success","skipped"]'), needs.build.result)`},
+		{"build", "always() && join(needs.*.result, ',') != 'success'", "always() && join(needs.*.result, ',') != 'success'", "always() && join(needs.*.result, ',') != 'success'"},
 
 		// Outputs: a runner tells them.
 		{"build", "needs.build.outputs.changed == 'true'", "success() && needs.build.outputs.changed == 'true'", "success() && needs.build.outputs.changed == 'true'"},
@@ -116,7 +116,7 @@ func TestConditions(t *testing.T) {
 		{"deploy", "always() && needs.deploy.result == 'skipped'", "always", "always"},
 		{"deploy", "always() && needs.deploy.outputs.url", "never", "never"},
 		{"deploy", "failure()", "failure", "failure"}, // of what the deploy needs
-		{"build, deploy", "always() && contains(needs.*.result, 'failure')", "contains(needs.*.result, 'failure')", "contains(needs.*.result, 'failure')"},
+		{"build, deploy", "always() && contains(needs.*.result, 'failure')", "always() && contains(needs.*.result, 'failure')", "always() && contains(needs.*.result, 'failure')"},
 
 		// What isn't known, and matters.
 		{"build", "vars.X == 'y'", "jobs.job.if value-unknown", "jobs.job.if value-unknown"},
@@ -149,13 +149,15 @@ func TestHolds(t *testing.T) {
 		{Condition{When: WhenNever}, "false/false/false/false"},
 		{Condition{If: "success() || failure()"}, "true/true/false/false"},
 		{Condition{If: "!failure() && !cancelled()"}, "true/false/true/false"},
-		{Condition{If: "needs.build.result == 'Success'"}, "true/false/false/true"},
-		{Condition{If: "contains(needs.*.result, 'skipped')"}, "false/false/true/false"},
-		{Condition{If: "success() && needs.build.outputs.changed == 'true'"}, "true/false/false/false"},
-		{Condition{If: "needs.build.outputs.changed == 'true'"}, "true/job-output/job-output/true"},
-		{Condition{If: "needs.build.outputs.b"}, "false/job-output/job-output/false"},
-		{Condition{If: "!needs.build.outputs.never_set"}, "true/job-output/job-output/true"},
-		{Condition{If: "github.ref"}, "context-unavailable/context-unavailable/context-unavailable/context-unavailable"},
+		{Condition{If: "always() && needs.build.result == 'Success'"}, "true/false/false/true"},
+		{Condition{If: "needs.build.result == 'Success'"}, "true/false/false/false"}, // success() too
+		{Condition{If: "${{ always() && contains(needs.*.result, 'skipped') }}"}, "false/false/true/false"},
+		{Condition{If: "needs.build.outputs.changed == 'true'"}, "true/false/false/false"},
+		{Condition{If: "always() && needs.build.outputs.changed == 'true'"}, "true/job-output/job-output/true"},
+		{Condition{If: "always() && needs.build.outputs.b"}, "false/job-output/job-output/false"},
+		{Condition{If: "always() && !needs.build.outputs.never_set"}, "true/job-output/job-output/true"},
+		{Condition{If: "always() && fromJSON(needs.build.outputs.changed)"}, "true/job-output/job-output/true"},
+		{Condition{If: "fromJSON(needs.build.outputs.b)"}, "json-invalid/false/false/false"},
 		{Condition{If: "("}, "expression-malformed/expression-malformed/expression-malformed/expression-malformed"},
 		{Condition{}, "expression-malformed/expression-malformed/expression-malformed/expression-malformed"},
 	} {
@@ -170,6 +172,69 @@ func TestHolds(t *testing.T) {
 		}
 		if strings.Join(got, "/") != tt.want {
 			t.Errorf("%+v: %s, want %s", tt.c, got, tt.want)
+		}
+	}
+}
+
+// TestCheck is of what a plan's expression can't be, whoever wrote it.
+func TestCheck(t *testing.T) {
+	for _, tt := range []struct {
+		c    Condition
+		want string
+	}{
+		{Condition{When: WhenNotCancelled}, ""},
+		{Condition{If: "!failure() && !cancelled()"}, ""},
+		{Condition{If: "needs.Build.outputs.x == needs['lint'].result && contains(needs.*.result, 'x')"}, ""},
+		{Condition{If: "needs.deploy.result == 'success'"}, "name-unknown"},
+		{Condition{If: "always() || needs['deploy'].outputs.x"}, "name-unknown"},
+		{Condition{If: "github.ref == 'x'"}, "context-unavailable"},
+		{Condition{If: "hashFiles('x')"}, "function-unavailable"},
+		{Condition{If: "always("}, "expression-malformed"},
+		{Condition{If: "${{ always() }} "}, "if-mixed"},
+		{Condition{}, "expression-malformed"},
+	} {
+		if got := strings.Join(reasons(tt.c.Check([]string{"build", "lint"})), " "); !strings.HasSuffix(got, tt.want) || tt.want == "" && got != "" {
+			t.Errorf("%+v: %q, want %q", tt.c, got, tt.want)
+		}
+	}
+}
+
+// TestUntold: what nobody told of a job that is over matters while the condition may still
+// read it, and not once that is settled.
+func TestUntold(t *testing.T) {
+	over := func(job, result string) Needed { return Needed{Job: job, Result: result} }
+	going := Needed{Job: "lint", Outputs: map[string]string{}}
+	passed := Facts{Open: true, Needs: []Needed{going, over("build", ResultSuccess)}}
+	failed := Facts{Open: true, Failed: true, Unpassed: true, Needs: []Needed{going, over("build", ResultFailure)}}
+	done := Facts{Needs: []Needed{over("build", ResultSuccess), {Job: "lint", Result: ResultSuccess, Outputs: map[string]string{}}}}
+	stopped := done
+	stopped.Cancelled = true
+	for _, tt := range []struct {
+		cond, want string // of passed, failed, done and stopped
+	}{
+		{"needs.build.outputs.x", "untold/-/untold/-"},
+		{"always() && needs.build.outputs.x", "untold/untold/untold/untold"},
+		{"always() && needs.lint.outputs.x", "-/-/-/-"}, // which can still be told
+		{"always() && needs.build.result", "-/-/-/-"},
+		{"always() && needs.build.result != 'success' && needs.build.outputs.x", "-/untold/-/-"},
+		{"always() && needs.lint.result == 'failure' && needs.build.outputs.x", "untold/untold/-/-"},
+		{"success() || needs.build.outputs.x", "untold/untold/untold/untold"}, // as a stop may come
+		{"!cancelled() && needs.build.outputs.x", "untold/untold/untold/-"},
+		{"!failure() && needs.build.outputs.x", "untold/-/untold/untold"},
+		{"always() && contains(needs.*.outputs.x, 'y')", "untold/untold/untold/untold"},
+		{"always() && contains(toJSON(needs), 'y')", "untold/untold/untold/untold"},
+		{"always() && fromJSON(needs.lint.result)", "-/-/-/-"},
+	} {
+		got := make([]string, 0, 4)
+		for _, f := range []Facts{passed, failed, done, stopped} {
+			if why := (Condition{If: tt.cond}).Untold(f); len(why) == 0 {
+				got = append(got, "-")
+			} else if why[0].Reason == JobOutput && strings.Contains(why[0].Detail, "`build`") {
+				got = append(got, "untold")
+			}
+		}
+		if strings.Join(got, "/") != tt.want {
+			t.Errorf("%s: %s, want %s", tt.cond, got, tt.want)
 		}
 	}
 }
@@ -199,9 +264,7 @@ func TestWhatIsLeftIsTheSame(t *testing.T) { //nolint:gocognit // it goes throug
 			if why != nil {
 				t.Fatal(cond, why)
 			}
-			if !own.has(opCall, fnSuccess, fnAlways, fnCancelled, fnFailure) {
-				own = &node{op: opAnd, text: "&&", args: []*node{{op: opCall, text: fnSuccess}, own}}
-			}
+			own = withStatus(own)
 			list := strings.Split(needs, ", ")
 			*p.spent = 0
 			got, ok := p.condition("job", cond, list)

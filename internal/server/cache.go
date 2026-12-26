@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -67,7 +68,7 @@ const (
 // answer is stored. An answer that refuses the request for its budget is
 // the request's own: the budget is spent before the cache is consulted
 // (captured: 016's x-ratelimit-used one more than 013's).
-func (c *sharedCache) serve(r *http.Request, buf *buffer, status int) error {
+func (c *sharedCache) serve(r *http.Request, buf *origin.Buffer, status int) error {
 	ctx := r.Context()
 	key, ok := cacheKey(r)
 	if !ok {
@@ -85,24 +86,24 @@ func (c *sharedCache) serve(r *http.Request, buf *buffer, status int) error {
 	}
 	now := c.clock.Now()
 	c.expire(now, s)
-	if e, ok := c.entries[key]; ok && !refused(buf.header, status) {
+	if e, ok := c.entries[key]; ok && !refused(buf.Head, status) {
 		own := http.Header{}
-		for k, v := range buf.header {
+		for k, v := range buf.Head {
 			if strings.HasPrefix(k, "X-Ratelimit-") || k == "X-Github-Request-Id" {
 				own[k] = v
 			}
 		}
-		buf.header = e.header.Clone()
-		maps.Copy(buf.header, own)
-		buf.status = e.status
-		buf.body = append([]byte(nil), e.body...)
+		buf.Head = e.header.Clone()
+		maps.Copy(buf.Head, own)
+		buf.Status = e.status
+		buf.Body = append([]byte(nil), e.body...)
 		return nil
 	}
 	// Only a GET's answer is kept: a HEAD's has no body to answer a GET with.
-	if r.Method == http.MethodGet && strings.HasPrefix(buf.header.Get("Cache-Control"), "public") {
+	if r.Method == http.MethodGet && strings.HasPrefix(buf.Head.Get("Cache-Control"), "public") {
 		// Set here, as it is otherwise only as an answer is sent (dated.Handler).
-		buf.header.Set("Date", now.Format(http.TimeFormat))
-		c.entries[key] = cached{at: now, status: status, header: buf.header.Clone(), body: append([]byte(nil), buf.body...)}
+		buf.Head.Set("Date", now.Format(http.TimeFormat))
+		c.entries[key] = cached{at: now, status: status, header: buf.Head.Clone(), body: append([]byte(nil), buf.Body...)}
 	}
 	return nil
 }

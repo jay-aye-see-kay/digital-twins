@@ -22,8 +22,7 @@ type Plan struct {
 	Jobs  []Job  // in the file's order, those of a matrix in its own
 }
 
-// Job is a job of a run. Its fields are those of a run's request (prdomain.PlannedJob),
-// but for If.
+// Job is a job of a run. Its fields are those of a run's request (prdomain.PlannedJob).
 type Job struct {
 	Key        string   `json:"key"`
 	Name       string   `json:"name"`

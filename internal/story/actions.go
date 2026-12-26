@@ -2,8 +2,10 @@ package story
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -15,7 +17,7 @@ import (
 //	ci := w.Repo("acme/api").Workflow(".github/workflows/ci.yml", "CI").Plans("build", "lint")
 //	run := ci.Run(sha, "pull_request")
 //	run.Job("build").Steps("compile").Starts().Succeeds()
-//	run.Job("lint").Fails()
+//	run.Job("lint").Log("2 issues\n").Fails()
 //
 // A run is a workflow run (an Actions check suite), and each of its jobs a check
 // run in it, with steps.
@@ -175,6 +177,11 @@ func (r *WorkflowRunRef) Delete(by string) {
 	r.wf.repo.w.emit(by, prdomain.WorkflowRunDeleted{Repo: r.wf.repo.name, Run: r.ID()})
 }
 
+// DeleteLogs has someone delete the logs of the run, which is over.
+func (r *WorkflowRunRef) DeleteLogs(by string) {
+	r.wf.repo.w.emit(by, prdomain.WorkflowRunLogsDeleted{Repo: r.wf.repo.name, Run: r.ID()})
+}
+
 // Disable has someone turn the workflow off, so that nothing triggers it, and Enable on.
 func (wf *WorkflowRef) Disable(by string) *WorkflowRef {
 	wf.repo.w.emit(by, prdomain.WorkflowDisabled{Repo: wf.repo.name, Path: wf.path})
@@ -196,7 +203,12 @@ type JobRef struct {
 	run     *WorkflowRunRef
 	name    string
 	steps   []string
+	outputs map[string]string
 	started bool
+	// logs are what each step wrote, and log the whole job, for a runner that tells
+	// one of them as the job ends. Neither is told if it is nil.
+	logs []string
+	log  *string
 	// last is the steps as last reported, whose start times later reports
 	// keep.
 	last []prdomain.CheckStep
@@ -212,6 +224,32 @@ func (j *JobRef) Steps(names ...string) *JobRef {
 		return j
 	}
 	j.steps = names
+	return j
+}
+
+// Outputs are what the job sets for those that need it, told as it ends: the values of its
+// outputs in the file, by their names. Outputs(nil) says that it sets none.
+func (j *JobRef) Outputs(values map[string]string) *JobRef {
+	j.outputs = map[string]string{}
+	maps.Copy(j.outputs, values)
+	return j
+}
+
+// Logs says what each of the job's steps wrote, in their order, told as the job ends. A
+// line without the runner's time in front gets its step's as it is read
+// (docs/actions.md#logs).
+func (j *JobRef) Logs(texts ...string) *JobRef {
+	if len(texts) != len(j.steps) {
+		j.run.wf.repo.w.failf("Job.Logs has %d texts, for a job of %d steps", len(texts), len(j.steps))
+		return j
+	}
+	j.logs = texts
+	return j
+}
+
+// Log says what the job wrote, for a runner that doesn't tell its steps apart.
+func (j *JobRef) Log(text string) *JobRef {
+	j.log = &text
 	return j
 }
 
@@ -234,7 +272,7 @@ func (j *JobRef) ID() int64 {
 // it succeeded and the ones after queued, at the cursor: a step keeps the
 // start time an earlier report gave it.
 func (j *JobRef) stepsAt(state prdomain.CheckStatus, conclusion prdomain.CheckConclusion, last int) []prdomain.CheckStep {
-	at := j.run.wf.repo.w.cursor
+	at := j.run.wf.repo.w.line.Now()
 	out := make([]prdomain.CheckStep, len(j.steps))
 	for i, name := range j.steps {
 		s := prdomain.CheckStep{Name: name, Number: i + 1, Status: prdomain.CheckQueued}
@@ -269,9 +307,23 @@ func (j *JobRef) report(status prdomain.CheckStatus, conclusion prdomain.CheckCo
 	up := prdomain.CheckRunUpdated{
 		Repo: j.run.wf.repo.name, Run: id, Status: status, Conclusion: conclusion, Steps: j.stepsAt(status, conclusion, last),
 	}
+	if conclusion != "" {
+		up.Outputs = j.outputs
+	}
 	if !j.started {
 		up.Runner = &prdomain.JobRunner{ID: 1, Name: runnerGroup + " 1", GroupName: runnerGroup}
 		j.started = true
+	}
+	if conclusion != "" {
+		if j.log != nil {
+			text := blob.Text(*j.log)
+			up.Log = &text
+		}
+		up.Steps = slices.Clone(up.Steps) // not those that a later report starts from
+		for i, log := range j.logs {
+			text := blob.Text(log)
+			up.Steps[i].Log = &text
+		}
 	}
 	w.emit(orgdomain.ActionsBot, up)
 	return j

@@ -19,7 +19,7 @@ import (
 // requests one from a file yet, so the test does.
 
 // plannedFrom plans a file for a push, as a run's request has the jobs. ok is false for a
-// file that isn't planned, or one of whose conditions a request has no word for.
+// file that isn't planned.
 func plannedFrom(t *testing.T, text []byte) (plan prdomain.Plan, ok bool) {
 	t.Helper()
 	w, unread := workflowfile.Read(text)
@@ -33,11 +33,8 @@ func plannedFrom(t *testing.T, text []byte) (plan prdomain.Plan, ok bool) {
 		Inputs: workflowplan.Map(),
 	})
 	for _, j := range p.Jobs {
-		if j.If != "" {
-			return nil, false
-		}
 		plan = append(plan, prdomain.PlannedJob{
-			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Labels: j.Labels, Needs: j.Needs, When: prdomain.JobWhen(j.When),
+			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Labels: j.Labels, Needs: j.Needs, When: prdomain.JobWhen(j.When), If: j.If,
 			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes,
 		})
 	}
