@@ -120,6 +120,8 @@ type Commit struct {
 	// rawObjects are the trees and blobs a commit from an object names, as
 	// they were stored (a tree may hold an empty subtree, which Files can't).
 	rawObjects []Object
+	// generation is Store.generation's, 0 until it is asked for.
+	generation int
 }
 
 // FromObject reports whether the commit was made from a commit object's

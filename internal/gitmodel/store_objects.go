@@ -2,8 +2,8 @@ package gitmodel
 
 import (
 	"fmt"
-	"maps"
 	"slices"
+	"strings"
 )
 
 // Objects a client makes directly (the Git Data API's blobs, trees, commits
@@ -22,44 +22,50 @@ func (s *Store) PutObject(o Object) error {
 	if _, ok := s.Object(o.SHA); ok {
 		return nil
 	}
-	if s.loose == nil {
-		s.loose = map[string]Object{}
-	}
-	s.loose[o.SHA] = o
+	s.loose.set(o.SHA, o)
 	return nil
 }
 
-// LooseObjects lists the objects PutObject recorded, by SHA: what a store
-// must keep that its commits don't yield.
+// LooseObjects lists the objects PutObject recorded that no commit yields, by
+// SHA: what a store must keep beside its commits.
 func (s *Store) LooseObjects() []Object {
-	out := make([]Object, 0, len(s.loose))
-	for _, sha := range slices.Sorted(maps.Keys(s.loose)) {
-		out = append(out, s.loose[sha])
+	s.index()
+	var out []Object
+	for sha, o := range s.loose.all {
+		if _, ok := s.derived.get(sha); !ok {
+			out = append(out, o)
+		}
 	}
+	slices.SortFunc(out, func(a, b Object) int { return strings.Compare(a.SHA, b.SHA) })
 	return out
 }
 
 // Object finds any object of the store by SHA: a loose object, a commit, or
 // a tree or blob one of its commits holds.
 func (s *Store) Object(sha string) (Object, bool) {
-	if o, ok := s.loose[sha]; ok {
+	if o, ok := s.loose.get(sha); ok {
 		return o, true
 	}
-	if c, ok := s.commits[sha]; ok {
+	if c := s.at(sha); c != nil {
 		return Object{Kind: KindCommit, SHA: sha, Body: c.body()}, true
 	}
-	if s.derived == nil {
-		s.derived = map[string]Object{}
-		for _, sha := range slices.Sorted(maps.Keys(s.commits)) {
-			for o := range s.commits[sha].Objects {
-				if o.Kind != KindCommit {
-					s.derived[o.SHA] = o
-				}
+	s.index()
+	return s.derived.get(sha)
+}
+
+// index adds to derived the commits it lacks.
+func (s *Store) index() {
+	for _, c := range s.unindexed {
+		for o := range c.Objects {
+			if o.Kind == KindCommit {
+				continue
+			}
+			if _, ok := s.derived.get(o.SHA); !ok {
+				s.derived.set(o.SHA, o)
 			}
 		}
 	}
-	o, ok := s.derived[sha]
-	return o, ok
+	s.unindexed = nil
 }
 
 // CommitFromObject makes a commit from a commit object's bytes, which must
@@ -72,7 +78,7 @@ func (s *Store) CommitFromObject(body []byte) (*Commit, error) {
 		return nil, err
 	}
 	for _, p := range co.Parents {
-		if _, ok := s.commits[p]; !ok {
+		if _, ok := s.Commit(p); !ok {
 			return nil, fmt.Errorf("%w: parent %s", ErrCommit, p)
 		}
 	}

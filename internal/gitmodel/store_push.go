@@ -12,12 +12,12 @@ import (
 // whole, so a commit's SHA is the client's, and a domain's check can try them
 // on a Clone first.
 
-// Clone returns a store that can be changed without changing s. Commits are
-// shared: a commit never changes once made.
+// Clone returns a store that can be changed without changing s, nor sees what
+// s gets later. Commits are shared: a commit never changes once made.
 func (s *Store) Clone() *Store {
 	return &Store{
-		commits: maps.Clone(s.commits), branches: maps.Clone(s.branches), refs: maps.Clone(s.refs),
-		anc: map[string]map[string]bool{}, loose: maps.Clone(s.loose),
+		commits: s.commits.share(), branches: maps.Clone(s.branches), refs: maps.Clone(s.refs),
+		loose: s.loose.share(), derived: s.derived.share(), unindexed: slices.Clone(s.unindexed),
 	}
 }
 
@@ -40,7 +40,7 @@ func (s *Store) PutObjects(objs []Object) ([]*Commit, error) {
 		if HashObject(o.Kind, o.Body) != o.SHA {
 			return nil, fmt.Errorf("%w: commit %s doesn't hash to its ID", ErrObject, o.SHA)
 		}
-		if _, ok := s.commits[o.SHA]; !ok {
+		if _, ok := s.Commit(o.SHA); !ok {
 			pending = append(pending, o)
 		}
 	}
@@ -99,7 +99,7 @@ func (s *Store) addInOrder(pending []Object) ([]*Commit, error) {
 
 func (s *Store) haveAll(shas []string) bool {
 	for _, sha := range shas {
-		if _, ok := s.commits[sha]; !ok {
+		if _, ok := s.Commit(sha); !ok {
 			return false
 		}
 	}

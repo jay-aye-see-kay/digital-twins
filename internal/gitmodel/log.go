@@ -19,7 +19,7 @@ import (
 // commit only if it has the path, and a merge that leaves the path as one
 // of its parents had it is followed down that parent alone.
 func (s *Store) Log(head, path string) []string {
-	if _, ok := s.commits[head]; !ok {
+	if _, ok := s.Commit(head); !ok {
 		return nil
 	}
 	var out []string
@@ -34,7 +34,7 @@ func (s *Store) Log(head, path string) []string {
 		}
 		sha := queue[next]
 		queue = slices.Delete(queue, next, next+1)
-		c := s.commits[sha]
+		c := s.at(sha)
 		follow, shown := c.Parents, true
 		if path != "" {
 			follow, shown = s.simplify(c, path)
@@ -43,7 +43,7 @@ func (s *Store) Log(head, path string) []string {
 			out = append(out, sha)
 		}
 		for _, p := range follow {
-			if _, ok := s.commits[p]; ok && !seen[p] {
+			if _, ok := s.Commit(p); ok && !seen[p] {
 				seen[p] = true
 				queue = append(queue, p)
 			}
@@ -60,7 +60,7 @@ func (s *Store) simplify(c *Commit, path string) (follow []string, shown bool) {
 		return nil, len(mine) > 0
 	}
 	for _, p := range c.Parents {
-		if pc, ok := s.commits[p]; ok && maps.Equal(mine, pathEntries(pc, path)) {
+		if pc, ok := s.Commit(p); ok && maps.Equal(mine, pathEntries(pc, path)) {
 			return []string{p}, false
 		}
 	}
@@ -85,7 +85,7 @@ func pathEntries(c *Commit, path string) map[string]string {
 // commit lists (believed for a merge: git's combined diff is not what
 // GitHub shows, and the first parent is).
 func (s *Store) ShowDiff(sha string) []FileDiff {
-	c, ok := s.commits[sha]
+	c, ok := s.Commit(sha)
 	if !ok {
 		return nil
 	}
@@ -95,7 +95,7 @@ func (s *Store) ShowDiff(sha string) []FileDiff {
 // ShowText is a commit's diff as text against its first parent (`git diff
 // parent sha`), and its patch (`git format-patch -1`).
 func (s *Store) ShowText(sha string) string {
-	c, ok := s.commits[sha]
+	c, ok := s.Commit(sha)
 	if !ok {
 		return ""
 	}
@@ -118,7 +118,7 @@ func (s *Store) Abbreviated(prefix string) (*Commit, bool) {
 	}
 	prefix = strings.ToLower(prefix)
 	var found *Commit
-	for sha, c := range s.commits {
+	for sha, c := range s.commits.all {
 		if strings.HasPrefix(sha, prefix) {
 			if found != nil {
 				return nil, false

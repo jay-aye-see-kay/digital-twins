@@ -33,7 +33,7 @@ type mergeTip struct {
 
 // tip is a commit as a mergeTip, with an empty tree if the store doesn't have
 // it.
-func (s *Store) tip(sha string) mergeTip { return mergeTip{id: sha, tree: sideOf(s.commits[sha])} }
+func (s *Store) tip(sha string) mergeTip { return mergeTip{id: sha, tree: sideOf(s.at(sha))} }
 
 // mergeBaseTree is the tree a merge of two commits starts from: their merge
 // base's, or their several merged. It is empty for histories that share
@@ -62,14 +62,14 @@ func (s *Store) baseTree(ours, theirs mergeTip, depth int) treeSide {
 	return merged.tree
 }
 
-// reach is a tip's ancestors, itself included if it is a commit.
-func (s *Store) reach(t mergeTip) map[string]bool {
+// commits are the commits a tip is made of: itself, or those a virtual one merges.
+func (t mergeTip) commits() []string {
 	if len(t.parents) == 0 {
-		return s.ancestors(t.id)
+		return []string{t.id}
 	}
-	out := map[string]bool{}
+	var out []string
 	for _, p := range t.parents {
-		maps.Copy(out, s.reach(p))
+		out = append(out, p.commits()...)
 	}
 	return out
 }
@@ -78,7 +78,7 @@ func (s *Store) reach(t mergeTip) map[string]bool {
 // them: the oldest first by committer date. Of two as old, the first is the
 // one git's walk back from the tips meets last.
 func (s *Store) mergeBases(ours, theirs mergeTip) []string {
-	best := s.bestCommon(s.reach(ours), s.reach(theirs))
+	best := s.bestCommon(ours.commits(), theirs.commits())
 	if len(best) < 2 { // one has no order
 		return best
 	}
@@ -129,7 +129,7 @@ func (s *Store) meetings(ours, theirs mergeTip) map[string]int {
 			}
 			continue
 		}
-		if c, ok := s.commits[id]; ok {
+		if c, ok := s.Commit(id); ok {
 			for _, p := range c.Parents {
 				reach(mergeTip{id: p}, sides)
 			}

@@ -12,29 +12,31 @@ import (
 // change it; the caller records a plan with Add and SetBranch, so a domain's
 // Check can plan a push without changing anything.
 type Store struct {
-	commits  map[string]*Commit
+	commits  layered[*Commit]
 	branches map[string]string
 	// refs are every ref outside refs/heads/, by full name (store_refs.go).
 	refs map[string]string
-	// anc memoises ancestors: a commit's parents never change, so its
-	// ancestors don't, until a commit is added that one was waiting for.
-	anc map[string]map[string]bool
 	// loose are the objects PutObject recorded; derived indexes the trees
-	// and blobs of the commits by SHA, built when Object first needs it.
-	loose   map[string]Object
-	derived map[string]Object
+	// and blobs of the commits by SHA but for those of unindexed, which Object
+	// adds when it first needs them.
+	loose     layered[Object]
+	derived   layered[Object]
+	unindexed []*Commit
 }
 
 // NewStore returns an empty store.
-func NewStore() *Store {
-	return &Store{commits: map[string]*Commit{}, branches: map[string]string{}, anc: map[string]map[string]bool{}}
-}
+func NewStore() *Store { return &Store{branches: map[string]string{}} }
 
 // Add records a commit. Its parents must already be there.
 func (s *Store) Add(c *Commit) {
-	s.commits[c.SHA] = c
-	clear(s.anc)
-	s.derived = nil
+	s.commits.set(c.SHA, c)
+	s.unindexed = append(s.unindexed, c)
+}
+
+// at is a commit by SHA, or nil.
+func (s *Store) at(sha string) *Commit {
+	c, _ := s.commits.get(sha)
+	return c
 }
 
 // SetBranch points a branch at a commit, creating it if need be.
@@ -45,8 +47,7 @@ func (s *Store) DeleteBranch(name string) { delete(s.branches, name) }
 
 // Commit returns a commit by SHA.
 func (s *Store) Commit(sha string) (*Commit, bool) {
-	c, ok := s.commits[sha]
-	return c, ok
+	return s.commits.get(sha)
 }
 
 // Tip returns the commit a branch points at.
@@ -55,7 +56,7 @@ func (s *Store) Tip(branch string) (*Commit, bool) {
 	if !ok {
 		return nil, false
 	}
-	c, ok := s.commits[sha]
+	c, ok := s.Commit(sha)
 	return c, ok
 }
 
@@ -63,7 +64,7 @@ func (s *Store) Tip(branch string) (*Commit, bool) {
 func (s *Store) Branches() []string { return slices.Sorted(maps.Keys(s.branches)) }
 
 // Commits lists every commit's SHA, sorted.
-func (s *Store) Commits() []string { return slices.Sorted(maps.Keys(s.commits)) }
+func (s *Store) Commits() []string { return slices.Sorted(s.commits.keys) }
 
 // Empty reports whether the store has no branches.
 func (s *Store) Empty() bool { return len(s.branches) == 0 }
@@ -81,11 +82,11 @@ func (s *Store) Fetch(src *Store, sha string) []*Commit {
 	for len(stack) > 0 {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if seen[cur] || s.commits[cur] != nil {
+		if seen[cur] || s.at(cur) != nil {
 			continue
 		}
 		seen[cur] = true
-		c, ok := src.commits[cur]
+		c, ok := src.Commit(cur)
 		if !ok {
 			continue // not in src either: nothing to fetch
 		}
@@ -103,7 +104,7 @@ func (s *Store) Fetch(src *Store, sha string) []*Commit {
 		}
 		done[c.SHA] = true
 		for _, p := range c.Parents {
-			if pc, ok := src.commits[p]; ok && seen[p] {
+			if pc, ok := src.Commit(p); ok && seen[p] {
 				visit(pc)
 			}
 		}
@@ -177,59 +178,18 @@ func (s *Store) pushParent(branch, from string, force bool) (*Commit, error) {
 	return nil, fmt.Errorf("%w: new branch %q needs a from branch to start at", ErrBranch, branch)
 }
 
-// ancestors is the set of SHAs reachable from sha through parents, sha
-// included.
-//
-// The result is shared: callers must not change it.
-func (s *Store) ancestors(sha string) map[string]bool {
-	if m, ok := s.anc[sha]; ok {
-		return m
-	}
-	m := s.walk(sha)
-	s.anc[sha] = m
-	return m
-}
-
-func (s *Store) walk(sha string) map[string]bool {
-	seen := map[string]bool{}
-	stack := []string{sha}
-	for len(stack) > 0 {
-		cur := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if seen[cur] {
-			continue
-		}
-		seen[cur] = true
-		if c, ok := s.commits[cur]; ok {
-			stack = append(stack, c.Parents...)
-		}
-	}
-	return seen
-}
-
 // Unreferenced are the commits reachable from a commit and from no ref of the repository,
 // sorted: what a ref made there would bring, whatever else the store holds.
 func (s *Store) Unreferenced(sha string) []string {
-	had := map[string]bool{}
+	var tips []string
 	for _, ref := range s.Refs() {
 		at, _ := s.Ref(ref)
 		if o, ok := s.Peel(at); ok {
-			maps.Copy(had, s.ancestors(o.SHA))
+			tips = append(tips, o.SHA)
 		}
 	}
-	var out []string
-	for c := range s.ancestors(sha) {
-		if !had[c] {
-			out = append(out, c)
-		}
-	}
-	slices.Sort(out)
-	return out
+	return slices.Sorted(maps.Keys(s.reachableOnly(sha, tips)))
 }
-
-// IsAncestor reports whether a is reachable from b (a commit is its own
-// ancestor).
-func (s *Store) IsAncestor(a, b string) bool { return s.ancestors(b)[a] }
 
 // MergeBase is the best common ancestor of two commits: a common ancestor
 // that isn't an ancestor of another. If there are several (a criss-cross
@@ -238,7 +198,7 @@ func (s *Store) IsAncestor(a, b string) bool { return s.ancestors(b)[a] }
 // instead (mergeBaseTree). The second result is false if the histories share
 // nothing.
 func (s *Store) MergeBase(a, b string) (string, bool) {
-	best := s.bestCommon(s.ancestors(a), s.ancestors(b))
+	best := s.bestCommon([]string{a}, []string{b})
 	if len(best) == 0 {
 		return "", false
 	}
@@ -250,31 +210,8 @@ func (s *Store) MergeBase(a, b string) (string, bool) {
 	}), true
 }
 
-// bestCommon is the best common ancestors of two sets of ancestors, in no
-// order.
-func (s *Store) bestCommon(inA, inB map[string]bool) []string {
-	var common []string
-	for sha := range inA {
-		if inB[sha] {
-			common = append(common, sha)
-		}
-	}
-	dominated := map[string]bool{}
-	for _, c := range common {
-		if dominated[c] {
-			continue // and so are its ancestors
-		}
-		for sha := range s.ancestors(c) {
-			if sha != c {
-				dominated[sha] = true
-			}
-		}
-	}
-	return slices.DeleteFunc(common, func(sha string) bool { return dominated[sha] })
-}
-
 func (s *Store) when(sha string) time.Time {
-	if c, ok := s.commits[sha]; ok {
+	if c, ok := s.Commit(sha); ok {
 		return c.Committer.When
 	}
 	return time.Time{}
@@ -285,13 +222,7 @@ func (s *Store) when(sha string) time.Time {
 // the earliest committer date, then the smallest SHA (believed: GitHub orders
 // a PR's commits by topology and then date, docs/domain-pull-requests.md).
 func (s *Store) Between(base, head string) []string {
-	exclude := s.ancestors(base)
-	in := map[string]bool{}
-	for sha := range s.ancestors(head) {
-		if !exclude[sha] {
-			in[sha] = true
-		}
-	}
+	in := s.reachableOnly(head, []string{base})
 	var out []string
 	emitted := map[string]bool{}
 	for len(out) < len(in) {
@@ -300,7 +231,7 @@ func (s *Store) Between(base, head string) []string {
 			if emitted[sha] {
 				continue
 			}
-			c := s.commits[sha]
+			c := s.at(sha)
 			ok := true
 			if c != nil {
 				for _, p := range c.Parents {
@@ -368,11 +299,11 @@ func (s *Store) PlanMerge(spec MergeSpec) ([]*Commit, error) {
 	if !spec.Method.Valid() {
 		return nil, fmt.Errorf("%w: merge method %q", ErrBranch, spec.Method)
 	}
-	base, ok := s.commits[spec.Base]
+	base, ok := s.Commit(spec.Base)
 	if !ok {
 		return nil, fmt.Errorf("%w: base %s", ErrCommit, spec.Base)
 	}
-	if _, ok := s.commits[spec.Head]; !ok {
+	if _, ok := s.Commit(spec.Head); !ok {
 		return nil, fmt.Errorf("%w: head %s", ErrCommit, spec.Head)
 	}
 	if err := spec.Merger.Valid(); err != nil {
@@ -407,10 +338,10 @@ func (s *Store) planRebase(spec MergeSpec, base *Commit) ([]*Commit, error) {
 	out := make([]*Commit, 0, len(between))
 	tip := base
 	for _, sha := range between {
-		c := s.commits[sha]
+		c := s.at(sha)
 		var parent *Commit
 		if len(c.Parents) > 0 {
-			parent = s.commits[c.Parents[0]]
+			parent = s.at(c.Parents[0])
 		}
 		files, modes, conflicts := mergeSides(sideOf(parent), sideOf(tip), sideOf(c))
 		if len(conflicts) > 0 {
@@ -455,9 +386,9 @@ func (s *Store) PullRange(baseBranch, headBranch, frozenHead, frozenMergeBase st
 // DiffRange is the changes from the merge base to head: a pull request's
 // changed files. An empty merge base is an empty tree.
 func (s *Store) DiffRange(mergeBase, head string) []FileDiff {
-	h, ok := s.commits[head]
+	h, ok := s.Commit(head)
 	if !ok {
 		return nil
 	}
-	return diffTrees(sideOf(s.commits[mergeBase]), sideOf(h), interHunkContext)
+	return diffTrees(sideOf(s.at(mergeBase)), sideOf(h), interHunkContext)
 }
