@@ -1,0 +1,19 @@
+{
+  "agents": { "queue": "hosted" },
+  "env": { "DEPLOY": "true", "EMPTY": null },
+  "steps": [
+    {
+      "label": "\ud83d\ude80 Ship \u003cit\u003e",
+      "command": "ship.sh",
+      "timeout_in_minutes": "15",
+      "depends_on": []
+    },
+    { "wait": null, "continue_on_failure": "true" },
+    "wait",
+    {
+      "command": ["a", "b"],
+      "plugins": [{ "zeta#v1": { "b": 1.5, "a": [true, null] } }, "alpha#v1"],
+      "priority": "3"
+    }
+  ]
+}
