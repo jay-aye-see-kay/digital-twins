@@ -67,23 +67,7 @@ type Reader struct{ p *projection.Projection }
 func NewReader(p *projection.Projection) *Reader { return &Reader{p: p} }
 
 // Time scans a time column.
-func Time(t *time.Time) sql.Scanner { return stored{t} }
-
-type stored struct{ t *time.Time }
-
-// Scan implements sql.Scanner.
-func (s stored) Scan(v any) error {
-	text, ok := v.(string)
-	if !ok {
-		return fmt.Errorf("%w: a time stored as %T", projection.ErrDatabase, v)
-	}
-	at, err := projection.ParseTime(text)
-	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
-	}
-	*s.t = at
-	return nil
-}
+func Time(t *time.Time) sql.Scanner { return projection.ScanTime(t) }
 
 const (
 	userColumns         = `u.id, u.uuid, u.email, u.name, u.created_at`
@@ -99,10 +83,10 @@ const UserColumns = userColumns
 // UserScan is where the row's UserColumns go.
 func UserScan(u *User) []any { return u.columns() }
 
-func (u *User) columns() []any { return []any{&u.ID, &u.UUID, &u.Email, &u.Name, stored{&u.CreatedAt}} }
+func (u *User) columns() []any { return []any{&u.ID, &u.UUID, &u.Email, &u.Name, Time(&u.CreatedAt)} }
 
 func (o *Organization) columns() []any {
-	return []any{&o.ID, &o.UUID, &o.Slug, &o.Name, stored{&o.CreatedAt}, &o.RESTLimit, &o.RESTUserLimit}
+	return []any{&o.ID, &o.UUID, &o.Slug, &o.Name, Time(&o.CreatedAt), &o.RESTLimit, &o.RESTUserLimit}
 }
 
 // Token is what a token is, or ErrNotFound for one that nobody made or that was
@@ -117,7 +101,7 @@ func (r *Reader) Token(ctx context.Context, value string) (Token, error) {
 		scopes  string
 		expires sql.NullString
 	)
-	dest := slices.Concat([]any{&t.ID, &t.UUID, &t.Description, &scopes, stored{&t.CreatedAt}, &expires}, t.User.columns(), t.Organization.columns())
+	dest := slices.Concat([]any{&t.ID, &t.UUID, &t.Description, &scopes, Time(&t.CreatedAt), &expires}, t.User.columns(), t.Organization.columns())
 	err = db.QueryRowContext(ctx, `SELECT t.id, t.uuid, t.description, t.scopes, t.created_at, t.expires_at, `+userColumns+`, `+organizationColumns+`
 		FROM api_tokens t JOIN users u ON u.id = t.user_id JOIN organizations o ON o.id = t.organization_id WHERE t.token = ?`,
 		append(defaults(), value)...).Scan(dest...)
