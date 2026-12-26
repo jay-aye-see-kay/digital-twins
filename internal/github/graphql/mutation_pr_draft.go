@@ -5,7 +5,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -64,7 +63,10 @@ func (r *Resolver) draftToggle(ctx context.Context, mutation, id string, draft b
 	if err != nil {
 		return nil, err
 	}
-	if err := r.notBlocked(ctx, field, p.Repository, blocks.Author{}); err != nil {
+	if p.Repository.Archived {
+		return nil, notImplementedArg("Mutation." + field + " in an archived repository")
+	}
+	if err := r.notBlocked(ctx, field, p.Repository); err != nil {
 		return nil, err
 	}
 	switch {
@@ -72,8 +74,6 @@ func (r *Resolver) draftToggle(ctx context.Context, mutation, id string, draft b
 		return nil, notImplementedArg("Mutation." + field + " of a pull request that isn't open")
 	case p.IsDraft == draft:
 		return nil, notImplementedArg("Mutation." + field + " of a pull request that is already as asked")
-	case p.Repository.Archived:
-		return nil, notImplementedArg("Mutation." + field + " in an archived repository")
 	}
 	var ev eventlog.Payload = prdomain.PRReadyForReview{Repo: p.Repo, Number: p.Number}
 	if draft {

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -204,6 +205,19 @@ var blockedWrites = []blockedWrite{ //nolint:gochecknoglobals // a constant tabl
 		free: blockedAsk{"", `ok +issue_subscription_set`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
 	{name: "unsubscribe from an issue", ask: blockedAsk{"", `updateSubscription(subscribableId: {issue}, state: UNSUBSCRIBED)`},
 		free: blockedAsk{"", `ok +issue_subscription_set`}, owner: blockedAsk{"", byOwner}, author: blockedAsk{"", free}},
+
+	{name: "assign bob one's own issue", ask: blockedAsk{`POST /repos/{repo}/issues/{hers}/assignees {"assignees":["bob"]}`, `addAssigneesToAssignable(assignableId: {hers}, assigneeIds: [{bob}])`},
+		free: blockedAsk{`403 Must have admin rights to Repository.`, "FORBIDDEN erin does not have the correct permissions to execute `AddAssigneesToAssignable`"}, owner: both(free), author: both(free)},
+	{name: "make bob its assignee", ask: blockedAsk{"", `replaceActorsForAssignable(assignableId: {hers}, actorIds: [{bob}])`},
+		free: blockedAsk{"", "FORBIDDEN erin does not have the correct permissions to execute `ReplaceActorsForAssignable`"}, owner: blockedAsk{"", free}, author: blockedAsk{"", free}},
+	{name: "ask for bob in an update", ask: blockedAsk{`PATCH /repos/{repo}/issues/{hers} {"assignees":["bob"]}`, `updateIssue(id: {hers}, assigneeIds: [{bob}])`},
+		free: blockedAsk{`ok`, "FORBIDDEN erin does not have the correct permissions to execute `UpdateIssue`"}, owner: both(byOwner), author: both(free)},
+	{name: "ask for bob on one's own pull request", ask: blockedAsk{`PATCH /repos/{repo}/issues/{her-pull} {"assignees":["bob"]}`, `updatePullRequest(pullRequestId: {her-pull}, assigneeIds: [{bob}])`},
+		free: blockedAsk{`ok`, "FORBIDDEN erin does not have the correct permissions to execute `UpdatePullRequest`"}, owner: both(byOwner), author: both(free)},
+	{name: "ask for bob on a new issue", ask: blockedAsk{`POST /repos/{repo}/issues {"title":"x","assignees":["bob"]}`, `createIssue(repositoryId: {repo}, title: "x", assigneeIds: [{bob}])`},
+		free: both(`ok +issue_opened`), owner: blockedAsk{`501 not implemented: GitHub's answer to a blocked user opening an issue`, `NOT_IMPLEMENTED not implemented: Mutation.createIssue by a user the repository's owner blocked`}, author: both(free)},
+	{name: "unassign bob without a role", ask: blockedAsk{`DELETE /repos/{repo}/issues/{bobs}/assignees {"assignees":["bob"]}`, `removeAssigneesFromAssignable(assignableId: {bobs}, assigneeIds: [{bob}])`},
+		free: blockedAsk{`403 Must have admin rights to Repository.`, "FORBIDDEN erin does not have the correct permissions to execute `RemoveAssigneesFromAssignable`"}, owner: both(free), author: both(free)},
 }
 
 // sharedWrites are erin's to what is bob's in a repository where she has write, and neither
@@ -241,17 +255,47 @@ var sharedWrites = []blockedWrite{ //nolint:gochecknoglobals // a constant table
 		free: both(`ok +issue_locked`), author: both(free)},
 	{name: "merge a pull request", ask: blockedAsk{`PUT /repos/{repo}/pulls/{pull}/merge {}`, `mergePullRequest(pullRequestId: {pull})`},
 		free: both(`ok +pr_merged`), author: both(free)},
+
+	{name: "assign bob", ask: blockedAsk{`POST /repos/{repo}/issues/{admins}/assignees {"assignees":["bob"]}`, `addAssigneesToAssignable(assignableId: {admins}, assigneeIds: [{bob}])`},
+		free: both(`ok +issue_assigned`), author: both(`blocked by a user they assign`)},
+	{name: "assign bob and another", ask: blockedAsk{`POST /repos/{repo}/issues/{admins}/assignees {"assignees":["owen","bob"]}`, `replaceActorsForAssignable(assignableId: {admins}, actorIds: [{owen}, {bob}])`},
+		free: both(`ok +issue_assigned +issue_assigned`), author: both(`blocked by a user they assign`)},
+	{name: "assign bob by login", ask: blockedAsk{"", `replaceActorsForAssignable(assignableId: {admins}, actorLogins: ["bob"])`},
+		free: blockedAsk{"", `ok +issue_assigned`}, author: blockedAsk{"", `blocked by a user they assign`}},
+	{name: "assign bob in an update, with a title", ask: blockedAsk{`PATCH /repos/{repo}/issues/{admins} {"title":"x","assignees":["owen","bob"]}`, `updateIssue(id: {admins}, title: "x", assigneeIds: [{owen}, {bob}])`},
+		free: both(`ok +issue_edited +issue_assigned +issue_assigned`), author: both(`blocked by a user they assign`)},
+	{name: "assign bob by the deprecated field", ask: blockedAsk{`PATCH /repos/{repo}/issues/{admins} {"assignee":"bob"}`, ""},
+		free: blockedAsk{`ok +issue_assigned`, ""}, author: blockedAsk{`blocked by a user they assign`, ""}},
+	{name: "assign bob a pull request", ask: blockedAsk{`POST /repos/{repo}/issues/{pull}/assignees {"assignees":["bob"]}`, `addAssigneesToAssignable(assignableId: {pull}, assigneeIds: [{bob}])`},
+		free: both(`ok +issue_assigned`), author: both(`blocked by a user they assign`)},
+	{name: "assign bob a pull request in an update", ask: blockedAsk{`PATCH /repos/{repo}/issues/{pull} {"assignees":["bob"]}`, `updatePullRequest(pullRequestId: {pull}, assigneeIds: [{bob}])`},
+		free: both(`ok +issue_assigned`), author: both(`blocked by a user they assign`)},
+	{name: "open an issue for bob, with a new label", ask: blockedAsk{`POST /repos/{repo}/issues {"title":"x","assignees":["owen","bob"],"labels":["new"]}`, `createIssue(repositoryId: {repo}, title: "x", assigneeIds: [{owen}, {bob}])`},
+		free: blockedAsk{`ok +label_created +issue_opened`, `ok +issue_opened`}, author: both(`blocked by a user they assign`)},
+	{name: "open an issue for bob by the deprecated field", ask: blockedAsk{`POST /repos/{repo}/issues {"title":"x","assignee":"bob"}`, ""},
+		free: blockedAsk{`ok +issue_opened`, ""}, author: blockedAsk{`blocked by a user they assign`, ""}},
+	{name: "assign another", ask: blockedAsk{`POST /repos/{repo}/issues/{admins}/assignees {"assignees":["owen"]}`, `addAssigneesToAssignable(assignableId: {admins}, assigneeIds: [{owen}])`},
+		free: both(`ok +issue_assigned`), author: both(free)},
+	{name: "assign bob what he has", ask: blockedAsk{`POST /repos/{repo}/issues/{bobs}/assignees {"assignees":["bob"]}`, `addAssigneesToAssignable(assignableId: {bobs}, assigneeIds: [{bob}])`},
+		free: both(`ok`), author: both(free)},
+	{name: "assign another beside bob", ask: blockedAsk{`PATCH /repos/{repo}/issues/{bobs} {"assignees":["owen","bob"]}`, `updateIssue(id: {bobs}, assigneeIds: [{owen}, {bob}])`},
+		free: both(`ok +issue_assigned`), author: both(free)},
+	{name: "assign another beside bob, replacing", ask: blockedAsk{"", `replaceActorsForAssignable(assignableId: {bobs}, actorIds: [{owen}, {bob}])`},
+		free: blockedAsk{"", `ok +issue_assigned`}, author: blockedAsk{"", free}},
+	{name: "unassign bob", ask: blockedAsk{`DELETE /repos/{repo}/issues/{bobs}/assignees {"assignees":["bob"]}`, `removeAssigneesFromAssignable(assignableId: {bobs}, assigneeIds: [{bob}])`},
+		free: both(`ok +issue_unassigned`), author: both(free)},
+	{name: "unassign everybody", ask: blockedAsk{`PATCH /repos/{repo}/issues/{bobs} {"assignees":[]}`, `updateIssue(id: {bobs}, assigneeIds: [])`},
+		free: both(`ok +issue_unassigned`), author: both(free)},
 }
 
 // blockedNeedRole are the writes to an issue or a pull request that take a role in the
 // repository, which a reader never has: a block changes nothing of them. lock, merge and a
 // label stand for them in the table.
 var blockedNeedRole = []string{ //nolint:gochecknoglobals // a constant list
-	"issues/add-assignees", "issues/remove-assignees", "issues/set-labels", "issues/remove-label", "issues/remove-all-labels",
+	"issues/set-labels", "issues/remove-label", "issues/remove-all-labels",
 	"issues/unlock", "issues/pin-comment", "issues/unpin-comment",
 	"issues/add-sub-issue", "issues/remove-sub-issue", "issues/reprioritize-sub-issue", "issues/add-blocked-by-dependency", "issues/remove-dependency-blocked-by",
 	"pulls/request-reviewers", "pulls/remove-requested-reviewers", "pulls/rerequest-reviewers", "pulls/dismiss-review", "pulls/merge-async",
-	"Mutation.addAssigneesToAssignable", "Mutation.removeAssigneesFromAssignable", "Mutation.replaceActorsForAssignable",
 	"Mutation.addLabelsToLabelable", "Mutation.removeLabelsFromLabelable",
 	"Mutation.unlockLockable", "Mutation.pinIssue", "Mutation.unpinIssue", "Mutation.pinIssueComment", "Mutation.unpinIssueComment",
 	"Mutation.addSubIssue", "Mutation.removeSubIssue", "Mutation.reprioritizeSubIssue", "Mutation.addBlockedBy", "Mutation.removeBlockedBy",
@@ -289,6 +333,7 @@ func newBlockedScene(t *testing.T, owner, admin string, shared bool, blockers ..
 	s.push(world.Bob, repo, "two", "two.txt")
 	s.say(world.Erin, "repo_forked", `"source":%q,"owner":"erin","name":"blocks"`, repo)
 	s.tellIssues()
+	s.tellAssigned(admin)
 	s.tellPulls(admin)
 	s.tellHerPulls(admin)
 	if shared {
@@ -318,6 +363,15 @@ func (s *blockedScene) tellIssues() {
 	hers := s.issue(world.Erin, "hers", "Hers")
 	s.say(world.Erin, "issue_closed", `"repo":%q,"number":%d`, s.repo, s.issue(world.Erin, "her-closed", "Done"))
 	s.say(world.Erin, "issue_closed", `"repo":%q,"number":%d,"reason":"duplicate","duplicate_of":%d`, s.repo, s.issue(world.Erin, "her-duplicate", "Again"), hers)
+}
+
+// tellAssigned are admin's issues, one of them assigned to bob, and who can be.
+func (s *blockedScene) tellAssigned(admin string) {
+	s.issue(admin, "admins", "Admin's")
+	s.say(admin, "issue_assigned", `"repo":%q,"number":%d,"user":"bob"`, s.repo, s.issue(admin, "bobs", "For bob"))
+	for _, login := range []string{world.Bob, world.Owner} {
+		s.node[login] = fmt.Sprint(s.c.object(s.c.do(http.MethodGet, "/users/"+login, ""), http.StatusOK)["node_id"])
+	}
 }
 
 // tellPulls are bob's pull requests: one that admin and erin have reviewed, and one with a
@@ -624,43 +678,87 @@ func (s *blockedScene) viewerField(field, on string) string {
 // same whether or not they are blocked: no refusal says there is anything there.
 func TestBlockedWritesHidden(t *testing.T) {
 	t.Parallel()
-	hidden := func(blockers ...string) *blockedScene {
-		s := newBlockedScene(t, "acme", world.Owner, false, blockers...)
+	ok := sameBlocked(t, false, blockedWrites, func(s *blockedScene) {
 		s.say(world.Owner, "branch_protection_rule_deleted", `"repo":%q,"pattern":"release"`, s.repo) // a private one can't have it on this plan
 		s.say(world.Owner, "repo_visibility_changed", `"repo":%q,"visibility":"private"`, s.repo)
+	})
+	if len(ok) > 0 {
+		t.Errorf("answered in a repository she can't see: %v", ok)
+	}
+}
+
+// TestBlockedWritesArchived checks that an archived repository answers for being archived,
+// whether or not somebody is blocked.
+func TestBlockedWritesArchived(t *testing.T) {
+	t.Parallel()
+	archive := func(s *blockedScene) { s.say(world.Owner, "repo_archived", `"repo":%q`, s.repo) }
+	sameBlocked(t, false, blockedWrites, archive)
+	sameBlocked(t, true, sharedWrites, archive)
+}
+
+// sameBlocked makes each write, none of which appends anything after a change to the scene, and
+// checks that the owner's block and bob's change nothing of the answer nobody's has. It is the
+// writes answered as made: those that ask for what is so.
+func sameBlocked(t *testing.T, shared bool, writes []blockedWrite, change func(*blockedScene)) (ok []string) {
+	t.Helper()
+	changed := func(blockers ...string) *blockedScene {
+		s := newBlockedScene(t, "acme", world.Owner, shared, blockers...)
+		change(s)
 		return s
 	}
-	free, owner, author := hidden(), hidden("acme"), hidden(world.Bob)
-	for _, w := range blockedWrites {
+	free, by := changed(), map[string]*blockedScene{"the author": changed(world.Bob)}
+	if !shared { // the owner's block takes the role
+		by["the owner"] = changed("acme")
+	}
+	for _, w := range writes {
 		for i, ask := range []string{w.ask.rest, w.ask.graphql} {
 			if ask == "" {
 				continue
 			}
 			want := free.send(t, ask, i == 1)
-			if strings.HasPrefix(want, "ok") || strings.Contains(want, "blocked") {
-				t.Errorf("%s: %s", ask, want)
+			if strings.Contains(want, "+") || strings.Contains(want, "blocked") {
+				t.Fatalf("%s: %s", ask, want)
 			}
-			for by, s := range map[string]*blockedScene{"the owner": owner, "the author": author} {
+			if want == "ok" {
+				ok = append(ok, ask)
+			}
+			for who, s := range by {
 				if got := s.send(t, ask, i == 1); got != want {
-					t.Errorf("blocked by %s: %s\n got %s\nwant %s", by, ask, got, want)
+					t.Errorf("blocked by %s: %s\n got %s\nwant %s", who, ask, got, want)
 				}
 			}
 		}
 	}
+	return ok
 }
 
 // TestBlockedWritesAreAll checks that the tables have every write the twin takes to an issue
 // or a pull request: a new one is asked about here, or needs a role.
 func TestBlockedWritesAreAll(t *testing.T) {
 	t.Parallel()
+	all := slices.Concat(blockedWrites, sharedWrites)
+	if got := unasked(all); len(got) > 0 {
+		t.Errorf("no row of blockedWrites or sharedWrites writes %v to an issue or a pull request, nor has blockedNeedRole them", got)
+	}
+	// It sees a row go whose event is a branch's.
+	without := slices.DeleteFunc(all, func(w blockedWrite) bool { return w.name == "update its branch" })
+	if got, want := unasked(without), []string{"Mutation.updatePullRequestBranch", "pulls/update-branch"}; !slices.Equal(got, want) {
+		t.Errorf("without a branch's update: %v, want %v", got, want)
+	}
+}
+
+// unasked are the writes to an issue or a pull request in the operations table that rows
+// doesn't have, and that don't need a role.
+func unasked(rows []blockedWrite) []string {
 	asked := strings.Builder{}
-	for _, w := range blockedWrites {
+	for _, w := range rows {
 		asked.WriteString("Mutation." + w.ask.graphql + "\n")
 		asked.WriteString(w.ask.rest + "\n")
 	}
 	routes := map[string]string{ // each REST operation, by what the table's ask for it holds
 		"issues/create": "/issues {", "issues/create-comment": "/issues/{issue}/comments", "issues/update": "PATCH /repos/{repo}/issues/{",
 		"issues/update-comment": "PATCH /repos/{repo}/issues/comments/", "issues/delete-comment": "DELETE /repos/{repo}/issues/comments/{her-comment}",
+		"issues/add-assignees": "POST /repos/{repo}/issues/{admins}/assignees", "issues/remove-assignees": "DELETE /repos/{repo}/issues/{bobs}/assignees",
 		"issues/add-labels": "/labels", "issues/lock": "/lock",
 		"pulls/create": "/pulls {", "pulls/update": "PATCH /repos/{repo}/pulls/{", "pulls/update-branch": "/update-branch", "pulls/merge": "/merge ",
 		"pulls/create-review": "/reviews {", "pulls/submit-review": "/events ", "pulls/delete-pending-review": "DELETE /repos/{repo}/pulls/{drafted-pull}/reviews/",
@@ -673,25 +771,34 @@ func TestBlockedWritesAreAll(t *testing.T) {
 		// Taken back as an issue comment's is, by one function (service.unreact).
 		"reactions/delete-for-pull-request-comment": "DELETE /repos/{repo}/issues/comments/{comment}/reactions/",
 	}
+	var out []string
 	for id, row := range optable.Must() {
-		if !slices.ContainsFunc(row.Events, toConversation) || slices.Contains(blockedNeedRole, id) {
+		if !toConversation(id, row) || slices.Contains(blockedNeedRole, id) {
 			continue
 		}
 		if strings.HasPrefix(id, "Mutation.") {
 			routes[id] = id + "("
 		}
 		if ask := routes[id]; ask == "" || !strings.Contains(asked.String(), ask) {
-			t.Errorf("%s writes to an issue or a pull request, and blockedWrites has no row for it, nor blockedNeedRole", id)
+			out = append(out, id)
 		}
 	}
+	slices.Sort(out)
+	return out
 }
 
-// toConversation says an event type is of an issue or a pull request.
-func toConversation(typ eventlog.Type) bool {
-	for _, of := range []string{"issue_", "pr_", "review_", "comment_", "reaction_", "auto_merge_", "sub_issue_", "blocked_by_"} {
-		if strings.HasPrefix(string(typ), of) && !strings.HasPrefix(string(typ), "issue_type_") {
-			return true
-		}
+// toConversation says a write is to an issue or a pull request: by its name, as updating a
+// pull request's branch appends only a branch's event, or by one of its events. An
+// organisation's issue types, made and changed, are neither.
+func toConversation(id string, row optable.Row) bool {
+	if len(row.Events) > 0 && (strings.HasPrefix(id, "pulls/") || strings.Contains(id, "PullRequest")) {
+		return true
 	}
-	return false
+	return slices.ContainsFunc(row.Events, func(typ eventlog.Type) bool {
+		if slices.Contains([]eventlog.Type{orgdomain.TypeIssueTypeCreated, orgdomain.TypeIssueTypeUpdated, orgdomain.TypeIssueTypeDeleted}, typ) {
+			return false
+		}
+		return slices.ContainsFunc([]string{"issue_", "pr_", "review_", "comment_", "reaction_", "auto_merge_", "sub_issue_", "blocked_by_"},
+			func(of string) bool { return strings.HasPrefix(string(typ), of) })
+	})
 }

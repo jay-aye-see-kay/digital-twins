@@ -270,6 +270,9 @@ func (m mutationResolver) CreateIssue(ctx context.Context, input model.CreateIss
 	if !repo.Permission.AtLeast(orgdomain.Triage) {
 		p.Labels, p.Assignees, p.Milestone, p.Type = nil, nil, 0, ""
 	}
+	if err := m.r.mayAssign(ctx, lowerFirst(mutation), repo, []eventlog.Payload{p}); err != nil {
+		return nil, err
+	}
 	ev, err := m.r.commandEvent(ctx, "Mutation.createIssue", p, issueRefusals(ctx, mutation, input.RepositoryID))
 	if err != nil {
 		return nil, err
@@ -338,7 +341,7 @@ func (r *Resolver) mayUpdateIssue(ctx context.Context, mutation string, is prpro
 	if !s.ChangeState() {
 		return nil
 	}
-	var author blocks.Author
+	var author blocks.Blocker
 	if edits && s.Edit() {
 		author = blocks.Issue(is)
 	}
@@ -375,6 +378,9 @@ func (m mutationResolver) UpdateIssue(ctx context.Context, input model.UpdateIss
 	if input.Title != nil && strings.TrimSpace(*input.Title) == "" {
 		besidePayload(ctx, unprocessable(blankTitle))
 		return &model.UpdateIssuePayload{ClientMutationID: input.ClientMutationID}, nil
+	}
+	if err := m.r.mayAssign(ctx, lowerFirst(mutation), is.Repository, events); err != nil {
+		return nil, err
 	}
 	if err := m.r.issueWrites(ctx, "Mutation.updateIssue", issueRefusals(ctx, mutation, input.ID), events); err != nil {
 		return nil, err

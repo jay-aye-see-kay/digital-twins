@@ -86,7 +86,7 @@ func (r *Resolver) standingOn(ctx context.Context, p prproj.Pull) (pullStanding,
 	case isBot(v):
 		k.unmodelled = "for an App's installation token (a bot's pull request writes aren't modelled)"
 	case v != "":
-		who, err := blocks.Refused(ctx, r.reader, v, p.Repository.Owner, blocks.Author{})
+		who, err := blocks.Refused(ctx, r.reader, v, p.Repository.Owner)
 		if err != nil {
 			return pullStanding{}, fmt.Errorf("twin: %w", err)
 		}
@@ -291,7 +291,7 @@ func (pr pullRequestResolver) ViewerCanSubscribe(ctx context.Context, obj *model
 	if err != nil {
 		return false, err
 	}
-	return pr.r.unlessBlocked(ctx, k.writable(), k.p.Repository, blocks.Author{})
+	return pr.r.unlessBlocked(ctx, k.writable(), k.p.Repository)
 }
 
 // ViewerSubscription is the viewer's subscription to the thread, as an

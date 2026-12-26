@@ -31,7 +31,7 @@ type reactTarget struct {
 	number int
 	repoID int64
 	// author is who wrote the comment or review, nobody for an issue or a pull request.
-	author blocks.Author
+	author blocks.Blocker
 }
 
 // reactTargetOfNode finds the reactable a node ID names: NOT_FOUND for an ID
@@ -57,7 +57,7 @@ func (r *Resolver) reactTargetOfNode(ctx context.Context, id string) (reactTarge
 		if !ok {
 			return reactTarget{}, nodeMissing(id)
 		}
-		return reactTarget{reactSubject{s.issueID, prdomain.OnIssue, 0, subject}, s.repo, s.number, repoID, blocks.Author{}}, nil
+		return reactTarget{reactSubject{s.issueID, prdomain.OnIssue, 0, subject}, s.repo, s.number, repoID, blocks.Blocker{}}, nil
 	case ids.IssueComment:
 		c, err := r.commentOfNode(ctx, id)
 		if err != nil {

@@ -72,7 +72,7 @@ func (m mutationResolver) CreatePullRequest(ctx context.Context, input model.Cre
 	if repo.Archived {
 		return nil, notImplementedArg("Mutation." + field + " in an archived repository")
 	}
-	if err := m.r.notBlocked(ctx, field, repo, blocks.Author{}); err != nil {
+	if err := m.r.notBlocked(ctx, field, repo); err != nil {
 		return nil, err
 	}
 	open := prdomain.PROpened{
@@ -314,7 +314,7 @@ func (r *Resolver) facetUpdates(ctx context.Context, p prproj.Pull, input model.
 		}
 		events = append(events, ps...)
 	}
-	return events, nil
+	return events, r.mayAssign(ctx, "updatePullRequest", p.Repository, events)
 }
 
 // ClosePullRequest closes an open pull request (pr_closed); a closed one is

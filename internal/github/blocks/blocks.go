@@ -6,8 +6,8 @@
 // The repository's owner, an organisation or a user, is asked about every write but the
 // deletion of what is one's own. The author of the issue or pull request is asked about a
 // comment on it (a review, a review comment and a reply are comments: our reading) and an
-// edit of its title, body or base, and a comment's author about a reaction to it, whoever
-// owns the repository. A handler asks where the write would otherwise be taken, so that
+// edit of its title, body or base, a comment's author about a reaction to it, and a user
+// about being assigned, whoever owns the repository. A handler asks where the write would otherwise be taken, so that
 // what a role is missing for is refused as it is to anyone, and only of what the viewer has
 // been found to see.
 //
@@ -23,34 +23,38 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
-// An Author is whose block a write asks about besides the repository's owner's. The zero
-// value is nobody's.
-type Author struct {
+// A Blocker is whose block a write asks about besides the repository's owner's. The
+// zero value is nobody.
+type Blocker struct {
 	id int64
 	of string
 }
 
 // Pull is the author of the pull request a write comments on or edits.
-func Pull(p prproj.Pull) Author { return Author{p.Author.ID, "the pull request's author"} }
+func Pull(p prproj.Pull) Blocker { return Blocker{p.Author.ID, "the pull request's author"} }
 
 // Issue is the author of the issue, a pull request's too, a write comments on or edits.
-func Issue(is prproj.Issue) Author {
+func Issue(is prproj.Issue) Blocker {
 	if is.IsPull() {
-		return Author{is.Author.ID, "the pull request's author"}
+		return Blocker{is.Author.ID, "the pull request's author"}
 	}
-	return Author{is.Author.ID, "the issue's author"}
+	return Blocker{is.Author.ID, "the issue's author"}
 }
 
 // Comment is the author of the comment, on an issue or a line, a write reacts to.
-func Comment(a orgproj.Account) Author { return Author{a.ID, "the comment's author"} }
+func Comment(a orgproj.Account) Blocker { return Blocker{a.ID, "the comment's author"} }
 
 // Review is the author of the review a write reacts to.
-func Review(rv prproj.Review) Author { return Author{rv.Author.ID, "the review's author"} }
+func Review(rv prproj.Review) Blocker { return Blocker{rv.Author.ID, "the review's author"} }
+
+// Assignee is a user a write assigns, who wasn't assigned before it.
+func Assignee(a orgproj.Account) Blocker { return Blocker{a.ID, "a user they assign"} }
 
 // Refused says who the write is by, "a viewer blocked by the repository owner", if owner or
-// author has blocked v, and "" if neither has. Each API answers it not implemented.
-func Refused(ctx context.Context, reader *orgproj.Reader, v orgproj.Viewer, owner orgproj.Actor, author Author) (string, error) {
-	for _, by := range []Author{{owner.ID, "the repository owner"}, author} {
+// one of others has blocked v, the first that has, and "" if none has. Each API answers it
+// not implemented.
+func Refused(ctx context.Context, reader *orgproj.Reader, v orgproj.Viewer, owner orgproj.Actor, others ...Blocker) (string, error) {
+	for _, by := range append([]Blocker{{owner.ID, "the repository owner"}}, others...) {
 		if by.of == "" {
 			continue
 		}

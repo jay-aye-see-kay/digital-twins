@@ -81,7 +81,7 @@ func (r *Resolver) reactionResultOf(ctx context.Context, subjectID string, rc pr
 
 // mayReact refuses a reaction, made or taken back, by a viewer blocked by the repository's
 // owner or by author (notBlocked).
-func (r *Resolver) mayReact(ctx context.Context, mutation string, t reactTarget, author blocks.Author) error {
+func (r *Resolver) mayReact(ctx context.Context, mutation string, t reactTarget, author blocks.Blocker) error {
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), t.repoID)
 	if err != nil {
 		return fmt.Errorf("twin: the reaction's repository: %w", err)
@@ -153,7 +153,7 @@ func (m mutationResolver) RemoveReaction(ctx context.Context, input model.Remove
 	if !had {
 		return nil, noPermission(viewerOf(ctx), mutation)
 	}
-	if err := m.r.mayReact(ctx, mutation, t, blocks.Author{}); err != nil {
+	if err := m.r.mayReact(ctx, mutation, t, blocks.Blocker{}); err != nil {
 		return nil, err
 	}
 	err = m.r.command(ctx, "Mutation.removeReaction",

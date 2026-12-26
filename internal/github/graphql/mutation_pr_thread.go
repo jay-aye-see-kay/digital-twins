@@ -9,7 +9,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -267,7 +266,7 @@ func (r *Resolver) fileView(ctx context.Context, mutation, pullID, path string, 
 		return nil, err
 	}
 	if !p.Repository.Archived { // the domain refuses it there
-		if err := r.notBlocked(ctx, field, p.Repository, blocks.Author{}); err != nil {
+		if err := r.notBlocked(ctx, field, p.Repository); err != nil {
 			return nil, err
 		}
 	}

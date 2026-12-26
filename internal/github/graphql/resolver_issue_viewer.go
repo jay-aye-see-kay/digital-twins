@@ -51,11 +51,11 @@ func issueStanding(v orgproj.Viewer, is prproj.Issue) prdomain.Standing {
 
 // unlessBlocked is can, which the issue's rules say of the field's write, or NOT_IMPLEMENTED
 // if they would take the write and somebody has blocked the viewer, as the write itself is.
-func (r *Resolver) unlessBlocked(ctx context.Context, can bool, repo orgproj.Repo, author blocks.Author) (bool, error) {
+func (r *Resolver) unlessBlocked(ctx context.Context, can bool, repo orgproj.Repo, others ...blocks.Blocker) (bool, error) {
 	if !can {
 		return false, nil
 	}
-	who, err := blocks.Refused(ctx, r.reader, viewerOf(ctx), repo.Owner, author)
+	who, err := blocks.Refused(ctx, r.reader, viewerOf(ctx), repo.Owner, others...)
 	if err != nil {
 		return false, fmt.Errorf("twin: %w", err)
 	}
@@ -196,7 +196,7 @@ func (ir issueResolver) ViewerCanClose(ctx context.Context, obj *model.Issue) (b
 	if err != nil {
 		return false, err
 	}
-	return ir.r.unlessBlocked(ctx, s.ChangeState() && is.State == prdomain.Open, is.Repository, blocks.Author{})
+	return ir.r.unlessBlocked(ctx, s.ChangeState() && is.State == prdomain.Open, is.Repository)
 }
 
 func (ir issueResolver) ViewerCanReopen(ctx context.Context, obj *model.Issue) (bool, error) {
@@ -204,7 +204,7 @@ func (ir issueResolver) ViewerCanReopen(ctx context.Context, obj *model.Issue) (
 	if err != nil {
 		return false, err
 	}
-	return ir.r.unlessBlocked(ctx, s.ChangeState() && is.State == prdomain.Closed, is.Repository, blocks.Author{})
+	return ir.r.unlessBlocked(ctx, s.ChangeState() && is.State == prdomain.Closed, is.Repository)
 }
 
 // ViewerCanLabel, ViewerCanSetMilestone, ViewerCanType and
@@ -262,7 +262,7 @@ func (ir issueResolver) ViewerCanReact(ctx context.Context, obj *model.Issue) (b
 	if err != nil {
 		return false, err
 	}
-	return ir.r.unlessBlocked(ctx, s.Comment(), is.Repository, blocks.Author{})
+	return ir.r.unlessBlocked(ctx, s.Comment(), is.Repository)
 }
 
 // ViewerCanSetFields is false: the twin models no issue fields (with the
@@ -291,7 +291,7 @@ func (ir issueResolver) ViewerCanSubscribe(ctx context.Context, obj *model.Issue
 	if err != nil {
 		return false, err
 	}
-	return ir.r.unlessBlocked(ctx, s.SignedIn && !s.Archived, is.Repository, blocks.Author{})
+	return ir.r.unlessBlocked(ctx, s.SignedIn && !s.Archived, is.Repository)
 }
 
 // threadSubscription is the viewer's thread subscription, read only for a
@@ -371,7 +371,7 @@ func (ir issueResolver) ViewerThreadSubscriptionFormAction(ctx context.Context, 
 	if err != nil {
 		return nil, err
 	}
-	if _, err := ir.r.unlessBlocked(ctx, s.SignedIn && !s.Archived, is.Repository, blocks.Author{}); err != nil {
+	if _, err := ir.r.unlessBlocked(ctx, s.SignedIn && !s.Archived, is.Repository); err != nil {
 		return nil, err
 	}
 	sub, err := ir.threadSubscription(ctx, obj)

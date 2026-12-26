@@ -156,13 +156,13 @@ func (r *Resolver) writablePull(ctx context.Context, field string, p prproj.Pull
 	case "addPullRequestReview", "submitPullRequestReview", "addPullRequestReviewThread", "addPullRequestReviewThreadReply", "addPullRequestReviewComment":
 		return r.notBlocked(ctx, field, p.Repository, blocks.Pull(p))
 	}
-	return r.notBlocked(ctx, field, p.Repository, blocks.Author{})
+	return r.notBlocked(ctx, field, p.Repository)
 }
 
 // notBlocked refuses, by name, a write to an issue or a pull request of repo by a viewer
 // repo's owner or author has blocked (blocks.Refused). The viewer has been found to see repo.
-func (r *Resolver) notBlocked(ctx context.Context, field string, repo orgproj.Repo, author blocks.Author) error {
-	who, err := blocks.Refused(ctx, r.reader, viewerOf(ctx), repo.Owner, author)
+func (r *Resolver) notBlocked(ctx context.Context, field string, repo orgproj.Repo, others ...blocks.Blocker) error {
+	who, err := blocks.Refused(ctx, r.reader, viewerOf(ctx), repo.Owner, others...)
 	if err != nil {
 		return fmt.Errorf("twin: %w", err)
 	}

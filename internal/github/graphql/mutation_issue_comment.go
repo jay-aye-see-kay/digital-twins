@@ -136,7 +136,7 @@ type commentSubject struct {
 	archived bool
 	// in is its repository, as the viewer sees it, and author who opened it.
 	in     orgproj.Repo
-	author blocks.Author
+	author blocks.Blocker
 	read   func() (model.Node, error)
 }
 
@@ -239,7 +239,7 @@ func (r *Resolver) mayChangeOwn(ctx context.Context, mutation string, c prproj.I
 	if repo.Archived {
 		return nil // the domain refuses it
 	}
-	return r.notBlocked(ctx, lowerFirst(mutation), repo, blocks.Author{})
+	return r.notBlocked(ctx, lowerFirst(mutation), repo)
 }
 
 // UpdateIssueComment changes a comment's body: its author, or an admin

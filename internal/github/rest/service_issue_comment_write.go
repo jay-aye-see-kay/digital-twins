@@ -191,7 +191,7 @@ func (s *service) IssuesUpdateComment(ctx context.Context, req *oas.IssuesUpdate
 		return nil, err
 	}
 	if strings.EqualFold(c.Author.Login, string(v)) { // anyone else needs a role
-		if err := s.notBlocked(ctx, x, v, r, blocks.Author{}); err != nil {
+		if err := s.notBlocked(ctx, x, v, r); err != nil {
 			return nil, err
 		}
 	}

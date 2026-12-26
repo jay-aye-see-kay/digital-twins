@@ -8,7 +8,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -57,7 +56,7 @@ func (s *service) PullsCreate(ctx context.Context, req *oas.PullsCreateReq, para
 	if err := x.issueWritable(r, false); err != nil {
 		return nil, err
 	}
-	if err := s.notBlocked(ctx, x, v, r, blocks.Author{}); err != nil {
+	if err := s.notBlocked(ctx, x, v, r); err != nil {
 		return nil, err
 	}
 	if f := sent(sentIf("issue", req.Issue.Set), sentIf("head_repo", req.HeadRepo.Set)); len(f) > 0 {

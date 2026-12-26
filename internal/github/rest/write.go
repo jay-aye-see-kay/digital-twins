@@ -156,8 +156,8 @@ func (s *service) writeGate(x *exchange, v auth.Viewer) error {
 
 // notBlocked refuses, by name, a write to an issue or a pull request of r by someone r's
 // owner or author has blocked (blocks.Refused). The viewer has been found to see r.
-func (s *service) notBlocked(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, author blocks.Author) error {
-	who, err := blocks.Refused(ctx, s.reader, v, r.Owner, author)
+func (s *service) notBlocked(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, others ...blocks.Blocker) error {
+	who, err := blocks.Refused(ctx, s.reader, v, r.Owner, others...)
 	if err != nil {
 		return fmt.Errorf("write: %w", err)
 	}

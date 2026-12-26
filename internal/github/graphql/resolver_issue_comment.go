@@ -156,7 +156,7 @@ func (k commentViewer) authorOrWrite() bool {
 // (docs/app-writers.md#who-wrote-it).
 func (ic issueCommentResolver) mayWrite(ctx context.Context, k commentViewer, mutation string, people bool) (bool, error) {
 	if !isBot(k.viewer) {
-		var author blocks.Author
+		var author blocks.Blocker
 		switch mutation {
 		case "deleteIssueComment", "pinIssueComment", "unpinIssueComment":
 			return people, nil // a block leaves the one, and the others need a role

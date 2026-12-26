@@ -9,7 +9,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -178,7 +177,7 @@ func (m mutationResolver) updateIssueSubscription(ctx context.Context, input mod
 		return nil, err
 	}
 	if !is.Repository.Archived { // the domain refuses it there
-		if err := m.r.notBlocked(ctx, lowerFirst(mutation), is.Repository, blocks.Author{}); err != nil {
+		if err := m.r.notBlocked(ctx, lowerFirst(mutation), is.Repository); err != nil {
 			return nil, err
 		}
 	}
