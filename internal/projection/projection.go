@@ -104,22 +104,21 @@ type Projection struct {
 	// readClock what it wrote to temp.read_clock in db ("" for nothing yet).
 	readAt    time.Time
 	readClock string
-	// blank is the image of an empty database, kept by the first Rebuild for
-	// the next (image.go).
-	blank *Image
+	again     bool // Reused
 }
 
 var _ eventlog.Observer = (*Projection)(nil)
 
 // New returns an empty projection of the given modules, in an in-memory
-// database. Subscribe it to the log, then feed it the events the log already
+// database: the first of a process makes the tables, and the ones after copy
+// them (empty, image.go). Subscribe it to the log, then feed it the events the log already
 // holds (Log.Events) or call Rebuild with them.
 func New(modules ...Module) (*Projection, error) {
 	p, err := unopened(modules)
 	if err != nil {
 		return nil, err
 	}
-	db, err := p.open(context.Background())
+	db, err := p.empty(context.Background())
 	if err != nil {
 		return nil, err
 	}
@@ -147,12 +146,7 @@ func (p *Projection) connect() *sql.DB {
 	// one, which never expires. That also serialises every statement, which is
 	// the single-writer rule. Rows must be fully read (and closed) before the
 	// next statement runs. The connection keeps the statements it runs (conn.go).
-	db := openDB("file::memory:?_pragma=foreign_keys(1)", p.slot)
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
-	db.SetConnMaxLifetime(0)
-	db.SetConnMaxIdleTime(0)
-	return db
+	return oneConn(openDB("file::memory:?_pragma=foreign_keys(1)", p.slot))
 }
 
 // readClockSchema makes the read clock: the moment the current read is made
