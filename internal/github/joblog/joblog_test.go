@@ -108,18 +108,18 @@ func TestLines(t *testing.T) {
 	}
 }
 
-// TestArchiveNames are the files that gh looks for (its getJobNameForLogFilename and
-// logs_test.go, at 0c8853fe): the job's name without what no file can be called, cut to
-// 90 UTF-16 units, in the middle of a character too.
+// TestArchiveNames are a job's files where gh looks for them (its getJobNameForLogFilename and
+// logs_test.go, at 0c8853fe): the job's name without / and :, cut to 90
+// UTF-16 units, in the middle of a character too.
 func TestArchiveNames(t *testing.T) {
 	t.Parallel()
 	for name, want := range map[string]string{
-		"build":                  "build",
-		"test (ubuntu, 1.26)":    "test (ubuntu, 1.26)",
-		"job foo / with slash":   "job foo  with slash",
-		"job foo : with colon":   "job foo  with colon",
-		`a<b>c|d"e*f?g\h` + "\t": "abcdefgh",
-		" x ":                    "x",
+		"build":                "build",
+		"test (ubuntu, 1.26)":  "test (ubuntu, 1.26)",
+		"job foo / with slash": "job foo  with slash",
+		"job foo : with colon": "job foo  with colon",
+		`x*y? <a|b> "c"\d`:     `x*y? <a|b> "c"\d`,
+		" x ":                  "x",
 		"thisisnineteenchars_thisisnineteenchars_thisisnineteenchars_thisisnineteenchars_thisisnineteenchars_": "thisisnineteenchars_thisisnineteenchars_thisisnineteenchars_thisisnineteenchars_thisisnine",
 		"emoji test " + strings.Repeat("😅", 60):                                                                "emoji test " + strings.Repeat("😅", 39) + "\ufffd",
 	} {
@@ -210,11 +210,14 @@ func TestNoLog(t *testing.T) {
 		"told whole":      {job(func(j *prproj.JobLog) { untold(j); j.Whole = s.log("a") }), start(), nil, joblog.ErrUntold, nil},
 		"a skipped step": {job(func(j *prproj.JobLog) { j.Steps[1].Log, j.Steps[1].Conclusion = nil, prdomain.ConclusionSkipped }), start(),
 			nil, joblog.ErrNone, nil},
-		"deleted":    {job(deleted), start(), joblog.ErrNone, joblog.ErrNone, joblog.ErrNone},
-		"never ran":  {job(never), start(), joblog.ErrNone, joblog.ErrNone, joblog.ErrUntold},
-		"goes on":    {job(func(j *prproj.JobLog) { j.Status = prdomain.CheckInProgress }), start(), joblog.ErrNone, joblog.ErrNone, joblog.ErrNone},
-		"a parent":   {job(func(j *prproj.JobLog) { j.Name = "../" }), start(), nil, nil, joblog.ErrUntold},
-		"no letters": {job(func(j *prproj.JobLog) { j.Name = "/" }), start(), nil, nil, joblog.ErrUntold},
+		"deleted":   {job(deleted), start(), joblog.ErrNone, joblog.ErrNone, joblog.ErrNone},
+		"never ran": {job(never), start(), joblog.ErrNone, joblog.ErrNone, joblog.ErrUntold},
+		// There never was a log of the job's, and what there was of the run has gone.
+		"never ran, long ago": {job(never), later, joblog.ErrNone, joblog.ErrNone, joblog.ErrExpired},
+		"deleted, long ago":   {job(deleted), later, joblog.ErrNone, joblog.ErrNone, joblog.ErrNone},
+		"goes on":             {job(func(j *prproj.JobLog) { j.Status = prdomain.CheckInProgress }), start(), joblog.ErrNone, joblog.ErrNone, joblog.ErrNone},
+		"a parent":            {job(func(j *prproj.JobLog) { j.Name = "../" }), start(), nil, nil, joblog.ErrUntold},
+		"no letters":          {job(func(j *prproj.JobLog) { j.Name = "/" }), start(), nil, nil, joblog.ErrUntold},
 	} {
 		_, one := joblog.Job(c.job, c.now)
 		_, step := joblog.Step(c.job, 2, c.now)
@@ -251,6 +254,13 @@ func TestLinks(t *testing.T) {
 		}
 		if _, ok := joblog.NewLinks(rng.New(2)).Good(u.Path, u.Query(), start()); ok {
 			t.Errorf("%s is good in another twin", u)
+		}
+		// A signature's last character has bits to spare, which would decode the same.
+		q := u.Query()
+		was := q.Get("urlSignature")
+		q.Set("urlSignature", was[:len(was)-2]+string(was[len(was)-2]+1)+"=")
+		if _, ok := links.Good(u.Path, q, start()); ok {
+			t.Errorf("%s is good with its signature's last character changed", u)
 		}
 		for param, value := range map[string]string{"urlExpires": "2027-01-01T00:00:00.0000000Z", "urlSignature": "AAAA", "urlSigningMethod": "none"} {
 			q := u.Query()

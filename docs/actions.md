@@ -411,7 +411,7 @@ sequenceDiagram
 - **`log` in each step**, and the job's is theirs, one after the other (believed). Or one **`log` beside `steps`**, for a runner that can't tell them apart: the job then has a text, and no step has. Both is refused, as each would say what the other has.
 - **It is a text, or a blob** of the [store](packages.md#the-blob-store), `{"digest", "size"}`. A text over 64 KiB has to be a blob, put at `/_twin/blobs/{digest}` first; a report that names one that isn't there is refused. A seed has the same fields, and the [story builder](base-world.md#the-story-builder) `.Logs(…)` and `.Log(…)`.
 - **It may come early**: a step that has started may have what it wrote so far, and a later report's replaces it. That is the one way for a job that [the clock](#what-the-clock-does) or a cancel ends to have a log, as nobody reports on it afterwards.
-- **If one step has a log, every step that ran has to**, once the job is over. `""` says that it wrote nothing.
+- **If one step has a log, every step that ran has to**, once the job is over. `""` says that it wrote nothing, and a step that never started is reported as `skipped`. A report that has none of this is refused, as is one that leaves out, or skips, a step whose log was told before.
 - **A log belongs to the job it was reported for**, not to its run.
 
 **What nobody told is refused by name, and is never empty**: a 501 that names the job, and for a run's archive the first such job. On GitHub every job that ran has a log, "Set up job" writing the first lines (P for the step), so an empty one would be false, and a 404 would say that GitHub has none.
@@ -422,7 +422,7 @@ sequenceDiagram
 | A job that isn't over, or a run | 404 | Believed (A38). gh doesn't ask: "logs will be available when it is complete" |
 | A job that was skipped, or stopped before a runner had it; a step that was skipped, or that isn't there | 404 | Believed (A38) |
 | A run whose logs were deleted, or a job of one | 404 | Believed (A38) |
-| A run made 90 days ago or more | 410 | P for the days, "retained for 90 days before they are automatically deleted"; that they count from the run's creation, believed; the 410 is an expired artifact's (D), its words believed (A38) |
+| A run made 90 days ago or more, though none of its jobs ran, unless its logs were deleted. A job that never ran is a 404 still | 410 | P for the days, "retained for 90 days before they are automatically deleted"; that they count from the run's creation, believed; the 410 is an expired artifact's (D), its words believed (A38) |
 | A run none of whose jobs ran | By name, 501 | P: GitHub has an archive, with only [its own file](#logs) |
 | An attempt there wasn't | 404 | Believed |
 
@@ -450,7 +450,7 @@ sequenceDiagram
 | `build/system.txt` | What GitHub itself says of a job, such as how its `if:` was evaluated, for a skipped one too | P. **Left out**, as the twin wasn't told; `X-Twin-Omitted-Files` on the download says so |
 | `runner-diagnostic-logs/…` | A runner's own logs, with debug logging | P. There are none, as below |
 
-- **Names** lose what no file can be called on Windows, `"<>\|:*?\/` and control characters, are cut to 90 UTF-16 units, and lose spaces around. gh does so for a job's name with `/`, `:` and the 90, against GitHub's own archives; the other characters, and that a step's name is treated alike, are inferred (A37). So `Run actions/checkout@v4` is `2_Run actionscheckout@v4.txt`.
+- **Names** lose `/` and `:`, are cut to 90 UTF-16 units, and lose spaces around, as gh does with a job's to find its files in GitHub's own archives. That a step's is treated alike is inferred. gh's comment speaks of "characters in the job name that aren't allowed in file paths", so GitHub may take out more, such as `*` and `?` (A37): gh wouldn't find those, and the twin keeps them. So `Run actions/checkout@v4` is `2_Run actionscheckout@v4.txt`.
 - **Two jobs whose names come to the same** are refused by name: GitHub adds a number (gh), and which isn't known (A37). So is a name with nothing left.
 - **Jobs that never ran** aren't there. A job told whole has no folder, which GitHub's sometimes hasn't either (gh).
 - **After a re-run**, "the archive only includes the jobs that were re-run" (P): the others are in the archive of the attempt that ran them.

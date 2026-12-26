@@ -40,6 +40,11 @@ func TestLogsTold(t *testing.T) {
 		"both":                   {[]prdomain.CheckRunUpdated{{Runner: runner, Conclusion: success, Log: text("a"), Steps: []prdomain.CheckStep{step(1, success, text("a"))}}}, eventlog.ErrInvalid, "whole and by its steps"},
 		"one, then the other":    {[]prdomain.CheckRunUpdated{{Runner: runner, Status: prdomain.CheckInProgress, Log: text("a")}, {Conclusion: success, Steps: []prdomain.CheckStep{step(1, success, text("a"))}}}, eventlog.ErrInvalid, "whole and by its steps"},
 		"a step left out":        {[]prdomain.CheckRunUpdated{{Runner: runner, Conclusion: success, Steps: []prdomain.CheckStep{step(1, success, text("a")), step(2, success, nil)}}}, eventlog.ErrInvalid, `step 2, "step", has none`},
+		"a step left queued":     {[]prdomain.CheckRunUpdated{{Runner: runner, Conclusion: success, Steps: []prdomain.CheckStep{step(1, success, text("a")), {Name: "tidy", Number: 2, Status: prdomain.CheckQueued}}}}, eventlog.ErrInvalid, `step 2, "tidy", is still queued`},
+		"one queued before":      {[]prdomain.CheckRunUpdated{{Runner: runner, Status: prdomain.CheckInProgress, Steps: []prdomain.CheckStep{step(1, "", text("a")), {Name: "tidy", Number: 2, Status: prdomain.CheckQueued}}}, {Conclusion: success}}, eventlog.ErrInvalid, `step 2, "tidy", is still queued`},
+		"one queued, cancelled":  {[]prdomain.CheckRunUpdated{{Runner: runner, Status: prdomain.CheckInProgress, Steps: []prdomain.CheckStep{step(1, "", text("a")), {Name: "tidy", Number: 2, Status: prdomain.CheckQueued}}}, {Conclusion: cancelled}}, nil, ""},
+		"then left out":          {[]prdomain.CheckRunUpdated{{Runner: runner, Status: prdomain.CheckInProgress, Steps: []prdomain.CheckStep{step(1, success, text("a")), step(2, "", text("b"))}}, {Conclusion: success, Steps: []prdomain.CheckStep{step(1, success, nil)}}}, eventlog.ErrInvalid, "step 2 of job"},
+		"then skipped":           {[]prdomain.CheckRunUpdated{{Runner: runner, Status: prdomain.CheckInProgress, Steps: []prdomain.CheckStep{step(1, "", text("a"))}}, {Conclusion: success, Steps: []prdomain.CheckStep{step(1, skipped, nil)}}}, eventlog.ErrInvalid, "step 1 of job"},
 		"of a skipped step":      {[]prdomain.CheckRunUpdated{{Runner: runner, Conclusion: success, Steps: []prdomain.CheckStep{step(1, skipped, text("a"))}}}, eventlog.ErrInvalid, "didn't run"},
 		"before a runner has it": {[]prdomain.CheckRunUpdated{{Log: text("a")}}, eventlog.ErrInvalid, "no runner has started it"},
 		"of a job never started": {[]prdomain.CheckRunUpdated{{Conclusion: cancelled, Log: text("a")}}, eventlog.ErrInvalid, "no runner has started it"},
@@ -80,4 +85,19 @@ func TestDeleteLogs(t *testing.T) {
 	as(orgdomain.ActionsBot, eventlog.ErrNotAllowed)
 	as("bob", nil)
 	as("alice", prdomain.ErrWorkflowRunLogsGone)
+}
+
+// The twin ends a job whose runner told only some of its steps' logs: it asks nobody.
+func TestForcedCancelNeedsNoLogs(t *testing.T) {
+	t.Parallel()
+	a := playRun(t, plan("build"))
+	job, _ := a.domain.WorkflowJob("acme/api", a.suite, "build")
+	log := blob.Text("a")
+	a.do(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: "acme/api", Run: job, Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"}, Steps: []prdomain.CheckStep{
+		{Name: "make", Number: 1, Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess, Log: &log}, {Name: "test", Number: 2, Status: prdomain.CheckInProgress},
+	}})
+	a.do("alice", prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: a.suite + 1, Force: true})
+	if run, _ := a.domain.CheckRun("acme/api", job); run.Conclusion != cancelled {
+		t.Errorf("the job is %+v", run)
+	}
 }

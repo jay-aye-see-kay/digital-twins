@@ -64,4 +64,11 @@ Card 15 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 
 **Checked.** `mise run verify` exit 0, `mise run contracts` exit 0, 221 of 221. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), as before; no recording changed. A log of 1 GiB read as text and in an archive allocates under 4 MiB in the twin and its client together.
 
-**Least sure**: what the logs answer for a job that goes on, a skipped one and a deleted log (all 404); the 403 without a credential; the characters a file's name loses beyond `/` and `:`.
+**Least sure**: what the logs answer for a job that goes on, a skipped one and a deleted log (all 404); the 403 without a credential; whether a file's name loses more than `/` and `:`.
+
+**After a review**
+
+- A report that ends a job with a step still queued beside logs, or that leaves out or skips a step whose log was told, is refused by name. The first left a log that was a 501 for good, the second dropped a text without a word. A cancel, the clock's or a runner's with no steps, still skips what is queued.
+- A run past its 90 days none of whose jobs ran is a 410, not a 501. Deleted logs are a 404 however old, and so is a job that never ran.
+- A signature is compared as its text: another last character could decode to the same bytes. The registries' tickets had it too, and are put right.
+- Names in the archive keep `*`, `?` and the like, where gh finds them.

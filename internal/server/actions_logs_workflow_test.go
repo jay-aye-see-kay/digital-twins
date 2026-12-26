@@ -389,7 +389,7 @@ func (r *aRunner) report(job int64, members string) {
 }
 
 // TestRunnerRunsARequiredCheck is GitHub Actions end to end, with a runner that is a
-// program of its own: a pull request into a branch that requires test starts a run. The
+// program of its own. A run is told for a pull request into a branch that requires test. The
 // runner hears of the jobs that ask for its labels, and not of what waits for them until
 // they pass. The test fails, so the pull request can't merge, and its author reads why in
 // the failed step's log. A push mends it, the runner runs the new run's jobs, and the pull

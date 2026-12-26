@@ -64,10 +64,15 @@ func readable(j prproj.JobLog, now time.Time) error {
 		return fmt.Errorf("%w: no runner had job %d", ErrNone, j.JobID)
 	case j.Deleted:
 		return fmt.Errorf("%w: that of job %d was deleted", ErrNone, j.JobID)
-	case !now.Before(j.RunCreatedAt.Add(Retention)):
+	case expired(j, now):
 		return fmt.Errorf("%w: that of job %d", ErrExpired, j.JobID)
 	}
 	return nil
+}
+
+// expired is whether the logs of the job's run have had their time.
+func expired(j prproj.JobLog, now time.Time) bool {
+	return !now.Before(j.RunCreatedAt.Add(Retention))
 }
 
 // Job is a job's log as its parts.

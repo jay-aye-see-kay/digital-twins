@@ -510,13 +510,18 @@ func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo stri
 		return err
 	}
 	s := cs.suite[run.suite]
-	p.Repo = repo
-	if s.theTwins(repo, at, func(next eventlog.Payload) bool { return reflect.DeepEqual(next, eventlog.Payload(p)) }) {
+	if p.isTwins(s, repo, at) {
 		return nil
 	}
 	jobs := cs.jobs(s)
 	jobs[run.job] = SuiteRun{Status: CheckCompleted, Conclusion: p.Conclusion}
 	return s.plan.checkFollowing(jobs, s.stop)
+}
+
+// isTwins says the report is the one the twin itself makes now of a workflow run.
+func (p CheckRunUpdated) isTwins(s *checkSuite, repo string, at time.Time) bool {
+	p.Repo = repo
+	return s.isActions() && s.theTwins(repo, at, func(next eventlog.Payload) bool { return reflect.DeepEqual(next, eventlog.Payload(p)) })
 }
 
 func (p CheckRunUpdated) checkReported(run *checkRun) error {

@@ -63,6 +63,9 @@ func Archive(jobs []prproj.JobLog, over bool, now time.Time) ([]File, error) {
 		return files, nil
 	case none != nil:
 		return nil, none
+	case len(jobs) > 0 && expired(jobs[0], now):
+		// What GitHub has of it is a log too, and goes with the rest.
+		return nil, fmt.Errorf("%w: those of a workflow run none of whose jobs ran", ErrExpired)
 	}
 	return nil, fmt.Errorf("%w: the archive of a workflow run none of whose jobs ran, which has only GitHub's own %s (docs/actions.md#logs)", ErrUntold, Omitted)
 }
@@ -71,15 +74,12 @@ func Archive(jobs []prproj.JobLog, over bool, now time.Time) ([]File, error) {
 // too, to find the job again.
 const maxName = 90
 
-// fileName is a job's or a step's name in the archive: without what Windows allows in no
-// file's name, cut to maxName, and without spaces around.
+// fileName is a job's or a step's name in the archive: without / and :, cut to maxName, and
+// without spaces around. gh looks for a job's files so, against GitHub's archives. What
+// else GitHub takes out isn't known (docs/actions.md, open question A37), and a name that
+// lost more would be one that gh doesn't find.
 func fileName(name string) string {
-	name = strings.Map(func(r rune) rune {
-		if r < ' ' || strings.ContainsRune(`"<>|:*?\/`, r) {
-			return -1
-		}
-		return r
-	}, name)
+	name = strings.NewReplacer("/", "", ":", "").Replace(name)
 	if units := utf16.Encode([]rune(name)); len(units) > maxName {
 		name = string(utf16.Decode(units[:maxName]))
 	}

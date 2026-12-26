@@ -563,7 +563,7 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 	} else if p.Runner != nil {
 		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner", eventlog.ErrInvalid)
 	}
-	if err := p.checkLogs(d, ev.Actor, run); err != nil {
+	if err := p.checkLogs(d, ev.Actor, run, p.isTwins(a.rs.checks().suite[run.suite], a.rs.fullName, ev.At)); err != nil {
 		return err
 	}
 	completed := run.status == CheckCompleted

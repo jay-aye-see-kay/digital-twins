@@ -3,6 +3,8 @@ package prdomain
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -77,18 +79,17 @@ func (p CheckRunUpdated) Blobs() []blob.Ref {
 // jobLogs is what a runner has told of a job's log.
 type jobLogs struct {
 	whole bool
-	steps map[int]bool
+	steps map[int]bool // those that have told one, by number
+	// last are the job's steps as last told, without their logs.
+	last []CheckStep
 	// deleted is that they were, and that there will be none.
 	deleted bool
 }
 
-// checkLogs checks the logs in a report of a job, whose other parts are checked.
-func (p CheckRunUpdated) checkLogs(d *Domain, actor string, run *checkRun) error {
-	blobs := p.Blobs()
-	if len(blobs) == 0 && (p.Conclusion == "" || len(run.logs.steps) == 0) {
-		return nil
-	}
-	inSteps := len(run.logs.steps) > 0
+// checkLogs checks the logs in a report of a job, whose other parts are checked. The
+// twin's own reports have none, and nobody to refuse.
+func (p CheckRunUpdated) checkLogs(d *Domain, actor string, run *checkRun, twins bool) error {
+	blobs, inSteps := p.Blobs(), len(run.logs.steps) > 0
 	for _, s := range p.Steps {
 		if s.Log == nil {
 			continue
@@ -99,6 +100,8 @@ func (p CheckRunUpdated) checkLogs(d *Domain, actor string, run *checkRun) error
 		}
 	}
 	switch {
+	case len(blobs) == 0 && !inSteps || twins:
+		return nil
 	case !orgdomain.IsActions(actor):
 		return fmt.Errorf("%w: only GitHub Actions' jobs have logs", eventlog.ErrInvalid)
 	case run.status == CheckQueued && p.Runner == nil && len(blobs) > 0:
@@ -114,14 +117,36 @@ func (p CheckRunUpdated) checkLogs(d *Domain, actor string, run *checkRun) error
 			return fmt.Errorf("%w: a log of job %d: %w", eventlog.ErrInvalid, p.Run, err)
 		}
 	}
-	if p.Conclusion == "" || !inSteps {
+	if !inSteps {
 		return nil
 	}
-	// The job is over: a step whose log is missing beside others would be a gap that no
-	// reader of them sees.
-	for _, s := range p.Steps {
-		if s.Status == CheckCompleted && s.Conclusion != ConclusionSkipped && s.Log == nil && !run.logs.steps[s.Number] {
+	return p.checkStepLogs(run)
+}
+
+// checkStepLogs checks that no step's log is lost, told in this report or before it, and
+// once the job is over that each step that ran has one: a gap beside other steps' would be
+// seen by nobody who reads them.
+func (p CheckRunUpdated) checkStepLogs(run *checkRun) error {
+	steps := p.Steps
+	if len(steps) == 0 {
+		steps = run.logs.last
+	}
+	for _, n := range slices.Sorted(maps.Keys(run.logs.steps)) {
+		// Steps are numbered from 1, in order (checkSteps).
+		if n > len(steps) || steps[n-1].Status == CheckQueued || steps[n-1].Conclusion == ConclusionSkipped {
+			return fmt.Errorf("%w: step %d of job %d has told a log, and this report leaves the step out or says that it didn't run", eventlog.ErrInvalid, n, p.Run)
+		}
+	}
+	if p.Conclusion == "" {
+		return nil
+	}
+	for _, s := range steps {
+		switch {
+		case s.Conclusion == ConclusionSkipped || s.Log != nil || run.logs.steps[s.Number]:
+		case s.Status != CheckQueued:
 			return fmt.Errorf("%w: job %d is over and other steps have logs, but step %d, %q, has none: say \"\" if it wrote nothing", eventlog.ErrInvalid, p.Run, s.Number, s.Name)
+		case len(p.Steps) > 0 || p.Conclusion != ConclusionCancelled: // else the cancel skips it (reportJob, in prproj)
+			return fmt.Errorf("%w: job %d is over and other steps have logs, but step %d, %q, is still queued: say how it ended, such as %q", eventlog.ErrInvalid, p.Run, s.Number, s.Name, ConclusionSkipped)
 		}
 	}
 	return nil
@@ -131,7 +156,11 @@ func (p CheckRunUpdated) applyLogs(run *checkRun) {
 	if p.Log != nil {
 		run.logs.whole = true
 	}
-	for _, s := range p.Steps {
+	if len(p.Steps) > 0 {
+		run.logs.last = slices.Clone(p.Steps)
+	}
+	for i, s := range p.Steps {
+		run.logs.last[i].Log = nil // the event has it
 		if s.Log == nil {
 			continue
 		}

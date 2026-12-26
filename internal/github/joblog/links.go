@@ -69,7 +69,7 @@ func (l Links) Link(t Target, now time.Time) string {
 	expires := now.Add(Lifetime).UTC().Format(timeForm)
 	return t.path() + "?" + url.Values{
 		paramExpires: {expires}, paramMethod: {signingMethod},
-		paramSignature: {base64.StdEncoding.EncodeToString(l.sign(t.path(), expires))},
+		paramSignature: {l.sign(t.path(), expires)},
 	}.Encode()
 }
 
@@ -77,8 +77,8 @@ func (l Links) Link(t Target, now time.Time) string {
 // expired.
 func (l Links) Good(path string, query url.Values, now time.Time) (t Target, ok bool) {
 	expires := query.Get(paramExpires)
-	mac, err := base64.StdEncoding.DecodeString(query.Get(paramSignature))
-	if err != nil || query.Get(paramMethod) != signingMethod || !hmac.Equal(mac, l.sign(path, expires)) {
+	// The texts are compared, as several decode to the same bytes.
+	if query.Get(paramMethod) != signingMethod || !hmac.Equal([]byte(query.Get(paramSignature)), []byte(l.sign(path, expires))) {
 		return Target{}, false
 	}
 	ends, err := time.Parse(timeForm, expires)
@@ -98,8 +98,8 @@ func (l Links) Good(path string, query url.Values, now time.Time) (t Target, ok 
 	return Target{Job: id, Step: n}, true
 }
 
-func (l Links) sign(path, expires string) []byte {
+func (l Links) sign(path, expires string) string {
 	mac := hmac.New(sha256.New, l.key)
 	_, _ = fmt.Fprintf(mac, "%s\n%s", path, expires) // a hash's Write never fails
-	return mac.Sum(nil)
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }
