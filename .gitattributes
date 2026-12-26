@@ -7,6 +7,7 @@ internal/github/rest/fields.txt merge=union
 internal/github/optable/*.txt merge=union
 internal/eventlog/typetable/*.txt merge=union
 cmd/contracts/contracts.txt merge=union
+internal/buildkite/rest/served.txt merge=union
 internal/webhook/webhooktest/*.txt merge=union
 
 # Generated code: collapsed in review, and merged as a whole file. On a
@@ -15,6 +16,7 @@ internal/github/rest/oas/** linguist-generated -diff
 internal/github/rest/routes_gen.go linguist-generated -diff
 internal/github/rest/omitted_gen.go linguist-generated -diff
 internal/github/graphql/exec/** linguist-generated -diff
+internal/buildkite/rest/oas/** linguist-generated -diff
 internal/buildkite/rest/routes_gen.go linguist-generated -diff
 internal/github/graphql/model/** linguist-generated -diff
 internal/github/graphql/unimplemented_gen.go linguist-generated -diff
@@ -23,6 +25,7 @@ internal/github/graphql/unimplemented_gen.go linguist-generated -diff
 # description and webhook schemas, the seeds, the recordings and the scope lists): collapsed,
 # diffs kept. The same rule on a conflict.
 internal/github/rest/openapi.json linguist-generated
+internal/buildkite/rest/openapi.json linguist-generated
 internal/webhook/webhooktest/schemas.json linguist-generated
 internal/world/base.jsonl linguist-generated
 internal/world/stories/*.jsonl linguist-generated

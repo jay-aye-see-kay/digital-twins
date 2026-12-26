@@ -20,27 +20,18 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
-
-// maxBody caps a request body (a GraphQL query, or the JSONL of
-// POST /_twin/events). Far above anything a consumer sends. A blob, which is
-// streamed and not held, has no cap.
-const maxBody = 32 << 20
-
-// blobPath is where the control plane has a blob, its digest following.
-const blobPath = control.BlobPath
 
 // Option configures New.
 type Option func(*config)
@@ -79,7 +70,7 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 	mux.Handle("/graphql", exclusive(t, gql, true, requests, in, nil))
 	mux.Handle("/_twin/", control.New(t.Shell, c.routes()))
 	mux.Handle("/", gitOr(cfg.gitDir, gitserve.New(t, t.Writer(), authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t))))
-	return limitBody(dated.Handler(t, mux)), nil
+	return control.ReadBody(dated.Handler(t, mux)), nil
 }
 
 // gitOr sends git's smart HTTP requests to git and everything else to next.
@@ -98,15 +89,6 @@ func gitOr(dir string, git, next http.Handler) http.Handler {
 			return
 		}
 		git.ServeHTTP(w, r)
-	})
-}
-
-func limitBody(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, blobPath) {
-			r.Body = http.MaxBytesReader(w, r.Body, maxBody)
-		}
-		next.ServeHTTP(w, r)
 	})
 }
 

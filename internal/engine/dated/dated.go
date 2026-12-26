@@ -7,13 +7,13 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 )
 
-// Clock is what the Date is read from: *twin.Twin, broken or not. It takes the
+// Clock is what the Date is read from: every twin, broken or not. It takes the
 // twin's lock for the read, so an answer is never sent while holding the twin.
 type Clock interface {
-	ReadClock() twin.ClockState
+	ReadClock() engine.ClockState
 }
 
 // Handler dates next's answers with the clock's now as each is sent, which is
