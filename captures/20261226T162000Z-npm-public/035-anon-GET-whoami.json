@@ -1,0 +1,61 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:20:48Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/-/whoami",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 401,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:20:48 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "24"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "DYNAMIC"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ]
+    ],
+    "body": {
+      "error": "Unauthorized"
+    }
+  }
+}

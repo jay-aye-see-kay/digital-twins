@@ -1,0 +1,161 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:24:24Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/tiny-tarball?write=true",
+    "headers": [
+      [
+        "accept",
+        "application/json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:24:24 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "1483"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "DYNAMIC"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "vary",
+        "accept-encoding, accept"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "members": [
+        "_id",
+        "_rev",
+        "name",
+        "dist-tags",
+        "versions",
+        "time",
+        "author",
+        "license",
+        "description",
+        "maintainers",
+        "readme",
+        "readmeFilename"
+      ],
+      "_id": "tiny-tarball",
+      "_rev": "6-1f513ebf24325ecc450875800143a7be",
+      "name": "tiny-tarball",
+      "dist-tags": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "members": [
+            "name",
+            "version",
+            "author",
+            "license",
+            "_id",
+            "maintainers",
+            "dist",
+            "main",
+            "_from",
+            "_shasum",
+            "scripts",
+            "_npmUser",
+            "_npmVersion",
+            "description",
+            "_nodeVersion"
+          ],
+          "name": "tiny-tarball",
+          "version": "1.0.0",
+          "author": {
+            "name": "<user 1>",
+            "email": "<email>"
+          },
+          "license": "ISC",
+          "_id": "tiny-tarball@1.0.0",
+          "maintainers": [
+            {
+              "name": "<user 2>",
+              "email": "<email>"
+            }
+          ],
+          "dist": {
+            "shasum": "bbf102d5ae73afe2c553295e0fb02230216f65b1",
+            "tarball": "https://registry.npmjs.org/tiny-tarball/-/tiny-tarball-1.0.0.tgz",
+            "integrity": "sha512-SxmEuEiq4d9L2UjUCyP7g3KHND65MJnsFbEwCbaoMp9NYjHjufAzIUCRaRHB+FNTwzZ1e2xjBoYobBB8pqB5IQ==",
+            "signatures": [
+              {
+                "sig": "MEUCICguG74eMv+l6RBT6cDoOhWysqtjms2zSXyWwg6LC5XnAiEAq1VSNbCx+D4LT6lgzYx0JGs0PPWKgP9XuQn8tniow2c=",
+                "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+              }
+            ]
+          },
+          "_from": ".",
+          "_npmUser": {
+            "name": "<user 2>",
+            "email": "<email>"
+          },
+          "_npmVersion": "2.7.0",
+          "_nodeVersion": "1.5.0"
+        }
+      },
+      "time": {
+        "created": "2015-03-24T00:12:24.039Z",
+        "modified": "2022-06-27T07:01:30.945Z",
+        "1.0.0": "2015-03-24T00:12:24.039Z"
+      },
+      "author": {
+        "name": "<user 1>",
+        "email": "<email>"
+      },
+      "license": "ISC",
+      "maintainers": [
+        {
+          "name": "<user 2>",
+          "email": "<email>"
+        }
+      ],
+      "readmeFilename": "README.md",
+      "versions_count": 1,
+      "deprecated_count": 0,
+      "time_count": 3
+    }
+  }
+}
