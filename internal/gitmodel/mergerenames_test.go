@@ -31,7 +31,7 @@ func moveFiles(r *rng.Source, hc *histCommit) {
 	move := func(from, to string, edits int) {
 		content, mode := hc.Files[from], hc.Modes[from]
 		for range edits {
-			content = editFile(r, content)
+			content = edited(r, content, mode)
 		}
 		remove(hc, from)
 		put(hc, to, content, mode)
@@ -50,7 +50,7 @@ func moveFiles(r *rng.Source, hc *histCommit) {
 	case k < 8:
 		remove(hc, from)
 	case k < 9:
-		hc.Files[from] = editFile(r, hc.Files[from])
+		hc.Files[from] = edited(r, hc.Files[from], hc.Modes[from])
 	case k < 10: // a file the tree has already, or nearly
 		put(hc, movePath(r), editFile(r, hc.Files[from]), "")
 	default: // a file beside another, or in a new directory
@@ -59,8 +59,8 @@ func moveFiles(r *rng.Source, hc *histCommit) {
 }
 
 // randomMoveCase is a base with many files and two sides that move them.
-func randomMoveCase(r *rng.Source) mergeCase {
-	m := &historyMaker{r: r}
+func randomMoveCase(r *rng.Source, pins bool) mergeCase {
+	m := &historyMaker{r: r, pins: pins}
 	var root histCommit
 	for range 3 + r.IntN(9) {
 		content := randomFile(r)
@@ -69,12 +69,17 @@ func randomMoveCase(r *rng.Source) mergeCase {
 		}
 		put(&root, movePath(r), content, "")
 	}
+	if pins {
+		for range 1 + r.IntN(3) {
+			put(&root, movePath(r), randomPin(r), gitmodel.ModeGitlink)
+		}
+	}
 	m.h = []histCommit{root}
 	for range 2 {
 		m.add([]int{0}, root.Files, root.Modes, 0)
 		hc := &m.h[len(m.h)-1]
 		for range 1 + r.IntN(4) {
-			moveFiles(r, hc)
+			m.edit(hc, moveFiles, movePath)
 		}
 	}
 	return mergeCase{Commits: m.h, Ours: 1, Theirs: 2}

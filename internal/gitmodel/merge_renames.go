@@ -200,6 +200,9 @@ func (m *merger) renamedOnce(mv move) {
 		}
 		merged, marked := mergeNested(three)
 		to.entries[side] = merged
+		// A submodule and a symbolic link: git fails an assertion of its own
+		// there (declared, docs/git.md "Decisions").
+		to.conflict = to.conflict || fileType(three[inOurs].mode) != fileType(three[inTheirs].mode)
 		if marked {
 			to.marked = merged.content
 		}

@@ -28,6 +28,13 @@ type entry struct {
 	content string
 }
 
+// holds is whether an entry has the same content as another, whatever their
+// modes. A submodule's is a commit, which no file's is, even one that holds
+// the commit's ID.
+func (e entry) holds(other entry) bool {
+	return e.mode != "" && other.mode != "" && e.content == other.content && (e.mode == ModeGitlink) == (other.mode == ModeGitlink)
+}
+
 func (s treeSide) entry(p string) entry { return entry{mode: s.mode(p), content: s.files[p]} }
 
 // mergeSides is git's three-way merge of two trees against their merge base,
@@ -42,7 +49,9 @@ func (s treeSide) entry(p string) entry { return entry{mode: s.mode(p), content:
 //     executable bit alone is a change), as do two sides that differ where
 //     either is a symbolic link or a submodule (but of two symbolic links
 //     where the base had a file, one with that file's content takes the
-//     other);
+//     other). git takes the one of two submodules' commits that contains
+//     the other only where it has the submodule's repository, which a
+//     bare one doesn't;
 //   - two regular files both sides changed differently are merged line by
 //     line (mergeText); a binary one conflicts, as do two added differently
 //     (add/add, merged against an empty base, which conflicts unless they
@@ -55,9 +64,8 @@ func (s treeSide) entry(p string) entry { return entry{mode: s.mode(p), content:
 // Each side's renames are followed first (mergeRenames), which only a
 // path of the base that a side doesn't have can start.
 //
-// believed: two submodules that differ always conflict (git takes the one
-// that contains the other). Where a path conflicts the result keeps ours, or
-// the changed side of one deleted on the other, as git leaves it.
+// Where a path conflicts the result keeps ours, or the changed side of one
+// deleted on the other, as git leaves it.
 func mergeSides(base, ours, theirs treeSide) (map[string]string, map[string]Mode, []string) {
 	for p := range base.files {
 		_, inOurs := ours.files[p]
@@ -122,10 +130,10 @@ func mergeEntry(b, o, t entry) (entry, bool) {
 	case fileType(o.mode) != ModeFile:
 		// Two symbolic links, say: one with the content of the base's file,
 		// whatever that was, takes the other.
-		if b.mode != "" && b.content == o.content {
+		if b.holds(o) {
 			return t, true
 		}
-		return o, b.mode != "" && b.content == t.content
+		return o, b.holds(t)
 	}
 	// Two regular files that differ, in content, in the executable bit or
 	// in both.
@@ -144,9 +152,9 @@ func mergeEntry(b, o, t entry) (entry, bool) {
 	}
 	switch {
 	case o.content == t.content:
-	case b.mode != "" && b.content == o.content:
+	case b.holds(o):
 		merged.content = t.content
-	case b.mode != "" && b.content == t.content:
+	case b.holds(t):
 	case IsBinary(o.content) || IsBinary(t.content) || IsBinary(base):
 		ok = false
 	default:

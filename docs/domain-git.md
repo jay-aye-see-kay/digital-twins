@@ -50,6 +50,14 @@ GitHub's answer for these hasn't been observed: REST's file `status` for a mode 
 
 A merge (a pull request's merge, squash or rebase, a revert, and the test merge) is git's three-way merge of each path, its mode and content together (`gitmodel`'s `mergeSides`). The executable bit comes from the side that changed it against the merge base. The bit changed on one side against a deletion on the other conflicts, as do two files added alike but for the bit, and two sides that differ where either is a symbolic link or a submodule (except two links where the base had a file: one with that file's content takes the other). A file left where the merged tree has a directory conflicts. A file one side renamed is merged under its new name ([renames](git.md#decisions), believed of GitHub). Lines are merged with git's histogram diff, as ort does by default, not the Myers diff patches show ([git](git.md#decisions); believed of GitHub). Checked against `git merge-tree` on random histories, with what is declared ([git](git.md#decisions)).
 
+A submodule merges as the commit it pins, with nothing of its own history: git takes the one of two commits that contains the other only where it has the submodule's repository beside it, as a checkout does and a bare repository doesn't. So:
+
+- moved, added, removed or replaced by one side alone, or by both alike, merges; a submodule one side renamed and the other moved is moved under its new name;
+- moved or added by both to different commits conflicts, even where one commit contains the other;
+- moved by one side conflicts where the other removed it, or made it a file or a directory. So does a file or a directory that one side changed and the other made a submodule.
+
+The evidence is git's own answers without the submodule's objects (`TestSubmoduleMerges` has each case, `TestSubmoduleMergesMatchGit` every combination). That GitHub's merges do the same is **believed** ([what to capture](../tasks/backlog/capture-submodule-merges.md)).
+
 ## Refs
 
 A repository holds refs, not only branches: `refs/heads/*`, `refs/tags/*` and any other `refs/...` a client makes (`refs/notes/n`, `refs/custom/c`). A branch is a `git_branches` row, as a push makes it, so everything that follows a push follows a ref write; any other ref is a `git_refs` row. `refs/pull/<n>/head` and `refs/pull/<n>/merge` are the pull request's, derived rather than stored: the head (frozen once closed) and, while it is open and its test merge readable, the test merge (believed). The refs APIs and a clone list them; writes to `refs/pull/` are not implemented, and the write side doesn't hold test merges, so a write naming one answers 422 "Object does not exist" (believed GitHub accepts it; [capture](../tasks/backlog/capture-pull-extras.md)).
