@@ -185,3 +185,36 @@ func TestModeNamesAndStepSize(t *testing.T) {
 		t.Errorf("StepSize = %s", c.StepSize())
 	}
 }
+
+// TestClockStopsAtTheYear9999: no clock reads a time that JSON can't hold.
+func TestClockStopsAtTheYear9999(t *testing.T) {
+	t.Parallel()
+	last := time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+	west, east := time.FixedZone("", -12*3600), time.FixedZone("", 12*3600)
+	for _, at := range []time.Time{last.Add(time.Second), time.Date(9999, 12, 31, 23, 0, 0, 0, west), time.Date(0, 1, 1, 0, 0, 0, 0, east)} {
+		if _, err := clock.NewManual(at); !errors.Is(err, clock.ErrRange) {
+			t.Errorf("manual from %s: %v", at, err)
+		}
+		if _, err := clock.NewStep(at, 0); !errors.Is(err, clock.ErrRange) {
+			t.Errorf("step from %s: %v", at, err)
+		}
+	}
+	c, err := clock.NewStep(last.Add(-3*time.Second), 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := errors.Join(c.Set(last.Add(time.Second)), c.AdvanceBy(4*time.Second)); !errors.Is(err, clock.ErrRange) || !c.Now().Equal(last.Add(-3*time.Second)) {
+		t.Errorf("%v, at %s", err, c.Now())
+	}
+	for _, want := range []time.Time{last.Add(-time.Second), last, last} { // a write can't be refused for it
+		if c.Advance(); !c.Now().Equal(want) {
+			t.Errorf("a step to %s, want %s", c.Now(), want)
+		}
+	}
+	if err := errors.Join(c.Set(last), c.AdvanceBy(0)); err != nil {
+		t.Error(err)
+	}
+	if err := c.AdvanceBy(time.Second); !errors.Is(err, clock.ErrRange) {
+		t.Errorf("past the last second: %v", err)
+	}
+}

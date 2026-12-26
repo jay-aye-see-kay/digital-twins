@@ -19,10 +19,15 @@ var ErrDecode = errors.New("cannot decode event")
 // wire is the JSONL shape of an event, one per line:
 //
 //	{"seq":1,"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{...}}
+//
+// MayDrop is true, or isn't there: a scheduled event that is refused when due is
+// dropped, and doesn't fail the load (Save, Load).
 type wire struct {
-	Seq   int64  `json:"seq"`
-	At    string `json:"at"`
-	Actor string `json:"actor"`
+	Seq int64  `json:"seq"`
+	At  string `json:"at"`
+	// MayDrop is raw, so that a false or a null is told from none.
+	MayDrop json.RawMessage `json:"may_drop,omitempty"`
+	Actor   string          `json:"actor"`
 	// Installation is Event.Installation, left out when 0.
 	Installation int64           `json:"installation,omitempty"`
 	Type         Type            `json:"type"`
@@ -33,10 +38,23 @@ type wire struct {
 // then the scheduled ones, each with the sequence number it has or will have
 // if nothing else is recorded first. The output is deterministic: the same log
 // always gives the same bytes.
+//
+// A scheduled event that would be refused if nothing else were recorded first, as a
+// live write has made it invalid, is marked "may_drop", so that Load doesn't take it
+// for a mistake. What it needed may be gone from the log, dropped before it, so the
+// log alone can't tell. That is found by a dry run, on domains of its own, when
+// anything is scheduled.
 func (l *Log) Save(w io.Writer) error {
+	var refused map[int]error
+	if n := len(l.scheduled); n > 0 {
+		var err error
+		if refused, err = l.dryRun(l.scheduled, n); err != nil {
+			return fmt.Errorf("the scheduled events: %w", err)
+		}
+	}
 	for i, ev := range slices.Concat(l.events, l.scheduled) {
 		ev.Seq = int64(i) + 1
-		line, err := encodeEvent(ev)
+		line, err := encodeEvent(ev, refused[i-len(l.events)] != nil)
 		if err != nil {
 			return err
 		}
@@ -69,6 +87,10 @@ func (l *Log) Save(w io.Writer) error {
 // (see Log.Append), so a seed whose future events can't be admitted fails here,
 // on the line of the first one that can't. Without a clock nothing is scheduled.
 //
+// A line with "may_drop" (Save) is one that may be refused: it is dropped when due,
+// here if the clock is past it (Dropped), and until then it is scheduled. One that is
+// valid after all is taken as any other.
+//
 // If the refused event names something kept beside the log that isn't there, the
 // error lists all such things of the whole file (Completer).
 //
@@ -82,8 +104,9 @@ func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
 		return nil, err
 	}
 	now, hasClock := l.now()
-	var pendingLines []int // the line of each scheduled event
-	var position int64     // the events read
+	var pendingLines []int    // the line of each scheduled event
+	var pendingMayDrop []bool // and whether it is marked
+	var position int64        // the events read
 	br := bufio.NewReader(r)
 	for line := 1; ; line++ {
 		raw, err := br.ReadBytes('\n')
@@ -103,17 +126,17 @@ func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
 			}
 			continue
 		}
-		ev, derr := l.decode(raw)
+		ev, mayDrop, derr := l.decodeLine(raw, true)
 		if derr != nil {
 			return nil, fmt.Errorf("line %d: %w", line, derr)
 		}
 		position++
-		scheduled, aerr := l.admitOrSchedule(ev, position, now, hasClock)
+		scheduled, aerr := l.admitOrSchedule(ev, mayDrop, position, now, hasClock)
 		if aerr != nil {
 			return nil, fmt.Errorf("line %d: %w", line, l.listMissing(aerr, append([]Event{ev}, l.decodeRest(br)...)))
 		}
 		if scheduled {
-			pendingLines = append(pendingLines, line)
+			pendingLines, pendingMayDrop = append(pendingLines, line), append(pendingMayDrop, mayDrop)
 		}
 		if atEOF {
 			break // the last line had no newline
@@ -123,11 +146,14 @@ func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
 		return nil, err
 	}
 	if len(l.scheduled) > 0 {
-		if i, err := l.dryRun(l.scheduled); err != nil {
-			if i < 0 {
-				return nil, err
+		refused, err := l.dryRun(l.scheduled, len(l.scheduled))
+		if err != nil {
+			return nil, err
+		}
+		for i := range l.scheduled {
+			if err := refused[i]; err != nil && !pendingMayDrop[i] {
+				return nil, fmt.Errorf("line %d: %w: it would be refused when due: %w", pendingLines[i], ErrScheduled, l.listMissing(err, l.scheduled[i:]))
 			}
-			return nil, fmt.Errorf("line %d: %w: it would be refused when due: %w", pendingLines[i], ErrScheduled, l.listMissing(err, l.scheduled[i:]))
 		}
 	}
 	return l, nil
@@ -139,7 +165,7 @@ func (l *Log) decodeRest(br *bufio.Reader) []Event {
 	var out []Event
 	for {
 		raw, err := br.ReadBytes('\n')
-		if ev, derr := l.decode(raw); derr == nil {
+		if ev, _, derr := l.decodeLine(raw, true); derr == nil {
 			out = append(out, ev)
 		}
 		if err != nil {
@@ -170,14 +196,21 @@ func (l *Log) listMissing(cause error, events []Event) error {
 }
 
 // admitOrSchedule is Load's path for one decoded event, the file's position-th.
-// It reports whether the event was scheduled rather than admitted.
-func (l *Log) admitOrSchedule(ev Event, position int64, now time.Time, hasClock bool) (bool, error) {
+// It reports whether the event was scheduled rather than admitted, or dropped if it
+// may be.
+func (l *Log) admitOrSchedule(ev Event, mayDrop bool, position int64, now time.Time, hasClock bool) (bool, error) {
 	if ev.Seq != 0 && ev.Seq != position {
 		return false, fmt.Errorf("%w: got %d, want %d", ErrSequence, ev.Seq, position)
 	}
 	if t, ok := l.latest(); ok && ev.At.Before(t) {
 		return false, fmt.Errorf("%w: event at %s is before the previous event at %s",
 			ErrTimestamp, formatTime(ev.At), formatTime(t))
+	}
+	if err := l.precheck(ev); err != nil {
+		return false, err
+	}
+	if _, no := ev.Payload.(Unscheduled); no && mayDrop {
+		return false, fmt.Errorf("%w: may_drop is for a scheduled event, and %s can't be one", ErrInvalid, ev.Type())
 	}
 	if !hasClock || !ev.At.After(now) {
 		if err := l.settle(&ev); err != nil {
@@ -187,12 +220,14 @@ func (l *Log) admitOrSchedule(ev Event, position int64, now time.Time, hasClock 
 			return false, err
 		}
 		ev.Seq = int64(len(l.events)) + 1
-		return false, l.admit(ev)
-	}
-	ev.Seq = 0
-	if err := l.precheck(ev); err != nil {
+		err := l.admit(ev)
+		if err != nil && mayDrop {
+			l.drop(ev, err)
+			return false, nil
+		}
 		return false, err
 	}
+	ev.Seq = 0
 	if err := checkSchedulable(ev, now); err != nil {
 		return false, err
 	}
@@ -200,18 +235,23 @@ func (l *Log) admitOrSchedule(ev Event, position int64, now time.Time, hasClock 
 	return true, nil
 }
 
-// latest is the time of the last event recorded or scheduled.
+// latest is the time of the last line loaded, which is recorded, scheduled or dropped.
 func (l *Log) latest() (time.Time, bool) {
 	if n := len(l.scheduled); n > 0 {
 		return l.scheduled[n-1].At, true
 	}
-	if n := len(l.events); n > 0 {
-		return l.events[n-1].At, true
+	var at time.Time
+	recorded, dropped := len(l.events), len(l.dropped)
+	if recorded > 0 {
+		at = l.events[recorded-1].At
 	}
-	return time.Time{}, false
+	if dropped > 0 && l.dropped[dropped-1].Event.At.After(at) {
+		at = l.dropped[dropped-1].Event.At
+	}
+	return at, recorded+dropped > 0
 }
 
-func encodeEvent(ev Event) ([]byte, error) {
+func encodeEvent(ev Event, mayDrop bool) ([]byte, error) {
 	if ev.Payload == nil {
 		return nil, fmt.Errorf("%w: event %d has no payload", ErrInvalid, ev.Seq)
 	}
@@ -219,7 +259,11 @@ func encodeEvent(ev Event) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("encode payload of event %d: %w", ev.Seq, err)
 	}
-	line, err := json.Marshal(wire{Seq: ev.Seq, At: formatTime(ev.At), Actor: ev.Actor, Installation: ev.Installation, Type: ev.Type(), Payload: payload})
+	var mark json.RawMessage
+	if mayDrop {
+		mark = json.RawMessage("true")
+	}
+	line, err := json.Marshal(wire{Seq: ev.Seq, At: formatTime(ev.At), MayDrop: mark, Actor: ev.Actor, Installation: ev.Installation, Type: ev.Type(), Payload: payload})
 	if err != nil {
 		return nil, fmt.Errorf("encode event %d: %w", ev.Seq, err)
 	}
@@ -230,7 +274,7 @@ func encodeEvent(ev Event) ([]byte, error) {
 // be served as it is saved. A scheduled event has "seq": 0. There is no
 // UnmarshalJSON: decoding needs the log's registry of payload types, so use
 // Load or Log.DecodeDraft.
-func (e Event) MarshalJSON() ([]byte, error) { return encodeEvent(e) }
+func (e Event) MarshalJSON() ([]byte, error) { return encodeEvent(e, false) }
 
 // DecodeDraft parses one JSONL line into a draft, for a source of events that
 // isn't a seed file (the control plane, card 008). It applies the same strict
@@ -238,50 +282,56 @@ func (e Event) MarshalJSON() ([]byte, error) { return encodeEvent(e) }
 // payload of the wrong shape all fail. Differences from a line of a saved log:
 // "at" is optional (left out, the log stamps the event from its clock, as for
 // any live write), and "seq" must be absent or 0, because the log assigns
-// sequence numbers itself and a caller's guess would silently be ignored.
+// sequence numbers itself and a caller's guess would silently be ignored. So must
+// "may_drop": what is appended is judged now, and dropped when due if it then has to
+// be, marked or not.
 func (l *Log) DecodeDraft(line []byte) (Draft, error) {
-	ev, err := l.decodeLine(line, false)
+	ev, mayDrop, err := l.decodeLine(line, false)
 	if err != nil {
 		return Draft{}, err
 	}
 	if ev.Seq != 0 {
 		return Draft{}, fmt.Errorf("%w: seq %d given; the log assigns sequence numbers", ErrDecode, ev.Seq)
 	}
+	if mayDrop {
+		return Draft{}, fmt.Errorf("%w: may_drop is for a line of a seed", ErrDecode)
+	}
 	return Draft{Actor: ev.Actor, Installation: ev.Installation, At: ev.At, Payload: ev.Payload}, nil
 }
 
-func (l *Log) decode(line []byte) (Event, error) { return l.decodeLine(line, true) }
-
 // decodeLine decodes one line; atRequired says whether a missing "at" is an
-// error, or leaves the time zero.
-func (l *Log) decodeLine(line []byte, atRequired bool) (Event, error) {
+// error, or leaves the time zero. mayDrop is whether the line has "may_drop".
+func (l *Log) decodeLine(line []byte, atRequired bool) (ev Event, mayDrop bool, err error) {
 	var w wire
 	if err := strictUnmarshal(line, &w); err != nil {
-		return Event{}, fmt.Errorf("%w: %w", ErrDecode, err)
+		return Event{}, false, fmt.Errorf("%w: %w", ErrDecode, err)
+	}
+	if w.MayDrop != nil && string(w.MayDrop) != "true" {
+		return Event{}, false, fmt.Errorf("%w: may_drop is %s: it is true, or left out", ErrDecode, w.MayDrop)
 	}
 	reg, ok := l.types[w.Type]
 	if !ok {
-		return Event{}, fmt.Errorf("%w: %q", ErrUnknownType, w.Type)
+		return Event{}, false, fmt.Errorf("%w: %q", ErrUnknownType, w.Type)
 	}
 	if len(w.Payload) == 0 || string(w.Payload) == "null" {
-		return Event{}, fmt.Errorf("%w: no payload", ErrDecode)
+		return Event{}, false, fmt.Errorf("%w: no payload", ErrDecode)
 	}
 	var at time.Time
 	if w.At != "" || atRequired {
 		var err error
 		if at, err = time.Parse(timeFormat, w.At); err != nil {
-			return Event{}, fmt.Errorf("%w: %w: %q", ErrTimestamp, err, w.At)
+			return Event{}, false, fmt.Errorf("%w: %w: %q", ErrTimestamp, err, w.At)
 		}
 	}
 	ptr := reflect.New(reg.payload)
 	if err := strictUnmarshal(w.Payload, ptr.Interface()); err != nil {
-		return Event{}, fmt.Errorf("%w: payload of %s: %w", ErrDecode, w.Type, err)
+		return Event{}, false, fmt.Errorf("%w: payload of %s: %w", ErrDecode, w.Type, err)
 	}
 	payload, ok := reflect.TypeAssert[Payload](ptr.Elem())
 	if !ok {
-		return Event{}, fmt.Errorf("%w: %s is not a payload", ErrInvalid, reg.payload)
+		return Event{}, false, fmt.Errorf("%w: %s is not a payload", ErrInvalid, reg.payload)
 	}
-	return Event{Seq: w.Seq, At: at, Actor: w.Actor, Installation: w.Installation, Payload: payload}, nil
+	return Event{Seq: w.Seq, At: at, Actor: w.Actor, Installation: w.Installation, Payload: payload}, w.MayDrop != nil, nil
 }
 
 // strictUnmarshal rejects unknown fields and trailing data, so a misspelt
