@@ -322,9 +322,44 @@ An organisation or a user blocking a user (`orgdomain.UserBlocked` and `UserUnbl
 **What a blocked user's writes answer** (each write's rule checks `Domain.Blocked`):
 
 - Follows, stars and watches: REST 403, GraphQL `FORBIDDEN` (believed).
-- Issues and pull requests: a blocked user can't open issues or pull requests, comment, react or be assigned in the blocker's repositories (an organisation's, or a user's own), and their assignments there are removed with the block.
+- Issues and pull requests: [refused by name](#a-blocked-users-writes-to-issues-and-pull-requests). They can't be assigned in the blocker's repositories (an organisation's, or a user's own) either, and their assignments there are removed with the block.
 - Organisation invitations with teams: `member_invited` refuses a blocked invitee with `ErrBlocked`; `orgs/create-invitation` maps it to a 422, as `repos/add-collaborator` does, and a team maintainer adding a non-member (which invites them) is to be refused the same way. A block deletes the blocked user's invitation with its teams. Team grants need no rule of their own: a team's members are active members, whom an organisation can't block.
 - Not modelled: interaction limits, a block's duration (REST's `block-user` takes none), and the hiding of a blocked user's existing comments.
+
+#### A blocked user's writes to issues and pull requests
+
+`blocks.Refused` ([blocks.go](../internal/github/blocks/blocks.go)) is the one rule, and both APIs ask it before anything is appended: whether the write is by someone the repository's owner has blocked, or someone the author of the thing written to has. Such a write is not implemented, naming whose block it is (`501`, `NOT_IMPLEMENTED`): GitHub's docs say it can't be made and not how it answers, or say nothing of it. Only opening an issue is also the domain's rule, so a seed or a control-plane event may tell any other write of a blocked user, as history the block came after.
+
+| Write | The repository's owner's block | The author's block, in anybody's repository | From |
+| --- | --- | --- | --- |
+| Open an issue | Refused (`prdomain.IssueOpened`) | Taken | "Open issues" [1] |
+| Open a pull request, from a fork | Refused | Taken | "Send, close, or merge pull requests" [1] |
+| Comment on an issue or a pull request | Refused | Refused: the author of the issue or pull request | [1] "Comment on issues, pull requests, or commits"; [2] |
+| Review, start or submit one, comment on a line, reply in a thread | Refused | Refused: the author of the pull request | The same words: our reading is that each is a comment on a pull request |
+| React to a comment, a line's comment or a review | Refused | Refused: its author (a review is a comment, our reading) | [3]; the owner's: the docs are silent on the rest |
+| React to an issue or a pull request itself; take a reaction back | Refused | Taken | The docs are silent; [3] names comments alone |
+| Edit the title or body, or a pull request's base | Refused | Refused, to someone with write too: the author | [2]; one's own: the docs are silent |
+| Close one's own pull request | Refused | Taken | "Send, close, or merge pull requests" [1] |
+| Close one's own issue, reopen, make a draft or ready, stop auto-merge, resolve a thread | Refused | Taken | The docs are silent |
+| Edit, hide or show one's own comment, edit one's own review or line's comment | Refused | Taken | The docs are silent |
+| Mark a file viewed, subscribe to the conversation or unsubscribe | Refused | Taken | The docs are silent |
+| Delete one's own comment, line's comment or pending review | Taken | Taken | [4] |
+| What takes a role (a label, a lock, a merge, another's title) | As for anyone without the role, which the block takes | Taken, with the role |  |
+
+GitHub's words, read 26 December 2026 on [blocking from an organisation](https://docs.github.com/en/communities/maintaining-your-safety-on-github/blocking-a-user-from-your-organization) and [from a personal account](https://docs.github.com/en/communities/maintaining-your-safety-on-github/blocking-a-user-from-your-personal-account):
+
+1. "In your organization's repositories, blocked users also cannot: Open issues; Send, close, or merge pull requests; Comment on issues, pull requests, or commits", and "In repositories you own, blocked users also cannot:" with the same.
+2. Personal account only: "After you've blocked a user, they cannot: [...] Comment on or edit issues or pull requests that you've created". It isn't limited to repositories the blocker owns, and says nothing of someone who has write there.
+3. Personal account only, in the same list: "React to your comments on issues, pull requests, and commits".
+4. "Blocked users can still delete their existing content."
+
+- An organisation's block is its repositories' owner's only, and what one of its owners blocks for themselves is a personal block: it reaches what they wrote, not the organisation's repositories.
+- A write that changes nothing (closing what is closed, the same title) is refused as one that would. A repository the viewer can't see answers as it does without a block, so a refusal says nothing of one.
+- GraphQL's `viewerCan*` fields say what the write would: `NOT_IMPLEMENTED` where the block is what refuses it, `false` where a role is missing, `true` for a deletion. `Repository.viewerCanCreateIssues` is `false` for a user the owner blocked, from the docs, where `createIssue` is `NOT_IMPLEMENTED`, as its words aren't known.
+- `TestBlockedWrites` has every row over both APIs, and `TestBlockedWritesAreAll` refuses a new write without one.
+- Not modelled: a push to a fork's branch still moves its open pull request, a cross-reference to the blocker's repository, and a mention's missing notification.
+
+Open: [what a capture has to ask](../tasks/backlog/capture-blocked-writes.md).
 
 ### Issue types
 

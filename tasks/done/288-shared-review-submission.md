@@ -39,7 +39,7 @@ Item 1 of [the next shared write commands](../backlog/shared-write-commands-next
 
 - Changes requested on one's own pull request, and either verdict submitted on it from a pending review: UNPROCESSABLE in GitHub's words over GraphQL, not implemented over REST. Believed, but for the approval at once, which REST captured (`pr-bumps` 319).
 - An archived repository: REST's 403 comes before the review is looked up and before an App's locked conversation. GraphQL finds the review first, and refuses the App for the lock first.
-- Someone the repository's owner blocked: not implemented over GraphQL, and **their review is taken over REST** ([note](../backlog/blocked-reviewers.md)).
+- Someone the repository's owner blocked: not implemented over GraphQL, and **their review is taken over REST** (until [293](293-blocked-user-writes.md)).
 - `event: DISMISS`: refused by REST's decoder before anything else, and over GraphQL after a new review's commit and comments.
 - `comments` with `threads`, a `pullRequestId` that isn't the review's, and no pending review on the pull request named: GraphQL alone.
 - A comment's side left out is `RIGHT` in GraphQL's event and absent from REST's: the schema's default, and the same place.
