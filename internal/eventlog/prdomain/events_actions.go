@@ -1,6 +1,7 @@
 package prdomain
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"regexp"
@@ -14,19 +15,30 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
-// GitHub Actions (cards 146 and 296, docs/actions.md). The twin plays GitHub's
+// GitHub Actions (cards 146, 296 and 308, docs/actions.md). The twin plays GitHub's
 // half and never a runner's: a workflow run is requested, with its jobs planned
 // in it (WorkflowRunRequested), and the twin queues or skips each job as those it
 // needs finish (followRuns), as a check run in the run's suite made by GitHub
 // Actions' bot. A runner, which is a story or a harness, reports the rest with
 // CheckRunUpdated as that bot, through the seed or /_twin/events: no API request
-// can act as it. Re-runs and cancelling aren't modelled. How sure each rule is
-// stands in the design doc; none is captured (card 147).
+// can act as it. A run can be asked to stop (WorkflowRunCancelRequested), and time ends
+// what nobody reports on (actions_limits.go). Re-runs aren't modelled. How sure each
+// rule is stands in the design doc; none is captured (card 147).
 
-// TypeWorkflowRunRequested is something triggering a workflow.
-const TypeWorkflowRunRequested eventlog.Type = "workflow_run_requested"
+// Event types for GitHub Actions.
+const (
+	// TypeWorkflowRunRequested is something triggering a workflow.
+	TypeWorkflowRunRequested eventlog.Type = "workflow_run_requested"
+	// TypeWorkflowRunCancelRequested is someone, or a run's time, asking it to stop.
+	TypeWorkflowRunCancelRequested eventlog.Type = "workflow_run_cancel_requested"
+)
 
-func actionsPayloads() []eventlog.Payload { return []eventlog.Payload{WorkflowRunRequested{}} }
+func actionsPayloads() []eventlog.Payload {
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}}
+}
+
+// ErrWorkflowRunOver means a workflow run has completed, so it can't be cancelled.
+var ErrWorkflowRunOver = errors.New("the workflow run has completed")
 
 // WorkflowRunRequested is a run of a workflow on a commit, whoever told of it.
 // Its actor is who triggered it. The run's check suite is ids.Child(sequence, 1),
@@ -61,6 +73,22 @@ type WorkflowRunRequested struct {
 
 // EventType implements eventlog.Payload.
 func (WorkflowRunRequested) EventType() eventlog.Type { return TypeWorkflowRunRequested }
+
+// WorkflowRunCancelRequested is someone with write, or an App with actions at write,
+// asking a workflow run to stop before it is over, by its database ID. What follows is
+// the twin's to make: its jobs end one by one, each an event of its own
+// (docs/actions.md#cancelling). With Force no job goes on, whatever its if: says.
+//
+// GitHub Actions' own bot is its actor when the run is out of time
+// (WorkflowRunTimeout), which only the twin says.
+type WorkflowRunCancelRequested struct {
+	Repo  string `json:"repo"`
+	Run   int64  `json:"run"`
+	Force bool   `json:"force,omitempty"`
+}
+
+// EventType implements eventlog.Payload.
+func (WorkflowRunCancelRequested) EventType() eventlog.Type { return TypeWorkflowRunCancelRequested }
 
 // JobRunner is the runner a job was assigned to.
 type JobRunner struct {
@@ -183,68 +211,107 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 		cs.workflows[p.Path] = wf
 	}
 	wf.maxRun = max(wf.maxRun+1, p.RunNumber)
-	suite := ids.Child(ev.Seq, 1)
-	cs.suite[suite] = &checkSuite{app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, plan: p.Jobs, triggerActor: fold(ev.Actor)}
+	suite, run := ids.Child(ev.Seq, 1), ids.Child(ev.Seq, 2)
+	cs.suite[suite] = &checkSuite{
+		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, requested: ev.At,
+	}
+	cs.workflowRuns[run] = suite
 	d.running = append(d.running, runningRun{rs, suite})
+	d.runChanged(rs, suite, ev.At)
 }
 
-// runningRun is a workflow run some of whose jobs GitHub has still to make.
+func (p WorkflowRunCancelRequested) check(d *Domain, ev eventlog.Event) error {
+	var (
+		a   access
+		err error
+	)
+	need, bot := orgdomain.Write, d.org.IsBot(ev.Actor)
+	if bot {
+		need = orgdomain.Read
+	}
+	if orgdomain.IsActions(ev.Actor) {
+		a, err = d.actionsAccess(p.Repo)
+	} else {
+		a, err = d.repoAccess(ev, p.Repo, need)
+	}
+	if err != nil {
+		return err
+	}
+	cs := a.rs.checks()
+	suite, ok := cs.workflowRuns[p.Run]
+	if !ok {
+		return fmt.Errorf("%w: workflow run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
+	}
+	s := cs.suite[suite]
+	if orgdomain.IsActions(ev.Actor) {
+		if !s.theTwins(a.rs.fullName, ev.At, func(next eventlog.Payload) bool { return next == eventlog.Payload(p) }) {
+			return fmt.Errorf("%w: GitHub Actions cancels workflow run %d once it is out of time, and it isn't", eventlog.ErrInvalid, p.Run)
+		}
+		return nil
+	}
+	if bot && orgdomain.LevelRank(d.org.BotGrant(ev, p.Repo, "actions")) < orgdomain.LevelRank("write") {
+		return fmt.Errorf("%w: %q needs actions at write on %s", eventlog.ErrNotAllowed, ev.Actor, p.Repo)
+	}
+	if status, _ := s.plan.State(cs.jobs(s), s.stop); status == CheckCompleted {
+		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, ErrWorkflowRunOver, p.Run)
+	}
+	return nil
+}
+
+// apply asks the run to stop. Asked again it changes nothing, unless the second asks
+// harder: a job already told to stop has the time it had.
+func (p WorkflowRunCancelRequested) apply(d *Domain, ev eventlog.Event) {
+	rs := d.state(p.Repo)
+	suite := rs.checks().workflowRuns[p.Run]
+	s := rs.check.suite[suite]
+	switch {
+	case p.Force:
+		s.stop = StopForced
+	case s.stop == StopNone:
+		s.stop = StopAsked
+	}
+	d.runChanged(rs, suite, ev.At)
+}
+
+// runningRun is a workflow run that isn't over.
 type runningRun struct {
 	rs    *repoState
 	suite int64
 }
 
-// followRuns is the next job GitHub Actions queues or skips, in the order the
-// runs were requested, then the plan's (Domain.Follow).
+// followRuns is what GitHub Actions does next of a workflow run by itself, in the order
+// the runs were requested (Domain.Follow): it ends the queued jobs that are to stop, in
+// the plan's order, then queues, skips or cancels those whose needs are over.
 func (d *Domain) followRuns(last eventlog.Event) (eventlog.Draft, bool) {
 	for _, r := range d.running {
-		if d.current(r.rs.fullName) != r.rs {
-			continue // deleted
+		s := r.rs.check.suite[r.suite]
+		if s.next == nil || d.current(r.rs.fullName) != r.rs {
+			continue // nothing to do, or deleted
 		}
-		if job, ok := r.rs.nextJob(r.suite); ok {
-			if next, ok := d.allowed(last, orgdomain.ActionsBot, job); ok {
-				return next, true
-			}
+		if next, ok := d.allowed(last, orgdomain.ActionsBot, s.next(r.rs.fullName)); ok {
+			return next, true
 		}
 	}
 	return eventlog.Draft{}, false
 }
 
-// nextJob is the check run GitHub Actions makes next in a workflow run.
-func (rs *repoState) nextJob(suite int64) (CheckRunCreated, bool) {
-	s := rs.check.suite[suite]
-	place, skipped, ok := s.plan.Next(rs.check.jobs(s, nil))
-	if !ok {
-		return CheckRunCreated{}, false
-	}
-	run := CheckRunCreated{Repo: rs.fullName, HeadSHA: s.sha, Name: s.plan[place-1].Name, Status: CheckQueued, CheckSuite: suite, Job: place}
-	if skipped {
-		run.Name, run.Status, run.Conclusion = s.plan.skippedName(place), CheckCompleted, ConclusionSkipped
-	}
-	return run, true
-}
-
-// jobs are a workflow run's jobs as read at a moment, or, without one, as its
-// events left them: what is queued next can't depend on what time it is.
-func (cs *checkState) jobs(s *checkSuite, at *time.Time) RunJobs {
+// jobs are a workflow run's jobs as its events left them, by their place in the plan.
+func (cs *checkState) jobs(s *checkSuite) RunJobs {
 	out := RunJobs{}
 	for _, id := range s.runs {
 		r := cs.runs[id]
-		if at != nil {
-			out[r.job] = r.runNow(*at)
-			continue
-		}
 		out[r.job] = SuiteRun{Status: r.status, Conclusion: r.conclusion}
 	}
 	return out
 }
 
-// runsPlanned forgets the runs whose jobs have all been made.
-func (d *Domain) runsPlanned() {
-	d.running = slices.DeleteFunc(d.running, func(r runningRun) bool {
-		s := r.rs.check.suite[r.suite]
-		return s.plan.planned(r.rs.check.jobs(s, nil))
-	})
+// runChanged works out what comes next of the workflow run a suite is, and forgets it
+// once it is over. Another App's suite is no run.
+func (d *Domain) runChanged(rs *repoState, suite int64, at time.Time) {
+	if !rs.check.suite[suite].isActions() || !rs.check.runChanged(suite, at) {
+		return
+	}
+	d.running = slices.DeleteFunc(d.running, func(r runningRun) bool { return r.rs == rs && r.suite == suite })
 }
 
 // checkJobMade checks a job of a workflow run: the one the twin makes next, as
@@ -255,12 +322,11 @@ func (p CheckRunCreated) checkJobMade(rs *repoState) error {
 	if s == nil || !s.isActions() {
 		return fmt.Errorf("%w: GitHub Actions' check suite %d", eventlog.ErrReference, p.CheckSuite)
 	}
-	if p.Job < 1 || p.Job > len(s.plan) || p.Name != s.plan[p.Job-1].Name && p.Name != s.plan.skippedName(p.Job) {
+	if p.Job < 1 || p.Job > len(s.plan) || p.Name != s.plan[p.Job-1].Name && p.Name != s.plan.unexpandedName(p.Job) {
 		return fmt.Errorf("%w: job %d, %q, isn't in the plan of the workflow run", eventlog.ErrInvalid, p.Job, p.Name)
 	}
-	next, ok := rs.nextJob(p.CheckSuite)
 	p.Repo = rs.fullName
-	if !ok || !reflect.DeepEqual(next, p) {
+	if s.next == nil || !reflect.DeepEqual(s.next(rs.fullName), eventlog.Payload(p)) {
 		return fmt.Errorf("%w: GitHub Actions queues and skips a workflow run's jobs itself, and doesn't make %q so now", eventlog.ErrInvalid, p.Name)
 	}
 	return nil
@@ -268,15 +334,20 @@ func (p CheckRunCreated) checkJobMade(rs *repoState) error {
 
 // checkJobReport checks what a runner says of a job: that it started, and on
 // which runner, its steps, and how it ended, once; and that the twin can make the
-// jobs its end brings on.
-func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun) error {
+// jobs its end brings on. The twin's own, which ends a job that is to stop or is out of
+// time, looks like a report and isn't held to the last.
+func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo string, at time.Time) error {
 	if err := p.checkReported(run); err != nil || p.Conclusion == "" {
 		return err
 	}
 	s := cs.suite[run.suite]
-	jobs := cs.jobs(s, nil)
+	p.Repo = repo
+	if s.theTwins(repo, at, func(next eventlog.Payload) bool { return reflect.DeepEqual(next, eventlog.Payload(p)) }) {
+		return nil
+	}
+	jobs := cs.jobs(s)
 	jobs[run.job] = SuiteRun{Status: CheckCompleted, Conclusion: p.Conclusion}
-	return s.plan.checkFollowing(jobs)
+	return s.plan.checkFollowing(jobs, s.stop)
 }
 
 func (p CheckRunUpdated) checkReported(run *checkRun) error {

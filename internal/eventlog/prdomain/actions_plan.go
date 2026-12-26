@@ -8,17 +8,21 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// What GitHub decides of a workflow run (card 296, docs/actions.md
-// "Derived state"), as pure functions of the run's plan and its jobs: which
-// job is queued or skipped next (Plan.Next), and the run's and so its check
+// What GitHub decides of a workflow run (cards 296 and 308, docs/actions.md
+// "Derived state" and "Cancelling"), as pure functions of the run's plan, its jobs
+// and whether it was asked to stop: which job is queued, skipped or cancelled next
+// (Plan.Next), which are to stop (Plan.Stops), and the run's and so its check
 // suite's status and conclusion (Plan.State). The domain and the projection
 // both ask them, so each rule exists once. How sure each is stands in the
 // design doc; to correct one, change it here:
 //
 //   - what a job's conclusion counts as: planJobs.resultOf
-//   - when a job runs once its needs are over: runs
+//   - when a job runs once its needs are over: runs, and in a run asked to stop: born
+//   - which jobs a stop or a failure in their matrix ends: planJobs.stops
 //   - a run's status before it is over: Plan.State
-//   - its conclusion: runConclusions
+//   - its conclusion: Plan.State and runConclusions
+//
+// What time does to a run is beside them (actions_limits.go).
 
 // JobWhen is when a job runs, once the jobs it needs are over, after the
 // status functions its if: may call. "" is WhenSuccess.
@@ -55,7 +59,19 @@ type PlannedJob struct {
 	When  JobWhen  `json:"when,omitempty"`
 	// ContinueOnError keeps the job's failure from failing the run.
 	ContinueOnError bool `json:"continue_on_error,omitempty"`
+	// FailFast is whether a matrix's other jobs are cancelled once this one fails, the
+	// same for each job of the key. Left out it is true, GitHub's default.
+	FailFast *bool `json:"fail_fast,omitempty"`
+	// TimeoutMinutes is how long the job may run: 0 is GitHub's default
+	// (DefaultJobTimeout).
+	TimeoutMinutes int `json:"timeout_minutes,omitempty"`
 }
+
+func (j PlannedJob) failsFast() bool { return j.FailFast == nil || *j.FailFast }
+
+// MatrixLimit is how many jobs a matrix can have ("a maximum of 256 jobs per workflow
+// run").
+const MatrixLimit = 256
 
 // Plan is a workflow run's jobs, in the file's order.
 type Plan []PlannedJob
@@ -63,6 +79,16 @@ type Plan []PlannedJob
 // RunJobs are the jobs of a run that exist, as read at some moment, by their
 // place in the plan, from 1: two jobs of a run can have one name (A10).
 type RunJobs map[int]SuiteRun
+
+// Stop is whether a workflow run was asked to stop, and how.
+type Stop string
+
+// The ways a run stops.
+const (
+	StopNone   Stop = ""
+	StopAsked  Stop = "cancel" // cancelled: a job that runs always() goes on
+	StopForced Stop = "force"  // force-cancelled, or out of time: nothing does
+)
 
 // jobResult is what a job counts as, for the jobs that need it and for its run.
 type jobResult int
@@ -73,7 +99,6 @@ const (
 	jobFailed
 	jobCancelled
 	jobSkipped
-	jobStale
 )
 
 // planJobs is a plan beside its jobs as they are at some moment, with the places
@@ -81,6 +106,7 @@ const (
 type planJobs struct {
 	Plan
 	made RunJobs
+	stop Stop
 	// places are where the jobs of each key are, from 0, in the plan's order.
 	places map[string][]int
 	keys   map[string]*keyResult // as each was asked for (result)
@@ -91,8 +117,8 @@ type planJobs struct {
 	doubt error
 }
 
-func (p Plan) with(made RunJobs) *planJobs {
-	pj := &planJobs{Plan: p, made: made, places: map[string][]int{}, keys: map[string]*keyResult{}}
+func (p Plan) with(made RunJobs, stop Stop) *planJobs {
+	pj := &planJobs{Plan: p, made: made, stop: stop, places: map[string][]int{}, keys: map[string]*keyResult{}}
 	for i, j := range p {
 		pj.places[j.Key] = append(pj.places[j.Key], i)
 	}
@@ -123,14 +149,14 @@ func (pj *planJobs) resultOf(i int) jobResult {
 		return jobCancelled
 	case ConclusionSkipped:
 		return jobSkipped
-	case ConclusionStale:
-		return jobStale
 	}
 	return jobPassed
 }
 
 // keyResult is what the jobs of a key came to: whether all are over, and of them
-// and every job they need, directly or not, whether one failed and one didn't pass.
+// and every job they need, directly or not, whether one failed and one didn't pass. In
+// a run asked to stop, one that was cancelled counts as passed: what would have become
+// of the jobs that need it, had nobody asked, is what born wants to know.
 type keyResult struct{ over, failed, unpassed bool }
 
 func (r *keyResult) add(o keyResult) {
@@ -160,7 +186,8 @@ func (pj *planJobs) result(key string) keyResult {
 	} else {
 		for _, i := range pj.places[key] {
 			r := pj.resultOf(i)
-			own.add(keyResult{over: r != jobUnfinished, failed: r == jobFailed, unpassed: r != jobPassed})
+			passed := r == jobPassed || r == jobCancelled && pj.stop != StopNone
+			own.add(keyResult{over: r != jobUnfinished, failed: r == jobFailed, unpassed: !passed})
 		}
 	}
 	out := keyResult{own.over, own.failed || needed.failed, own.unpassed || needed.unpassed}
@@ -177,13 +204,12 @@ type runConclusion struct {
 // runConclusions are a completed run's conclusions, the first that holds
 // winning (A2): a failure beside cancelled jobs, a failure alone, only skipped
 // jobs, and a success beside skipped ones were observed on public repositories. A
-// run none holds for is skipped if every job was, else a success. A run asked to
-// stop comes before them all, once cancelling is modelled.
+// run none holds for is skipped if every job was, else a success. One asked to stop
+// before it was over is cancelled whatever its jobs did (Plan.State).
 func runConclusions() []runConclusion {
 	return []runConclusion{
 		{jobFailed, ConclusionFailure},
 		{jobCancelled, ConclusionCancelled}, // believed: not observed without a request to stop
-		{jobStale, ConclusionStale},         // (twin), A14
 	}
 }
 
@@ -193,7 +219,7 @@ func runConclusions() []runConclusion {
 // failure() is true "if any ancestor job fails" (both documented).
 func runs(when JobWhen, needed keyResult) bool {
 	switch when {
-	case WhenAlways, WhenNotCancelled: // a run can't be cancelled yet
+	case WhenAlways, WhenNotCancelled: // in a run asked to stop, born has the last word
 		return true
 	case WhenFailure:
 		return needed.failed
@@ -204,61 +230,99 @@ func runs(when JobWhen, needed keyResult) bool {
 	return !needed.unpassed
 }
 
+// born is what a job whose needs are over is made with: "" for queued, or the
+// conclusion of one that never runs. In a run asked to stop, always() is still true
+// and is queued, unless the stop is forced (documented). Of the others GitHub makes some
+// cancelled and some skipped (observed), and no source says which. Here one is skipped
+// if its if: is false whatever the stop did, and cancelled if it would have run
+// (believed; A6, docs/actions.md#cancelling).
+func (pj *planJobs) born(j PlannedJob, needed keyResult) CheckConclusion {
+	switch {
+	case !runs(j.When, needed):
+		return ConclusionSkipped
+	case pj.stop == StopForced, pj.stop == StopAsked && j.When != WhenAlways:
+		return ConclusionCancelled
+	}
+	return ""
+}
+
 // Next is the place of the job GitHub makes next, the plan's first whose needs are
-// all over, and whether it is skipped rather than queued; ok is false while there
-// is none. A job exists only from then on (A6).
-func (p Plan) Next(made RunJobs) (place int, skipped, ok bool) {
-	pj := p.with(made)
+// all over, and what it is made with: queued with no conclusion, else skipped or
+// cancelled. ok is false while there is none. A job exists only from then on (A6).
+func (p Plan) Next(made RunJobs, stop Stop) (place int, conclusion CheckConclusion, ok bool) {
+	pj := p.with(made, stop)
 	for i, j := range p {
 		if _, exists := made[i+1]; exists || pj.resultOf(i) != jobUnfinished {
 			continue
 		}
 		if needed := pj.needed(j); needed.over {
-			return i + 1, !runs(j.When, needed), true
+			return i + 1, pj.born(j, needed), true
 		}
 	}
-	return 0, false, false
+	return 0, "", false
 }
 
-// planned says GitHub has made every job of the plan that it will.
-func (p Plan) planned(made RunJobs) bool {
-	pj := p.with(made)
-	for i := range p {
-		if _, ok := made[i+1]; !ok && pj.resultOf(i) == jobUnfinished {
-			return false
+// Stops are the places, in order, of the jobs that are queued or running and have to
+// stop: in a run asked to, all but those that run always(), and those too if it is
+// forced; and the jobs of a matrix that fails fast, once one of them failed, in
+// progress or queued (all documented; that it is so for a matrix that runs always() is
+// believed). A queued one ends at once, a running one when its runner says so, or
+// CancelTimeout later.
+func (p Plan) Stops(made RunJobs, stop Stop) []int {
+	pj := p.with(made, stop)
+	failed := map[string]bool{}
+	for i, j := range p {
+		if j.failsFast() && pj.resultOf(i) == jobFailed {
+			failed[j.Key] = true
 		}
 	}
-	return true
+	var out []int
+	for i, j := range p {
+		run, ok := made[i+1]
+		if ok && run.Status != CheckCompleted && (failed[j.Key] || stop == StopForced || stop == StopAsked && j.When != WhenAlways) {
+			out = append(out, i+1)
+		}
+	}
+	return out
 }
 
-// skippedName is the name of the job at a place, from 1, when it is skipped: a
-// matrix's before it is expanded. It is "" for a matrix of several jobs that
-// doesn't say.
-func (p Plan) skippedName(place int) string {
+// unexpandedName is the name of the job at a place, from 1, when it is over as it is
+// made: a matrix's before it is expanded. A matrix of several jobs that doesn't say is
+// named by its key (twin): a report that would skip one is refused (checkFollowing), but
+// nobody is there to refuse when it is a stop or the clock that ends it.
+func (p Plan) unexpandedName(place int) string {
 	job := p[place-1]
 	several := slices.ContainsFunc(p[place:], func(j PlannedJob) bool { return j.Key == job.Key })
-	if job.MatrixName != "" || several {
+	switch {
+	case job.MatrixName != "":
 		return job.MatrixName
+	case several:
+		return job.Key
 	}
 	return job.Name
 }
 
 // LabelsOf are the labels the job at a place, from 1, is listed with. A matrix that
-// was skipped is one job, and ok is false when its jobs run on different labels: they
-// name the matrix, and what GitHub shows of them before it is expanded isn't known
-// (A21). The labels all have in common it keeps (observed).
-func (p Plan) LabelsOf(place int, skipped bool) (labels []string, ok bool) {
+// ended before it was expanded, skipped or cancelled, is one job, known by its name, and
+// ok is false when its jobs run on different labels: they name the matrix, and what
+// GitHub shows of them then isn't known (A21). The labels all have in common it keeps
+// (observed).
+func (p Plan) LabelsOf(place int, name string) (labels []string, ok bool) {
 	job := p[place-1]
 	differ := slices.ContainsFunc(p, func(j PlannedJob) bool { return j.Key == job.Key && !slices.Equal(j.Labels, job.Labels) })
-	return job.Labels, !skipped || !differ
+	return job.Labels, name == job.Name || !differ
 }
 
 // checkFollowing refuses what would have GitHub make a job the plan doesn't say
 // enough of, given the jobs as they would then be: skip a matrix whose name isn't
 // told, or queue a job without labels. Only a skip can bring on more with no new
-// report, so nothing is left to go wrong once the event is recorded.
-func (p Plan) checkFollowing(made RunJobs) error {
-	pj := p.with(made)
+// report, so nothing is left to go wrong once the event is recorded. A run asked to stop
+// refuses nothing: who reports on it didn't bring that on.
+func (p Plan) checkFollowing(made RunJobs, stop Stop) error {
+	if stop != StopNone {
+		return nil
+	}
+	pj := p.with(made, stop)
 	pj.ahead = true
 	for _, j := range p {
 		pj.result(j.Key)
@@ -286,15 +350,16 @@ func (pj *planJobs) follow(first int, needed keyResult) keyResult {
 // State is the run's status and conclusion, and its check suite's. It is completed
 // once each job of the plan is over, and so never between two jobs. Until then it is
 // queued while a job is, else in progress if a job is or has ended, and queued if
-// none has.
+// none has. One asked to stop before it was over is cancelled, though a job that ran
+// always() failed after that (observed).
 //
 // That a queued job counts before a running one is believed, inferred from one run
 // on a public repository: in progress with 26 jobs running and none queued, it read
 // queued 66 seconds later, too soon for those 26 to have ended (A22).
-func (p Plan) State(made RunJobs) (CheckStatus, CheckConclusion) {
+func (p Plan) State(made RunJobs, stop Stop) (CheckStatus, CheckConclusion) {
 	var queued, started bool
 	over := true
-	pj := p.with(made)
+	pj := p.with(made, stop)
 	results := make([]jobResult, len(p))
 	for i := range p {
 		results[i] = pj.resultOf(i)
@@ -305,6 +370,8 @@ func (p Plan) State(made RunJobs) (CheckStatus, CheckConclusion) {
 		}
 	}
 	switch {
+	case over && stop != StopNone:
+		return CheckCompleted, ConclusionCancelled
 	case over:
 	case started && !queued:
 		return CheckInProgress, ""
@@ -332,9 +399,14 @@ func (p Plan) check() error {
 	if len(p) == 0 {
 		return unmodelled("a workflow run without a job")
 	}
-	first, names, matrices := map[string]PlannedJob{}, map[string]bool{}, map[string]string{}
+	first, names, matrices, sizes := map[string]PlannedJob{}, map[string]bool{}, map[string]string{}, map[string]int{}
 	for _, j := range p {
+		sizes[j.Key]++
 		switch {
+		case sizes[j.Key] > MatrixLimit:
+			return fmt.Errorf("%w: the matrix %q has more than %d jobs", eventlog.ErrInvalid, j.Key, MatrixLimit)
+		case j.TimeoutMinutes < 0:
+			return fmt.Errorf("%w: job %q times out after %d minutes", eventlog.ErrInvalid, j.Name, j.TimeoutMinutes)
 		case !jobKey.MatchString(j.Key):
 			return fmt.Errorf("%w: a job's key %q", eventlog.ErrInvalid, j.Key)
 		case j.Name == "":
@@ -351,8 +423,8 @@ func (p Plan) check() error {
 		default:
 			return fmt.Errorf("%w: job %q runs when %q", eventlog.ErrInvalid, j.Name, j.When)
 		}
-		if f, matrix := first[j.Key]; matrix && (f.When != j.When || f.MatrixName != j.MatrixName || !slices.Equal(f.Needs, j.Needs)) {
-			return fmt.Errorf("%w: the jobs of %q differ in needs, when or matrix_name: they are one matrix", eventlog.ErrInvalid, j.Key)
+		if f, matrix := first[j.Key]; matrix && (f.When != j.When || f.MatrixName != j.MatrixName || f.failsFast() != j.failsFast() || !slices.Equal(f.Needs, j.Needs)) {
+			return fmt.Errorf("%w: the jobs of %q differ in needs, when, matrix_name or fail_fast: they are one matrix", eventlog.ErrInvalid, j.Key)
 		} else if !matrix {
 			first[j.Key] = j
 		}
@@ -372,7 +444,7 @@ func (p Plan) check() error {
 	if err := p.checkNeeds(first); err != nil {
 		return err
 	}
-	return p.checkFollowing(RunJobs{})
+	return p.checkFollowing(RunJobs{}, StopNone)
 }
 
 // checkNeeds refuses a need of a job that isn't there, and jobs that need each

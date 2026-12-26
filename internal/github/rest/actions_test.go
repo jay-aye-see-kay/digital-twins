@@ -63,7 +63,7 @@ func newActionsWorld(t *testing.T) actionsWorld { //nolint:funlen // one story
 	}
 	ci := api.Workflow(".github/workflows/ci.yml", "CI & tests")
 	plan := []prdomain.PlannedJob{
-		{Key: "build", Labels: []string{"self-hosted", "linux"}},
+		{Key: "build", Labels: []string{"self-hosted", "linux"}, TimeoutMinutes: 5 * 24 * 60}, // the fixture's clock is hours on
 		{Key: "docs", When: prdomain.WhenNever, Labels: []string{}},
 		{Key: "test", Name: "test (linux)", MatrixName: rawMatrix, Needs: []string{"build"}},
 		{Key: "test", Name: "test (mac)", MatrixName: rawMatrix, Needs: []string{"build"}},
@@ -316,13 +316,46 @@ func TestActionsJob(t *testing.T) {
 	if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "(A21)") {
 		t.Errorf("a skipped matrix of several labels: %d %s", r.Status, r.Raw)
 	}
-	// Fourteen days on, one that nobody took has a conclusion the description lacks.
+}
+
+// TestActionsJobsOutOfTime: what the clock did to the jobs nobody reported on.
+// Documented: https://docs.github.com/en/actions/reference/limits
+func TestActionsJobsOutOfTime(t *testing.T) {
+	t.Parallel()
+	f := newActionsWorld(t)
+	// Fourteen days on no job is stale, as another App's check run would be: one that no
+	// self-hosted runner took was cancelled after a day, and one that ran after five,
+	// with its steps, and one waits for a runner of GitHub's.
 	if _, _, err := f.tw.AdvanceClock(14 * 24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if r := f.get("", f.jobPath("queued/build")); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "(A14)") {
-		t.Errorf("a stale job: %d %s", r.Status, r.Raw)
+	for name, want := range map[string]string{"queued/build": "completed cancelled 24h0m0s", "running/build": "completed cancelled 120h0m0s", "main/build": "queued <nil> 0s"} {
+		j := f.read(t, f.jobPath(name))
+		var took time.Duration
+		if j["completed_at"] != nil {
+			took = instant(t, j, "completed_at").Sub(instant(t, j, "started_at"))
+		}
+		if got := fmt.Sprint(j["status"], " ", j["conclusion"], " ", took); got != want {
+			t.Errorf("%s after 14 days: %s, want %s", name, got, want)
+		}
 	}
+	steps := make([]string, 0, 3)
+	for _, s := range subs(t, f.read(t, f.jobPath("running/build")), "steps") {
+		s, _ := s.(map[string]any)
+		steps = append(steps, fmt.Sprint(s["name"], " ", s["status"], " ", s["conclusion"]))
+	}
+	if got := strings.Join(steps, ", "); got != "compile completed cancelled, check completed skipped, tidy completed skipped" {
+		t.Errorf("the steps of a job out of time: %s", got)
+	}
+}
+
+func instant(t *testing.T, o map[string]any, k string) time.Time {
+	t.Helper()
+	at, err := time.Parse(time.RFC3339, str(t, o, k))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return at
 }
 
 // TestActionsWorkflow: by ID and by file name, and what the twin can't say of a

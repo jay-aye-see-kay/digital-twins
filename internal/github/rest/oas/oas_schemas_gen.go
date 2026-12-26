@@ -7729,6 +7729,8 @@ func (s *BasicError) SetStatus(val OptString) {
 	s.Status = val
 }
 
+func (*BasicError) actionsCancelWorkflowRunRes()                    {}
+func (*BasicError) actionsForceCancelWorkflowRunRes()               {}
 func (*BasicError) activityGetRepoSubscriptionRes()                 {}
 func (*BasicError) activityGetStargazerCountForRepoRes()            {}
 func (*BasicError) activityListPublicEventsRes()                    {}
@@ -12675,7 +12677,9 @@ func (s *Email) SetVisibility(val NilString) {
 // Ref: #/components/schemas/empty-object
 type EmptyObject struct{}
 
-func (*EmptyObject) checksRerequestRunRes() {}
+func (*EmptyObject) actionsCancelWorkflowRunRes()      {}
+func (*EmptyObject) actionsForceCancelWorkflowRunRes() {}
+func (*EmptyObject) checksRerequestRunRes()            {}
 
 // Ref: #/components/responses/enterprise_team_unsupported
 type EnterpriseTeamUnsupported struct{}

@@ -10,6 +10,27 @@ import (
 
 // Handler handles operations described by OpenAPI v3 specification.
 type Handler interface {
+	// ActionsCancelWorkflowRun implements actions/cancel-workflow-run operation.
+	//
+	// Cancels a workflow run using its `id`.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel
+	ActionsCancelWorkflowRun(ctx context.Context, params ActionsCancelWorkflowRunParams) (ActionsCancelWorkflowRunRes, error)
+	// ActionsForceCancelWorkflowRun implements actions/force-cancel-workflow-run operation.
+	//
+	// Cancels a workflow run and bypasses conditions that would otherwise cause a workflow execution to
+	// continue, such as an `always()` condition on a job. You should only use this endpoint to cancel a
+	// workflow run when the workflow run is not responding to
+	// [POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel].
+	//
+	// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// [POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel]: /rest/actions/workflow-runs#cancel-a-workflow-run
+	//
+	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/force-cancel
+	ActionsForceCancelWorkflowRun(ctx context.Context, params ActionsForceCancelWorkflowRunParams) (ActionsForceCancelWorkflowRunRes, error)
 	// ActionsGetJobForWorkflowRun implements actions/get-job-for-workflow-run operation.
 	//
 	// Gets a specific job in a workflow run.

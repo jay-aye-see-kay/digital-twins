@@ -55,7 +55,7 @@ func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by 
 		}
 		suite := mustSuite(t, r, "bob", api, id)
 		info := tw.pr.CheckSuites("acme/api")[id]
-		if status, conclusion := info.Plan.State(info.Jobs); status != suite.Status || conclusion != suite.Conclusion {
+		if status, conclusion := info.Plan.State(info.Jobs, info.Stop); status != suite.Status || conclusion != suite.Conclusion {
 			t.Errorf("event %d: the domain has %s %q, the projection %s %q", ev.Seq, status, conclusion, suite.Status, suite.Conclusion)
 		}
 		if state, err := r.CheckSuiteState(t.Context(), id); err != nil || state.Status != suite.Status {
@@ -102,6 +102,63 @@ func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by 
 		t.Errorf("states\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 	checkDomainAgreement(t, events, []string{"acme/api"})
+}
+
+// TestCancelledRunStates: a run cancelled twice over reads the same in the domain, over
+// the APIs and to the webhooks' rules after every event, and its steps end with it.
+func TestCancelledRunStates(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	run := api.Workflow(".github/workflows/ci.yml", "CI").By("bob").PlansJobs(
+		prdomain.PlannedJob{Key: "build"}, prdomain.PlannedJob{Key: "lint"}, prdomain.PlannedJob{Key: "report", Needs: []string{"build"}, When: prdomain.WhenAlways},
+	).Run(api.RefSHA("feature"), "push")
+	build := run.Job("build").Steps("compile", "check", "tidy").Starts()
+	run.Cancel("bob")
+	w.Wait(prdomain.CancelTimeout + time.Second)
+	w.User("late") // a story's time comes with its next event
+	run.Job("report").Starts()
+	run.ForceCancel("bob")
+
+	tw := newTwin(t)
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	var got []string
+	tw.replay(mustEvents(t, w), func(_ int, ev eventlog.Event) {
+		info, ok := tw.pr.CheckSuites("acme/api")[run.SuiteID()]
+		if !ok || ev.Type() == orgdomain.TypeUserCreated {
+			return
+		}
+		suite := mustSuite(t, r, "bob", repoID(t, tw, "acme/api"), run.SuiteID())
+		status, conclusion := info.Plan.State(info.Jobs, info.Stop)
+		state, err := r.CheckSuiteState(t.Context(), run.SuiteID())
+		if err != nil || status != suite.Status || conclusion != suite.Conclusion || state.Status != status {
+			t.Errorf("event %d: the domain has %s %q, the API %s %q, webhooks %s (%v)", ev.Seq, status, conclusion, suite.Status, suite.Conclusion, state.Status, err)
+		}
+		if !suite.UpdatedAt.Equal(ev.At) {
+			t.Errorf("event %d at %s leaves the run updated at %s", ev.Seq, ev.At, suite.UpdatedAt)
+		}
+		got = append(got, strings.TrimSpace(fmt.Sprintf("%s %s", suite.Status, suite.Conclusion)))
+	})
+	want := []string{
+		"queued", "queued", "queued", "queued", // requested, build and lint queued, build starts
+		"queued", "in_progress", // cancelled: lint ends
+		"in_progress", "queued", // the deadline: build ends, report is queued
+		"in_progress", "in_progress", "completed cancelled", // report starts, and is stopped by force
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("states %q\nwant %q", got, want)
+	}
+	steps, err := r.CheckRunSteps(t.Context(), "bob", repoID(t, tw, "acme/api"), build.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ends := make([]string, 0, len(steps))
+	for _, s := range steps {
+		ends = append(ends, fmt.Sprint(s.Status, " ", s.Conclusion, " ", s.CompletedAt.Sub(*s.StartedAt) > 0))
+	}
+	if want := []string{"completed cancelled true", "completed skipped false", "completed skipped false"}; !slices.Equal(ends, want) {
+		t.Errorf("steps %q, want %q", ends, want)
+	}
 }
 
 // TestSkippedMatrixAsRequired: a matrix that was skipped is one check run under its

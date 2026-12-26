@@ -6,6 +6,8 @@ package rest
 // response schemas that the twin doesn't serve (X-Twin-Omitted-Fields).
 var omittedFieldsTable = map[Version]map[string][]string{
 	"2022-11-28": {
+		"actions/cancel-workflow-run":                            {},
+		"actions/force-cancel-workflow-run":                      {},
 		"actions/get-job-for-workflow-run":                       {},
 		"actions/get-workflow":                                   {"deleted_at"},
 		"actions/get-workflow-run":                               {"head_repository_id"},
@@ -405,6 +407,8 @@ var omittedFieldsTable = map[Version]map[string][]string{
 		"users/update-authenticated":                                                {"business_plus", "ldap_dn"},
 	},
 	"2026-03-10": {
+		"actions/cancel-workflow-run":                            {},
+		"actions/force-cancel-workflow-run":                      {},
 		"actions/get-job-for-workflow-run":                       {},
 		"actions/get-workflow":                                   {"deleted_at"},
 		"actions/get-workflow-run":                               {"head_repository_id"},

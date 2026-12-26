@@ -643,6 +643,10 @@ func checkBumpCases() []bumpCase {
 		{name: "a workflow run on the head", typ: "workflow_run_requested", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/bump.yml","name":"Bump","event":"push","sha":%q,"branch":"rework-config","title":"Bump","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]}]}}`, pullHead(b))
 		}, want: nothing},
+		{name: "that run cancelled", typ: "workflow_run_cancel_requested", event: func(b *bumpRun) string {
+			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
+			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_cancel_requested","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
+		}, want: nothing},
 	}
 }
 

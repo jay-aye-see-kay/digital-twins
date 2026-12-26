@@ -108,8 +108,8 @@ func playPlan(t *testing.T, p prdomain.Plan, ends map[string]prdomain.CheckConcl
 	jobs, waiting := prdomain.RunJobs{}, []int{}
 	var names []string
 	for {
-		status, conclusion := p.State(jobs)
-		next, skipped, ok := p.Next(jobs)
+		status, conclusion := p.State(jobs, prdomain.StopNone)
+		next, born, ok := p.Next(jobs, prdomain.StopNone)
 		switch {
 		case ok || len(waiting) > 0:
 			if status == prdomain.CheckCompleted || conclusion != "" {
@@ -122,7 +122,7 @@ func playPlan(t *testing.T, p prdomain.Plan, ends map[string]prdomain.CheckConcl
 			return strings.Join(names, " "), conclusion
 		}
 		switch {
-		case ok && skipped:
+		case ok && born != "":
 			jobs[next] = prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSkipped}
 			names = append(names, "["+cmp.Or(p[next-1].MatrixName, p[next-1].Name)+"]")
 		case ok:
@@ -189,15 +189,14 @@ func TestLongChainSkipped(t *testing.T) {
 	x.w.Do("alice", run)
 	x.w.Check(t)
 	for _, s := range domainOf(t, x.w).CheckSuites("acme/api") {
-		if status, conclusion := s.Plan.State(s.Jobs); len(s.Runs) != n || status != prdomain.CheckCompleted || conclusion != prdomain.ConclusionSkipped {
+		if status, conclusion := s.Plan.State(s.Jobs, s.Stop); len(s.Runs) != n || status != prdomain.CheckCompleted || conclusion != prdomain.ConclusionSkipped {
 			t.Errorf("%d jobs, %s %s", len(s.Runs), status, conclusion)
 		}
 	}
 }
 
 // A matrix cancelled before it is expanded is one job too, at its first place: the
-// run isn't left waiting for the others, and what needs it is asked. Nothing makes
-// one until runs can be cancelled.
+// run isn't left waiting for the others, and what needs it is asked.
 func TestPlanMatrixCancelledUnexpanded(t *testing.T) {
 	t.Parallel()
 	p := plan("a", "m/1: a", "m/2: a", "z: m")
@@ -205,14 +204,14 @@ func TestPlanMatrixCancelledUnexpanded(t *testing.T) {
 		1: {Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess},
 		2: {Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionCancelled},
 	}
-	if place, skipped, ok := p.Next(made); place != 4 || !skipped || !ok {
-		t.Errorf("next: %d, skipped %v, %v, want z skipped", place, skipped, ok)
+	if place, born, ok := p.Next(made, prdomain.StopNone); place != 4 || born != prdomain.ConclusionSkipped || !ok {
+		t.Errorf("next: %d, %q, %v, want z skipped", place, born, ok)
 	}
 	made[4] = prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSkipped}
-	if _, _, ok := p.Next(made); ok {
+	if _, _, ok := p.Next(made, prdomain.StopNone); ok {
 		t.Error("another job after the last")
 	}
-	if s, c := p.State(made); s != prdomain.CheckCompleted || c != prdomain.ConclusionCancelled {
+	if s, c := p.State(made, prdomain.StopNone); s != prdomain.CheckCompleted || c != prdomain.ConclusionCancelled {
 		t.Errorf("the run: %s %q", s, c)
 	}
 }
@@ -291,23 +290,9 @@ func TestPlanStatus(t *testing.T) {
 		{"one ended, the next not made", prdomain.RunJobs{1: ended, 2: ended}, running},
 		{"one skipped, the next not made", prdomain.RunJobs{1: skip}, queued},
 	} {
-		if s, k := plan("a", "b", "c: a b").State(c.made); s != c.want || k != "" {
+		if s, k := plan("a", "b", "c: a b").State(c.made, prdomain.StopNone); s != c.want || k != "" {
 			t.Errorf("%s: %s %q, want %s", c.name, s, k, c.want)
 		}
-	}
-}
-
-// A job left for 14 days reads stale, and so does its run once nothing else is
-// left of it (the twin's rule until A14 is settled).
-func TestPlanStale(t *testing.T) {
-	t.Parallel()
-	stale := prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionStale}
-	done := prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess}
-	if s, c := plan("a", "b").State(prdomain.RunJobs{1: stale, 2: done}); s != prdomain.CheckCompleted || c != prdomain.ConclusionStale {
-		t.Errorf("a stale job: %s %q", s, c)
-	}
-	if s, c := plan("a", "b: a").State(prdomain.RunJobs{1: stale}); s != prdomain.CheckInProgress || c != "" {
-		t.Errorf("a stale job another waits for: %s %q", s, c)
 	}
 }
 

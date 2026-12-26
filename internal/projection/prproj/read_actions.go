@@ -40,8 +40,10 @@ type WorkflowRun struct {
 	// Repo is the repository's full name, for the run's and workflow's web
 	// pages.
 	Repo string
-	// Plan is its jobs, those GitHub hasn't queued or skipped yet too.
+	// Plan is its jobs, those GitHub hasn't queued or skipped yet too, and Stop
+	// whether it was asked to stop.
 	Plan prdomain.Plan
+	Stop prdomain.Stop
 	// HeadRepository is the repository its branch is in: its own, or the fork a
 	// pull request comes from. It is nil if the twin can't tell, the fork is
 	// deleted or the viewer can't see it.
@@ -53,7 +55,7 @@ type WorkflowRun struct {
 // NodeID is the run's node ID (ids.WorkflowRun).
 func (w WorkflowRun) NodeID() string { return ids.NodeInRepo(ids.WorkflowRun, w.RepoID, w.ID) }
 
-const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wr.run_attempt, wr.event, wr.display_title, wr.head_repo_id,
+const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wr.run_attempt, wr.stop, wr.event, wr.display_title, wr.head_repo_id,
 	w.id, w.repo_id, w.path, w.name, w.created_at`
 
 const workflowRunFrom = ` FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id`
@@ -61,7 +63,7 @@ const workflowRunFrom = ` FROM workflow_runs wr JOIN workflows w ON w.id = wr.wo
 func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 	var x WorkflowRun
 	var created string
-	if err := rows.Scan(&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Event, &x.DisplayTitle, &x.headRepoID,
+	if err := rows.Scan(&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Event, &x.DisplayTitle, &x.headRepoID,
 		&x.Workflow.ID, &x.Workflow.RepoID, &x.Workflow.Path, &x.Workflow.Name, &created); err != nil {
 		return x, scanErr(err)
 	}
@@ -121,13 +123,13 @@ func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (m
 		var suite int64
 		var j prdomain.PlannedJob
 		var labels, needs string
-		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.ContinueOnError); err != nil {
+		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes); err != nil {
 			return struct{}{}, scanErr(err)
 		}
 		err := errors.Join(unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
 		out[suite] = append(out[suite], j)
 		return struct{}{}, err
-	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, continue_on_error FROM workflow_plan_jobs
+	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, continue_on_error, fail_fast, timeout_minutes FROM workflow_plan_jobs
 		WHERE suite_id IN `+inList+` ORDER BY suite_id, pos`, idList(suites))
 	return out, err
 }
@@ -213,7 +215,7 @@ func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) 
 		}
 		j := at[check]
 		j.HeadBranch = optional(branch)
-		if labels, ok := run.Plan.LabelsOf(place, j.Conclusion == prdomain.ConclusionSkipped); ok {
+		if labels, ok := run.Plan.LabelsOf(place, j.Name); ok {
 			j.Labels = append([]string{}, labels...)
 		}
 		if id.Valid {
