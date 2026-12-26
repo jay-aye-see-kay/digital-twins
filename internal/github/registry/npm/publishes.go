@@ -35,7 +35,6 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, a asked) {
 		}
 		return func(w http.ResponseWriter, r *http.Request) {
 			p, err := ReadPublish(r.Body, store, on.name)
-			//nolint:contextcheck // appending an event isn't the request's to cancel
 			h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
 				if err != nil {
 					return writeRefusal(err)
@@ -100,7 +99,6 @@ func (h *handler) setTag(w http.ResponseWriter, r *http.Request, a asked, tag st
 				failure(http.StatusBadRequest, "a dist-tag's body is a version, as a JSON string")(w, r) // (twin)
 				return
 			}
-			//nolint:contextcheck // appending an event isn't the request's to cancel
 			h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
 				return h.tag(r, a, func(n pkgdomain.Name) eventlog.Payload {
 					return pkgdomain.NPMTagSet{Package: n.String(), Tag: tag, Version: *version}

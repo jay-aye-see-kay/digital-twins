@@ -70,7 +70,7 @@ func (t *Twin) countFault(rules []faultproj.Rule, req faultdomain.Request) *faul
 		if !r.Matches(req) {
 			return false
 		}
-		if tr := t.recording(); tr != nil {
+		if tr := t.held.Trace(); tr != nil {
 			// A matched rule's count is the twin's, not the log's.
 			tr.Incomplete(fmt.Sprintf("fault rule %d matched the request", r.ID))
 		}
@@ -82,8 +82,8 @@ func (t *Twin) countFault(rules []faultproj.Rule, req faultdomain.Request) *faul
 // done. Scheduled rules aren't listed until the clock reaches them (they are
 // in Status's pending count and in Save).
 func (t *Twin) Faults(ctx context.Context) ([]FaultRule, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.held.Lock()
+	defer t.held.Unlock()
 	if err := t.healthy(); err != nil {
 		return nil, err
 	}

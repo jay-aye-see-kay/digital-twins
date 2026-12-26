@@ -41,7 +41,8 @@ Each was accepted as recommended on 2026-12-26.
 **4. The engine is opened by parameter, now, and GitHub's packages don't move.** Two cards before any Buildkite code: the twin's shell (the lock, the append function, the clock, `/_twin`) takes its domains and projections as arguments, and the webhook outbox and sender come apart from GitHub's payload rules. A lint rule: the engine imports no twin, and no twin the other.
 
 - _Options_: move GitHub's domains under `internal/github` first; or copy the shell for Buildkite.
-- _Why_: `internal/twin`, `internal/webhook` and `internal/server` import GitHub's domains today (read from the import graph, 2026-12-25), and `faultdomain`, `consistdomain` and `hookdomain` import `orgdomain` for the harness's actor. A move conflicts with every card in flight; a copy is two shells to keep in step.
+- _Built_: the first, as [the engine](server.md#the-engine). `internal/webhook` still imports GitHub's domains.
+- _Why_: a move conflicts with every card in flight; a copy is two shells to keep in step.
 - _To change later_: the big move can still be done in a quiet moment. Nothing here makes it harder.
 
 **5. The twin plays Buildkite's half, never the agent's.** Buildkite decides which jobs exist, which wait, which are scheduled, and what the build's state is. An agent takes a job and reports its start, its log and its exit status. The twin does the first; the second is told, in one of three ways, in this order of building:

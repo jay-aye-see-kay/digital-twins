@@ -2,7 +2,7 @@
 // on one host like api.github.com, plus the /_twin control plane.
 //
 //	/graphql   GraphQL (internal/github/graphql)
-//	/_twin/    the control plane (control.go): events, clock, status, dropped, faults
+//	/_twin/    the control plane (internal/engine/control, and control.go for GitHub's own)
 //	/o/r.git/  git's smart HTTP endpoints (internal/github/gitserve), at github.com's paths
 //	/          everything else is REST (internal/github/rest)
 //
@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
@@ -37,6 +38,9 @@ import (
 // POST /_twin/events). Far above anything a consumer sends. A blob, which is
 // streamed and not held, has no cap.
 const maxBody = 32 << 20
+
+// blobPath is where the control plane has a blob, its digest following.
+const blobPath = control.BlobPath
 
 // Option configures New.
 type Option func(*config)
@@ -67,13 +71,13 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rest: %w", err)
 	}
-	c := &control{twin: t}
+	c := &ownControl{twin: t}
 	in := &injector{twin: t, authn: authn, meters: meters, clock: t.Clock()}
 
 	requests := new(int64) // counted under the twin's lock
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", exclusive(t, gql, true, requests, in, nil))
-	mux.Handle("/_twin/", c)
+	mux.Handle("/_twin/", control.New(t.Shell, c.routes()))
 	mux.Handle("/", gitOr(cfg.gitDir, gitserve.New(t, t.Writer(), authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t))))
 	return limitBody(dated.Handler(t, mux)), nil
 }
@@ -131,7 +135,7 @@ func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *i
 		// A request whose context carries a read trace records what it reads
 		// there (the agreement tests, card 060); without one, Traced is
 		// Exclusive.
-		err := t.Traced(readtrace.From(r.Context()), func() error {
+		err := t.Traced(readtrace.From(r.Context()), func() error { //nolint:contextcheck // the request carries it
 			faulted := false
 			id := requestID(*requests + 1)
 			r := r.WithContext(budget.WithRequestID(r.Context(), id))
@@ -175,5 +179,5 @@ func writeTwinError(w http.ResponseWriter, err error) {
 	if errors.Is(err, twin.ErrBroken) {
 		body.Message = "twin broken: " + err.Error()
 	}
-	writeJSON(w, status, body)
+	control.WriteJSON(w, status, body)
 }

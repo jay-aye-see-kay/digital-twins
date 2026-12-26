@@ -4,10 +4,11 @@ package twin
 // a test can tell whether it would answer the same in a later state.
 //
 // The projection records the request's SQL (internal/projection). The twin
-// records the rest, the inputs a request reads in Go, through the Clock and
-// Limits it hands the server: it is their only way in (a lint rule keeps the
-// handlers off *clock.Clock and *ratelimit.Limiter, .golangci.yml). Each read
-// is recorded as a condition that Verify asks again:
+// records the rest, the inputs a request reads in Go, through the Clock (the
+// engine's, internal/engine/trace.go) and Limits it hands the server: it is their
+// only way in (a lint rule keeps the handlers off *clock.Clock and
+// *ratelimit.Limiter, .golangci.yml). Each read is recorded as a condition that
+// Verify asks again:
 //
 //   - Clock.Before(at) as "now is before at" (or not): REST's version
 //     selection, so a request isn't tied to the moment it was made;
@@ -31,23 +32,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 )
-
-// Traced is Exclusive with tr recording what fn reads: its SQL, the clock
-// and the budgets. A nil tr is Exclusive.
-func (t *Twin) Traced(tr *readtrace.Trace, fn func() error) error {
-	if tr == nil {
-		return t.Exclusive(fn)
-	}
-	return t.Exclusive(func() error {
-		t.trace.Store(tr)
-		t.proj.Trace(tr)
-		defer func() {
-			t.proj.Trace(nil)
-			t.trace.Store(nil)
-		}()
-		return fn()
-	})
-}
 
 // Verify says whether tr holds now: "" if every statement it ran returns the
 // rows it read and every condition on the clock and the budgets holds, or
@@ -91,32 +75,6 @@ func (v verifier) Covers(b readtrace.Budget) (bool, error) {
 	return b.Cost <= got.Remaining(), nil
 }
 
-// recording is the trace of the request being served, or nil.
-func (t *Twin) recording() *readtrace.Trace { return t.trace.Load() }
-
-// Clock is the twin's clock as API handlers read it: each read is recorded
-// in the request's trace, if it has one. Only use it inside Exclusive.
-type Clock struct{ t *Twin }
-
-// Now is the clock's now, recorded as a read of the exact moment.
-func (c Clock) Now() time.Time {
-	now := c.t.clock.Now()
-	if tr := c.t.recording(); tr != nil {
-		tr.ClockIs(now)
-	}
-	return now
-}
-
-// Before says whether now is before at, recorded as that question: the
-// answer holds for every later now on the same side of at.
-func (c Clock) Before(at time.Time) bool {
-	before := c.t.clock.Now().Before(at)
-	if tr := c.t.recording(); tr != nil {
-		tr.ClockBefore(at, before)
-	}
-	return before
-}
-
 // Limits are the twin's rate-limit budgets as API handlers spend them
 // (internal/github/budget), at the clock's now, each read recorded in the
 // request's trace. Only use them inside Exclusive: requests spend them in
@@ -136,7 +94,7 @@ func (l Limits) Covers(s ratelimit.Subject, r ratelimit.Resource, cost int) (boo
 		return false, fmt.Errorf("budget: %w", err)
 	}
 	ok := cost <= b.Remaining()
-	if tr := l.t.recording(); tr != nil {
+	if tr := l.t.held.Trace(); tr != nil {
 		if ok {
 			tr.Covers(l.subject(s, r, cost))
 		} else {
@@ -152,7 +110,7 @@ func (l Limits) Covers(s ratelimit.Subject, r ratelimit.Resource, cost int) (boo
 // it in the body says so (Reported).
 func (l Limits) Spend(s ratelimit.Subject, r ratelimit.Resource, cost int) (ratelimit.Budget, error) {
 	b, err := l.t.limits.Spend(s, r, cost, l.t.clock.Now())
-	if tr := l.t.recording(); tr != nil {
+	if tr := l.t.held.Trace(); tr != nil {
 		switch {
 		case err != nil:
 			tr.Incomplete(fmt.Sprintf("spending %s failed: %v", r, err))
@@ -184,7 +142,7 @@ func (l Limits) Limit(k ratelimit.Kind, r ratelimit.Resource) (int, bool) {
 
 // Reported records that the response shows a budget's numbers.
 func (l Limits) Reported() {
-	if tr := l.t.recording(); tr != nil {
+	if tr := l.t.held.Trace(); tr != nil {
 		tr.Incomplete("the response shows the rate-limit budget")
 	}
 }
@@ -200,7 +158,7 @@ func (t *Twin) Draws() Draws { return Draws{t: t} }
 
 // IntN returns a number in [0, n), recorded as making the trace incomplete.
 func (d Draws) IntN(n int) int {
-	if tr := d.t.recording(); tr != nil {
+	if tr := d.t.held.Trace(); tr != nil {
 		tr.Incomplete("the response is a random draw")
 	}
 	return d.t.draws.IntN(n)

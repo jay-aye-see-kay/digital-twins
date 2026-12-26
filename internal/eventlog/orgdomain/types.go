@@ -12,7 +12,7 @@ import (
 // HarnessActor is the actor of causes that are GitHub's own rather than a
 // user's, such as setting an organisation's plan. It exists in every log, and
 // no user can take the login.
-const HarnessActor = "twin"
+const HarnessActor = eventlog.HarnessActor
 
 // BotSuffix ends the login of an App's bot.
 const BotSuffix = "[bot]"

@@ -1,10 +1,10 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
-	"fmt"
-	"net/http"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
@@ -27,22 +27,18 @@ type setLimitsRequest struct {
 	InvitationLifetime  *int    `json:"invitation_lifetime,omitempty"`
 }
 
-func (c *control) setLimits(w http.ResponseWriter, r *http.Request) {
+const wantLimits = `limits, such as {"invitation_rate_limit": 3, "invitation_lifetime": 60}`
+
+func setLimits(body *json.Decoder) (*string, eventlog.Payload, error) {
 	var req setLimitsRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		fail(w, fmt.Errorf("%w: want limits, such as {\"invitation_rate_limit\": 3, \"invitation_lifetime\": 60}: %w", errBadRequest, err))
-		return
-	}
-	c.appendLine(w, req.At, orgdomain.InvitationLimitsSet{RateLimit: req.InvitationRateLimit, Lifetime: req.InvitationLifetime})
+	err := body.Decode(&req)
+	return req.At, orgdomain.InvitationLimitsSet{RateLimit: req.InvitationRateLimit, Lifetime: req.InvitationLifetime}, err //nolint:wrapcheck // control.Causes says what it is
 }
 
-func (c *control) limits(w http.ResponseWriter, r *http.Request) {
-	rate, life, err := c.twin.InvitationLimits(r.Context())
+func (c *ownControl) limits(ctx context.Context) (any, error) {
+	rate, life, err := c.twin.InvitationLimits(ctx)
 	if err != nil {
-		fail(w, err)
-		return
+		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
 	}
-	writeJSON(w, http.StatusOK, limitsJSON{InvitationRateLimit: rate, InvitationLifetime: life})
+	return limitsJSON{InvitationRateLimit: rate, InvitationLifetime: life}, nil
 }

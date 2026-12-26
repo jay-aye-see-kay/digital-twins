@@ -1,6 +1,6 @@
 # CI in both twins: a plan
 
-> Accepted by the owner on 2026-12-26, nothing built yet: doing [GitHub Actions](actions.md) and a [Buildkite twin](buildkite.md) together. What the two really share, the link between the twins, every decision for the owner in one list, an order of work, what needs his hands, and what the documentation didn't settle.
+> Accepted by the owner on 2026-12-26: doing [GitHub Actions](actions.md) and a [Buildkite twin](buildkite.md) together. What the two really share, the link between the twins, every decision for the owner in one list, an order of work, what needs his hands, and what the documentation didn't settle.
 
 The owner accepted every recommendation in [the list](#decisions) on 2026-12-26: both twins side by side, runs started by a pushed workflow as on GitHub, and everything built as believed from documentation and from what public repositories show. The first uses are backends beside Buildkite and GitHub: build logs for analytics, GitHub Apps that react to events and CI, review bots. So webhooks, logs and job tokens come before breadth, and long or heavy real pipelines aren't a goal.
 
@@ -21,7 +21,7 @@ Neither design has a capture behind it. This page adds nothing to either model: 
 
 ### What would be one piece of engine
 
-**Seam 1: the shell.** `internal/twin` and the control plane, taking a factory of domains and their projections as arguments instead of importing GitHub's. Each twin supplies its domains, its projections, its routes and its harness actor. Buildkite can't start without it; Actions doesn't need it.
+**Seam 1: the shell.** Built: [the engine](server.md#the-engine). It takes a factory of domains, their projections and the twin's own routes as arguments. The harness's actor is one name for all twins, not a parameter. Buildkite can't start without it; Actions doesn't need it.
 
 **Seam 2: the outbox.** What [webhooks](webhooks.md#the-decision) already are: a call owed because of an event, its bytes frozen in that event's tick, sent with the twin unlocked, each attempt recorded as an event, driven and waited for under `/_twin`. Today it is in one package with GitHub's payload rules. Apart, each twin supplies which events owe which calls, the body, the headers and signature (`X-Hub-Signature-256`; `X-Buildkite-Token` or `X-Buildkite-Signature`), and what a failure leads to. Buildkite uses it twice: its own webhooks, and its statuses to GitHub.
 
@@ -148,7 +148,7 @@ Accepted with the plan; each is written into its card as that is numbered.
 
 Not settled by any page read. Each twin's own are in [Actions](actions.md#open-questions) and [Buildkite](buildkite.md#open-questions).
 
-1. **Is E1 as small as hoped?** The shell's imports were read, not its code. If `internal/twin` can't take its domains as arguments without touching its callers, wave 1 can't hold A1 and E1 together.
+1. ~~Is E1 as small as hoped?~~ Yes: `internal/twin` took its domains as arguments with no caller changed.
 2. **Do runner rules fit Actions' jobs?** A job is matched by its `runs-on` labels, and a matrix's jobs share a key. If a rule needs to tell them apart by more than name and labels, the shared matching grows a callback, and seam 3 is worth less.
 3. **What Buildkite sends GitHub**, exactly: a status's description, link and author, and when `pending` first appears. The link's design waits on it ([K10](buildkite.md#open-questions)).
 4. **Whether a webhook from Buildkite is retried**, and how it is signed: the page contradicts itself ([K7](buildkite.md#open-questions)).

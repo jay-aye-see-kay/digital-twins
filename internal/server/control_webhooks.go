@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
@@ -101,7 +102,7 @@ type hookJSON struct {
 	Org int64 `json:"organization_id,omitempty"`
 }
 
-func (c *control) webhooks(w http.ResponseWriter, _ *http.Request) {
+func (c *ownControl) webhooks(w http.ResponseWriter, _ *http.Request) {
 	deliveries, err := c.twin.Webhooks()
 	if err != nil {
 		fail(w, err)
@@ -112,7 +113,7 @@ func (c *control) webhooks(w http.ResponseWriter, _ *http.Request) {
 	for i, d := range deliveries {
 		out.Deliveries[i] = deliveryBody(d)
 	}
-	writeJSON(w, http.StatusOK, out)
+	control.WriteJSON(w, http.StatusOK, out)
 }
 
 func dueBody(due *time.Time) *string {
@@ -157,10 +158,10 @@ func standingBody(s twin.Standing) standingJSON {
 
 // deliver runs outside exclusive, as all of the control plane does: it must not
 // hold the twin while a consumer handles a delivery (twin.Deliver).
-func (c *control) deliver(w http.ResponseWriter, r *http.Request) {
+func (c *ownControl) deliver(w http.ResponseWriter, r *http.Request) {
 	opts, err := deliverOptions(r.Body)
 	if err != nil {
-		fail(w, fmt.Errorf("%w: want {\"max\": n, \"from_sequence\": n}, each optional and 1 or more: %w", errBadRequest, err))
+		fail(w, fmt.Errorf("%w: want {\"max\": n, \"from_sequence\": n}, each optional and 1 or more: %w", control.ErrBadRequest, err))
 		return
 	}
 	done, err := c.twin.Deliver(r.Context(), opts)
@@ -168,7 +169,7 @@ func (c *control) deliver(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, deliverJSON{Delivered: briefBodies(done.Sent), standingJSON: standingBody(done.Standing)})
+	control.WriteJSON(w, http.StatusOK, deliverJSON{Delivered: briefBodies(done.Sent), standingJSON: standingBody(done.Standing)})
 }
 
 func deliverOptions(body io.Reader) (twin.DeliverOptions, error) {
@@ -234,10 +235,10 @@ type waitJSON struct {
 
 // wait runs outside exclusive, as deliver does: others must be able to do what
 // it waits for.
-func (c *control) wait(w http.ResponseWriter, r *http.Request) {
+func (c *ownControl) wait(w http.ResponseWriter, r *http.Request) {
 	opts, err := waitOptions(r.Body)
 	if err != nil {
-		fail(w, fmt.Errorf("%w: want {\"settled\": true, \"timeout\": seconds} or {\"until\": {\"type\": \"an event's\", \"after\": a sequence}, \"timeout\": seconds}, the timeout from 1 to %d: %w", errBadRequest, maxWait, err))
+		fail(w, fmt.Errorf("%w: want {\"settled\": true, \"timeout\": seconds} or {\"until\": {\"type\": \"an event's\", \"after\": a sequence}, \"timeout\": seconds}, the timeout from 1 to %d: %w", control.ErrBadRequest, maxWait, err))
 		return
 	}
 	got, err := c.twin.Wait(r.Context(), opts)
@@ -248,10 +249,10 @@ func (c *control) wait(w http.ResponseWriter, r *http.Request) {
 	out := waitJSON{Event: got.Event, standingJSON: standingBody(got.Standing)}
 	if err != nil {
 		out.Message = err.Error()
-		writeJSON(w, statusFor(err), out)
+		control.WriteJSON(w, statusFor(err), out)
 		return
 	}
-	writeJSON(w, http.StatusOK, out)
+	control.WriteJSON(w, http.StatusOK, out)
 }
 
 func waitOptions(body io.Reader) (twin.WaitOptions, error) {
@@ -315,4 +316,23 @@ func deliveryBody(d webhook.Delivery) deliveryJSON {
 		}
 	}
 	return out
+}
+
+// fail writes an error from the twin with the status its class deserves.
+func fail(w http.ResponseWriter, err error) { control.FailWith(w, statusFor(err), err) }
+
+// statusFor is control.StatusFor, with the statuses of the webhooks' own errors.
+func statusFor(err error) int {
+	switch {
+	case errors.Is(err, twin.ErrBroken): // whatever it stopped
+	case errors.Is(err, twin.ErrNoWebhooks):
+		return http.StatusNotImplemented
+	case errors.Is(err, twin.ErrWaitTimeout):
+		return http.StatusRequestTimeout
+	case errors.Is(err, twin.ErrDeliveryStopped), errors.Is(err, twin.ErrWaitStopped):
+		return http.StatusServiceUnavailable // the caller has gone, or the twin is stopping
+	case errors.Is(err, twin.ErrDelivering), errors.Is(err, twin.ErrWallClockDelivers), errors.Is(err, twin.ErrNeverSettles):
+		return http.StatusConflict
+	}
+	return control.StatusFor(err)
 }

@@ -1,4 +1,4 @@
-package twin
+package engine
 
 import (
 	"errors"
@@ -16,22 +16,22 @@ var ErrNoBlobs = errors.New("not implemented: the twin was made without a blob s
 // Blobs is the store of the bytes the log names by digest, or ErrNoBlobs. Every
 // blob a recorded event names is in it, an inline one too. Unlike the rest of
 // the twin it is used outside Exclusive: never stream a blob inside.
-func (t *Twin) Blobs() (*blob.Store, error) {
-	if t.blobs == nil {
+func (s *Shell) Blobs() (*blob.Store, error) {
+	if s.blobs == nil {
 		return nil, ErrNoBlobs
 	}
-	return t.blobs, nil
+	return s.blobs, nil
 }
 
 // NamedBlobs lists the blobs the log names, recorded events then scheduled, each
 // once, where it is first named: with Save, all it takes to move a world.
-func (t *Twin) NamedBlobs() ([]blob.Ref, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if err := t.healthy(); err != nil {
+func (s *Shell) NamedBlobs() ([]blob.Ref, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.healthy(); err != nil {
 		return nil, err
 	}
-	return namedBlobs(t.log.Events(), t.log.Pending()), nil
+	return namedBlobs(s.log.Events(), s.log.Pending()), nil
 }
 
 func namedBlobs(logs ...[]eventlog.Event) []blob.Ref {

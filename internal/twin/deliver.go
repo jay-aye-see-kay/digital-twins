@@ -26,8 +26,6 @@ var (
 	// ErrDeliveryStopped means the context Deliver was given ended. It wraps the
 	// cause.
 	ErrDeliveryStopped = errors.New("webhook deliveries were stopped; one that was in flight is owed again")
-	// ErrRecordedOnly means an event was appended that only the twin records.
-	ErrRecordedOnly = errors.New("only the twin records this event, as it sends a webhook delivery")
 	// errNoAnswer ends a delivery whose consumer took too long. It never leaves
 	// the package: the attempt is recorded as timed out.
 	errNoAnswer = errors.New("the consumer didn't answer the webhook in time")
@@ -153,16 +151,16 @@ type idle struct {
 // nextOrIdle takes the next delivery that is due, or says until when there is
 // none, in the same hold of the twin, so that nothing falls between.
 func (t *Twin) nextOrIdle() (*taken, idle, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.held.Lock()
+	defer t.held.Unlock()
 	if err := t.healthy(); err != nil {
 		return nil, idle{}, err
 	}
 	if d := t.take(); d != nil {
 		return d, idle{}, nil
 	}
-	until := idle{changed: t.changes()}
-	due, some := t.log.NextDue()
+	until := idle{changed: t.held.Changes()}
+	due, some := t.held.NextDue()
 	if owed, ok := t.outbox.NextDue(); ok && (!some || owed.Before(due)) {
 		due, some = owed, true
 	}
@@ -188,8 +186,8 @@ func (t *Twin) sleep(ctx context.Context, until idle) {
 // startDelivering makes the caller the one sender. background is whether it is
 // the wall clock's.
 func (t *Twin) startDelivering(background bool, from int64) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.held.Lock()
+	defer t.held.Unlock()
 	switch {
 	case t.outbox == nil:
 		return ErrNoWebhooks
@@ -213,8 +211,8 @@ func (t *Twin) startDelivering(background bool, from int64) error {
 // stopDelivering also puts back a delivery whose sending ended with nothing
 // recorded, however that was.
 func (t *Twin) stopDelivering() {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.held.Lock()
+	defer t.held.Unlock()
 	t.outbox.PutBack()
 	t.delivering = false
 }
@@ -239,8 +237,8 @@ func (t *Twin) take() *taken {
 // were sent as may be, it says how things stand instead, in the same hold of the
 // twin, so that Settled is true of the moment the last one was looked for.
 func (t *Twin) nextDelivery(sent []int64, limit int) (*taken, *Delivered, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.held.Lock()
+	defer t.held.Unlock()
 	if err := t.healthy(); err != nil {
 		return nil, nil, err
 	}
@@ -265,7 +263,7 @@ func (t *Twin) nextDelivery(sent []int64, limit int) (*taken, *Delivered, error)
 // standing is how the deliveries stand. The caller holds the twin.
 func (t *Twin) standing() Standing {
 	all := t.outbox.Deliveries()
-	out := Standing{Seq: int64(t.log.Len())}
+	out := Standing{Seq: t.held.Seq()}
 	out.Settled, out.NextDue = webhook.Settled(all)
 	for _, d := range all {
 		switch d.State { //nolint:exhaustive // the others aren't listed
@@ -302,11 +300,11 @@ func (t *Twin) send(ctx context.Context, d taken) (attempted bool, err error) {
 		}
 		return false, err
 	}
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.held.Lock()
+	defer t.held.Unlock()
 	if blocked {
 		t.outbox.Block(d.ID, err.Error())
-		t.wake() // no event says so
+		t.held.Wake() // no event says so
 		return false, nil
 	}
 	if err := t.healthy(); err != nil {
@@ -318,8 +316,8 @@ func (t *Twin) send(ctx context.Context, d taken) (attempted bool, err error) {
 	if attempt.Status != hookdomain.StatusTimedOut { // which has its own, scripted or not
 		attempt.Duration = int64(t.clock.Now().Sub(d.at) / time.Second)
 	}
-	if _, err := t.log.Append(eventlog.Draft{Actor: orgdomain.HarnessActor, Payload: attempt}); err != nil {
-		return false, fmt.Errorf("record webhook delivery %d: %w", d.ID, t.failure(err))
+	if _, err := t.held.Append(eventlog.Draft{Actor: eventlog.HarnessActor, Payload: attempt}); err != nil {
+		return false, fmt.Errorf("record webhook delivery %d: %w", d.ID, err)
 	}
 	return true, nil
 }
@@ -340,7 +338,7 @@ func (d Deliveries) Of(hook int64) (of []webhook.Delivery, ok bool) {
 	if d.t.outbox == nil {
 		return nil, false
 	}
-	if tr := d.t.recording(); tr != nil {
+	if tr := d.t.held.Trace(); tr != nil {
 		tr.Incomplete("the request read the webhook deliveries")
 	}
 	return slices.DeleteFunc(d.t.outbox.Deliveries(), func(x webhook.Delivery) bool { return x.Hook.ID != hook }), true
@@ -350,8 +348,9 @@ func (d Deliveries) Of(hook int64) (of []webhook.Delivery, ok bool) {
 // redelivery there can't be. Only the outbox knows, and as an observer it would
 // break the twin by refusing, so it is asked before the append. It answers for
 // the hook as it is, so a redelivery can't follow a change of a hook in one
-// batch. Without an outbox the domain alone checks. The caller holds the twin.
-func (t *Twin) redeliverable(drafts ...eventlog.Draft) (failed int, err error) {
+// batch. Without an outbox the domain alone checks. The caller holds the twin: it is
+// the engine (engine.Config.Admit).
+func (t *Twin) redeliverable(drafts []eventlog.Draft) (failed int, err error) {
 	if t.outbox == nil {
 		return -1, nil
 	}
@@ -379,12 +378,4 @@ func (t *Twin) redeliverable(drafts ...eventlog.Draft) (failed int, err error) {
 		}
 	}
 	return -1, nil
-}
-
-// recordedOnly refuses a draft from outside of an event the twin records itself.
-func recordedOnly(d eventlog.Draft) error {
-	if _, ok := d.Payload.(hookdomain.DeliveryAttempted); ok {
-		return fmt.Errorf("%w: %w: %s", eventlog.ErrNotAllowed, ErrRecordedOnly, d.Payload.EventType())
-	}
-	return nil
 }
