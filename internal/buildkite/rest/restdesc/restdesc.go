@@ -177,6 +177,12 @@ func (op Operation) Statuses() []string {
 	return sortedKeys(responses)
 }
 
+// Public says whether an operation needs no token.
+func (op Operation) Public() bool {
+	security, ok := op.Node["security"].([]any)
+	return ok && len(security) == 0
+}
+
 // Body is the schema of the JSON an operation takes, or nil.
 func (op Operation) Body() Node {
 	body, _ := op.Node["requestBody"].(Node)

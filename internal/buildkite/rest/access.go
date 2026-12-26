@@ -1,0 +1,86 @@
+package rest
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
+)
+
+// jwtPattern is a signed JWT, which a public-key credential is sent as.
+var jwtPattern = regexp.MustCompile(`^eyJ[\w-]+\.eyJ[\w-]+\.[\w-]+$`)
+
+// authenticate finds the request's token: "the word Bearer, followed by a space,
+// followed by the access token". Any other header, none, and a token that nobody
+// made, was revoked or has expired are a 401.
+func (h *Handler) authenticate(x *exchange, r *http.Request) error {
+	scheme, value, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") { // in any case, as HTTP has it (believed)
+		return x.fail(http.StatusUnauthorized, msgUnauthorized)
+	}
+	token, err := h.reader.Token(r.Context(), value)
+	switch {
+	case errors.Is(err, orgproj.ErrNotFound) && jwtPattern.MatchString(value):
+		return x.notImplemented("a public-key credential")
+	case errors.Is(err, orgproj.ErrNotFound):
+		return x.fail(http.StatusUnauthorized, msgUnauthorized)
+	case err != nil:
+		return fmt.Errorf("authenticate: %w", err)
+	case token.ExpiresAt != nil && !h.clock.Now().Before(*token.ExpiresAt):
+		return x.fail(http.StatusUnauthorized, msgUnauthorized)
+	}
+	x.token = token
+	return nil
+}
+
+// limited is a 429's body.
+type limited struct {
+	Message string `json:"message"`
+	Scope   string `json:"scope"`
+	Limit   int    `json:"limit"`
+	Current int    `json:"current"`
+	Reset   int    `json:"reset"`
+}
+
+const msgLimited = "You have exceeded your API rate limit."
+
+// within counts the request against both limits, says how they stand in the
+// answer's headers, and refuses it if it is over one. If it is over both, the
+// organisation's is named (believed).
+func (h *Handler) within(x *exchange) error {
+	o := x.token.Organization
+	rest, user := h.limits.Request(h.clock.Now(), o.ID, x.token.User.ID, o.RESTLimit, o.RESTUserLimit)
+	over := limitHeaders(x.header, "RateLimit-User-", "rest_user", user)
+	if whole := limitHeaders(x.header, "RateLimit-", "rest", rest); whole != nil {
+		over = whole
+	}
+	if over == nil {
+		return nil
+	}
+	x.problem = problem{http.StatusTooManyRequests, *over}
+	return ErrProblem
+}
+
+// limitHeaders says how a limit stands, and gives the 429's body if the request is
+// over it.
+func limitHeaders(h http.Header, prefix, scope string, l ratelimit.Limit) *limited {
+	h.Set(prefix+"Scope", scope)
+	h.Set(prefix+"Remaining", strconv.Itoa(l.Remaining()))
+	h.Set(prefix+"Limit", strconv.Itoa(l.Limit))
+	h.Set(prefix+"Reset", strconv.Itoa(l.Reset))
+	if l.Remaining() == 0 { // "only present while the relevant limit is exhausted"
+		h.Set(prefix+"Warning", msgLimited)
+	}
+	if !l.Exceeded() {
+		return nil
+	}
+	return &limited{
+		Message: fmt.Sprintf("%s Please wait %d seconds before making more requests.", msgLimited, l.Reset),
+		Scope:   scope, Limit: l.Limit, Current: l.Current, Reset: l.Reset,
+	}
+}

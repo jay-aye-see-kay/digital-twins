@@ -135,7 +135,7 @@ func (c *comparison) operation(op Operation) {
 	}
 	page, _, _ := strings.Cut(op.Page, "#")
 	open := strings.Contains(c.docs.Whole(op.Page), "endpoints are unauthenticated") || strings.Contains(c.docs.Own(page+"#"), "does not require authentication")
-	if security, ok := op.Node["security"].([]any); open != (ok && len(security) == 0) {
+	if open != op.Public() {
 		c.differf("%s: needs no token on the page %t, and its security is %v", op.ID, open, op.Node["security"])
 	}
 	if scoped(op) && !slices.Contains(c.desc.Messages(op, "404"), noOrg) {

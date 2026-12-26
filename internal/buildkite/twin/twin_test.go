@@ -1,0 +1,131 @@
+package twin_test
+
+import (
+	"bytes"
+	"maps"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+)
+
+// TestEveryEventTypeIsApplied: each domain's events have a module that applies them,
+// and no module waits for one that no domain has.
+func TestEveryEventTypeIsApplied(t *testing.T) {
+	t.Parallel()
+	known := map[eventlog.Type]bool{}
+	for _, d := range twin.Domains() {
+		for _, p := range d.Payloads() {
+			known[p.EventType()] = true
+		}
+	}
+	if got, want := orgproj.New().Types(), slices.Sorted(maps.Keys(known)); !slices.Equal(got, want) {
+		t.Errorf("the projection applies %v, and the domains have %v", got, want)
+	}
+}
+
+// everyEvent is a story with an event of every type, one of them twice in a second.
+func everyEvent(t *testing.T) []byte {
+	t.Helper()
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	w := story.New(at).Step(0).User("alice@acme.test", "Alice <&> O'Åke").User("bob@acme.test", "Bob").Step(time.Second)
+	w.Organization("acme", "Acme", "alice@acme.test").Admin("bob@acme.test").
+		Token("bob@acme.test", "bobs", "read_user", "graphql").Token("bob@acme.test", "gone")
+	w.Do("bob@acme.test", orgdomain.APITokenRevoked{Token: "gone"}).
+		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(7)}).
+		Do("alice@acme.test", orgdomain.APITokenIssued{
+			Token: "week", User: "alice@acme.test", Organization: "acme", Description: "A week", Scopes: []string{}, ExpiresAt: new(at.AddDate(0, 0, 7)),
+		})
+	seed, err := w.JSONL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range twin.Domains() {
+		for _, p := range d.Payloads() {
+			if !bytes.Contains(seed, []byte(`"type":"`+string(p.EventType())+`"`)) {
+				t.Fatalf("the story has no %s", p.EventType())
+			}
+		}
+	}
+	return seed
+}
+
+// TestSeedSavesToTheSameBytes: whether all of it is past or most is scheduled, and
+// again once the clock has released that.
+func TestSeedSavesToTheSameBytes(t *testing.T) {
+	t.Parallel()
+	seed := everyEvent(t)
+	end := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	for _, start := range []time.Time{end, time.Date(2026, 1, 1, 0, 0, 1, 0, time.UTC)} {
+		clk, err := clock.NewManual(start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tw.Close() //nolint:errcheck // a test's
+		saves := func() {
+			t.Helper()
+			var saved bytes.Buffer
+			if err := tw.Save(&saved); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(saved.Bytes(), seed) {
+				t.Errorf("from %s: saved\n%s\nwant\n%s", start, saved.Bytes(), seed)
+			}
+		}
+		saves()
+		if _, dropped, err := tw.SetClock(end); err != nil || len(dropped) > 0 {
+			t.Fatal(dropped, err)
+		}
+		saves()
+	}
+}
+
+// TestRebuildIsTheSame: a projection fed one event at a time and one rebuilt from the
+// log have the same rows, IDs included.
+func TestRebuildIsTheSame(t *testing.T) {
+	t.Parallel()
+	l, err := eventlog.Load(bytes.NewReader(everyEvent(t)), nil, twin.Domains)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dump := func(rebuild bool) string {
+		t.Helper()
+		p, err := projection.New(orgproj.New())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close() //nolint:errcheck // a test's
+		if rebuild {
+			err = p.Rebuild(l.Events())
+		} else {
+			for _, ev := range l.Events() {
+				if err = p.Observe(ev); err != nil {
+					break
+				}
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := p.Dump(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if one, all := dump(false), dump(true); one != all {
+		t.Errorf("fed:\n%s\nrebuilt:\n%s", one, all)
+	}
+}

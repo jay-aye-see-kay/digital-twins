@@ -102,7 +102,7 @@ flowchart TD
 
 ## The engine
 
-What every twin stands on, and what a second one ([Buildkite](buildkite.md)) is to be built with. `internal/engine` knows no service: a twin gives it what it needs, and embeds what it gets.
+What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-is-built)) is built with. `internal/engine` knows no service: a twin gives it what it needs, and embeds what it gets.
 
 | The engine has | A twin gives (`engine.Config`) |
 | --- | --- |
@@ -111,7 +111,7 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md)) is 
 | The lock, `Exclusive`, `Traced`, and the clock's control | The API's handlers, which run inside `Exclusive` |
 | The observers' order, and the wake of who waits for a change | `Around`: observers before and after the projection, for what isn't in it, as the webhook outbox and the events feed are |
 | The one append function, for the harness's lines and for handlers | `Admit`: the refusals only those observers can make, asked before an append |
-| `/_twin`'s status, events, clock, dropped events and blobs (`internal/engine/control`) | `control.Routes`: the rest |
+| `/_twin`'s status, events, clock, dropped events and blobs, and the cap on a request's body (`internal/engine/control`) | `control.Routes`: the rest |
 
 - **`engine.New` returns two things.** The `Shell`, which anybody may use: each method takes the lock. And `Held`, for the package that makes the twin alone: what is right only while the lock is held (append, wake, look at the log), and the lock itself for a call that must let go between two holds. So the server can't reach the log past the append function.
 - **Fault rules and consistency settings are at `/_twin/faults` and `/_twin/consistency` in every twin, in its own words.** What a rule matches and does, and what can lag, are the service's: GitHub's stay in `faultdomain` and `consistdomain`. What is the same is that each is an event the harness causes, and `control.Causes`, `Clears` and `Reads` make such an endpoint.

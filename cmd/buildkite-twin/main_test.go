@@ -1,0 +1,114 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"flag"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+const seed = `{"seq":1,"at":"2026-03-01T00:00:00Z","actor":"a@x","type":"user_created","payload":{"email":"a@x","name":"A"}}
+{"seq":2,"at":"2026-03-01T00:00:01Z","actor":"a@x","type":"organization_created","payload":{"slug":"x","name":"X"}}
+{"seq":3,"at":"2026-03-01T00:00:02Z","actor":"a@x","type":"api_token_issued","payload":{"token":"t","user":"a@x","organization":"x","description":"T","scopes":["read_organizations"]}}
+`
+
+func none(string) string { return "" }
+
+// TestRun: the command serves a seed whose last event is now, and stops when told.
+func TestRun(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "seed.jsonl")
+	if err := os.WriteFile(file, []byte(seed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"BUILDKITE_TWIN_SEED_FILE": file, "BUILDKITE_TWIN_ADDR": "not an address"}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	ready, done := make(chan string, 1), make(chan error, 1)
+	var log bytes.Buffer
+	go func() {
+		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-api-url", "http://bk:80/"}, func(k string) string { return env[k] }, &log, func(addr string) { ready <- addr })
+	}()
+	var addr string
+	select {
+	case addr = <-ready:
+	case err := <-done:
+		t.Fatal(err)
+	}
+	get := func(path string) string {
+		t.Helper()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Authorization", "Bearer t")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close() //nolint:errcheck // a test's
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(body)
+	}
+	if got := get("/v2/organizations/x"); !strings.Contains(got, `"url":"http://bk:80/v2/organizations/x"`) {
+		t.Error(got)
+	}
+	if got := get("/_twin/status"); !strings.Contains(got, `"seq":3,"now":"2026-03-01T00:00:02Z"`) {
+		t.Error(got)
+	}
+	if got := get("/_twin/events"); got != seed {
+		t.Errorf("the seed is saved as\n%s", got)
+	}
+	stop()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+	if !strings.Contains(log.String(), "listening on http://"+addr+" (clock step at 2026-03-01T00:00:02Z, 3 events, 0 scheduled)") {
+		t.Error(log.String())
+	}
+}
+
+func TestOptions(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{
+		{"extra"}, {"-clock", "sundial"}, {"-clock-step", "x"}, {"-clock-step", "-1s"}, {"-clock-start", "noon"}, {"-clock", "manual", "-clock-start", "2026-01-01T00:00:00.5Z"},
+	} {
+		if err := run(t.Context(), args, none, io.Discard, nil); !errors.Is(err, ErrUsage) {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	if err := run(t.Context(), []string{"-h"}, none, io.Discard, nil); !errors.Is(err, flag.ErrHelp) {
+		t.Errorf("-h: %v", err)
+	}
+	if err := run(t.Context(), []string{"-seed-file", filepath.Join(t.TempDir(), "none")}, none, io.Discard, nil); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("a seed there isn't: %v", err)
+	}
+	var out bytes.Buffer
+	if err := run(t.Context(), []string{"-version"}, none, &out, nil); err != nil || out.String() != "buildkite-twin dev\n" {
+		t.Errorf("%q, %v", out.String(), err)
+	}
+	for mode, now := range map[string]string{"manual": "2026-01-01T00:00:00Z", "wall": ""} {
+		o, err := parseOptions([]string{"-clock", mode}, none, io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw, err := o.newTwin(io.Discard)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := tw.ReadClock(); got.Mode.String() != mode || (now != "" && got.Now.Format(time.RFC3339) != now) {
+			t.Errorf("%s: %+v", mode, got)
+		}
+		_ = tw.Close()
+	}
+}

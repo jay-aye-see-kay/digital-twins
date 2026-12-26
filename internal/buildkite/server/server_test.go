@@ -1,0 +1,172 @@
+package server_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/restdesc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+)
+
+const (
+	alice = "me@keithpitt.com" // whose avatar the pages' examples have
+	bob   = "bob@acme.test"
+
+	readUser, readOrganizations = "read_user", "read_organizations"
+)
+
+func newYear() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+
+// base is acme, with alice and bob, and other, which is another's.
+func base() *story.World {
+	w := story.New(newYear()).User(alice, "Alice").User(bob, "Bob")
+	w.Organization("acme", "Acme Inc", alice).Admin(bob).
+		Token(alice, "alice-token", readUser, readOrganizations).
+		Token(alice, "alice-other", readOrganizations).
+		Token(bob, "bob-token", readUser, readOrganizations).
+		Token(bob, "bob-bare")
+	w.Organization("other", "Other", bob).Token(bob, "bob-elsewhere", readUser, readOrganizations)
+	return w
+}
+
+// fixture is a twin behind a real server, whose every answer is held against the
+// description as it comes.
+type fixture struct {
+	t    *testing.T
+	twin *twin.Twin
+	url  string
+	desc *restdesc.Description
+}
+
+func serve(t *testing.T, w *story.World, clk *clock.Clock) *fixture {
+	t.Helper()
+	seed, err := w.JSONL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := server.New(tw, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(h)
+	t.Cleanup(func() {
+		srv.Close()
+		_ = tw.Close()
+	})
+	desc, err := restdesc.Load("../../../specs/buildkite/rest.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &fixture{t: t, twin: tw, url: srv.URL, desc: desc}
+}
+
+// at is base on a manual clock, 18 seconds into a minute after the seed.
+func at(t *testing.T) *fixture {
+	t.Helper()
+	clk, err := clock.NewManual(newYear().Add(time.Hour + 18*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return serve(t, base(), clk)
+}
+
+type answer struct {
+	status int
+	header http.Header
+	raw    string
+}
+
+func (a answer) object(t *testing.T) map[string]any {
+	t.Helper()
+	var v map[string]any
+	if err := json.Unmarshal([]byte(a.raw), &v); err != nil {
+		t.Fatalf("%v in %s", err, a.raw)
+	}
+	return v
+}
+
+// send makes a request with an Authorization header, or none.
+func (f *fixture) send(method, path, authorization, body string) answer {
+	f.t.Helper()
+	req, err := http.NewRequestWithContext(f.t.Context(), method, f.url+path, strings.NewReader(body))
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	defer resp.Body.Close() //nolint:errcheck // a test's
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return answer{resp.StatusCode, resp.Header, string(raw)}
+}
+
+// ask sends a request of an operation with a token, and wants a status and a body
+// that the description has: the operation's own, or an error's for a status that no
+// page of it lists.
+func (f *fixture) ask(operation, path, token string, status int) answer {
+	f.t.Helper()
+	i := slices.IndexFunc(f.desc.Operations, func(op restdesc.Operation) bool { return op.ID == operation })
+	op := f.desc.Operations[i]
+	got := f.send(op.Method, path, "Bearer "+token, "")
+	if got.status != status {
+		f.t.Fatalf("%s %s as %s: %d %s, want %d", op.Method, path, token, got.status, got.raw, status)
+	}
+	if status != http.StatusUnauthorized { // which is about no organisation
+		for _, name := range []string{"Scope", "Remaining", "Limit", "Reset"} {
+			if got.header.Get("RateLimit-"+name) == "" || got.header.Get("RateLimit-User-"+name) == "" {
+				f.t.Errorf("%s: its headers lack %s: %v", operation, name, got.header)
+			}
+		}
+	}
+	if status == http.StatusNoContent {
+		if got.raw != "" {
+			f.t.Errorf("%s: a 204 with a body, %s", operation, got.raw)
+		}
+		return got
+	}
+	schema := f.desc.Answer(op, strconv.Itoa(status))
+	if schema == nil {
+		if status < http.StatusBadRequest {
+			f.t.Fatalf("%s: no %d in the description", operation, status)
+		}
+		schema = restdesc.Node{"$ref": "#/components/schemas/Error"}
+	}
+	var body any
+	if err := json.Unmarshal([]byte(got.raw), &body); err != nil {
+		f.t.Fatalf("%s: %v in %s", operation, err, got.raw)
+	}
+	for _, d := range f.desc.Check(schema, body, nil) {
+		f.t.Errorf("%s: its answer's %s", operation, d)
+	}
+	return got
+}
+
+func (f *fixture) want(got answer, body string) {
+	f.t.Helper()
+	if strings.TrimSpace(got.raw) != body {
+		f.t.Errorf("got\n%s\nwant\n%s", got.raw, body)
+	}
+}
