@@ -44,20 +44,27 @@ func (s *Store) LooseObjects() []Object {
 // Object finds any object of the store by SHA: a loose object, a commit, or
 // a tree or blob one of its commits holds.
 func (s *Store) Object(sha string) (Object, bool) {
+	o, ok := s.held(sha)
+	for _, prefix := range []string{sha, ""} { // a tree or a blob that only one of them has is found last
+		if ok || s.more == nil || !ValidSHA(sha) {
+			break
+		}
+		s.find(prefix)
+		o, ok = s.held(sha)
+	}
+	return o, ok
+}
+
+// held is Object, of what the store holds.
+func (s *Store) held(sha string) (Object, bool) {
 	if o, ok := s.loose.get(sha); ok {
 		return o, true
 	}
-	if c := s.at(sha); c != nil {
+	if c, ok := s.commits.get(sha); ok {
 		return Object{Kind: KindCommit, SHA: sha, Body: c.body()}, true
 	}
 	s.Index()
-	o, ok := s.derived.get(sha)
-	if !ok && s.more != nil && ValidSHA(sha) { // a tree or a blob that only one of them has
-		s.find("")
-		s.Index()
-		o, ok = s.derived.get(sha)
-	}
-	return o, ok
+	return s.derived.get(sha)
 }
 
 // Index works out what Object and the walks back need of the commits added since the last

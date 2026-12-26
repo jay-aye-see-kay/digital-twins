@@ -11,7 +11,7 @@ import (
 
 // runRepoSize derives repos.size, GitHub's size of a repository in KB (REST's
 // size, GraphQL's diskUsage), from its content: the bytes of every distinct
-// file version any of its commits holds, rounded up to whole KB, and 0 for a
+// file version any of its commits holds (repo_blobs), rounded up to whole KB, and 0 for a
 // repository with no commits (captured: every empty lab repository read 0).
 //
 // GitHub's size is its storage on disk (packed, compressed objects, commits
@@ -52,9 +52,10 @@ func runRepoSize(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	default:
 		return nil
 	}
-	return exec(ctx, tx, `UPDATE repos SET size = (
-			SELECT (COALESCE(SUM(length(CAST(b.content AS BLOB))), 0) + 1023) / 1024
-			FROM (SELECT DISTINCT blob_sha FROM git_files WHERE repo_id = repos.id) f
-			JOIN git_blobs b ON b.sha = f.blob_sha)
+	blobs := `SELECT bytes FROM repo_blobs WHERE repo_id = repos.id`
+	if everywhere(ctx) {
+		blobs = `SELECT length(CAST(content AS BLOB)) AS bytes FROM git_blobs WHERE sha IN (SELECT blob_sha FROM git_files WHERE repo_id = repos.id)`
+	}
+	return exec(ctx, tx, `UPDATE repos SET size = (SELECT (COALESCE(SUM(bytes), 0) + 1023) / 1024 FROM (`+blobs+`))
 		WHERE network_id = (SELECT network_id FROM repos WHERE full_name_key = ?)`, key(repo))
 }

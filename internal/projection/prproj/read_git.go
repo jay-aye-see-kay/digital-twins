@@ -85,6 +85,6 @@ func (r *Reader) GitSnapshot(ctx context.Context, v Viewer, fullName string) (Gi
 	if err != nil {
 		return GitSnapshot{}, fmt.Errorf("git snapshot: %w", err)
 	}
-	snap.TestMerges, err = testMergeCommits(ctx, db, repo.ID, store, `sha IN (SELECT value FROM json_each(?))`, string(shas)) // sorted by SHA, as store.Commits
+	snap.TestMerges, err = testMergeCommits(ctx, db, repo.ID, store, `sha IN (SELECT value FROM json_each(?2))`, string(shas)) // sorted by SHA, as store.Commits
 	return snap, err
 }

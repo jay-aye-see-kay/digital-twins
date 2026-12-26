@@ -29,7 +29,11 @@ import (
 var ErrPayload = errors.New("unexpected payload type")
 
 // Module is the pull request domain's projection module. Create one with New.
-type Module struct{ wiring projection.Wiring[rule] }
+type Module struct {
+	wiring projection.Wiring[rule]
+	// everywhere has the systems skip nothing, for the test of what they skip (scope.go).
+	everywhere bool
+}
 
 var _ projection.Module = (*Module)(nil)
 
@@ -188,13 +192,13 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 // (apply_issue_subscription.go), as its issue events are.
 func (m *Module) Systems() []projection.System {
 	own := func(ev eventlog.Event) bool { _, ok := m.wiring.Handlers[ev.Type()]; return ok }
-	return []projection.System{
+	systems := []projection.System{
 		{Name: "forget_stores", Run: runForgetStores},
 		{Name: "initial_commits", Run: runInitialCommits},
 		{Name: "default_labels", Run: runDefaultLabels},
 		{Name: "repo_size", Run: runRepoSize},
-		{Name: "effective_rules", Run: ifOwn(own, runEffectiveRules)},
-		{Name: "branch_layers", Run: runBranchLayers},
+		{Name: "effective_rules", Run: ifOwn(own, unlessBeside(runEffectiveRules))},
+		{Name: "branch_layers", Run: unlessBeside(runBranchLayers)},
 		{Name: "merge_queue", Run: ifOwn(own, runMergeQueues)},
 		{Name: "pull_git", Run: ifOwn(own, runPullGit)},
 		{Name: "code_owners", Run: ifOwn(own, runCodeOwners)},
@@ -202,7 +206,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "threads", Run: ifOwn(own, runThreads)},
 		{Name: "counts", Run: ifOwn(own, runCounts)},
 		{Name: "total_comments", Run: ifOwn(own, runTotalComments)},
-		{Name: "reviews", Run: runReviews},
+		{Name: "reviews", Run: unlessBeside(runReviews)},
 		{Name: "updated_at", Run: runBumps(m.wiring.Bumps)},
 		{Name: "mergeable", Run: ifOwn(own, runMergeability)},
 		{Name: "checks_gate", Run: runChecksGate},
@@ -216,6 +220,15 @@ func (m *Module) Systems() []projection.System {
 		{Name: "latest_push", Run: runLatestPush},
 		{Name: "workflow_files", Run: runWorkflowFiles},
 	}
+	if !m.everywhere {
+		return systems
+	}
+	for i, s := range systems {
+		systems[i].Run = func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+			return s.Run(context.WithValue(ctx, everywhereKey{}, true), tx, ev)
+		}
+	}
+	return systems
 }
 
 // feature is one part of the domain: its event types' applies and bump rules,

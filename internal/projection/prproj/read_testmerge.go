@@ -91,7 +91,7 @@ func testMergeCommits(ctx context.Context, q projection.Querier, repoID int64, s
 		var x row
 		return x, scanErr(rows.Scan(&x.sha, &x.an, &x.ae, &x.at, &x.cn, &x.ce, &x.base, &x.head))
 	}, `SELECT sha, author_name, author_email, authored_at, committer_name, committer_email, base_sha, head_sha
-		FROM test_merges WHERE repo_id = ? AND `+where+` ORDER BY sha`, append([]any{repoID}, args...)...)
+		FROM test_merges WHERE repo_id = ?1 AND `+where+` ORDER BY sha`, append([]any{repoID}, args...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -150,9 +150,9 @@ func withPullRefs(ctx context.Context, q projection.Querier, repoID int64, store
 	store.FindMore(func(prefix string) []*gitmodel.Commit {
 		where, args := `TRUE`, []any(nil)
 		if prefix != "" {
-			where = `(sha BETWEEN ? AND ? OR tree_sha BETWEEN ? AND ?)`
-			last := prefix + "g" // after every hexadecimal digit
-			args = []any{prefix, last, prefix, last}
+			where = `sha IN (SELECT sha FROM test_merges WHERE repo_id = ?1 AND sha BETWEEN ?2 AND ?3
+				UNION ALL SELECT sha FROM test_merges WHERE repo_id = ?1 AND tree_sha BETWEEN ?2 AND ?3)`
+			args = []any{prefix, prefix + "g"} // which is after every hexadecimal digit
 		}
 		merges, err := testMergeCommits(ctx, q, repoID, parents, where, args...)
 		if err != nil {

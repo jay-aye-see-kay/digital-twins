@@ -11,6 +11,13 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
+// Everywhere is New with systems that skip nothing (scope.go).
+func Everywhere() *Module {
+	m := New()
+	m.everywhere = true
+	return m
+}
+
 var errStores = errors.New("a kept store isn't what a load gives")
 
 // unkept is a database that nothing is kept of, so that whoever loads from it loads
@@ -131,5 +138,6 @@ func leafOf(c *gitmodel.Commit) string {
 
 // plain is a commit by what anybody can read of it.
 func plain(c *gitmodel.Commit) []any {
-	return []any{c.SHA, c.Tree, c.Parents, c.Author, c.Committer, c.Message, c.Files, c.Modes}
+	raw, objects := c.Raw()
+	return []any{c.SHA, c.Tree, c.Parents, c.Author, c.Committer, c.Message, c.Files, c.Modes, raw, objects}
 }

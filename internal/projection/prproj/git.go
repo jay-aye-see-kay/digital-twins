@@ -62,6 +62,9 @@ func insertCommit(ctx context.Context, tx *sql.Tx, repoID int64, c *gitmodel.Com
 		if err := exec(ctx, tx, `INSERT OR IGNORE INTO git_blobs (sha, content) VALUES (?, ?)`, blob, content); err != nil {
 			return err
 		}
+		if err := exec(ctx, tx, `INSERT OR IGNORE INTO repo_blobs (repo_id, sha, bytes) VALUES (?, ?, ?)`, repoID, blob, len(content)); err != nil {
+			return err
+		}
 		if err := exec(ctx, tx, `INSERT INTO git_files (repo_id, sha, path, blob_sha, mode) VALUES (?, ?, ?, ?, ?)`, repoID, c.SHA, path, blob, string(c.ModeOf(path))); err != nil {
 			return err
 		}
