@@ -7,7 +7,7 @@
 
 # Report only: fails on any problem, changes nothing. Use while working.
 # TWIN_GH_REQUIRED makes the gh CLI tests (cmd/github-twin/gh_test.go) and npm's
-# (internal/github/registry/npm/npmtest) fail, not skip, when gh or npm isn't the
+# (internal/npmdoc/npmtest) fail, not skip, when gh or npm isn't the
 # version pinned there (the flake's).
 [tasks.check]
 env = { TWIN_GH_REQUIRED = "1" }

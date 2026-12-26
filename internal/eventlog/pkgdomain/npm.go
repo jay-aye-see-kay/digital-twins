@@ -1,134 +1,59 @@
 package pkgdomain
 
 import (
-	"bytes"
-	"crypto/sha1" //nolint:gosec // G505: npm's shasum is SHA-1
-	"crypto/sha512"
-	"encoding/base64"
-	"encoding/hex"
+	"cmp"
 	"encoding/json"
 	"fmt"
-	"hash"
 	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
-// What a version of an npm package is made of (docs/packages.md#npms-model).
-
-// LatestTag is the dist-tag that every npm package has, on the version an install
-// gets when it asks for none.
-const LatestTag = "latest"
+// What a version of an npm package is made of (docs/packages.md#npms-model). What
+// npm's protocol says of it is npmdoc's; GitHub's rules and words are here.
 
 // MaxTarball is the size a tarball has to be smaller than: GitHub's 256 MB, in
 // binary units (believed).
 const MaxTarball = 256 << 20
 
-// maxNPMName and maxVersion are npm's own limits, of a whole name with its scope
-// (validate-npm-package-name) and of a version (node-semver).
-const (
-	maxNPMName     = 214
-	maxVersion     = 256
-	maxSafeInteger = 1<<53 - 1
-)
-
-var (
-	// npmName is what validate-npm-package-name takes of a new scoped package: a
-	// URL's unreserved characters without ~'!()*, no capital, no leading period.
-	npmName = regexp.MustCompile(`^@([a-z0-9_-][a-z0-9._-]*)/([a-z0-9_-][a-z0-9._-]*)$`)
-	// semver is node-semver's strict grammar, without the build metadata that npm's client
-	// takes off before it publishes.
-	semver = regexp.MustCompile(`^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(` + prerelease + `(?:\.` + prerelease + `)*))?$`)
-	build  = regexp.MustCompile(`^[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*$`)
-	// distTag is what a tag's place in a URL lets it have (npm-package-arg).
-	distTag = regexp.MustCompile(`^[A-Za-z0-9_.!~*'()-]+$`)
-	// semverRange is node-semver's grammar of a range, as far as distTag's
-	// characters can spell one.
-	semverRange = regexp.MustCompile(`^~?v*` + rangePart + `(?:\.` + rangePart + `(?:\.` + rangePart + `(?:-` + prerelease + `(?:\.` + prerelease + `)*)?)?)?$`)
-)
-
-const (
-	prerelease = `(?:\d*[A-Za-z-][0-9A-Za-z-]*|0|[1-9]\d*)`
-	rangePart  = `(?:0|[1-9]\d*|[xX*])`
-)
-
+// parseNPMName reads the name of a package of GitHub's, which has a scope.
 func parseNPMName(s string) (Name, error) {
-	m := npmName.FindStringSubmatch(s)
-	if m == nil || len(s) > maxNPMName {
-		return Name{}, fmt.Errorf("%w: npm package %q (want @owner/name in lowercase, %d characters at most)", eventlog.ErrInvalid, s, maxNPMName)
+	n, ok := npmdoc.ParseName(s)
+	if !ok || n.Scope == "" {
+		return Name{}, fmt.Errorf("%w: npm package %q (want @owner/name in lowercase, %d characters at most)", eventlog.ErrInvalid, s, npmdoc.MaxName)
 	}
-	return Name{Kind: NPM, Owner: m[1], Name: m[2]}, nil
+	return Name{Kind: NPM, Owner: n.Scope, Name: n.Name}, nil
 }
 
 // checkVersion is whether s is a version npm publishes.
 func checkVersion(s string) error {
-	if core, meta, ok := strings.Cut(s, "+"); ok && semver.MatchString(core) && build.MatchString(meta) {
+	switch npmdoc.CheckVersion(s) {
+	case npmdoc.VersionGood:
+		return nil
+	case npmdoc.VersionBuild:
 		return declined("npm version %q with build metadata, which npm's client takes off (K37)", s)
+	case npmdoc.VersionNumber:
+		return fmt.Errorf("%w: npm version %q has a number too large", eventlog.ErrInvalid, s)
+	case npmdoc.VersionNotSemantic:
 	}
-	m := semver.FindStringSubmatch(s)
-	if m == nil || len(s) > maxVersion {
-		return fmt.Errorf("%w: npm version %q isn't a semantic version", eventlog.ErrInvalid, s)
-	}
-	for _, part := range m[1:4] {
-		if n, err := strconv.ParseInt(part, 10, 64); err != nil || n > maxSafeInteger {
-			return fmt.Errorf("%w: npm version %q has a number too large", eventlog.ErrInvalid, s)
-		}
-	}
-	return nil
+	return fmt.Errorf("%w: npm version %q isn't a semantic version", eventlog.ErrInvalid, s)
 }
 
-// ValidDistTag is whether s can be an npm dist-tag: something a URL can have as it
-// is, and nothing that could be read as a range of versions.
-func ValidDistTag(s string) bool { return distTag.MatchString(s) && !semverRange.MatchString(s) }
-
 func checkDistTag(s string) error {
-	if !ValidDistTag(s) {
+	if !npmdoc.ValidDistTag(s) {
 		return fmt.Errorf("%w: dist-tag %q (want URL-safe characters that aren't a range of versions)", eventlog.ErrInvalid, s)
 	}
 	return nil
 }
 
-// Dist is how npm names a tarball's bytes, in a manifest's dist.
-type Dist struct {
-	// Shasum is the SHA-1, in hexadecimal.
-	Shasum string
-	// Integrity is the SHA-512, as a subresource integrity: "sha512-" and base64.
-	Integrity string
-}
-
-// DistHash works out a Dist of the bytes written to it.
-type DistHash struct{ sha1, sha512 hash.Hash }
-
-// NewDistHash is a hash of nothing yet.
-func NewDistHash() *DistHash {
-	return &DistHash{sha1: sha1.New(), sha512: sha512.New()} //nolint:gosec // G401: npm's shasum is SHA-1
-}
-
-// Write implements io.Writer, and never fails.
-func (h *DistHash) Write(p []byte) (int, error) {
-	_, _ = h.sha1.Write(p)
-	return h.sha512.Write(p) //nolint:wrapcheck // a hash's Write never fails
-}
-
-// Dist is of what has been written.
-func (h *DistHash) Dist() Dist {
-	return Dist{
-		Shasum:    hex.EncodeToString(h.sha1.Sum(nil)),
-		Integrity: integrityPrefix + base64.StdEncoding.EncodeToString(h.sha512.Sum(nil)),
-	}
-}
-
-const integrityPrefix = "sha512-"
-
 // NPMContents is what an npm version's manifest says.
 type NPMContents struct {
 	// Description and License are "" for none.
 	Description, License string
-	Dist                 Dist
+	Dist                 npmdoc.Dist
 	// repository is the address in the field of that name, "" for none.
 	repository string
 }
@@ -139,95 +64,66 @@ func ReadNPM(name, version string, manifest json.RawMessage) (NPMContents, error
 	if len(manifest) > MaxDocument {
 		return NPMContents{}, declined("an npm manifest of %d bytes, over %d", len(manifest), MaxDocument)
 	}
-	if !utf8.Valid(manifest) {
-		return NPMContents{}, badManifest("it isn't UTF-8")
-	}
-	m, err := members(manifest)
-	if err != nil {
-		return NPMContents{}, err
-	}
-	for _, f := range []struct{ key, want string }{{"name", name}, {"version", version}} {
-		if got, ok := text(m[f.key]); !ok || got != f.want {
-			return NPMContents{}, badManifest("its %s is %s, and it was published as %q", f.key, m[f.key], f.want)
-		}
+	m, refused := npmdoc.ReadManifest(manifest, name, version)
+	if refused != nil {
+		return NPMContents{}, manifestRefusal(*refused)
 	}
 	var c NPMContents
-	// npm's client sends what a package.json has, and it can have anything there.
-	for _, f := range []struct {
-		key string
-		to  *string
-	}{{"description", &c.Description}, {"license", &c.License}} {
-		if raw, there := m[f.key]; there {
-			var ok bool
-			if *f.to, ok = text(raw); !ok {
-				return NPMContents{}, declined("an npm manifest whose %s isn't a string (K37)", f.key)
-			}
+	if c.Description, refused = m.Text("description"); refused != nil {
+		return NPMContents{}, manifestRefusal(*refused)
+	}
+	if c.License, refused = m.Text("license"); refused != nil {
+		return NPMContents{}, manifestRefusal(*refused)
+	}
+	if c.repository, refused = m.RepositoryURL(); refused != nil {
+		return NPMContents{}, manifestRefusal(*refused)
+	}
+	if c.Dist, refused = m.Dist(); refused != nil {
+		return NPMContents{}, manifestRefusal(*refused)
+	}
+	return c, nil
+}
+
+// manifestRefusal is why a manifest can't be read, in the twin's words. What npm's
+// client doesn't send is an open question (K37), and what contradicts itself is
+// refused.
+func manifestRefusal(r npmdoc.ManifestRefusal) error {
+	switch r.Reason {
+	case npmdoc.ManifestNotUTF8:
+		return badManifest("it isn't UTF-8")
+	case npmdoc.ManifestNull:
+		return badManifest("%s isn't an object", r.Got)
+	case npmdoc.ManifestOther:
+		return badManifest("its %s is %s, and it was published as %q", r.Member, cmp.Or(r.Got, "null"), r.Want)
+	case npmdoc.ManifestNotText:
+		if r.Member == "repository.url" {
+			return declined("an npm manifest whose repository's url isn't a string (K37)")
 		}
+		return declined("an npm manifest whose %s isn't a string (K37)", r.Member)
+	case npmdoc.ManifestRepository:
+		return declined("an npm manifest whose repository is neither a string nor an object (K37)")
+	case npmdoc.ManifestNoDist:
+		return declined("an npm manifest without a dist (K37)")
+	case npmdoc.ManifestNoHash:
+		return declined("an npm manifest whose dist lacks its shasum or its integrity (K37)")
+	case npmdoc.ManifestShasum:
+		return badManifest("its shasum %q isn't a SHA-1", r.Got)
+	case npmdoc.ManifestIntegrity:
+		return declined("an npm manifest whose integrity isn't one sha512, %q (K37)", r.Got)
+	case npmdoc.ManifestIntegrityHash:
+		return badManifest("its integrity %q isn't a SHA-512", r.Got)
+	case npmdoc.ManifestMalformed:
 	}
-	if c.repository, err = repositoryURL(m["repository"]); err != nil {
-		return NPMContents{}, err
-	}
-	c.Dist, err = readDist(m["dist"])
-	return c, err
+	return badManifest("%w", r.Err)
 }
 
-// readDist reads a manifest's dist, which npm's client always sends with both
-// hashes.
-func readDist(raw json.RawMessage) (Dist, error) {
-	if raw == nil {
-		return Dist{}, declined("an npm manifest without a dist (K37)")
-	}
-	m, err := members(raw)
-	if err != nil {
-		return Dist{}, err
-	}
-	shasum, hasSum := text(m["shasum"])
-	integrity, hasIntegrity := text(m["integrity"])
-	if !hasSum || !hasIntegrity {
-		return Dist{}, declined("an npm manifest whose dist lacks its shasum or its integrity (K37)")
-	}
-	if sum, err := hex.DecodeString(shasum); err != nil || len(sum) != sha1.Size {
-		return Dist{}, badManifest("its shasum %q isn't a SHA-1", shasum)
-	}
-	encoded, ok := strings.CutPrefix(integrity, integrityPrefix)
-	if !ok || strings.ContainsAny(encoded, " ?") {
-		return Dist{}, declined("an npm manifest whose integrity isn't one sha512, %q (K37)", integrity)
-	}
-	if sum, err := base64.StdEncoding.DecodeString(encoded); err != nil || len(sum) != sha512.Size {
-		return Dist{}, badManifest("its integrity %q isn't a SHA-512", integrity)
-	}
-	return Dist{Shasum: shasum, Integrity: integrity}, nil
-}
-
-// Check is whether the bytes that got was worked out from are the ones d names.
-func (d Dist) Check(got Dist) error {
-	if d != got {
-		return badManifest("its tarball is %s and %s, and its dist says %s and %s", got.Shasum, got.Integrity, d.Shasum, d.Integrity)
+// CheckDist is whether a tarball, whose bytes got was worked out from, is the one a
+// manifest's dist names.
+func CheckDist(dist, got npmdoc.Dist) error {
+	if dist != got {
+		return badManifest("its tarball is %s and %s, and its dist says %s and %s", got.Shasum, got.Integrity, dist.Shasum, dist.Integrity)
 	}
 	return nil
-}
-
-// repositoryURL is the address in a manifest's repository: a string, or an
-// object's url. A package.json may have either, or neither.
-func repositoryURL(raw json.RawMessage) (string, error) {
-	if raw == nil || string(raw) == "null" {
-		return "", nil
-	}
-	if s, ok := text(raw); ok {
-		return s, nil
-	}
-	m, err := members(raw)
-	if err != nil {
-		return "", declined("an npm manifest whose repository is neither a string nor an object (K37)")
-	}
-	if m["url"] == nil {
-		return "", nil
-	}
-	s, ok := text(m["url"])
-	if !ok {
-		return "", declined("an npm manifest whose repository's url isn't a string (K37)")
-	}
-	return s, nil
 }
 
 var (
@@ -258,25 +154,4 @@ func (c NPMContents) SourceRepo() (string, bool) {
 		return repoPath(u.Path)
 	}
 	return "", false
-}
-
-// text is a JSON string's value.
-func text(raw json.RawMessage) (string, bool) {
-	var s *string
-	if raw == nil || json.Unmarshal(raw, &s) != nil || s == nil {
-		return "", false
-	}
-	return *s, true
-}
-
-// members are a JSON object's, by their exact names.
-func members(raw json.RawMessage) (map[string]json.RawMessage, error) {
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, badManifest("%w", err)
-	}
-	if m == nil {
-		return nil, badManifest("%s isn't an object", bytes.TrimSpace(raw))
-	}
-	return m, nil
 }
