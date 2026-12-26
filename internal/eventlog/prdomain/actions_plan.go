@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // What GitHub decides of a workflow run's attempt (cards 296, 308, 313 and 320, docs/actions.md
@@ -75,6 +76,11 @@ type PlannedJob struct {
 	// TimeoutMinutes is how long the job may run: 0 is GitHub's default
 	// (DefaultJobTimeout).
 	TimeoutMinutes int `json:"timeout_minutes,omitempty"`
+	// Permissions are what its token may do (`permissions:` of the job, else of the
+	// workflow), by the App permissions' names, pull_requests, each at read or write. One
+	// that isn't there is none, so {} is a token that may do nothing, and left out they are
+	// the repository's defaults (orgdomain.JobPermissions).
+	Permissions map[string]string `json:"permissions,omitzero"`
 }
 
 func (j PlannedJob) failsFast() bool { return j.FailFast == nil || *j.FailFast }
@@ -497,6 +503,9 @@ func (p Plan) check() error {
 			return fmt.Errorf("%w: job %q runs on an empty label", eventlog.ErrInvalid, j.Name)
 		case len(j.Labels) == 0 && (j.When == WhenAlways || j.When == WhenNotCancelled || j.If != ""):
 			return j.needsLabels()
+		}
+		if err := orgdomain.CheckJobPermissions(j.Permissions); err != nil {
+			return fmt.Errorf("job %q: %w", j.Name, err)
 		}
 		switch j.When {
 		case "", WhenSuccess, WhenAlways, WhenFailure, WhenNotCancelled, WhenNever:

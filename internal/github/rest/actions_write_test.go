@@ -267,3 +267,65 @@ func TestActionsSwitchInFork(t *testing.T) {
 		t.Errorf("a fork's workflow whose one run was deleted: %v", got)
 	}
 }
+
+// TestWorkflowPermissions (card 325): who may read and set what a workflow's token may do by
+// default, in both versions. The bodies, the 204 and the 409 are documented, who gets which
+// refusal and its words believed:
+// https://docs.github.com/en/rest/actions/permissions#set-default-workflow-permissions-for-a-repository
+func TestWorkflowPermissions(t *testing.T) {
+	t.Parallel()
+	const reader, noGrant = "Must have admin rights to Repository.", "Resource not accessible by integration"
+	const path, orgPath = "/repos/acme/api/actions/permissions/workflow", "/orgs/acme/actions/permissions/workflow"
+	const write = `{"default_workflow_permissions":"write"}`
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			f := newActionsWorld(t)
+			f.append(actionsApps + `
+{"actor":"alice","type":"app_registered","payload":{"slug":"keeper","name":"keeper","owner":"acme","url":"https://acme.test/","permissions":{"administration":"write","metadata":"read"}}}
+{"actor":"alice","type":"app_installed","payload":{"app":"keeper","org":"acme","repository_selection":"all","permissions":{"administration":"write","metadata":"read"}}}
+{"actor":"twin","type":"token_issued","payload":{"token":"keeper-token","login":"keeper[bot]"}}
+{"actor":"alice","type":"token_issued","payload":{"token":"alice-org","login":"alice","scopes":["admin:org","repo"]}}`)
+			set := func(viewer, path, body string, status int, message string) {
+				t.Helper()
+				wantStatus(t, f.send(http.MethodPut, viewer, path, body, "X-GitHub-Api-Version", version), status, message)
+			}
+			has := func(path, level string, approve bool) {
+				t.Helper()
+				r := f.get("token:alice-org", path, "X-GitHub-Api-Version", version)
+				wantStatus(t, r, http.StatusOK, "")
+				if got := r.object(t); got["default_workflow_permissions"] != level || got["can_approve_pull_request_reviews"] != approve || len(got) != 2 {
+					t.Errorf("%s: %v, want %s and %t", path, got, level, approve)
+				}
+			}
+			has(path, "read", false)
+			for _, c := range []struct {
+				viewer, path string
+				status       int
+				message      string
+			}{
+				{"", path, http.StatusUnauthorized, "Requires authentication"},
+				{"token:erin-token", path, http.StatusForbidden, reader},
+				{"token:alice-public", path, http.StatusForbidden, reader},
+				{"token:watcher-token", path, http.StatusForbidden, noGrant},
+				{"token:alice-token", path, http.StatusConflict, msgHeldByOrg},
+				{"token:keeper-token", path, http.StatusConflict, msgHeldByOrg},
+				{"token:erin-token", orgPath, http.StatusNotFound, "Not Found"},
+				{"token:alice-token", orgPath, http.StatusNotFound, "Not Found"},
+				{"token:keeper-token", orgPath, http.StatusForbidden, noGrant},
+			} {
+				set(c.viewer, c.path, write, c.status, c.message)
+			}
+			set("token:alice-org", orgPath, `{}`, http.StatusNoContent, "")
+			has(orgPath, "read", false)
+			set("token:alice-org", orgPath, `{"default_workflow_permissions":"write","can_approve_pull_request_reviews":true}`, http.StatusNoContent, "")
+			has(orgPath, "write", true)
+			has(path, "write", true)
+			set("token:keeper-token", path, `{"can_approve_pull_request_reviews":false}`, http.StatusNoContent, "")
+			has(path, "write", false)
+			// The organisation's holds one that was chosen before it.
+			set("token:alice-org", orgPath, `{"default_workflow_permissions":"read"}`, http.StatusNoContent, "")
+			has(path, "read", false)
+		})
+	}
+}

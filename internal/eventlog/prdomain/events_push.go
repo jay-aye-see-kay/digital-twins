@@ -95,6 +95,11 @@ func (p CommitsPushed) checkPushed(d *Domain, ev eventlog.Event, a access) error
 			return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, ref, other)
 		}
 	}
+	if ev.Job != 0 {
+		if path := workflowChanged(d.git(a.rs), store, p.SHA); path != "" {
+			return fmt.Errorf("%w: %w: refusing to allow a GitHub App to create or update workflow `%s` without `workflows` permission", eventlog.ErrNotAllowed, ErrWorkflowFiles, path)
+		}
+	}
 	return d.checkMove(ev, a, store, p.Branch, p.SHA)
 }
 

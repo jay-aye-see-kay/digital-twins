@@ -41,7 +41,11 @@ func appAuthTables() []string {
 		installation_id INTEGER,
 		expires_at TEXT,
 		permissions_told INTEGER NOT NULL,
-		repos_told INTEGER NOT NULL
+		repos_told INTEGER NOT NULL,
+		-- the GitHub Actions job whose token it is, which has no installation, and
+		-- whether that is over (job_token.go)
+		job_id INTEGER UNIQUE,
+		ended INTEGER NOT NULL DEFAULT 0 CHECK (ended IN (0, 1))
 	) STRICT, WITHOUT ROWID`,
 		`CREATE TABLE installation_token_permissions (
 		token TEXT NOT NULL REFERENCES installation_tokens (token) ON DELETE NO ACTION,

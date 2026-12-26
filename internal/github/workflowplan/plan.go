@@ -8,6 +8,7 @@
 package workflowplan
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -36,6 +37,9 @@ type Job struct {
 	// FailFast is set to false for a matrix that goes on when one of its jobs fails.
 	FailFast       *bool `json:"fail_fast,omitempty"`
 	TimeoutMinutes int   `json:"timeout_minutes,omitempty"` // 0 if it doesn't say
+	// Permissions are its token's, by the App permissions' names: the job's, else the
+	// workflow's, nil if neither says.
+	Permissions map[string]string `json:"permissions,omitzero"`
 }
 
 // Of plans a run of a workflow, or gives every reason it can't, never both. If an
@@ -69,6 +73,8 @@ type planner struct {
 	spent   *int
 	fates   map[string]fate // by job
 	jobs    map[string][]Job
+	// permissions are the workflow's, for a job without its own.
+	permissions *workflowfile.Permissions
 }
 
 func newPlanner(c Context) *planner {
@@ -90,6 +96,7 @@ func (p *planner) plan(w workflowfile.Workflow) Plan {
 	if w.Concurrency != nil {
 		p.refuse("concurrency", Refusal{Reason: ConcurrencyUnplanned, Detail: "a run can't be told that it waits for its turn"})
 	}
+	p.permissions = w.Permissions
 	// Those that a job needs come first, as it asks what became of them.
 	byID := map[string]workflowfile.Job{}
 	for _, j := range w.Jobs {
@@ -144,6 +151,9 @@ func (p *planner) job(j workflowfile.Job) []Job {
 	base := Job{Key: j.ID, MatrixName: j.MatrixName(), Needs: j.Needs, Condition: when}
 	if !never && !p.plannable(at, j) {
 		return nil
+	}
+	if !never { // a job that is skipped has no token
+		base.Permissions = cmp.Or(j.Permissions, p.permissions).Levels()
 	}
 	e := p.evaluator(p.needed(j.Needs))
 	e.contexts[ctxMatrix] = Map()

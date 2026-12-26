@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -348,4 +349,22 @@ func (j *JobRef) Fails() *JobRef {
 // the last, which takes the conclusion.
 func (j *JobRef) Completes(conclusion prdomain.CheckConclusion) *JobRef {
 	return j.report(prdomain.CheckCompleted, conclusion, len(j.steps)-1)
+}
+
+// Token gives the job its token, GITHUB_TOKEN, once it has started
+// (prdomain.JobTokenIssued), with this string.
+func (j *JobRef) Token(token string) *JobRef {
+	if id := j.ID(); id != 0 {
+		w := j.run.wf.repo.w
+		w.emit(orgdomain.ActionsBot, prdomain.JobTokenIssued{Repo: j.run.wf.repo.name, Job: id, Token: token})
+	}
+	return j
+}
+
+// Does has the job cause an event with its token (Token), as github-actions[bot].
+func (j *JobRef) Does(p eventlog.Payload) *JobRef {
+	if id := j.ID(); id != 0 {
+		j.run.wf.repo.w.emitDraft(eventlog.Draft{Actor: orgdomain.ActionsBot, Job: id, Payload: p})
+	}
+	return j
 }

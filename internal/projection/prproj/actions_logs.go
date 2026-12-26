@@ -174,7 +174,7 @@ func (r *Reader) jobLogs(ctx context.Context, cond string, args ...any) ([]JobLo
 			EXISTS (SELECT 1 FROM job_runners r WHERE r.run_id = c.id),
 			EXISTS (SELECT 1 FROM job_logs_deleted d WHERE d.run_id = c.id), `+ranFor+`
 		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id
-		WHERE `+cond+` ORDER BY c.id`, args...)
+		WHERE c.job IS NOT NULL AND `+cond+` ORDER BY c.id`, args...)
 	if err != nil || len(jobs) == 0 {
 		return nil, err
 	}

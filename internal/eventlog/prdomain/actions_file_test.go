@@ -35,7 +35,7 @@ func plannedFrom(t *testing.T, text []byte) (plan prdomain.Plan, ok bool) {
 	for _, j := range p.Jobs {
 		plan = append(plan, prdomain.PlannedJob{
 			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Labels: j.Labels, Needs: j.Needs, When: prdomain.JobWhen(j.When), If: j.If,
-			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes,
+			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes, Permissions: j.Permissions,
 		})
 	}
 	return plan, len(refusals) == 0

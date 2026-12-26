@@ -391,6 +391,51 @@ func (*Accepted) appsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) orgsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) reposRedeliverWebhookDeliveryRes() {}
 
+type ActionsCanApprovePullRequestReviews bool
+
+// The default workflow permissions granted to the GITHUB_TOKEN when running workflows.
+// Ref: #/components/schemas/actions-default-workflow-permissions
+type ActionsDefaultWorkflowPermissions string
+
+const (
+	ActionsDefaultWorkflowPermissionsRead  ActionsDefaultWorkflowPermissions = "read"
+	ActionsDefaultWorkflowPermissionsWrite ActionsDefaultWorkflowPermissions = "write"
+)
+
+// AllValues returns all ActionsDefaultWorkflowPermissions values.
+func (ActionsDefaultWorkflowPermissions) AllValues() []ActionsDefaultWorkflowPermissions {
+	return []ActionsDefaultWorkflowPermissions{
+		ActionsDefaultWorkflowPermissionsRead,
+		ActionsDefaultWorkflowPermissionsWrite,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActionsDefaultWorkflowPermissions) MarshalText() ([]byte, error) {
+	switch s {
+	case ActionsDefaultWorkflowPermissionsRead:
+		return []byte(s), nil
+	case ActionsDefaultWorkflowPermissionsWrite:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActionsDefaultWorkflowPermissions) UnmarshalText(data []byte) error {
+	switch ActionsDefaultWorkflowPermissions(data) {
+	case ActionsDefaultWorkflowPermissionsRead:
+		*s = ActionsDefaultWorkflowPermissionsRead
+		return nil
+	case ActionsDefaultWorkflowPermissionsWrite:
+		*s = ActionsDefaultWorkflowPermissionsWrite
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 type ActionsDeleteWorkflowRunLogsForbidden BasicError
 
 func (*ActionsDeleteWorkflowRunLogsForbidden) actionsDeleteWorkflowRunLogsRes() {}
@@ -472,6 +517,32 @@ func (s *ActionsDownloadWorkflowRunLogsFound) SetLocation(val OptString) {
 
 // ActionsEnableWorkflowNoContent is response for ActionsEnableWorkflow operation.
 type ActionsEnableWorkflowNoContent struct{}
+
+// Ref: #/components/schemas/actions-get-default-workflow-permissions
+type ActionsGetDefaultWorkflowPermissions struct {
+	DefaultWorkflowPermissions   ActionsDefaultWorkflowPermissions   `json:"default_workflow_permissions"`
+	CanApprovePullRequestReviews ActionsCanApprovePullRequestReviews `json:"can_approve_pull_request_reviews"`
+}
+
+// GetDefaultWorkflowPermissions returns the value of DefaultWorkflowPermissions.
+func (s *ActionsGetDefaultWorkflowPermissions) GetDefaultWorkflowPermissions() ActionsDefaultWorkflowPermissions {
+	return s.DefaultWorkflowPermissions
+}
+
+// GetCanApprovePullRequestReviews returns the value of CanApprovePullRequestReviews.
+func (s *ActionsGetDefaultWorkflowPermissions) GetCanApprovePullRequestReviews() ActionsCanApprovePullRequestReviews {
+	return s.CanApprovePullRequestReviews
+}
+
+// SetDefaultWorkflowPermissions sets the value of DefaultWorkflowPermissions.
+func (s *ActionsGetDefaultWorkflowPermissions) SetDefaultWorkflowPermissions(val ActionsDefaultWorkflowPermissions) {
+	s.DefaultWorkflowPermissions = val
+}
+
+// SetCanApprovePullRequestReviews sets the value of CanApprovePullRequestReviews.
+func (s *ActionsGetDefaultWorkflowPermissions) SetCanApprovePullRequestReviews(val ActionsCanApprovePullRequestReviews) {
+	s.CanApprovePullRequestReviews = val
+}
 
 type ActionsListJobsForWorkflowRunAttemptOK struct {
 	TotalCount int   `json:"total_count"`
@@ -838,6 +909,47 @@ func (s *ActionsReRunWorkflowReq) GetEnableDebugLogging() OptBool {
 // SetEnableDebugLogging sets the value of EnableDebugLogging.
 func (s *ActionsReRunWorkflowReq) SetEnableDebugLogging(val OptBool) {
 	s.EnableDebugLogging = val
+}
+
+// Ref: #/components/schemas/actions-set-default-workflow-permissions
+type ActionsSetDefaultWorkflowPermissions struct {
+	DefaultWorkflowPermissions   OptActionsDefaultWorkflowPermissions   `json:"default_workflow_permissions"`
+	CanApprovePullRequestReviews OptActionsCanApprovePullRequestReviews `json:"can_approve_pull_request_reviews"`
+}
+
+// GetDefaultWorkflowPermissions returns the value of DefaultWorkflowPermissions.
+func (s *ActionsSetDefaultWorkflowPermissions) GetDefaultWorkflowPermissions() OptActionsDefaultWorkflowPermissions {
+	return s.DefaultWorkflowPermissions
+}
+
+// GetCanApprovePullRequestReviews returns the value of CanApprovePullRequestReviews.
+func (s *ActionsSetDefaultWorkflowPermissions) GetCanApprovePullRequestReviews() OptActionsCanApprovePullRequestReviews {
+	return s.CanApprovePullRequestReviews
+}
+
+// SetDefaultWorkflowPermissions sets the value of DefaultWorkflowPermissions.
+func (s *ActionsSetDefaultWorkflowPermissions) SetDefaultWorkflowPermissions(val OptActionsDefaultWorkflowPermissions) {
+	s.DefaultWorkflowPermissions = val
+}
+
+// SetCanApprovePullRequestReviews sets the value of CanApprovePullRequestReviews.
+func (s *ActionsSetDefaultWorkflowPermissions) SetCanApprovePullRequestReviews(val OptActionsCanApprovePullRequestReviews) {
+	s.CanApprovePullRequestReviews = val
+}
+
+// ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationNoContent is response for ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization operation.
+type ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationNoContent struct{}
+
+// ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryConflict is response for ActionsSetGithubActionsDefaultWorkflowPermissionsRepository operation.
+type ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryConflict struct{}
+
+func (*ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryConflict) actionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes() {
+}
+
+// ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent is response for ActionsSetGithubActionsDefaultWorkflowPermissionsRepository operation.
+type ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent struct{}
+
+func (*ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent) actionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes() {
 }
 
 type ActivityCheckRepoIsStarredByAuthenticatedUserForbidden BasicError
@@ -31329,6 +31441,144 @@ func (o OptAPIOverviewSSHKeyFingerprints) Get() (v APIOverviewSSHKeyFingerprints
 
 // Or returns value if set, or given parameter if does not.
 func (o OptAPIOverviewSSHKeyFingerprints) Or(d APIOverviewSSHKeyFingerprints) APIOverviewSSHKeyFingerprints {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptActionsCanApprovePullRequestReviews returns new OptActionsCanApprovePullRequestReviews with value set to v.
+func NewOptActionsCanApprovePullRequestReviews(v ActionsCanApprovePullRequestReviews) OptActionsCanApprovePullRequestReviews {
+	return OptActionsCanApprovePullRequestReviews{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptActionsCanApprovePullRequestReviews is optional ActionsCanApprovePullRequestReviews.
+type OptActionsCanApprovePullRequestReviews struct {
+	Value ActionsCanApprovePullRequestReviews
+	Set   bool
+}
+
+// IsSet returns true if OptActionsCanApprovePullRequestReviews was set.
+func (o OptActionsCanApprovePullRequestReviews) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptActionsCanApprovePullRequestReviews) Reset() {
+	var v ActionsCanApprovePullRequestReviews
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptActionsCanApprovePullRequestReviews) SetTo(v ActionsCanApprovePullRequestReviews) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptActionsCanApprovePullRequestReviews) Get() (v ActionsCanApprovePullRequestReviews, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptActionsCanApprovePullRequestReviews) Or(d ActionsCanApprovePullRequestReviews) ActionsCanApprovePullRequestReviews {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptActionsDefaultWorkflowPermissions returns new OptActionsDefaultWorkflowPermissions with value set to v.
+func NewOptActionsDefaultWorkflowPermissions(v ActionsDefaultWorkflowPermissions) OptActionsDefaultWorkflowPermissions {
+	return OptActionsDefaultWorkflowPermissions{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptActionsDefaultWorkflowPermissions is optional ActionsDefaultWorkflowPermissions.
+type OptActionsDefaultWorkflowPermissions struct {
+	Value ActionsDefaultWorkflowPermissions
+	Set   bool
+}
+
+// IsSet returns true if OptActionsDefaultWorkflowPermissions was set.
+func (o OptActionsDefaultWorkflowPermissions) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptActionsDefaultWorkflowPermissions) Reset() {
+	var v ActionsDefaultWorkflowPermissions
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptActionsDefaultWorkflowPermissions) SetTo(v ActionsDefaultWorkflowPermissions) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptActionsDefaultWorkflowPermissions) Get() (v ActionsDefaultWorkflowPermissions, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptActionsDefaultWorkflowPermissions) Or(d ActionsDefaultWorkflowPermissions) ActionsDefaultWorkflowPermissions {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptActionsSetDefaultWorkflowPermissions returns new OptActionsSetDefaultWorkflowPermissions with value set to v.
+func NewOptActionsSetDefaultWorkflowPermissions(v ActionsSetDefaultWorkflowPermissions) OptActionsSetDefaultWorkflowPermissions {
+	return OptActionsSetDefaultWorkflowPermissions{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptActionsSetDefaultWorkflowPermissions is optional ActionsSetDefaultWorkflowPermissions.
+type OptActionsSetDefaultWorkflowPermissions struct {
+	Value ActionsSetDefaultWorkflowPermissions
+	Set   bool
+}
+
+// IsSet returns true if OptActionsSetDefaultWorkflowPermissions was set.
+func (o OptActionsSetDefaultWorkflowPermissions) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptActionsSetDefaultWorkflowPermissions) Reset() {
+	var v ActionsSetDefaultWorkflowPermissions
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptActionsSetDefaultWorkflowPermissions) SetTo(v ActionsSetDefaultWorkflowPermissions) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptActionsSetDefaultWorkflowPermissions) Get() (v ActionsSetDefaultWorkflowPermissions, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptActionsSetDefaultWorkflowPermissions) Or(d ActionsSetDefaultWorkflowPermissions) ActionsSetDefaultWorkflowPermissions {
 	if v, ok := o.Get(); ok {
 		return v
 	}

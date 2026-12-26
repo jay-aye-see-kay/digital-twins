@@ -122,6 +122,7 @@ type checkSuite struct {
 	plan    Plan
 	run     int64
 	created time.Time
+	from    runOrigin // whose branch it is of
 	// Its latest attempt: its number, from 1, when it was asked for, whether it was asked
 	// to stop, and its jobs that exist, by place: until one that isn't run again has been
 	// copied (checkSuite.copying), the last attempt's.

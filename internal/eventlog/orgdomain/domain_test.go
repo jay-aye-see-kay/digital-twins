@@ -249,6 +249,7 @@ func membershipSteps() []step {
 // one.
 func tokenSteps() []step {
 	return []step{
+		{"alice", orgdomain.WorkflowPermissionsSet{Org: "acme", Default: new("write"), Approve: new(true)}},
 		{"bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}},
 		{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
 		{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}},

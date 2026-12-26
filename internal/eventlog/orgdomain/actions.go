@@ -10,9 +10,8 @@ import (
 // "Identifiers"): every world has it without a registration event, as
 // GitHub has it in every account. Its slug, ID and owner are believed, from
 // GitHub's public App of that slug (GET /apps/github-actions), not captured
-// (card 147). Its bot acts only through the seed and the control plane: no
-// token can be issued for it and it can't be installed, so no API request
-// acts as GitHub Actions.
+// (card 147). It can't be installed, and no token is issued for it but a job's
+// own (job_token.go), so an API request acts as it only for a job.
 const (
 	// ActionsApp is the built-in App's slug.
 	ActionsApp = "github-actions"

@@ -121,11 +121,13 @@ func tellWorkflowRuns(api, scratch *story.RepoRef) {
 		return prdomain.PlannedJob{Key: key, Needs: needs}
 	}
 	report := planned("report", "deploy")
+	report.Permissions = map[string]string{"checks": "write"}
 	report.When = prdomain.WhenAlways
 	const path = ".github/workflows/ci.yml"
 	run := api.Workflow(path, "CI").By("bob").PlansJobs(planned("test"), planned("deploy", "test"), report).Run(api.RefSHA("checked"), "push")
 	run.Job("test").Steps("Set up job", "Test").Starts().Fails()
-	run.Job("report").Starts()
+	run.Job("report").Starts().Token("report-job").
+		Does(prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: api.RefSHA("checked"), Name: "coverage", Conclusion: prdomain.ConclusionFailure})
 	// One whose job tells its log by its steps, all of which are deleted (card 317).
 	logged := api.Workflow(path, "CI").By("bob").Plans("build", "lint").Run(api.RefSHA("checked"), "push")
 	logged.Job("build").Steps("Set up job", "Build").Logs("ready\n", "built\n").Starts().Succeeds()
@@ -133,7 +135,7 @@ func tellWorkflowRuns(api, scratch *story.RepoRef) {
 	logged.DeleteLogs("alice")
 	// One cancelled, whose build has five minutes to end, and then by force (card 308).
 	stopped := api.Workflow(path, "CI").By("bob").PlansJobs(planned("build"), planned("lint"), planned("ship", "build")).Run(api.RefSHA("checked"), "push")
-	stopped.Job("build").Steps("Set up job", "Build", "Tidy").Starts()
+	stopped.Job("build").Steps("Set up job", "Build", "Tidy").Starts().Token("stopped-job")
 	stopped.Cancel("alice").ForceCancel("bob")
 	// One run again three times (card 313): what failed and needs it, all, and one job of a
 	// matrix, whose other failed.

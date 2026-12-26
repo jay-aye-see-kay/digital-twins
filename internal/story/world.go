@@ -139,13 +139,19 @@ func (w *World) emit(actor string, p eventlog.Payload) {
 // number is the database ID of what it created). It returns the zero event
 // once the story has failed.
 func (w *World) emitEvent(actor string, p eventlog.Payload) eventlog.Event {
+	return w.emitDraft(eventlog.Draft{Actor: actor, Payload: p})
+}
+
+// emitDraft is emitEvent, of a draft without its time.
+func (w *World) emitDraft(d eventlog.Draft) eventlog.Event {
 	if !w.ok() {
 		return eventlog.Event{}
 	}
 	at := w.cursor
-	ev, err := w.log.Append(eventlog.Draft{Actor: actor, At: at, Payload: p})
+	d.At = at
+	ev, err := w.log.Append(d)
 	if err != nil {
-		w.fail(fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, p.EventType(), actor, at.Format(time.RFC3339), err))
+		w.fail(fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, d.Payload.EventType(), d.Actor, at.Format(time.RFC3339), err))
 		return eventlog.Event{}
 	}
 	w.cursor = at.Add(w.step)

@@ -50,3 +50,12 @@ actions/re-run-workflow-failed-jobs     | repo | - | actions=write | allowed | w
 actions/re-run-job-for-workflow-run     | repo | - | actions=write | allowed | workflow_run_rerequested
 actions/get-workflow-run-attempt            | repo | - | actions=read
 actions/list-jobs-for-workflow-run-attempt  | repo | - | actions=read
+
+# What a job's token may do by default (card 325). Scopes, permissions and who may: each
+# operation's page says so (documented, read 2026-12-27): repo and "Administration" of a
+# repository, admin:org and of an organisation. An App on an organisation's: as its other
+# settings.
+actions/get-github-actions-default-workflow-permissions-repository   | repo      | - | administration=read
+actions/set-github-actions-default-workflow-permissions-repository   | repo      | - | administration=write              | allowed    | workflow_permissions_set
+actions/get-github-actions-default-workflow-permissions-organization | admin:org | - | organization_administration=read
+actions/set-github-actions-default-workflow-permissions-organization | admin:org | - | organization_administration=write | unmodelled | workflow_permissions_set

@@ -18,6 +18,8 @@ type CheckRunState struct {
 	ID, RepoID, SuiteID, AppID int64
 	HeadSHA                    string
 	Status                     prdomain.CheckStatus
+	// Job says it is a GitHub Actions job, and not one a job made with its token.
+	Job bool
 }
 
 // CheckRunState is the check run with the ID, or ErrNotFound.
@@ -28,8 +30,8 @@ func (r *Reader) CheckRunState(ctx context.Context, id int64) (CheckRunState, er
 	}
 	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (CheckRunState, error) {
 		var s CheckRunState
-		return s, scanErr(rows.Scan(&s.ID, &s.RepoID, &s.SuiteID, &s.AppID, &s.HeadSHA, &s.Status))
-	}, `SELECT c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END
+		return s, scanErr(rows.Scan(&s.ID, &s.RepoID, &s.SuiteID, &s.AppID, &s.HeadSHA, &s.Status, &s.Job))
+	}, `SELECT c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, c.job IS NOT NULL
 		FROM check_runs c WHERE c.id = ?`, id)
 	if err != nil {
 		return CheckRunState{}, err

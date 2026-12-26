@@ -157,6 +157,36 @@ func (UnimplementedHandler) ActionsForceCancelWorkflowRun(ctx context.Context, p
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsGetGithubActionsDefaultWorkflowPermissionsOrganization implements actions/get-github-actions-default-workflow-permissions-organization operation.
+//
+// Gets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in an
+// organization, as well as whether GitHub Actions can submit approving pull request reviews. For more
+// information, see "[Setting the permissions of the GITHUB_TOKEN for your organization]."
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+//
+// GET /orgs/{org}/actions/permissions/workflow
+//
+// [Setting the permissions of the GITHUB_TOKEN for your organization]: https://docs.github.com/organizations/managing-organization-settings/disabling-or-limiting-github-actions-for-your-organization#setting-the-permissions-of-the-github_token-for-your-organization
+func (UnimplementedHandler) ActionsGetGithubActionsDefaultWorkflowPermissionsOrganization(ctx context.Context, params ActionsGetGithubActionsDefaultWorkflowPermissionsOrganizationParams) (r *ActionsGetDefaultWorkflowPermissions, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsGetGithubActionsDefaultWorkflowPermissionsRepository implements actions/get-github-actions-default-workflow-permissions-repository operation.
+//
+// Gets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in a
+// repository, as well as if GitHub Actions can submit approving pull request reviews. For more
+// information, see "[Setting the permissions of the GITHUB_TOKEN for your repository]."
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/permissions/workflow
+//
+// [Setting the permissions of the GITHUB_TOKEN for your repository]: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#setting-the-permissions-of-the-github_token-for-your-repository
+func (UnimplementedHandler) ActionsGetGithubActionsDefaultWorkflowPermissionsRepository(ctx context.Context, params ActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryParams) (r *ActionsGetDefaultWorkflowPermissions, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsGetJobForWorkflowRun implements actions/get-job-for-workflow-run operation.
 //
 // Gets a specific job in a workflow run.
@@ -349,6 +379,37 @@ func (UnimplementedHandler) ActionsReRunWorkflow(ctx context.Context, req OptNil
 // POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs
 func (UnimplementedHandler) ActionsReRunWorkflowFailedJobs(ctx context.Context, req OptNilActionsReRunWorkflowFailedJobsReq, params ActionsReRunWorkflowFailedJobsParams) error {
 	return ht.ErrNotImplemented
+}
+
+// ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization implements actions/set-github-actions-default-workflow-permissions-organization operation.
+//
+// Sets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in an
+// organization, and sets if GitHub Actions can submit approving pull request reviews. For more
+// information, see "[Setting the permissions of the GITHUB_TOKEN for your organization]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint.
+//
+// PUT /orgs/{org}/actions/permissions/workflow
+//
+// [Setting the permissions of the GITHUB_TOKEN for your organization]: https://docs.github.com/organizations/managing-organization-settings/disabling-or-limiting-github-actions-for-your-organization#setting-the-permissions-of-the-github_token-for-your-organization
+func (UnimplementedHandler) ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization(ctx context.Context, req OptActionsSetDefaultWorkflowPermissions, params ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationParams) error {
+	return ht.ErrNotImplemented
+}
+
+// ActionsSetGithubActionsDefaultWorkflowPermissionsRepository implements actions/set-github-actions-default-workflow-permissions-repository operation.
+//
+// Sets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in a
+// repository, and sets if GitHub Actions can submit approving pull request reviews. For more
+// information, see "[Setting the permissions of the GITHUB_TOKEN for your repository]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/permissions/workflow
+//
+// [Setting the permissions of the GITHUB_TOKEN for your repository]: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#setting-the-permissions-of-the-github_token-for-your-repository
+func (UnimplementedHandler) ActionsSetGithubActionsDefaultWorkflowPermissionsRepository(ctx context.Context, req *ActionsSetDefaultWorkflowPermissions, params ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryParams) (r ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes, _ error) {
+	return r, ht.ErrNotImplemented
 }
 
 // ActivityCheckRepoIsStarredByAuthenticatedUser implements activity/check-repo-is-starred-by-authenticated-user operation.

@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -40,7 +39,7 @@ func workflowRun() Family {
 		}),
 		prdomain.TypeCheckRunUpdated: before(func(ctx context.Context, t *Tick, p prdomain.CheckRunUpdated) (After, error) {
 			job, err := t.checkRunState(ctx, p.Run)
-			if err != nil || job.AppID != orgdomain.ActionsAppID {
+			if err != nil || !job.Job {
 				return nil, err
 			}
 			was, err := t.workflowRunState(ctx, job.SuiteID)

@@ -332,9 +332,9 @@ func checkLevels(perms map[string]string) error {
 // 0 for anything else.
 func LevelRank(level string) int {
 	switch level {
-	case "read":
+	case levelRead:
 		return 1
-	case "write":
+	case levelWrite:
 		return 2
 	case "admin":
 		return 3

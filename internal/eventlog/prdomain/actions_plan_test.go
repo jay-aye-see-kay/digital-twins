@@ -357,7 +357,7 @@ func TestRunToldOrLeftToTheTwin(t *testing.T) { //nolint:funlen // one log, told
 		t.Fatal(err)
 	}
 	for _, ev := range events {
-		got, err := byHand.Append(eventlog.Draft{Actor: ev.Actor, At: ev.At, Payload: ev.Payload})
+		got, err := byHand.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload})
 		if err != nil || got.Seq != ev.Seq {
 			t.Fatalf("event %d told by hand: %d, %v", ev.Seq, got.Seq, err)
 		}

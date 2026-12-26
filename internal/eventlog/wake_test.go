@@ -408,7 +408,7 @@ func TestDeadlinesAppendedAgain(t *testing.T) {
 		if _, err := again.SetClock(ev.At); err != nil {
 			t.Fatal(err)
 		}
-		got, err := again.Append(eventlog.Draft{Actor: ev.Actor, At: ev.At, Payload: ev.Payload})
+		got, err := again.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload})
 		if err != nil || got.Seq != ev.Seq {
 			t.Fatalf("event %d: %+v, %v", i+1, got, err)
 		}

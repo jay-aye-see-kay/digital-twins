@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // GitHub Actions (cards 146, 296, 308, 309 and 313). A workflow run is a check suite of
@@ -35,6 +36,7 @@ func actionsFeature() feature {
 			prdomain.TypeWorkflowRunCancelRequested: handle(applyWorkflowRunCancelRequested),
 			prdomain.TypeWorkflowRunRerequested:     handle(applyWorkflowRunRerequested),
 			prdomain.TypeWorkflowRunDeleted:         handle(applyWorkflowRunDeleted),
+			prdomain.TypeJobTokenIssued:             handle(applyJobTokenIssued),
 			prdomain.TypeWorkflowDisabled: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.WorkflowDisabled) error {
 				return switchWorkflow(ctx, tx, ev, p.Repo, p.Path, prdomain.WorkflowDisabledManually)
 			}),
@@ -47,6 +49,7 @@ func actionsFeature() feature {
 			prdomain.TypeWorkflowRunCancelRequested: none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowRunRerequested:     none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowRunDeleted:         none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
+			prdomain.TypeJobTokenIssued:             none(projection.Believed, "a credential, not something GitHub shows"),
 			prdomain.TypeWorkflowDisabled:           none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
 			prdomain.TypeWorkflowEnabled:            none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
 		},
@@ -114,6 +117,7 @@ func actionsTables() []string {
 		continue_on_error INTEGER NOT NULL CHECK (continue_on_error IN (0, 1)),
 		fail_fast INTEGER CHECK (fail_fast IN (0, 1)), -- NULL where the plan doesn't say
 		timeout_minutes INTEGER NOT NULL,
+		permissions TEXT, -- of its token, a JSON object: NULL for the repository's defaults
 		PRIMARY KEY (suite_id, pos),
 		UNIQUE (suite_id, name)
 	) STRICT, WITHOUT ROWID`,
@@ -193,9 +197,17 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 		if err != nil {
 			return fmt.Errorf("%w: job %q's needs: %w", projection.ErrApply, j.Name, err)
 		}
-		if err := exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, i+1, j.Key, j.Name, j.MatrixName, string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
-			j.FailFast, j.TimeoutMinutes); err != nil {
+		var permissions *string
+		if j.Permissions != nil {
+			data, err := json.Marshal(j.Permissions)
+			if err != nil {
+				return fmt.Errorf("%w: job %q's permissions: %w", projection.ErrApply, j.Name, err)
+			}
+			permissions = new(string(data))
+		}
+		if err := exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, i+1, j.Key, j.Name, j.MatrixName, string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
+			j.FailFast, j.TimeoutMinutes, permissions); err != nil {
 			return err
 		}
 	}
@@ -390,6 +402,11 @@ func reportJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.Ch
 			return err
 		}
 	}
+	if p.Conclusion != "" {
+		if err := orgproj.EndJobToken(ctx, tx, ev, p.Run); err != nil {
+			return fmt.Errorf("end the job's token: %w", err)
+		}
+	}
 	if err := errors.Join(setSteps(ctx, tx, p.Run, p.Steps), reportLogs(ctx, tx, p)); err != nil {
 		return err
 	}
@@ -440,6 +457,33 @@ func setSteps(ctx context.Context, tx *sql.Tx, run int64, steps []prdomain.Check
 			started, completed, s.ExternalID); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// applyJobTokenIssued gives a job its token, which may do what the job's plan, the
+// repository's settings and where the run is from come to now (prdomain.JobTokenPermissions).
+func applyJobTokenIssued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.JobTokenIssued) error {
+	var suite, repo int64
+	var place int
+	var event string
+	var fork bool
+	// A pull request's fork that was deleted since is no repository (NULL): a fork still.
+	if err := tx.QueryRowContext(ctx, `SELECT c.suite_id, c.repo_id, c.job, wr.event, wr.head_repo_id IS NOT c.repo_id
+		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ?`, p.Job).Scan(&suite, &repo, &place, &event, &fork); err != nil {
+		return fmt.Errorf("%w: job %d: %w", projection.ErrApply, p.Job, err)
+	}
+	plan, err := workflowPlan(ctx, tx, suite)
+	if err != nil {
+		return err
+	}
+	settings, err := orgproj.WorkflowPermissionsOf(ctx, tx, repo)
+	if err != nil {
+		return fmt.Errorf("the repository's workflow permissions: %w", err)
+	}
+	perms := prdomain.JobTokenPermissions(plan[place-1], settings, fork && prdomain.ForkReadOnly(event))
+	if err := orgproj.AddJobToken(ctx, tx, ev, p.Token, p.Job, repo, perms); err != nil {
+		return fmt.Errorf("add the job's token: %w", err)
 	}
 	return nil
 }

@@ -210,7 +210,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // response after authentication; a 401 and an unknown route have none).
 func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, path string, cred auth.Credential) {
 	viewer := cred.Viewer
-	m, err := h.meters.For(r.Context(), r, viewer)
+	m, err := h.meters.For(r.Context(), r, cred)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody{Message: "twin error: " + err.Error(), Operation: op.id, Status: "500"})
 		return

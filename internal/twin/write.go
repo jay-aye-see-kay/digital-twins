@@ -20,7 +20,8 @@ func (t *Twin) Writer() Writer { return Writer{t: t} }
 // Append appends one event caused by the credential's viewer
 // (engine.Held.Append), and for an installation token through its installation
 // (eventlog.Event.Installation: the domains bound the bot's reach by it, so
-// no handler can widen a token to another installation's account). A broken log is
+// no handler can widen a token to another installation's account), or as the job
+// whose token it is (eventlog.Event.Job). A broken log is
 // ErrBroken, which the server answers with a 500.
 func (w Writer) Append(c orgproj.Credential, p eventlog.Payload) (eventlog.Event, error) {
 	return w.t.held.Append(draft(c, p)) //nolint:wrapcheck // it names the event
@@ -50,7 +51,7 @@ func (w Writer) AppendAll(c orgproj.Credential, ps ...eventlog.Payload) (events 
 func draft(c orgproj.Credential, p eventlog.Payload) eventlog.Draft {
 	d := eventlog.Draft{Actor: string(c.Viewer), Payload: p}
 	if c.Installation != nil {
-		d.Installation = c.Installation.Installation
+		d.Installation, d.Job = c.Installation.Installation, c.Installation.Job
 	}
 	return d
 }

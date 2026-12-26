@@ -137,7 +137,7 @@ func (l *Log) Append(d Draft) (Event, error) {
 		}
 		at, stamped = now, true
 	}
-	ev := Event{At: at, Actor: d.Actor, Installation: d.Installation, Payload: d.Payload}
+	ev := Event{At: at, Actor: d.Actor, Installation: d.Installation, Job: d.Job, Payload: d.Payload}
 	if err := l.precheck(ev); err != nil {
 		return Event{}, err
 	}
@@ -416,7 +416,7 @@ func (l *Log) deadline() (Event, bool) {
 			at = l.events[n-1].At
 		}
 		if !found || at.Before(next.At) {
-			next, found = Event{At: at, Actor: d.Actor, Installation: d.Installation, Payload: d.Payload}, true
+			next, found = Event{At: at, Actor: d.Actor, Installation: d.Installation, Job: d.Job, Payload: d.Payload}, true
 		}
 	}
 	return next, found
@@ -451,7 +451,7 @@ func (l *Log) repeated(ev Event) (Event, bool) {
 func (l *Log) follow(last Event) (Event, bool) {
 	for _, f := range l.followers {
 		if d, ok := f.Follow(last); ok {
-			return Event{At: last.At, Actor: d.Actor, Installation: d.Installation, Payload: d.Payload}, true
+			return Event{At: last.At, Actor: d.Actor, Installation: d.Installation, Job: d.Job, Payload: d.Payload}, true
 		}
 	}
 	return Event{}, false
@@ -527,6 +527,9 @@ func (l *Log) precheck(ev Event) error {
 	}
 	if ev.Installation < 0 {
 		return fmt.Errorf("%w: installation %d", ErrInvalid, ev.Installation)
+	}
+	if ev.Job < 0 {
+		return fmt.Errorf("%w: job %d", ErrInvalid, ev.Job)
 	}
 	reg, ok := l.types[ev.Type()]
 	if !ok {
