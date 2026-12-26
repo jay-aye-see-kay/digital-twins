@@ -213,8 +213,14 @@ func (ServiceCreated) Refusals(there int) []pipedomain.Refusal {
 	return nil
 }
 
-// Refusals is why there can be no such service.
-func (s Service) Refusals() []pipedomain.Refusal {
+// Rescoped says whether the service is about other things than it was.
+func (s Service) Rescoped(was Service) bool {
+	return s.Scope != was.Scope || !slices.Equal(s.Pipelines, was.Pipelines) || !slices.Equal(s.Clusters, was.Clusters)
+}
+
+// Refusals is why a service can't be made so, or changed to be, if was isn't nil. What it was
+// about already is let be: the pipelines that a scope named may have been deleted since.
+func (s Service) Refusals(was *Service) []pipedomain.Refusal {
 	var all []pipedomain.Refusal
 	at, err := url.Parse(s.URL)
 	switch {
@@ -238,7 +244,9 @@ func (s Service) Refusals() []pipedomain.Refusal {
 			all = append(all, refuse("build_states."+state, "is unknown"))
 		}
 	}
-	all = append(all, s.scopeRefusals()...)
+	if was == nil || s.Rescoped(*was) {
+		all = append(all, s.scopeRefusals()...)
+	}
 	switch {
 	case s.Token == nil || *s.Token == "":
 		all = append(all, unsaid("settings.token", "no page says which token a webhook has that was given none"))

@@ -152,7 +152,7 @@ func (p ServiceCreated) check(d *Domain, ev eventlog.Event) error {
 			there++
 		}
 	}
-	return pipedomain.Refused(append(p.Refusals(there), Made(p.Options).Refusals()...)) //nolint:wrapcheck // as above
+	return pipedomain.Refused(append(p.Refusals(there), Made(p.Options).Refusals(nil)...)) //nolint:wrapcheck // as above
 }
 
 func (p ServiceCreated) apply(d *Domain) {
@@ -177,7 +177,7 @@ func (p ServiceUpdated) check(d *Domain, ev eventlog.Event) error {
 	if err := d.refer(p.Organization, p.Options); err != nil {
 		return err
 	}
-	return pipedomain.Refused(was.With(p.Options).Refusals()) //nolint:wrapcheck // it says what it is
+	return pipedomain.Refused(was.With(p.Options).Refusals(was)) //nolint:wrapcheck // it says what it is
 }
 
 func (p ServiceUpdated) apply(d *Domain) {

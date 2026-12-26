@@ -84,9 +84,9 @@ func (r *callRules) Owes(ev eventlog.Event) ([]outbox.Call, error) {
 		body := fmt.Sprintf(`{"door":%q}`, p.Door)
 		return []outbox.Call{{
 			URL: r.base + "/chime", Body: []byte(body), Due: ev.At, About: calling{Door: p.Door},
-			Stamp: func(at time.Time) []outbox.Header {
+			Stamp: func(at time.Time, body []byte) []outbox.Header {
 				stamp := strconv.FormatInt(at.Unix(), 10)
-				return []outbox.Header{{Name: "X-Chime-Signature", Value: "timestamp=" + stamp + ",signature=" + chimeSign(stamp, body)}}
+				return []outbox.Header{{Name: "X-Chime-Signature", Value: "timestamp=" + stamp + ",signature=" + chimeSign(stamp, string(body))}}
 			},
 		}}, nil
 	case bellAnswered:

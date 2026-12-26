@@ -86,7 +86,8 @@ const (
 // Header is one header of a call's request, spelt as it is sent.
 type Header struct{ Name, Value string }
 
-// Call is one request owed, frozen when it was caused, but for its Stamp.
+// Call is one request owed, frozen when it was caused, but for its Stamp and, of a past
+// one, how its Body is kept.
 type Call struct {
 	// ID is the outbox's to give: the n'th call (from 1) that the event with
 	// sequence s causes is 1000s+n, so IDs rise in the order calls are owed. Seq is s.
@@ -98,10 +99,16 @@ type Call struct {
 	InsecureSSL bool
 	Headers     []Header
 	Body        []byte
+	// Make, if not nil, makes the Body, which is nil until then. A call that is owed has it
+	// made at once. One that is past keeps what it is made of, as few of a long log's
+	// are ever looked at: it is made as somebody lists it (Read), and as it is owed again.
+	// It must be a pure function of what it holds, which nothing may change: it is run
+	// without the twin, and more than once.
+	Make func() ([]byte, error)
 	// Stamp, if not nil, is the headers that say when the call is sent, such as a
-	// signature over the time: they go after Headers, and are made as it is taken to be
+	// signature of the body and the time: they go after Headers, and are made as it is taken to be
 	// sent, for the clock's now. It must be a pure function.
-	Stamp func(at time.Time) []Header
+	Stamp func(at time.Time, body []byte) []Header
 	// Due is when it is to be sent. One that is reordered may wait longer (turn).
 	Due time.Time
 	// State is the outbox's.
@@ -201,17 +208,44 @@ func (o *Outbox) Observe(ev eventlog.Event) error {
 }
 
 // Calls are all of them, oldest first. Their bodies are the outbox's own: don't
-// change them.
+// change them. A past one's may have to be made yet (Call.Make).
 func (o *Outbox) Calls() []Call { return slices.Clone(o.calls) }
 
-// Read is Calls for who doesn't hold the twin.
+// Read is Calls for who doesn't hold the twin, with every body made. The twin isn't held
+// while they are.
 func (o *Outbox) Read() ([]Call, error) {
+	calls, err := o.current()
+	if err != nil {
+		return nil, err
+	}
+	for i := range calls {
+		if err := complete(&calls[i]); err != nil {
+			return nil, err
+		}
+	}
+	return calls, nil
+}
+
+func (o *Outbox) current() ([]Call, error) {
 	o.held.Lock()
 	defer o.held.Unlock()
 	if err := o.healthy(); err != nil {
 		return nil, err
 	}
 	return o.Calls(), nil
+}
+
+// complete has the call's body made, if it isn't yet.
+func complete(c *Call) error {
+	if c.Make == nil {
+		return nil
+	}
+	body, err := c.Make()
+	if err != nil {
+		return fmt.Errorf("%w: the body of delivery %d: %w", ErrRule, c.ID, err)
+	}
+	c.Body, c.Make = body, nil
+	return nil
 }
 
 // Find is the call with the ID.

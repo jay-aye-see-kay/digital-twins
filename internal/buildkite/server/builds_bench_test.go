@@ -79,6 +79,16 @@ func BenchmarkLoadWebhooks(b *testing.B) {
 	}
 }
 
+// BenchmarkListWebhooks lists them, whose bodies are made for it.
+func BenchmarkListWebhooks(b *testing.B) {
+	h := big(b, thousand(b, "http://127.0.0.1:1/"))
+	for b.Loop() {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/_twin/webhooks", nil))
+		b.ReportMetric(float64(w.Body.Len())/1e6, "MB")
+	}
+}
+
 // BenchmarkListBuilds reads a page of a hundred of them, which is a tenth of what an
 // analytics job reads.
 func BenchmarkListBuilds(b *testing.B) {

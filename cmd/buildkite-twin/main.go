@@ -126,7 +126,7 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		return fmt.Errorf("blob directory: %w", err)
 	}
 	defer cleanup()
-	t, err := o.newTwin(stderr, ln.Addr(), blobs)
+	t, err := o.newTwin(stderr, ln.Addr(), blobs) //nolint:contextcheck // twin.New takes no context: the projection is an eventlog.Observer, which has none to take
 	if err != nil {
 		return err
 	}

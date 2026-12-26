@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -23,7 +24,10 @@ import (
 // webhook's receiver is told no secret of a pipeline.
 
 // WebhookBodies renders them: the webhook.Renderer that a twin is given.
-type WebhookBodies struct{ api string }
+type WebhookBodies struct {
+	api        string
+	configured configurations
+}
 
 var _ webhook.Renderer = (*WebhookBodies)(nil)
 
@@ -61,63 +65,79 @@ type pinged struct {
 	} `json:"settings"`
 }
 
-// Render implements webhook.Renderer.
-func (p *WebhookBodies) Render(ctx context.Context, w webhook.World, about webhook.Subject, to hookproj.Service) (json.RawMessage, error) {
-	x := &exchange{op: operation{id: "webhook " + about.Event}, api: p.api, token: orgproj.Token{Organization: about.Organization}}
+// Render implements webhook.Renderer. A build "does not contain job data", and has no
+// pipeline either, as that is beside it (believed; K67).
+func (p *WebhookBodies) Render(ctx context.Context, w webhook.World, about webhook.Subject, to hookproj.Service) (func() ([]byte, error), error) {
+	x := &exchange{op: operation{id: "webhook " + about.Event}, api: p.api, token: orgproj.Token{Organization: about.Organization}, configured: &p.configured}
 	ctx = context.WithValue(ctx, exchangeKey{}, x)
 	s := &service{Config{Read: Readers{Who: w.Who, Pipelines: w.Pipelines, Builds: w.Builds, Hooks: w.Hooks}}}
-	out := body{Event: about.Event, Sender: sender{to.CreatedBy.UUID, to.CreatedBy.Name}}
-	var err error
+	from := sender{to.CreatedBy.UUID, to.CreatedBy.Name}
 	switch {
 	case about.Agent != nil:
-		out.Agent, err = part[oas.Agent](s.agentWithJob(ctx, *about.Agent))
+		has, err := s.jobOf(ctx, *about.Agent)
+		if err != nil {
+			return nil, err
+		}
+		return func() ([]byte, error) {
+			agent, err := part[oas.Agent](x.agent(*about.Agent, has))
+			return body{Event: about.Event, Agent: agent, Sender: from}.encode(err)
+		}, nil
 	case about.Build != nil:
-		err = s.webhookBuild(ctx, about, &out)
-	default: // a ping
-		out.Service = &pinged{ID: to.UUID, Provider: hookdomain.Provider}
-		out.Service.Settings.URL = to.URL
-		out.Organization, err = part[oas.Organization](x.organization(about.Organization), nil)
+		return s.buildBody(ctx, about, from)
 	}
+	ping := &pinged{ID: to.UUID, Provider: hookdomain.Provider}
+	ping.Settings.URL = to.URL
+	return func() ([]byte, error) {
+		organization, err := part[oas.Organization](x.organization(about.Organization))
+		return body{Event: about.Event, Service: ping, Organization: organization, Sender: from}.encode(err)
+	}, nil
+}
+
+// buildBody is the body of a build's webhook, or of one of its jobs'.
+func (s *service) buildBody(ctx context.Context, about webhook.Subject, from sender) (func() ([]byte, error), error) {
+	x := exchangeFrom(ctx)
+	counts, err := s.Read.Builds.Counts(ctx, []int64{about.Pipeline.ID})
 	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	var agents map[int64]buildproj.Agent
+	if about.Job != nil {
+		if agents, err = s.agentsOf(ctx, []buildproj.Job{*about.Job}); err != nil {
+			return nil, err
+		}
+	}
+	return func() ([]byte, error) {
+		at := x.buildAddress(*about.Pipeline, *about.Build)
+		whole, err := x.pipeline(*about.Pipeline, counts[about.Pipeline.ID])
+		if err != nil {
+			return nil, err
+		}
+		out := body{Event: about.Event, Sender: from}
+		out.Build, err = part[oas.Build](build(at, *about.Build))
+		pipeline, err2 := part[oas.Pipeline](whole)
+		if out.Pipeline = pipeline; about.Job == nil {
+			return out.encode(err, err2)
+		}
+		job, err3 := part[oas.Job](x.job(at, *about.Job, agents))
+		if err3 == nil {
+			out.Job, err3 = withRetriedBy(job, about.Job.Source)
+		}
+		return out.encode(err, err2, err3)
+	}, nil
+}
+
+// encode is the body as it is sent, unless making a part of it failed.
+func (b body) encode(failed ...error) ([]byte, error) {
+	if err := errors.Join(failed...); err != nil {
 		return nil, err
 	}
 	var data bytes.Buffer
 	e := json.NewEncoder(&data)
 	e.SetEscapeHTML(false) // as REST's answers are
-	if err := e.Encode(out); err != nil {
+	if err := e.Encode(b); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRepresentation, err)
 	}
 	return bytes.TrimSpace(data.Bytes()), nil
-}
-
-// webhookBuild is what a build or a job tells of. A build "does not contain job data", and
-// has no pipeline either, as that is beside it (believed; K67).
-func (s *service) webhookBuild(ctx context.Context, about webhook.Subject, out *body) error {
-	x := exchangeFrom(ctx)
-	at := x.buildAddress(*about.Pipeline, *about.Build)
-	var err error
-	if out.Build, err = part[oas.Build](build(at, *about.Build), nil); err != nil {
-		return err
-	}
-	counts, err := s.Read.Builds.Counts(ctx, []int64{about.Pipeline.ID})
-	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
-	}
-	if out.Pipeline, err = part[oas.Pipeline](x.pipeline(*about.Pipeline, counts[about.Pipeline.ID])); err != nil {
-		return err
-	}
-	if about.Job == nil {
-		return nil
-	}
-	agents, err := s.agentsOf(ctx, []buildproj.Job{*about.Job})
-	if err != nil {
-		return err
-	}
-	if out.Job, err = part[oas.Job](x.job(at, *about.Job, agents), nil); err != nil {
-		return err
-	}
-	out.Job, err = withRetriedBy(out.Job, about.Job.Source)
-	return err
 }
 
 // withRetriedBy is a job whose retry_source says who retried it, which the webhooks' page
@@ -155,10 +175,7 @@ func withRetriedBy(job json.RawMessage, source *buildproj.RetrySource) (json.Raw
 func part[T any, P interface {
 	*T
 	coder
-}](o object, err error) (json.RawMessage, error) {
-	if err != nil {
-		return nil, err
-	}
+}](o object) (json.RawMessage, error) {
 	v, err := represent[T, P](o)
 	if err != nil {
 		return nil, err

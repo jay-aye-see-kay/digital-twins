@@ -194,10 +194,12 @@ func (o *Outbox) startDelivering(background bool, from int64) error {
 	if err := o.healthy(); err != nil {
 		return err
 	}
-	o.delivering = true
 	if from != 0 {
-		o.oweFrom(from)
+		if err := o.oweFrom(from); err != nil {
+			return err
+		}
 	}
+	o.delivering = true
 	return nil
 }
 

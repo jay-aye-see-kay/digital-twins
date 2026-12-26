@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
@@ -22,7 +23,8 @@ const changesTable = `CREATE TABLE state_changes (
 			job_id INTEGER NOT NULL,
 			was TEXT NOT NULL, -- empty for one that is new
 			state TEXT NOT NULL,
-			was_unblockable INTEGER NOT NULL
+			was_unblockable INTEGER NOT NULL,
+			was_runnable INTEGER NOT NULL -- whether it was scheduled once before
 		) STRICT`
 
 func forgetChanges(ctx context.Context, tx *sql.Tx) error {
@@ -32,18 +34,19 @@ func forgetChanges(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-const noteChange = `INSERT INTO state_changes (build_id, job_id, was, state, was_unblockable) `
+const noteChange = `INSERT INTO state_changes (build_id, job_id, was, state, was_unblockable, was_runnable) `
 
 func noteBuild(ctx context.Context, tx *sql.Tx, build int64, was string, now jobs.BuildState) error {
-	return exec(ctx, tx, noteChange+`VALUES (?, 0, ?, ?, 0)`, build, was, string(now))
+	return exec(ctx, tx, noteChange+`VALUES (?, 0, ?, ?, 0, 0)`, build, was, string(now))
 }
 
 // noteJob notes a job that is written, if what it is doing is what has changed.
-func noteJob(ctx context.Context, tx *sql.Tx, job int64, was, now jobs.Job) error {
-	if was.State == now.State {
+func noteJob(ctx context.Context, tx *sql.Tx, r jobRow, now jobs.Job) error {
+	if r.was.State == now.State {
 		return nil
 	}
-	return exec(ctx, tx, noteChange+`SELECT build_id, id, ?, ?, ? FROM jobs WHERE id = ?`, string(was.State), string(now.State), was.Unblockable, job)
+	return exec(ctx, tx, noteChange+`SELECT build_id, id, ?, ?, ?, ? FROM jobs WHERE id = ?`,
+		string(r.was.State), string(now.State), r.was.Unblockable, r.runnableAt != nil, r.id)
 }
 
 // BuildChange is what an event did to a build.
@@ -63,6 +66,8 @@ type JobChange struct {
 	Was, State jobs.State
 	// Opened is that somebody opened it, a block or an input whose turn had come.
 	Opened bool
+	// Again is that it was scheduled once before, and had to wait again since.
+	Again bool
 }
 
 // Changes is what the last event did to builds: empty for one that is about none.
@@ -77,24 +82,29 @@ func (r *Reader) Changes(ctx context.Context) ([]BuildChange, error) {
 		var (
 			build, job  int64
 			was, state  string
-			could       bool
+			could, once bool
 			kindOfAStep *string
 		)
-		if err := r.Scan(&build, &job, &was, &state, &could, &kindOfAStep); err != nil {
+		if err := r.Scan(&build, &job, &was, &state, &could, &once, &kindOfAStep); err != nil {
 			return nil, err //nolint:wrapcheck // QueryAll wraps it
 		}
 		if job == 0 {
+			// One that is derived twice is told of once, from before the event to after it.
+			if i := slices.IndexFunc(out, func(c BuildChange) bool { return c.Build == build }); i >= 0 {
+				out[i].State = jobs.BuildState(state)
+				return nil, nil //nolint:nilnil // as below
+			}
 			out = append(out, BuildChange{Build: build, Was: jobs.BuildState(was), State: jobs.BuildState(state)})
 			return nil, nil //nolint:nilnil // it is in out
 		}
-		j := JobChange{Job: job, Was: jobs.State(was), State: jobs.State(state)}
+		j := JobChange{Job: job, Was: jobs.State(was), State: jobs.State(state), Again: once}
 		if kindOfAStep != nil {
 			j.Kind = steps.Kind(*kindOfAStep)
 		}
 		j.Opened = could && (j.State == jobs.Unblocked || j.State == jobs.UnblockedFailed)
 		of[build] = append(of[build], j)
 		return nil, nil //nolint:nilnil // as above
-	}, `SELECT c.build_id, c.job_id, c.was, c.state, c.was_unblockable, j.kind
+	}, `SELECT c.build_id, c.job_id, c.was, c.state, c.was_unblockable, c.was_runnable, j.kind
 		FROM state_changes c LEFT JOIN jobs j ON j.id = c.job_id ORDER BY c.id`)
 	if err != nil {
 		return nil, fmt.Errorf("the last changes: %w", err)

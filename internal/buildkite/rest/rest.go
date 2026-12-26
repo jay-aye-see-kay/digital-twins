@@ -77,8 +77,9 @@ type Config struct {
 type Handler struct {
 	Config
 
-	routes *router
-	api    *oas.Server
+	routes     *router
+	configured configurations
+	api        *oas.Server
 	// hands are the operations that are served by hand (served.txt).
 	hands map[string]func(ctx context.Context) error
 }
@@ -127,7 +128,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	path := r.URL.EscapedPath()
 	op, ok := h.routes.match(r.Method, path)
-	x := &exchange{op: op, api: origin.URL(r, h.URL), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header(), asked: r}
+	x := &exchange{op: op, api: origin.URL(r, h.URL), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header(), asked: r, configured: &h.configured}
 	ctx := context.WithValue(r.Context(), exchangeKey{}, x)
 	r = r.WithContext(ctx)
 	err := x.fail(http.StatusNotFound, msgNotFound)

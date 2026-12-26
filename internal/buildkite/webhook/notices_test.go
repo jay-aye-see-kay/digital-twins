@@ -47,6 +47,7 @@ func TestTellings(t *testing.T) {
 		"the last block":                   {was: jobs.BuildBlocked, now: jobs.BuildPassed, jobs: []buildproj.JobChange{opened}, want: "job.activated:0 build.finished"},
 		"cancelled, with a job that runs":  {was: jobs.BuildRunning, now: jobs.BuildCanceling, jobs: []buildproj.JobChange{command(jobs.Running, jobs.Canceling), command(jobs.Waiting, jobs.Canceled), {Kind: steps.KindBlock, Was: jobs.Blocked, State: jobs.Canceled}}, want: "job.finished:1"},
 		"and that has stopped":             {was: jobs.BuildCanceling, now: jobs.BuildCanceled, jobs: []buildproj.JobChange{command(jobs.Canceling, jobs.Canceled)}, want: "job.finished:0 build.finished"},
+		"a job that had to wait again":     {was: jobs.BuildRunning, now: jobs.BuildRunning, jobs: []buildproj.JobChange{command(jobs.Running, jobs.Finished), {Kind: steps.KindCommand, Was: jobs.Waiting, State: jobs.Scheduled, Again: true}}, want: "job.finished:0 job.scheduled:1", withholds: "job.scheduled:1"},
 		"a timeout begins":                 {was: jobs.BuildRunning, now: jobs.BuildRunning, jobs: []buildproj.JobChange{command(jobs.Running, "timing_out")}},
 		"a timeout":                        {was: jobs.BuildRunning, now: jobs.BuildFailed, jobs: []buildproj.JobChange{command("timing_out", "timed_out")}, want: "job.finished:0 build.finished"},
 		"an expiry":                        {was: jobs.BuildScheduled, now: jobs.BuildFailed, jobs: []buildproj.JobChange{command(jobs.Scheduled, "expired")}, want: "job.finished:0 build.finished"},

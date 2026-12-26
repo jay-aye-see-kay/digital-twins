@@ -16,7 +16,6 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"strconv"
@@ -59,10 +58,11 @@ type Subject struct {
 	Agent        *buildproj.Agent
 }
 
-// Renderer makes the bodies (rest.NewWebhookBodies). It must be a pure function of what it
-// is given and of the world: no clock, no random source, no request.
+// Renderer makes the bodies (rest.NewWebhookBodies). Render reads all that a body needs of
+// the world, and complete then makes it of that alone, whenever and as often as it is asked
+// (outbox.Call.Make): no clock, no random source, no request.
 type Renderer interface {
-	Render(ctx context.Context, w World, about Subject, to hookproj.Service) (json.RawMessage, error)
+	Render(ctx context.Context, w World, about Subject, to hookproj.Service) (complete func() ([]byte, error), err error)
 }
 
 // Outbox is the twin's outbox with Buildkite's rules: every webhook that the log has
@@ -202,18 +202,17 @@ func (o *Outbox) call(ctx context.Context, ev eventlog.Event, n notice, s hookpr
 	if withheld != "" {
 		return c, nil
 	}
-	body, err := o.renderer.Render(ctx, o.world, n.about, s)
-	if err != nil {
+	var err error
+	if c.Make, err = o.renderer.Render(ctx, o.world, n.about, s); err != nil {
 		return c, fmt.Errorf("%s: %w", n.about.Event, err)
 	}
-	c.Body = body
 	c.Headers = []outbox.Header{{Name: "Content-Type", Value: "application/json"}, {Name: "X-Buildkite-Event", Value: n.about.Event}}
 	token := *s.Token
 	if s.TokenMode == hookdomain.ModeToken {
 		c.Headers = append(c.Headers, outbox.Header{Name: HeaderToken, Value: token})
 		return c, nil
 	}
-	c.Stamp = func(at time.Time) []outbox.Header {
+	c.Stamp = func(at time.Time, body []byte) []outbox.Header {
 		return []outbox.Header{{Name: HeaderSignature, Value: Sign(token, at, body)}}
 	}
 	return c, nil

@@ -140,7 +140,11 @@ func tellings(cause eventlog.Type, c buildproj.BuildChange) []told {
 		case j.State == jobs.Running:
 			out = append(out, told{hookdomain.EventJobStarted, i, ""})
 		case j.State == jobs.Scheduled:
-			scheduled = append(scheduled, told{hookdomain.EventJobScheduled, i, ""})
+			t := told{hookdomain.EventJobScheduled, i, ""}
+			if j.Again {
+				t.withheld = "whether a job that had to wait again is announced as scheduled again isn't documented (K68)"
+			}
+			scheduled = append(scheduled, t)
 		}
 	}
 	if event, withheld := entered(cause, c, opened); event != "" {

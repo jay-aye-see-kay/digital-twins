@@ -112,13 +112,17 @@ type serviceRequest struct {
 }
 
 // serviceBody reads the request: a 422 is for "invalid, unavailable, unknown, or
-// read-only fields", and so for one that no page has.
-func (x *exchange) serviceBody() (in serviceRequest, err error) {
+// read-only fields", and so for one that no page has. A provider is looked at before its
+// settings, which are others for another: "a service's provider cannot be changed".
+func (x *exchange) serviceBody(creating bool) (in serviceRequest, err error) {
 	if err := x.body(&in, reading{closed: true}); err != nil {
 		return in, err
 	}
-	if in.Provider != nil {
-		if faults := faultsOf(hookdomain.CheckProvider(*in.Provider)); len(faults) > 0 { // whose settings are others
+	if !creating && in.Provider != nil && *in.Provider != hookdomain.Provider {
+		return in, x.refuse([]fault{{Field: "provider", Words: "can't be changed"}})
+	}
+	if creating {
+		if faults := faultsOf(hookdomain.CheckProvider(*in.Provider)); len(faults) > 0 {
 			return in, x.refuse(faults)
 		}
 	}
@@ -212,7 +216,7 @@ func (k kept) webhook(creating bool) (o hookdomain.Options, queues []string, fau
 
 func (s *service) NotificationServicesCreateNotificationService(ctx context.Context, _ oas.NotificationServicesCreateNotificationServiceParams) (*oas.NotificationService, error) {
 	x := exchangeFrom(ctx)
-	in, err := x.serviceBody()
+	in, err := x.serviceBody(true)
 	if err != nil {
 		return nil, err
 	}
@@ -229,7 +233,7 @@ func (s *service) NotificationServicesCreateNotificationService(ctx context.Cont
 		return nil, fmt.Errorf("how many there are: %w", err)
 	}
 	made := hookdomain.ServiceCreated{Organization: x.token.Organization.Slug, Provider: *in.Provider, Options: named}
-	faults = append(faults, faultsOf(append(made.Refusals(all.Total), hookdomain.Made(shown).Refusals()...))...)
+	faults = append(faults, faultsOf(append(made.Refusals(all.Total), hookdomain.Made(shown).Refusals(nil)...))...)
 	if len(faults) > 0 {
 		return nil, x.refuse(faults)
 	}
@@ -248,7 +252,7 @@ func (s *service) NotificationServicesUpdateNotificationService(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	in, err := x.serviceBody() // whose provider can only be this one's
+	in, err := x.serviceBody(false)
 	if err != nil {
 		return nil, err
 	}
@@ -267,8 +271,11 @@ func (s *service) NotificationServicesUpdateNotificationService(ctx context.Cont
 		return nil, err
 	}
 	now := was.With(shown)
-	if faults = append(faults, faultsOf(now.Refusals())...); len(faults) > 0 {
+	if faults = append(faults, faultsOf(now.Refusals(&was))...); len(faults) > 0 {
 		return nil, x.refuse(faults)
+	}
+	if !now.Rescoped(was) { // and may be about what isn't there any more
+		named.Scope, named.Pipelines, named.Clusters = nil, nil, nil
 	}
 	if !reflect.DeepEqual(now, was) {
 		ref := hookdomain.ServiceRef{Organization: x.token.Organization.Slug, Service: got.Number}

@@ -18,8 +18,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -662,7 +665,7 @@ func TestBadServices(t *testing.T) {
 		}
 	}
 	h.want(h.tell("notification-services/update-notification-service", services+"/"+id, all, `{"settings":{"version":2}}`, http.StatusUnprocessableEntity), `{"message":"Validation failed: Settings version can't be downgraded"}`)
-	h.want(h.tell("notification-services/update-notification-service", services+"/"+id, all, `{"provider":"linear"}`, http.StatusUnprocessableEntity), `{"message":"Validation failed: Provider is not included in the list"}`)
+	h.want(h.tell("notification-services/update-notification-service", services+"/"+id, all, `{"provider":"slack","settings":{"theme":"text"}}`, http.StatusUnprocessableEntity), `{"message":"Validation failed: Provider can't be changed"}`)
 	if after := h.twin.Status().Seq; after != before {
 		t.Errorf("refusals made %d events", after-before)
 	}
@@ -779,5 +782,95 @@ func TestALifetimeAtABlock(t *testing.T) {
 	// The other is told of, in whichever way it ended.
 	if got := events(bot.heard()); strings.Contains(got, "blocked") || strings.Contains(got, "(passed") || !strings.Contains(got, "build.finished(") {
 		t.Errorf("heard %s", got)
+	}
+}
+
+// TestAPipelineOfAScopeGoes: a webhook of one pipeline that is deleted can still be changed,
+// and sent back as it was read, and then hears nothing.
+func TestAPipelineOfAScopeGoes(t *testing.T) {
+	t.Parallel()
+	h := piped(t)
+	first := fmt.Sprint(h.ask("pipelines/get-pipeline", pipelines+"/first", all, http.StatusOK).object(t)["id"])
+	at := services + "/" + h.hook(`{"url":"http://127.0.0.1:1/","token":"t","events":["build.scheduled"]}`, `,"scope":"some_projects","scope_uuids":["`+first+`"]`)
+	h.ask("pipelines/delete-pipeline", pipelines+"/first", all, http.StatusNoContent)
+	got := h.tell("notification-services/update-notification-service", at, all, `{"description":"Left over","scope":"some_projects","scope_uuids":[]}`, http.StatusOK).object(t)
+	if got["description"] != "Left over" || got["scope"] != "some_projects" || !reflect.DeepEqual(got["scope_uuids"], []any{}) {
+		t.Errorf("changed: %v", got)
+	}
+	h.tell("notification-services/update-notification-service", at, all, `{"scope":"some_clusters"}`, http.StatusNotImplemented)
+}
+
+// TestScheduledOnce: a job that could be run, and that an upload has wait again, is announced
+// the first time alone.
+func TestScheduledOnce(t *testing.T) {
+	t.Parallel()
+	bot := receive(t)
+	h := built(t, func(_ *story.World, acme *story.Organization) {
+		acme.Webhook(bot.url, "t", hookdomain.EventJobScheduled).
+			Pipeline("Up", "Linux", repo, "steps: [{command: up, key: up}, {command: late, key: late}]")
+	})
+	h.tell("builds/create-build", pipelines+"/up/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+	for _, event := range []string{
+		`"type":"job_accepted","payload":{`, `"type":"job_started","payload":{`,
+		`"type":"steps_uploaded","payload":{"definition":"steps: [wait]",`, `"type":"job_finished","payload":{"exit_status":0,`,
+	} {
+		if got := h.send(http.MethodPost, "/_twin/events", "", `{"actor":"twin",`+event+`"organization":"acme","pipeline":"up","build":1,"job":0}}`); got.status != http.StatusOK {
+			t.Fatalf("%s: %d %s", event, got.status, got.raw)
+		}
+	}
+	done := h.deliver()
+	if got := events(bot.heard()); got != "job.scheduled(up) job.scheduled(late)" || strings.Count(fmt.Sprint(done["withheld"]), "K68") != 1 {
+		t.Errorf("heard %s, withheld %v", got, done["withheld"])
+	}
+}
+
+// TestBodiesMadeLater: the body of a webhook that is past as the log is loaded is made as it is
+// listed, and is what it is when the same event comes later and it is made at once.
+func TestBodiesMadeLater(t *testing.T) {
+	t.Parallel()
+	w := base().Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()})
+	acme := w.TheOrganization("acme", alice)
+	acme.Cluster("Linux", "small", "big").Webhook("http://127.0.0.1:1/", "t", hookdomain.Events()...).
+		Pipeline("CI", "Linux", repo, ciSteps).Agent("ci-1", "Linux")
+	acme.Build("ci", "main", "HEAD", "<One> & é").By("ci-1").Accept(0).Start(0)
+	acme.TheBuild("ci", 1).By("ci-1").Finish(0, 0)
+	w.Do(alice, pipedomain.PipelineUpdated{Organization: "acme", Pipeline: "ci", Name: new("Checks"), Configuration: new("steps: [{command: other}]")})
+	acme.Build("checks", "dev", "HEAD", "Two")
+	acme.TheBuild("checks", 2).By("ci-1").Accept(0).Start(0)
+	w.Do("twin", builddomain.AgentLost{Organization: "acme", Agent: "ci-1"})
+	w.Do(alice, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "checks"})
+	seed, err := w.JSONL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed := func(from time.Time) []map[string]any {
+		t.Helper()
+		cfg := twin.Config{Clock: manualAt(t, from), Rand: rng.New(1), Seed: bytes.NewReader(seed), Webhooks: rest.NewWebhookBodies("http://bk.test")}
+		tw, err := twin.New(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tw.Close() //nolint:errcheck // a test's
+		if _, dropped, err := tw.SetClock(newYear().Add(time.Hour)); err != nil || len(dropped) > 0 {
+			t.Fatal(dropped, err)
+		}
+		calls, err := tw.Outbox().Read()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := make([]map[string]any, len(calls))
+		for i, c := range calls {
+			out[i] = map[string]any{"id": c.ID, "headers": c.Headers, "body": string(c.Body), "reason": c.Reason}
+		}
+		return out
+	}
+	later, atOnce := listed(newYear().Add(time.Hour)), listed(newYear())
+	if len(later) < 15 || !reflect.DeepEqual(later, atOnce) {
+		t.Errorf("%d made later:\n%v\n%d made at once:\n%v", len(later), later, len(atOnce), atOnce)
+	}
+	for _, one := range later {
+		if one["body"] == "" == (one["reason"] == "") {
+			t.Errorf("no body, or one for nothing: %v", one)
+		}
 	}
 }

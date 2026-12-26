@@ -188,7 +188,7 @@ func (r jobRow) update(ctx context.Context, tx *sql.Tx, now jobs.Job, at string)
 	if now == r.was {
 		return nil
 	}
-	if err := noteJob(ctx, tx, r.id, r.was, now); err != nil {
+	if err := noteJob(ctx, tx, r, now); err != nil {
 		return err
 	}
 	if now.State == jobs.Scheduled && r.runnableAt == nil {

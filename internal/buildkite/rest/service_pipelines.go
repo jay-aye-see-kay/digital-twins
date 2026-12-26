@@ -256,19 +256,15 @@ func (s *service) answerPipeline(ctx context.Context, slug string) (*oas.Pipelin
 }
 
 func (x *exchange) pipeline(p pipeproj.Pipeline, counts buildproj.Counts) (object, error) {
-	read, refusals := steps.Read([]byte(p.Configuration))
-	if len(refusals) > 0 {
-		return nil, fmt.Errorf("%w: %s: %s", ErrConfiguration, p.Slug, refusals[0])
-	}
-	list := make([]object, len(read.Steps))
-	for i, s := range read.Steps {
-		list[i] = step(s)
+	read, err := x.configured.read(p.Configuration)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", p.Slug, err)
 	}
 	o := x.pipelineSummary(p, counts)
 	maps.Copy(o, object{
 		"description": p.Description, "cluster_id": p.Cluster, "pipeline_template_uuid": nil, "allow_rebuilds": p.AllowRebuilds,
-		"created_by": user(p.CreatedBy), "archived_at": nil, "env": env(read.Kept),
-		"visibility": "private", "tags": nil, "configuration": p.Configuration, "steps": list,
+		"created_by": user(p.CreatedBy), "archived_at": nil, "env": read.env,
+		"visibility": "private", "tags": nil, "configuration": p.Configuration, "steps": read.steps,
 	})
 	if p.ArchivedAt != nil {
 		o["archived_at"] = millis(*p.ArchivedAt)
@@ -290,7 +286,7 @@ func (x *exchange) provider(p pipeproj.Pipeline) object {
 	if x.token.Has([]string{"write_pipelines"}) {
 		webhook = x.api + deliveries + ids.Secret(p.ID, "webhook")
 	}
-	settings := object(p.ProviderSettings)
+	settings := object(maps.Clone(p.ProviderSettings))
 	settings["repository"], _ = pipedomain.GitHubRepository(p.Repository)
 	return object{"id": "github", "webhook_url": webhook, "settings": settings}
 }

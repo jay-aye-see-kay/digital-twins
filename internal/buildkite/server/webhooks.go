@@ -87,7 +87,7 @@ func deliveryOf(c outbox.Call, whole bool) delivery {
 			out.Attempt.Response = &response{p.Headers, p.Body, p.BodyBase64, p.Cut}
 		}
 		if c.Stamp != nil {
-			headers = slices.Concat(headers, c.Stamp(sent))
+			headers = slices.Concat(headers, c.Stamp(sent, c.Body))
 		}
 	}
 	if !whole {

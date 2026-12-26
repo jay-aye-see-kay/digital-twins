@@ -58,7 +58,7 @@ func (o *Outbox) take(now time.Time) (c Call, ok bool) {
 // stamped is the call as it is sent at a time.
 func stamped(c Call, at time.Time) Call {
 	if c.Stamp != nil {
-		c.Headers = append(slices.Clone(c.Headers), c.Stamp(at)...)
+		c.Headers = append(slices.Clone(c.Headers), c.Stamp(at, c.Body)...)
 	}
 	return c
 }
@@ -92,12 +92,16 @@ func (o *Outbox) block(id int64, reason string) {
 
 // oweFrom makes the past calls of the events from seq on owed, but for
 // those attempted and those that can't be made: how a saved run carries on.
-func (o *Outbox) oweFrom(seq int64) {
+func (o *Outbox) oweFrom(seq int64) error {
 	for i := range o.calls {
 		if c := &o.calls[i]; c.State == Past && c.Reason == "" && c.Seq >= seq {
+			if err := complete(c); err != nil {
+				return err
+			}
 			c.State = Owed
 		}
 	}
+	return nil
 }
 
 // attempted puts an attempt with its call: the one in flight, or as a log is
