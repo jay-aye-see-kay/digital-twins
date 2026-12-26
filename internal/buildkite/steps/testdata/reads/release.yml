@@ -1,0 +1,40 @@
+# After the fields of configure/step-types/block-step and input-step.
+steps:
+  - block: "Request Release"
+    key: request
+    prompt: "Fill out the details for release"
+    blocked_state: running
+    submit: "Yes, deploy it!"
+    fields:
+      - text: "Code Name"
+        key: "release-name"
+        hint: "What's the code name for this release? :name_badge:"
+        required: false
+        default: "Release #"
+        format: "[a-zA-Z# ]+"
+      - select: "Regions"
+        key: "deploy/regions"
+        multiple: true
+        default: ["na", "eur"]
+        options:
+          - label: "North America"
+            value: "na"
+          - label: "Europe"
+            value: "eur"
+      - key: unnamed
+  - input: "Who is running this script?"
+    id: who
+    depends_on: ~
+    fields:
+      - select: "Team"
+        key: team
+        default: 1
+        options:
+          - { label: "One", value: 1 }
+          - { label: "Two", value: 2 }
+  - wait: ~
+    continue_on_failure: true
+  - wait:
+    key: last
+    depends_on: [request, who]
+    allow_dependency_failure: true
