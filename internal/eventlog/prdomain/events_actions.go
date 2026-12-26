@@ -470,7 +470,7 @@ func (cs *checkState) jobs(s *checkSuite) RunJobs {
 	out := RunJobs{}
 	for place, id := range s.jobs {
 		r := cs.runs[id]
-		out[place] = SuiteRun{Status: r.status, Conclusion: r.conclusion, Copied: r.copied || r.attempt < s.attempt, Unexpanded: r.unexpanded}
+		out[place] = SuiteRun{Status: r.status, Conclusion: r.conclusion, Copied: r.copied || r.attempt < s.attempt, Unexpanded: r.unexpanded, Outputs: r.outputs, Ended: r.ended}
 	}
 	return out
 }
@@ -507,12 +507,15 @@ func (p CheckRunCreated) checkJobMade(rs *repoState) error {
 }
 
 // checkJobReport checks what a runner says of a job: that it started, and on
-// which runner, its steps, and how it ended, once; and that the twin can make the
-// jobs its end brings on. The twin's own, which ends a job that is to stop or is out of
+// which runner, its steps, and how it ended, once, and with which outputs; and that the
+// twin can make the jobs its end brings on. The twin's own, which ends a job that is to stop or is out of
 // time, looks like a report and isn't held to the last: what it could queue without labels was
 // refused before (Plan.checkFollowing).
 func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo string, at time.Time) error {
-	if err := p.checkReported(run); err != nil || p.Conclusion == "" {
+	if err := p.checkReported(run); err != nil {
+		return err
+	}
+	if err := p.checkOutputs(cs, run); err != nil || p.Conclusion == "" {
 		return err
 	}
 	s := cs.suite[run.suite]
@@ -520,7 +523,7 @@ func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo stri
 		return nil
 	}
 	jobs := cs.jobs(s)
-	jobs[run.job] = SuiteRun{Status: CheckCompleted, Conclusion: p.Conclusion}
+	jobs[run.job] = SuiteRun{Status: CheckCompleted, Conclusion: p.Conclusion, Outputs: p.outputsOf(run), Ended: lastToEnd}
 	return s.plan.checkFollowing(jobs, s.stop)
 }
 

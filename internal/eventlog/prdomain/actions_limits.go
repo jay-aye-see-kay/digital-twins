@@ -107,7 +107,7 @@ func (cs *checkState) runChanged(id int64, at time.Time) (over bool) {
 		}
 	}
 	if place, conclusion, ok := s.plan.Next(jobs, s.stop); ok && s.next == nil {
-		s.next = s.making(id, place, conclusion)
+		s.next = s.making(id, place, conclusion, s.plan.Unexpanded(jobs, place))
 	}
 	s.due = runDeadline{s.requested.Add(WorkflowRunTimeout), func(repo string) eventlog.Payload {
 		return WorkflowRunCancelRequested{Repo: repo, Run: s.run, Force: true}
@@ -124,11 +124,15 @@ func (cs *checkState) runChanged(id int64, at time.Time) (over bool) {
 	return false
 }
 
-// making is the check run GitHub Actions makes for the job at a place of the plan.
-func (s *checkSuite) making(id int64, place int, conclusion CheckConclusion) runStep {
+// making is the check run GitHub Actions makes for the job at a place of the plan, whole
+// saying whether it stands for its matrix if it is over at once.
+func (s *checkSuite) making(id int64, place int, conclusion CheckConclusion, whole bool) runStep {
 	run := CheckRunCreated{HeadSHA: s.sha, Name: s.plan[place-1].Name, Status: CheckQueued, CheckSuite: id, Job: place}
 	if conclusion != "" {
-		run.Name, run.Status, run.Conclusion = s.plan.unexpandedName(place), CheckCompleted, conclusion
+		run.Status, run.Conclusion = CheckCompleted, conclusion
+		if whole {
+			run.Name = s.plan.unexpandedName(place)
+		}
 	}
 	return func(repo string) eventlog.Payload {
 		run := run

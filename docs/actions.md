@@ -21,7 +21,7 @@ How sure each rule is:
 
 ## What is built
 
-A run told by a seed or `/_twin/events`, with its plan; its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions that the domain and the projection both call: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `events_actions.go` beside it.
+A run told by a seed or `/_twin/events`, with its plan, which has [any condition a job can have](#conditions-a-plan-has-no-word-for); its jobs queued and skipped by the twin; the state of the run and its suite. In [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) are the rules of [derived state](#derived-state), as pure functions that the domain and the projection both call: to correct one, change it there. The [event and what it refuses](checks.md#github-actions) are in `events_actions.go` beside it.
 
 Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by its ID. The same bodies are sent by [webhooks](#webhooks) as a run and its jobs go on.
 
@@ -144,8 +144,8 @@ flowchart LR
 }
 ```
 
-- **The plan's jobs**: `key` is the job's name in the file (P: a letter or `_`, then letters, digits, `-` and `_`); the jobs of a matrix share one. `needs` names keys. `when` is `success` unless told, or `always`, `failure` or `not_cancelled`, after the functions a job's `if:` may use (P), or `never` (twin): an `if:` that is false whatever the needs did, as a deploy job's is on a pull request. `continue_on_error` keeps a failure from failing the run (P). `timeout_minutes` is how long it may run, [360 unless told](#what-the-clock-does) (P).
-- **A matrix** is told expanded, a job for each combination, with the same `key`, `needs` and `when`. `matrix_name` is optional, the same for each: the name they have before the matrix is expanded, as the file has it, `test (${{ matrix.os }})`. It is what a reader of the file has before it expands anything. `fail_fast`, the same for each too, is true unless told, as GitHub's is: [one that fails cancels the others](#cancelling). At most 256 jobs (P).
+- **The plan's jobs**: `key` is the job's name in the file (P: a letter or `_`, then letters, digits, `-` and `_`); the jobs of a matrix share one. `needs` names keys. `when` is `success` unless told, or `always`, `failure` or `not_cancelled`, after the functions a job's `if:` may use (P), or `never` (twin): an `if:` that is false whatever the needs did, as a deploy job's is on a pull request. `if`, in place of it, is [any other condition](#conditions-a-plan-has-no-word-for), in GitHub's language. `continue_on_error` keeps a failure from failing the run (P). `timeout_minutes` is how long it may run, [360 unless told](#what-the-clock-does) (P).
+- **A matrix** is told expanded, a job for each combination, with the same `key`, `needs`, and `when` or `if`. `matrix_name` is optional, the same for each: the name they have before the matrix is expanded, as the file has it, `test (${{ matrix.os }})`. It is what a reader of the file has before it expands anything. `fail_fast`, the same for each too, is true unless told, as GitHub's is: [one that fails cancels the others](#cancelling). At most 256 jobs (P).
 - **`branch`** is a branch or tag of the repository, or the head of a pull request to it. It is the suite's `head_branch` over REST, a tag's name too (believed: the description only calls it a nullable string, and no run of a tag was looked at). GraphQL's `CheckSuite.branch` is a `Ref` that its schema calls "the name of the branch for this check suite" (D), so for a tag, which is no branch, the twin answers null (believed).
 - **The run number is derived**, one more than the workflow's last (P: it begins at 1). An event may give a higher one, to replay a recording (`run_number`).
 - **A told job** is refused unless it is the very one the twin makes, which [is that event](event-log.md#an-event-the-twin-makes). So a saved log loads the same. `check_run_created` has the job's place in the plan, from 1 (`job`): a job isn't known by its name, which two can share (O, A10).
@@ -153,7 +153,7 @@ flowchart LR
 
 ### Derived state
 
-**Jobs**, after every event of a run: a job whose needs have all completed is made then, queued if `when` holds, else skipped, and what needs it is asked in turn. Before that it doesn't exist (O: made in the second its last need completed, or the next). Several at once are made in the plan's order (twin), in the second of what brought them on; the delay GitHub takes would be a [consistency setting](consistency.md). They come before [a merge](event-log.md#an-event-the-twin-makes) the same event allows (twin).
+**Jobs**, after every event of a run: a job whose needs have all completed is made then, queued if its `when` or [`if`](#conditions-a-plan-has-no-word-for) holds, else skipped, and what needs it is asked in turn. Before that it doesn't exist (O: made in the second its last need completed, or the next). Several at once are made in the plan's order (twin), in the second of what brought them on; the delay GitHub takes would be a [consistency setting](consistency.md). They come before [a merge](event-log.md#an-event-the-twin-makes) the same event allows (twin).
 
 | `when` | The job runs if |
 | --- | --- |
@@ -162,11 +162,11 @@ flowchart LR
 | `always`, `not_cancelled` | Its needs are over (P) |
 | `never` | It doesn't |
 
-**A matrix that is skipped is one job**, named by its `matrix_name`, as it is never expanded (O, A21). It has the place of the matrix's first job in the plan, and the other places are over with it: the run completes, and what needs the matrix is asked. A branch that requires `test (linux)` waits for good, since no check has that name (I). Without a `matrix_name`, a matrix of several jobs is queued like any other when its needs are met, and an event that would have it skipped is refused by name before it is recorded: the report that ends the job it waits for, or the run's own request. When it is a cancel or the clock that ends it, nobody is there to refuse, and it is named by its key (twin), so no other job may have that name.
+**A matrix that is skipped is one job**, named by its `matrix_name`, as it is never expanded (O, A21). It has the place of the matrix's first job in the plan, and the other places are over with it: the run completes, and what needs the matrix is asked. A branch that requires `test (linux)` waits for good, since no check has that name (I). Without a `matrix_name`, a matrix of several jobs is queued like any other when its needs are met, and an event that would have it skipped is refused by name before it is recorded: the report that ends the job it waits for, or the run's own request. When it is a cancel or the clock that ends it, nobody is there to refuse, and it is named by its key (twin), so no other job may have that name. A job of a matrix that is run again alone, and is skipped or cancelled as it is made beside those that are copied, keeps its own name (twin).
 
 A failure under `continue_on_error` counts as a success for the jobs that need it (believed). GitHub's page on status checks says a skipped check "is treated as a success for dependent checks", against the page on `needs`: the second is followed.
 
-A job may be planned without labels, as some skipped ones are listed (O): what could queue it is refused by name (twin): with `always` or `not_cancelled` the request, as the clock may be what queues it; with `failure` the report of the first failure it would run on; with `success` the report that ends the last job it needs. A skipped job is completed as it is made, on no runner (O), with all three of its times that second. GitHub's `completed_at` is sometimes one second before its `started_at` (O), which the twin doesn't copy.
+A job may be planned without labels, as some skipped ones are listed (O): what could queue it is refused by name (twin): with `always`, `not_cancelled` or an `if` the request, as the clock may be what queues it; with `failure` the report of the first failure it would run on; with `success` the report that ends the last job it needs. A skipped job is completed as it is made, on no runner (O), with all three of its times that second. GitHub's `completed_at` is sometimes one second before its `started_at` (O), which the twin doesn't copy.
 
 **The run and its suite** have one state, from one function of the plan and the latest attempt's jobs, called by the domain and the projection. It replaces `SuiteState` for Actions' suites, which looks only at jobs that exist. The suite has its run's conclusion (O).
 
@@ -210,7 +210,7 @@ Built: [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) says w
 | --- | --- | --- |
 | Queued | `cancelled` (believed: the page speaks of running jobs) | `cancelled` |
 | Running | Goes on until its runner ends it, with any outcome, as it may have steps that always run (P). After 5 minutes GitHub ends it (P) as `cancelled` | `cancelled` |
-| Queued or running, with `when: always` or `failure` | Goes on, as long as [the clock](#what-the-clock-does) lets it: its `if:` is asked again and still true. P for a running `always`, the page's example; for `failure`, and for a queued job, believed | `cancelled` (P, D) |
+| Queued or running, with `when: always` or `failure`, or an `if` that holds even so | Goes on, as long as [the clock](#what-the-clock-does) lets it: its `if:` is asked again and still true. P for a running job, the page's example being `always()`; for `failure`, which its words don't settle, and for a queued job, believed | `cancelled` (P, D) |
 | Waiting for jobs it needs | Made once they are over (O), and then as below | The same |
 
 **A waiting job** isn't made when the run is cancelled but when what it needs has ended, as in any run. In the one cancelled run seen, each of the eight came in the second or two after a job had ended, the last eleven seconds after the first (O: 019; that it is its needs is inferred, as they aren't in the API). Of the eight, four were `cancelled`, three `skipped`, and one ran.
@@ -218,9 +218,9 @@ Built: [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) says w
 | It has | It is | How sure |
 | --- | --- | --- |
 | `when: always`, not forced | Queued, and run | P; O |
-| `failure` past a failure, not forced | The same, as a running one goes on | Believed |
-| An `if:` that is false whatever the stop did: `never`, `failure` with no failure, `success` past a failure or a skip | `skipped` | Believed |
-| Any other, and all that would run when forced | `cancelled` | Believed |
+| `failure` past a failure, or an `if` that holds though the run was asked to stop, `cancelled()` too, not forced | The same, as a running one goes on | Believed |
+| An `if:` that is false whatever the stop did: `never`, `failure` with no failure, `success` past a failure or a skip. An `if` is asked as if each job that was cancelled had passed, with outputs nobody knows | `skipped` | Believed |
+| Any other, one that hangs on such outputs too, and all that would run when forced | `cancelled` | Believed |
 
 `failure()` "returns true if any ancestor job fails" (P), so it is as true after the stop as before: the page's rule, read literally, keeps such a job. A cancelled job is no failure.
 
@@ -229,7 +229,7 @@ Built: [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) says w
 - **A cancelled run** is `cancelled` once over, though a job that ran always failed after the stop (O), or every job passed (believed).
 - **Asking twice** is a 202 again and gives no more time (believed). `force` after `cancel` ends what is left.
 - **The answers**: 202 with `{}`, and 409 for a run that is over (D for the codes; the words believed, A16). Who can write may (P), and an App with `actions` at write (P); a reader has a 403 with the words of [a reader's other writes](domain-issues.md) (believed). An archived repository takes none.
-- **`fail-fast`**: a job of a matrix that fails, without `continue_on_error`, cancels the matrix's others, queued and running (P), in the same way: a running one has 5 minutes (believed), and no `when` keeps it (believed). One may still pass before its runner hears (O: 030). The run has failed.
+- **`fail-fast`**: a job of a matrix that fails, without `continue_on_error`, cancels the matrix's others, queued and running (P), in the same way: a running one has 5 minutes (believed), and no `when` or `if` keeps it (believed). One may still pass before its runner hears (O: 030). The run has failed.
 - **A job's steps** end with it when nobody says how: the one running is `cancelled` and those after it `skipped` (O, of jobs their runner ended).
 
 ### What the clock does
@@ -290,7 +290,7 @@ Built, over REST in both versions ([the page](#sources) read for it). A run that
 | Name, conclusion, `completed_at`, runner, steps | The job's |
 | `started_at` | The job's, or for one no runner took, such as a skipped one, the copy's `created_at`. So it starts after it ended |
 | `runner_group_id` | The job's, but null for GitHub's own runners, whose group is 0 (O, of two) |
-| Output and annotations | The job's (believed) |
+| Output and annotations, and [the outputs](#outputs-of-a-job) for the jobs that need it | The job's (believed) |
 
 GitHub makes the copies over nine seconds or so, in no order that shows (O). The twin makes them at once, in the plan's order, before the first job it queues (twin). A copy counts for the jobs that need it, and for the run's conclusion, as the job did (believed). The attempt's other jobs are made as [any run's are](#derived-state). A copy isn't a start, so the attempt is `queued` until one of its own jobs runs.
 
@@ -310,7 +310,7 @@ GitHub makes the copies over nine seconds or so, in no order that shows (O). The
 | A run that isn't over, more than 30 days after its first request, run again 50 times already, of a workflow that is turned off, or whose failed jobs are asked for and that has none | 403 | P for the 30 days, the 50 and the workflow. The code is the one the pinned `gh` takes for "cannot be rerun", and D for a job; the words are believed (A16) |
 | A job of an earlier attempt | By name | Not known |
 | `enable_debugger` when true | By name | (twin): no runner of the twin's has one. False or left out is taken |
-| Something that would skip a matrix without its `matrix_name`, or queue a job without labels | By name | (twin), [as a report would be](#derived-state) |
+| Something that would skip a matrix without its `matrix_name`, queue a job without labels, or ask an `if` of a copied job's outputs that nobody told | By name | (twin), [as a report would be](#derived-state) |
 
 Who can write may (P), and an App with `actions` at write (P); refused as [cancelling](#cancelling) is.
 
@@ -627,7 +627,7 @@ By the page on [variations of jobs](https://docs.github.com/en/actions/how-tos/w
 GitHub asks an `if` when the job's needs are over; without a status function it is `success() && …` (P). The planner asks it when the run is requested, with all that is known then, and three things come of it:
 
 1. **A word**, [`when`](#causes), if it says the same as one whatever the needs come to. `always() && github.event_name == 'push'` is `always` for a push and `never` for a pull request, and `needs.build.result == 'success'` is `success`.
-2. **An expression**, of what is left: status functions, and `needs.x.result` and `needs.x.outputs.y`. `always() && contains(needs.*.result, 'failure') && github.ref == 'refs/heads/main'` leaves `contains(needs.*.result, 'failure')`.
+2. **An expression**, of what is left: status functions, and `needs.x.result` and `needs.x.outputs.y`. `always() && contains(needs.*.result, 'failure') && github.ref == 'refs/heads/main'` leaves `always() && contains(needs.*.result, 'failure')`.
 3. **A refusal**, if it depends on something the twin doesn't know.
 
 **A job that is certain to be skipped** has its result already. So what needs it is skipped too, or asked with `skipped` and no outputs. Such a job isn't refused for what a run can't be told of a job that runs, an environment or a workflow it calls, as none of it happens. A matrix that is certain to be skipped isn't expanded, and may come from an output, unless its labels tell its jobs apart.
@@ -636,13 +636,31 @@ A job without needs is asked at once, and has a word always: one that a cancelle
 
 ### Conditions a plan has no word for
 
-`!failure() && !cancelled()`, `needs.build.result != 'failure'` and `needs.changes.outputs.src == 'true'` are common, and `when` can't say them. **Proposed, not built**: the card that starts runs adds this first, and until then refuses such a file by name.
+`!failure() && !cancelled()`, `needs.build.result != 'failure'` and `needs.changes.outputs.src == 'true'` are common, and `when` can't say them. A planned job then has an **`if`**, in place of `when`.
 
-- **`if` in a planned job**, in place of `when`: the expression that is left, as text, in GitHub's language. `check` refuses one with both, one that `workflowplan` can't read, or that reads a job that isn't a direct need, and a job that has one and no labels, as a stop or the clock could queue it. A story can write it by hand.
-- **`outputs` in the report that ends a job**: the names and texts its runner gave. It is a cause, which only the runner knows. A report of a job whose outputs a waiting `if` reads, and that tells none, is refused before it is recorded, as one that would skip a matrix without a name is. `{}` says that it set none, and one that isn't among those told is empty, as on GitHub. The outputs of a matrix's jobs are refused, as which of them counts depends on who ends last. A job that is skipped, or that the clock or a stop ends, has none (twin).
-- **Who asks**: `runs`, where it asks for `when` today, through `Condition.Holds`, a pure function of whether an ancestor failed or didn't pass, whether the run was asked to stop, and each direct need's result and outputs. A matrix's result is `failure` if one of its jobs failed, else `cancelled`, else `success`, else `skipped` (believed, A41). In a run asked to stop, a job is `skipped` if its `if` is false without the stop, `cancelled` if only the stop makes it false, and queued or left running if it still holds: the rules that `when` has.
-- **Replay**: all it asks about is in the log, so a log replays as it does with `when`. The context isn't in the event, and needn't be: what depended on it was worked out before. To correct `Holds` has the price of correcting `runs`: a log whose jobs would now come out otherwise is refused at the first of them, by name.
-- **Compatibility**: both fields are left out when empty. So every log and seed there is loads, and is written again to the same bytes, and no ID moves. Only a log that has an `if` can't be read by an older twin, which refuses the unknown field.
+- **It is GitHub's language**, whoever wrote it, the planner or a story by hand: status functions, and `needs.x.result` and `needs.x.outputs.y` of the jobs it needs. Without a status function it is `success() && …` (P), so the planner leaves `always() && …` where that is meant. Refused at the request: one beside a `when`, one that can't be read or that reads anything else, a job without labels.
+- **It is asked where `when` is**, in one place ([`actions_condition.go`](../internal/eventlog/prdomain/actions_condition.go)): once what the job needs is over, in any attempt, and again when the run is asked to stop, by [the same rules](#cancelling). Until then there is no such job, and a required check of its name is expected.
+- **`needs.x.result`** is one of four (P):
+
+| Result | Of a job | Of a matrix (believed, A41) |
+| --- | --- | --- |
+| `success` | It passed, or failed under `continue_on_error` (believed, A41) | None failed or was cancelled, and one passed |
+| `failure` | It failed, or timed out (believed) | One failed |
+| `cancelled` | It was cancelled, by its runner, a stop or the clock | One was, and none failed |
+| `skipped` | It was skipped | It was, as one job |
+
+- **Replay**: all it asks about is in the log, so a log replays as it does with `when`. What depended on the run's context was worked out before. To correct a rule here has the price of correcting one of `when`'s: a log whose jobs would now come out otherwise is refused at the first of them, by name.
+- **Its result is never guessed.** One that fails, such as `fromJSON` of an output that isn't JSON, is refused at the report that would have it asked, and nothing is recorded: what GitHub makes of the run isn't known (A44). Where nobody is there to refuse, as when the clock ends the job it reads, it doesn't hold (twin).
+
+### Outputs of a job
+
+`outputs` in the report that ends a job (`check_run_updated`) are the names and texts it sets for the jobs that need it, as its runner works them out "at the end of each job" (P). Only a plan's `if` reads them; no API does.
+
+- **Left out, nobody told them; `{}` says that there are none.** A report that leaves them out is refused by name if the `if` of a job still to come may read them, whatever becomes of the other jobs and if the run is cancelled. It is refused at that report, as a job that is over takes no other. So is a [re-run](#re-running) that would ask about a copied job's.
+- **One that isn't among those told is empty**, and one told as empty "is not set" (P). A job that was skipped, that no runner took, or that the clock or a stop ended has none (twin).
+- **Of a matrix** they are those of all its jobs together, and "the last matrix job that runs and sets the output" has it (P): the last to end (believed), where one that is run again is later than those copied.
+- **At most** 1 MB a job and 50 MB a run, by their length in UTF-16 (P); that names count, and an MB has 1,024 KB, is believed. More is refused by name, as what GitHub does then isn't said (A46).
+- In `toJSON(needs)` they are in the order of their names (twin): the log doesn't have the file's.
 
 ### Why a file isn't planned
 
@@ -658,7 +676,7 @@ Whose a reason is [means the same](#why-a-file-isnt-read) as for the reader's.
 | `runner-only` | twin | A property of `github` that is about a step or a runner's files, such as `github.workspace` |
 | `value-unknown` | twin | Anything else that the caller didn't say |
 | `expression-malformed` | twin | It isn't an expression, or a `${{` isn't closed. GitHub surely refuses it, but no page says so |
-| `name-unknown`, `arguments-wrong` | twin | A context or a function that isn't there, and one without the values it needs |
+| `name-unknown`, `arguments-wrong` | twin | A context or a function that isn't there, a job that a plan's `if` reads and doesn't need, and a function without the values it needs |
 | `cast-unclear` | twin | A list or a map as a text, a property of what isn't known yet, a predicate of `case` that isn't true or false |
 | `json-invalid` | twin | `fromJSON` of a text that isn't JSON, an empty one too, or with a name twice but for its case |
 | `if-mixed` | twin | [Above](#expressions) |
@@ -704,7 +722,8 @@ By name, before anything is recorded, as elsewhere.
 | A run started by what a job did with its own token | [job tokens](#later) |
 | `concurrency`, `max-parallel` | their cards |
 | `environment`, reusable workflows, a group of runners, a matrix from another job's output | later |
-| An `if` that no word of [`when`](#causes) says, from a file | [the plan has the expression](#conditions-a-plan-has-no-word-for) |
+| [Outputs nobody told](#outputs-of-a-job) that an `if` reads, or an `if` that fails on what a report says | (twin); A44 |
+| Outputs over 1 MB of a job, or 50 MB of a run | A capture (A46) |
 | A second report of a finished job; a report for an attempt that isn't the latest | (twin) |
 | Re-running a job of an earlier attempt; rerequesting a job's check run (A4) | A capture |
 | Deleting a run that isn't over, nor more than two weeks old | A capture (A11) |
@@ -771,11 +790,12 @@ By name, before anything is recorded, as elsewhere.
 | A38 | What do the logs answer of a job that goes on, one that was skipped or never had a runner, a run whose logs were deleted, and one past its 90 days? What does deleting answer for a run that goes on, and twice? | P: only the 302, and the 204, 403 and 500 of a deletion | Capture, all but the last of the first four. 404, and 410; by name, and 204 |
 | A39 | A line's form: the time's digits, the markers, whether the text begins with a byte order mark and how its lines end | D: the service writes a time with seven digits, in a link | Capture, of a job and of a step in the archive. [As above](#logs), with no mark unless one was told |
 | A40 | What is a matrix's job called without a name of its own: are values inside others there, those that `include` adds, false and empty ones; where is it cut; and what of a `name` whose expression doesn't read the matrix, or comes to nothing? | O: `test (default, 5, 10, large)`, and the longest seen has 73 characters | Capture. [As above](#a-matrix-from-a-file) |
-| A41 | What is `needs.x.result` of a job that failed under `continue-on-error`, and of a matrix whose jobs ended otherwise? | P: the four values it can have | Capture. `success`; the worst of them |
+| A41 | What is `needs.x.result` of a job that failed under `continue-on-error`, and of a matrix whose jobs ended otherwise? | P: the four values it can have | Capture. `success`; `failure`, else `cancelled`, else `success` |
 | A42 | How are large and small numbers written, how is `toJSON` laid out, does `'01' == 1`, and how are two texts ordered? | P: "exponential for large numbers"; a text is a number in "any legal JSON number format" | Capture. .NET's `G15`, two spaces, no, by their characters without their case |
 | A43 | In `exclude` and `include`, does `'16'` match 16, `X` match `x`, a map one that has more? What of an `exclude` of no variable, and a matrix with nothing in it? | P: "a partial match" of a configuration, by the page's examples a part of its variables | Capture. Refused by name |
-| A44 | What is an `if` that has a text beside its `${{ }}`, or only a line's end? What becomes of a run whose expression fails? | P: the braces can be left out | Capture. Refused by name |
+| A44 | What is an `if` that has a text beside its `${{ }}`, or only a line's end? What becomes of a run whose expression fails, as an `if` with `fromJSON` of an output that was never set does? | P: the braces can be left out | Capture. Refused by name |
 | A45 | Who may read the logs of a public repository's jobs without a credential? | P: nobody, by one page, and anybody, by another | One request without a credential. A 403, "Must have admin rights to Repository." |
+| A46 | What becomes of outputs over 1 MB: is the job failed, or are they left out? Are they those of the last of a matrix's jobs to end, or to start? | P: the two limits, "approximated based on UTF-16 encoding", and "the last matrix job that runs and sets the output" | Capture. Refused by name; to end |
 
 **A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7, A12 and A23 to A25.
 
@@ -789,4 +809,5 @@ By name, before anything is recorded, as elsewhere.
 - **P**, read 2026-12-27 for [planning a run](#planning-a-run-from-a-file), under `docs.github.com/en/actions`: `reference/workflows-and-actions/expressions` and `…/contexts` (all of both), `…/workflow-syntax` (`run-name`, `jobs.<job_id>.if`, `name`, `runs-on`, `strategy`, `continue-on-error`), `…/events-that-trigger-workflows` and `…/variables` (their expressions), `reference/limits`; `how-tos/write-workflows/choose-what-workflows-do/run-job-variations` and `…/use-jobs`, `…/choose-when-workflows-run/control-jobs-with-conditions` and `…/trigger-a-workflow`; `how-tos/monitor-workflows/view-job-condition-logs`, which shows `success() && (…)`; `how-tos/troubleshoot-workflows`.
 - **P**, read 2026-12-27 for [logs](#logs): `rest/actions/workflow-jobs` and `rest/actions/workflow-runs` (each "Download …", "Delete workflow run logs"), `rest/actions/artifacts` (the 410); under `docs.github.com/en/actions`: `how-tos/monitor-workflows/use-workflow-run-logs`, `…/enable-debug-logging` and `…/view-job-condition-logs`, `reference/workflows-and-actions/workflow-commands`, `reference/runners/self-hosted-runners` (the hosts); and "Managing GitHub Actions settings for a repository" (retention). gh's source is `pkg/cmd/run/view/logs.go` and `logs_test.go` of `cli/cli` at `0c8853fe`.
 - **P**, read 2026-12-27 for which run a required check is read from: "Troubleshooting required status checks", under `docs.github.com/en/pull-requests`.
+- **P**, read 2026-12-27 for [conditions](#conditions-a-plan-has-no-word-for) and [outputs](#outputs-of-a-job), under `docs.github.com/en/actions/reference/workflows-and-actions`: `workflow-syntax` (`jobs.<job_id>.outputs`), `contexts` (`needs`), `expressions` (the status check functions) and `workflow-cancellation`.
 - **P**, read 2026-12-27 for [re-running](#re-running): `how-tos/manage-workflow-runs/re-run-workflows-and-jobs` and `reference/limits`; "Events that trigger workflows" (`workflow_run`); `rest/actions/workflow-runs` (the three "Re-run …", "Get a workflow run attempt") and `rest/actions/workflow-jobs`; `rest/checks/runs` and `rest/checks/suites` ("Rerequest …").
