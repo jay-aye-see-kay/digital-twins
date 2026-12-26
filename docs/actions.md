@@ -154,11 +154,11 @@ flowchart LR
 | `always`, `not_cancelled` | Its needs are over (P) |
 | `never` | It doesn't |
 
-**A matrix that is skipped is one job**, named by its `matrix_name`, as it is never expanded (O, A21). It has the place of the matrix's first job in the plan, and the other places are over with it: the run completes, and what needs the matrix is asked. A branch that requires `test (linux)` waits for good, since no check has that name (I). Without a `matrix_name`, a matrix of several jobs is queued like any other when its needs are met, and an event that would have it skipped is refused by name before it is recorded: the report that ends the job it waits for, or the run's own request. When it is a cancel or the clock that ends it, nobody is there to refuse, and it is named by its key (twin).
+**A matrix that is skipped is one job**, named by its `matrix_name`, as it is never expanded (O, A21). It has the place of the matrix's first job in the plan, and the other places are over with it: the run completes, and what needs the matrix is asked. A branch that requires `test (linux)` waits for good, since no check has that name (I). Without a `matrix_name`, a matrix of several jobs is queued like any other when its needs are met, and an event that would have it skipped is refused by name before it is recorded: the report that ends the job it waits for, or the run's own request. When it is a cancel or the clock that ends it, nobody is there to refuse, and it is named by its key (twin), so no other job may have that name.
 
 A failure under `continue_on_error` counts as a success for the jobs that need it (believed). GitHub's page on status checks says a skipped check "is treated as a success for dependent checks", against the page on `needs`: the second is followed.
 
-A job may be planned without labels, as some skipped ones are listed (O): an event that would queue it is refused (twin). A skipped job is completed as it is made, on no runner (O), with all three of its times that second. GitHub's `completed_at` is sometimes one second before its `started_at` (O), which the twin doesn't copy.
+A job may be planned without labels, as some skipped ones are listed (O): what could queue it is refused by name (twin): with `always` or `not_cancelled` the request, as the clock may be what queues it; with `failure` the report of the first failure it would run on; with `success` the report that ends the last job it needs. A skipped job is completed as it is made, on no runner (O), with all three of its times that second. GitHub's `completed_at` is sometimes one second before its `started_at` (O), which the twin doesn't copy.
 
 **The run and its suite** have one state, from one function of the plan and the latest attempt's jobs, called by the domain and the projection. It replaces `SuiteState` for Actions' suites, which looks only at jobs that exist. The suite has its run's conclusion (O).
 
@@ -201,7 +201,7 @@ Built: [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) says w
 | --- | --- | --- |
 | Queued | `cancelled` (believed: the page speaks of running jobs) | `cancelled` |
 | Running | Goes on until its runner ends it, with any outcome, as it may have steps that always run (P). After 5 minutes GitHub ends it (P) as `cancelled` | `cancelled` |
-| Queued or running, with `when: always` | Goes on (P), as long as [the clock](#what-the-clock-does) lets it | `cancelled` (P, D) |
+| Queued or running, with `when: always` or `failure` | Goes on, as long as [the clock](#what-the-clock-does) lets it: its `if:` is asked again and still true. P for a running `always`, the page's example; for `failure`, and for a queued job, believed | `cancelled` (P, D) |
 | Waiting for jobs it needs | Made once they are over (O), and then as below | The same |
 
 **A waiting job** isn't made when the run is cancelled but when what it needs has ended, as in any run. In the one cancelled run seen, each of the eight came in the second or two after a job had ended, the last eleven seconds after the first (O: 019; that it is its needs is inferred, as they aren't in the API). Of the eight, four were `cancelled`, three `skipped`, and one ran.
@@ -209,15 +209,18 @@ Built: [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) says w
 | It has | It is | How sure |
 | --- | --- | --- |
 | `when: always`, not forced | Queued, and run | P; O |
+| `failure` past a failure, not forced | The same, as a running one goes on | Believed |
 | An `if:` that is false whatever the stop did: `never`, `failure` with no failure, `success` past a failure or a skip | `skipped` | Believed |
-| Any other, `always` when forced among them | `cancelled` | Believed |
+| Any other, and all that would run when forced | `cancelled` | Believed |
+
+`failure()` "returns true if any ancestor job fails" (P), so it is as true after the stop as before: the page's rule, read literally, keeps such a job. A cancelled job is no failure.
 
 **The evidence and the page don't settle which are cancelled and which skipped** (A6). The page is about jobs that run. By the rule for `needs` alone each would be `skipped`, as `success()` is false after a cancelled job, and four weren't. The three that were `skipped` have no labels, which the four have: so it may be the condition that tells them apart, as here, or that they call a reusable workflow, which has none.
 
 - **A cancelled run** is `cancelled` once over, though a job that ran always failed after the stop (O), or every job passed (believed).
 - **Asking twice** is a 202 again and gives no more time (believed). `force` after `cancel` ends what is left.
 - **The answers**: 202 with `{}`, and 409 for a run that is over (D for the codes; the words believed, A16). Who can write may (P), and an App with `actions` at write (P); a reader has a 403 with the words of [a reader's other writes](domain-issues.md) (believed). An archived repository takes none.
-- **`fail-fast`**: a job of a matrix that fails, without `continue_on_error`, cancels the matrix's others, queued and running (P), in the same way: a running one has 5 minutes (believed), and `when: always` doesn't keep it (believed). One may still pass before its runner hears (O: 030). The run has failed.
+- **`fail-fast`**: a job of a matrix that fails, without `continue_on_error`, cancels the matrix's others, queued and running (P), in the same way: a running one has 5 minutes (believed), and no `when` keeps it (believed). One may still pass before its runner hears (O: 030). The run has failed.
 - **A job's steps** end with it when nobody says how: the one running is `cancelled` and those after it `skipped` (O, of jobs their runner ended).
 
 ### What the clock does
@@ -403,7 +406,7 @@ By name, before anything is recorded, as elsewhere.
 | A3 | After re-running failed jobs, are the others in the new attempt, with which IDs and `run_attempt`? | **O: yes, as copies**: a new ID, the new `run_attempt` and `created_at`, and the old `started_at`, `completed_at` and runner. So "as they were" was wrong | Capture confirms, and says what the rollup shows |
 | A4 | Does rerequesting an Actions suite or job, over either API, re-run it? Who may? | Open: it is a write | Capture. It does, for who may re-run |
 | A5 | Which `workflow_run` actions does a re-run send? | P: not `requested`, of the workflow trigger of that name. The other two aren't named | Capture. `in_progress` and `completed` |
-| A6 | What a skipped job sends, and when a job that waits for its needs first exists | **O: when its needs are done**, a skipped one too. What is sent can't be read by others. D: `queued` is for a job that "was created", which a skipped one is too; `in_progress` for one "processing on a runner", which it isn't; `completed` whatever the outcome. **Open**: whether a skipped one sends `queued`; which waiting jobs are `cancelled` and which `skipped` when a run is stopped | Capture: cancel a run with a job of each `if:`, and one that calls a workflow, waiting. `completed` alone; [as above](#cancelling) |
+| A6 | What a skipped job sends, and when a job that waits for its needs first exists | **O: when its needs are done**, a skipped one too. What is sent can't be read by others. D: `queued` is for a job that "was created", which a skipped one is too; `in_progress` for one "processing on a runner", which it isn't; `completed` whatever the outcome. **Open**: whether a skipped one sends `queued`; which waiting jobs are `cancelled` and which `skipped` when a run is stopped; whether one with `failure()` goes on past a failure | Capture: cancel a run with a job of each `if:`, and one that calls a workflow, waiting, and with one on `failure()` running and one waiting past a failure. `completed` alone; [as above](#cancelling) |
 | A7 | `sender` of both webhooks, for each action | Open: a delivery isn't public, and the page says "a GitHub user" | Capture. Who triggered the attempt |
 | A8 | `started_at` of a queued job, and of a skipped one | **O: a skipped one's is its `created_at`**, and `completed_at` that second or the one before. **Open**: a queued one's | [Two requests](public-ci.md#what-is-left). Its `created_at` |
 | A9 | Whose file does `pull_request_target` use? GitHub has changed this | **P: the default branch's**, whichever branch the pull request targets; `GITHUB_SHA` is its last commit | Settled |

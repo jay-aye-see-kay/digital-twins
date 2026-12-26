@@ -11,7 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
-// cancelApps are Apps on acme/api and acme/vault: writer may cancel, watcher may only
+// actionsApps are Apps on acme/api and acme/vault: writer may cancel, watcher may only
 // read, and rita has a token without the scope.
 const actionsApps = `{"actor":"alice","type":"app_registered","payload":{"slug":"writer","name":"writer","owner":"acme","url":"https://acme.test/","permissions":{"actions":"write","metadata":"read"}}}
 {"actor":"alice","type":"app_installed","payload":{"app":"writer","org":"acme","repository_selection":"all","permissions":{"actions":"write","metadata":"read"}}}

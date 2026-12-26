@@ -55,7 +55,8 @@ func (j PlannedJob) timeout() time.Duration {
 	if j.hosted() {
 		most = HostedJobTimeout
 	}
-	return min(most, cmp.Or(time.Duration(j.TimeoutMinutes)*time.Minute, DefaultJobTimeout))
+	// In minutes, as a number of them can be too large for a Duration.
+	return time.Duration(min(int(most/time.Minute), cmp.Or(j.TimeoutMinutes, int(DefaultJobTimeout/time.Minute)))) * time.Minute
 }
 
 // runStep is something GitHub does by itself to a workflow run: made for the name its

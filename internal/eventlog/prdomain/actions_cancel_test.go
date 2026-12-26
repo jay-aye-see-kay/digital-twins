@@ -165,6 +165,58 @@ func TestCancelRun(t *testing.T) {
 	a.want("a failure after the stop leaves it cancelled (observed)", "completed cancelled: "+fmt.Sprintf(stopped, "success", "failure"))
 }
 
+// A job on failure() goes on past a cancel, queued, running or waiting, once a job it
+// needs has failed, as its if: is still true (the page's rule; for failure() believed). A
+// forced one ends it.
+func TestCancelKeepsFailureJobs(t *testing.T) {
+	t.Parallel()
+	a := playRun(t, plan("lint", "build", "alert: lint ?failure", "page: lint ?failure", "both: lint build ?failure", "none: build ?failure"))
+	a.report("lint", "in_progress")
+	a.report("build", "in_progress")
+	a.report("lint", "failure")
+	a.report("alert", "in_progress")
+	a.cancel(false)
+	a.wait(prdomain.CancelTimeout)
+	a.want("five minutes on", "queued: lint=failure build=cancelled alert=in_progress page=queued both=queued none=skipped")
+	a.cancel(true)
+	a.want("forced", "completed cancelled: lint=failure build=cancelled alert=cancelled page=cancelled both=cancelled none=skipped")
+}
+
+// What a stop, a failure in a matrix or the clock could queue without labels is refused
+// by name before, with nothing recorded: at the request, or at the failing report.
+func TestNoLabelsAfterAStop(t *testing.T) {
+	t.Parallel()
+	bare := func(jobs ...string) prdomain.Plan {
+		p := plan(jobs...)
+		p[len(p)-1].Labels = nil
+		return p
+	}
+	for _, p := range []prdomain.Plan{bare("a", "z: a ?always"), bare("a", "z: a ?not_cancelled")} {
+		x := newSuiteWorld()
+		run := actionsRun(x.sha, 0)
+		run.Jobs = p
+		x.w.Do("alice", run)
+		wantErr(t, "a job that always runs", x.w.Err(), eventlog.ErrInvalid)
+	}
+	for _, stopped := range []bool{false, true} {
+		a := playRun(t, bare("m/1", "m/2", "z: m ?failure"))
+		a.report("m/1", "in_progress")
+		a.report("m/2", "in_progress")
+		if stopped {
+			a.cancel(false)
+		}
+		before := len(a.Events())
+		id, _ := a.domain.WorkflowJob("acme/api", a.suite, "m/1")
+		_, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.ConclusionFailure}})
+		wantErr(t, "a failure that z runs on", err, eventlog.ErrInvalid)
+		if n := len(a.Events()); n != before || !strings.Contains(fmt.Sprint(err), `job "z" needs the labels`) {
+			t.Errorf("%d events more, and %v", n-before, err)
+		}
+		a.wait(6 * time.Hour)
+		a.want("the clock instead", "completed cancelled: m/1=cancelled m/2=cancelled z=skipped")
+	}
+}
+
 // A forced cancel ends every job at once, whatever its if: says, the first way or
 // after an ordinary one.
 func TestForceCancelRun(t *testing.T) {
@@ -278,6 +330,7 @@ func TestRunLimits(t *testing.T) {
 		{"running, with less time", on(10, "self-hosted"), true, 10 * time.Minute},
 		{"running on GitHub's, asking for more", on(10000, "Windows-2025"), true, 6 * time.Hour},
 		{"running on one's own, asking for more", on(10000, "self-hosted"), true, 5 * day},
+		{"asking for more than a duration holds", on(200000000, "self-hosted"), true, 5 * day},
 	} {
 		a := playRun(t, c.plan)
 		state := "queued"
@@ -404,6 +457,11 @@ func TestPlanLimits(t *testing.T) {
 		{"256 jobs of a matrix", matrix(256), nil},
 		{"257", matrix(257), eventlog.ErrInvalid},
 		{"no time", prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}, TimeoutMinutes: -1}}, eventlog.ErrInvalid},
+		{"a job named as the key of a matrix that doesn't say its name", func() prdomain.Plan {
+			p := append(matrix(2), job("n"))
+			p[0].MatrixName, p[1].MatrixName, p[2].Name = "", "", "m"
+			return p
+		}(), prdomain.ErrCheckUnmodelled},
 		{"a matrix that differs in fail_fast", func() prdomain.Plan { p := matrix(2); p[0].FailFast = &no; return p }(), eventlog.ErrInvalid},
 	} {
 		x := newSuiteWorld()

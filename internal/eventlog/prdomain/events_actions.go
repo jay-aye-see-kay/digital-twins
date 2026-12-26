@@ -481,7 +481,8 @@ func (p CheckRunCreated) checkJobMade(rs *repoState) error {
 // checkJobReport checks what a runner says of a job: that it started, and on
 // which runner, its steps, and how it ended, once; and that the twin can make the
 // jobs its end brings on. The twin's own, which ends a job that is to stop or is out of
-// time, looks like a report and isn't held to the last.
+// time, looks like a report and isn't held to the last: what it could queue without labels was
+// refused before (Plan.checkFollowing).
 func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo string, at time.Time) error {
 	if err := p.checkReported(run); err != nil || p.Conclusion == "" {
 		return err

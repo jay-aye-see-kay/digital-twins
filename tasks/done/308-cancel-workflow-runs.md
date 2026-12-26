@@ -62,4 +62,11 @@ Card 6 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub Ac
 
 **The agreement suite**: nothing it selects, samples or skips changed. One write test and one bump case are new. No mutants were run.
 
+**After review**
+
+- A job on `failure()` goes on past a cancel once a job it needs has failed, as `always()` does: the cancellation page's rule, read literally. For `failure()` it is believed, and in A6's capture. It was cancelled before.
+- A job without labels that a stop or the clock could queue is refused by name before: at the request with `always` or `not_cancelled`, at the first failing report with `failure`. A cancel then has nothing to refuse.
+- A matrix that doesn't say its `matrix_name` takes its key as a name, so another job of that name is refused.
+- A `timeout_minutes` too large for a duration is capped, where it ended the job at once.
+
 **Least sure**: which waiting jobs are skipped; `cancelled` for a job out of time.
