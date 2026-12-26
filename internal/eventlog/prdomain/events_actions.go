@@ -276,7 +276,7 @@ func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun) error {
 	s := cs.suite[run.suite]
 	jobs := cs.jobs(s, nil)
 	jobs[run.job] = SuiteRun{Status: CheckCompleted, Conclusion: p.Conclusion}
-	return s.plan.checkSkips(jobs)
+	return s.plan.checkFollowing(jobs)
 }
 
 func (p CheckRunUpdated) checkReported(run *checkRun) error {
@@ -288,6 +288,8 @@ func (p CheckRunUpdated) checkReported(run *checkRun) error {
 		return unmodelled("renaming job %d", p.Run)
 	case p.Status == CheckQueued && run.status != CheckQueued:
 		return unmodelled("queuing job %d again", p.Run)
+	case run.status == CheckQueued && !starts && (len(p.Steps) > 0 || p.StartedAt != nil):
+		return fmt.Errorf("%w: job %d has steps or a start in a report that doesn't start it: say %q, and its runner", eventlog.ErrInvalid, p.Run, CheckInProgress)
 	case p.Runner != nil && !starts:
 		return fmt.Errorf("%w: job %d gets its runner as it starts", eventlog.ErrInvalid, p.Run)
 	case p.Runner == nil && starts && p.Conclusion != ConclusionCancelled:

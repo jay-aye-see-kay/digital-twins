@@ -130,7 +130,7 @@ flowchart LR
 
 - **The plan's jobs**: `key` is the job's name in the file (P: a letter or `_`, then letters, digits, `-` and `_`); the jobs of a matrix share one. `needs` names keys. `when` is `success` unless told, or `always`, `failure` or `not_cancelled`, after the functions a job's `if:` may use (P), or `never` (twin): an `if:` that is false whatever the needs did, as a deploy job's is on a pull request. `continue_on_error` keeps a failure from failing the run (P).
 - **A matrix** is told expanded, a job for each combination, with the same `key`, `needs` and `when`. `matrix_name` is optional, the same for each: the name they have before the matrix is expanded, as the file has it, `test (${{ matrix.os }})`. It is what a reader of the file has before it expands anything.
-- **`branch`** is a branch or tag of the repository, or the head of a pull request to it. Its `head_branch` is the suite's.
+- **`branch`** is a branch or tag of the repository, or the head of a pull request to it. It is the suite's `head_branch` over REST, a tag's name too (believed: the description only calls it a nullable string, and no run of a tag was looked at). GraphQL's `CheckSuite.branch` is a `Ref` that its schema calls "the name of the branch for this check suite" (D), so for a tag, which is no branch, the twin answers null (believed).
 - **The run number is derived**, one more than the workflow's last (P: it begins at 1). An event may give a higher one, to replay a recording (`run_number`).
 - **A told job** is refused unless it is the very one the twin makes, which [is that event](event-log.md#an-event-the-twin-makes). So a saved log loads the same. `check_run_created` has the job's place in the plan, from 1 (`job`): a job isn't known by its name, which two can share (O, A10).
 - **No API makes a run** but a dispatch and a re-run (D), and none reports a job. Nobody can hold a token of the App's until [job tokens](#later).
@@ -150,19 +150,18 @@ flowchart LR
 
 A failure under `continue_on_error` counts as a success for the jobs that need it (believed). GitHub's page on status checks says a skipped check "is treated as a success for dependent checks", against the page on `needs`: the second is followed.
 
-A skipped job is completed as it is made, on no runner (O), with all three of its times that second. GitHub's `completed_at` is sometimes one second before its `started_at` (O), which the twin doesn't copy.
+A job may be planned without labels, as some skipped ones are listed (O): an event that would queue it is refused (twin). A skipped job is completed as it is made, on no runner (O), with all three of its times that second. GitHub's `completed_at` is sometimes one second before its `started_at` (O), which the twin doesn't copy.
 
 **The run and its suite** have one state, from one function of the plan and the latest attempt's jobs, called by the domain and the projection. It replaces `SuiteState` for Actions' suites, which looks only at jobs that exist. The suite has its run's conclusion (O).
 
 | Status, first that holds | When (believed, A22) |
 | --- | --- |
 | `completed` | Every job of the plan has completed or been skipped, so never between two jobs |
-| `in_progress` | A job is |
-| `queued` | A job is |
-| `in_progress` | A job has ended, skipped ones aside, and the next isn't made yet |
-| `queued` | Otherwise: no job has ended |
+| `queued` | A job is, whatever the others do |
+| `in_progress` | A job is, or one has ended, skipped ones aside, and the next isn't made yet |
+| `queued` | Otherwise: no job has started |
 
-A run that has started can read `queued` again (O: `in_progress` with no job queued, then `queued` some 80 seconds later in the same attempt). That a job had become queued is the likeliest reason, and wasn't seen. So a change of status isn't a run starting: what announces that has to look at the attempt's first job.
+A run that has started can read `queued` again (O). The one seen had 26 jobs in progress and none queued, and read `queued` 66 seconds later in the same attempt, where the jobs of its kind that had finished took 8 to 25 minutes. So most of the 26 were very probably still running, and a queued job counts before a running one: that is inferred, as the queued job wasn't seen. A change of status, then, isn't a run starting: what announces that has to look at the attempt's first job.
 
 | Conclusion, first that holds | When (A2) | How sure |
 | --- | --- | --- |
@@ -171,7 +170,7 @@ A run that has started can read `queued` again (O: `in_progress` with no job que
 |  | or timed out | Believed |
 | `cancelled` | A job was cancelled | Believed |
 | `stale` | A job [went stale](domain-checks.md#derived-state) after 14 days | (twin), A14. While another job waits for it the run isn't over |
-| `skipped` | Every job was | O |
+| `skipped` | Every job was | O, of a run with one job; believed of several |
 | `success` | Otherwise | O, with skipped jobs beside |
 
 A suite of another App's puts `cancelled` before `failure` ([C1](domain-checks.md#open-questions)), which doesn't hold for Actions' (O).
@@ -183,7 +182,7 @@ A suite of another App's puts `cancelled` before `failure` ([C1](domain-checks.m
 - `head_sha` of a `pull_request` run is the head's commit, though GitHub tests a merge of it (P for the merge, `GITHUB_SHA`; believed for the field).
 - `CheckSuite.creator` is the person who triggered the run (believed). One triggered by an App is refused, as any suite's.
 
-**A job** has its labels from the plan, and its runner (ID, name, group) from the report that starts it, null before (D). Its `started_at` is then, and before that its `created_at` (believed, A8; O of a skipped job). A job started without saying on which runner is refused (twin), but for one that ends `cancelled`, which no runner may have taken; the story builder has a made-up one. A report can end a job as `success`, `failure`, `cancelled` or `timed_out`, once.
+**A job** has its labels from the plan, and its runner (ID, name, group) from the report that starts it, null before (D). Its `started_at` is then, and before that its `created_at` (believed, A8; O of a skipped job). A report on a queued job with steps or a start that doesn't start it is refused, and so is a job started without saying on which runner (twin), but for one that ends `cancelled`, which no runner may have taken; the story builder has a made-up one. A report can end a job as `success`, `failure`, `cancelled` or `timed_out`, once.
 
 ### Cancelling
 
@@ -315,7 +314,7 @@ By name, before anything is recorded, as elsewhere.
 | A19 | A dispatch's inputs: which are refused, and how | P: at most 25, of 65,535 characters; types `boolean`, `choice`, `number`, `environment`, `string`; `required` and `default`. What the API refuses, and its words, aren't said | Capture. Those the file doesn't have, by name |
 | A20 | `updated_at` of a run: does each job's report move it? | **O: it does**: a finished run's is its last job's end, one in progress moves as jobs start | Settled |
 | A21 | What does a skipped or cancelled matrix of several jobs look like? | **O: one job**, named with its raw `${{ matrix.x }}` text. P: a job's `if` is asked before its matrix is applied. **Open**: its labels, when they name the matrix too | Capture. [As built](#derived-state) |
-| A22 | A run's status while some of its jobs are queued, some in progress and some over | O: one that has started can read `queued` again. The rest is open | [Two requests](public-ci.md#what-is-left). As in the [table](#derived-state), believed |
+| A22 | A run's status while some of its jobs are queued, some in progress and some over | O: one with 26 jobs running and none queued read `queued` 66 seconds later, too soon for them to have ended, so a queued job very probably counts first. Not seen side by side | [Two requests](public-ci.md#what-is-left). As in the [table](#derived-state), believed |
 
 **A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7 and A12.
 

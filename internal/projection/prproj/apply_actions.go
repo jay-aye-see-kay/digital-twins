@@ -124,7 +124,7 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 		return err
 	}
 	for i, j := range p.Jobs {
-		labels, err := json.Marshal(j.Labels)
+		labels, err := json.Marshal(slices.Concat([]string{}, j.Labels))
 		if err != nil {
 			return fmt.Errorf("%w: job %q's labels: %w", projection.ErrApply, j.Name, err)
 		}

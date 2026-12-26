@@ -6,6 +6,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -484,4 +486,150 @@ func TestLogsWithActionsBefore(t *testing.T) {
 	if err := load(harmless(0), harmless(1), run); err != nil {
 		t.Errorf("repaired: %v", err)
 	}
+}
+
+// TestRepairOfALogWithActions runs the jq command that docs/releases/v0.0.9.md gives on
+// a log as v0.0.8 saved it, with an App that heard of GitHub Actions' checks: attempts
+// at those deliveries, one of them sent again, and an attempt at another delivery, which
+// stays.
+func TestRepairOfALogWithActions(t *testing.T) { //nolint:funlen // one log, step by step
+	t.Parallel()
+	jq, err := exec.LookPath("jq")
+	if err != nil {
+		t.Skip("jq isn't installed, and the release notes' repair needs it")
+	}
+	h := newCheckHooks(t, "http://127.0.0.1:1/hook")
+	const branch = "skip-voided"
+	h.put(world.Alice, branch, "a.go")
+	from := h.f.twin.Status().Seq
+	tell(t, h.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":%q,"title":"CI","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]}]}}`, h.tip(branch), branch))
+	tell(t, h.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,"conclusion":"success","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"}}}`, h.f.twin.Status().Seq))
+	actions := slices.DeleteFunc(owedAfter(t, h.f, from), func(d deliveryJSON) bool { return d.App != world.Reviewer })
+	h.put(world.Alice, branch, "b.go")
+	others := slices.DeleteFunc(owedAfter(t, h.f, actions[len(actions)-1].Seq), func(d deliveryJSON) bool { return d.App != world.Reviewer })
+	if len(actions) < 2 || len(others) == 0 {
+		t.Fatalf("deliveries: %d of Actions' checks, %d after", len(actions), len(others))
+	}
+
+	now := h.f.twin.ReadClock().Now
+	lines := strings.Split(strings.TrimSpace(asV008(t, h.f.do(http.MethodGet, "/_twin/events", "", "").body)), "\n")
+	add := func(actor, typ string, delivery int64, more string) int64 {
+		seq := int64(len(lines) + 1)
+		lines = append(lines, fmt.Sprintf(`{"seq":%d,"at":%q,"actor":%q,"type":%q,"payload":{"delivery":%d%s}}`, seq, now.Format(time.RFC3339), actor, typ, delivery, more))
+		return seq
+	}
+	attempt := func(delivery int64) {
+		add("twin", "webhook_delivery_attempted", delivery, `,"status":"OK","status_code":200,"duration":0,"response":{}`)
+	}
+	for _, d := range actions {
+		attempt(d.ID)
+	}
+	again := ids.Child(add(world.Reviewer+"[bot]", "webhook_redelivery_requested", actions[0].ID, ""), 1)
+	attempt(again)
+	attempt(ids.Child(add(world.Reviewer+"[bot]", "webhook_redelivery_requested", again, ""), 1))
+	attempt(others[0].ID)
+	kept := lines[len(lines)-1]
+
+	saved := strings.Join(lines, "\n") + "\n"
+	clk, err := clock.NewStep(now, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(saved)}); err == nil || !strings.Contains(err.Error(), `unknown field "workflow_run"`) {
+		t.Fatalf("the log as v0.0.8 saved it: %v", err)
+	}
+	cmd := exec.CommandContext(t.Context(), jq, "-nc", "--arg", "login", world.Alice, publishedRepair(t)) //nolint:gosec // the command under test
+	cmd.Stdin = strings.NewReader(saved)
+	repaired, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("jq: %v", err)
+	}
+	f := serveEventsAs(t, h.f.srv.URL, repaired, now) // fails the test if it doesn't load
+	if again := f.do(http.MethodGet, "/_twin/events", "", "").body; strings.Count(again, "\n") != len(lines) || !strings.HasSuffix(again, kept+"\n") {
+		t.Errorf("%d events of %d lines, or the last isn't %s", strings.Count(again, "\n"), len(lines), kept)
+	}
+}
+
+// publishedRepair is the jq program in the release notes.
+func publishedRepair(t *testing.T) string {
+	t.Helper()
+	notes, err := os.ReadFile("../../docs/releases/v0.0.9.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, program, found := strings.Cut(string(notes), "jq -nc --arg login alice '")
+	program, _, ends := strings.Cut(program, "' saved.jsonl > repaired.jsonl")
+	if !found || !ends {
+		t.Fatal("the release notes have no repair")
+	}
+	return program
+}
+
+// asV008 is a saved log with GitHub Actions' runs told as v0.0.8 had them.
+func asV008(t *testing.T, log string) string {
+	t.Helper()
+	var out strings.Builder
+	for line := range strings.Lines(log) {
+		var ev struct {
+			Seq     int64          `json:"seq"`
+			At      string         `json:"at"`
+			Actor   string         `json:"actor"`
+			Type    string         `json:"type"`
+			Payload map[string]any `json:"payload"`
+		}
+		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+			t.Fatal(err)
+		}
+		switch p := ev.Payload; {
+		case ev.Type == "workflow_run_requested":
+			ev.Actor, ev.Type = orgdomain.ActionsBot, "check_suite_created"
+			ev.Payload = map[string]any{"repo": p["repo"], "head_sha": p["sha"], "workflow_run": map[string]any{
+				"path": p["path"], "name": p["name"], "event": p["event"], "run_number": 1, "run_attempt": 1, "display_title": p["title"],
+			}}
+		case ev.Actor != orgdomain.ActionsBot:
+			out.WriteString(line)
+			continue
+		default:
+			delete(p, "job")
+			delete(p, "runner")
+		}
+		old, err := json.Marshal(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.Write(append(old, '\n'))
+	}
+	return out.String()
+}
+
+// TestHarnessCantActOnGitHub: the harness can read a public repository, as anyone, but
+// is no account, so an event that shows who did it is refused with nothing recorded, and
+// the twin goes on.
+func TestHarnessCantActOnGitHub(t *testing.T) {
+	t.Parallel()
+	alice := newLifecycleClient(t)
+	head := alice.object(alice.do(http.MethodGet, "/repos/acme/api/commits/rework-routes", ""), http.StatusOK)["sha"]
+	seq := func() any {
+		return alice.object(alice.do(http.MethodGet, "/_twin/status", ""), http.StatusOK)["seq"]
+	}
+	before := seq()
+	for typ, payload := range map[string]string{
+		"workflow_run_requested": fmt.Sprintf(`{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"rework-routes","title":"CI","jobs":[{"key":"a","name":"a","labels":["x"]}]}`, head),
+		"issue_opened":           `{"repo":"acme/api","title":"Hello"}`,
+		"issue_comment_posted":   `{"repo":"acme/api","number":11,"body":"Hello"}`,
+		"review_submitted":       `{"repo":"acme/api","number":11,"state":"commented","body":"Hello"}`,
+		"reaction_added":         `{"repo":"acme/api","number":11,"content":"+1"}`,
+		"repo_starred":           `{"repo":"acme/api"}`,
+		"repo_forked":            `{"source":"acme/api","owner":"twin","name":"api"}`,
+		"commits_pushed":         `{"repo":"acme/api","branch":"x","from":"main","commits":[{"message":"m","files":[{"path":"x","content":"x"}]}]}`,
+	} {
+		if r := alice.do(http.MethodPost, "/_twin/events", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":%s}`, typ, payload)); r.status != http.StatusUnprocessableEntity {
+			t.Errorf("%s by the harness: %d %s", typ, r.status, r.body)
+		}
+	}
+	if now := seq(); now != before {
+		t.Errorf("events recorded: %v, was %v", now, before)
+	}
+	alice.object(alice.do(http.MethodGet, "/repos/acme/api/pulls/11", ""), http.StatusOK)
+	tellEvent(alice, world.Alice, "issue_opened", map[string]any{"repo": world.RepoAPI, "title": "Still here"})
 }

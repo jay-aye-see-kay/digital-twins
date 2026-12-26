@@ -29,7 +29,7 @@ Card 1 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub Ac
 **Changed on evidence from card 299** (public repositories, not the lab, labelled "observed"):
 
 - Jobs are known by their place in the plan (`job` in `check_run_created`), not by name.
-- A run that has started can read `queued` again. The design's table was wrong. The twin now reads `in_progress` while a job is, else `queued` while one is; that order is believed (A22).
+- A run that has started can read `queued` again. The design's table was wrong. The twin reads `queued` while a job is, whatever the others do; that is believed, inferred from the times of the one run seen (A22).
 - A matrix that is skipped is one job, named with its raw `${{ matrix.x }}` text. A planned job has an optional `matrix_name` for it, which the reader of files has before it expands anything. The one job takes the place of the matrix's first, and the other places are over with it, for the run's state, for whoever needs the key and for replay. Without a `matrix_name` the plan is taken, and the event that would skip the matrix is refused before it is recorded (`Plan.checkSkips`). It is enough to ask at a report's end and at the request: what follows by itself is only queued jobs and more skips. Accepting the plan matters, as "build, then a matrix" is the commonest shape.
 
 **Decisions**
@@ -63,3 +63,12 @@ Card 1 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub Ac
 - `AGENTS.md`'s index line for `actions.md` changed, and [actions-cards](../backlog/actions-cards.md) says card 1 is done.
 
 **The agreement suite**: how it finds Actions' suites changed (`readCast` looks for `workflow_run_requested`), and it selects the same ones; the base world's check runs are the same four with other IDs. It samples and skips by the same rules. One case was added to the bump rules. No mutants were run.
+
+**After review**
+
+- **The repair** of a log saved by v0.0.8 also takes out the webhook attempts and redeliveries that the old checks caused. `TestRepairOfALogWithActions` runs the published `jq`, and a log saved by v0.0.8's own binary, with an attempt and a redelivery, was repaired and loaded by hand.
+- **The harness as an actor**: `prdomain`'s `Check` refuses `twin` for every event of its own, in one place. It could read a public repository, so an event that needed only that was recorded and broke the projection (`issue_opened`, `issue_comment_posted`, `review_submitted`, `reaction_added` and `workflow_run_requested`). No other domain's event broke in a sweep of those in the base world and the stories, tried with the harness as actor; the rest of `orgdomain`'s that need only read ask for a user already.
+- **Status**: `queued` before `in_progress`. In `TestPlanStatus` one case moved, one running beside one queued; in `TestWorkflowRunStates` one step, the first job's start while another is queued.
+- A report with steps or a start on a queued job that it doesn't start is refused. A planned job may have no labels, if it is skipped.
+- **Planning** takes one pass over the jobs and their needs for each job made (a chain of 500 skipped jobs takes 0.2 s here). No limit was added: GitHub's 256 is for one matrix, and belongs to the reader of files.
+- For card 300: REST's `head_branch` of a run for a tag is believed, and GraphQL's `branch` is null there.

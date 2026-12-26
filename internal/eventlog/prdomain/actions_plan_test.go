@@ -139,6 +139,62 @@ func playPlan(t *testing.T, p prdomain.Plan, ends map[string]prdomain.CheckConcl
 	}
 }
 
+// Only a job that is skipped may have no labels: what would queue one without them
+// is refused, at the request or at the report that brings it on.
+func TestJobWithoutLabels(t *testing.T) {
+	t.Parallel()
+	bare := func(jobs ...string) prdomain.Plan {
+		p := plan(jobs...)
+		p[len(p)-1].Labels = nil
+		return p
+	}
+	for _, c := range []struct {
+		name string
+		plan prdomain.Plan
+		ends prdomain.CheckConclusion
+		err  error
+	}{
+		{"queued at once", bare("a"), "", eventlog.ErrInvalid},
+		{"skipped at once", bare("a", "b: ?never"), "", nil},
+		{"skipped after a failure", bare("a", "b: a"), prdomain.ConclusionFailure, nil},
+		{"queued after a success", bare("a", "b: a"), prdomain.ConclusionSuccess, eventlog.ErrInvalid},
+	} {
+		x := newSuiteWorld()
+		run := actionsRun(x.sha, 0)
+		run.Jobs = c.plan
+		x.w.Do("alice", run)
+		if c.ends != "" {
+			x.w.Do(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
+				Repo: "acme/api", Run: lastSeq(t, x.w, prdomain.TypeCheckRunCreated), Conclusion: c.ends,
+				Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"},
+			})
+		}
+		wantErr(t, c.name, x.w.Err(), c.err)
+	}
+}
+
+// A long chain, skipped from its start: each job is made, in order, and the run is
+// skipped.
+func TestLongChainSkipped(t *testing.T) {
+	t.Parallel()
+	const n = 256
+	jobs := make([]string, n)
+	jobs[0] = "j0: ?never"
+	for i := 1; i < n; i++ {
+		jobs[i] = fmt.Sprintf("j%d: j%d", i, i-1)
+	}
+	x := newSuiteWorld()
+	run := actionsRun(x.sha, 0)
+	run.Jobs = plan(jobs...)
+	x.w.Do("alice", run)
+	x.w.Check(t)
+	for _, s := range domainOf(t, x.w).CheckSuites("acme/api") {
+		if status, conclusion := s.Plan.State(s.Jobs); len(s.Runs) != n || status != prdomain.CheckCompleted || conclusion != prdomain.ConclusionSkipped {
+			t.Errorf("%d jobs, %s %s", len(s.Runs), status, conclusion)
+		}
+	}
+}
+
 // A matrix cancelled before it is expanded is one job too, at its first place: the
 // run isn't left waiting for the others, and what needs it is asked. Nothing makes
 // one until runs can be cancelled.
@@ -213,7 +269,8 @@ func TestMatrixWithoutItsName(t *testing.T) {
 }
 
 // TestPlanStatus is a run's status before it is over. All of it is believed (A22):
-// what was observed is a started run that read queued.
+// what was observed is a started run that read queued, about a minute after it had
+// 26 jobs running and none queued.
 func TestPlanStatus(t *testing.T) {
 	t.Parallel()
 	const queued, running = prdomain.CheckQueued, prdomain.CheckInProgress
@@ -228,7 +285,7 @@ func TestPlanStatus(t *testing.T) {
 		{"requested", prdomain.RunJobs{}, queued},
 		{"a job queued", prdomain.RunJobs{1: is(queued)}, queued},
 		{"a job running", prdomain.RunJobs{1: is(running)}, running},
-		{"one running, one queued", prdomain.RunJobs{1: is(running), 2: is(queued)}, running},
+		{"one running, one queued", prdomain.RunJobs{1: is(running), 2: is(queued)}, queued},
 		{"one ended, one running", prdomain.RunJobs{1: ended, 2: is(running)}, running},
 		{"one ended, one queued", prdomain.RunJobs{1: ended, 2: is(queued)}, queued},
 		{"one ended, the next not made", prdomain.RunJobs{1: ended, 2: ended}, running},

@@ -386,6 +386,11 @@ func (d *Domain) Check(ev eventlog.Event) error {
 	if !ok {
 		return fmt.Errorf("%w: %T is not a pull request event", eventlog.ErrInvalid, ev.Payload)
 	}
+	if ev.Actor == orgdomain.HarnessActor {
+		// Every event here is something an account does, GitHub's own included
+		// (Actions', the merge queue's), and shows who did it.
+		return fmt.Errorf("%w: %q is the harness, not an account, and %s needs one as its actor", eventlog.ErrNotAllowed, ev.Actor, ev.Type())
+	}
 	if err := d.org.CheckActing(ev); err != nil {
 		return fmt.Errorf("acting installation: %w", err)
 	}

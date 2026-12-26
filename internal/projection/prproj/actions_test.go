@@ -83,7 +83,7 @@ func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by 
 		"queued, rollup none, " + prproj.MergeStateBlocked, // requested
 		"queued" + blocked,      // docs queued
 		"queued" + blocked,      // build queued
-		"in_progress" + blocked, // docs starts
+		"queued" + blocked,      // docs starts
 		"queued" + blocked,      // docs succeeds
 		"in_progress" + blocked, // build starts
 		"in_progress, rollup success, " + prproj.MergeStateBlocked, // build succeeds: nothing is running, and ship hasn't been made

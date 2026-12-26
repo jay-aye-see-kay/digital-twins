@@ -2,7 +2,6 @@ package prdomain
 
 import (
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 
@@ -16,7 +15,7 @@ import (
 // both ask them, so each rule exists once. How sure each is stands in the
 // design doc; to correct one, change it here:
 //
-//   - what a job's conclusion counts as: Plan.resultOf
+//   - what a job's conclusion counts as: planJobs.resultOf
 //   - when a job runs once its needs are over: runs
 //   - a run's status before it is over: Plan.State
 //   - its conclusion: runConclusions
@@ -46,10 +45,11 @@ type PlannedJob struct {
 	// with its ${{ matrix.x }} as the file has it: the same for each job of the
 	// key. A matrix GitHub skips is never expanded, and is one job of this name.
 	// Left out for a job of no matrix; a matrix that has to be skipped and lacks
-	// it is refused then (checkSkips).
+	// it is refused then (checkFollowing).
 	MatrixName string `json:"matrix_name,omitempty"`
-	// Labels are its runs-on.
-	Labels []string `json:"labels"`
+	// Labels are its runs-on. Only a job GitHub skips may have none (observed); an
+	// event that would queue one without is refused (checkFollowing).
+	Labels []string `json:"labels,omitempty"`
 	// Needs are the keys of the jobs that have to be over first.
 	Needs []string `json:"needs,omitempty"`
 	When  JobWhen  `json:"when,omitempty"`
@@ -76,23 +76,46 @@ const (
 	jobStale
 )
 
+// planJobs is a plan beside its jobs as they are at some moment, with the places
+// of each key's, so that a question about them takes one pass over the plan.
+type planJobs struct {
+	Plan
+	made RunJobs
+	// places are where the jobs of each key are, from 0, in the plan's order.
+	places map[string][]int
+	keys   map[string]*keyResult // as each was asked for (result)
+	// ahead says to take what would follow by itself as done: a key whose needs are
+	// over and that would be skipped is, and doubt is the first thing in it that
+	// the twin couldn't make.
+	ahead bool
+	doubt error
+}
+
+func (p Plan) with(made RunJobs) *planJobs {
+	pj := &planJobs{Plan: p, made: made, places: map[string][]int{}, keys: map[string]*keyResult{}}
+	for i, j := range p {
+		pj.places[j.Key] = append(pj.places[j.Key], i)
+	}
+	return pj
+}
+
 // resultOf is what the plan's i'th job, from 0, counts as. A failure under
 // continue_on_error counts as a success, for its run (documented) and for the
 // jobs that need it (believed). A job that timed out failed (believed, A2). A
 // matrix that ended before it was expanded, skipped or cancelled, is one job, at the
 // place of its first, and the places of the others count as it does: an expanded
 // one's jobs are all made before any can end.
-func (p Plan) resultOf(i int, made RunJobs) jobResult {
-	run, ok := made[i+1]
+func (pj *planJobs) resultOf(i int) jobResult {
+	run, ok := pj.made[i+1]
 	if !ok {
-		run = made[p.first(p[i].Key)+1]
+		run = pj.made[pj.places[pj.Plan[i].Key][0]+1]
 	}
 	if run.Status != CheckCompleted {
 		return jobUnfinished
 	}
 	switch run.Conclusion { //nolint:exhaustive // a job can have no other (jobConclusionGiven)
 	case ConclusionFailure, ConclusionTimedOut:
-		if p[i].ContinueOnError {
+		if pj.Plan[i].ContinueOnError {
 			return jobPassed
 		}
 		return jobFailed
@@ -104,6 +127,45 @@ func (p Plan) resultOf(i int, made RunJobs) jobResult {
 		return jobStale
 	}
 	return jobPassed
+}
+
+// keyResult is what the jobs of a key came to: whether all are over, and of them
+// and every job they need, directly or not, whether one failed and one didn't pass.
+type keyResult struct{ over, failed, unpassed bool }
+
+func (r *keyResult) add(o keyResult) {
+	r.over, r.failed, r.unpassed = r.over && o.over, r.failed || o.failed, r.unpassed || o.unpassed
+}
+
+// needed is what all the jobs a job needs came to.
+func (pj *planJobs) needed(j PlannedJob) keyResult {
+	out := keyResult{over: true}
+	for _, need := range j.Needs {
+		out.add(pj.result(need))
+	}
+	return out
+}
+
+// result is what a key's jobs came to, worked out once. Needs have no cycle
+// (checkNeeds).
+func (pj *planJobs) result(key string) keyResult {
+	if r := pj.keys[key]; r != nil {
+		return *r
+	}
+	first := pj.places[key][0]
+	needed := pj.needed(pj.Plan[first])
+	own := keyResult{over: true}
+	if _, made := pj.made[first+1]; pj.ahead && !made && needed.over {
+		own = pj.follow(first, needed)
+	} else {
+		for _, i := range pj.places[key] {
+			r := pj.resultOf(i)
+			own.add(keyResult{over: r != jobUnfinished, failed: r == jobFailed, unpassed: r != jobPassed})
+		}
+	}
+	out := keyResult{own.over, own.failed || needed.failed, own.unpassed || needed.unpassed}
+	pj.keys[key] = &out
+	return out
 }
 
 // runConclusion is a run's conclusion when any of its jobs has a result.
@@ -129,41 +191,40 @@ func runConclusions() []runConclusion {
 // needs, and those they need in turn, came to: "a failure or skip applies to all
 // jobs in the dependency chain from the point of failure or skip onwards", and
 // failure() is true "if any ancestor job fails" (both documented).
-func runs(when JobWhen, ancestors []jobResult) bool {
+func runs(when JobWhen, needed keyResult) bool {
 	switch when {
 	case WhenAlways, WhenNotCancelled: // a run can't be cancelled yet
 		return true
 	case WhenFailure:
-		return slices.Contains(ancestors, jobFailed)
+		return needed.failed
 	case WhenNever:
 		return false
 	case WhenSuccess:
 	}
-	return !slices.ContainsFunc(ancestors, func(r jobResult) bool { return r != jobPassed })
+	return !needed.unpassed
 }
 
 // Next is the place of the job GitHub makes next, the plan's first whose needs are
 // all over, and whether it is skipped rather than queued; ok is false while there
 // is none. A job exists only from then on (A6).
 func (p Plan) Next(made RunJobs) (place int, skipped, ok bool) {
+	pj := p.with(made)
 	for i, j := range p {
-		if _, exists := made[i+1]; exists || p.resultOf(i, made) != jobUnfinished || !p.over(j.Needs, made) {
+		if _, exists := made[i+1]; exists || pj.resultOf(i) != jobUnfinished {
 			continue
 		}
-		return i + 1, !runs(j.When, p.ancestors(j, made)), true
+		if needed := pj.needed(j); needed.over {
+			return i + 1, !runs(j.When, needed), true
+		}
 	}
 	return 0, false, false
 }
 
-// first is where the first job of a key is, from 0.
-func (p Plan) first(key string) int {
-	return slices.IndexFunc(p, func(j PlannedJob) bool { return j.Key == key })
-}
-
 // planned says GitHub has made every job of the plan that it will.
 func (p Plan) planned(made RunJobs) bool {
+	pj := p.with(made)
 	for i := range p {
-		if _, ok := made[i+1]; !ok && p.resultOf(i, made) == jobUnfinished {
+		if _, ok := made[i+1]; !ok && pj.resultOf(i) == jobUnfinished {
 			return false
 		}
 	}
@@ -182,85 +243,60 @@ func (p Plan) skippedName(place int) string {
 	return job.Name
 }
 
-// checkSkips refuses by name what would have GitHub skip a matrix whose name isn't
-// told, given the jobs as they would then be. It makes what follows from them as
-// the twin will: only a skip can bring on another skip with no new report, so
-// nothing is left to go wrong once the event is recorded.
-func (p Plan) checkSkips(made RunJobs) error {
-	made = maps.Clone(made)
-	for {
-		place, skipped, ok := p.Next(made)
-		switch {
-		case !ok:
-			return nil
-		case !skipped:
-			made[place] = SuiteRun{Status: CheckQueued}
-		case p.skippedName(place) == "":
-			return unmodelled("skipping the matrix %q, which GitHub makes one job, without its matrix_name", p[place-1].Key)
-		default:
-			made[place] = SuiteRun{Status: CheckCompleted, Conclusion: ConclusionSkipped}
-		}
+// checkFollowing refuses what would have GitHub make a job the plan doesn't say
+// enough of, given the jobs as they would then be: skip a matrix whose name isn't
+// told, or queue a job without labels. Only a skip can bring on more with no new
+// report, so nothing is left to go wrong once the event is recorded.
+func (p Plan) checkFollowing(made RunJobs) error {
+	pj := p.with(made)
+	pj.ahead = true
+	for _, j := range p {
+		pj.result(j.Key)
 	}
+	return pj.doubt
 }
 
-// over says every job of the keys has completed.
-func (p Plan) over(keys []string, made RunJobs) bool {
-	for i, j := range p {
-		if slices.Contains(keys, j.Key) && p.resultOf(i, made) == jobUnfinished {
-			return false
+// follow is what comes of a key whose needs are over and whose jobs aren't made.
+func (pj *planJobs) follow(first int, needed keyResult) keyResult {
+	key := pj.Plan[first].Key
+	if !runs(pj.Plan[first].When, needed) {
+		if pj.doubt == nil && pj.Plan[first].MatrixName == "" && len(pj.places[key]) > 1 {
+			pj.doubt = unmodelled("skipping the matrix %q, which GitHub makes one job, without its matrix_name", key)
+		}
+		return keyResult{over: true, unpassed: true}
+	}
+	for _, i := range pj.places[key] {
+		if j := pj.Plan[i]; pj.doubt == nil && len(j.Labels) == 0 {
+			pj.doubt = fmt.Errorf("%w: job %q needs the labels it runs on, as it isn't skipped", eventlog.ErrInvalid, j.Name)
 		}
 	}
-	return true
-}
-
-// ancestors are the results of every job the job needs, directly or not.
-func (p Plan) ancestors(job PlannedJob, made RunJobs) []jobResult {
-	keys := slices.Clone(job.Needs)
-	var out []jobResult
-	for i := 0; i < len(keys); i++ {
-		for at, j := range p {
-			if j.Key != keys[i] {
-				continue
-			}
-			out = append(out, p.resultOf(at, made))
-			for _, need := range j.Needs {
-				if !slices.Contains(keys, need) {
-					keys = append(keys, need)
-				}
-			}
-		}
-	}
-	return out
+	return keyResult{unpassed: true}
 }
 
 // State is the run's status and conclusion, and its check suite's. It is completed
 // once each job of the plan is over, and so never between two jobs. Until then it is
-// in progress while a job is, else queued while one is queued, else in progress if
-// any job has ended, and queued if none has.
+// queued while a job is, else in progress if a job is or has ended, and queued if
+// none has.
 //
-// Only that a run which has started can read queued was observed (on a public
-// repository, card 299); this order is believed, and what a run reads with one job
-// in progress beside a queued one isn't known (A22).
+// That a queued job counts before a running one is believed, inferred from one run
+// on a public repository: in progress with 26 jobs running and none queued, it read
+// queued 66 seconds later, too soon for those 26 to have ended (A22).
 func (p Plan) State(made RunJobs) (CheckStatus, CheckConclusion) {
-	var running, queued, ended bool
+	var queued, started bool
 	over := true
+	pj := p.with(made)
 	results := make([]jobResult, len(p))
 	for i := range p {
-		results[i] = p.resultOf(i, made)
+		results[i] = pj.resultOf(i)
 		over = over && results[i] != jobUnfinished
-		switch run, ok := made[i+1]; {
-		case !ok:
-		case run.Status == CheckQueued:
-			queued = true
-		case results[i] == jobUnfinished:
-			running = true
-		case results[i] != jobSkipped:
-			ended = true
+		if run, ok := made[i+1]; ok {
+			queued = queued || run.Status == CheckQueued
+			started = started || run.Status != CheckQueued && results[i] != jobSkipped
 		}
 	}
 	switch {
 	case over:
-	case running, ended && !queued:
+	case started && !queued:
 		return CheckInProgress, ""
 	default:
 		return CheckQueued, ""
@@ -297,8 +333,8 @@ func (p Plan) check() error {
 			// Both are listed, but what the rollup and a required check make of
 			// them isn't known.
 			return unmodelled("two jobs named %q in one workflow run (A10)", j.Name)
-		case len(j.Labels) == 0 || slices.Contains(j.Labels, ""):
-			return fmt.Errorf("%w: job %q needs the labels it runs on", eventlog.ErrInvalid, j.Name)
+		case slices.Contains(j.Labels, ""):
+			return fmt.Errorf("%w: job %q runs on an empty label", eventlog.ErrInvalid, j.Name)
 		}
 		switch j.When {
 		case "", WhenSuccess, WhenAlways, WhenFailure, WhenNotCancelled, WhenNever:
@@ -326,30 +362,40 @@ func (p Plan) check() error {
 	if err := p.checkNeeds(first); err != nil {
 		return err
 	}
-	return p.checkSkips(RunJobs{})
+	return p.checkFollowing(RunJobs{})
 }
 
 // checkNeeds refuses a need of a job that isn't there, and jobs that need each
 // other. first is a job of each key.
 func (p Plan) checkNeeds(first map[string]PlannedJob) error {
-	done := map[string]bool{}
-	for _, j := range p {
-		for _, need := range j.Needs {
+	const visiting, done = 1, 2
+	state := map[string]int{}
+	var visit func(key string) error
+	visit = func(key string) error {
+		state[key] = visiting
+		for _, need := range first[key].Needs {
 			if _, ok := first[need]; !ok {
-				return fmt.Errorf("%w: job %q needs %q, which isn't in the plan", eventlog.ErrInvalid, j.Name, need)
+				return fmt.Errorf("%w: job %q needs %q, which isn't in the plan", eventlog.ErrInvalid, key, need)
+			}
+			switch state[need] {
+			case visiting:
+				return fmt.Errorf("%w: job %q needs itself, through the jobs it needs", eventlog.ErrInvalid, need)
+			case done:
+				continue
+			}
+			if err := visit(need); err != nil {
+				return err
 			}
 		}
-	}
-	for range first { // each round settles a key, unless what is left is a cycle
-		for key, j := range first {
-			if !slices.ContainsFunc(j.Needs, func(need string) bool { return !done[need] }) {
-				done[key] = true
-			}
-		}
+		state[key] = done
+		return nil
 	}
 	for _, j := range p {
-		if !done[j.Key] {
-			return fmt.Errorf("%w: job %q needs itself, through the jobs it needs", eventlog.ErrInvalid, j.Name)
+		if state[j.Key] == done {
+			continue
+		}
+		if err := visit(j.Key); err != nil {
+			return err
 		}
 	}
 	return nil

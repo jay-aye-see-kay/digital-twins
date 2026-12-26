@@ -89,7 +89,7 @@ func TestWorkflowRunRequested(t *testing.T) { //nolint:funlen // one table
 		{"two jobs of one name", "alice", plan(prdomain.PlannedJob{Key: "a", Name: "x", Labels: on}, prdomain.PlannedJob{Key: "b", Name: "x", Labels: on}), prdomain.ErrCheckUnmodelled},
 		{"a malformed key", "alice", plan(prdomain.PlannedJob{Key: "1a", Name: "x", Labels: on}), eventlog.ErrInvalid},
 		{"a job without a name", "alice", plan(prdomain.PlannedJob{Key: "a", Labels: on}), eventlog.ErrInvalid},
-		{"a job without labels", "alice", plan(prdomain.PlannedJob{Key: "a", Name: "a"}), eventlog.ErrInvalid},
+		{"an empty label", "alice", plan(prdomain.PlannedJob{Key: "a", Name: "a", Labels: []string{""}}), eventlog.ErrInvalid},
 		{"an unknown condition", "alice", plan(prdomain.PlannedJob{Key: "a", Name: "a", Labels: on, When: "sometimes"}), eventlog.ErrInvalid},
 		{"a need that isn't there", "alice", plan(prdomain.PlannedJob{Key: "a", Name: "a", Labels: on, Needs: []string{"b"}}), eventlog.ErrInvalid},
 		{"jobs that need each other", "alice", plan(
@@ -170,7 +170,7 @@ func TestActionsMakesItsOwn(t *testing.T) {
 }
 
 // What a runner may say of a job, and once.
-func TestActionsJobReport(t *testing.T) {
+func TestActionsJobReport(t *testing.T) { //nolint:funlen // one table
 	t.Parallel()
 
 	at := t0().Add(time.Hour)
@@ -196,6 +196,8 @@ func TestActionsJobReport(t *testing.T) {
 		{"ends", []up{start}, up{Conclusion: prdomain.ConclusionTimedOut}, nil},
 		{"steps", []up{start}, up{Steps: step(func(*prdomain.CheckStep) {})}, nil},
 		{"cancelled with no runner", nil, up{Conclusion: prdomain.ConclusionCancelled}, nil},
+		{"steps before it starts", nil, up{Steps: step(func(*prdomain.CheckStep) {})}, eventlog.ErrInvalid},
+		{"a start that isn't one", nil, up{StartedAt: &at}, eventlog.ErrInvalid},
 		{"starts on no runner", nil, up{Status: prdomain.CheckInProgress}, eventlog.ErrInvalid},
 		{"ends on no runner", nil, up{Conclusion: prdomain.ConclusionFailure}, eventlog.ErrInvalid},
 		{"a runner without a group", nil, up{Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r1"}}, eventlog.ErrInvalid},
@@ -309,5 +311,17 @@ func TestActionsBuilder(t *testing.T) {
 	}
 	if _, ok := d.DefaultDisplayTitle("acme/api", x.sha, "pull_request"); ok {
 		t.Error("a pull request run on a commit no open pull request has")
+	}
+}
+
+// The harness is no account: every event of this domain shows who did it, so none
+// takes the harness as its actor, whatever else is wrong with it.
+func TestHarnessIsNoActor(t *testing.T) {
+	t.Parallel()
+	d := prdomain.New(orgdomain.New())
+	for _, p := range d.Payloads() {
+		if err := d.Check(eventlog.Event{Seq: 1, At: t0(), Actor: orgdomain.HarnessActor, Payload: p}); !errors.Is(err, eventlog.ErrNotAllowed) || !strings.Contains(err.Error(), "harness") {
+			t.Errorf("%s by the harness: %v", p.EventType(), err)
+		}
 	}
 }
