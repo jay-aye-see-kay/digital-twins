@@ -113,6 +113,10 @@ func (p JobAccepted) apply(d *Domain, ev eventlog.Event) {
 			j.agent, a.job, a.build = a, j, b
 			a.pipeline, _, _ = d.pipes.Buildable(p.Organization, p.Pipeline)
 		}
+		d.rules.Take(ev.At, b.id(j))
+		if due, ok := d.rules.Of(b.id(j)); ok && due.Outcome != nil && due.Outcome.ending().neverRan() {
+			d.rules.Start(ev.At, b.id(j)) // nobody will say that it did
+		}
 	})
 }
 
@@ -201,19 +205,15 @@ func (p JobFinished) Blobs() []blob.Ref {
 
 func (p JobFinished) check(d *Domain, ev eventlog.Event) error {
 	from := working()
-	if p.neverRan() {
+	if p.Ending().neverRan() {
 		from = append(from, jobs.Accepted)
 	}
 	_, j, err := d.reported(ev, p.JobRef, "finished", from...)
 	if err != nil {
 		return err
 	}
-	if p.ExitStatus == nil || *p.ExitStatus < -1 || *p.ExitStatus > 255 {
-		return fmt.Errorf("%w: a job that finished has an exit_status, from -1 to 255", eventlog.ErrInvalid)
-	}
-	reasons := []string{"", "agent_stop", ReasonCancel, "process_run_error", "agent_refused", "signature_rejected", "stack_error", "agent_incompatible"}
-	if !slices.Contains(reasons, p.SignalReason) {
-		return fmt.Errorf("%w: signal_reason %q", eventlog.ErrInvalid, p.SignalReason)
+	if err := p.Ending().check(); err != nil {
+		return err
 	}
 	if p.Log != nil {
 		if err := d.checkLog(j, *p.Log); err != nil {
@@ -226,12 +226,6 @@ func (p JobFinished) check(d *Domain, ev eventlog.Event) error {
 // ReasonCancel is the signal's reason of a job that was stopped: "which also happens when a
 // job times out".
 const ReasonCancel = "cancel"
-
-// neverRan is that the reason is one of those that "indicate that the job never ran in the
-// first place", so that a job can end so that was taken and not begun.
-func (p JobFinished) neverRan() bool {
-	return slices.Contains([]string{"agent_refused", "agent_incompatible", "signature_rejected", "stack_error", "process_run_error"}, p.SignalReason)
-}
 
 // Ending is how the job ended.
 func (p JobFinished) Ending() Ending {

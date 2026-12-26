@@ -70,6 +70,22 @@ type Namer interface {
 	Blobs() []Ref
 }
 
+// Missing are the digests, with their sizes, of the blobs that a payload names and a source
+// hasn't: what an eventlog.Completer says. One that names none lacks none.
+func Missing(from Source, payload any) []string {
+	n, ok := payload.(Namer)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, r := range n.Blobs() {
+		if errors.Is(from.Check(r), ErrMissing) {
+			out = append(out, fmt.Sprintf("%s (%d bytes)", r.Digest, r.Size))
+		}
+	}
+	return out
+}
+
 // Source is how a domain, and its projection, reach the blobs an event names:
 // *Store, or InlineOnly.
 type Source interface {

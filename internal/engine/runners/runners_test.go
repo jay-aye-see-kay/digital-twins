@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 // What a rule does over a log is internal/engine/control's TestRunner…: here is what
@@ -24,11 +27,20 @@ func scripted(d *Domain[int], seq int64, r Rule[int]) {
 	d.Apply(eventlog.Event{Seq: seq, At: start(), Actor: eventlog.HarnessActor, Payload: Scripted[int]{Rule: r}})
 }
 
+// dues are what the rules have every job do next, the first due first.
+func dues(d *Domain[int]) []Due[int] {
+	out := make([]Due[int], 0, len(d.line))
+	for _, w := range d.line {
+		out = append(out, w.next())
+	}
+	return out
+}
+
 // taken is which rule has each job, in the order they are due.
 func taken(d *Domain[int]) []string {
-	dues := d.Dues()
-	out := make([]string, 0, len(dues))
-	for _, due := range dues {
+	all := dues(d)
+	out := make([]string, 0, len(all))
+	for _, due := range all {
 		out = append(out, fmt.Sprintf("%s by %d", due.Job, due.Rule))
 	}
 	return out
@@ -79,7 +91,7 @@ func TestRulesAndJobsInEitherOrder(t *testing.T) {
 			d.Wait(start(), Job{ID: id, Names: []string{id}})
 		}
 	}
-	rulesFirst, jobsFirst := New(ready), New(ready)
+	rulesFirst, jobsFirst := New(ready, blob.InlineOnly{}), New(ready, blob.InlineOnly{})
 	script(rulesFirst)
 	wait(rulesFirst)
 	wait(jobsFirst)
@@ -98,7 +110,7 @@ func TestRulesAndJobsInEitherOrder(t *testing.T) {
 func TestJobsToldTogether(t *testing.T) {
 	t.Parallel()
 	two := 2
-	d := New(ready)
+	d := New(ready, blob.InlineOnly{})
 	scripted(d, 1, Rule[int]{Times: &two})
 	jobs := []Job{{ID: "low"}, {ID: "high", Priority: 2}, {ID: "also high", Priority: 2}}
 	d.Wait(start(), jobs...)
@@ -123,11 +135,11 @@ func TestWhoseStart(t *testing.T) {
 		at   time.Duration
 		want []Due[int]
 	}{
-		{4 * time.Second, nil},
+		{4 * time.Second, []Due[int]{}},
 		{5 * time.Second, []Due[int]{{At: start().Add(15 * time.Second), Job: "a", Rule: 1, Ends: true, Outcome: &outcome}}},
 		{9 * time.Second, []Due[int]{{At: start().Add(19 * time.Second), Job: "a", Rule: 1, Ends: true, Outcome: &outcome}}},
 	} {
-		d := New(ready)
+		d := New(ready, blob.InlineOnly{})
 		scripted(d, 1, Rule[int]{StartAfter: 5, RunFor: &ten, Outcome: &outcome})
 		d.Wait(start(), Job{ID: "a"})
 		d.Stop(start(), "a") // it isn't running
@@ -136,8 +148,124 @@ func TestWhoseStart(t *testing.T) {
 		d.Start(start(), "b")
 		d.Stop(start(), "b")
 		d.Over("b")
-		if got := d.Dues(); !reflect.DeepEqual(got, tc.want) {
+		if got := dues(d); !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("started after %s: %+v, want %+v", tc.at, got, tc.want)
+		}
+	}
+}
+
+// TestNext: what is due first, of what the service would have, and from when it would.
+// What was held up goes by priority once it isn't, whichever was due first.
+func TestNext(t *testing.T) {
+	t.Parallel()
+	at := func(s int) time.Time { return start().Add(time.Duration(s) * time.Second) }
+	d := New(ready, blob.InlineOnly{})
+	for _, id := range []string{"a", "b", "c", "d"} {
+		scripted(d, int64(id[0]), Rule[int]{Name: id, Runner: "r" + id, StartAfter: int64(id[0]-'a') * 10})
+	}
+	d.Wait(start(), Job{ID: "a", Names: []string{"a"}, Order: "2"}, Job{ID: "b", Names: []string{"b"}, Order: "1"}, Job{ID: "c", Names: []string{"c"}, Priority: 1}, Job{ID: "d", Names: []string{"d"}, Priority: 2})
+	for _, c := range []struct {
+		name string
+		now  int
+		from map[string]int // when each could be, and -1 for never
+		want string
+	}{
+		{"each at its time", 0, nil, "a by ra at 0"},
+		{"the first can't be", 0, map[string]int{"a": -1}, "b by rb at 10"},
+		{"nor can any", 0, map[string]int{"a": -1, "b": -1, "c": -1, "d": -1}, ""},
+		{"the first can be later", 0, map[string]int{"a": 15}, "b by rb at 10"},
+		{"and together with one that goes before it", 0, map[string]int{"a": 20, "b": 20}, "c by rc at 20"},
+		{"but not after one that does", 0, map[string]int{"a": 20, "b": 20, "c": 21}, "b by rb at 20"},
+		{"three were held up", 25, nil, "c by rc at 25"},
+		{"two of them", 15, nil, "b by rb at 15"},
+		{"and one for longer", 25, map[string]int{"c": 40}, "b by rb at 25"},
+		{"all were", 60, map[string]int{"d": -1}, "c by rc at 60"},
+	} {
+		due, ok := d.Next(at(c.now), func(due Due[int]) (time.Time, bool) {
+			from, said := c.from[due.Job]
+			if !said {
+				return due.At, true
+			}
+			return at(from), from >= 0
+		})
+		got := ""
+		if ok {
+			got = fmt.Sprintf("%s by %s at %d", due.Job, due.Runner, int(due.At.Sub(start()).Seconds()))
+		}
+		if got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+// TestNextIsTheFirst: over random jobs, rules and hindrances, Next is what a look at every job
+// gives: the one that can be soonest, and of several the one that a runner takes first.
+func TestNextIsTheFirst(t *testing.T) {
+	t.Parallel()
+	for seed := range 500 {
+		r := rng.New(uint64(seed))
+		d := New(ready, blob.InlineOnly{})
+		for id := range 4 {
+			scripted(d, int64(id+1), Rule[int]{Name: strconv.Itoa(id), StartAfter: int64(r.IntN(6))})
+		}
+		at := func(s int) time.Time { return start().Add(time.Duration(s) * time.Second) }
+		from := map[string]int{}
+		for n := range 12 {
+			id := strconv.Itoa(n)
+			d.Wait(at(r.IntN(4)), Job{ID: id, Names: []string{strconv.Itoa(r.IntN(5))}, Priority: r.IntN(2), Order: strconv.Itoa(r.IntN(2))})
+			from[id] = r.IntN(16) - 4 // before 0 for never
+			if r.IntN(4) == 0 {
+				d.Start(at(5), id)
+			}
+			if r.IntN(6) == 0 {
+				d.Over(strconv.Itoa(r.IntN(n + 1)))
+			}
+		}
+		now := at(r.IntN(9))
+		could := func(due Due[int]) (time.Time, bool) { return at(from[due.Job]), from[due.Job] >= 0 }
+		var (
+			want  *work[int]
+			when  time.Time
+			found = "nothing"
+		)
+		for _, w := range d.jobs {
+			if w.by == nil || from[w.ID] < 0 {
+				continue
+			}
+			can := later(later(w.due, now), at(from[w.ID]))
+			if want == nil || can.Before(when) || can.Equal(when) && w.rank(want) < 0 {
+				want, when = w, can
+				found = fmt.Sprint(w.ID, " at ", can)
+			}
+		}
+		got := "nothing"
+		if due, ok := d.Next(now, could); ok {
+			got = fmt.Sprint(due.Job, " at ", due.At)
+		}
+		if got != found {
+			t.Fatalf("seed %d: %s, want %s", seed, got, found)
+		}
+	}
+}
+
+// TestTake: a runner that takes a job at the second a rule has it due is the rule's, which
+// has it from then on, whatever is cleared. Before that it is somebody else's.
+func TestTake(t *testing.T) {
+	t.Parallel()
+	for after, theRules := range map[int]bool{4: false, 5: true, 9: true} {
+		d := New(ready, blob.InlineOnly{})
+		scripted(d, 1, Rule[int]{StartAfter: 5, Outcome: new(7), RunFor: new(int64(1))})
+		d.Wait(start(), Job{ID: "a"}, Job{ID: "b"})
+		d.Take(start().Add(time.Duration(after)*time.Second), "a")
+		d.Take(start(), "nobody's")
+		d.Apply(eventlog.Event{Seq: 2, At: start(), Actor: eventlog.HarnessActor, Payload: Cleared{}})
+		scripted(d, 3, Rule[int]{})
+		due, ok := d.Of("a")
+		if ok != theRules || ok && (due.Rule != 1 || due.Ends) {
+			t.Errorf("taken after %d: %+v, %v", after, due, ok)
+		}
+		if h := d.Rules()[0].Hits; h != (rules.Hits{Matched: 1, Fired: 1}) { // the other job alone waits
+			t.Errorf("taken after %d: %+v", after, h)
 		}
 	}
 }

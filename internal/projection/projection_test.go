@@ -330,4 +330,23 @@ func TestPinnedReadsReleaseNothing(t *testing.T) {
 	if got := now(); got != projection.FormatTime(at.Add(time.Hour)) {
 		t.Errorf("after: %s, want the clock's again", got)
 	}
+
+	// Held, it is the same for as long as somebody wants, and what is pinned meanwhile goes
+	// before it.
+	p.Hold(at)
+	if got := now(); got != projection.FormatTime(at) {
+		t.Errorf("held: %s", got)
+	}
+	if err := p.Pinned(at.Add(time.Minute), func() error {
+		if got := now(); got != projection.FormatTime(at.Add(time.Minute)) {
+			t.Errorf("pinned while it is held: %s", got)
+		}
+		return nil
+	}); err != nil {
+		t.Error(err)
+	}
+	p.Release()
+	if got := now(); got != projection.FormatTime(at.Add(time.Hour)) {
+		t.Errorf("released: %s, want the clock's again", got)
+	}
 }

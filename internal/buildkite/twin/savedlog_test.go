@@ -17,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -57,6 +58,9 @@ func TestASavedLogLoads(t *testing.T) {
 			build := builddomain.BuildRef{Organization: "acme", Pipeline: slug, Build: 1 + r.IntN(3)}
 			job := builddomain.JobRef{BuildRef: build, Job: new(r.IntN(5))}
 			service := hookdomain.ServiceRef{Organization: "acme", Service: 1 + r.IntN(2)}
+			if r.IntN(4) == 0 {
+				return someRule(r)
+			}
 			switch r.IntN(18) {
 			case 0:
 				tokens++
@@ -94,4 +98,15 @@ func TestASavedLogLoads(t *testing.T) {
 			}
 		},
 	}.Test(t)
+}
+
+// someRule is one of a harness's, the end of all of them, or an agent for them.
+func someRule(r *rng.Source) (string, eventlog.Payload) {
+	switch r.IntN(5) {
+	case 0:
+		return eventlog.HarnessActor, runners.Cleared{}
+	case 1:
+		return eventlog.HarnessActor, builddomain.AgentConnected{Organization: "acme", Name: "ci-" + strconv.Itoa(r.IntN(3)), Cluster: "Linux"}
+	}
+	return eventlog.HarnessActor, scripted(anyRule(r))
 }

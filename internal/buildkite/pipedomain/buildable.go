@@ -199,6 +199,12 @@ func (d *Domain) Dispatch(cluster int) Dispatch {
 	return d.numbered[cluster-1].dispatch()
 }
 
+// PrefersDifferent says whether a queue of a cluster, by its number, has a retry go to
+// another agent than the one that had the job.
+func (d *Domain) PrefersDifferent(cluster int, queue string) bool {
+	return cluster > 0 && d.numbered[cluster-1].different[queue]
+}
+
 // Has says whether there is still the pipeline of a number that Buildable gave.
 func (d *Domain) Has(id int) bool { _, there := d.there[id]; return there }
 

@@ -9,7 +9,6 @@
 package builddomain
 
 import (
-	"errors"
 	"fmt"
 	"time"
 
@@ -18,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -32,10 +32,16 @@ type Domain struct {
 	// settings are each organisation's that has set any, by its slug.
 	settings map[string]Settings
 	line     line  // the builds that time does something to
-	made     int   // builds
 	owed     *owed // the retry that the last event calls for, or nil
 	// agents are those that are connected or stopping, by AgentActor.
 	agents map[string]*agent
+	roster []*agent // the same, in the order they came
+	// rules are the runner rules, which this domain tells of its jobs (runners.go).
+	rules *runners.Domain[Outcome]
+	all   []*build // in the order they were made
+	// last is the time of the last event of this domain's, and turn its number.
+	last time.Time
+	turn int64
 }
 
 type build struct {
@@ -44,6 +50,7 @@ type build struct {
 	// asked is what a rebuild copies, with the configuration that its steps are of.
 	asked         BuildCreated
 	configuration string
+	created       time.Time
 	lifetime      time.Time // its end
 	due           deadline
 	place, order  int // in the line, or -1, and among all builds
@@ -75,6 +82,18 @@ type job struct {
 	started, timedOut, expires time.Time
 	retries                    Retries
 	retried                    bool // there is a later job of the step
+	// attempt is how many jobs of the step were before it, and before the agent that had the
+	// last of them, if that is known.
+	attempt int
+	before  *agent
+	// scheduled is the time that puts it before others, and place says where in the build it
+	// is (Placed).
+	scheduled time.Time
+	place     string
+	// offered is that the runner rules know of it, and left how much of what its rule says it
+	// has left by now.
+	offered bool
+	left    int
 	// artifacts are those it has uploaded, by their numbers.
 	artifacts []*artifact
 }
@@ -89,8 +108,12 @@ func (b *build) add(p Planned, after *job, expires time.Time) error {
 		}
 	}
 	list := append(make([]*job, 0, len(b.list)+len(p.Steps)), b.list[:at]...)
+	uploader, scheduled := "", b.created
+	if after != nil { // "jobs inherit scheduled_at from pipeline upload jobs"
+		uploader, scheduled = after.place, after.scheduled
+	}
 	for i := range p.Steps {
-		j := &job{number: len(b.made), step: p.Steps[i], rule: p.Rules[i], queue: p.Queues[i], expires: expires}
+		j := &job{number: len(b.made), step: p.Steps[i], rule: p.Rules[i], queue: p.Queues[i], expires: expires, scheduled: scheduled, place: Placed(uploader, b.uploads, i)}
 		if j.step.Command != nil {
 			j.retries.Rule = j.step.Command.Retry
 		}
@@ -100,6 +123,16 @@ func (b *build) add(p Planned, after *job, expires time.Time) error {
 	plan, err := planOf(b.list)
 	b.plan = plan
 	return err
+}
+
+// Placed is the place of a step in its build: a text that sorts as the build's order is
+// and never changes. Those of the configuration count up. What a step uploads comes
+// right after it, before what it uploaded earlier, so its place begins with the step's.
+func Placed(uploader string, upload, i int) string {
+	if uploader == "" {
+		return fmt.Sprintf("%04d", i)
+	}
+	return fmt.Sprintf("%s%03d%03d", uploader, MaxUploads-upload, i)
 }
 
 func planOf(list []*job) (jobs.Plan, error) {
@@ -126,7 +159,10 @@ var _ eventlog.Completer = (*Domain)(nil)
 // New returns a Domain with nothing in it, that asks org who there is, pipes which
 // pipelines, and blobs for the logs and artifacts that events name.
 func New(org *orgdomain.Domain, pipes *pipedomain.Domain, blobs blob.Source) *Domain {
-	return &Domain{org: org, pipes: pipes, blobs: blobs, builds: map[int][]*build{}, agents: map[string]*agent{}, settings: map[string]Settings{}}
+	d := &Domain{org: org, pipes: pipes, blobs: blobs, builds: map[int][]*build{}, agents: map[string]*agent{}, settings: map[string]Settings{}}
+	d.rules = runners.New(func(o Outcome) error { return o.check(d) }, blobs)
+	pipes.OnDelete(d.gone)
+	return d
 }
 
 // payload is an event of this domain.
@@ -167,6 +203,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 // Apply implements eventlog.Domain.
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
+		d.last, d.turn = ev.At, ev.Seq
 		p.apply(d, ev)
 	}
 }
@@ -174,17 +211,7 @@ func (d *Domain) Apply(ev eventlog.Event) {
 // Missing implements eventlog.Completer: the digests of the blobs that aren't there,
 // with their sizes.
 func (d *Domain) Missing(p eventlog.Payload) []string {
-	n, ok := p.(blob.Namer)
-	if !ok {
-		return nil
-	}
-	var out []string
-	for _, r := range n.Blobs() {
-		if errors.Is(d.blobs.Check(r), blob.ErrMissing) {
-			out = append(out, fmt.Sprintf("%s (%d bytes)", r.Digest, r.Size))
-		}
-	}
-	return out
+	return blob.Missing(d.blobs, p)
 }
 
 // BuildRef names a build: its pipeline by the slug at that point of the log.

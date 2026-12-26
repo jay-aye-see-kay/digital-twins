@@ -1,0 +1,187 @@
+# The REST operation that shows what a field, or any object of a type, shows, so that
+# TestFieldsAskWhatRESTAsks can hold what each asks of an installation token against the
+# other: optable's permissions, and fieldPermissions and typePermissions here.
+#
+#   Type.field or Type | operationId, or - for none | why it asks for less, or has none
+#
+# Names may have a * (path.Match), and the first line that matches is the one. A type is
+# here if it asks for something, a field if it does or if a token with no permission at
+# all gets to it from Query. A line whose operation asks for more than the field needs a
+# reason, and so does one without an operation.
+
+# Git data (card 328)
+Repository.object                        | git/get-commit                          |
+Repository.ref                           | git/get-ref                             |
+Repository.refs                          | git/list-matching-refs                  |
+Repository.submodules                    | repos/get-content                       |
+Ref.target                               | git/get-ref                             |
+Ref.compare                              | repos/compare-commits                   |
+BranchProtectionRule.matchingRefs        | repos/list-branches                     |
+Commit                                   | repos/get-commit                        |
+Commit.additions                         | repos/get-commit                        |
+Commit.deletions                         | repos/get-commit                        |
+Commit.changedFilesIfAvailable           | repos/get-commit                        |
+Commit.tree                              | git/get-tree                            |
+Commit.parents                           | git/get-commit                          |
+Commit.history                           | repos/list-commits                      |
+Commit.file                              | repos/get-content                       |
+Commit.submodules                        | repos/get-content                       |
+Commit.blame                             | repos/list-commits                      |
+Commit.status                            | repos/get-combined-status-for-ref       |
+Commit.checkSuites                       | checks/list-suites-for-ref              |
+CommitConnection                         | repos/list-commits                      |
+CommitEdge                               | repos/list-commits                      |
+CommitHistoryConnection                  | repos/list-commits                      |
+Comparison                               | repos/compare-commits                   |
+ComparisonCommitConnection               | repos/compare-commits                   |
+Blame*                                   | repos/list-commits                      |
+Blob                                     | git/get-blob                            |
+Tree*                                    | git/get-tree                            |
+Tag                                      | git/get-tag                             |
+Submodule*                               | repos/get-content                       |
+ReviewDismissedEvent.pullRequestCommit   | pulls/list-commits                      |
+*Event.*Commit                           | git/get-commit                          |
+*Event.commit                            | git/get-commit                          |
+MergeQueueEntry.*Commit                  | git/get-commit                          |
+# A ref's name, where REST gives it as default_branch, and in a pull request.
+Repository.defaultBranchRef              | repos/get                               |
+Ref.associatedPullRequests               | pulls/list                              |
+Ref.branchProtectionRule                 | repos/get-branch-protection             |
+Ref.refUpdateRule                        | repos/get-branch-rules                  |
+Ref.rules                                | repos/get-branch-rules                  |
+Ref.*                                    | repos/get                               |
+RefUpdateRule.*                          | repos/get-branch-rules                  |
+
+# Rules
+Repository.branchProtectionRules         | repos/get-branch-protection             |
+BranchProtectionRule*                    | repos/get-branch-protection             |
+BypassForcePushAllowance*                | repos/get-branch-protection             |
+BypassPullRequestAllowance*              | repos/get-branch-protection             |
+PushAllowance*                           | repos/get-branch-protection             |
+ReviewDismissalAllowance*                | repos/get-branch-protection             |
+RequiredStatusCheckDescription           | repos/get-branch-protection             |
+Repository.ruleset                       | repos/get-repo-ruleset                  | Asked where it is read (appReadsRulesets), by name: R13
+Repository.rulesets                      | repos/get-repo-rulesets                 | The same
+RepositoryRuleset*                       | repos/get-repo-ruleset                  | Of a ruleset, and those are asked for where they are read, node(id:) too: R13
+RepositoryRule*                          | repos/get-branch-rules                  |
+PullRequestParameters.*                  | repos/get-branch-rules                  |
+MergeQueueParameters.*                   | repos/get-branch-rules                  |
+RequiredStatusChecksParameters.*         | repos/get-branch-rules                  |
+StatusCheckConfiguration.*               | repos/get-branch-rules                  |
+UpdateParameters.*                       | repos/get-branch-rules                  |
+DismissalRestriction.*                   | repos/get-branch-rules                  |
+RefNameConditionTarget.*                 | repos/get-repo-ruleset                  | Of a ruleset
+
+# Issues, and what pull requests share with them
+Repository.issue                         | issues/get                              |
+Repository.issues                        | issues/list-for-repo                    |
+Repository.issueOrPullRequest            | issues/get                              | A pull request too: the type of what it finds decides
+Repository.pinnedIssues                  | issues/list-for-repo                    |
+Repository.label*                        | issues/list-labels-for-repo             |
+Repository.milestone*                    | issues/get-milestone                    |
+Repository.assignableUsers               | issues/list-assignees                   |
+Repository.mentionableUsers              | issues/list-assignees                   |
+Repository.suggestedActors               | issues/list-assignees                   |
+IssueComment*                            | issues/list-comments                    |
+Issue                                    | issues/get                              |
+IssueConnection                          | issues/list-for-repo                    |
+IssueEdge                                | issues/list-for-repo                    |
+IssueType.issues                         | issues/list-for-repo                    |
+User.issues                              | issues/list                             |
+User.issueComments                       | issues/list-comments-for-repo           |
+PinnedIssueComment.*                     | -                                       | Of an issue, which has asked: node(id:) finds none
+PinnedIssue*                             | issues/list-for-repo                    |
+Milestone                                | issues/get-milestone                    |
+MilestoneConnection                      | issues/list-milestones                  |
+MilestoneEdge                            | issues/list-milestones                  |
+Label*                                   | issues/list-labels-for-repo             |
+Reaction.*                               | -                                       | Of an issue, a pull request or a comment, which has asked: node(id:) asks what it is on (reactionNode)
+UserContentEdit.*                        | -                                       | Of an issue, a pull request or a comment, which has asked: node(id:) finds none
+
+# Pull requests
+Repository.pullRequest                   | pulls/get                               |
+Repository.pullRequests                  | pulls/list                              |
+User.pullRequests                        | pulls/list                              |
+MergeQueueEntry.pullRequest              | pulls/get                               |
+PullRequest*                             | pulls/get                               |
+ReviewRequest                            | pulls/list-requested-reviewers          |
+ReviewRequestConnection                  | pulls/list-requested-reviewers          |
+ReviewRequestEdge                        | pulls/list-requested-reviewers          |
+
+# Events, which are of an issue's or a pull request's timeline
+*Event.*                                 | -                                       | In a timeline, which has asked: node(id:) finds only a merge queue's, and asks for pull_requests (queueEventNode)
+
+# Merge queues
+Repository.mergeQueue                    | -                                       | An App has a permission for queues, merge_queues, and no page says what asks for it
+MergeQueue*                              | -                                       | The same; a pull request in one asks for pull_requests
+
+# Checks, statuses and Actions
+CheckRun*                                | checks/get                              |
+CheckStep*                               | checks/get                              |
+CheckAnnotation*                         | checks/list-annotations                 |
+CheckSuite*                              | checks/get-suite                        |
+Status                                   | repos/get-combined-status-for-ref       |
+StatusContext*                           | repos/list-commit-statuses-for-ref      |
+StatusCheckRollup*                       | repos/get-combined-status-for-ref       |
+Workflow                                 | actions/get-workflow                    | GraphQL shows Actions through checks: checks=read (card 146)
+WorkflowRunFile                          | actions/get-workflow-run                | The same
+WorkflowRun*                             | actions/get-workflow-run                | The same
+
+# Organisations, teams and people
+Organization.memberStatuses              | orgs/list-members                       |
+Organization.membersWithRole             | orgs/list-members                       |
+Organization.pendingMembers              | orgs/list-pending-invitations           |
+Organization.team                        | teams/get-by-name                       |
+Organization.teams                       | teams/list                              |
+Organization.issueTypes                  | orgs/list-issue-types                   |
+Organization.repositor*                  | repos/list-for-org                      |
+OrganizationInvitation*                  | orgs/list-pending-invitations           |
+Organization.*                           | orgs/get                                |
+OrganizationConnection.*                 | orgs/list-for-user                      |
+OrganizationEdge.*                       | orgs/list-for-user                      |
+Team*                                    | teams/get-by-name                       |
+User.*                                   | users/get-by-username                   |
+UserConnection.*                         | activity/list-watchers-for-repo         |
+UserEdge.*                               | users/list-followers-for-user           |
+UserStatus.*                             | -                                       | A person's own, on their page; an organisation's list of its members' asks for members
+Follower*                                | users/list-followers-for-user           |
+Following*                               | users/list-following-for-user           |
+PublicKey*                               | users/list-public-keys-for-user         |
+SocialAccount*                           | users/list-social-accounts-for-user     |
+Bot.*                                    | users/get-by-username                   |
+App.*                                    | apps/get-by-slug                        |
+
+# Repositories
+Repository.issueType*                    | repos/list-issue-types                  |
+Repository.collaborators                 | repos/list-collaborators                |
+Repository.stargaze*                     | activity/list-stargazers-for-repo       |
+Repository.watchers                      | activity/list-watchers-for-repo         |
+Repository.viewerSubscription            | activity/get-repo-subscription          |
+Repository.repositoryTopics              | repos/get-all-topics                    |
+Repository.forks                         | repos/list-forks                        |
+Repository.contactLinks                  | -                                       | That there is no such file, or not implemented: never what one says
+Repository.fundingLinks                  | -                                       | The same
+Repository.isBlankIssuesEnabled          | -                                       | The same
+Repository.isSecurityPolicyEnabled       | -                                       | That there is a policy, which is a page of the repository and may be its owner's
+Repository.securityPolicyUrl             | -                                       | The same
+Repository.hasVulnerabilityAlertsEnabled | -                                       | REST's operation isn't in the table, and asks for administration (tasks/backlog/graphql-permission-leftovers.md)
+Repository.*                             | repos/get                               |
+RepositoryInvitation*                    | repos/list-invitations                  |
+RepositoryCollaborator*                  | repos/list-collaborators                |
+PermissionSource.*                       | repos/get-collaborator-permission-level |
+RepositoryConnection.*                   | repos/list-for-org                      |
+RepositoryEdge.*                         | repos/list-for-org                      |
+RepositoryTopic*                         | repos/get-all-topics                    |
+RepositoryContactLink.*                  | -                                       | As Repository.contactLinks
+FundingLink.*                            | -                                       | As Repository.fundingLinks
+IssueType*                               | repos/list-issue-types                  |
+Stargazer*                               | activity/list-stargazers-for-repo       |
+StarredRepository*                       | activity/list-repos-starred-by-user     |
+Topic.*                                  | repos/get-all-topics                    |
+
+# The rest
+Query.search                             | search/issues-and-pull-requests         |
+SearchResultItem*                        | search/issues-and-pull-requests         |
+Query.*                                  | -                                       | What it finds asks
+RateLimit.*                              | rate-limit/get                          |
+PageInfo.*                               | -                                       | Of a list, which has asked

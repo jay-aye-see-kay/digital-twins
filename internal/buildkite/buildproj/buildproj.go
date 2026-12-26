@@ -350,23 +350,13 @@ func texts(m map[string]string) string {
 	return string(encoded)
 }
 
-// placed is the place of a step in its build: a text that sorts as the build's order is
-// and never changes. Those of the configuration count up. What a step uploads comes
-// right after it, before what it uploaded earlier, so its place begins with the step's.
-func placed(uploader string, upload, i int) string {
-	if uploader == "" {
-		return fmt.Sprintf("%04d", i)
-	}
-	return fmt.Sprintf("%s%03d%03d", uploader, builddomain.MaxUploads-upload, i)
-}
-
 // insertJobs makes the jobs of planned steps, which come after the place of the step
 // that uploaded them, or are the build's first. The event makes something and then, of
 // each step, the job and the step. "Dynamically uploaded jobs inherit that job's
 // scheduled_at, regardless of when the command runs".
 func insertJobs(ctx context.Context, tx *sql.Tx, ev eventlog.Event, build int64, planned builddomain.Planned, uploader string, upload int, scheduledAt string) error {
 	for i, s := range planned.Steps {
-		if err := insertJob(ctx, tx, ev, build, planned, i, s, placed(uploader, upload, i), scheduledAt); err != nil {
+		if err := insertJob(ctx, tx, ev, build, planned, i, s, builddomain.Placed(uploader, upload, i), scheduledAt); err != nil {
 			return err
 		}
 	}

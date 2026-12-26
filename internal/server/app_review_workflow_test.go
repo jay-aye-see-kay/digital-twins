@@ -156,9 +156,25 @@ func (v restReviews) inline(t *testing.T, f *fixture, token, event, body string,
 	return out.reviewed(), answer{}
 }
 
-type graphReviews struct{ graphComments }
+// graphReviews asks for no commit if it is told that the token reads no contents,
+// without which GraphQL refuses a Commit where REST has its SHA (card 328).
+type graphReviews struct {
+	graphComments
+	noContents bool
+}
 
-const graphReview = `{ id state body submittedAt commit { oid } author { __typename login } }`
+// forToken is an API as a token of what is asked for uses it.
+func forToken(api reviewAPI, ask apptest.Ask) reviewAPI {
+	if _, graph := api.(graphReviews); graph && ask.Permissions != nil && ask.Permissions["contents"] == "" {
+		return graphReviews{noContents: true}
+	}
+	return api
+}
+
+const (
+	graphReview         = `{ id state body submittedAt commit { oid } author { __typename login } }`
+	graphReviewNoCommit = `{ id state body submittedAt author { __typename login } }`
+)
 
 type graphReviewNode struct {
 	ID, State, Body string
@@ -177,7 +193,11 @@ func (r graphReviewNode) reviewed() reviewed {
 func (g graphReviews) write(t *testing.T, f *fixture, token, field, input string) (reviewed, answer) {
 	t.Helper()
 	var out struct{ PullRequestReview graphReviewNode }
-	a := g.send(t, f, token, field, input, `pullRequestReview `+graphReview, &out)
+	wanted := graphReview
+	if g.noContents {
+		wanted = graphReviewNoCommit
+	}
+	a := g.send(t, f, token, field, input, `pullRequestReview `+wanted, &out)
 	return out.PullRequestReview.reviewed(), a
 }
 
@@ -218,7 +238,7 @@ func (g graphReviews) discard(t *testing.T, f *fixture, token string, r commentI
 	// Not its commit, which GraphQL looks up when the review is gone, whoever
 	// asks (tasks/backlog/deleted-review-payload.md).
 	var out struct{ PullRequestReview graphReviewNode }
-	a := g.send(t, f, token, "deletePullRequestReview", fmt.Sprintf(`pullRequestReviewId: %q`, r.node), `pullRequestReview `+strings.Replace(graphReview, "commit { oid } ", "", 1), &out)
+	a := g.send(t, f, token, "deletePullRequestReview", fmt.Sprintf(`pullRequestReviewId: %q`, r.node), `pullRequestReview `+graphReviewNoCommit, &out)
 	return out.PullRequestReview.reviewed(), a
 }
 
@@ -832,7 +852,7 @@ func TestAppVerdictRefusals(t *testing.T) {
 				if c.then != "" {
 					tell(t, f, c.then)
 				}
-				token := apps.Token(c.app, world.Org, c.ask).Token
+				token, api := apps.Token(c.app, world.Org, c.ask).Token, forToken(api, c.ask)
 				refused := func(words string, write func() (reviewed, answer)) {
 					t.Helper()
 					if words == "" {
