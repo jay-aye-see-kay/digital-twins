@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -166,4 +167,17 @@ func (x *exchange) queryWith(set [][2]string, drop ...string) string {
 		pairs = append(pairs, url.QueryEscape(k)+"="+url.QueryEscape(vals[k]))
 	}
 	return strings.Join(pairs, "&")
+}
+
+// flag reads a query parameter that is true or false, nil when it isn't sent. What
+// GitHub makes of another value isn't known.
+func (x *exchange) flag(name string, v oas.OptString) (*bool, error) {
+	if !v.Set {
+		return nil, nil //nolint:nilnil // not sent is an answer
+	}
+	is := v.Value == "true"
+	if !is && v.Value != "false" {
+		return nil, x.notImplemented("GitHub's answer to " + name + "=" + v.Value)
+	}
+	return &is, nil
 }

@@ -1,0 +1,162 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:47:58Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/vllm-project/vllm/commits/da67c5ceda9e51b465f9e51a7512e4ef8c3c4eed/statuses?per_page=100",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:47:58 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"f088048ecca9cfe5db01a63f6cb2dbd9a4c50a2780e339dce7194144289caa70\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "21"
+      ],
+      [
+        "x-ratelimit-used",
+        "39"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "content-length",
+        "2848"
+      ],
+      [
+        "x-github-request-id",
+        "F1FF:1599CB:666D486:A0C118B:6B2FA96E"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/da67c5ceda9e51b465f9e51a7512e4ef8c3c4eed",
+        "id": 60950874263,
+        "node_id": "SC_kwDOI7xefs8AAAAOMPSIlw",
+        "state": "success",
+        "description": "Read the Docs build skipped.",
+        "target_url": "https://app.readthedocs.org/projects/vllm/builds/36476851/",
+        "context": "docs/readthedocs.org:vllm",
+        "created_at": "2026-12-08T08:19:24Z",
+        "updated_at": "2026-12-08T08:19:24Z",
+        "creator": {
+          "login": "<user 215>",
+          "type": "User"
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/da67c5ceda9e51b465f9e51a7512e4ef8c3c4eed",
+        "id": 60947402661,
+        "node_id": "SC_kwDOI7xefs8AAAAOML-PpQ",
+        "state": "pending",
+        "description": "Read the Docs build is in progress!",
+        "target_url": "https://app.readthedocs.org/projects/vllm/builds/36476851/",
+        "context": "docs/readthedocs.org:vllm",
+        "created_at": "2026-12-08T07:22:47Z",
+        "updated_at": "2026-12-08T07:22:47Z",
+        "creator": {
+          "login": "<user 215>",
+          "type": "User"
+        }
+      }
+    ]
+  }
+}

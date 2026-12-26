@@ -11,8 +11,8 @@ import (
 // (card 023). A setting scheduled for later isn't in force until the clock
 // reaches it.
 func (t *Twin) Consistency(ctx context.Context) (consistdomain.Settings, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.held.Lock()
+	defer t.held.Unlock()
 	if err := t.healthy(); err != nil {
 		return consistdomain.Settings{}, err
 	}
@@ -38,8 +38,8 @@ func (t *Twin) Settings(ctx context.Context) (consistdomain.Settings, error) {
 // none, and the lifetime (seconds, 0 for never) in force at the clock's now (orgdomain.InvitationLimitsSet,
 // card 076).
 func (t *Twin) InvitationLimits(ctx context.Context) (rateLimit *int, lifetimeSeconds int, err error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.held.Lock()
+	defer t.held.Unlock()
 	if err := t.healthy(); err != nil {
 		return nil, 0, err
 	}

@@ -1,0 +1,432 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:47:04Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/buildkite/agent/pulls?state=closed&sort=updated&direction=desc&per_page=20",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "content-length",
+        "400517"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:47:04 GMT"
+      ],
+      [
+        "etag",
+        "\"a426eb3ccdddabfc16360f26a0af024337701d2b32047e26c3ac99f28840bc33\""
+      ],
+      [
+        "link",
+        "<https://api.github.com/repositories/16347164/pulls?state=closed&sort=updated&direction=desc&per_page=20&page=2>; rel=\"next\", <https://api.github.com/repositories/16347164/pulls?state=closed&sort=updated&direction=desc&per_page=20&page=201>; rel=\"last\""
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "vary",
+        "Accept, Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "23"
+      ],
+      [
+        "x-ratelimit-used",
+        "37"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F1FC:1B17E:671BE93:A171B6B:6B2FA938"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "number": 4915,
+        "draft": false,
+        "created_at": "2026-12-26T10:39:30Z",
+        "updated_at": "2026-12-26T10:40:21Z",
+        "merged_at": null,
+        "head": {
+          "sha": "48119fc8986b29f4388cb0a39bf7c7910293f29c",
+          "repo": {
+            "full_name": "<user 207>/agent",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4897,
+        "draft": false,
+        "created_at": "2026-12-24T08:00:40Z",
+        "updated_at": "2026-12-24T08:17:11Z",
+        "merged_at": "2026-12-24T08:12:01Z",
+        "head": {
+          "sha": "2dc3007378860ec9ae6f352a1b65a28d28d912d3",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4890,
+        "draft": false,
+        "created_at": "2026-12-24T01:57:06Z",
+        "updated_at": "2026-12-24T08:03:15Z",
+        "merged_at": "2026-12-24T07:55:01Z",
+        "head": {
+          "sha": "208e019cbdf719678cd985fe8fdfcd36b2d433e4",
+          "repo": {
+            "full_name": "<user 207>/agent",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4894,
+        "draft": false,
+        "created_at": "2026-12-24T05:30:47Z",
+        "updated_at": "2026-12-24T07:49:30Z",
+        "merged_at": "2026-12-24T06:59:05Z",
+        "head": {
+          "sha": "dd9154381591491ca22316aaa6103a63025c24f8",
+          "repo": {
+            "full_name": "<user 207>/agent",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4893,
+        "draft": false,
+        "created_at": "2026-12-24T04:59:48Z",
+        "updated_at": "2026-12-24T07:49:30Z",
+        "merged_at": "2026-12-24T07:02:21Z",
+        "head": {
+          "sha": "df9fc8a194d5961cb6195942707fe2df2b4df3fb",
+          "repo": {
+            "full_name": "<user 207>/agent",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4891,
+        "draft": false,
+        "created_at": "2026-12-24T02:31:24Z",
+        "updated_at": "2026-12-24T07:49:30Z",
+        "merged_at": "2026-12-24T07:32:43Z",
+        "head": {
+          "sha": "9393b52c7d1b42175ea36e5ddc5691f783598fbb",
+          "repo": {
+            "full_name": "<user 207>/agent",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4892,
+        "draft": false,
+        "created_at": "2026-12-24T04:41:03Z",
+        "updated_at": "2026-12-24T07:49:29Z",
+        "merged_at": "2026-12-24T07:20:31Z",
+        "head": {
+          "sha": "99e9c0c0c1b39b8c36f2b3217c424dc67cf16a3d",
+          "repo": {
+            "full_name": "<user 207>/agent",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4883,
+        "draft": false,
+        "created_at": "2026-12-23T05:49:41Z",
+        "updated_at": "2026-12-24T05:38:53Z",
+        "merged_at": "2026-12-24T05:35:44Z",
+        "head": {
+          "sha": "b9a1648ac6c20c1b25d47afda1e49554f766d3ec",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4837,
+        "draft": false,
+        "created_at": "2026-12-17T07:06:03Z",
+        "updated_at": "2026-12-24T04:36:31Z",
+        "merged_at": "2026-12-24T04:31:06Z",
+        "head": {
+          "sha": "fffa38a38d11f211875b195a55caddb7ab1d3805",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4881,
+        "draft": false,
+        "created_at": "2026-12-23T00:40:54Z",
+        "updated_at": "2026-12-23T04:20:31Z",
+        "merged_at": "2026-12-23T04:19:47Z",
+        "head": {
+          "sha": "7de351e44e140bb2f03c75943b5e2daeeaf27966",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4757,
+        "draft": false,
+        "created_at": "2026-12-05T00:12:59Z",
+        "updated_at": "2026-12-23T02:29:16Z",
+        "merged_at": "2026-12-23T02:02:02Z",
+        "head": {
+          "sha": "7ab14335efd0e5d93d83d99c6c67159b3a8946af",
+          "repo": null
+        }
+      },
+      {
+        "number": 4876,
+        "draft": false,
+        "created_at": "2026-12-22T03:52:06Z",
+        "updated_at": "2026-12-23T00:45:48Z",
+        "merged_at": "2026-12-23T00:36:28Z",
+        "head": {
+          "sha": "5bcf7ed4855e3dc372dc3c482849f36b580fda52",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4690,
+        "draft": false,
+        "created_at": "2026-11-25T11:57:15Z",
+        "updated_at": "2026-12-23T00:40:02Z",
+        "merged_at": "2026-12-23T00:28:43Z",
+        "head": {
+          "sha": "bd6c6ceb600e82368798736540c48f08a20f1d3f",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4858,
+        "draft": false,
+        "created_at": "2026-12-21T15:52:25Z",
+        "updated_at": "2026-12-23T00:31:36Z",
+        "merged_at": null,
+        "head": {
+          "sha": "967e236b29efc35668dfb6c8aadf4685d48d684d",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4875,
+        "draft": false,
+        "created_at": "2026-12-22T03:52:00Z",
+        "updated_at": "2026-12-23T00:30:01Z",
+        "merged_at": "2026-12-23T00:29:58Z",
+        "head": {
+          "sha": "89c966b387d9cce535c8952d8d2814bf1d2aa68e",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4880,
+        "draft": false,
+        "created_at": "2026-12-22T23:56:03Z",
+        "updated_at": "2026-12-23T00:17:14Z",
+        "merged_at": "2026-12-23T00:17:12Z",
+        "head": {
+          "sha": "9acfed0426840357ea535a6ccd6211ac9a71dce6",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4879,
+        "draft": false,
+        "created_at": "2026-12-22T23:51:50Z",
+        "updated_at": "2026-12-23T00:17:12Z",
+        "merged_at": "2026-12-23T00:17:09Z",
+        "head": {
+          "sha": "633d008a4af47ea444057bff3d2f218193f44fed",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4878,
+        "draft": false,
+        "created_at": "2026-12-22T23:50:43Z",
+        "updated_at": "2026-12-23T00:17:08Z",
+        "merged_at": "2026-12-23T00:17:05Z",
+        "head": {
+          "sha": "22926290e88a50a54de0d57836da207d9655fdaa",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4877,
+        "draft": false,
+        "created_at": "2026-12-22T04:54:05Z",
+        "updated_at": "2026-12-22T23:27:26Z",
+        "merged_at": "2026-12-22T23:27:24Z",
+        "head": {
+          "sha": "b7edd7a744fcecf2cd3ca7a7e13d0229ea6301ec",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 4701,
+        "draft": false,
+        "created_at": "2026-11-27T14:31:16Z",
+        "updated_at": "2026-12-22T22:28:56Z",
+        "merged_at": "2026-12-22T22:28:54Z",
+        "head": {
+          "sha": "a75b1c99f9dbcc7bfcaa855fd813db3a189e8fee",
+          "repo": {
+            "full_name": "buildkite/agent",
+            "fork": false,
+            "private": false
+          }
+        }
+      }
+    ]
+  }
+}

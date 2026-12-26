@@ -322,8 +322,8 @@ func (Domain) Payloads() []eventlog.Payload {
 
 // Check implements eventlog.Domain.
 func (Domain) Check(ev eventlog.Event) error {
-	if ev.Actor != orgdomain.HarnessActor {
-		return fmt.Errorf("%w: only the harness (%q) scripts faults, not %q", eventlog.ErrNotAllowed, orgdomain.HarnessActor, ev.Actor)
+	if ev.Actor != eventlog.HarnessActor {
+		return fmt.Errorf("%w: only the harness (%q) scripts faults, not %q", eventlog.ErrNotAllowed, eventlog.HarnessActor, ev.Actor)
 	}
 	if p, ok := ev.Payload.(FaultScripted); ok {
 		return p.Validate()

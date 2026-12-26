@@ -53,8 +53,10 @@ func families() []Family {
 		issueComment(),
 		label(),
 		milestone(),
+		workflowJob(),
 		checkRun(),
 		checkSuite(),
+		workflowRun(), // after its jobs, and their check runs
 		status(),
 		branchProtectionRule(),
 		registryPackage(),
@@ -103,7 +105,12 @@ func also(causes map[eventlog.Type]Rule, typ eventlog.Type, next Rule) {
 		causes[typ] = next
 		return
 	}
-	causes[typ] = func(ctx context.Context, t *Tick) (After, error) {
+	causes[typ] = both(first, next)
+}
+
+// both is one rule, then the other.
+func both(first, next Rule) Rule {
+	return func(ctx context.Context, t *Tick) (After, error) {
 		var afters []After
 		for _, r := range []Rule{first, next} {
 			run, err := r(ctx, t)

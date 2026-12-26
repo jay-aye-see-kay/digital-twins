@@ -1,0 +1,4314 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:42:10Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741/jobs?filter=all&per_page=100&page=3",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:42:16 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"3ad23bcbf8b806a46c515e998da2e817aa3abc8e86c34ee35ed0b611423fba91\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "link",
+        "<https://api.github.com/repositories/65600975/actions/runs/51931771741/jobs?filter=all&per_page=100&page=2>; rel=\"prev\", <https://api.github.com/repositories/65600975/actions/runs/51931771741/jobs?filter=all&per_page=100&page=1>; rel=\"first\""
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "47"
+      ],
+      [
+        "x-ratelimit-used",
+        "13"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F1BC:87A2A:648DA47:9ECB2C6:6B2FA812"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "total_count": 250,
+      "jobs": [
+        {
+          "id": 160579599803,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o9uw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579599803",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579599803",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:12:38Z",
+          "completed_at": "2026-12-26T10:21:53Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (backwards_compat, 1, 1, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:14:58Z",
+                "completed_at": "2026-12-26T10:14:58Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:14:58Z",
+                "completed_at": "2026-12-26T10:14:58Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:20:58Z",
+                "completed_at": "2026-12-26T10:20:58Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:21:01Z",
+                "completed_at": "2026-12-26T10:21:01Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:21:01Z",
+                "completed_at": "2026-12-26T10:21:01Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:21:43Z",
+                "completed_at": "2026-12-26T10:21:43Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:21:43Z",
+                "completed_at": "2026-12-26T10:21:43Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579599803",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74195289,
+          "runner_name": "mt-l-x86iavx512-8-64-lbv7n-runner-kqzdg",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579599856,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o98A",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579599856",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579599856",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:13:39Z",
+          "completed_at": "2026-12-26T10:34:03Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (default, 10, 10, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:16:08Z",
+                "completed_at": "2026-12-26T10:16:08Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:16:08Z",
+                "completed_at": "2026-12-26T10:16:08Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:33:01Z",
+                "completed_at": "2026-12-26T10:33:01Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:33:04Z",
+                "completed_at": "2026-12-26T10:33:04Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:33:04Z",
+                "completed_at": "2026-12-26T10:33:04Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:33:53Z",
+                "completed_at": "2026-12-26T10:33:53Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:33:53Z",
+                "completed_at": "2026-12-26T10:33:53Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579599856",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195317,
+          "runner_name": "mt-l-x86iavx512-16-128-xs9wf-runner-qz9f9",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579599876,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o-BA",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579599876",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579599876",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:13:34Z",
+          "completed_at": "2026-12-26T10:30:03Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (default, 8, 10, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:15:45Z",
+                "completed_at": "2026-12-26T10:15:45Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:15:45Z",
+                "completed_at": "2026-12-26T10:15:45Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:29:00Z",
+                "completed_at": "2026-12-26T10:29:00Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:29:03Z",
+                "completed_at": "2026-12-26T10:29:03Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:29:03Z",
+                "completed_at": "2026-12-26T10:29:03Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:29:53Z",
+                "completed_at": "2026-12-26T10:29:53Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:29:53Z",
+                "completed_at": "2026-12-26T10:29:53Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579599876",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195311,
+          "runner_name": "mt-l-x86iavx512-16-128-9wbbd-runner-mzspc",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579600003,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o-gw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600003",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600003",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:13:37Z",
+          "completed_at": "2026-12-26T10:32:07Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (default, 7, 10, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:15:50Z",
+                "completed_at": "2026-12-26T10:15:50Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:15:50Z",
+                "completed_at": "2026-12-26T10:15:50Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:31:06Z",
+                "completed_at": "2026-12-26T10:31:06Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:31:09Z",
+                "completed_at": "2026-12-26T10:31:09Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:31:09Z",
+                "completed_at": "2026-12-26T10:31:09Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:31:57Z",
+                "completed_at": "2026-12-26T10:31:57Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:31:57Z",
+                "completed_at": "2026-12-26T10:31:57Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600003",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195314,
+          "runner_name": "mt-l-x86iavx512-16-128-xs9wf-runner-7779v",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600019,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o-kw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600019",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600019",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:14:14Z",
+          "completed_at": "2026-12-26T10:35:42Z",
+          "name": "linux-jammy-py3.14t-clang21 / test (default, 7, 11, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:17:01Z",
+                "completed_at": "2026-12-26T10:17:01Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:17:01Z",
+                "completed_at": "2026-12-26T10:17:01Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:34:35Z",
+                "completed_at": "2026-12-26T10:34:35Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:34:37Z",
+                "completed_at": "2026-12-26T10:34:37Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:34:37Z",
+                "completed_at": "2026-12-26T10:34:37Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:35:30Z",
+                "completed_at": "2026-12-26T10:35:30Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:35:30Z",
+                "completed_at": "2026-12-26T10:35:30Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600019",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195344,
+          "runner_name": "mt-l-x86iavx512-16-128-5kmc2-runner-t5wl5",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160579600045,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o-rQ",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600045",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600045",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:15:01Z",
+          "completed_at": "2026-12-26T10:29:26Z",
+          "name": "linux-jammy-py3.14t-clang21 / test (default, 9, 11, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:17:30Z",
+                "completed_at": "2026-12-26T10:17:30Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:17:30Z",
+                "completed_at": "2026-12-26T10:17:30Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:28:25Z",
+                "completed_at": "2026-12-26T10:28:25Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:28:28Z",
+                "completed_at": "2026-12-26T10:28:28Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:28:28Z",
+                "completed_at": "2026-12-26T10:28:28Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:29:16Z",
+                "completed_at": "2026-12-26T10:29:16Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:29:16Z",
+                "completed_at": "2026-12-26T10:29:16Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600045",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195364,
+          "runner_name": "mt-l-x86iavx512-16-128-9wbbd-runner-8b8qc",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579600085,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o-1Q",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600085",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600085",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:13:32Z",
+          "completed_at": "2026-12-26T10:27:02Z",
+          "name": "linux-jammy-py3.14-clang21 / test (default, 9, 10, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:16:45Z",
+                "completed_at": "2026-12-26T10:16:45Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:16:45Z",
+                "completed_at": "2026-12-26T10:16:45Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:26:01Z",
+                "completed_at": "2026-12-26T10:26:01Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:26:04Z",
+                "completed_at": "2026-12-26T10:26:04Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:26:04Z",
+                "completed_at": "2026-12-26T10:26:04Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:26:53Z",
+                "completed_at": "2026-12-26T10:26:53Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:26:53Z",
+                "completed_at": "2026-12-26T10:26:53Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600085",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195308,
+          "runner_name": "mt-l-x86iavx512-16-128-9wbbd-runner-dmnrt",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579600106,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o-6g",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600106",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600106",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:12:32Z",
+          "completed_at": "2026-12-26T10:29:29Z",
+          "name": "linux-jammy-py3.11-clang21 / test (default, 7, 10, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:14:38Z",
+                "completed_at": "2026-12-26T10:14:38Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:14:38Z",
+                "completed_at": "2026-12-26T10:14:38Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:28:28Z",
+                "completed_at": "2026-12-26T10:28:28Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:28:30Z",
+                "completed_at": "2026-12-26T10:28:30Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:28:30Z",
+                "completed_at": "2026-12-26T10:28:30Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:29:19Z",
+                "completed_at": "2026-12-26T10:29:19Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:29:19Z",
+                "completed_at": "2026-12-26T10:29:19Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600106",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195281,
+          "runner_name": "mt-l-x86iavx512-16-128-9wbbd-runner-qfkps",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579600114,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o-8g",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600114",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600114",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:22:22Z",
+          "completed_at": "2026-12-26T10:40:52Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 8, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:26:38Z",
+                "completed_at": "2026-12-26T10:26:38Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:26:38Z",
+                "completed_at": "2026-12-26T10:26:38Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:39:50Z",
+                "completed_at": "2026-12-26T10:39:50Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:39:52Z",
+                "completed_at": "2026-12-26T10:39:52Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:39:52Z",
+                "completed_at": "2026-12-26T10:39:52Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:40:43Z",
+                "completed_at": "2026-12-26T10:40:43Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:40:43Z",
+                "completed_at": "2026-12-26T10:40:43Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600114",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195694,
+          "runner_name": "mt-l-x86iavx512-16-128-xs9wf-runner-n6dj6",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600188,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o_PA",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600188",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600188",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:23:23Z",
+          "completed_at": "2026-12-26T10:44:39Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 9, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:26:44Z",
+                "completed_at": "2026-12-26T10:26:44Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:26:44Z",
+                "completed_at": "2026-12-26T10:26:44Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:43:35Z",
+                "completed_at": "2026-12-26T10:43:35Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:43:38Z",
+                "completed_at": "2026-12-26T10:43:38Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:43:38Z",
+                "completed_at": "2026-12-26T10:43:38Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:44:28Z",
+                "completed_at": "2026-12-26T10:44:28Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:44:28Z",
+                "completed_at": "2026-12-26T10:44:28Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600188",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195740,
+          "runner_name": "mt-l-x86iavx512-16-128-xs9wf-runner-jl6q8",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600246,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o_dg",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600246",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600246",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:22:33Z",
+          "completed_at": "2026-12-26T10:43:43Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 10, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:30:29Z",
+                "completed_at": "2026-12-26T10:30:29Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:30:29Z",
+                "completed_at": "2026-12-26T10:30:29Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:42:37Z",
+                "completed_at": "2026-12-26T10:42:37Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:42:40Z",
+                "completed_at": "2026-12-26T10:42:40Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:42:40Z",
+                "completed_at": "2026-12-26T10:42:40Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:43:32Z",
+                "completed_at": "2026-12-26T10:43:32Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:43:32Z",
+                "completed_at": "2026-12-26T10:43:32Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600246",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195706,
+          "runner_name": "mt-l-x86iavx512-16-128-5kmc2-runner-zztj7",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160579600282,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o_mg",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600282",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600282",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:14:13Z",
+          "completed_at": "2026-12-26T10:28:28Z",
+          "name": "linux-jammy-py3.14t-clang21 / test (default, 10, 11, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:17:48Z",
+                "completed_at": "2026-12-26T10:17:48Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:17:48Z",
+                "completed_at": "2026-12-26T10:17:48Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:27:23Z",
+                "completed_at": "2026-12-26T10:27:23Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:27:26Z",
+                "completed_at": "2026-12-26T10:27:26Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:27:26Z",
+                "completed_at": "2026-12-26T10:27:26Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:28:17Z",
+                "completed_at": "2026-12-26T10:28:17Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:28:17Z",
+                "completed_at": "2026-12-26T10:28:17Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600282",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195340,
+          "runner_name": "mt-l-x86iavx512-16-128-5kmc2-runner-gt8s2",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160579600322,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o_wg",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600322",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600322",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:12:01Z",
+          "completed_at": "2026-12-26T10:19:34Z",
+          "name": "linux-jammy-py3.14-clang21 / test (einops, 1, 1, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:14:51Z",
+                "completed_at": "2026-12-26T10:14:51Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:14:51Z",
+                "completed_at": "2026-12-26T10:14:51Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:18:33Z",
+                "completed_at": "2026-12-26T10:18:33Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:18:36Z",
+                "completed_at": "2026-12-26T10:18:36Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:18:36Z",
+                "completed_at": "2026-12-26T10:18:36Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:19:24Z",
+                "completed_at": "2026-12-26T10:19:24Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:19:24Z",
+                "completed_at": "2026-12-26T10:19:24Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600322",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74195275,
+          "runner_name": "mt-l-x86iavx512-8-64-c7lqw-runner-sg6sx",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579600349,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0o_3Q",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600349",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600349",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:17:35Z",
+          "completed_at": "2026-12-26T10:31:59Z",
+          "name": "linux-jammy-aarch64-py3.11 / test (default, 7, 7, mt-l-arm64g4-16-62)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:20:23Z",
+                "completed_at": "2026-12-26T10:20:23Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:20:23Z",
+                "completed_at": "2026-12-26T10:20:23Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:31:00Z",
+                "completed_at": "2026-12-26T10:31:00Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:31:02Z",
+                "completed_at": "2026-12-26T10:31:02Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:31:02Z",
+                "completed_at": "2026-12-26T10:31:02Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:31:50Z",
+                "completed_at": "2026-12-26T10:31:50Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:31:50Z",
+                "completed_at": "2026-12-26T10:31:50Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600349",
+          "labels": [
+            "mt-l-arm64g4-16-62"
+          ],
+          "runner_id": 74195516,
+          "runner_name": "mt-l-arm64g4-16-62-bndzx-runner-5wbsl",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579600386,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pAAg",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600386",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600386",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:15:26Z",
+          "completed_at": "2026-12-26T10:21:13Z",
+          "name": "linux-jammy-aarch64-py3.11 / test (openreg, 1, 1, mt-l-arm64g4-16-62)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:18:30Z",
+                "completed_at": "2026-12-26T10:18:30Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:18:30Z",
+                "completed_at": "2026-12-26T10:18:30Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:20:18Z",
+                "completed_at": "2026-12-26T10:20:18Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:20:20Z",
+                "completed_at": "2026-12-26T10:20:20Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:20:20Z",
+                "completed_at": "2026-12-26T10:20:20Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:21:01Z",
+                "completed_at": "2026-12-26T10:21:01Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:21:01Z",
+                "completed_at": "2026-12-26T10:21:01Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600386",
+          "labels": [
+            "mt-l-arm64g4-16-62"
+          ],
+          "runner_id": 74195383,
+          "runner_name": "mt-l-arm64g4-16-62-j4wbq-runner-4jzj7",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160579600399,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pADw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600399",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600399",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:12:42Z",
+          "completed_at": "2026-12-26T10:25:52Z",
+          "name": "linux-jammy-py3.11-clang21 / test (default, 6, 10, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:14:56Z",
+                "completed_at": "2026-12-26T10:14:56Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:14:56Z",
+                "completed_at": "2026-12-26T10:14:56Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:24:50Z",
+                "completed_at": "2026-12-26T10:24:50Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:24:53Z",
+                "completed_at": "2026-12-26T10:24:53Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:24:53Z",
+                "completed_at": "2026-12-26T10:24:53Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:25:42Z",
+                "completed_at": "2026-12-26T10:25:42Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:25:42Z",
+                "completed_at": "2026-12-26T10:25:42Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600399",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195291,
+          "runner_name": "mt-l-x86iavx512-16-128-9wbbd-runner-t84sn",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579600433,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pAMQ",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600433",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600433",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:14:00Z",
+          "completed_at": "2026-12-26T10:26:09Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (distributed, 4, 8, mt-l-x86iamx-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:16:38Z",
+                "completed_at": "2026-12-26T10:16:38Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:16:38Z",
+                "completed_at": "2026-12-26T10:16:38Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:25:06Z",
+                "completed_at": "2026-12-26T10:25:06Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:25:09Z",
+                "completed_at": "2026-12-26T10:25:09Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:25:09Z",
+                "completed_at": "2026-12-26T10:25:09Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:25:59Z",
+                "completed_at": "2026-12-26T10:25:59Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:25:59Z",
+                "completed_at": "2026-12-26T10:25:59Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600433",
+          "labels": [
+            "mt-l-x86iamx-8-64"
+          ],
+          "runner_id": 74195321,
+          "runner_name": "mt-l-x86iamx-8-64-bpx29-runner-dw97w",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160579600439,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pANw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600439",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600439",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:11:48Z",
+          "completed_at": "2026-12-26T10:19:09Z",
+          "name": "linux-jammy-py3.11-clang21 / test (einops, 1, 1, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:14:08Z",
+                "completed_at": "2026-12-26T10:14:08Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:14:08Z",
+                "completed_at": "2026-12-26T10:14:08Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:18:08Z",
+                "completed_at": "2026-12-26T10:18:08Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:18:11Z",
+                "completed_at": "2026-12-26T10:18:11Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:18:11Z",
+                "completed_at": "2026-12-26T10:18:11Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:19:00Z",
+                "completed_at": "2026-12-26T10:19:00Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:19:00Z",
+                "completed_at": "2026-12-26T10:19:00Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600439",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74195272,
+          "runner_name": "mt-l-x86iavx512-8-64-lbv7n-runner-vcrhh",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600451,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pAQw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600451",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600451",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:11:55Z",
+          "completed_at": "2026-12-26T10:17:14Z",
+          "name": "linux-jammy-py3.11-clang21 / test (openreg, 1, 1, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:14:14Z",
+                "completed_at": "2026-12-26T10:14:14Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:14:14Z",
+                "completed_at": "2026-12-26T10:14:14Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:16:20Z",
+                "completed_at": "2026-12-26T10:16:20Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:16:22Z",
+                "completed_at": "2026-12-26T10:16:22Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:16:22Z",
+                "completed_at": "2026-12-26T10:16:22Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:17:05Z",
+                "completed_at": "2026-12-26T10:17:05Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:17:05Z",
+                "completed_at": "2026-12-26T10:17:05Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600451",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74195273,
+          "runner_name": "mt-l-x86iavx512-8-64-lbv7n-runner-p2phm",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600519,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pAhw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600519",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600519",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:22:20Z",
+          "completed_at": "2026-12-26T10:29:29Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (openreg, 1, 1, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:25:37Z",
+                "completed_at": "2026-12-26T10:25:37Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:25:37Z",
+                "completed_at": "2026-12-26T10:25:37Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:28:35Z",
+                "completed_at": "2026-12-26T10:28:35Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:28:38Z",
+                "completed_at": "2026-12-26T10:28:38Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:28:38Z",
+                "completed_at": "2026-12-26T10:28:38Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:29:20Z",
+                "completed_at": "2026-12-26T10:29:20Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:29:20Z",
+                "completed_at": "2026-12-26T10:29:20Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600519",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195693,
+          "runner_name": "mt-l-x86iavx512-16-128-xs9wf-runner-qjzg8",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600538,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pAmg",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600538",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600538",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:21:07Z",
+          "completed_at": "2026-12-26T10:38:28Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 13, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:24:46Z",
+                "completed_at": "2026-12-26T10:24:46Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:24:46Z",
+                "completed_at": "2026-12-26T10:24:46Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:37:27Z",
+                "completed_at": "2026-12-26T10:37:27Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:37:30Z",
+                "completed_at": "2026-12-26T10:37:30Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:37:30Z",
+                "completed_at": "2026-12-26T10:37:30Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:38:19Z",
+                "completed_at": "2026-12-26T10:38:19Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:38:19Z",
+                "completed_at": "2026-12-26T10:38:19Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600538",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195663,
+          "runner_name": "mt-l-x86iavx512-16-128-xs9wf-runner-jqsx9",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600586,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pAyg",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600586",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600586",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:15Z",
+          "started_at": "2026-12-26T10:13:18Z",
+          "completed_at": "2026-12-26T10:18:25Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (distributed, 3, 8, mt-l-x86iamx-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:15:18Z",
+                "completed_at": "2026-12-26T10:15:18Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:15:18Z",
+                "completed_at": "2026-12-26T10:15:18Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:17:20Z",
+                "completed_at": "2026-12-26T10:17:20Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:17:25Z",
+                "completed_at": "2026-12-26T10:17:25Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:17:25Z",
+                "completed_at": "2026-12-26T10:17:25Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:18:15Z",
+                "completed_at": "2026-12-26T10:18:15Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:18:15Z",
+                "completed_at": "2026-12-26T10:18:15Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600586",
+          "labels": [
+            "mt-l-x86iamx-8-64"
+          ],
+          "runner_id": 74195297,
+          "runner_name": "mt-l-x86iamx-8-64-mn8wf-runner-tf59k",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600596,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pA1A",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600596",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600596",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:12:31Z",
+          "completed_at": "2026-12-26T10:19:02Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (distributed, 1, 8, mt-l-x86iamx-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:14:33Z",
+                "completed_at": "2026-12-26T10:14:33Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:14:33Z",
+                "completed_at": "2026-12-26T10:14:33Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:18:01Z",
+                "completed_at": "2026-12-26T10:18:01Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:18:04Z",
+                "completed_at": "2026-12-26T10:18:04Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:18:04Z",
+                "completed_at": "2026-12-26T10:18:04Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:18:53Z",
+                "completed_at": "2026-12-26T10:18:53Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:18:53Z",
+                "completed_at": "2026-12-26T10:18:53Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600596",
+          "labels": [
+            "mt-l-x86iamx-8-64"
+          ],
+          "runner_id": 74195280,
+          "runner_name": "mt-l-x86iamx-8-64-mn8wf-runner-r7b7p",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600651,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pBCw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600651",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600651",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:23:21Z",
+          "completed_at": "2026-12-26T10:38:07Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 11, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:27:09Z",
+                "completed_at": "2026-12-26T10:27:09Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:27:09Z",
+                "completed_at": "2026-12-26T10:27:09Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:37:05Z",
+                "completed_at": "2026-12-26T10:37:05Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:37:08Z",
+                "completed_at": "2026-12-26T10:37:08Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:37:08Z",
+                "completed_at": "2026-12-26T10:37:08Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:37:57Z",
+                "completed_at": "2026-12-26T10:37:57Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:37:57Z",
+                "completed_at": "2026-12-26T10:37:57Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600651",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195739,
+          "runner_name": "mt-l-x86iavx512-16-128-xs9wf-runner-hms2b",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600655,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pBDw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600655",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600655",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:13:14Z",
+          "completed_at": "2026-12-26T10:21:02Z",
+          "name": "linux-jammy-py3.14t-clang21 / test (einops, 1, 1, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:15:41Z",
+                "completed_at": "2026-12-26T10:15:41Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:15:41Z",
+                "completed_at": "2026-12-26T10:15:41Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:20:00Z",
+                "completed_at": "2026-12-26T10:20:00Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:20:03Z",
+                "completed_at": "2026-12-26T10:20:03Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:20:03Z",
+                "completed_at": "2026-12-26T10:20:03Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:20:53Z",
+                "completed_at": "2026-12-26T10:20:53Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:20:53Z",
+                "completed_at": "2026-12-26T10:20:53Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600655",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74195295,
+          "runner_name": "mt-l-x86iavx512-8-64-lbv7n-runner-sd7v2",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600689,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pBMQ",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600689",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600689",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:22:21Z",
+          "completed_at": "2026-12-26T10:37:53Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 12, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:25:54Z",
+                "completed_at": "2026-12-26T10:25:54Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:25:54Z",
+                "completed_at": "2026-12-26T10:25:54Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:36:48Z",
+                "completed_at": "2026-12-26T10:36:48Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:36:51Z",
+                "completed_at": "2026-12-26T10:36:51Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:36:51Z",
+                "completed_at": "2026-12-26T10:36:51Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:37:40Z",
+                "completed_at": "2026-12-26T10:37:40Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:37:40Z",
+                "completed_at": "2026-12-26T10:37:40Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600689",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195692,
+          "runner_name": "mt-l-x86iavx512-16-128-xs9wf-runner-98sgf",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600690,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pBMg",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600690",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600690",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:21:34Z",
+          "completed_at": "2026-12-26T10:39:33Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 14, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:26:31Z",
+                "completed_at": "2026-12-26T10:26:31Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:26:31Z",
+                "completed_at": "2026-12-26T10:26:31Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:38:30Z",
+                "completed_at": "2026-12-26T10:38:30Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:38:33Z",
+                "completed_at": "2026-12-26T10:38:33Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:38:33Z",
+                "completed_at": "2026-12-26T10:38:33Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:39:23Z",
+                "completed_at": "2026-12-26T10:39:23Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:39:23Z",
+                "completed_at": "2026-12-26T10:39:23Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600690",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195679,
+          "runner_name": "mt-l-x86iavx512-16-128-9wbbd-runner-xjqls",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579600736,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pBYA",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600736",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600736",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:22:35Z",
+          "completed_at": "2026-12-26T10:38:51Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 15, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:26:43Z",
+                "completed_at": "2026-12-26T10:26:43Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:26:43Z",
+                "completed_at": "2026-12-26T10:26:43Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:37:49Z",
+                "completed_at": "2026-12-26T10:37:49Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:37:52Z",
+                "completed_at": "2026-12-26T10:37:52Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:37:52Z",
+                "completed_at": "2026-12-26T10:37:52Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:38:41Z",
+                "completed_at": "2026-12-26T10:38:41Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:38:41Z",
+                "completed_at": "2026-12-26T10:38:41Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600736",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195713,
+          "runner_name": "mt-l-x86iavx512-16-128-xs9wf-runner-rswdz",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579600743,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pBZw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600743",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600743",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:22:33Z",
+          "completed_at": "2026-12-26T10:40:42Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 16, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:30:41Z",
+                "completed_at": "2026-12-26T10:30:41Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:30:41Z",
+                "completed_at": "2026-12-26T10:30:41Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:39:37Z",
+                "completed_at": "2026-12-26T10:39:37Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:39:39Z",
+                "completed_at": "2026-12-26T10:39:39Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:39:39Z",
+                "completed_at": "2026-12-26T10:39:39Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:40:31Z",
+                "completed_at": "2026-12-26T10:40:31Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:40:31Z",
+                "completed_at": "2026-12-26T10:40:31Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600743",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195705,
+          "runner_name": "mt-l-x86iavx512-16-128-5kmc2-runner-vlx95",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160579600865,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pB4Q",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600865",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600865",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:14:32Z",
+          "completed_at": "2026-12-26T10:20:51Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (distributed, 5, 8, mt-l-x86iamx-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:16:44Z",
+                "completed_at": "2026-12-26T10:16:44Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:16:44Z",
+                "completed_at": "2026-12-26T10:16:44Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:19:47Z",
+                "completed_at": "2026-12-26T10:19:47Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:19:50Z",
+                "completed_at": "2026-12-26T10:19:50Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:19:50Z",
+                "completed_at": "2026-12-26T10:19:50Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:20:36Z",
+                "completed_at": "2026-12-26T10:20:36Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:20:36Z",
+                "completed_at": "2026-12-26T10:20:36Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600865",
+          "labels": [
+            "mt-l-x86iamx-8-64"
+          ],
+          "runner_id": 74195350,
+          "runner_name": "mt-l-x86iamx-8-64-dt8sz-runner-zkqrf",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579600929,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pCIQ",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600929",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600929",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:22:52Z",
+          "completed_at": "2026-12-26T10:45:02Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 18, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:32:57Z",
+                "completed_at": "2026-12-26T10:32:57Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:32:57Z",
+                "completed_at": "2026-12-26T10:32:57Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:43:57Z",
+                "completed_at": "2026-12-26T10:43:57Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:44:00Z",
+                "completed_at": "2026-12-26T10:44:00Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:44:00Z",
+                "completed_at": "2026-12-26T10:44:00Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:44:51Z",
+                "completed_at": "2026-12-26T10:44:51Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:44:51Z",
+                "completed_at": "2026-12-26T10:44:51Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600929",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195732,
+          "runner_name": "mt-l-x86iavx512-16-128-5kmc2-runner-qd44d",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160579600936,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pCKA",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579600936",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579600936",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:22:22Z",
+          "completed_at": "2026-12-26T10:34:55Z",
+          "name": "linux-jammy-py3.11-clang21-asan / test (default, 17, 18, mt-l-x86iavx512-16-128)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:26:24Z",
+                "completed_at": "2026-12-26T10:26:24Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:26:24Z",
+                "completed_at": "2026-12-26T10:26:24Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:33:55Z",
+                "completed_at": "2026-12-26T10:33:55Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:33:57Z",
+                "completed_at": "2026-12-26T10:33:57Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:33:57Z",
+                "completed_at": "2026-12-26T10:33:57Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:34:46Z",
+                "completed_at": "2026-12-26T10:34:46Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:34:46Z",
+                "completed_at": "2026-12-26T10:34:46Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579600936",
+          "labels": [
+            "mt-l-x86iavx512-16-128"
+          ],
+          "runner_id": 74195695,
+          "runner_name": "mt-l-x86iavx512-16-128-xs9wf-runner-bkzhq",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579601091,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pCww",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579601091",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579601091",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:13:59Z",
+          "completed_at": "2026-12-26T10:20:07Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (distributed, 8, 8, mt-l-x86iamx-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:16:31Z",
+                "completed_at": "2026-12-26T10:16:31Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:16:31Z",
+                "completed_at": "2026-12-26T10:16:31Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:18:58Z",
+                "completed_at": "2026-12-26T10:18:58Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:19:00Z",
+                "completed_at": "2026-12-26T10:19:00Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:19:00Z",
+                "completed_at": "2026-12-26T10:19:00Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:19:51Z",
+                "completed_at": "2026-12-26T10:19:51Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:19:51Z",
+                "completed_at": "2026-12-26T10:19:51Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579601091",
+          "labels": [
+            "mt-l-x86iamx-8-64"
+          ],
+          "runner_id": 74195322,
+          "runner_name": "mt-l-x86iamx-8-64-bpx29-runner-jsflt",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160579601101,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pCzQ",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579601101",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579601101",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:14:32Z",
+          "completed_at": "2026-12-26T10:19:51Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (distributed, 7, 8, mt-l-x86iamx-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:16:48Z",
+                "completed_at": "2026-12-26T10:16:48Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:16:48Z",
+                "completed_at": "2026-12-26T10:16:48Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:18:52Z",
+                "completed_at": "2026-12-26T10:18:52Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:18:54Z",
+                "completed_at": "2026-12-26T10:18:54Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:18:54Z",
+                "completed_at": "2026-12-26T10:18:54Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:19:40Z",
+                "completed_at": "2026-12-26T10:19:40Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:19:40Z",
+                "completed_at": "2026-12-26T10:19:40Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579601101",
+          "labels": [
+            "mt-l-x86iamx-8-64"
+          ],
+          "runner_id": 74195349,
+          "runner_name": "mt-l-x86iamx-8-64-dt8sz-runner-7zfl9",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579601328,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pDsA",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579601328",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579601328",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:12:37Z",
+          "completed_at": "2026-12-26T10:18:15Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (openreg, 1, 1, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:15:16Z",
+                "completed_at": "2026-12-26T10:15:16Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:15:16Z",
+                "completed_at": "2026-12-26T10:15:16Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:17:20Z",
+                "completed_at": "2026-12-26T10:17:20Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:17:23Z",
+                "completed_at": "2026-12-26T10:17:23Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:17:23Z",
+                "completed_at": "2026-12-26T10:17:23Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:18:06Z",
+                "completed_at": "2026-12-26T10:18:06Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:18:06Z",
+                "completed_at": "2026-12-26T10:18:06Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579601328",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74195288,
+          "runner_name": "mt-l-x86iavx512-8-64-c7lqw-runner-4dpjg",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160579601390,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pD7g",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579601390",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579601390",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:14:09Z",
+          "completed_at": "2026-12-26T10:19:34Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (distributed, 6, 8, mt-l-x86iamx-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:16:15Z",
+                "completed_at": "2026-12-26T10:16:15Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:16:15Z",
+                "completed_at": "2026-12-26T10:16:15Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:18:33Z",
+                "completed_at": "2026-12-26T10:18:33Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:18:36Z",
+                "completed_at": "2026-12-26T10:18:36Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:18:36Z",
+                "completed_at": "2026-12-26T10:18:36Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:19:25Z",
+                "completed_at": "2026-12-26T10:19:25Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:19:25Z",
+                "completed_at": "2026-12-26T10:19:25Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579601390",
+          "labels": [
+            "mt-l-x86iamx-8-64"
+          ],
+          "runner_id": 74195326,
+          "runner_name": "mt-l-x86iamx-8-64-mn8wf-runner-4ldsd",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579601592,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pEuA",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579601592",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579601592",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:12:30Z",
+          "completed_at": "2026-12-26T10:16:45Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (libtorch_agnostic_targetting, 1, 1, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:14:52Z",
+                "completed_at": "2026-12-26T10:14:52Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:14:52Z",
+                "completed_at": "2026-12-26T10:14:52Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:15:50Z",
+                "completed_at": "2026-12-26T10:15:50Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:15:52Z",
+                "completed_at": "2026-12-26T10:15:52Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:15:52Z",
+                "completed_at": "2026-12-26T10:15:52Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:16:35Z",
+                "completed_at": "2026-12-26T10:16:35Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:16:35Z",
+                "completed_at": "2026-12-26T10:16:35Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579601592",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74195279,
+          "runner_name": "mt-l-x86iavx512-8-64-lbv7n-runner-xn2c4",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160579601681,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0pFEQ",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579601681",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579601681",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:16Z",
+          "started_at": "2026-12-26T10:12:38Z",
+          "completed_at": "2026-12-26T10:20:18Z",
+          "name": "linux-jammy-py3.11-gcc11 / test (numpy_2_x, 1, 1, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T10:15:30Z",
+                "completed_at": "2026-12-26T10:15:30Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T10:15:30Z",
+                "completed_at": "2026-12-26T10:15:30Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T10:19:13Z",
+                "completed_at": "2026-12-26T10:19:13Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T10:19:16Z",
+                "completed_at": "2026-12-26T10:19:16Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T10:19:16Z",
+                "completed_at": "2026-12-26T10:19:16Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T10:20:07Z",
+                "completed_at": "2026-12-26T10:20:07Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T10:20:07Z",
+                "completed_at": "2026-12-26T10:20:07Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579601681",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74195287,
+          "runner_name": "mt-l-x86iavx512-8-64-tg466-runner-qj978",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160579629043,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0qv8w",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579629043",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579629043",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:21Z",
+          "started_at": "2026-12-26T10:01:27Z",
+          "completed_at": "2026-12-26T10:01:41Z",
+          "name": "before-test / get-label-type / runner-determinator",
+          "steps": {
+            "passed": 10,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579629043",
+          "labels": [
+            "ubuntu-24.04"
+          ],
+          "runner_id": 1084941089,
+          "runner_name": "GitHub Actions 1084941089",
+          "runner_group_id": null,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160579642819,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0rlww",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579642819",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579642819",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T10:52:23Z",
+          "started_at": "2026-12-26T10:01:45Z",
+          "completed_at": "2026-12-26T10:01:49Z",
+          "name": "job-filter / compute",
+          "steps": {
+            "passed": 3,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579642819",
+          "labels": [
+            "ubuntu-24.04"
+          ],
+          "runner_id": 1084941270,
+          "runner_name": "GitHub Actions 1084941270",
+          "runner_group_id": null,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160579647924,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY0r5tA",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160579647924",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160579647924",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-26T10:52:24Z",
+          "started_at": "2026-12-26T10:52:24Z",
+          "completed_at": "2026-12-26T10:01:41Z",
+          "name": "linux-jammy-py3.14t-clang21 / check-ci-docker-prefix",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160579647924",
+          "labels": [
+            "ubuntu-24.04"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160582616547,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY3hF4w",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160582616547",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160582616547",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T11:01:21Z",
+          "started_at": "2026-12-26T11:02:16Z",
+          "completed_at": "2026-12-26T11:12:32Z",
+          "name": "dynamo-cpython-test / test (dynamo_core, 1, 1, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T11:04:39Z",
+                "completed_at": "2026-12-26T11:04:39Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T11:04:39Z",
+                "completed_at": "2026-12-26T11:04:39Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T11:11:32Z",
+                "completed_at": "2026-12-26T11:11:32Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T11:11:35Z",
+                "completed_at": "2026-12-26T11:11:35Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T11:11:35Z",
+                "completed_at": "2026-12-26T11:11:35Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T11:12:23Z",
+                "completed_at": "2026-12-26T11:12:23Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T11:12:23Z",
+                "completed_at": "2026-12-26T11:12:23Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160582616547",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74198069,
+          "runner_name": "mt-l-x86iavx512-8-64-lbv7n-runner-5lm5k",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160582616555,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY3hF6w",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160582616555",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160582616555",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T11:01:21Z",
+          "started_at": "2026-12-26T11:01:31Z",
+          "completed_at": "2026-12-26T11:18:27Z",
+          "name": "dynamo-cpython-test / test (dynamo_wrapped, 2, 7, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T11:03:57Z",
+                "completed_at": "2026-12-26T11:03:57Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T11:03:57Z",
+                "completed_at": "2026-12-26T11:03:57Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T11:17:25Z",
+                "completed_at": "2026-12-26T11:17:25Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T11:17:28Z",
+                "completed_at": "2026-12-26T11:17:28Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T11:17:28Z",
+                "completed_at": "2026-12-26T11:17:28Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T11:18:17Z",
+                "completed_at": "2026-12-26T11:18:17Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T11:18:17Z",
+                "completed_at": "2026-12-26T11:18:17Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160582616555",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74198048,
+          "runner_name": "mt-l-x86iavx512-8-64-lbv7n-runner-xgfsj",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160582616583,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY3hGBw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160582616583",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160582616583",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T11:01:21Z",
+          "started_at": "2026-12-26T11:02:02Z",
+          "completed_at": "2026-12-26T11:18:17Z",
+          "name": "dynamo-cpython-test / test (dynamo_wrapped, 4, 7, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T11:04:50Z",
+                "completed_at": "2026-12-26T11:04:50Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T11:04:50Z",
+                "completed_at": "2026-12-26T11:04:50Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T11:17:15Z",
+                "completed_at": "2026-12-26T11:17:15Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T11:17:17Z",
+                "completed_at": "2026-12-26T11:17:17Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T11:17:17Z",
+                "completed_at": "2026-12-26T11:17:17Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T11:18:07Z",
+                "completed_at": "2026-12-26T11:18:07Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T11:18:07Z",
+                "completed_at": "2026-12-26T11:18:07Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160582616583",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74198061,
+          "runner_name": "mt-l-x86iavx512-8-64-c7lqw-runner-4hkz5",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160582616586,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY3hGCg",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160582616586",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160582616586",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T11:01:21Z",
+          "started_at": "2026-12-26T11:01:38Z",
+          "completed_at": "2026-12-26T11:21:49Z",
+          "name": "dynamo-cpython-test / test (dynamo_wrapped, 3, 7, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T11:03:59Z",
+                "completed_at": "2026-12-26T11:03:59Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T11:03:59Z",
+                "completed_at": "2026-12-26T11:03:59Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T11:20:47Z",
+                "completed_at": "2026-12-26T11:20:47Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T11:20:50Z",
+                "completed_at": "2026-12-26T11:20:50Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T11:20:50Z",
+                "completed_at": "2026-12-26T11:20:50Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T11:21:39Z",
+                "completed_at": "2026-12-26T11:21:39Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T11:21:39Z",
+                "completed_at": "2026-12-26T11:21:39Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160582616586",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74198053,
+          "runner_name": "mt-l-x86iavx512-8-64-lbv7n-runner-j696c",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160582616589,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY3hGDQ",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160582616589",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160582616589",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T11:01:21Z",
+          "started_at": "2026-12-26T11:02:08Z",
+          "completed_at": "2026-12-26T11:20:48Z",
+          "name": "dynamo-cpython-test / test (dynamo_wrapped, 1, 7, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T11:05:23Z",
+                "completed_at": "2026-12-26T11:05:23Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T11:05:23Z",
+                "completed_at": "2026-12-26T11:05:23Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T11:19:46Z",
+                "completed_at": "2026-12-26T11:19:46Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T11:19:49Z",
+                "completed_at": "2026-12-26T11:19:49Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T11:19:49Z",
+                "completed_at": "2026-12-26T11:19:49Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T11:20:38Z",
+                "completed_at": "2026-12-26T11:20:38Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T11:20:38Z",
+                "completed_at": "2026-12-26T11:20:38Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160582616589",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74198064,
+          "runner_name": "mt-l-x86iavx512-8-64-c7lqw-runner-6z8vs",
+          "runner_group_id": 88,
+          "runner_group_name": "meta-prod-aws-ue2"
+        },
+        {
+          "id": 160582616601,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY3hGGQ",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160582616601",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160582616601",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T11:01:21Z",
+          "started_at": "2026-12-26T11:02:19Z",
+          "completed_at": "2026-12-26T11:20:00Z",
+          "name": "dynamo-cpython-test / test (dynamo_wrapped, 7, 7, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T11:05:38Z",
+                "completed_at": "2026-12-26T11:05:38Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T11:05:38Z",
+                "completed_at": "2026-12-26T11:05:38Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T11:18:54Z",
+                "completed_at": "2026-12-26T11:18:54Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T11:18:57Z",
+                "completed_at": "2026-12-26T11:18:57Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T11:18:57Z",
+                "completed_at": "2026-12-26T11:18:57Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T11:19:48Z",
+                "completed_at": "2026-12-26T11:19:48Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T11:19:48Z",
+                "completed_at": "2026-12-26T11:19:48Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160582616601",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74198071,
+          "runner_name": "mt-l-x86iavx512-8-64-tg466-runner-cbwqq",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160582616618,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY3hGKg",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160582616618",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160582616618",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T11:01:21Z",
+          "started_at": "2026-12-26T11:02:10Z",
+          "completed_at": "2026-12-26T11:16:44Z",
+          "name": "dynamo-cpython-test / test (dynamo_wrapped, 6, 7, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T11:05:08Z",
+                "completed_at": "2026-12-26T11:05:08Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T11:05:08Z",
+                "completed_at": "2026-12-26T11:05:08Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T11:15:40Z",
+                "completed_at": "2026-12-26T11:15:40Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T11:15:42Z",
+                "completed_at": "2026-12-26T11:15:42Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T11:15:42Z",
+                "completed_at": "2026-12-26T11:15:42Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T11:16:33Z",
+                "completed_at": "2026-12-26T11:16:33Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T11:16:33Z",
+                "completed_at": "2026-12-26T11:16:33Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160582616618",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74198066,
+          "runner_name": "mt-l-x86iavx512-8-64-tg466-runner-sp27s",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160582616623,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY3hGLw",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160582616623",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160582616623",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T11:01:21Z",
+          "started_at": "2026-12-26T11:02:14Z",
+          "completed_at": "2026-12-26T11:17:01Z",
+          "name": "dynamo-cpython-test / test (dynamo_wrapped, 5, 7, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T11:05:24Z",
+                "completed_at": "2026-12-26T11:05:24Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T11:05:24Z",
+                "completed_at": "2026-12-26T11:05:24Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T11:15:54Z",
+                "completed_at": "2026-12-26T11:15:54Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T11:15:57Z",
+                "completed_at": "2026-12-26T11:15:57Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T11:15:57Z",
+                "completed_at": "2026-12-26T11:15:57Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T11:16:49Z",
+                "completed_at": "2026-12-26T11:16:49Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T11:16:49Z",
+                "completed_at": "2026-12-26T11:16:49Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160582616623",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74198067,
+          "runner_name": "mt-l-x86iavx512-8-64-tg466-runner-mr78f",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160582616684,
+          "run_id": 51931771741,
+          "workflow_name": "pull",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51931771741",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlY3hGbA",
+          "head_sha": "0afba5ada6a8f989cfc130abf3260d4417207d04",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160582616684",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51931771741/job/160582616684",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T11:01:21Z",
+          "started_at": "2026-12-26T11:02:17Z",
+          "completed_at": "2026-12-26T11:13:15Z",
+          "name": "dynamo-cpython-test / test (dynamo_cpython, 1, 1, mt-l-x86iavx512-8-64)",
+          "steps": {
+            "passed": 20,
+            "others": [
+              {
+                "name": "Download Windows torch wheel for cross-compilation",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-26T11:04:59Z",
+                "completed_at": "2026-12-26T11:04:59Z"
+              },
+              {
+                "name": "Extract Windows wheel and setup CUDA libraries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-26T11:04:59Z",
+                "completed_at": "2026-12-26T11:04:59Z"
+              },
+              {
+                "name": "Report soft-failed tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-26T11:12:12Z",
+                "completed_at": "2026-12-26T11:12:12Z"
+              },
+              {
+                "name": "Upload pytest cache if tests failed",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-26T11:12:16Z",
+                "completed_at": "2026-12-26T11:12:16Z"
+              },
+              {
+                "name": "Upload the benchmark results",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 16,
+                "started_at": "2026-12-26T11:12:16Z",
+                "completed_at": "2026-12-26T11:12:16Z"
+              },
+              {
+                "name": "Authenticate to refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 19,
+                "started_at": "2026-12-26T11:13:05Z",
+                "completed_at": "2026-12-26T11:13:05Z"
+              },
+              {
+                "name": "Refresh the HF cache in S3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 20,
+                "started_at": "2026-12-26T11:13:05Z",
+                "completed_at": "2026-12-26T11:13:05Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160582616684",
+          "labels": [
+            "mt-l-x86iavx512-8-64"
+          ],
+          "runner_id": 74198072,
+          "runner_name": "mt-l-x86iavx512-8-64-lbv7n-runner-g8t9v",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        }
+      ]
+    }
+  }
+}

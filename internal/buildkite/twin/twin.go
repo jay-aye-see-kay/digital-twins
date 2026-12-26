@@ -1,0 +1,80 @@
+// Package twin assembles Buildkite's twin: the engine (internal/engine) with
+// Buildkite's domains, their projection and the rate limits' counts. The engine's
+// lock is the twin's: an API request runs inside Exclusive.
+package twin
+
+import (
+	"io"
+	"log/slog"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+)
+
+// Config is what a twin is made from.
+type Config struct {
+	// Clock is the simulated clock, required. Only the twin may move it after New.
+	Clock *clock.Clock
+	// Rand is the seeded source, required, though nothing draws from it yet.
+	Rand *rng.Source
+	// Seed is JSONL events to load at startup, or nil.
+	Seed io.Reader
+	// Logger gets the twin's own diagnostics. Nil discards them.
+	Logger *slog.Logger
+}
+
+// Twin is the assembled twin. Create one with New.
+type Twin struct {
+	*engine.Shell
+
+	held   engine.Held
+	reader *orgproj.Reader
+	limits *ratelimit.Limiter
+}
+
+// Domains builds the domains of Buildkite's log: the one list, for the twin and the
+// story builder.
+func Domains() []eventlog.Domain { return []eventlog.Domain{orgdomain.New()} }
+
+// New builds a twin.
+func New(cfg Config) (*Twin, error) {
+	t := &Twin{limits: ratelimit.New()}
+	var err error
+	t.Shell, t.held, err = engine.New(engine.Config{
+		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, Logger: cfg.Logger,
+		Domains: Domains,
+		Modules: []projection.Module{orgproj.New()},
+		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
+			t.reader = orgproj.NewReader(p)
+			return nil, nil, nil
+		},
+	})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	return t, nil
+}
+
+// Reader reads who there is. Only use it inside Exclusive.
+func (t *Twin) Reader() *orgproj.Reader { return t.reader }
+
+// Limits counts requests. Only use it inside Exclusive.
+func (t *Twin) Limits() *ratelimit.Limiter { return t.limits }
+
+// Writer is the one append function as an API's handler reaches it.
+type Writer struct{ t *Twin }
+
+// Writer is the API's append function. Only use it inside Exclusive.
+func (t *Twin) Writer() Writer { return Writer{t: t} }
+
+// Append appends one event caused by the user with the email address, stamped with
+// the clock's now, checked by the domains and applied when it returns.
+func (w Writer) Append(user string, p eventlog.Payload) (eventlog.Event, error) {
+	return w.t.held.Append(eventlog.Draft{Actor: user, Payload: p}) //nolint:wrapcheck // it names the event
+}

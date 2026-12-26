@@ -1,0 +1,256 @@
+{
+  "Steps": [
+    {
+      "Kind": "command",
+      "Key": "test-suite",
+      "Label": "Tests",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "npm install\nnpm test\n"
+        ],
+        "Agents": null,
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": [
+            1,
+            42
+          ]
+        },
+        "Retry": {
+          "Automatic": [
+            {
+              "ExitStatuses": [
+                -1
+              ],
+              "Signals": null,
+              "SignalReasons": [
+                "agent_refused"
+              ],
+              "Limit": 3
+            },
+            {
+              "ExitStatuses": null,
+              "Signals": [
+                "kill",
+                "term"
+              ],
+              "SignalReasons": null,
+              "Limit": 2
+            }
+          ],
+          "Manual": {
+            "Allowed": false,
+            "PermitOnPassed": null,
+            "Reason": "Sorry, you can't retry a deployment"
+          }
+        },
+        "Timeout": 60,
+        "Priority": -1,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": [
+        {
+          "Name": "image",
+          "Value": "node:18"
+        },
+        {
+          "Name": "checkout",
+          "Value": {
+            "depth": 50,
+            "sparse": {
+              "paths": [
+                ".buildkite/",
+                "src/"
+              ]
+            }
+          }
+        },
+        {
+          "Name": "secrets",
+          "Value": {
+            "MY_APP_ACCESS_TOKEN": "API_ACCESS_TOKEN"
+          }
+        },
+        {
+          "Name": "cache",
+          "Value": {
+            "paths": [
+              "node_modules"
+            ],
+            "size": "20g"
+          }
+        }
+      ]
+    },
+    {
+      "Kind": "command",
+      "Key": "aliases",
+      "Label": "By its aliases",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "make"
+        ],
+        "Agents": [
+          "postgres=*"
+        ],
+        "ArtifactPaths": [
+          "log/*"
+        ],
+        "SoftFail": {
+          "Any": true,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": [
+            {
+              "ExitStatuses": null,
+              "Signals": null,
+              "SignalReasons": null,
+              "Limit": 2
+            }
+          ],
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": true,
+            "Reason": ""
+          }
+        },
+        "Timeout": 5,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": null
+    },
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": "",
+      "DependsOn": [
+        {
+          "Step": "test-suite",
+          "AllowFailure": null
+        },
+        {
+          "Step": "aliases",
+          "AllowFailure": true
+        }
+      ],
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "broken.sh"
+        ],
+        "Agents": null,
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": true,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": [
+            {
+              "ExitStatuses": null,
+              "Signals": null,
+              "SignalReasons": null,
+              "Limit": 3
+            }
+          ],
+          "Manual": {
+            "Allowed": false,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": null,
+        "Skip": true,
+        "SkipReason": "Currently broken and needs to be fixed"
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": null
+    },
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": "",
+      "DependsOn": [
+        {
+          "Step": "aliases",
+          "AllowFailure": null
+        }
+      ],
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": null,
+        "Agents": null,
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": null,
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": [
+        {
+          "Name": "plugin",
+          "Value": "docker-login#v3.0.0"
+        }
+      ]
+    }
+  ],
+  "Agents": [
+    "queue=default",
+    "os=linux"
+  ],
+  "Priority": 100,
+  "Kept": [
+    {
+      "Name": "env",
+      "Value": {
+        "RAILS_ENV": "test"
+      }
+    },
+    {
+      "Name": "image",
+      "Value": "ubuntu:22.04"
+    },
+    {
+      "Name": "secrets",
+      "Value": [
+        "API_ACCESS_TOKEN"
+      ]
+    },
+    {
+      "Name": "checkout",
+      "Value": {
+        "submodules": false
+      }
+    }
+  ],
+  "Unused": null
+}

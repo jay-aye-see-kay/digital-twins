@@ -159,3 +159,7 @@ pr_dequeued                               | safe | family
 merge_group_merged                        | safe | family
 merge_group_refused                       | safe | family
 merge_group_timed_out                     | safe | family
+
+# Card 296: a workflow run is a check suite and its plan. The jobs it brings
+# on are check_run_created events of their own.
+workflow_run_requested                    | safe | family

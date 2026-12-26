@@ -1,0 +1,20 @@
+# What YAML would make something else of, written so that it can't.
+steps:
+  - label: "no"
+    command: "on"
+    env:
+      NODE_VERSION: "1.10"
+      PYTHON: !!str 3.10
+      DAY: "2026-01-02"
+      PORTS: "22:22"
+      MODE: "0755"
+      COMMIT: "1e10"
+      BLOCK: |-
+        yes
+    agents:
+      postgres: 1.9.4
+      n: y
+      image: node:18
+      port: 8080:80
+  - command: echo "a # b"  # 1.10
+    label: 3.5

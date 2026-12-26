@@ -75,7 +75,7 @@ What is not compared: commit SHAs (the lab world's commits are the twin's own, s
 ```mermaid
 flowchart TD
     req[HTTP request] --> mux{path}
-    mux -->|"/_twin/..."| ctl["control (control.go)<br/>no credentials"]
+    mux -->|"/_twin/..."| ctl["engine/control, and control.go<br/>no credentials"]
     mux -->|"/o/r.git/info/refs, git-upload-pack"| git["gitserve: lock, write the repository,<br/>git http-backend (git.md)"]
     mux -->|/graphql| gx["exclusive: lock, release, buffer"]
     mux -->|"everything else"| rx["exclusive: lock, release, buffer"]
@@ -89,16 +89,57 @@ flowchart TD
     rt --> tw
     pkg["container, npm: requests on<br/>origins of their own"] -->|"registry: decide holding the lock"| tw
     pkg <-->|"then stream, no lock"| bl
-    tw["twin.Twin: one mutex<br/>Log + Clock + Projection + Rand"]
+    tw["twin.Twin on engine.Shell: one mutex<br/>Log + Clock + Projection"]
 ```
 
-- `internal/twin` assembles the log, clock, projection and random source, and owns the lock.
+- `internal/engine` is the log, the clock and the projection behind the one lock, for any twin ([below](#the-engine)). `internal/twin` is GitHub's: its domains and projection, the webhooks, the feed, the fault counts, the budgets and the random source.
 - `internal/blob` is the bytes the log names by digest, in files beside it ([packages](packages.md#the-blob-store)).
-- `internal/server` is the HTTP surface: routing, the `exclusive` wrapper, the control plane.
+- `internal/server` is the HTTP surface: routing, the `exclusive` wrapper, GitHub's part of the control plane.
 - `internal/github/gitserve` serves git's smart HTTP endpoints ([git](git.md)).
 - `internal/github/registry` is the [package registries' origins](packages.md#origins).
 - `internal/github/auth` turns credentials into a viewer for both APIs.
 - `cmd/github-twin` is flags, seed file, the listeners and graceful shutdown (`serve.go`): the API's requests in progress have 5 s to finish, a registry's none, and the twin is closed once no handler is running.
+
+## The engine
+
+What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-is-built)) is built with. `internal/engine` knows no service: a twin gives it what it needs, and embeds what it gets.
+
+| The engine has | A twin gives (`engine.Config`) |
+| --- | --- |
+| The log, and its load from a seed or an image | `Domains`: the log's factory, whose domains check, follow and [wake](event-log.md#a-deadline) |
+| The projection, fed by the log and made current before each read | `Modules`: the projection's |
+| The lock, `Exclusive`, `Traced`, and the clock's control | The API's handlers, which run inside `Exclusive` |
+| The observers' order, and the wake of who waits for a change | `Around`: observers before and after the projection, for what isn't in it, as the [outbox](#the-outbox) and the events feed are |
+| The one append function, for the harness's lines and for handlers | `Admit`: the refusals only those observers can make, asked before an append |
+| `/_twin`'s status, events, clock, dropped events and blobs, and the reading of a request's body before the twin is held (`internal/engine/control`); the `Date` of every answer (`internal/engine/dated`) | `control.Routes`: the rest |
+
+- **`engine.New` returns two things.** The `Shell`, which anybody may use: each method takes the lock. And `Held`, for the package that makes the twin alone: what is right only while the lock is held (append, wake, look at the log), and the lock itself for a call that must let go between two holds. So the server can't reach the log past the append function.
+- **Fault rules and consistency settings are at `/_twin/faults` and `/_twin/consistency` in every twin, in its own words.** What a rule matches and does, and what can lag, are the service's: GitHub's stay in `faultdomain` and `consistdomain`. What is the same is that each is an event the harness causes, and `control.Causes`, `Clears` and `Reads` make such an endpoint.
+- **The harness is `twin` in every log** (`eventlog.HarnessActor`).
+- **An event only the twin records** (an attempt at a delivery) says so itself, as an `eventlog.SelfRecorded`: a seed may have it, `POST /_twin/events` may not.
+- **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` only the engine, and nothing else imports `internal/buildkite`.
+- **The goroutine that works on a wall clock is [the outbox's](#the-outbox)** (`KeepDelivering`). In a twin without one, what falls due on a wall clock is released by the next request.
+- **Not in the engine**: **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
+
+`internal/engine/control/toy_test.go` is the smallest whole twin: doorbells, on all of the above.
+
+### The outbox
+
+`internal/engine/outbox` is the calls a twin owes others because of its events: a webhook, or a request to another service's API with a token. A twin that owes none doesn't make one. How calls are frozen, sent, replayed, faulted and waited for is the same for every twin, and is in [webhooks](webhooks.md#the-decision).
+
+| The outbox has | A twin gives |
+| --- | --- |
+| Each call's ID, state and attempt, and the checks of an attempt as a log is loaded | `Rules.Owes`: the calls an event causes, each a URL, headers, body and due time, or the reason it can't be made |
+| Sending: one at a time, on every clock, to [allowed](webhooks.md#outbound-access) targets, and an `Outcome` in no service's words | `Rules.Attempt`: the event that records an outcome, in a type and words of its own. `Config.Timeout`: how long an answer may take |
+| What each [effect](webhooks.md#faults-and-disorder) does | `Call.Fault`: which calls, by its own fault rules |
+| `/_twin/webhooks`, `deliver` and `wait` | `Routes(show)`: a call as its JSON shows it |
+
+- **It plugs in by `Around`**, as an observer after the projection, and `Loaded` gives it the lock once `engine.New` has returned.
+- **A signature is a header.** It is made with the body, as the call is derived, so a time in it is the event's.
+- **What a failure leads to is a rule like any other.** An attempt is an event, and `Owes` is asked about it too: GitHub's owes nothing for one. There is no setting for retries.
+- **One twin has one outbox**, whatever kinds of calls it owes: `Call.About` tells them apart, and one is in flight at a time across all.
+
+`internal/engine/control/toy_outbox_test.go` has the doorbells call a chime, signed with a time, and an API, with a token.
 
 ## Concurrency
 
@@ -107,11 +148,12 @@ flowchart TD
 - An API request runs inside `Twin.Exclusive`: it takes the mutex, makes the twin current (releases what the clock has reached) and refuses if the twin is broken, counts the request against the [fault rules](faults.md) (one that fires answers instead of the handler), then runs the handler. The handler may use the reader, the clock and the random source freely, and sees one consistent state for the whole request: nothing can land between its reads.
 - Each control-plane operation (`Append`, `SetClock`, `AdvanceClock`, `Status`, `Save`, `Dropped`) takes the same mutex.
 - **Nothing holds it over the network.** `POST /_twin/webhooks/deliver` (`Twin.Deliver`) takes it to take the next [webhook delivery](webhooks.md#sending-and-settling), lets go, posts it, and takes it again to record the answer. The App's handler can therefore use either API, git and the control plane before it answers, and each of its requests takes the mutex as any does. The one thing it can't do is `deliver`: that is refused (409) while one is running, not waited for.
-- **One goroutine, on a wall clock only.** `Twin.KeepDelivering` sends the deliveries as they fall due, by the same steps as `deliver`, and is one more writer that takes the mutex. The command starts it once the twin is made and waits for its end before it closes the twin, so nothing outlives the server; the `twin` package starts nothing itself, so a test runs and stops it as the command does. While nothing is due it sleeps until an event is recorded or scheduled, a delivery is blocked or the twin breaks (`Twin.changes`, closed under the mutex by whoever made the change), or until the next due time, by a timer from `internal/clock`. That also releases a scheduled event, or a [deadline](event-log.md#a-deadline), on time when nobody is asking for anything. What it does depends on real time and the App, as anything on a wall clock does: the saved log is what replays.
-- **A wait holds nothing.** `POST /_twin/webhooks/wait` (`Twin.Wait`) takes the mutex to look, and sleeps on the same `changes` between looks. It doesn't poll.
+- **One goroutine, on a wall clock only.** `Twin.KeepDelivering` sends the deliveries as they fall due, by the same steps as `deliver`, and is one more writer that takes the mutex. The command starts it once the twin is made and waits for its end before it closes the twin, so nothing outlives the server; the `twin` package starts nothing itself, so a test runs and stops it as the command does. While nothing is due it sleeps until an event is recorded or scheduled, a delivery is blocked or the twin breaks (`Held.Changes`, closed under the mutex by whoever made the change), or until the next due time, by a timer from `internal/clock`. That also releases a scheduled event, or a [deadline](event-log.md#a-deadline), on time when nobody is asking for anything. What it does depends on real time and the App, as anything on a wall clock does: the saved log is what replays.
+- **A wait holds nothing.** `POST /_twin/webhooks/wait` (`Twin.Wait`) takes the mutex to look, and sleeps on the same `Changes` between looks. It doesn't poll.
 - **Blobs are streamed without it.** `GET` and `PUT /_twin/blobs/{digest}` use the [blob store](packages.md#the-blob-store), which is files and no state of the twin's, and take the mutex only to read the clock for `Date`: a blob can be 10 GB.
 - **A registry request takes two steps** ([packages](packages.md#origins)). It is decided inside `Exclusive`, and what was decided then streams either way without the mutex, so a client half way through a 10 GB layer holds nothing up. A long upload takes the mutex again at its end. The decision can't reach the client: it has no `ResponseWriter`, and the body is an error to read. It mustn't start a second one inside itself, which would wait for ever.
-- **`Date` is the simulated clock's now** on every answer of every origin, read as the answer is sent (`internal/github/dated`), so after a write has stepped the clock. An answer from the [shared cache](consistency.md#the-shared-cache) keeps its first. net/http answers `OPTIONS *` itself, with the machine's.
+- **`Date` is the simulated clock's now** on every answer of every origin, read as the answer is sent (`internal/engine/dated`), so after a write has stepped the clock. An answer from the [shared cache](consistency.md#the-shared-cache) keeps its first. net/http answers `OPTIONS *` itself, with the machine's.
+- **A request's body is read whole before the lock is taken** (`control.ReadBody`, up to 32 MiB; a blob's isn't, as above), so a client that sends one slowly holds only itself up.
 - The response is buffered while the lock is held and written to the client after it is released, so a slow client can't hold the twin.
 
 The alternative, one goroutine owning the twin and serving requests over a channel, would make the rule structural, but handlers would have to be written as messages. A mutex lets a handler read the twin directly, and running requests one at a time is what a deterministic simulation wants anyway at test scale. The cost is that a slow handler delays everyone; if that matters, the answer is cheaper handlers, not finer locks. `TestConcurrentUseIsSerialised` and `TestConcurrentRequests` run many goroutines against the twin and fail under `go test -race` if any part is touched outside the lock.
@@ -229,7 +271,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 
 ## Control plane
 
-`/_twin` is the harness's way to read and change the twin. It isn't GitHub's API: no credentials, no GitHub error shapes.
+`/_twin` is the harness's way to read and change the twin. It isn't GitHub's API: no credentials, no GitHub error shapes. Status, events, the clock, dropped events and blobs are [every twin's](#the-engine).
 
 | Endpoint |  |
 | --- | --- |

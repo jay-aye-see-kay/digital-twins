@@ -14,6 +14,49 @@ type UnimplementedHandler struct{}
 
 var _ Handler = UnimplementedHandler{}
 
+// ActionsGetJobForWorkflowRun implements actions/get-job-for-workflow-run operation.
+//
+// Gets a specific job in a workflow run.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/jobs/{job_id}
+func (UnimplementedHandler) ActionsGetJobForWorkflowRun(ctx context.Context, params ActionsGetJobForWorkflowRunParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsGetWorkflow implements actions/get-workflow operation.
+//
+// Gets a specific workflow. You can replace `workflow_id` with the workflow file name. For example,
+// you could use `main.yaml`.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}
+func (UnimplementedHandler) ActionsGetWorkflow(ctx context.Context, params ActionsGetWorkflowParams) (r *Workflow, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsGetWorkflowRun implements actions/get-workflow-run operation.
+//
+// Gets a specific workflow run.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/runs/{run_id}
+func (UnimplementedHandler) ActionsGetWorkflowRun(ctx context.Context, params ActionsGetWorkflowRunParams) (r *WorkflowRun, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActivityCheckRepoIsStarredByAuthenticatedUser implements activity/check-repo-is-starred-by-authenticated-user operation.
 //
 // Whether the authenticated user has starred the repository.

@@ -1,0 +1,11 @@
+# The operations the twin serves, by the name specs/buildkite/rest.yaml gives them
+# (operationId), one a line. The generator (gen) makes a typed server of exactly
+# these, so one listed here doesn't compile until service.go implements it; every
+# other operation answers "not implemented" (docs/buildkite.md, "Serving an
+# operation"). The file merges as the union of both sides' lines (.gitattributes),
+# and a line listed twice is refused: remove one.
+access-token/get-current-token
+access-token/revoke-current-token
+organizations/get-organization
+organizations/list-organizations
+user/get-current-user

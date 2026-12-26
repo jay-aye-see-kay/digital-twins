@@ -2982,7 +2982,7 @@ in     UpdatePullRequestReviewPayload.pullRequestReview
 ### User
 in     User.pullRequests
 
-## Milestone 5: Checks and statuses (fields 171 in, 1 out, 13 later; mutations 5 in, 0 out, 0 later)
+## Milestone 5: Checks and statuses (fields 171 in, 1 out, 3 later; mutations 5 in, 0 out, 0 later)
 
 ### BranchProtectionRule
 in     BranchProtectionRule.databaseId
@@ -3220,7 +3220,6 @@ in     Workflow.databaseId
 in     Workflow.id
 in     Workflow.name
 in     Workflow.resourcePath
-later  Workflow.runs  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
 in     Workflow.state
 in     Workflow.updatedAt
 in     Workflow.url
@@ -3229,28 +3228,15 @@ in     Workflow.url
 in     WorkflowRun.checkSuite
 in     WorkflowRun.createdAt
 in     WorkflowRun.databaseId
-later  WorkflowRun.deploymentReviews  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
 in     WorkflowRun.displayTitle
 in     WorkflowRun.event
-later  WorkflowRun.file  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
 in     WorkflowRun.id
-later  WorkflowRun.pendingDeploymentRequests  # the Actions milestone: milestone 5 models a workflow run only as the check suite GitHub Actions makes
 in     WorkflowRun.resourcePath
 in     WorkflowRun.runAttempt
 in     WorkflowRun.runNumber
 in     WorkflowRun.updatedAt
 in     WorkflowRun.url
 in     WorkflowRun.workflow
-
-### WorkflowRunConnection
-later  WorkflowRunConnection.edges  # reached only through Workflow.runs, deferred to the Actions milestone
-later  WorkflowRunConnection.nodes  # reached only through Workflow.runs, deferred to the Actions milestone
-later  WorkflowRunConnection.pageInfo  # reached only through Workflow.runs, deferred to the Actions milestone
-later  WorkflowRunConnection.totalCount  # reached only through Workflow.runs, deferred to the Actions milestone
-
-### WorkflowRunEdge
-later  WorkflowRunEdge.cursor  # reached only through Workflow.runs, deferred to the Actions milestone
-later  WorkflowRunEdge.node  # reached only through Workflow.runs, deferred to the Actions milestone
 
 ## Milestone 6: Branch protection (fields 209 in, 3 out, 10 later; mutations 8 in, 0 out, 0 later)
 
@@ -3685,5 +3671,36 @@ later  Repository.packages  # returns PackageConnection: GitHub's GraphQL packag
 
 ### User
 later  User.packages  # returns PackageConnection: GitHub's GraphQL packages API doesn't serve registries with granular permissions, as the container registry and npm have (docs/packages.md)
+
+## Milestone 9: Actions (fields 17 in, 0 out, 2 later; mutations 0 in, 0 out, 0 later)
+
+### Workflow
+in     Workflow.runs
+
+### WorkflowRun
+later  WorkflowRun.deploymentReviews  # environments and deployments, a design of their own (docs/actions.md#later)
+in     WorkflowRun.file
+later  WorkflowRun.pendingDeploymentRequests  # environments and deployments, a design of their own (docs/actions.md#later)
+
+### WorkflowRunConnection
+in     WorkflowRunConnection.edges
+in     WorkflowRunConnection.nodes
+in     WorkflowRunConnection.pageInfo
+in     WorkflowRunConnection.totalCount
+
+### WorkflowRunEdge
+in     WorkflowRunEdge.cursor
+in     WorkflowRunEdge.node
+
+### WorkflowRunFile
+in     WorkflowRunFile.id
+in     WorkflowRunFile.path
+in     WorkflowRunFile.repositoryFileUrl
+in     WorkflowRunFile.repositoryName
+in     WorkflowRunFile.resourcePath
+in     WorkflowRunFile.run
+in     WorkflowRunFile.url
+in     WorkflowRunFile.viewerCanPushRepository
+in     WorkflowRunFile.viewerCanReadRepository
 
 ## In no milestone yet (mutations 131 later, fields of types no rule names are not listed)

@@ -62,7 +62,8 @@ Run `mise run fidelity` in the dev shell to replay real GitHub recordings offlin
 | --- | --- |
 | `cmd/github-twin/` | The binary: flags, seed file, graceful shutdown |
 | `internal/server/` | HTTP routing, the lock around API requests, `/_twin` |
-| `internal/twin/` | The twin: log, clock, projection and the one mutex |
+| `internal/engine/` | What any twin stands on: log, clock, projection and the one mutex, and the `/_twin` every twin has |
+| `internal/twin/` | The GitHub twin on the engine: its domains, webhooks, events feed and budgets |
 | `internal/github/` | The generated GraphQL and REST APIs, git serving, and authentication |
 | `internal/eventlog/`, `internal/projection/` | The event log and the SQLite projection, one package per domain (organisations, pull requests, packages, webhooks) |
 | `internal/gitmodel/` | The git the pull request domain needs: commits with real SHAs, merge bases, diffs, merges |

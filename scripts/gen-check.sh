@@ -28,7 +28,7 @@ runs() { grep -qF "[gen:$1] \$ go generate" <<<"$2"; }
 skips() { grep -qF "[gen:$1] sources up-to-date, skipping" <<<"$2"; }
 
 # expect FILE TASKS: after touching FILE, gen re-runs exactly the skippable
-# generators in TASKS (rest, graphql, webhooks, several or none), and they change nothing.
+# generators in TASKS (rest, graphql, webhooks, buildkite, several or none), and they change nothing.
 expect() {
   local file=$1 want=$2 out task
   [ -e "$file" ] || {
@@ -40,7 +40,7 @@ expect() {
     fail "gen failed after touching $file: $out"
     return
   }
-  for task in rest graphql webhooks; do
+  for task in rest graphql webhooks buildkite; do
     case " $want " in
     *" $task "*) runs "$task" "$out" || fail "touching $file doesn't re-run gen:$task" ;;
     *) skips "$task" "$out" || fail "touching $file re-runs gen:$task" ;;
@@ -64,7 +64,7 @@ echo "== a second gen skips them all and changes no mtime"
 touch "$marker"
 start=$SECONDS
 out=$("${MISE[@]}" gen 2>&1)
-for task in rest graphql webhooks; do
+for task in rest graphql webhooks buildkite; do
   skips "$task" "$out" || fail "a second gen doesn't skip gen:$task: $out"
 done
 changed=$(find . -path ./.git -prune -o -type f -newer "$marker" -print)
@@ -91,13 +91,22 @@ expect internal/github/graphql/exec/exec_gen.go graphql
 expect internal/webhook/webhooktest/events.txt webhooks
 expect internal/webhook/webhooktest/gen/main.go webhooks
 expect internal/webhook/webhooktest/schemas.json webhooks
-expect go.mod "rest graphql webhooks"
-expect internal/genfile/genfile.go "rest graphql webhooks"
+expect specs/buildkite/rest.yaml buildkite
+expect internal/buildkite/rest/gen/main.go buildkite
+expect internal/buildkite/rest/served.txt buildkite
+expect internal/buildkite/rest/ogen.yml buildkite
+expect internal/buildkite/rest/openapi.json buildkite
+expect internal/buildkite/rest/routes_gen.go buildkite
+expect internal/buildkite/rest/oas/oas_router_gen.go buildkite
+expect go.mod "rest graphql webhooks buildkite"
+expect internal/genfile/genfile.go "rest graphql webhooks buildkite"
 # Read by the tests, not by the generator.
 expect internal/webhook/webhooktest/omitted.txt ""
 # Read by the field gate at run time, not by gqlgen.
 expect internal/github/graphql/fields.txt ""
 expect internal/github/graphql/resolver.go ""
+expect specs/buildkite/pages/apis/rest_api.md ""
+expect specs/buildkite/schema.graphql ""
 
 [ "$(tree)" = "$before" ] || fail "regenerating changed the working tree (git diff)"
 

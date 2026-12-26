@@ -271,7 +271,7 @@ var reviewSubmitLadder = []updateRung{ //nolint:gochecknoglobals // a constant t
 		notSent,
 	}},
 	{"another's pending", "", world.AppBot, 7, []updateAsk{
-		{`alice! {"event":"APPROVE"}`, `404 Not Found [{"type":"NOT_FOUND","path":["review"],"locations":[{"line":2,"column":7}],"message":"Could not resolve to a node with the global id of 'PRR_kwAdzQEy'.","normalizedPath":["data","review"]}]`},
+		{`alice! {"event":"APPROVE"}`, `404 Not Found [{"type":"NOT_FOUND","path":["review"],"locations":[{"line":2,"column":7}],"message":"Could not resolve to a node with the global id of 'PRR_kwAdzQE2'.","normalizedPath":["data","review"]}]`},
 		{`alice! event: APPROVE`, `NOT_FOUND Could not resolve to a node with the global id of 'REVIEW'.`},
 		notSent,
 	}},
@@ -481,75 +481,75 @@ var reviewCreateChoices = []updateRung{ //nolint:gochecknoglobals // a constant 
 var reviewSubmitChoices = []updateRung{ //nolint:gochecknoglobals // a constant table
 	{"an approval, with nothing in it", reviewOpen, world.Dana, 7, []updateAsk{
 		{`dana! {"event":"APPROVE"}`, `ok
-+0 review_submitted {"review":305,"state":"approved"}`},
++0 review_submitted {"review":309,"state":"approved"}`},
 		{`dana! event: APPROVE`, `ok
-+0 review_submitted {"review":305,"state":"approved"}`},
++0 review_submitted {"review":309,"state":"approved"}`},
 		{`event: APPROVE`, `ok
-+0 review_submitted {"review":305,"state":"approved"}`},
++0 review_submitted {"review":309,"state":"approved"}`},
 	}},
 	{"an approval, with an empty body for none", "", world.Dana, 7, []updateAsk{
 		{`dana! {"event":"APPROVE","body":""}`, `ok
-+0 review_submitted {"review":305,"state":"approved"}`},
++0 review_submitted {"review":309,"state":"approved"}`},
 		{`dana! event: APPROVE, body: ""`, `ok
-+0 review_submitted {"review":305,"state":"approved"}`},
++0 review_submitted {"review":309,"state":"approved"}`},
 		{`event: APPROVE, body: ""`, `ok
-+0 review_submitted {"review":305,"state":"approved"}`},
++0 review_submitted {"review":309,"state":"approved"}`},
 	}},
 	{"changes, with a body", "", world.Dana, 7, []updateAsk{
 		{`dana! {"event":"REQUEST_CHANGES","body":"No."}`, `ok
-+0 review_submitted {"review":305,"state":"changes_requested","body":"No."}`},
++0 review_submitted {"review":309,"state":"changes_requested","body":"No."}`},
 		{`dana! event: REQUEST_CHANGES, body: "No."`, `ok
-+0 review_submitted {"review":305,"state":"changes_requested","body":"No."}`},
++0 review_submitted {"review":309,"state":"changes_requested","body":"No."}`},
 		{`event: REQUEST_CHANGES, body: "No."`, `ok
-+0 review_submitted {"review":305,"state":"changes_requested","body":"No."}`},
++0 review_submitted {"review":309,"state":"changes_requested","body":"No."}`},
 	}},
 	{"a comment, with comments alone", reviewUnask, world.Alice, 7, []updateAsk{
 		{`alice! {"event":"COMMENT"}`, `ok
-+0 review_submitted {"review":306,"state":"commented"}`},
++0 review_submitted {"review":310,"state":"commented"}`},
 		{`alice! event: COMMENT`, `ok
-+0 review_submitted {"review":306,"state":"commented"}`},
++0 review_submitted {"review":310,"state":"commented"}`},
 		{`event: COMMENT`, `ok
-+0 review_submitted {"review":306,"state":"commented"}`},
++0 review_submitted {"review":310,"state":"commented"}`},
 	}},
 	{"changes, with the body it has", "", world.Mia, 7, []updateAsk{
 		{`mia! {"event":"REQUEST_CHANGES"}`, `ok
-+0 review_submitted {"review":304,"state":"changes_requested"}`},
++0 review_submitted {"review":308,"state":"changes_requested"}`},
 		{`mia! event: REQUEST_CHANGES`, `ok
-+0 review_submitted {"review":304,"state":"changes_requested"}`},
++0 review_submitted {"review":308,"state":"changes_requested"}`},
 		{`event: REQUEST_CHANGES`, `ok
-+0 review_submitted {"review":304,"state":"changes_requested"}`},
++0 review_submitted {"review":308,"state":"changes_requested"}`},
 	}},
 	{"a comment, with a new body", "", world.Mia, 7, []updateAsk{
 		{`mia! {"event":"COMMENT","body":"Hm."}`, `ok
-+0 review_submitted {"review":304,"state":"commented","body":"Hm."}`},
++0 review_submitted {"review":308,"state":"commented","body":"Hm."}`},
 		{`mia! event: COMMENT, body: "Hm."`, `ok
-+0 review_submitted {"review":304,"state":"commented","body":"Hm."}`},
++0 review_submitted {"review":308,"state":"commented","body":"Hm."}`},
 		{`event: COMMENT, body: "Hm."`, `ok
-+0 review_submitted {"review":304,"state":"commented","body":"Hm."}`},
++0 review_submitted {"review":308,"state":"commented","body":"Hm."}`},
 	}},
 	{"a comment by an App", "", world.AppBot, 7, []updateAsk{
 		{`acme-reader[bot]! {"event":"COMMENT"}`, `ok
-+0 review_submitted {"review":307,"state":"commented"}`},
++0 review_submitted {"review":311,"state":"commented"}`},
 		{`acme-reader[bot]! event: COMMENT`, `ok
-+0 review_submitted {"review":307,"state":"commented"}`},
++0 review_submitted {"review":311,"state":"commented"}`},
 		{`event: COMMENT`, `ok
-+0 review_submitted {"review":307,"state":"commented"}`},
++0 review_submitted {"review":311,"state":"commented"}`},
 	}},
 	{"a verdict by an App that can push", reviewAppPushes, world.AppBot, 7, []updateAsk{
 		{`acme-reader[bot]! {"event":"REQUEST_CHANGES","body":"No."}`, `ok
-+0 review_submitted {"review":307,"state":"changes_requested","body":"No."}`},
++0 review_submitted {"review":311,"state":"changes_requested","body":"No."}`},
 		{`acme-reader[bot]! event: REQUEST_CHANGES, body: "No."`, `ok
-+0 review_submitted {"review":307,"state":"changes_requested","body":"No."}`},
++0 review_submitted {"review":311,"state":"changes_requested","body":"No."}`},
 		{`event: REQUEST_CHANGES, body: "No."`, `ok
-+0 review_submitted {"review":307,"state":"changes_requested","body":"No."}`},
++0 review_submitted {"review":311,"state":"changes_requested","body":"No."}`},
 	}},
 	{"a locked one, with write", `{"actor":"alice","type":"issue_locked","payload":{"repo":"acme/api","number":7}}`, world.Mia, 7, []updateAsk{
 		{`mia! {"event":"APPROVE"}`, `ok
-+0 review_submitted {"review":304,"state":"approved"}`},
++0 review_submitted {"review":308,"state":"approved"}`},
 		{`mia! event: APPROVE`, `ok
-+0 review_submitted {"review":304,"state":"approved"}`},
++0 review_submitted {"review":308,"state":"approved"}`},
 		{`event: APPROVE`, `ok
-+0 review_submitted {"review":304,"state":"approved"}`},
++0 review_submitted {"review":308,"state":"approved"}`},
 	}},
 }
 

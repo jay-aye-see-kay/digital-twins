@@ -15,7 +15,7 @@ import (
 // Card 141: check suites made explicitly and by pushes, rerequests, and a
 // repository's auto-trigger preferences. A suite's status and conclusion are
 // not stored: they are read from its runs (read_check_suite.go,
-// prdomain.SuiteState), except that a rerequest marks it until a run in it
+// prdomain.SuiteState and Plan.State), except that a rerequest marks it until a run in it
 // changes.
 
 func checkSuiteTables() []string {
@@ -44,17 +44,25 @@ func checkSuiteTables() []string {
 	}
 }
 
+// newSuite is a suite to make. branch is the branch a workflow run says it is
+// for, and "" for any other suite.
+type newSuite struct {
+	id, repo, app int64
+	sha, branch   string
+}
+
 // insertSuite makes an App's suite for a commit, with its push's branch and
-// SHAs: the latest push in the repository up to now that moved a branch to
-// the commit, if any. Its triggering actor is from the creation event,
-// independent of that push metadata and the App that owns the suite.
-func insertSuite(ctx context.Context, tx *sql.Tx, ev eventlog.Event, id, repo, app int64, sha string) error {
+// SHAs: the latest push in the repository up to now that moved a branch (the
+// suite's, if it names one) to the commit, if any. Its triggering actor is from
+// the creation event, independent of that push metadata and the App that owns
+// the suite.
+func insertSuite(ctx context.Context, tx *sql.Tx, ev eventlog.Event, s newSuite) error {
 	return execOne(ctx, tx, `INSERT INTO check_suites (id, repo_id, app_id, trigger_actor_id, head_sha, head_branch, before_sha, after_sha, created_at, updated_at)
-		SELECT ?, ?, ?, a.id, ?, p.branch, p.before_sha, p.after_sha, ?, ?
+		SELECT ?, ?, ?, a.id, ?, COALESCE(?, p.branch), p.before_sha, p.after_sha, ?, ?
 		FROM actors a LEFT JOIN (SELECT branch, before_sha, after_sha FROM check_pushes
-			WHERE repo_id = ? AND after_sha = ? AND seq <= ? ORDER BY seq DESC LIMIT 1) p ON TRUE
+			WHERE repo_id = ? AND after_sha = ? AND seq <= ? AND branch = COALESCE(?, branch) ORDER BY seq DESC LIMIT 1) p ON TRUE
 		WHERE a.login_key = ?`,
-		id, repo, app, sha, ts(ev), ts(ev), repo, sha, ev.Seq, key(ev.Actor))
+		s.id, s.repo, s.app, s.sha, null(s.branch), ts(ev), ts(ev), s.repo, s.sha, ev.Seq, null(s.branch), key(ev.Actor))
 }
 
 func applyCheckSuiteCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckSuiteCreated) error {
@@ -66,14 +74,7 @@ func applyCheckSuiteCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, 
 	if err != nil {
 		return err
 	}
-	suite := ids.Child(ev.Seq, 1)
-	if err := insertSuite(ctx, tx, ev, suite, repo, app, p.HeadSHA); err != nil {
-		return err
-	}
-	if p.WorkflowRun == nil {
-		return nil
-	}
-	return applyWorkflowRun(ctx, tx, ev, repo, suite, p.WorkflowRun)
+	return insertSuite(ctx, tx, ev, newSuite{id: ids.Child(ev.Seq, 1), repo: repo, app: app, sha: p.HeadSHA})
 }
 
 // rerequest marks a suite as rerequested: it reads queued, with no
@@ -192,7 +193,7 @@ func runPushSuites(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pre pushP
 		if g.off || g.has {
 			continue
 		}
-		if err := insertSuite(ctx, tx, ev, ids.Child(ev.Seq, i+1), pre.repo, g.app, after); err != nil {
+		if err := insertSuite(ctx, tx, ev, newSuite{id: ids.Child(ev.Seq, i+1), repo: pre.repo, app: g.app, sha: after}); err != nil {
 			return err
 		}
 	}

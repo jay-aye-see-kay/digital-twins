@@ -639,6 +639,10 @@ func checkBumpCases() []bumpCase {
 			}
 			return fmt.Sprintf(`{"actor":"owen","type":"check_suite_preferences_set","payload":{"repo":"acme/api","auto_trigger_checks":[{"app_id":%.0f,"setting":false}]}}`, id)
 		}, want: nothing},
+		// Its jobs, which come with it, are checks of the commit's too.
+		{name: "a workflow run on the head", typ: "workflow_run_requested", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/bump.yml","name":"Bump","event":"push","sha":%q,"branch":"rework-config","title":"Bump","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]}]}}`, pullHead(b))
+		}, want: nothing},
 	}
 }
 

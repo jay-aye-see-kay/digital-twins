@@ -165,8 +165,8 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-pull-requests](docs/domain-pull-requests.md): reviews, threads, `updatedAt`, `mergeable`
 - [domain-git](docs/domain-git.md): objects, refs, commits, contents
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
-- [actions](docs/actions.md): a proposal, not built: workflow runs and jobs, who reports them, workflow files
-- [buildkite](docs/buildkite.md): a proposal, not built: a second twin, of Buildkite's builds, jobs and agents, and its link to GitHub
+- [actions](docs/actions.md): workflow runs with their jobs planned, who reports them, and the design of the rest, workflow files among it
+- [buildkite](docs/buildkite.md): a second twin, of Buildkite: the design of its builds, jobs, agents and link to GitHub; so far users, organisations, tokens, rate limits, the frame of its REST API and the reader of a pipeline's steps are built
 - [domain-branch-protection](docs/domain-branch-protection.md): rules by pattern, merges and pushes under them, bypass, CODEOWNERS
 - [rulesets](docs/rulesets.md): the design: how they combine with protection, bypass, refusals
 - [merge-queue](docs/merge-queue.md): entries, groups, required checks on a group, landing and timeouts, webhooks; by a ruleset or by protection
@@ -186,7 +186,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [event-log](docs/event-log.md): add an event type or a write
 - [projection](docs/projection.md): tables, systems, add a feature
 - [pull-request-events](docs/pull-request-events.md): that domain's event types
-- [server](docs/server.md): flags, tokens, Apps, the control plane
+- [server](docs/server.md): flags, tokens, Apps, the control plane, the engine under every twin
 - [webhooks](docs/webhooks.md): deliveries to an App
 - [events-feed](docs/events-feed.md): `activity/events`, for consumers that poll
 - [packages](docs/packages.md): the package model, the blob store, and the container and npm registries
@@ -198,6 +198,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
 - [fidelity](docs/fidelity.md): recordings, replay, scoring, declarations
 - [raw-captures](docs/raw-captures.md): real GitHub's answers
+- [public-ci](docs/public-ci.md): what public repositories show of Actions and Buildkite, observed and not captured
 - [capture-plans](docs/capture-plans.md): captures ready to run, for any account
 - [test-org](docs/test-org.md): the lab org, actors, runbooks; [setup](docs/test-org-setup.md)
 - [contracts](docs/contracts.md): consumer workflows checked offline

@@ -41,7 +41,7 @@ const (
 const (
 	issueEmptyBody   = "what changes.body.from is when there was no body isn't documented (open question W21)"
 	issueLosesFacet  = "whether deleting a label or a milestone is announced for each issue that has it isn't documented (open question W25)"
-	issueLosesUser   = "whether unassigning a collaborator as they are removed is announced for each issue isn't documented (open question W205)"
+	issueLosesUser   = "whether unassigning a collaborator as they are removed, or someone blocked, is announced for each issue isn't documented (open question W205)"
 	issueOpenedWith  = "whether what an issue is opened with is announced besides its opening isn't documented (open question W80)"
 	issueOtherStone  = "whether moving an issue to another milestone announces its leaving the first isn't documented (open question W81)"
 	issueOtherType   = "whether another type for an issue that has one is typed, untyped or both isn't documented (open question W81)"
@@ -105,9 +105,8 @@ func issues() Family {
 		prdomain.TypeMilestoneDeleted: issuesWithheld(demilestoned, issueLosesFacet, func(p prdomain.MilestoneDeleted) prproj.IssueStateFilter {
 			return prproj.IssueStateFilter{Repo: p.Repo, Milestone: p.Number}
 		}),
-		orgdomain.TypeCollaboratorRemoved: issuesWithheld(unassigned, issueLosesUser, func(p orgdomain.CollaboratorRemoved) prproj.IssueStateFilter {
-			return prproj.IssueStateFilter{Repo: p.Repo, Assignee: p.User}
-		}),
+		orgdomain.TypeCollaboratorRemoved: issuesWithheld(unassigned, issueLosesUser, issuesAssigned),
+		orgdomain.TypeUserBlocked:         issuesWithheld(unassigned, issueLosesUser, issuesBlocked),
 		orgdomain.TypeIssueTypeDeleted: issuesWithheld(untyped, issueTypeGone, func(p orgdomain.IssueTypeDeleted) prproj.IssueStateFilter {
 			return prproj.IssueStateFilter{TypeID: p.ID}
 		}),
@@ -116,6 +115,16 @@ func issues() Family {
 		}),
 		prdomain.TypeMergeGroupMerged: issuesLanded(),
 	}}
+}
+
+// issuesAssigned are a removed collaborator's issues in the repository.
+func issuesAssigned(p orgdomain.CollaboratorRemoved) prproj.IssueStateFilter {
+	return prproj.IssueStateFilter{Repo: p.Repo, Assignee: p.User}
+}
+
+// issuesBlocked are a blocked user's in the blocker's repositories.
+func issuesBlocked(p orgdomain.UserBlocked) prproj.IssueStateFilter {
+	return prproj.IssueStateFilter{Owner: p.Blocker, Assignee: p.User}
 }
 
 const statusChanged = "status_changed"
@@ -215,8 +224,8 @@ func onIssue[P prdomain.IssueEvent](own func(p P, was, now prproj.IssueState) []
 				return fmt.Errorf("%w: %s leaves no issue", ErrRule, t.Event.Type())
 			}
 			notices := own(p, was, now[0])
-			if _, told := any(p).(prdomain.IssueReasonChanged); !told && was.Planning() != now[0].Planning() {
-				notices = append(notices, Notice{Action: statusChanged, Withheld: issueStatusMoved})
+			if _, told := any(p).(prdomain.IssueReasonChanged); !told {
+				notices = append(notices, statusMoved(was, now[0])...)
 			}
 			for _, n := range notices {
 				if err := t.oweIssues(ctx, now, func(prproj.IssueState) Notice { return n }); err != nil {
@@ -246,7 +255,8 @@ func issuesLanded() Rule {
 }
 
 // issuesWithheld withholds the action for every issue that the event does
-// something to without naming it, found before it is applied.
+// something to without naming it, found before it is applied, and beside it a
+// planning status that moved with it, as onIssue does.
 func issuesWithheld[P eventlog.Payload](action, reason string, which func(P) prproj.IssueStateFilter) Rule {
 	return before(func(ctx context.Context, t *Tick, p P) (After, error) {
 		found, err := t.issuesThat(ctx, which(p))
@@ -254,9 +264,33 @@ func issuesWithheld[P eventlog.Payload](action, reason string, which func(P) prp
 			return nil, err
 		}
 		return func(ctx context.Context) error {
-			return t.oweIssues(ctx, found, func(prproj.IssueState) Notice { return Notice{Action: action, Withheld: reason} })
+			for _, was := range found {
+				now, err := t.issuesThat(ctx, prproj.IssueStateFilter{ID: was.ID})
+				if err != nil {
+					return err
+				}
+				if len(now) != 1 {
+					return fmt.Errorf("%w: %s leaves no issue", ErrRule, t.Event.Type())
+				}
+				notices := append([]Notice{{Action: action, Withheld: reason}}, statusMoved(was, now[0])...)
+				for _, n := range notices {
+					if err := t.oweIssues(ctx, now, func(prproj.IssueState) Notice { return n }); err != nil {
+						return err
+					}
+				}
+			}
+			return nil
 		}, nil
 	})
+}
+
+// statusMoved withholds status_changed for an issue whose planning status isn't
+// what it was.
+func statusMoved(was, now prproj.IssueState) []Notice {
+	if was.Planning() == now.Planning() {
+		return nil
+	}
+	return []Notice{{Action: statusChanged, Withheld: issueStatusMoved}}
 }
 
 func (t *Tick) issuesThat(ctx context.Context, f prproj.IssueStateFilter) ([]prproj.IssueState, error) {

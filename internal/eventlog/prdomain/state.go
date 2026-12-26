@@ -19,6 +19,9 @@ type Domain struct {
 	// waiting are the open pull requests with auto-merge enabled, in the order
 	// it was (auto_merge.go).
 	waiting []waitingPull
+	// running are the workflow runs with jobs still to be made, in the order
+	// they were requested (events_actions.go).
+	running []runningRun
 	// deletions are the head branches still to be deleted after a landing
 	// (queue_landing.go).
 	deletions landedHeads
@@ -214,7 +217,7 @@ type reactionKey struct {
 
 // New returns an empty pull request domain over org. It copies a fork's
 // branches from its source when org applies the fork (orgdomain.OnForked),
-// unassigns a removed collaborator (orgdomain.OnCollaboratorRemoved),
+// unassigns a removed collaborator and someone blocked (orgdomain.OnUnassigned),
 // and tells org which branches exist (orgdomain.KnowBranches) and which
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
@@ -222,7 +225,7 @@ func New(org *orgdomain.Domain) *Domain {
 	d := &Domain{org: org, repos: map[string]*repoState{}}
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
-	org.OnCollaboratorRemoved(d.collaboratorRemoved)
+	org.OnUnassigned(d.unassigned)
 	org.KnowBranches(d.hasBranch)
 	org.KnowRules(func(repo string) bool {
 		return len(d.Rules(repo)) > 0 || d.anyRuleset(repo, func(Ruleset) bool { return true })
@@ -258,12 +261,18 @@ func (d *Domain) hasBranch(repo, branch string) bool {
 	return ok
 }
 
-// collaboratorRemoved takes a removed collaborator off the assignees of the
-// repository's issues and pull requests, open or closed ("Unassigns the user
-// from any issues", remove-collaborator's description; believed, card 272).
-func (d *Domain) collaboratorRemoved(p orgdomain.CollaboratorRemoved) {
-	for _, is := range d.state(p.Repo).issues {
-		delete(is.assignees, fold(p.User))
+// unassigned takes a user off the assignees of the repository's issues and pull
+// requests, open or closed: a removed collaborator ("Unassigns the user from any
+// issues", remove-collaborator's description; believed, card 272), or someone its
+// owner blocked ("The user's stars and issue assignments are removed from your
+// repositories", GitHub's docs on blocking; believed).
+func (d *Domain) unassigned(repo, user string) {
+	rs := d.current(repo)
+	if rs == nil {
+		return // nothing has happened there
+	}
+	for _, is := range rs.issues {
+		delete(is.assignees, fold(user))
 	}
 }
 
@@ -358,6 +367,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		issueSubscriptionPayloads(),
 		prPayloads(),
 		autoMergePayloads(),
+		actionsPayloads(),
 		queuePayloads(),
 		commentPayloads(),
 		issueCommentPayloads(),
@@ -375,6 +385,11 @@ func (d *Domain) Check(ev eventlog.Event) error {
 	p, ok := ev.Payload.(payload)
 	if !ok {
 		return fmt.Errorf("%w: %T is not a pull request event", eventlog.ErrInvalid, ev.Payload)
+	}
+	if ev.Actor == orgdomain.HarnessActor {
+		// Every event here is something an account does, GitHub's own included
+		// (Actions', the merge queue's), and shows who did it.
+		return fmt.Errorf("%w: %q is the harness, not an account, and %s needs one as its actor", eventlog.ErrNotAllowed, ev.Actor, ev.Type())
 	}
 	if err := d.org.CheckActing(ev); err != nil {
 		return fmt.Errorf("acting installation: %w", err)

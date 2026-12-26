@@ -1,0 +1,13 @@
+# Milestone 9: GitHub Actions' runs, jobs and workflows (docs/actions.md).
+# One row per operation; optable.go says what each column means.
+
+# A run, a job and a workflow (card 300)
+# Scopes: repo for a classic token on a private repository, as each operation's
+# page and description say (documented). The header isn't captured, nor a 404's.
+# Permissions: each operation's page asks an App for "Actions" at read
+# (documented, read 2026-12-26). It also says none is needed "if only public
+# resources are requested", as the pages of checks do: the twin asks for it
+# everywhere (docs/actions.md#reading-it).
+actions/get-workflow-run         | repo | - | actions=read
+actions/get-job-for-workflow-run | repo | - | actions=read
+actions/get-workflow             | repo | - | actions=read

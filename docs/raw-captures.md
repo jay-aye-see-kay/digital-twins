@@ -63,6 +63,7 @@ A scenario's PR number, branch names and IDs are in its files; nothing outside t
 | `issues-fields.sh` | Milestone 2's field-by-field GraphQL read: a fixture issue with an event of every kind, then one query a type from `go run ./cmd/scope queries 2` as each viewer that can read it. 78 writes, 257 reads | Two throwaway repositories (deleted) |
 | `pr-metadata.sh` | Pull request, review and review comment metadata (run 2026-12-16, `20261216T141422Z-pr-metadata`): one GraphQL query as alpha for `review-extras`' `sandbox-a` #10 selecting 20 metadata fields. Refuses to run without `CAPTURE_PR_METADATA=YES`. GitHub hid the flagged admin's two reviews: 2 of the 4, no next pages | Nothing |
 | `registries.sh` | The public package registries as nobody (run 2026-12-25, `20261225T053648Z-registries`; no recording is made from it, as the lab has no such packages), for the open questions K7, K9, K10, K11, K13, K16 and part of K25 of [packages](packages.md#open-questions): `ghcr.io/homebrew/core/hello` (its token, tags, an index and a platform's manifest by four `Accept`s, its config blob and the redirect, the catalog, and the first token again after 90 s and 330 s) and one npm package's metadata, with no token and with an invalid one, and its tarball if it is served. At most 30 `GET`s and `HEAD`s | Nothing |
+| `public.sh` | What [public repositories show of CI](public-ci.md), as nobody (run 2026-12-26, `20261226T113921Z-public-ci`; no recording is made from it). Not a fixed list: it takes the paths to ask, at most 60 in a run, and saves each [reduced](#redactions-of-public-repositories) | Nothing |
 
 The **probe** (`probe` in `pr.sh`) reads one PR the ways a sync does: REST `pulls/{n}`, `issues/{n}`, `issues/{n}/comments`, `pulls/{n}/comments`, `pulls/{n}/reviews`, and one GraphQL query for the PR with its reviews, comments, threads, reaction groups, `reviewDecision` and `mergeable`. Scenarios pause two seconds before each cause, so a bump shows as a change of second.
 
@@ -120,6 +121,16 @@ The note on a token has its fields but no number: only how many digits it has an
 In a registry's exchange, a body keeps what looks like an IPv4 address, such as a version of four parts, if the SHA-256 of its exact bytes is the digest it was asked for by (the last segment of the URL's path) or the one its `Docker-Content-Digest` names. It was fixed when it was pushed, so it can't hold the caller's address. `lib.sh` computes the hash: a false header changes nothing. Only a 200 counts, as an error is made for its caller even if it names its own digest.
 
 Everything else in such a body is redacted as above, and searched for secrets before it is saved. Its exchange's headers and URL, and every other body (a packument, which has no digest, among them), lose their addresses.
+
+### Redactions of public repositories
+
+`public.jq` runs after `redact.jq` on what `public.sh` saves, as those repositories and the people in them are other people's. So these files aren't what GitHub said, exactly: each has `"reduced"` with the filter's name.
+
+- An account that isn't an App's or an organisation's is `<user N>` in every string, the same N through a run.
+- Titles, messages and another App's check output are their lengths; a branch that isn't a line of development is `<branch>`.
+- A repository, pull request, commit or account is only the members a question needs, a job's steps are those that didn't pass and a count, and most URLs are left out.
+
+The head of `public.jq` has the whole list, and `mise run t -- ./scripts/capture -run Public` checks the files.
 
 ### A new redaction
 

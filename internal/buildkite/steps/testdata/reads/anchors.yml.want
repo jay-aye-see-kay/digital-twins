@@ -1,0 +1,173 @@
+{
+  "Steps": [
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": "",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "uname -a"
+        ],
+        "Agents": null,
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": null,
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": [
+        {
+          "Name": "plugins",
+          "Value": {
+            "docker#v5.13.0": {
+              "image": "alpine"
+            },
+            "ecr#v2.9.0": null
+          }
+        }
+      ]
+    },
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": "",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "date"
+        ],
+        "Agents": null,
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": [
+            {
+              "ExitStatuses": [
+                -1
+              ],
+              "Signals": null,
+              "SignalReasons": null,
+              "Limit": 2
+            },
+            {
+              "ExitStatuses": [
+                143,
+                255
+              ],
+              "Signals": null,
+              "SignalReasons": null,
+              "Limit": 1
+            }
+          ],
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": [
+        {
+          "Name": "plugins",
+          "Value": {
+            "docker#v5.13.0": {
+              "image": "alpine"
+            },
+            "ecr#v2.9.0": null
+          }
+        },
+        {
+          "Name": "env",
+          "Value": {
+            "NODE_ENV": "test",
+            "PORT": 9090
+          }
+        }
+      ]
+    },
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": "",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "make"
+        ],
+        "Agents": null,
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": [
+            {
+              "ExitStatuses": [
+                -1
+              ],
+              "Signals": null,
+              "SignalReasons": null,
+              "Limit": 2
+            },
+            {
+              "ExitStatuses": [
+                143,
+                255
+              ],
+              "Signals": null,
+              "SignalReasons": null,
+              "Limit": 1
+            }
+          ],
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": null
+    }
+  ],
+  "Agents": null,
+  "Priority": null,
+  "Kept": null,
+  "Unused": [
+    "common",
+    "retry_policy"
+  ]
+}

@@ -180,7 +180,7 @@ func TestAReusedCopyIsAFreshLoad(t *testing.T) {
 			writes(t, tw)
 			// An event the projection isn't expecting breaks a tick, and one
 			// whose repository isn't there breaks it half way.
-			ev := tw.log.Events()[0]
+			ev := img.Events()[0]
 			if err := tw.proj.Observe(ev); !errors.Is(err, projection.ErrOutOfOrder) {
 				t.Errorf("an event again: %v", err)
 			}
@@ -320,7 +320,7 @@ func TestAnImageUnderASeed(t *testing.T) {
 	if past == 0 {
 		t.Fatal("the story's own events caused no delivery")
 	}
-	if n := fresh.Status().Seq - int64(len(img.events)); n < 5 {
+	if n := fresh.Status().Seq - int64(len(img.Events())); n < 5 {
 		t.Fatalf("the story has %d events past the base world's", n)
 	}
 	for _, tw := range []*Twin{copied, fresh} {

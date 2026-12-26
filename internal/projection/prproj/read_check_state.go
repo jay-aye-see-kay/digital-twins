@@ -92,6 +92,19 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 	}
 	out := make([]CheckSuiteState, 0, len(rows))
 	for _, x := range rows {
+		plan, err := workflowPlan(ctx, db, x.ID)
+		if err != nil {
+			return nil, err
+		}
+		if plan != nil {
+			jobs, err := runJobs(ctx, db, x.ID)
+			if err != nil {
+				return nil, err
+			}
+			x.Status, _ = plan.State(jobs)
+			out = append(out, x.CheckSuiteState)
+			continue
+		}
 		latest, err := queryAll(ctx, db, func(rows *sql.Rows) (prdomain.SuiteRun, error) {
 			var run prdomain.SuiteRun
 			return run, scanErr(rows.Scan(&run.Status))
@@ -105,6 +118,43 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 		out = append(out, x.CheckSuiteState)
 	}
 	return out, nil
+}
+
+// WorkflowRunState is a workflow run in its latest attempt: whose it is, its status as
+// read now, and what its webhooks' rules ask beside.
+type WorkflowRunState struct {
+	ID, RepoID, SuiteID int64
+	Status              prdomain.CheckStatus
+	// Started is whether a runner has taken any of its jobs. With re-runs it has to
+	// be of the attempt's own jobs: one not run again is a copy that keeps its runner
+	// (docs/actions.md, open question A3).
+	Started bool
+	// TriggeredBy is the login of who triggered it.
+	TriggeredBy string
+}
+
+// WorkflowRunState is the workflow run a check suite is, or ErrNotFound.
+func (r *Reader) WorkflowRunState(ctx context.Context, suite int64) (WorkflowRunState, error) {
+	state, err := r.CheckSuiteState(ctx, suite)
+	if err != nil {
+		return WorkflowRunState{}, err
+	}
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return WorkflowRunState{}, fmt.Errorf("read workflow run state: %w", err)
+	}
+	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (WorkflowRunState, error) {
+		s := WorkflowRunState{RepoID: state.RepoID, SuiteID: suite, Status: state.Status}
+		return s, scanErr(rows.Scan(&s.ID, &s.TriggeredBy, &s.Started))
+	}, `SELECT wr.run_id, a.login, EXISTS (SELECT 1 FROM check_runs c JOIN job_runners j ON j.run_id = c.id WHERE c.suite_id = s.id)
+		FROM workflow_runs wr JOIN check_suites s ON s.id = wr.suite_id JOIN actors a ON a.id = s.trigger_actor_id WHERE s.id = ?`, suite)
+	if err != nil {
+		return WorkflowRunState{}, err
+	}
+	if len(runs) == 0 {
+		return WorkflowRunState{}, fmt.Errorf("%w: the workflow run of check suite %d", ErrNotFound, suite)
+	}
+	return runs[0], nil
 }
 
 // AppsWithoutSuite are the Apps that a push to the branch would have made a

@@ -21,11 +21,13 @@ run = [
 # Regenerates code from GitHub's pinned specs (fetching them first if needed):
 # the REST route table, trimmed description and ogen server (docs/rest-codegen.md),
 # the gqlgen server for the whole GraphQL schema (docs/graphql-codegen.md), the
-# schemas of the webhook payloads the twin makes (docs/webhooks.md), and
+# schemas of the webhook payloads the twin makes (docs/webhooks.md), the route
+# table and the ogen server of Buildkite's REST API from our description of it
+# (docs/buildkite.md), and
 # the seed files of the base world and the boundary stories (docs/base-world.md),
 # and the fidelity recordings normalised from captures/ (docs/fidelity.md).
 #
-# Each generator is a gen:* subtask. gen:rest, gen:graphql and gen:webhooks list their inputs
+# Each generator is a gen:* subtask. gen:rest, gen:graphql, gen:webhooks and gen:buildkite list their inputs
 # (and what they generate) as `sources`, and mise skips them while none has
 # changed since their stamp in .gen-stamps/ was touched: a new input must be
 # added to `sources` too (the "Inputs" sections of the two docs). The others
@@ -40,6 +42,7 @@ depends = [
   "gen:rest",
   "gen:graphql",
   "gen:webhooks",
+  "gen:buildkite",
   "gen:world",
   "gen:recordings",
   "gen:scope",
@@ -48,7 +51,7 @@ depends = [
 # Verifies the pinned specs, fetching the REST descriptions if missing. Cheap,
 # and it only writes what it fetches, so it always runs.
 [tasks."gen:specs"]
-run = "./specs/github/refresh.sh"
+run = ["./specs/github/refresh.sh", "./specs/buildkite/refresh.sh"]
 
 [tasks."gen:rest"]
 depends = ["gen:specs"]
@@ -110,6 +113,26 @@ run = [
   "mkdir -p .gen-stamps && touch .gen-stamps/webhooks",
 ]
 
+[tasks."gen:buildkite"]
+sources = [
+  "go.mod",
+  "internal/genfile/*.go",
+  "specs/buildkite/rest.yaml",
+  "internal/buildkite/rest/generate.go",
+  "internal/buildkite/rest/gen/*.go",
+  "internal/buildkite/rest/restdesc/*.go",
+  "internal/buildkite/rest/served.txt",
+  "internal/buildkite/rest/ogen.yml",
+  "internal/buildkite/rest/openapi.json",
+  "internal/buildkite/rest/routes_gen.go",
+  "internal/buildkite/rest/oas/*.go",
+]
+outputs = [".gen-stamps/buildkite"]
+run = [
+  "go generate ./internal/buildkite/rest/...",
+  "mkdir -p .gen-stamps && touch .gen-stamps/buildkite",
+]
+
 # The seeds and recordings depend on too much Go code to list (the story
 # builder, the events, the normaliser), so these always run; they're quick.
 [tasks."gen:world"]
@@ -126,7 +149,7 @@ run = "go run ./cmd/scope"
 depends = ["gen:rest", "gen:graphql"]
 run = "go run ./cmd/fidelity record"
 
-# Touches each input of gen:rest, gen:graphql and gen:webhooks in turn and checks
+# Touches each input of gen:rest, gen:graphql, gen:webhooks and gen:buildkite in turn and checks
 # that it re-runs its generator and not the others; then runs gen and
 # checks that a second gen skips them and changes no file's mtime.
 [tasks."gen:check"]

@@ -1,8 +1,10 @@
 # CI in both twins: a plan
 
-> A proposal, nothing built or decided: doing [GitHub Actions](actions.md) and a [Buildkite twin](buildkite.md) together. What the two really share, the link between the twins, every decision for the owner in one list, an order of work, what needs his hands, and what the documentation didn't settle.
+> Accepted by the owner on 2026-12-26: doing [GitHub Actions](actions.md) and a [Buildkite twin](buildkite.md) together. What the two really share, the link between the twins, every decision for the owner in one list, an order of work, what needs his hands, and what the documentation didn't settle.
 
-Both designs are proposals, and neither has a capture behind it. This page adds nothing to either model: it says where they meet.
+The owner accepted every recommendation in [the list](#decisions) on 2026-12-26: both twins side by side, runs started by a pushed workflow as on GitHub, and everything built as believed from documentation and from what public repositories show. The first uses are backends beside Buildkite and GitHub: build logs for analytics, GitHub Apps that react to events and CI, review bots. So webhooks, logs and job tokens come before breadth, and long or heavy real pipelines aren't a goal.
+
+Neither design has a capture behind it. This page adds nothing to either model: it says where they meet.
 
 ## The overlap
 
@@ -19,9 +21,9 @@ Both designs are proposals, and neither has a capture behind it. This page adds 
 
 ### What would be one piece of engine
 
-**Seam 1: the shell.** `internal/twin` and the control plane, taking a factory of domains and their projections as arguments instead of importing GitHub's. Each twin supplies its domains, its projections, its routes and its harness actor. Buildkite can't start without it; Actions doesn't need it.
+**Seam 1: the shell.** Built: [the engine](server.md#the-engine). It takes a factory of domains, their projections and the twin's own routes as arguments. The harness's actor is one name for all twins, not a parameter. Buildkite can't start without it; Actions doesn't need it.
 
-**Seam 2: the outbox.** What [webhooks](webhooks.md#the-decision) already are: a call owed because of an event, its bytes frozen in that event's tick, sent with the twin unlocked, each attempt recorded as an event, driven and waited for under `/_twin`. Today it is in one package with GitHub's payload rules. Apart, each twin supplies which events owe which calls, the body, the headers and signature (`X-Hub-Signature-256`; `X-Buildkite-Token` or `X-Buildkite-Signature`), and what a failure leads to. Buildkite uses it twice: its own webhooks, and its statuses to GitHub.
+**Seam 2: the outbox.** Built: [the engine's outbox](server.md#the-outbox), of which GitHub's [webhooks](webhooks.md#the-decision) are one use: a call owed because of an event, its bytes frozen in that event's tick, sent with the twin unlocked, each attempt recorded as an event, driven and waited for under `/_twin`. Each twin supplies which events owe which calls, the body, the headers and signature (`X-Hub-Signature-256`; `X-Buildkite-Token` or `X-Buildkite-Signature`), and what a failure leads to. Buildkite will use it for its own webhooks and for its statuses to GitHub.
 
 **Seam 3: runner rules.** A rule under `/_twin/runners`, kept as an event like a [fault](faults.md): "jobs matching this start after 5 s and end like so after 30 s", for the first match, the next N, or all. The shared part is the rule, its matching on a name and labels, and its two times as deadlines. Each twin supplies the jobs that are waiting, with their labels (`runs-on`; a queue and agent tags), and the events a start and an end are (`check_run_updated` by `github-actions[bot]`; `job_started` and `job_finished` by an agent). The outcome is the twin's own value (a conclusion; an exit status), which the rule carries without reading. It is the twin's invention on both sides, so one shape costs no fidelity. It is asked for, so it is no default.
 
@@ -112,7 +114,7 @@ Up to four at once. **A*n*** is a card of [Actions' list](../tasks/backlog/actio
 
 ### What would change in the Actions cards
 
-Not edited; for the owner to accept first.
+Accepted with the plan; each is written into its card as that is numbered.
 
 - **Card 3** gains "after E2", and its rules go where E2 puts GitHub's.
 - **A new card after 5**, "runner rules": `/_twin/runners` for Actions' jobs, on E3. **Card 11's** "done when" could then use a rule in place of card 5's test runner.
@@ -140,15 +142,15 @@ Not edited; for the owner to accept first.
 | Writing both twins' capture plans by role, and rehearsing them on the twins |     |
 | Pinning Buildkite's `schema.graphql`, if its licence allows                 |     |
 
-**Needs a yes, not hands**: a probe that reads, anonymously, the statuses and check runs Buildkite left on public GitHub repositories. It is traffic to GitHub from no account.
+**Agreed on 2026-12-26**, and made: a probe that reads public GitHub repositories anonymously, for both designs ([what it showed](public-ci.md)).
 
 ## Open questions
 
 Not settled by any page read. Each twin's own are in [Actions](actions.md#open-questions) and [Buildkite](buildkite.md#open-questions).
 
-1. **Is E1 as small as hoped?** The shell's imports were read, not its code. If `internal/twin` can't take its domains as arguments without touching its callers, wave 1 can't hold A1 and E1 together.
+1. ~~Is E1 as small as hoped?~~ Yes: `internal/twin` took its domains as arguments with no caller changed.
 2. **Do runner rules fit Actions' jobs?** A job is matched by its `runs-on` labels, and a matrix's jobs share a key. If a rule needs to tell them apart by more than name and labels, the shared matching grows a callback, and seam 3 is worth less.
-3. **What Buildkite sends GitHub**, exactly: a status's description, link and author, and when `pending` first appears. The link's design waits on it ([K10](buildkite.md#open-questions)).
+3. **What Buildkite sends GitHub** for a cancelled build, and as a check run. The rest was [seen](public-ci.md#buildkite-on-github) ([K10](buildkite.md#open-questions)).
 4. **Whether a webhook from Buildkite is retried**, and how it is signed: the page contradicts itself ([K7](buildkite.md#open-questions)).
 5. **What the Free plan refuses.** If a second user or a scope is missing, the evidence for who may do what needs a trial, which ends.
 6. **Whether two clocks could ever be right.** A harness that drives both twins in separate processes and moves each to the same next time might be enough for some stories. One process is recommended because it is certainly right.
