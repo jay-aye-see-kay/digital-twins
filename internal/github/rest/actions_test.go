@@ -134,7 +134,7 @@ const (
 	// webhooktest's omitted.txt.
 	actionsOmitted = `
 workflow-run.head_repository_id no run of a public repository has it (docs/public-ci.md)
-workflow.deleted_at nothing deletes a workflow
+workflow.deleted_at only a workflow whose file went has it (TestWorkflowFiles)
 ?minimal-repository.* those the description's example has, which are the required ones: the encoder checks them
 ?simple-user.* the same
 ?referenced-workflow.* a run has none
@@ -325,8 +325,7 @@ func TestActionsJob(t *testing.T) {
 	}
 }
 
-// TestActionsWorkflow: by ID and by file name, and what the twin can't say of a
-// file it hasn't seen run.
+// TestActionsWorkflow: by ID and by file name, one that never ran too.
 func TestActionsWorkflow(t *testing.T) {
 	t.Parallel()
 	f := newActionsWorld(t)
@@ -349,7 +348,6 @@ func TestActionsWorkflow(t *testing.T) {
 		status  int
 		message string
 	}{
-		"release.yml":                          {http.StatusNotImplemented, "not implemented: the workflow .github/workflows/release.yml, which has not run: the twin doesn't read workflow files yet"},
 		".github%2Fworkflows%2Fci.yml":         {http.StatusNotImplemented, "not implemented: a workflow asked for by its path, not its file's name"},
 		"nothing.yml":                          {http.StatusNotFound, "Not Found"},
 		"CI.yml":                               {http.StatusNotFound, "Not Found"},
@@ -358,6 +356,10 @@ func TestActionsWorkflow(t *testing.T) {
 		strconv.FormatInt(f.run["queued"], 10): {http.StatusNotFound, "Not Found"},
 	} {
 		wantStatus(t, f.get("", "/repos/acme/api/actions/workflows/"+name), want.status, want.message)
+	}
+	// It has no jobs, which GitHub refuses, so its name is its path.
+	if w := f.read(t, "/repos/acme/api/actions/workflows/release.yml"); w["name"] != ".github/workflows/release.yml" || w["state"] != "active" {
+		t.Errorf("a file that never ran: %v", w)
 	}
 }
 

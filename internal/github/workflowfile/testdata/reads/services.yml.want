@@ -1,0 +1,62 @@
+{
+  "Name": "Integration",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "push"
+    },
+    {
+      "Event": "pull_request"
+    },
+    {
+      "Event": "merge_group"
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "container-job",
+      "RunsOn": {
+        "Labels": [
+          "self-hosted",
+          "linux",
+          "${{ vars.ARCH }}"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "container",
+        "services",
+        "env",
+        "steps"
+      ]
+    },
+    {
+      "ID": "grouped",
+      "RunsOn": {
+        "Group": "ubuntu-runners",
+        "Labels": [
+          "ubuntu-24.04-16core"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "snapshot",
+        "cache-mode",
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": {
+    "All": "read"
+  },
+  "Concurrency": null,
+  "Kept": [
+    "defaults"
+  ]
+}

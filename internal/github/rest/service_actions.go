@@ -72,9 +72,7 @@ func (s *service) ActionsGetWorkflow(ctx context.Context, params oas.ActionsGetW
 	return represented[oas.Workflow](s.workflowObj(ctx, x, r, w))
 }
 
-// workflow is the repository's workflow that a path names. The twin knows one from
-// its runs, so a file on the default branch that no run has named isn't a 404,
-// which would say there is no such workflow.
+// workflow is the repository's workflow that a path names.
 func (s *service) workflow(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, name string) (prproj.Workflow, error) {
 	if allDigits(name) {
 		id, ok := wholeNumber(name)
@@ -88,23 +86,7 @@ func (s *service) workflow(ctx context.Context, x *exchange, v auth.Viewer, r or
 		return prproj.Workflow{}, x.notImplemented("a workflow asked for by its path, not its file's name")
 	}
 	w, err := s.pulls.WorkflowAt(ctx, v, r.ID, workflowDir+name)
-	if !errors.Is(err, prproj.ErrNotFound) {
-		return w, actionsReadError(x, err)
-	}
-	g, err := s.gitObjects(ctx, x, v, r.FullName())
-	if err != nil {
-		return w, err
-	}
-	if tip, ok := g.Store.Tip(r.DefaultBranch); ok {
-		_, there, err := entryAt(g.Store, tip, workflowDir+name)
-		if err != nil {
-			return w, err
-		}
-		if there {
-			return w, x.notImplemented("the workflow " + workflowDir + name + ", which has not run: the twin doesn't read workflow files yet")
-		}
-	}
-	return w, x.notFound()
+	return w, actionsReadError(x, err)
 }
 
 func actionsReadError(x *exchange, err error) error {

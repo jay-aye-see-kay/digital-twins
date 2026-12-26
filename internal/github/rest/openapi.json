@@ -38860,6 +38860,10 @@
           "badge_url": {
             "type": "string",
             "example": "https://github.com/actions/setup-ruby/workflows/CI/badge.svg"
+          },
+          "deleted_at": {
+            "type": "string",
+            "example": "2019-12-06T14:20:20.000Z"
           }
         },
         "required": [

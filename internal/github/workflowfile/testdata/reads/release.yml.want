@@ -1,0 +1,159 @@
+{
+  "Name": "Release",
+  "RunName": "Deploy to ${{ inputs.environment }} by @${{ github.actor }}",
+  "On": [
+    {
+      "Event": "workflow_dispatch",
+      "Inputs": [
+        {
+          "Name": "logLevel",
+          "Type": "choice",
+          "Description": "Log level",
+          "Required": true,
+          "Default": {
+            "Kind": "text",
+            "Text": "warning"
+          },
+          "Options": [
+            "info",
+            "warning",
+            "debug"
+          ]
+        },
+        {
+          "Name": "dry_run",
+          "Type": "boolean",
+          "Default": {
+            "Kind": "bool",
+            "Text": "false"
+          }
+        },
+        {
+          "Name": "retries",
+          "Type": "number",
+          "Default": {
+            "Kind": "number",
+            "Text": "3"
+          }
+        },
+        {
+          "Name": "environment",
+          "Type": "environment",
+          "Description": "Where to",
+          "Required": true
+        },
+        {
+          "Name": "note",
+          "Type": "string"
+        }
+      ]
+    },
+    {
+      "Event": "release",
+      "Types": [
+        "published"
+      ]
+    },
+    {
+      "Event": "repository_dispatch",
+      "Types": [
+        "ship-it"
+      ]
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "build",
+      "If": "${{ ! startsWith(github.ref, 'refs/tags/') }}",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "steps"
+      ]
+    },
+    {
+      "ID": "approve",
+      "Needs": [
+        "build"
+      ],
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Concurrency": {
+        "Group": "ci-${{ github.ref }}",
+        "CancelInProgress": {
+          "Value": false
+        },
+        "Queue": "single"
+      },
+      "Environment": {
+        "Name": "staging",
+        "Deployment": {
+          "Value": true
+        }
+      },
+      "Kept": [
+        "steps"
+      ]
+    },
+    {
+      "ID": "deploy",
+      "Needs": [
+        "build",
+        "approve"
+      ],
+      "If": "${{ !cancelled() }}",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {
+        "Expr": "${{ inputs.dry_run \u0026\u0026 5 || 60 }}"
+      },
+      "Concurrency": {
+        "Group": "production-deploy",
+        "CancelInProgress": {
+          "Value": false
+        },
+        "Queue": "max"
+      },
+      "Environment": {
+        "Name": "production",
+        "URL": "${{ steps.deployment.outputs.page_url }}",
+        "Deployment": {
+          "Value": false
+        }
+      },
+      "Kept": [
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": null,
+  "Concurrency": {
+    "Group": "${{ github.workflow }}-${{ github.ref }}",
+    "CancelInProgress": {
+      "Value": false,
+      "Expr": "${{ !contains(github.ref, 'release/')}}"
+    },
+    "Queue": "single"
+  },
+  "Kept": null
+}

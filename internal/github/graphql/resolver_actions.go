@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -19,7 +21,7 @@ import (
 // GitHub Actions' workflow runs, workflows and job steps (card 146,
 // docs/checks.md), from Actions' check suites and runs. Believed from the
 // pinned schema's docs: no capture has one yet (card 147). WorkflowRun's
-// deployment and file fields are the Actions milestone's.
+// deployment fields are the Actions milestone's.
 
 // actionsJobPath is an Actions job's page: GitHub's check run of a job is
 // the job, under its workflow run (believed).
@@ -33,14 +35,17 @@ func workflowRunPath(repo string, runID int64) string {
 }
 
 // workflowModel is a workflow as GraphQL shows it. Its page is its file's
-// name under the repository's actions (believed). Its state is ACTIVE: no
-// event disables a workflow (enabling and disabling are the Actions API's,
-// a later milestone), so every workflow the twin has is active.
+// name under the repository's actions (believed). It is ACTIVE until its file goes from
+// the default branch: no event disables one. Its name is workflowResolver.Name's.
 func workflowModel(w prproj.Workflow, repo string) *model.Workflow {
+	state := model.WorkflowStateActive
+	if w.DeletedAt != nil {
+		state = model.WorkflowStateDeleted
+	}
 	p := "/" + repo + "/actions/workflows/" + url.PathEscape(path.Base(w.Path))
 	return &model.Workflow{
-		ID: w.NodeID(), DatabaseID: intp(w.ID), Name: w.Name, State: model.WorkflowStateActive,
-		CreatedAt: timestamp(w.CreatedAt), UpdatedAt: timestamp(w.CreatedAt),
+		ID: w.NodeID(), DatabaseID: intp(w.ID), Name: w.RunName, Path: w.Path, BlobSHA: w.BlobSHA, State: state,
+		CreatedAt: timestamp(w.CreatedAt), UpdatedAt: timestamp(w.UpdatedAt),
 		ResourcePath: p, URL: webURL + strings.TrimPrefix(p, "/"),
 	}
 }
@@ -63,6 +68,91 @@ func (r *Resolver) Workflow() exec.WorkflowResolver { return workflowResolver{r:
 type workflowResolver struct {
 	UnimplementedWorkflow
 	r *Resolver
+}
+
+// Name is what GitHub calls the workflow, which its file on the default branch says
+// (docs/actions.md#which-workflows-there-are).
+func (wr workflowResolver) Name(ctx context.Context, obj *model.Workflow) (string, error) {
+	name, err := wr.r.pulls.WorkflowName(ctx, prproj.Workflow{Path: obj.Path, BlobSHA: obj.BlobSHA, RunName: obj.Name})
+	switch {
+	case errors.Is(err, prproj.ErrNameUnknown):
+		return "", notImplementedArg("Workflow.name: " + err.Error())
+	case err != nil:
+		return "", fmt.Errorf("workflow name: %w", err)
+	}
+	return name, nil
+}
+
+// WorkflowRun is the resolver of a workflow run's fields that take a read.
+func (r *Resolver) WorkflowRun() exec.WorkflowRunResolver { return workflowRunResolver{r: r} }
+
+type workflowRunResolver struct {
+	UnimplementedWorkflowRun
+	r *Resolver
+}
+
+// File is the workflow file a run ran, as its commit has it (believed; the schema has no
+// more than a link to the file). A run told of a commit without the file has none to link
+// to, and a null would say that GitHub has none.
+func (wr workflowRunResolver) File(ctx context.Context, obj *model.WorkflowRun) (*model.WorkflowRunFile, error) {
+	run, repo, err := wr.r.runOfNode(ctx, obj.ID)
+	if err != nil {
+		return nil, err
+	}
+	file := run.WorkflowRun.Workflow.Path
+	switch there, err := wr.r.pulls.HasFile(ctx, run.RepoID, run.HeadSHA, file); {
+	case err != nil:
+		return nil, fmt.Errorf("workflow run file: %w", err)
+	case !there:
+		return nil, notImplementedArg("WorkflowRun.file of a run whose commit doesn't have its file, " + file)
+	}
+	page := workflowRunPath(repo, run.WorkflowRun.ID) + "/workflow"
+	return &model.WorkflowRunFile{
+		Path: file, RepositoryFileURL: webURL + repo + "/blob/" + run.HeadSHA + "/" + escapedFile(file), RepositoryName: repo,
+		ResourcePath: page, URL: webURL + strings.TrimPrefix(page, "/"), Run: obj, ViewerCanReadRepository: true,
+	}, nil
+}
+
+// escapedFile is a workflow file's path as an address has it.
+func escapedFile(file string) string { return path.Dir(file) + "/" + url.PathEscape(path.Base(file)) }
+
+// runOfNode is the check suite that the workflow run of a node ID is, and its
+// repository's name.
+func (r *Resolver) runOfNode(ctx context.Context, id string) (prproj.CheckSuite, string, error) {
+	kind, repoID, n, err := ids.ParseRepoNode(id)
+	if err != nil || kind != ids.WorkflowRun {
+		return prproj.CheckSuite{}, "", fmt.Errorf("%w: %q is not a workflow run's node ID", ErrUnexpected, id)
+	}
+	suite, err := r.pulls.WorkflowRunSuite(ctx, viewerOf(ctx), repoID, n)
+	if err != nil {
+		return suite, "", fail(err, "Could not resolve to a WorkflowRun.")
+	}
+	return suite, suite.WorkflowRun.Repo, nil
+}
+
+// WorkflowRunFile is the resolver of whether the viewer may change a run's file.
+func (r *Resolver) WorkflowRunFile() exec.WorkflowRunFileResolver { return workflowFileResolver{r: r} }
+
+type workflowFileResolver struct {
+	UnimplementedWorkflowRunFile
+	r *Resolver
+}
+
+// ViewerCanPushRepository is whether the viewer can write to the repository. What GitHub
+// says to an App isn't known.
+func (wf workflowFileResolver) ViewerCanPushRepository(ctx context.Context, obj *model.WorkflowRunFile) (bool, error) {
+	if auth.CredentialFrom(ctx).Installation != nil {
+		return false, notImplementedArg("WorkflowRunFile.viewerCanPushRepository for an App")
+	}
+	suite, _, err := wf.r.runOfNode(ctx, obj.Run.ID)
+	if err != nil {
+		return false, err
+	}
+	repo, err := wf.r.reader.RepoByID(ctx, viewerOf(ctx), suite.RepoID)
+	if err != nil {
+		return false, fail(err, "Could not resolve to a Repository.")
+	}
+	return repo.Permission.Rank() >= orgdomain.Write.Rank() && !repo.Archived, nil
 }
 
 // Runs are the workflow's runs, by when they were created, newest first unless

@@ -1,0 +1,14 @@
+# What readers of YAML 1.1 would make something else of, and 1.2 doesn't.
+name: yes
+on: push
+jobs:
+  no:
+    name: off
+    runs-on: on
+    strategy:
+      matrix:
+        text: [yes, no, on, off, y, n, 22:22, 2026-01-02, 1_000, 0b11, 1.2.3, =, 1e, "1.10", "true"]
+        number: [1.10, 1.0, 010, 0o10, 0x1F, 1e3, +1, .5, 3., 12345678901234, 0]
+        else: [true, False, ~, null]
+    steps:
+      - run: true

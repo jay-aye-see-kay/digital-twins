@@ -1,0 +1,105 @@
+{
+  "Name": "Dynamic",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "push"
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "setup",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "outputs",
+        "steps"
+      ]
+    },
+    {
+      "ID": "whole",
+      "Needs": [
+        "setup"
+      ],
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "Strategy": {
+        "Matrix": {
+          "Expr": "${{ fromJSON(needs.setup.outputs.matrix) }}",
+          "Variables": null
+        },
+        "FailFast": {
+          "Value": true
+        },
+        "MaxParallel": {}
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "steps"
+      ]
+    },
+    {
+      "ID": "part",
+      "Needs": [
+        "setup"
+      ],
+      "RunsOn": {
+        "Labels": [
+          "${{ matrix.os }}"
+        ]
+      },
+      "Strategy": {
+        "Matrix": {
+          "Expr": "",
+          "Variables": [
+            {
+              "Name": "os",
+              "Values": [
+                {
+                  "Kind": "text",
+                  "Text": "ubuntu-latest"
+                }
+              ]
+            },
+            {
+              "Name": "version",
+              "Expr": "${{ fromJSON(needs.setup.outputs.versions) }}"
+            }
+          ],
+          "IncludeExpr": "${{ fromJSON(needs.setup.outputs.more) }}",
+          "ExcludeExpr": "${{ fromJSON(needs.setup.outputs.less) }}"
+        },
+        "FailFast": {
+          "Value": false,
+          "Expr": "${{ github.ref != 'refs/heads/main' }}"
+        },
+        "MaxParallel": {
+          "Expr": "${{ fromJSON(vars.PARALLEL) }}"
+        }
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": null,
+  "Concurrency": null,
+  "Kept": null
+}

@@ -1,0 +1,50 @@
+# After the starter workflow for a Python package, and the pages on matrices.
+name: Python package
+on:
+  push:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "**.py"
+      - "!docs/**"
+permissions:
+  contents: read
+jobs:
+  test:
+    name: py${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: [3.9, "3.10", 3.10, 3.11]
+        experimental: [false]
+        exclude:
+          - os: windows-latest
+            python-version: 3.9
+        include:
+          - os: ubuntu-latest
+            python-version: "3.14-dev"
+            experimental: true
+            extra: { flags: ["-X", dev], tries: 0x10 }
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Lint
+        run: |
+          pip install flake8
+          flake8 . --count
+      - run: pytest
+        timeout-minutes: 10
+        continue-on-error: ${{ matrix.experimental }}
+  report:
+    needs: test
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "${{ needs.test.result }}"

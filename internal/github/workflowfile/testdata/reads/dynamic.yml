@@ -1,0 +1,31 @@
+# After the pages on outputs and fromJSON: matrices that aren't known from the file.
+name: Dynamic
+on: push
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - id: set
+        run: echo 'matrix={"include":[]}' >> "$GITHUB_OUTPUT"
+  whole:
+    needs: setup
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: ${{ fromJSON(needs.setup.outputs.matrix) }}
+    steps:
+      - run: make
+  part:
+    needs: setup
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: ${{ github.ref != 'refs/heads/main' }}
+      max-parallel: ${{ fromJSON(vars.PARALLEL) }}
+      matrix:
+        os: [ubuntu-latest]
+        version: ${{ fromJSON(needs.setup.outputs.versions) }}
+        include: ${{ fromJSON(needs.setup.outputs.more) }}
+        exclude: ${{ fromJSON(needs.setup.outputs.less) }}
+    steps:
+      - run: make
