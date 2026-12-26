@@ -10,6 +10,40 @@ import (
 
 // Handler handles operations described by OpenAPI v3 specification.
 type Handler interface {
+	// ActionsGetJobForWorkflowRun implements actions/get-job-for-workflow-run operation.
+	//
+	// Gets a specific job in a workflow run.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+	// scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/jobs/{job_id}
+	ActionsGetJobForWorkflowRun(ctx context.Context, params ActionsGetJobForWorkflowRunParams) (*Job, error)
+	// ActionsGetWorkflow implements actions/get-workflow operation.
+	//
+	// Gets a specific workflow. You can replace `workflow_id` with the workflow file name. For example,
+	// you could use `main.yaml`.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}
+	ActionsGetWorkflow(ctx context.Context, params ActionsGetWorkflowParams) (*Workflow, error)
+	// ActionsGetWorkflowRun implements actions/get-workflow-run operation.
+	//
+	// Gets a specific workflow run.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}
+	ActionsGetWorkflowRun(ctx context.Context, params ActionsGetWorkflowRunParams) (*WorkflowRun, error)
 	// ActivityCheckRepoIsStarredByAuthenticatedUser implements activity/check-repo-is-starred-by-authenticated-user operation.
 	//
 	// Whether the authenticated user has starred the repository.

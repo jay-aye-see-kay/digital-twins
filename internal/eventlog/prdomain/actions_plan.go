@@ -243,6 +243,16 @@ func (p Plan) skippedName(place int) string {
 	return job.Name
 }
 
+// LabelsOf are the labels the job at a place, from 1, is listed with. A matrix that
+// was skipped is one job, and ok is false when its jobs run on different labels: they
+// name the matrix, and what GitHub shows of them before it is expanded isn't known
+// (A21). The labels all have in common it keeps (observed).
+func (p Plan) LabelsOf(place int, skipped bool) (labels []string, ok bool) {
+	job := p[place-1]
+	differ := slices.ContainsFunc(p, func(j PlannedJob) bool { return j.Key == job.Key && !slices.Equal(j.Labels, job.Labels) })
+	return job.Labels, !skipped || !differ
+}
+
 // checkFollowing refuses what would have GitHub make a job the plan doesn't say
 // enough of, given the jobs as they would then be: skip a matrix whose name isn't
 // told, or queue a job without labels. Only a skip can bring on more with no new

@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
@@ -56,6 +58,9 @@ func actionsTables() []string {
 		run_attempt INTEGER NOT NULL,
 		event TEXT NOT NULL,
 		display_title TEXT NOT NULL,
+		-- the repository its branch is in, its own or a pull request's fork
+		-- (headRepoOfRun): NULL if that isn't known, or the fork is deleted
+		head_repo_id INTEGER REFERENCES repos (id) ON DELETE SET NULL,
 		UNIQUE (run_id, run_attempt)
 	) STRICT`,
 		`CREATE INDEX workflow_runs_by_run ON workflow_runs (run_id, run_attempt)`,
@@ -117,10 +122,14 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 	if err != nil {
 		return err
 	}
+	headRepo, err := headRepoOfRun(ctx, tx, repo, p)
+	if err != nil {
+		return err
+	}
 	// A run number is one more than the workflow's last, or the greater one told.
-	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, run_attempt, event, display_title)
-		SELECT ?, ?, ?, max(?, COALESCE(max(run_number), 0) + 1), 1, ?, ? FROM workflow_runs WHERE workflow_id = ?`,
-		suite, ids.Child(ev.Seq, 2), workflow, p.RunNumber, p.Event, p.Title, workflow); err != nil {
+	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, run_attempt, event, display_title, head_repo_id)
+		SELECT ?, ?, ?, max(?, COALESCE(max(run_number), 0) + 1), 1, ?, ?, ? FROM workflow_runs WHERE workflow_id = ?`,
+		suite, ids.Child(ev.Seq, 2), workflow, p.RunNumber, p.Event, p.Title, headRepo, workflow); err != nil {
 		return err
 	}
 	for i, j := range p.Jobs {
@@ -138,6 +147,37 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 		}
 	}
 	return nil
+}
+
+// headRepoOfRun is the repository a run's branch is in: its own, or for a pull
+// request's run the one the pull request comes from, which is the fork (observed,
+// docs/public-ci.md). The event names only the branch, so the pull request is the
+// one whose head is that branch at the run's commit, or, once it moved on, the one
+// from that branch. NULL if they are of several repositories.
+func headRepoOfRun(ctx context.Context, tx *sql.Tx, repo int64, p prdomain.WorkflowRunRequested) (sql.NullInt64, error) {
+	own := sql.NullInt64{Int64: repo, Valid: true}
+	refs, err := one[int](ctx, tx, `SELECT (SELECT count(*) FROM git_branches WHERE repo_id = ?1 AND name = ?2)
+		+ (SELECT count(*) FROM git_refs WHERE repo_id = ?1 AND name = ?3)`, repo, p.Branch, gitmodel.TagsPrefix+p.Branch)
+	if err != nil {
+		return own, err
+	}
+	if refs > 0 && !strings.HasPrefix(p.Event, "pull_request") {
+		return own, nil
+	}
+	const from = `SELECT DISTINCT head_repo_id FROM pulls WHERE repo_id = ? AND head_branch = ?`
+	heads, err := queryAll(ctx, tx, scanOne[sql.NullInt64], from+` AND head_sha = ?`, repo, p.Branch, p.SHA)
+	if err == nil && len(heads) == 0 {
+		heads, err = queryAll(ctx, tx, scanOne[sql.NullInt64], from, repo, p.Branch)
+	}
+	switch {
+	case err != nil:
+		return own, err
+	case len(heads) == 0:
+		return own, nil
+	case len(heads) == 1:
+		return heads[0], nil
+	}
+	return sql.NullInt64{}, nil
 }
 
 // reportJob records what a report on an Actions job has that no other App's run

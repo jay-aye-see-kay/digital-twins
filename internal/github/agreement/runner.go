@@ -36,6 +36,10 @@ type cast struct {
 	// checkSuites are "owner/name@ref#id", from fixture writes and Actions
 	// suite events, even when the viewer cannot read the ref's runs.
 	checkSuites []string
+	// workflowRuns, jobs and workflows are GitHub Actions', "owner/name#id" (card 300):
+	// each run and job made, and each workflow that a run named first, with one missing
+	// of each.
+	workflowRuns, jobs, workflows []string
 	// rulesets are "owner/name#id", each ruleset made (card 231), a deleted one
 	// too, which reads as missing, with one missing number.
 	rulesets []string
@@ -53,12 +57,15 @@ const (
 // a real repository, and one in a repository that doesn't exist.
 var missingPulls = []string{world.RepoAPI + "#999", "acme/missing#1"}
 
-func readCast(e *env) cast {
+func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 	e.t.Helper()
 	c := cast{users: []string{missingUser}, orgs: []string{missingOrg}, repos: []string{missingRepo},
 		teams: []string{missingTeam}, pulls: append([]string{}, missingPulls...),
 		checkRuns: []string{missingCheckRun, checkRunInMissingRepo}, checkSuites: e.checks.suiteSubjects(),
-		rulesets: []string{world.RepoAPI + "#" + missingCheckID}}
+		workflowRuns: []string{missingCheckRun, checkRunInMissingRepo}, jobs: []string{missingCheckRun, checkRunInMissingRepo},
+		workflows: []string{missingCheckRun, checkRunInMissingRepo},
+		rulesets:  []string{world.RepoAPI + "#" + missingCheckID}}
+	named := map[string]bool{}     // the workflow files that have run
 	numbers := map[string]int{}    // the last number of each repository: plain issues and pull requests share it
 	milestones := map[string]int{} // the last milestone number of each repository
 	for line := range strings.SplitSeq(e.control("GET", "/_twin/events", "").raw, "\n") {
@@ -68,6 +75,7 @@ func readCast(e *env) cast {
 		var ev struct {
 			Seq     int64  `json:"seq"`
 			Type    string `json:"type"`
+			Actor   string `json:"actor"`
 			Payload struct {
 				Login string `json:"login"`
 				Owner string `json:"owner"`
@@ -76,6 +84,7 @@ func readCast(e *env) cast {
 				Org   string `json:"org"` // a team's; Name is its (new) name
 				To    string `json:"to"`  // a transferred issue's repository
 				SHA   string `json:"sha"`
+				Path  string `json:"path"` // a workflow's
 			} `json:"payload"`
 		}
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
@@ -103,7 +112,15 @@ func readCast(e *env) cast {
 			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", ev.Payload.Repo, milestones[ev.Payload.Repo]))
 		case "check_run_created":
 			c.checkRuns = append(c.checkRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
+			if orgdomain.IsActions(ev.Actor) {
+				c.jobs = append(c.jobs, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
+			}
 		case "workflow_run_requested":
+			c.workflowRuns = append(c.workflowRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Child(ev.Seq, 2)))
+			if file := ev.Payload.Repo + "/" + ev.Payload.Path; !named[file] {
+				named[file] = true
+				c.workflows = append(c.workflows, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Child(ev.Seq, 3)))
+			}
 			// A suite belongs to the triggering commit, even if its branch moves.
 			c.checkSuites = append(c.checkSuites, fmt.Sprintf("%s@%s#%d", ev.Payload.Repo, ev.Payload.SHA, ids.Child(ev.Seq, 1)))
 		case "repository_ruleset_created":

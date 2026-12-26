@@ -17,14 +17,16 @@ func (x *exchange) checkRunURL(repo string, id int64) string {
 	return x.repoAPI(repo) + "/check-runs/" + strconv.FormatInt(id, 10)
 }
 
-// checkPullObj is the check-run schema's minimal PR, not the full pull.
-// Matches have a head in the same repository (forks aren't detected).
-func (x *exchange) checkPullObj(p prproj.Pull) *obj {
-	repo := x.repoAPI(p.Repository.FullName())
-	repoObj := newObj().set("id", p.Repository.ID).set("url", repo).set("name", p.Repository.Name)
-	return newObj().set("id", p.ID).set("number", p.Number).set("url", repo+"/pulls/"+strconv.Itoa(p.Number)).
-		set("head", newObj().set("ref", p.HeadBranch).set("sha", p.HeadSHA).set("repo", repoObj)).
-		set("base", newObj().set("ref", p.BaseBranch).set("sha", p.BaseSHA).set("repo", repoObj))
+// checkPullObj is the check-run schema's minimal PR, not the full pull. Its head is
+// in head, which for a check is the pull request's own repository (forks aren't
+// detected), and for a workflow run the run's.
+func (x *exchange) checkPullObj(p prproj.Pull, head orgproj.Repo) *obj {
+	repoObj := func(r orgproj.Repo) *obj {
+		return newObj().set("id", r.ID).set("url", x.repoAPI(r.FullName())).set("name", r.Name)
+	}
+	return newObj().set("id", p.ID).set("number", p.Number).set("url", x.repoAPI(p.Repository.FullName())+"/pulls/"+strconv.Itoa(p.Number)).
+		set("head", newObj().set("ref", p.HeadBranch).set("sha", p.HeadSHA).set("repo", repoObj(head))).
+		set("base", newObj().set("ref", p.BaseBranch).set("sha", p.BaseSHA).set("repo", repoObj(p.Repository)))
 }
 
 // annotationBlob uses the actual git blob at the checked commit, so the
@@ -56,7 +58,7 @@ func (s *service) checkRunObj(ctx context.Context, x *exchange, v auth.Viewer, r
 	}
 	prs := make([]*obj, 0, len(pulls))
 	for _, p := range pulls {
-		prs = append(prs, x.checkPullObj(p))
+		prs = append(prs, x.checkPullObj(p, r))
 	}
 	api := x.checkRunURL(r.FullName(), run.ID)
 	output := newObj().set("title", optString(run.Output.Title)).set("summary", optString(run.Output.Summary)).
@@ -66,7 +68,7 @@ func (s *service) checkRunObj(ctx context.Context, x *exchange, v auth.Viewer, r
 	// the App's homepage (the create body's description).
 	html := webURL + r.FullName() + "/runs/" + strconv.FormatInt(run.ID, 10)
 	if run.WorkflowRunID != 0 {
-		html = webURL + r.FullName() + "/actions/runs/" + strconv.FormatInt(run.WorkflowRunID, 10) + "/job/" + strconv.FormatInt(run.ID, 10)
+		html = jobPage(r.FullName(), run.WorkflowRunID, run.ID)
 	}
 	details := run.DetailsURL
 	switch {

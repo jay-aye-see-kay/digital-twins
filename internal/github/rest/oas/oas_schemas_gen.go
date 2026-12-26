@@ -24321,6 +24321,557 @@ func (s *IssuesUpdateReqType1Confidence) UnmarshalText(data []byte) error {
 	}
 }
 
+// Information of a job execution in a workflow run.
+// Ref: #/components/schemas/job
+type Job struct {
+	// The id of the job.
+	ID int64 `json:"id"`
+	// The id of the associated workflow run.
+	RunID  int64  `json:"run_id"`
+	RunURL string `json:"run_url"`
+	// Attempt number of the associated workflow run, 1 for first attempt and higher if the workflow was
+	// re-run.
+	RunAttempt OptInt `json:"run_attempt"`
+	NodeID     string `json:"node_id"`
+	// The SHA of the commit that is being run.
+	HeadSha string    `json:"head_sha"`
+	URL     string    `json:"url"`
+	HTMLURL NilString `json:"html_url"`
+	// The phase of the lifecycle that the job is currently in.
+	Status JobStatus `json:"status"`
+	// The outcome of the job.
+	Conclusion NilJobConclusion `json:"conclusion"`
+	// The time that the job created, in ISO 8601 format.
+	CreatedAt time.Time `json:"created_at"`
+	// The time that the job started, in ISO 8601 format.
+	StartedAt time.Time `json:"started_at"`
+	// The time that the job finished, in ISO 8601 format.
+	CompletedAt NilDateTime `json:"completed_at"`
+	// The name of the job.
+	Name string `json:"name"`
+	// Steps in this job.
+	Steps       []JobStepsItem `json:"steps"`
+	CheckRunURL string         `json:"check_run_url"`
+	// Labels for the workflow job. Specified by the "runs_on" attribute in the action's workflow file.
+	Labels []string `json:"labels"`
+	// The ID of the runner to which this job has been assigned. (If a runner hasn't yet been assigned,
+	// this will be null.).
+	RunnerID NilInt `json:"runner_id"`
+	// The name of the runner to which this job has been assigned. (If a runner hasn't yet been assigned,
+	// this will be null.).
+	RunnerName NilString `json:"runner_name"`
+	// The ID of the runner group to which this job has been assigned. (If a runner hasn't yet been
+	// assigned, this will be null.).
+	RunnerGroupID NilInt `json:"runner_group_id"`
+	// The name of the runner group to which this job has been assigned. (If a runner hasn't yet been
+	// assigned, this will be null.).
+	RunnerGroupName NilString `json:"runner_group_name"`
+	// The name of the workflow.
+	WorkflowName NilString `json:"workflow_name"`
+	// The name of the current branch.
+	HeadBranch NilString `json:"head_branch"`
+}
+
+// GetID returns the value of ID.
+func (s *Job) GetID() int64 {
+	return s.ID
+}
+
+// GetRunID returns the value of RunID.
+func (s *Job) GetRunID() int64 {
+	return s.RunID
+}
+
+// GetRunURL returns the value of RunURL.
+func (s *Job) GetRunURL() string {
+	return s.RunURL
+}
+
+// GetRunAttempt returns the value of RunAttempt.
+func (s *Job) GetRunAttempt() OptInt {
+	return s.RunAttempt
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *Job) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetHeadSha returns the value of HeadSha.
+func (s *Job) GetHeadSha() string {
+	return s.HeadSha
+}
+
+// GetURL returns the value of URL.
+func (s *Job) GetURL() string {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *Job) GetHTMLURL() NilString {
+	return s.HTMLURL
+}
+
+// GetStatus returns the value of Status.
+func (s *Job) GetStatus() JobStatus {
+	return s.Status
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *Job) GetConclusion() NilJobConclusion {
+	return s.Conclusion
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Job) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *Job) GetStartedAt() time.Time {
+	return s.StartedAt
+}
+
+// GetCompletedAt returns the value of CompletedAt.
+func (s *Job) GetCompletedAt() NilDateTime {
+	return s.CompletedAt
+}
+
+// GetName returns the value of Name.
+func (s *Job) GetName() string {
+	return s.Name
+}
+
+// GetSteps returns the value of Steps.
+func (s *Job) GetSteps() []JobStepsItem {
+	return s.Steps
+}
+
+// GetCheckRunURL returns the value of CheckRunURL.
+func (s *Job) GetCheckRunURL() string {
+	return s.CheckRunURL
+}
+
+// GetLabels returns the value of Labels.
+func (s *Job) GetLabels() []string {
+	return s.Labels
+}
+
+// GetRunnerID returns the value of RunnerID.
+func (s *Job) GetRunnerID() NilInt {
+	return s.RunnerID
+}
+
+// GetRunnerName returns the value of RunnerName.
+func (s *Job) GetRunnerName() NilString {
+	return s.RunnerName
+}
+
+// GetRunnerGroupID returns the value of RunnerGroupID.
+func (s *Job) GetRunnerGroupID() NilInt {
+	return s.RunnerGroupID
+}
+
+// GetRunnerGroupName returns the value of RunnerGroupName.
+func (s *Job) GetRunnerGroupName() NilString {
+	return s.RunnerGroupName
+}
+
+// GetWorkflowName returns the value of WorkflowName.
+func (s *Job) GetWorkflowName() NilString {
+	return s.WorkflowName
+}
+
+// GetHeadBranch returns the value of HeadBranch.
+func (s *Job) GetHeadBranch() NilString {
+	return s.HeadBranch
+}
+
+// SetID sets the value of ID.
+func (s *Job) SetID(val int64) {
+	s.ID = val
+}
+
+// SetRunID sets the value of RunID.
+func (s *Job) SetRunID(val int64) {
+	s.RunID = val
+}
+
+// SetRunURL sets the value of RunURL.
+func (s *Job) SetRunURL(val string) {
+	s.RunURL = val
+}
+
+// SetRunAttempt sets the value of RunAttempt.
+func (s *Job) SetRunAttempt(val OptInt) {
+	s.RunAttempt = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *Job) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetHeadSha sets the value of HeadSha.
+func (s *Job) SetHeadSha(val string) {
+	s.HeadSha = val
+}
+
+// SetURL sets the value of URL.
+func (s *Job) SetURL(val string) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *Job) SetHTMLURL(val NilString) {
+	s.HTMLURL = val
+}
+
+// SetStatus sets the value of Status.
+func (s *Job) SetStatus(val JobStatus) {
+	s.Status = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *Job) SetConclusion(val NilJobConclusion) {
+	s.Conclusion = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Job) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *Job) SetStartedAt(val time.Time) {
+	s.StartedAt = val
+}
+
+// SetCompletedAt sets the value of CompletedAt.
+func (s *Job) SetCompletedAt(val NilDateTime) {
+	s.CompletedAt = val
+}
+
+// SetName sets the value of Name.
+func (s *Job) SetName(val string) {
+	s.Name = val
+}
+
+// SetSteps sets the value of Steps.
+func (s *Job) SetSteps(val []JobStepsItem) {
+	s.Steps = val
+}
+
+// SetCheckRunURL sets the value of CheckRunURL.
+func (s *Job) SetCheckRunURL(val string) {
+	s.CheckRunURL = val
+}
+
+// SetLabels sets the value of Labels.
+func (s *Job) SetLabels(val []string) {
+	s.Labels = val
+}
+
+// SetRunnerID sets the value of RunnerID.
+func (s *Job) SetRunnerID(val NilInt) {
+	s.RunnerID = val
+}
+
+// SetRunnerName sets the value of RunnerName.
+func (s *Job) SetRunnerName(val NilString) {
+	s.RunnerName = val
+}
+
+// SetRunnerGroupID sets the value of RunnerGroupID.
+func (s *Job) SetRunnerGroupID(val NilInt) {
+	s.RunnerGroupID = val
+}
+
+// SetRunnerGroupName sets the value of RunnerGroupName.
+func (s *Job) SetRunnerGroupName(val NilString) {
+	s.RunnerGroupName = val
+}
+
+// SetWorkflowName sets the value of WorkflowName.
+func (s *Job) SetWorkflowName(val NilString) {
+	s.WorkflowName = val
+}
+
+// SetHeadBranch sets the value of HeadBranch.
+func (s *Job) SetHeadBranch(val NilString) {
+	s.HeadBranch = val
+}
+
+// The outcome of the job.
+type JobConclusion string
+
+const (
+	JobConclusionSuccess        JobConclusion = "success"
+	JobConclusionFailure        JobConclusion = "failure"
+	JobConclusionNeutral        JobConclusion = "neutral"
+	JobConclusionCancelled      JobConclusion = "cancelled"
+	JobConclusionSkipped        JobConclusion = "skipped"
+	JobConclusionTimedOut       JobConclusion = "timed_out"
+	JobConclusionActionRequired JobConclusion = "action_required"
+)
+
+// AllValues returns all JobConclusion values.
+func (JobConclusion) AllValues() []JobConclusion {
+	return []JobConclusion{
+		JobConclusionSuccess,
+		JobConclusionFailure,
+		JobConclusionNeutral,
+		JobConclusionCancelled,
+		JobConclusionSkipped,
+		JobConclusionTimedOut,
+		JobConclusionActionRequired,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s JobConclusion) MarshalText() ([]byte, error) {
+	switch s {
+	case JobConclusionSuccess:
+		return []byte(s), nil
+	case JobConclusionFailure:
+		return []byte(s), nil
+	case JobConclusionNeutral:
+		return []byte(s), nil
+	case JobConclusionCancelled:
+		return []byte(s), nil
+	case JobConclusionSkipped:
+		return []byte(s), nil
+	case JobConclusionTimedOut:
+		return []byte(s), nil
+	case JobConclusionActionRequired:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *JobConclusion) UnmarshalText(data []byte) error {
+	switch JobConclusion(data) {
+	case JobConclusionSuccess:
+		*s = JobConclusionSuccess
+		return nil
+	case JobConclusionFailure:
+		*s = JobConclusionFailure
+		return nil
+	case JobConclusionNeutral:
+		*s = JobConclusionNeutral
+		return nil
+	case JobConclusionCancelled:
+		*s = JobConclusionCancelled
+		return nil
+	case JobConclusionSkipped:
+		*s = JobConclusionSkipped
+		return nil
+	case JobConclusionTimedOut:
+		*s = JobConclusionTimedOut
+		return nil
+	case JobConclusionActionRequired:
+		*s = JobConclusionActionRequired
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// The phase of the lifecycle that the job is currently in.
+type JobStatus string
+
+const (
+	JobStatusQueued     JobStatus = "queued"
+	JobStatusInProgress JobStatus = "in_progress"
+	JobStatusCompleted  JobStatus = "completed"
+	JobStatusWaiting    JobStatus = "waiting"
+	JobStatusRequested  JobStatus = "requested"
+	JobStatusPending    JobStatus = "pending"
+)
+
+// AllValues returns all JobStatus values.
+func (JobStatus) AllValues() []JobStatus {
+	return []JobStatus{
+		JobStatusQueued,
+		JobStatusInProgress,
+		JobStatusCompleted,
+		JobStatusWaiting,
+		JobStatusRequested,
+		JobStatusPending,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s JobStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case JobStatusQueued:
+		return []byte(s), nil
+	case JobStatusInProgress:
+		return []byte(s), nil
+	case JobStatusCompleted:
+		return []byte(s), nil
+	case JobStatusWaiting:
+		return []byte(s), nil
+	case JobStatusRequested:
+		return []byte(s), nil
+	case JobStatusPending:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *JobStatus) UnmarshalText(data []byte) error {
+	switch JobStatus(data) {
+	case JobStatusQueued:
+		*s = JobStatusQueued
+		return nil
+	case JobStatusInProgress:
+		*s = JobStatusInProgress
+		return nil
+	case JobStatusCompleted:
+		*s = JobStatusCompleted
+		return nil
+	case JobStatusWaiting:
+		*s = JobStatusWaiting
+		return nil
+	case JobStatusRequested:
+		*s = JobStatusRequested
+		return nil
+	case JobStatusPending:
+		*s = JobStatusPending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type JobStepsItem struct {
+	// The phase of the lifecycle that the job is currently in.
+	Status JobStepsItemStatus `json:"status"`
+	// The outcome of the job.
+	Conclusion NilString `json:"conclusion"`
+	// The name of the job.
+	Name   string `json:"name"`
+	Number int    `json:"number"`
+	// The time that the step started, in ISO 8601 format.
+	StartedAt OptNilDateTime `json:"started_at"`
+	// The time that the job finished, in ISO 8601 format.
+	CompletedAt OptNilDateTime `json:"completed_at"`
+}
+
+// GetStatus returns the value of Status.
+func (s *JobStepsItem) GetStatus() JobStepsItemStatus {
+	return s.Status
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *JobStepsItem) GetConclusion() NilString {
+	return s.Conclusion
+}
+
+// GetName returns the value of Name.
+func (s *JobStepsItem) GetName() string {
+	return s.Name
+}
+
+// GetNumber returns the value of Number.
+func (s *JobStepsItem) GetNumber() int {
+	return s.Number
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *JobStepsItem) GetStartedAt() OptNilDateTime {
+	return s.StartedAt
+}
+
+// GetCompletedAt returns the value of CompletedAt.
+func (s *JobStepsItem) GetCompletedAt() OptNilDateTime {
+	return s.CompletedAt
+}
+
+// SetStatus sets the value of Status.
+func (s *JobStepsItem) SetStatus(val JobStepsItemStatus) {
+	s.Status = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *JobStepsItem) SetConclusion(val NilString) {
+	s.Conclusion = val
+}
+
+// SetName sets the value of Name.
+func (s *JobStepsItem) SetName(val string) {
+	s.Name = val
+}
+
+// SetNumber sets the value of Number.
+func (s *JobStepsItem) SetNumber(val int) {
+	s.Number = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *JobStepsItem) SetStartedAt(val OptNilDateTime) {
+	s.StartedAt = val
+}
+
+// SetCompletedAt sets the value of CompletedAt.
+func (s *JobStepsItem) SetCompletedAt(val OptNilDateTime) {
+	s.CompletedAt = val
+}
+
+// The phase of the lifecycle that the job is currently in.
+type JobStepsItemStatus string
+
+const (
+	JobStepsItemStatusQueued     JobStepsItemStatus = "queued"
+	JobStepsItemStatusInProgress JobStepsItemStatus = "in_progress"
+	JobStepsItemStatusCompleted  JobStepsItemStatus = "completed"
+)
+
+// AllValues returns all JobStepsItemStatus values.
+func (JobStepsItemStatus) AllValues() []JobStepsItemStatus {
+	return []JobStepsItemStatus{
+		JobStepsItemStatusQueued,
+		JobStepsItemStatusInProgress,
+		JobStepsItemStatusCompleted,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s JobStepsItemStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case JobStepsItemStatusQueued:
+		return []byte(s), nil
+	case JobStepsItemStatusInProgress:
+		return []byte(s), nil
+	case JobStepsItemStatusCompleted:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *JobStepsItemStatus) UnmarshalText(data []byte) error {
+	switch JobStepsItemStatus(data) {
+	case JobStepsItemStatusQueued:
+		*s = JobStepsItemStatusQueued
+		return nil
+	case JobStepsItemStatusInProgress:
+		*s = JobStepsItemStatusInProgress
+		return nil
+	case JobStepsItemStatusCompleted:
+		*s = JobStepsItemStatusCompleted
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Key.
 // Ref: #/components/schemas/key
 type Key struct {
@@ -27048,6 +27599,51 @@ func (o NilIssueType) Or(d IssueType) IssueType {
 func (*NilIssueType) orgsCreateIssueTypeRes() {}
 func (*NilIssueType) orgsUpdateIssueTypeRes() {}
 
+// NewNilJobConclusion returns new NilJobConclusion with value set to v.
+func NewNilJobConclusion(v JobConclusion) NilJobConclusion {
+	return NilJobConclusion{
+		Value: v,
+	}
+}
+
+// NilJobConclusion is nullable JobConclusion.
+type NilJobConclusion struct {
+	Value JobConclusion
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilJobConclusion) SetTo(v JobConclusion) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilJobConclusion) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilJobConclusion) SetToNull() {
+	o.Null = true
+	var v JobConclusion
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilJobConclusion) Get() (v JobConclusion, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilJobConclusion) Or(d JobConclusion) JobConclusion {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewNilNullableCollaborator returns new NilNullableCollaborator with value set to v.
 func NewNilNullableCollaborator(v NullableCollaborator) NilNullableCollaborator {
 	return NilNullableCollaborator{
@@ -27267,6 +27863,141 @@ func (o NilNullableMilestone) Get() (v NullableMilestone, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o NilNullableMilestone) Or(d NullableMilestone) NullableMilestone {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilNullableSimpleCommit returns new NilNullableSimpleCommit with value set to v.
+func NewNilNullableSimpleCommit(v NullableSimpleCommit) NilNullableSimpleCommit {
+	return NilNullableSimpleCommit{
+		Value: v,
+	}
+}
+
+// NilNullableSimpleCommit is nullable NullableSimpleCommit.
+type NilNullableSimpleCommit struct {
+	Value NullableSimpleCommit
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilNullableSimpleCommit) SetTo(v NullableSimpleCommit) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilNullableSimpleCommit) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilNullableSimpleCommit) SetToNull() {
+	o.Null = true
+	var v NullableSimpleCommit
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilNullableSimpleCommit) Get() (v NullableSimpleCommit, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilNullableSimpleCommit) Or(d NullableSimpleCommit) NullableSimpleCommit {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilNullableSimpleCommitAuthor returns new NilNullableSimpleCommitAuthor with value set to v.
+func NewNilNullableSimpleCommitAuthor(v NullableSimpleCommitAuthor) NilNullableSimpleCommitAuthor {
+	return NilNullableSimpleCommitAuthor{
+		Value: v,
+	}
+}
+
+// NilNullableSimpleCommitAuthor is nullable NullableSimpleCommitAuthor.
+type NilNullableSimpleCommitAuthor struct {
+	Value NullableSimpleCommitAuthor
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilNullableSimpleCommitAuthor) SetTo(v NullableSimpleCommitAuthor) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilNullableSimpleCommitAuthor) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilNullableSimpleCommitAuthor) SetToNull() {
+	o.Null = true
+	var v NullableSimpleCommitAuthor
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilNullableSimpleCommitAuthor) Get() (v NullableSimpleCommitAuthor, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilNullableSimpleCommitAuthor) Or(d NullableSimpleCommitAuthor) NullableSimpleCommitAuthor {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilNullableSimpleCommitCommitter returns new NilNullableSimpleCommitCommitter with value set to v.
+func NewNilNullableSimpleCommitCommitter(v NullableSimpleCommitCommitter) NilNullableSimpleCommitCommitter {
+	return NilNullableSimpleCommitCommitter{
+		Value: v,
+	}
+}
+
+// NilNullableSimpleCommitCommitter is nullable NullableSimpleCommitCommitter.
+type NilNullableSimpleCommitCommitter struct {
+	Value NullableSimpleCommitCommitter
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilNullableSimpleCommitCommitter) SetTo(v NullableSimpleCommitCommitter) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilNullableSimpleCommitCommitter) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilNullableSimpleCommitCommitter) SetToNull() {
+	o.Null = true
+	var v NullableSimpleCommitCommitter
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilNullableSimpleCommitCommitter) Get() (v NullableSimpleCommitCommitter, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilNullableSimpleCommitCommitter) Or(d NullableSimpleCommitCommitter) NullableSimpleCommitCommitter {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -29376,6 +30107,139 @@ func (s *NullablePinnedIssueComment) SetPinnedAt(val time.Time) {
 // SetPinnedBy sets the value of PinnedBy.
 func (s *NullablePinnedIssueComment) SetPinnedBy(val NilNullableSimpleUser) {
 	s.PinnedBy = val
+}
+
+// A commit.
+// Ref: #/components/schemas/nullable-simple-commit
+type NullableSimpleCommit struct {
+	// SHA for the commit.
+	ID string `json:"id"`
+	// SHA for the commit's tree.
+	TreeID string `json:"tree_id"`
+	// Message describing the purpose of the commit.
+	Message string `json:"message"`
+	// Timestamp of the commit.
+	Timestamp time.Time `json:"timestamp"`
+	// Information about the Git author.
+	Author NilNullableSimpleCommitAuthor `json:"author"`
+	// Information about the Git committer.
+	Committer NilNullableSimpleCommitCommitter `json:"committer"`
+}
+
+// GetID returns the value of ID.
+func (s *NullableSimpleCommit) GetID() string {
+	return s.ID
+}
+
+// GetTreeID returns the value of TreeID.
+func (s *NullableSimpleCommit) GetTreeID() string {
+	return s.TreeID
+}
+
+// GetMessage returns the value of Message.
+func (s *NullableSimpleCommit) GetMessage() string {
+	return s.Message
+}
+
+// GetTimestamp returns the value of Timestamp.
+func (s *NullableSimpleCommit) GetTimestamp() time.Time {
+	return s.Timestamp
+}
+
+// GetAuthor returns the value of Author.
+func (s *NullableSimpleCommit) GetAuthor() NilNullableSimpleCommitAuthor {
+	return s.Author
+}
+
+// GetCommitter returns the value of Committer.
+func (s *NullableSimpleCommit) GetCommitter() NilNullableSimpleCommitCommitter {
+	return s.Committer
+}
+
+// SetID sets the value of ID.
+func (s *NullableSimpleCommit) SetID(val string) {
+	s.ID = val
+}
+
+// SetTreeID sets the value of TreeID.
+func (s *NullableSimpleCommit) SetTreeID(val string) {
+	s.TreeID = val
+}
+
+// SetMessage sets the value of Message.
+func (s *NullableSimpleCommit) SetMessage(val string) {
+	s.Message = val
+}
+
+// SetTimestamp sets the value of Timestamp.
+func (s *NullableSimpleCommit) SetTimestamp(val time.Time) {
+	s.Timestamp = val
+}
+
+// SetAuthor sets the value of Author.
+func (s *NullableSimpleCommit) SetAuthor(val NilNullableSimpleCommitAuthor) {
+	s.Author = val
+}
+
+// SetCommitter sets the value of Committer.
+func (s *NullableSimpleCommit) SetCommitter(val NilNullableSimpleCommitCommitter) {
+	s.Committer = val
+}
+
+// Information about the Git author.
+type NullableSimpleCommitAuthor struct {
+	// Name of the commit's author.
+	Name string `json:"name"`
+	// Git email address of the commit's author.
+	Email string `json:"email"`
+}
+
+// GetName returns the value of Name.
+func (s *NullableSimpleCommitAuthor) GetName() string {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *NullableSimpleCommitAuthor) GetEmail() string {
+	return s.Email
+}
+
+// SetName sets the value of Name.
+func (s *NullableSimpleCommitAuthor) SetName(val string) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *NullableSimpleCommitAuthor) SetEmail(val string) {
+	s.Email = val
+}
+
+// Information about the Git committer.
+type NullableSimpleCommitCommitter struct {
+	// Name of the commit's committer.
+	Name string `json:"name"`
+	// Git email address of the commit's committer.
+	Email string `json:"email"`
+}
+
+// GetName returns the value of Name.
+func (s *NullableSimpleCommitCommitter) GetName() string {
+	return s.Name
+}
+
+// GetEmail returns the value of Email.
+func (s *NullableSimpleCommitCommitter) GetEmail() string {
+	return s.Email
+}
+
+// SetName sets the value of Name.
+func (s *NullableSimpleCommitCommitter) SetName(val string) {
+	s.Name = val
+}
+
+// SetEmail sets the value of Email.
+func (s *NullableSimpleCommitCommitter) SetEmail(val string) {
+	s.Email = val
 }
 
 // A GitHub user.
@@ -39850,6 +40714,74 @@ func (o OptNilPullsUpdateBranchReq) Or(d PullsUpdateBranchReq) PullsUpdateBranch
 	return d
 }
 
+// NewOptNilReferencedWorkflowArray returns new OptNilReferencedWorkflowArray with value set to v.
+func NewOptNilReferencedWorkflowArray(v []ReferencedWorkflow) OptNilReferencedWorkflowArray {
+	return OptNilReferencedWorkflowArray{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilReferencedWorkflowArray is optional nullable []ReferencedWorkflow.
+type OptNilReferencedWorkflowArray struct {
+	Value []ReferencedWorkflow
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilReferencedWorkflowArray was set.
+func (o OptNilReferencedWorkflowArray) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilReferencedWorkflowArray) Reset() {
+	var v []ReferencedWorkflow
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilReferencedWorkflowArray) SetTo(v []ReferencedWorkflow) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilReferencedWorkflowArray) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilReferencedWorkflowArray) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v []ReferencedWorkflow
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilReferencedWorkflowArray) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilReferencedWorkflowArray) Get() (v []ReferencedWorkflow, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilReferencedWorkflowArray) Or(d []ReferencedWorkflow) []ReferencedWorkflow {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilReposCreateForkReq returns new OptNilReposCreateForkReq with value set to v.
 func NewOptNilReposCreateForkReq(v ReposCreateForkReq) OptNilReposCreateForkReq {
 	return OptNilReposCreateForkReq{
@@ -44634,6 +45566,52 @@ func (o OptSecurityAndAnalysisSecretScanningValidityChecksStatus) Get() (v Secur
 
 // Or returns value if set, or given parameter if does not.
 func (o OptSecurityAndAnalysisSecretScanningValidityChecksStatus) Or(d SecurityAndAnalysisSecretScanningValidityChecksStatus) SecurityAndAnalysisSecretScanningValidityChecksStatus {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptSimpleUser returns new OptSimpleUser with value set to v.
+func NewOptSimpleUser(v SimpleUser) OptSimpleUser {
+	return OptSimpleUser{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptSimpleUser is optional SimpleUser.
+type OptSimpleUser struct {
+	Value SimpleUser
+	Set   bool
+}
+
+// IsSet returns true if OptSimpleUser was set.
+func (o OptSimpleUser) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptSimpleUser) Reset() {
+	var v SimpleUser
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptSimpleUser) SetTo(v SimpleUser) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptSimpleUser) Get() (v SimpleUser, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptSimpleUser) Or(d SimpleUser) SimpleUser {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -56668,6 +57646,44 @@ func (s *ReactionsListForPullRequestReviewCommentOKHeaders) SetResponse(val []Re
 }
 
 func (*ReactionsListForPullRequestReviewCommentOKHeaders) reactionsListForPullRequestReviewCommentRes() {
+}
+
+// A workflow referenced/reused by the initial caller workflow.
+// Ref: #/components/schemas/referenced-workflow
+type ReferencedWorkflow struct {
+	Path string    `json:"path"`
+	Sha  string    `json:"sha"`
+	Ref  OptString `json:"ref"`
+}
+
+// GetPath returns the value of Path.
+func (s *ReferencedWorkflow) GetPath() string {
+	return s.Path
+}
+
+// GetSha returns the value of Sha.
+func (s *ReferencedWorkflow) GetSha() string {
+	return s.Sha
+}
+
+// GetRef returns the value of Ref.
+func (s *ReferencedWorkflow) GetRef() OptString {
+	return s.Ref
+}
+
+// SetPath sets the value of Path.
+func (s *ReferencedWorkflow) SetPath(val string) {
+	s.Path = val
+}
+
+// SetSha sets the value of Sha.
+func (s *ReferencedWorkflow) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetRef sets the value of Ref.
+func (s *ReferencedWorkflow) SetRef(val OptString) {
+	s.Ref = val
 }
 
 // Repo Search Result Item.
@@ -71228,3 +72244,593 @@ func NewFloat64WebhookConfigInsecureSsl(v float64) WebhookConfigInsecureSsl {
 type WebhookConfigSecret string
 
 type WebhookConfigURL url.URL
+
+// A GitHub Actions workflow.
+// Ref: #/components/schemas/workflow
+type Workflow struct {
+	ID        int           `json:"id"`
+	NodeID    string        `json:"node_id"`
+	Name      string        `json:"name"`
+	Path      string        `json:"path"`
+	State     WorkflowState `json:"state"`
+	CreatedAt string        `json:"created_at"`
+	UpdatedAt string        `json:"updated_at"`
+	URL       string        `json:"url"`
+	HTMLURL   string        `json:"html_url"`
+	BadgeURL  string        `json:"badge_url"`
+}
+
+// GetID returns the value of ID.
+func (s *Workflow) GetID() int {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *Workflow) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetName returns the value of Name.
+func (s *Workflow) GetName() string {
+	return s.Name
+}
+
+// GetPath returns the value of Path.
+func (s *Workflow) GetPath() string {
+	return s.Path
+}
+
+// GetState returns the value of State.
+func (s *Workflow) GetState() WorkflowState {
+	return s.State
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Workflow) GetCreatedAt() string {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *Workflow) GetUpdatedAt() string {
+	return s.UpdatedAt
+}
+
+// GetURL returns the value of URL.
+func (s *Workflow) GetURL() string {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *Workflow) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// GetBadgeURL returns the value of BadgeURL.
+func (s *Workflow) GetBadgeURL() string {
+	return s.BadgeURL
+}
+
+// SetID sets the value of ID.
+func (s *Workflow) SetID(val int) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *Workflow) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetName sets the value of Name.
+func (s *Workflow) SetName(val string) {
+	s.Name = val
+}
+
+// SetPath sets the value of Path.
+func (s *Workflow) SetPath(val string) {
+	s.Path = val
+}
+
+// SetState sets the value of State.
+func (s *Workflow) SetState(val WorkflowState) {
+	s.State = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Workflow) SetCreatedAt(val string) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *Workflow) SetUpdatedAt(val string) {
+	s.UpdatedAt = val
+}
+
+// SetURL sets the value of URL.
+func (s *Workflow) SetURL(val string) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *Workflow) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+// SetBadgeURL sets the value of BadgeURL.
+func (s *Workflow) SetBadgeURL(val string) {
+	s.BadgeURL = val
+}
+
+// An invocation of a workflow.
+// Ref: #/components/schemas/workflow-run
+type WorkflowRun struct {
+	// The ID of the workflow run.
+	ID int64 `json:"id"`
+	// The name of the workflow run.
+	Name   OptNilString `json:"name"`
+	NodeID string       `json:"node_id"`
+	// The ID of the associated check suite.
+	CheckSuiteID OptInt64 `json:"check_suite_id"`
+	// The node ID of the associated check suite.
+	CheckSuiteNodeID OptString `json:"check_suite_node_id"`
+	HeadBranch       NilString `json:"head_branch"`
+	// The SHA of the head commit that points to the version of the workflow being run.
+	HeadSha string `json:"head_sha"`
+	// The full path of the workflow.
+	Path string `json:"path"`
+	// The auto incrementing run number for the workflow run.
+	RunNumber int `json:"run_number"`
+	// Attempt number of the run, 1 for first attempt and higher if the workflow was re-run.
+	RunAttempt          OptInt                        `json:"run_attempt"`
+	ReferencedWorkflows OptNilReferencedWorkflowArray `json:"referenced_workflows"`
+	Event               string                        `json:"event"`
+	Status              NilString                     `json:"status"`
+	Conclusion          NilString                     `json:"conclusion"`
+	// The ID of the parent workflow.
+	WorkflowID int `json:"workflow_id"`
+	// The URL to the workflow run.
+	URL     string `json:"url"`
+	HTMLURL string `json:"html_url"`
+	// Pull requests that are open with a `head_sha` or `head_branch` that matches the workflow run. The
+	// returned pull requests do not necessarily indicate pull requests that triggered the run.
+	PullRequests    []PullRequestMinimal `json:"pull_requests"`
+	CreatedAt       time.Time            `json:"created_at"`
+	UpdatedAt       time.Time            `json:"updated_at"`
+	Actor           OptSimpleUser        `json:"actor"`
+	TriggeringActor OptSimpleUser        `json:"triggering_actor"`
+	// The start time of the latest run. Resets on re-run.
+	RunStartedAt OptDateTime `json:"run_started_at"`
+	// The URL to the jobs for the workflow run.
+	JobsURL string `json:"jobs_url"`
+	// The URL to download the logs for the workflow run.
+	LogsURL string `json:"logs_url"`
+	// The URL to the associated check suite.
+	CheckSuiteURL string `json:"check_suite_url"`
+	// The URL to the artifacts for the workflow run.
+	ArtifactsURL string `json:"artifacts_url"`
+	// The URL to cancel the workflow run.
+	CancelURL string `json:"cancel_url"`
+	// The URL to rerun the workflow run.
+	RerunURL string `json:"rerun_url"`
+	// The URL to the previous attempted run of this workflow, if one exists.
+	PreviousAttemptURL OptNilString `json:"previous_attempt_url"`
+	// The URL to the workflow.
+	WorkflowURL    string                  `json:"workflow_url"`
+	HeadCommit     NilNullableSimpleCommit `json:"head_commit"`
+	Repository     MinimalRepository       `json:"repository"`
+	HeadRepository MinimalRepository       `json:"head_repository"`
+	// The event-specific title associated with the run or the run-name if set, or the value of `run-name`
+	// if it is set in the workflow.
+	DisplayTitle string `json:"display_title"`
+}
+
+// GetID returns the value of ID.
+func (s *WorkflowRun) GetID() int64 {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *WorkflowRun) GetName() OptNilString {
+	return s.Name
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *WorkflowRun) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetCheckSuiteID returns the value of CheckSuiteID.
+func (s *WorkflowRun) GetCheckSuiteID() OptInt64 {
+	return s.CheckSuiteID
+}
+
+// GetCheckSuiteNodeID returns the value of CheckSuiteNodeID.
+func (s *WorkflowRun) GetCheckSuiteNodeID() OptString {
+	return s.CheckSuiteNodeID
+}
+
+// GetHeadBranch returns the value of HeadBranch.
+func (s *WorkflowRun) GetHeadBranch() NilString {
+	return s.HeadBranch
+}
+
+// GetHeadSha returns the value of HeadSha.
+func (s *WorkflowRun) GetHeadSha() string {
+	return s.HeadSha
+}
+
+// GetPath returns the value of Path.
+func (s *WorkflowRun) GetPath() string {
+	return s.Path
+}
+
+// GetRunNumber returns the value of RunNumber.
+func (s *WorkflowRun) GetRunNumber() int {
+	return s.RunNumber
+}
+
+// GetRunAttempt returns the value of RunAttempt.
+func (s *WorkflowRun) GetRunAttempt() OptInt {
+	return s.RunAttempt
+}
+
+// GetReferencedWorkflows returns the value of ReferencedWorkflows.
+func (s *WorkflowRun) GetReferencedWorkflows() OptNilReferencedWorkflowArray {
+	return s.ReferencedWorkflows
+}
+
+// GetEvent returns the value of Event.
+func (s *WorkflowRun) GetEvent() string {
+	return s.Event
+}
+
+// GetStatus returns the value of Status.
+func (s *WorkflowRun) GetStatus() NilString {
+	return s.Status
+}
+
+// GetConclusion returns the value of Conclusion.
+func (s *WorkflowRun) GetConclusion() NilString {
+	return s.Conclusion
+}
+
+// GetWorkflowID returns the value of WorkflowID.
+func (s *WorkflowRun) GetWorkflowID() int {
+	return s.WorkflowID
+}
+
+// GetURL returns the value of URL.
+func (s *WorkflowRun) GetURL() string {
+	return s.URL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *WorkflowRun) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// GetPullRequests returns the value of PullRequests.
+func (s *WorkflowRun) GetPullRequests() []PullRequestMinimal {
+	return s.PullRequests
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *WorkflowRun) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *WorkflowRun) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetActor returns the value of Actor.
+func (s *WorkflowRun) GetActor() OptSimpleUser {
+	return s.Actor
+}
+
+// GetTriggeringActor returns the value of TriggeringActor.
+func (s *WorkflowRun) GetTriggeringActor() OptSimpleUser {
+	return s.TriggeringActor
+}
+
+// GetRunStartedAt returns the value of RunStartedAt.
+func (s *WorkflowRun) GetRunStartedAt() OptDateTime {
+	return s.RunStartedAt
+}
+
+// GetJobsURL returns the value of JobsURL.
+func (s *WorkflowRun) GetJobsURL() string {
+	return s.JobsURL
+}
+
+// GetLogsURL returns the value of LogsURL.
+func (s *WorkflowRun) GetLogsURL() string {
+	return s.LogsURL
+}
+
+// GetCheckSuiteURL returns the value of CheckSuiteURL.
+func (s *WorkflowRun) GetCheckSuiteURL() string {
+	return s.CheckSuiteURL
+}
+
+// GetArtifactsURL returns the value of ArtifactsURL.
+func (s *WorkflowRun) GetArtifactsURL() string {
+	return s.ArtifactsURL
+}
+
+// GetCancelURL returns the value of CancelURL.
+func (s *WorkflowRun) GetCancelURL() string {
+	return s.CancelURL
+}
+
+// GetRerunURL returns the value of RerunURL.
+func (s *WorkflowRun) GetRerunURL() string {
+	return s.RerunURL
+}
+
+// GetPreviousAttemptURL returns the value of PreviousAttemptURL.
+func (s *WorkflowRun) GetPreviousAttemptURL() OptNilString {
+	return s.PreviousAttemptURL
+}
+
+// GetWorkflowURL returns the value of WorkflowURL.
+func (s *WorkflowRun) GetWorkflowURL() string {
+	return s.WorkflowURL
+}
+
+// GetHeadCommit returns the value of HeadCommit.
+func (s *WorkflowRun) GetHeadCommit() NilNullableSimpleCommit {
+	return s.HeadCommit
+}
+
+// GetRepository returns the value of Repository.
+func (s *WorkflowRun) GetRepository() MinimalRepository {
+	return s.Repository
+}
+
+// GetHeadRepository returns the value of HeadRepository.
+func (s *WorkflowRun) GetHeadRepository() MinimalRepository {
+	return s.HeadRepository
+}
+
+// GetDisplayTitle returns the value of DisplayTitle.
+func (s *WorkflowRun) GetDisplayTitle() string {
+	return s.DisplayTitle
+}
+
+// SetID sets the value of ID.
+func (s *WorkflowRun) SetID(val int64) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *WorkflowRun) SetName(val OptNilString) {
+	s.Name = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *WorkflowRun) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetCheckSuiteID sets the value of CheckSuiteID.
+func (s *WorkflowRun) SetCheckSuiteID(val OptInt64) {
+	s.CheckSuiteID = val
+}
+
+// SetCheckSuiteNodeID sets the value of CheckSuiteNodeID.
+func (s *WorkflowRun) SetCheckSuiteNodeID(val OptString) {
+	s.CheckSuiteNodeID = val
+}
+
+// SetHeadBranch sets the value of HeadBranch.
+func (s *WorkflowRun) SetHeadBranch(val NilString) {
+	s.HeadBranch = val
+}
+
+// SetHeadSha sets the value of HeadSha.
+func (s *WorkflowRun) SetHeadSha(val string) {
+	s.HeadSha = val
+}
+
+// SetPath sets the value of Path.
+func (s *WorkflowRun) SetPath(val string) {
+	s.Path = val
+}
+
+// SetRunNumber sets the value of RunNumber.
+func (s *WorkflowRun) SetRunNumber(val int) {
+	s.RunNumber = val
+}
+
+// SetRunAttempt sets the value of RunAttempt.
+func (s *WorkflowRun) SetRunAttempt(val OptInt) {
+	s.RunAttempt = val
+}
+
+// SetReferencedWorkflows sets the value of ReferencedWorkflows.
+func (s *WorkflowRun) SetReferencedWorkflows(val OptNilReferencedWorkflowArray) {
+	s.ReferencedWorkflows = val
+}
+
+// SetEvent sets the value of Event.
+func (s *WorkflowRun) SetEvent(val string) {
+	s.Event = val
+}
+
+// SetStatus sets the value of Status.
+func (s *WorkflowRun) SetStatus(val NilString) {
+	s.Status = val
+}
+
+// SetConclusion sets the value of Conclusion.
+func (s *WorkflowRun) SetConclusion(val NilString) {
+	s.Conclusion = val
+}
+
+// SetWorkflowID sets the value of WorkflowID.
+func (s *WorkflowRun) SetWorkflowID(val int) {
+	s.WorkflowID = val
+}
+
+// SetURL sets the value of URL.
+func (s *WorkflowRun) SetURL(val string) {
+	s.URL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *WorkflowRun) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+// SetPullRequests sets the value of PullRequests.
+func (s *WorkflowRun) SetPullRequests(val []PullRequestMinimal) {
+	s.PullRequests = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *WorkflowRun) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *WorkflowRun) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetActor sets the value of Actor.
+func (s *WorkflowRun) SetActor(val OptSimpleUser) {
+	s.Actor = val
+}
+
+// SetTriggeringActor sets the value of TriggeringActor.
+func (s *WorkflowRun) SetTriggeringActor(val OptSimpleUser) {
+	s.TriggeringActor = val
+}
+
+// SetRunStartedAt sets the value of RunStartedAt.
+func (s *WorkflowRun) SetRunStartedAt(val OptDateTime) {
+	s.RunStartedAt = val
+}
+
+// SetJobsURL sets the value of JobsURL.
+func (s *WorkflowRun) SetJobsURL(val string) {
+	s.JobsURL = val
+}
+
+// SetLogsURL sets the value of LogsURL.
+func (s *WorkflowRun) SetLogsURL(val string) {
+	s.LogsURL = val
+}
+
+// SetCheckSuiteURL sets the value of CheckSuiteURL.
+func (s *WorkflowRun) SetCheckSuiteURL(val string) {
+	s.CheckSuiteURL = val
+}
+
+// SetArtifactsURL sets the value of ArtifactsURL.
+func (s *WorkflowRun) SetArtifactsURL(val string) {
+	s.ArtifactsURL = val
+}
+
+// SetCancelURL sets the value of CancelURL.
+func (s *WorkflowRun) SetCancelURL(val string) {
+	s.CancelURL = val
+}
+
+// SetRerunURL sets the value of RerunURL.
+func (s *WorkflowRun) SetRerunURL(val string) {
+	s.RerunURL = val
+}
+
+// SetPreviousAttemptURL sets the value of PreviousAttemptURL.
+func (s *WorkflowRun) SetPreviousAttemptURL(val OptNilString) {
+	s.PreviousAttemptURL = val
+}
+
+// SetWorkflowURL sets the value of WorkflowURL.
+func (s *WorkflowRun) SetWorkflowURL(val string) {
+	s.WorkflowURL = val
+}
+
+// SetHeadCommit sets the value of HeadCommit.
+func (s *WorkflowRun) SetHeadCommit(val NilNullableSimpleCommit) {
+	s.HeadCommit = val
+}
+
+// SetRepository sets the value of Repository.
+func (s *WorkflowRun) SetRepository(val MinimalRepository) {
+	s.Repository = val
+}
+
+// SetHeadRepository sets the value of HeadRepository.
+func (s *WorkflowRun) SetHeadRepository(val MinimalRepository) {
+	s.HeadRepository = val
+}
+
+// SetDisplayTitle sets the value of DisplayTitle.
+func (s *WorkflowRun) SetDisplayTitle(val string) {
+	s.DisplayTitle = val
+}
+
+type WorkflowState string
+
+const (
+	WorkflowStateActive             WorkflowState = "active"
+	WorkflowStateDeleted            WorkflowState = "deleted"
+	WorkflowStateDisabledFork       WorkflowState = "disabled_fork"
+	WorkflowStateDisabledInactivity WorkflowState = "disabled_inactivity"
+	WorkflowStateDisabledManually   WorkflowState = "disabled_manually"
+)
+
+// AllValues returns all WorkflowState values.
+func (WorkflowState) AllValues() []WorkflowState {
+	return []WorkflowState{
+		WorkflowStateActive,
+		WorkflowStateDeleted,
+		WorkflowStateDisabledFork,
+		WorkflowStateDisabledInactivity,
+		WorkflowStateDisabledManually,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s WorkflowState) MarshalText() ([]byte, error) {
+	switch s {
+	case WorkflowStateActive:
+		return []byte(s), nil
+	case WorkflowStateDeleted:
+		return []byte(s), nil
+	case WorkflowStateDisabledFork:
+		return []byte(s), nil
+	case WorkflowStateDisabledInactivity:
+		return []byte(s), nil
+	case WorkflowStateDisabledManually:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *WorkflowState) UnmarshalText(data []byte) error {
+	switch WorkflowState(data) {
+	case WorkflowStateActive:
+		*s = WorkflowStateActive
+		return nil
+	case WorkflowStateDeleted:
+		*s = WorkflowStateDeleted
+		return nil
+	case WorkflowStateDisabledFork:
+		*s = WorkflowStateDisabledFork
+		return nil
+	case WorkflowStateDisabledInactivity:
+		*s = WorkflowStateDisabledInactivity
+		return nil
+	case WorkflowStateDisabledManually:
+		*s = WorkflowStateDisabledManually
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}

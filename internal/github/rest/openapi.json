@@ -5497,6 +5497,138 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/actions/jobs/{job_id}": {
+      "get": {
+        "summary": "Get a job for a workflow run",
+        "description": "Gets a specific job in a workflow run.\n\nAnyone with read access to the repository can use this endpoint.\n\nIf the repository is private, OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/get-job-for-workflow-run",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/workflow-jobs#get-a-job-for-a-workflow-run"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/job-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/job"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "workflow-jobs"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/runs/{run_id}": {
+      "get": {
+        "summary": "Get a workflow run",
+        "description": "Gets a specific workflow run.\n\nAnyone with read access to the repository can use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/get-workflow-run",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/workflow-runs#get-a-workflow-run"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/run-id"
+          },
+          {
+            "$ref": "#/components/parameters/exclude-pull-requests"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workflow-run"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "workflow-runs"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/workflows/{workflow_id}": {
+      "get": {
+        "summary": "Get a workflow",
+        "description": "Gets a specific workflow. You can replace `workflow_id` with the workflow\nfile name. For example, you could use `main.yaml`.\n\nAnyone with read access to the repository can use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/get-workflow",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/workflows#get-a-workflow"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/workflow-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/workflow"
+                }
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "workflows"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/assignees": {
       "get": {
         "summary": "List assignees",
@@ -25012,6 +25144,14 @@
           "type": "string"
         }
       },
+      "exclude-pull-requests": {
+        "name": "exclude_pull_requests",
+        "description": "If `true` pull requests are omitted from the response (empty array).",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
       "git-ref-only": {
         "name": "ref",
         "description": "The Git reference. For more information, see \"[Git References](https://git-scm.com/book/en/v2/Git-Internals-Git-References)\" in the Git documentation.",
@@ -25082,6 +25222,16 @@
         "in": "query",
         "schema": {
           "type": "string"
+        }
+      },
+      "job-id": {
+        "name": "job_id",
+        "description": "The unique identifier of the job.",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "format": "int64"
         }
       },
       "key-id": {
@@ -25256,6 +25406,15 @@
           "type": "string"
         }
       },
+      "run-id": {
+        "name": "run_id",
+        "description": "The unique identifier of the workflow run.",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
       "search-type": {
         "name": "search_type",
         "description": "The type of search to perform on issues. When not specified, the default is lexical search.\n\n- `semantic` — performs a pure semantic (vector) search using embedding-based understanding.\n- `hybrid` — combines semantic search with lexical search for best results.\n\nSemantic and hybrid search require authentication and are rate limited to 10 requests per minute.\nOnly applies to issue searches (`/search/issues`).",
@@ -25359,6 +25518,15 @@
         "name": "status",
         "description": "Returns webhook deliveries filtered by delivery outcome classification based on `status_code` range. A `status` of `success` returns deliveries with a `status_code` in the 200-399 range (inclusive). A `status` of `failure` returns deliveries with a `status_code` in the 400-599 range (inclusive).",
         "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "workflow-id": {
+        "name": "workflow_id",
+        "in": "path",
+        "description": "The ID of the workflow. You can also pass the workflow file name as a string.",
+        "required": true,
         "schema": {
           "type": "string"
         }
@@ -30463,6 +30631,233 @@
           "is_enabled"
         ]
       },
+      "job": {
+        "title": "Job",
+        "description": "Information of a job execution in a workflow run",
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "The id of the job.",
+            "example": 21,
+            "type": "integer",
+            "format": "int64"
+          },
+          "run_id": {
+            "description": "The id of the associated workflow run.",
+            "example": 5,
+            "type": "integer",
+            "format": "int64"
+          },
+          "run_url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/actions/runs/5"
+          },
+          "run_attempt": {
+            "type": "integer",
+            "description": "Attempt number of the associated workflow run, 1 for first attempt and higher if the workflow was re-run.",
+            "example": 1
+          },
+          "node_id": {
+            "type": "string",
+            "example": "MDg6Q2hlY2tSdW40"
+          },
+          "head_sha": {
+            "description": "The SHA of the commit that is being run.",
+            "example": "009b8a3a9ccbb128af87f9b1c0f4c62e8a304f6d",
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/actions/jobs/21"
+          },
+          "html_url": {
+            "type": "string",
+            "example": "https://github.com/github/hello-world/runs/4",
+            "nullable": true
+          },
+          "status": {
+            "description": "The phase of the lifecycle that the job is currently in.",
+            "example": "queued",
+            "type": "string",
+            "enum": [
+              "queued",
+              "in_progress",
+              "completed",
+              "waiting",
+              "requested",
+              "pending"
+            ]
+          },
+          "conclusion": {
+            "description": "The outcome of the job.",
+            "example": "success",
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "success",
+              "failure",
+              "neutral",
+              "cancelled",
+              "skipped",
+              "timed_out",
+              "action_required"
+            ]
+          },
+          "created_at": {
+            "description": "The time that the job created, in ISO 8601 format.",
+            "example": "2019-08-08T08:00:00-07:00",
+            "format": "date-time",
+            "type": "string"
+          },
+          "started_at": {
+            "description": "The time that the job started, in ISO 8601 format.",
+            "example": "2019-08-08T08:00:00-07:00",
+            "format": "date-time",
+            "type": "string"
+          },
+          "completed_at": {
+            "description": "The time that the job finished, in ISO 8601 format.",
+            "example": "2019-08-08T08:00:00-07:00",
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "description": "The name of the job.",
+            "example": "test-coverage",
+            "type": "string"
+          },
+          "steps": {
+            "description": "Steps in this job.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "status",
+                "conclusion",
+                "number"
+              ],
+              "properties": {
+                "status": {
+                  "description": "The phase of the lifecycle that the job is currently in.",
+                  "example": "queued",
+                  "type": "string",
+                  "enum": [
+                    "queued",
+                    "in_progress",
+                    "completed"
+                  ]
+                },
+                "conclusion": {
+                  "description": "The outcome of the job.",
+                  "example": "success",
+                  "type": "string",
+                  "nullable": true
+                },
+                "name": {
+                  "description": "The name of the job.",
+                  "example": "test-coverage",
+                  "type": "string"
+                },
+                "number": {
+                  "type": "integer",
+                  "example": 1
+                },
+                "started_at": {
+                  "description": "The time that the step started, in ISO 8601 format.",
+                  "example": "2019-08-08T08:00:00-07:00",
+                  "format": "date-time",
+                  "type": "string",
+                  "nullable": true
+                },
+                "completed_at": {
+                  "description": "The time that the job finished, in ISO 8601 format.",
+                  "example": "2019-08-08T08:00:00-07:00",
+                  "format": "date-time",
+                  "type": "string",
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "check_run_url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/check-runs/4"
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Labels for the workflow job. Specified by the \"runs_on\" attribute in the action's workflow file.",
+            "example": [
+              "self-hosted",
+              "foo",
+              "bar"
+            ]
+          },
+          "runner_id": {
+            "type": "integer",
+            "nullable": true,
+            "example": 1,
+            "description": "The ID of the runner to which this job has been assigned. (If a runner hasn't yet been assigned, this will be null.)"
+          },
+          "runner_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "my runner",
+            "description": "The name of the runner to which this job has been assigned. (If a runner hasn't yet been assigned, this will be null.)"
+          },
+          "runner_group_id": {
+            "type": "integer",
+            "nullable": true,
+            "example": 2,
+            "description": "The ID of the runner group to which this job has been assigned. (If a runner hasn't yet been assigned, this will be null.)"
+          },
+          "runner_group_name": {
+            "type": "string",
+            "nullable": true,
+            "example": "my runner group",
+            "description": "The name of the runner group to which this job has been assigned. (If a runner hasn't yet been assigned, this will be null.)"
+          },
+          "workflow_name": {
+            "type": "string",
+            "description": "The name of the workflow.",
+            "nullable": true,
+            "example": "Build"
+          },
+          "head_branch": {
+            "type": "string",
+            "description": "The name of the current branch.",
+            "nullable": true,
+            "example": "main"
+          }
+        },
+        "required": [
+          "id",
+          "node_id",
+          "run_id",
+          "run_url",
+          "head_sha",
+          "workflow_name",
+          "head_branch",
+          "name",
+          "url",
+          "html_url",
+          "status",
+          "conclusion",
+          "started_at",
+          "completed_at",
+          "check_run_url",
+          "labels",
+          "runner_id",
+          "runner_name",
+          "runner_group_id",
+          "runner_group_name",
+          "created_at"
+        ]
+      },
       "key": {
         "title": "Key",
         "description": "Key",
@@ -31972,6 +32367,86 @@
         "required": [
           "pinned_at",
           "pinned_by"
+        ],
+        "nullable": true
+      },
+      "nullable-simple-commit": {
+        "title": "Simple Commit",
+        "description": "A commit.",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "SHA for the commit",
+            "example": "7638417db6d59f3c431d3e1f261cc637155684cd"
+          },
+          "tree_id": {
+            "type": "string",
+            "description": "SHA for the commit's tree"
+          },
+          "message": {
+            "description": "Message describing the purpose of the commit",
+            "example": "Fix #42",
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "Timestamp of the commit",
+            "example": "2014-08-09T08:02:04+12:00",
+            "format": "date-time",
+            "type": "string"
+          },
+          "author": {
+            "type": "object",
+            "description": "Information about the Git author",
+            "properties": {
+              "name": {
+                "description": "Name of the commit's author",
+                "example": "Monalisa Octocat",
+                "type": "string"
+              },
+              "email": {
+                "description": "Git email address of the commit's author",
+                "example": "monalisa.octocat@example.com",
+                "type": "string",
+                "format": "email"
+              }
+            },
+            "required": [
+              "name",
+              "email"
+            ],
+            "nullable": true
+          },
+          "committer": {
+            "type": "object",
+            "description": "Information about the Git committer",
+            "properties": {
+              "name": {
+                "description": "Name of the commit's committer",
+                "example": "Monalisa Octocat",
+                "type": "string"
+              },
+              "email": {
+                "description": "Git email address of the commit's committer",
+                "example": "monalisa.octocat@example.com",
+                "type": "string",
+                "format": "email"
+              }
+            },
+            "required": [
+              "name",
+              "email"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "tree_id",
+          "message",
+          "timestamp",
+          "author",
+          "committer"
         ],
         "nullable": true
       },
@@ -34956,6 +35431,26 @@
           "rocket"
         ]
       },
+      "referenced-workflow": {
+        "title": "Referenced workflow",
+        "description": "A workflow referenced/reused by the initial caller workflow",
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "sha"
+        ]
+      },
       "repo-search-result-item": {
         "title": "Repo Search Result Item",
         "description": "Repo Search Result Item",
@@ -37825,6 +38320,276 @@
         "description": "The URL to which the payloads will be delivered.",
         "example": "https://example.com/webhook",
         "format": "uri"
+      },
+      "workflow": {
+        "title": "Workflow",
+        "description": "A GitHub Actions workflow",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 5
+          },
+          "node_id": {
+            "type": "string",
+            "example": "MDg6V29ya2Zsb3cxMg=="
+          },
+          "name": {
+            "type": "string",
+            "example": "CI"
+          },
+          "path": {
+            "type": "string",
+            "example": "ruby.yaml"
+          },
+          "state": {
+            "type": "string",
+            "example": "active",
+            "enum": [
+              "active",
+              "deleted",
+              "disabled_fork",
+              "disabled_inactivity",
+              "disabled_manually"
+            ]
+          },
+          "created_at": {
+            "type": "string",
+            "example": "2019-12-06T14:20:20.000Z"
+          },
+          "updated_at": {
+            "type": "string",
+            "example": "2019-12-06T14:20:20.000Z"
+          },
+          "url": {
+            "type": "string",
+            "example": "https://api.github.com/repos/actions/setup-ruby/workflows/5"
+          },
+          "html_url": {
+            "type": "string",
+            "example": "https://github.com/actions/setup-ruby/blob/master/.github/workflows/ruby.yaml"
+          },
+          "badge_url": {
+            "type": "string",
+            "example": "https://github.com/actions/setup-ruby/workflows/CI/badge.svg"
+          }
+        },
+        "required": [
+          "id",
+          "node_id",
+          "name",
+          "path",
+          "state",
+          "url",
+          "html_url",
+          "badge_url",
+          "created_at",
+          "updated_at"
+        ]
+      },
+      "workflow-run": {
+        "title": "Workflow Run",
+        "description": "An invocation of a workflow",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ID of the workflow run.",
+            "example": 5
+          },
+          "name": {
+            "type": "string",
+            "description": "The name of the workflow run.",
+            "nullable": true,
+            "example": "Build"
+          },
+          "node_id": {
+            "type": "string",
+            "example": "MDEwOkNoZWNrU3VpdGU1"
+          },
+          "check_suite_id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ID of the associated check suite.",
+            "example": 42
+          },
+          "check_suite_node_id": {
+            "type": "string",
+            "description": "The node ID of the associated check suite.",
+            "example": "MDEwOkNoZWNrU3VpdGU0Mg=="
+          },
+          "head_branch": {
+            "type": "string",
+            "nullable": true,
+            "example": "master"
+          },
+          "head_sha": {
+            "description": "The SHA of the head commit that points to the version of the workflow being run.",
+            "example": "009b8a3a9ccbb128af87f9b1c0f4c62e8a304f6d",
+            "type": "string"
+          },
+          "path": {
+            "description": "The full path of the workflow",
+            "example": "octocat/octo-repo/.github/workflows/ci.yml@main",
+            "type": "string"
+          },
+          "run_number": {
+            "type": "integer",
+            "description": "The auto incrementing run number for the workflow run.",
+            "example": 106
+          },
+          "run_attempt": {
+            "type": "integer",
+            "description": "Attempt number of the run, 1 for first attempt and higher if the workflow was re-run.",
+            "example": 1
+          },
+          "referenced_workflows": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/referenced-workflow"
+            }
+          },
+          "event": {
+            "type": "string",
+            "example": "push"
+          },
+          "status": {
+            "type": "string",
+            "nullable": true,
+            "example": "completed"
+          },
+          "conclusion": {
+            "type": "string",
+            "nullable": true,
+            "example": "neutral"
+          },
+          "workflow_id": {
+            "type": "integer",
+            "description": "The ID of the parent workflow.",
+            "example": 5
+          },
+          "url": {
+            "type": "string",
+            "description": "The URL to the workflow run.",
+            "example": "https://api.github.com/repos/github/hello-world/actions/runs/5"
+          },
+          "html_url": {
+            "type": "string",
+            "example": "https://github.com/github/hello-world/suites/4"
+          },
+          "pull_requests": {
+            "description": "Pull requests that are open with a `head_sha` or `head_branch` that matches the workflow run. The returned pull requests do not necessarily indicate pull requests that triggered the run.",
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/pull-request-minimal"
+            }
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/simple-user"
+          },
+          "triggering_actor": {
+            "$ref": "#/components/schemas/simple-user"
+          },
+          "run_started_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The start time of the latest run. Resets on re-run."
+          },
+          "jobs_url": {
+            "description": "The URL to the jobs for the workflow run.",
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/actions/runs/5/jobs"
+          },
+          "logs_url": {
+            "description": "The URL to download the logs for the workflow run.",
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/actions/runs/5/logs"
+          },
+          "check_suite_url": {
+            "description": "The URL to the associated check suite.",
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/check-suites/12"
+          },
+          "artifacts_url": {
+            "description": "The URL to the artifacts for the workflow run.",
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/actions/runs/5/rerun/artifacts"
+          },
+          "cancel_url": {
+            "description": "The URL to cancel the workflow run.",
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/actions/runs/5/cancel"
+          },
+          "rerun_url": {
+            "description": "The URL to rerun the workflow run.",
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/actions/runs/5/rerun"
+          },
+          "previous_attempt_url": {
+            "nullable": true,
+            "description": "The URL to the previous attempted run of this workflow, if one exists.",
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/actions/runs/5/attempts/3"
+          },
+          "workflow_url": {
+            "description": "The URL to the workflow.",
+            "type": "string",
+            "example": "https://api.github.com/repos/github/hello-world/actions/workflows/main.yaml"
+          },
+          "head_commit": {
+            "$ref": "#/components/schemas/nullable-simple-commit"
+          },
+          "repository": {
+            "$ref": "#/components/schemas/minimal-repository"
+          },
+          "head_repository": {
+            "$ref": "#/components/schemas/minimal-repository"
+          },
+          "display_title": {
+            "type": "string",
+            "example": "Simple Workflow",
+            "description": "The event-specific title associated with the run or the run-name if set, or the value of `run-name` if it is set in the workflow."
+          }
+        },
+        "required": [
+          "id",
+          "node_id",
+          "head_branch",
+          "run_number",
+          "display_title",
+          "event",
+          "status",
+          "conclusion",
+          "head_sha",
+          "path",
+          "workflow_id",
+          "url",
+          "html_url",
+          "created_at",
+          "updated_at",
+          "head_commit",
+          "head_repository",
+          "repository",
+          "jobs_url",
+          "logs_url",
+          "check_suite_url",
+          "cancel_url",
+          "rerun_url",
+          "artifacts_url",
+          "workflow_url",
+          "pull_requests"
+        ]
       }
     }
   }
