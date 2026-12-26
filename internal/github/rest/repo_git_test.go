@@ -97,7 +97,8 @@ func TestContributors(t *testing.T) {
 
 // TestCreateFork: dana forks acme/api into her account (202, network_count
 // 0 and no merge settings), the fork is readable with its parent, and a
-// second fork of the same name is "not implemented".
+// second fork of the same name is "not implemented". Someone who may not create
+// in acme is told so whether or not acme has the name.
 func TestCreateFork(t *testing.T) {
 	f := newBase(t)
 	wantStatus(t, f.send(http.MethodPost, world.Erin, "/repos/acme/ops/forks", ``), http.StatusNotFound, "Not Found")
@@ -117,6 +118,10 @@ func TestCreateFork(t *testing.T) {
 	}
 	wantStatus(t, f.get(world.Dana, "/repos/dana/api/branches/main"), http.StatusOK, "")
 	wantStatus(t, f.send(http.MethodPost, world.Dana, "/repos/acme/api/forks", ``), http.StatusNotImplemented, "")
+	for _, name := range []string{"dotfiles", "api"} {
+		into := f.send(http.MethodPost, world.Frank, "/repos/frank/dotfiles/forks", `{"organization":"acme","name":"`+name+`"}`)
+		wantStatus(t, into, http.StatusForbidden, msgForkNeedsOrg)
+	}
 	named := f.send(http.MethodPost, world.Dana, "/repos/acme/api/forks", `{"name":"api-two"}`)
 	wantStatus(t, named, http.StatusAccepted, "")
 }

@@ -33,9 +33,9 @@ func blockBumpRules() map[eventlog.Type]rule {
 // direct grants and pending invitations on its repositories (and the
 // invitations they sent there, as a removed collaborator's) and their
 // pending invitation to join; a user's takes the blocked user's grants and
-// invitations on the blocker's own repositories, and the blocker's
-// invitations to the blocked user's. The permissions system then recomputes
-// what each can see.
+// invitations on the blocker's own repositories, and the blocker's grants on
+// and invitations to the blocked user's. The permissions system then recomputes
+// what each can see, and prproj's unassigns the user.
 func applyUserBlocked(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.UserBlocked) error {
 	const blocker = `(SELECT id FROM actors WHERE login_key = ?)`
 	if err := execOne(ctx, tx, `INSERT INTO blocks (blocker_id, user_id, seq, created_at)
@@ -64,7 +64,9 @@ func applyUserBlocked(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgd
 		{`DELETE FROM follows WHERE follower_id = ` + userID + ` AND target_id = ` + blocker, []any{key(p.User), key(p.Blocker)}},
 		// The blocker's invitations to the blocked user's own repositories:
 		// an organisation is never invited, so this matches nothing for one.
+		// Nor is it a collaborator, whose grants there go the same way.
 		{`DELETE FROM repo_invitations WHERE invitee_id = ` + blocker + ` AND repo_id IN (SELECT id FROM repos WHERE owner_id = ` + userID + `)`, []any{key(p.Blocker), key(p.User)}},
+		{`DELETE FROM collaborations WHERE user_id = ` + blocker + ` AND repo_id IN (SELECT id FROM repos WHERE owner_id = ` + userID + `)`, []any{key(p.Blocker), key(p.User)}},
 	} {
 		if err := exec(ctx, tx, s.query, s.args...); err != nil {
 			return err

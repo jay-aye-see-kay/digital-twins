@@ -163,7 +163,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     (orgdomain's issue_type_deleted) leaves the issues that had it with
 //     none (card 091).
 //     collaborator_unassigned: a repository's removed collaborator (orgdomain's
-//     collaborator_removed) is no longer assigned to its issues (card 272).
+//     collaborator_removed) is no longer assigned to its issues (card 272),
+//     nor is someone blocked to those of the blocker's repositories.
 //  11. deleted_milestones: removes a milestone milestone_deleted marked,
 //     after the updated_at system has bumped the issues in it (card 095).
 //  12. mentions: the users an issue's, pull request's or comment's text

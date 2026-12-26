@@ -65,7 +65,9 @@ type IssueStateFilter struct {
 	ID int64
 	// Repo is "owner/name", and Number, Label and Milestone are the
 	// repository's.
-	Repo      string
+	Repo string
+	// Owner keeps those in the repositories of the organisation or user, by login.
+	Owner     string
 	Number    int
 	Label     string
 	Milestone int
@@ -94,6 +96,9 @@ func (r *Reader) IssueStates(ctx context.Context, f IssueStateFilter) ([]IssueSt
 	}
 	if f.Repo != "" {
 		add(`r.full_name_key = ?`, key(f.Repo))
+	}
+	if f.Owner != "" {
+		add(`r.owner_id = (SELECT id FROM actors WHERE login_key = ?)`, key(f.Owner))
 	}
 	if f.Number != 0 {
 		add(`i.number = ?`, f.Number)
