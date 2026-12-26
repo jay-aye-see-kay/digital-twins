@@ -137,7 +137,7 @@ func TestTokens(t *testing.T) {
 	if err := json.Unmarshal(body, &pipelines); err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Trim(fmt.Sprint(pipelines), "[]"); got != "{web} {docs} {release} {api}" {
+	if got := strings.Trim(fmt.Sprint(pipelines), "[]"); got != "{shop} {web} {docs} {release} {api}" {
 		t.Errorf("the pipelines are %s", got)
 	}
 }

@@ -1,0 +1,221 @@
+# What each method of github.com/buildkite/go-buildkite 5.43.0 is answered with.
+# Made by TestGoBuildkite with TWIN_GO_BUILDKITE_UPDATE=1.
+APIRequestLogExports.Create: 501 api-request-log-exports/create-api-request-log-export, not implemented
+APIRequestLogExports.Download: 501 api-request-log-exports/download-api-request-log-export, not implemented
+APIRequestLogExports.Get: 501 api-request-log-exports/poll-api-request-log-export, not implemented
+AccessTokens.Get: 200 OK
+AccessTokens.Revoke: 204 No Content
+AgentTrustPolicies.Create: 501 POST /v2/organizations/{org.slug}/clusters/{cluster.id}/agent-trust-policies/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+AgentTrustPolicies.Delete: 501 DELETE /v2/organizations/{org.slug}/clusters/{cluster.id}/agent-trust-policies/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+AgentTrustPolicies.Get: 501 GET /v2/organizations/{org.slug}/clusters/{cluster.id}/agent-trust-policies/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+AgentTrustPolicies.List: 501 GET /v2/organizations/{org.slug}/clusters/{cluster.id}/agent-trust-policies/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+AgentTrustPolicies.RevokeAgentAccess: 501 PUT /v2/organizations/{org.slug}/clusters/{cluster.id}/agent-trust-policies/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+AgentTrustPolicies.Update: 501 PATCH /v2/organizations/{org.slug}/clusters/{cluster.id}/agent-trust-policies/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Agents.Create: 501 POST /v2/organizations/{org.slug}/agents, not implemented: no page has it, though a client of Buildkite's own asks for it
+Agents.Delete: 501 DELETE /v2/organizations/{org.slug}/agents/{agent.id}, not implemented: no page has it, though a client of Buildkite's own asks for it
+Agents.Get: 200 OK
+Agents.List: 200 OK
+Agents.Pause: 204 No Content
+Agents.Resume: 204 No Content
+Agents.Stop: 204 No Content
+Annotations.Create: 501 annotations/create-annotation-on-build, not implemented
+Annotations.CreateForJob: 501 annotations/create-annotation-on-job-in-build, not implemented
+Annotations.Delete: 501 annotations/delete-annotation-on-build, not implemented
+Annotations.DeleteForJob: 501 annotations/delete-annotation-on-job-in-build, not implemented
+Annotations.ListByBuild: 501 annotations/list-annotations-for-build, not implemented
+Annotations.ListByJob: 501 annotations/list-annotations-for-job-in-build, not implemented
+Artifacts.Delete: 204 No Content
+Artifacts.DownloadArtifactByURL: 200 OK
+Artifacts.Get: 200 OK
+Artifacts.ListByBuild: 200 OK
+Artifacts.ListByJob: 200 OK
+BuildTests.List: 501 build-tests/list-tests-for-build, not implemented
+Builds.Cancel: 200 OK
+Builds.Create: 201 Created
+Builds.Get: 200 OK
+Builds.Get: 200 OK
+Builds.List: 200 OK
+Builds.ListByOrg: 200 OK
+Builds.ListByPipeline: 200 OK
+Builds.Rebuild: 200 OK
+CacheRegistries.Create: 501 cache-registries/create-cache-registry, not implemented
+CacheRegistries.Delete: 501 cache-registries/delete-cache-registry, not implemented
+CacheRegistries.Get: 501 cache-registries/get-cache-registry, not implemented
+CacheRegistries.List: 501 cache-registries/list-cache-registries, not implemented
+CacheRegistries.Update: 501 cache-registries/update-cache-registry, not implemented
+ClusterMaintainers.Create: 501 maintainers/create-cluster-maintainer, not implemented
+ClusterMaintainers.Delete: 501 maintainers/remove-cluster-maintainer, not implemented
+ClusterMaintainers.Get: 501 maintainers/get-cluster-maintainer, not implemented
+ClusterMaintainers.List: 501 maintainers/list-cluster-maintainers, not implemented
+ClusterQueues.Create: 201 Created
+ClusterQueues.Delete: 501 queues/delete-queue, not implemented
+ClusterQueues.Get: 200 OK
+ClusterQueues.Insights: 501 GET /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}/insights, not implemented: no page has it, though a client of Buildkite's own asks for it
+ClusterQueues.List: 200 OK
+ClusterQueues.Pause: 200 OK
+ClusterQueues.Recommendations: 501 queues/list-queue-recommendations, not implemented
+ClusterQueues.Resume: 200 OK
+ClusterQueues.Update: 501 PATCH /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}, not implemented: no page has it, though a client of Buildkite's own asks for it
+ClusterSecrets.Create: 501 secrets/create-secret, not implemented
+ClusterSecrets.Delete: 501 secrets/delete-secret, not implemented
+ClusterSecrets.Get: 501 secrets/get-secret, not implemented
+ClusterSecrets.List: 501 secrets/list-secrets, not implemented
+ClusterSecrets.Update: 501 secrets/update-secrets-description-and-access-policy, not implemented
+ClusterSecrets.UpdateValue: 501 secrets/update-secrets-value, not implemented
+ClusterTokens.Create: 501 agent-tokens/create-token, not implemented
+ClusterTokens.Delete: 501 agent-tokens/revoke-token, not implemented
+ClusterTokens.Get: 501 agent-tokens/get-token, not implemented
+ClusterTokens.List: 501 agent-tokens/list-tokens, not implemented
+ClusterTokens.RevokeAgentAccess: 501 agent-tokens/revoke-tokens-agent-access, not implemented
+ClusterTokens.Update: 501 PATCH /v2/organizations/{org.slug}/clusters/{cluster.id}/tokens/{token.id}, not implemented: no page has it, though a client of Buildkite's own asks for it
+Clusters.Create: 501 clusters/create-cluster, not implemented
+Clusters.Delete: 501 clusters/delete-cluster, not implemented
+Clusters.Get: 200 OK
+Clusters.List: 200 OK
+Clusters.Update: 501 clusters/update-cluster-patch, not implemented
+Emojis.List: 501 emojis/list-emojis, not implemented
+Executions.GetTrace: 501 execution-traces/get-trace-for-execution, not implemented
+Executions.ListSlowestByBuild: 501 GET /v2/analytics/organizations/{org.slug}/builds/{build.id}/executions/slowest, not implemented: no page has it, though a client of Buildkite's own asks for it
+FlakyTests.List: 501 GET /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/flaky-tests, not implemented: no page has it, though a client of Buildkite's own asks for it
+Jobs.CancelJob: 200 OK
+Jobs.CancelJobByOrg: 200 OK
+Jobs.DeleteJobLog: 501 jobs/delete-job-log-in-build, not implemented
+Jobs.DownloadJobLog: 200 OK
+Jobs.DownloadJobLogByOrg: 200 OK
+Jobs.GetJob: 200 OK
+Jobs.GetJobByOrg: 200 OK
+Jobs.GetJobConcurrency: 501 jobs/get-job-concurrency-in-build, not implemented
+Jobs.GetJobConcurrencyByOrg: 501 jobs/get-job-concurrency, not implemented
+Jobs.GetJobDiagnosticsByOrg: 501 jobs/get-job-diagnostics, not implemented
+Jobs.GetJobEnvironmentVariables: 200 OK
+Jobs.GetJobLog: 200 OK
+Jobs.JobLogExists: 200 OK
+Jobs.ListByBuild: 200 OK
+Jobs.ListByBuild: 200 OK
+Jobs.ReprioritizeJob: 501 jobs/reprioritize-job-in-build, not implemented
+Jobs.RetryJob: 200 OK
+Jobs.UnblockJob: 200 OK
+Members.Get: 501 members/get-organization-member, not implemented
+Members.List: 501 members/list-organization-members, not implemented
+Meta.Get: 501 meta/get-meta-information, not implemented
+NotificationServices.Create: 201 Created
+NotificationServices.Delete: 204 No Content
+NotificationServices.Disable: 200 OK
+NotificationServices.Enable: 200 OK
+NotificationServices.Get: 200 OK
+NotificationServices.List: 200 OK
+NotificationServices.Update: 200 OK
+Organizations.Get: 200 OK
+Organizations.List: 200 OK
+PackageRegistriesService.Create: 501 registries/create-registry, not implemented
+PackageRegistriesService.Delete: 501 registries/delete-registry, not implemented
+PackageRegistriesService.Get: 501 registries/get-registry, not implemented
+PackageRegistriesService.List: 501 registries/list-registries, not implemented
+PackageRegistriesService.ListPackages: 501 packages/list-packages, not implemented
+PackageRegistriesService.Update: 501 registries/update-registry, not implemented
+PackageRegistryTokensService.Create: 501 registry-tokens/create-registry-token, not implemented
+PackageRegistryTokensService.Delete: 501 registry-tokens/delete-registry-token, not implemented
+PackageRegistryTokensService.Get: 501 registry-tokens/get-registry-token, not implemented
+PackageRegistryTokensService.List: 501 registry-tokens/list-registry-tokens, not implemented
+PackageRegistryTokensService.Update: 501 registry-tokens/update-registry-token, not implemented
+PackagesService.Copy: 501 packages/copy-package, not implemented
+PackagesService.Create: 501 POST /v2/packages/organizations/{org.slug}/registries/{registry.slug}/packages/upload, not implemented: no page has it, though a client of Buildkite's own asks for it
+PackagesService.Delete: 501 packages/delete-package, not implemented
+PackagesService.Get: 501 packages/get-package, not implemented
+PackagesService.RequestPresignedUpload: 501 POST /v2/packages/organizations/{org.slug}/registries/{registry.slug}/packages/upload, not implemented: no page has it, though a client of Buildkite's own asks for it
+PipelineSchedules.Create: 501 pipeline-schedules/create-pipeline-schedule, not implemented
+PipelineSchedules.Delete: 501 pipeline-schedules/delete-pipeline-schedule, not implemented
+PipelineSchedules.Get: 501 pipeline-schedules/get-pipeline-schedule, not implemented
+PipelineSchedules.List: 501 pipeline-schedules/list-pipeline-schedules, not implemented
+PipelineSchedules.Update: 501 PATCH /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/schedules/{schedule.id}, not implemented: no page has it, though a client of Buildkite's own asks for it
+PipelineTemplates.Create: 501 pipeline-templates/create-pipeline-template, not implemented
+PipelineTemplates.Delete: 501 pipeline-templates/delete-pipeline-template, not implemented
+PipelineTemplates.Get: 501 pipeline-templates/get-pipeline-template, not implemented
+PipelineTemplates.List: 501 pipeline-templates/list-pipeline-templates, not implemented
+PipelineTemplates.Update: 501 pipeline-templates/update-pipeline-template, not implemented
+Pipelines.AddWebhook: 501 pipelines/add-webhook, not implemented
+Pipelines.Archive: 200 OK
+Pipelines.Create: 201 Created
+Pipelines.Delete: 204 No Content
+Pipelines.DisableGitHubWebhookProcessing: 501 pipelines/disable-github-webhook-processing, not implemented
+Pipelines.EnableGitHubWebhookProcessing: 501 pipelines/enable-github-webhook-processing, not implemented
+Pipelines.Get: 200 OK
+Pipelines.GetGitHubWebhookProcessing: 501 pipelines/get-github-webhook-processing-state, not implemented
+Pipelines.List: 200 OK
+Pipelines.Unarchive: 200 OK
+Pipelines.Update: 200 OK
+RateLimit.Get: 501 rate-limits/get-rate-limits, not implemented
+Releases.AppendResourceObservations: 501 POST /v2/organizations/{org.slug}/releases/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.ArchiveDeployable: 501 POST /v2/organizations/{org.slug}/deployables/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.ArchiveResource: 501 POST /v2/organizations/{org.slug}/releases/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.CreateDeployable: 501 POST /v2/organizations/{org.slug}/deployables/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.CreateResource: 501 POST /v2/organizations/{org.slug}/releases/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.GetDeployable: 501 GET /v2/organizations/{org.slug}/deployables/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.GetResource: 501 GET /v2/organizations/{org.slug}/releases/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.GetResourceStatus: 501 GET /v2/organizations/{org.slug}/releases/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.GetVersion: 501 GET /v2/organizations/{org.slug}/deployable-versions/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.ListDeployables: 501 GET /v2/organizations/{org.slug}/deployables/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.ListResourceObservations: 501 GET /v2/organizations/{org.slug}/releases/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.ListResources: 501 GET /v2/organizations/{org.slug}/releases/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.ListVersions: 501 GET /v2/organizations/{org.slug}/deployables/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.PublishVersion: 501 POST /v2/organizations/{org.slug}/deployables/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.UnarchiveDeployable: 501 POST /v2/organizations/{org.slug}/deployables/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.UnarchiveResource: 501 POST /v2/organizations/{org.slug}/releases/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.UpdateDeployable: 501 PATCH /v2/organizations/{org.slug}/deployables/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.UpdateResource: 501 PATCH /v2/organizations/{org.slug}/releases/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+Releases.YankVersion: 501 POST /v2/organizations/{org.slug}/deployable-versions/..., not implemented: no page has it, though a client of Buildkite's own asks for it
+RepositoryConnections.Get: 501 repository-connections/get-repository-connection, not implemented
+RepositoryConnections.List: 501 repository-connections/list-repository-connections, not implemented
+Rules.Create: 501 rules/create-rule, not implemented
+Rules.Delete: 501 rules/delete-rule, not implemented
+Rules.Get: 501 rules/get-rule, not implemented
+Rules.List: 501 rules/list-rules, not implemented
+SpanAggregates.ListNamesByBuild: 501 span-aggregates/get-span-name-statistics-for-scope-in-build, not implemented
+SpanAggregates.ListNamesBySuite: 501 span-aggregates/get-span-name-statistics-for-scope-in-suite, not implemented
+SpanAggregates.ListScopesByBuild: 501 span-aggregates/list-span-aggregate-scopes-for-build, not implemented
+SpanAggregates.ListScopesBySuite: 501 span-aggregates/list-span-aggregate-scopes-for-suite, not implemented
+StepUploads.Get: 501 step-uploads/get-step-upload, not implemented
+StepUploads.ListByBuild: 501 step-uploads/list-builds-step-uploads, not implemented
+TeamMember.CreateTeamMember: 501 team-members/create-team-member, not implemented
+TeamMember.DeleteTeamMember: 501 team-members/delete-team-member, not implemented
+TeamMember.GetTeamMember: 501 team-members/get-team-member, not implemented: its page asks for the scope `view_teams`, which no token can be given
+TeamMember.ListTeamMembers: 501 team-members/list-team-members, not implemented: its page asks for the scope `view_teams`, which no token can be given
+TeamMember.UpdateTeamMember: 501 team-members/update-team-member, not implemented
+TeamPipelines.Create: 501 team-pipelines/create-team-pipeline, not implemented
+TeamPipelines.Delete: 501 team-pipelines/delete-team-pipeline, not implemented
+TeamPipelines.Get: 501 team-pipelines/get-team-pipeline, not implemented: its page asks for the scope `view_teams`, which no token can be given
+TeamPipelines.List: 501 team-pipelines/list-team-pipelines, not implemented: its page asks for the scope `view_teams`, which no token can be given
+TeamPipelines.Update: 501 team-pipelines/update-team-pipeline, not implemented
+TeamSuites.Create: 501 POST /v2/organizations/{org.slug}/teams/{team.uuid}/suite, not implemented: no page has it, though a client of Buildkite's own asks for it
+TeamSuites.Delete: 501 team-suites/delete-team-suite, not implemented
+TeamSuites.Get: 501 team-suites/get-team-suite, not implemented: its page asks for the scope `view_teams`, which no token can be given
+TeamSuites.List: 501 team-suites/list-team-suites, not implemented: its page asks for the scope `view_teams`, which no token can be given
+TeamSuites.Update: 501 team-suites/update-team-suite, not implemented
+Teams.CreateTeam: 501 teams/create-team, not implemented
+Teams.DeleteTeam: 501 teams/delete-team, not implemented
+Teams.GetTeam: 501 teams/get-team, not implemented
+Teams.List: 501 teams/list-teams, not implemented
+Teams.UpdateTeam: 501 teams/update-team, not implemented
+TestPools.Get: 501 test-scheduler/get-pool, not implemented
+TestPools.GetMetrics: 501 test-scheduler/get-pool-metrics, not implemented
+TestPools.List: 501 test-scheduler/list-pools, not implemented
+TestRuns.Get: 501 runs/get-run, not implemented
+TestRuns.GetFailedExecutions: 501 runs/get-failed-execution-data, not implemented
+TestRuns.List: 501 runs/list-runs, not implemented
+TestSuites.Create: 501 suites/create-suite, not implemented
+TestSuites.Delete: 501 suites/delete-suite, not implemented
+TestSuites.Get: 501 suites/get-suite, not implemented
+TestSuites.List: 501 suites/list-suites, not implemented
+TestSuites.ListByPipeline: 501 suites/list-suites-for-pipeline, not implemented
+TestSuites.Update: 501 suites/update-suite, not implemented
+TestWorkflows.Get: 501 workflows/get-workflow, not implemented
+TestWorkflows.List: 501 workflows/list-workflows, not implemented
+Tests.Enable: 501 quarantine/enable-test, not implemented
+Tests.Find: 501 tests/find-test-with-scope-and-name, not implemented
+Tests.Get: 501 tests/get-test, not implemented
+Tests.List: 501 tests/list-tests, not implemented
+Tests.ListMuted: 501 quarantine/muted-tests, not implemented
+Tests.ListSkipped: 501 quarantine/skipped-tests, not implemented
+Tests.Mute: 501 quarantine/mute-test, not implemented
+Tests.Skip: 501 quarantine/skip-test, not implemented
+User.CurrentUser: 200 OK

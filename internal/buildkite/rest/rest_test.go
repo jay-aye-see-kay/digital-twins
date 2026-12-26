@@ -93,8 +93,9 @@ func TestEveryDocumentedEndpointHasARoute(t *testing.T) {
 		}
 		status, body := ask(t, h, e.Method, path)
 		if op, _ := routes.match(e.Method, path); slices.ContainsFunc(op.scopes, unheld) {
-			if status != http.StatusForbidden {
-				t.Errorf("%s %s asks for %v: %d, want 403", e.Method, e.Path, op.scopes, status)
+			// A job's token alone can hold one of them, and what gives the other nobody says.
+			if want := map[bool]int{true: http.StatusNotImplemented, false: http.StatusForbidden}[slices.Contains(op.scopes, viewTeams)]; status != want {
+				t.Errorf("%s %s asks for %v: %d, want %d", e.Method, e.Path, op.scopes, status, want)
 			}
 			continue
 		}
@@ -124,6 +125,35 @@ func TestEveryScopeAskedForCanBeGiven(t *testing.T) {
 			if slices.Contains(orgdomain.Scopes(), s) == unheld(s) {
 				t.Errorf("%s asks for %s: in the list of scopes %t", op.id, s, unheld(s))
 			}
+		}
+	}
+}
+
+// TestAskedByClients: what no page has and a client of Buildkite's asks for is refused by
+// name, and what a page has is that page's.
+func TestAskedByClients(t *testing.T) {
+	t.Parallel()
+	h := everything(t)
+	for _, c := range []struct {
+		method, path string
+		status       int
+	}{
+		{http.MethodPatch, "/v2/organizations/x/clusters/b/queues/c", http.StatusNotImplemented},
+		{http.MethodGet, "/v2/organizations/x/releases/resources/by-id/r/status", http.StatusNotImplemented},
+		{http.MethodGet, "/v2/organizations/x/releases", http.StatusNotImplemented},
+		{http.MethodGet, "/v2/organizations/other/releases", http.StatusNotFound}, // not the token's
+		{http.MethodPatch, "/v2/organizations/x/clusters/b/queues/c/d", http.StatusNotFound},
+		{http.MethodPatch, "/v2/organizations/x/clusters//queues/c", http.StatusNotFound},
+		{http.MethodGet, "/v2/organizations/x/jobs/b/ssh-session", http.StatusNotFound},
+	} {
+		if status, body := ask(t, h, c.method, c.path); status != c.status {
+			t.Errorf("%s %s: %d %+v, want %d", c.method, c.path, status, body, c.status)
+		}
+	}
+	routes := newRouter(operations)
+	for _, one := range askedByClients() {
+		if op, ok := routes.match(one.method, strings.TrimSuffix(one.path, "/...")); ok {
+			t.Errorf("%s has a page: %s", one.path, op.id)
 		}
 	}
 }
