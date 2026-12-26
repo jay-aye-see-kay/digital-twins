@@ -99,7 +99,7 @@ Each run writes a new `captures/<run>-<scenario>/` and refuses to overwrite one.
 `redact.jq` runs on every exchange before it is saved. It removes what identifies the capturing machine, and nothing GitHub-shaped:
 
 - With `CAPTURE_REDACT_EMAILS=1`, which the [capture plans](capture-plans.md) set, an email address becomes `<email>`, unless it is a noreply one or at `github.com` or `example.com`.
-- IPv4 addresses in any string become `<client ip>` (the anonymous rate-limit message names the caller's address).
+- IPv4 addresses in any string become `<client ip>` (the anonymous rate-limit message names the caller's address), but for [what somebody pushed to a registry](#what-was-pushed).
 - `x-github-edge-region` becomes `<redacted>`.
 - Anything shaped like a GitHub token (`ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_`) or a JWT (`eyJ….eyJ….…`) becomes `<redacted token>`, in case a response echoes a credential. The library never writes the ones it uses.
 
@@ -115,7 +115,15 @@ Tokens never reach a file. A registry's exchange goes through `registry.jq` firs
 
 The note on a token has its fields but no number: only how many digits it has and, if it is a time, that time to the minute. A file that would still hold a secret isn't written, and the script stops. Not even a temporary file has one.
 
-If a new kind of identifying value turns up, add it to `redact.jq` and run the filter over existing captures (`jq -f scripts/capture/redact.jq`): that is the only edit a capture may get.
+### What was pushed
+
+In a registry's exchange, a body keeps what looks like an IPv4 address, such as a version of four parts, if the SHA-256 of its exact bytes is the digest it was asked for by (the last segment of the URL's path) or the one its `Docker-Content-Digest` names. It was fixed when it was pushed, so it can't hold the caller's address. `lib.sh` computes the hash: a false header changes nothing. Only a 200 counts, as an error is made for its caller even if it names its own digest.
+
+Everything else in such a body is redacted as above, and searched for secrets before it is saved. Its exchange's headers and URL, and every other body (a packument, which has no digest, among them), lose their addresses.
+
+### A new redaction
+
+If a new kind of identifying value turns up, add it to `redact.jq` and run the filter over existing captures (`jq -f scripts/capture/redact.jq`, and for a registry's exchanges `jq --argjson pushed true -f scripts/capture/redact.jq`, or it takes the versions their bodies kept): that is the only edit a capture may get.
 
 ## What the captures show
 
