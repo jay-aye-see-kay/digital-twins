@@ -48,6 +48,6 @@ Every `exec` in a `_test.go` file, and every mention of `scripts/`, was read. Th
 
 The total is the same: 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained). As the new cause is one with nothing to fix, 38 values of the milestone that `git-rest` belongs to go from fixable (405 to 367) to nothing to fix (120 to 158). Declarations that name no steps: 20 to 19, of 174.
 
-**Found**: [the example reviewer's test](../backlog/example-reviewer-cached.md) has the same gap for a Go program, not a script: left.
+**Found**: the example reviewer's test had the same gap for a Go program it builds. Closed at review, with `testinput.Built`.
 
 No existing assertion changed. The card doesn't change what the agreement suite selects, samples or skips.
