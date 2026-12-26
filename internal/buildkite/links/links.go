@@ -47,7 +47,7 @@ func New(random *rng.Source) Signer {
 func (s Signer) Link(uuid, path string, now time.Time) string {
 	expires := now.Add(Lifetime).Unix()
 	return Path + uuid + "/" + (&url.URL{Path: path}).EscapedPath() + "?" +
-		url.Values{paramExpires: {strconv.FormatInt(expires, 10)}, paramSignature: {base64.StdEncoding.EncodeToString(s.sign(uuid, path, expires))}}.Encode()
+		url.Values{paramExpires: {strconv.FormatInt(expires, 10)}, paramSignature: {s.sign(uuid, path, expires)}}.Encode()
 }
 
 // Good is whose address it is, by its path and query, and whether it was signed here and
@@ -55,13 +55,13 @@ func (s Signer) Link(uuid, path string, now time.Time) string {
 func (s Signer) Good(address string, query url.Values, now time.Time) (uuid string, signed, over bool) {
 	uuid, path, _ := strings.Cut(strings.TrimPrefix(address, Path), "/")
 	expires, err := strconv.ParseInt(query.Get(paramExpires), 10, 64)
-	mac, err2 := base64.StdEncoding.DecodeString(query.Get(paramSignature))
-	signed = err == nil && err2 == nil && hmac.Equal(mac, s.sign(uuid, path, expires))
+	// The texts are compared, as several of them decode to the same bytes.
+	signed = err == nil && hmac.Equal([]byte(query.Get(paramSignature)), []byte(s.sign(uuid, path, expires)))
 	return uuid, signed, signed && now.Unix() >= expires
 }
 
-func (s Signer) sign(uuid, path string, expires int64) []byte {
+func (s Signer) sign(uuid, path string, expires int64) string {
 	mac := hmac.New(sha256.New, s.key)
 	_, _ = fmt.Fprintf(mac, "%s\n%d\n%s", uuid, expires, path) // a hash's Write never fails
-	return mac.Sum(nil)
+	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
 }

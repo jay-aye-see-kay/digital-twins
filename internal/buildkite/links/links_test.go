@@ -2,6 +2,7 @@ package links_test
 
 import (
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,6 +38,17 @@ func TestLinks(t *testing.T) {
 		uuid, signed, over := c.by.Good(c.path, u.Query(), now.Add(c.at))
 		if uuid != "uuid" || signed != c.signed || over != c.over {
 			t.Errorf("%s: %s, signed %t, over %t", c.name, uuid, signed, over)
+		}
+	}
+	signature := u.Query().Get("Signature")
+	// The last character but for the = has two bits that are no part of the 32 bytes.
+	const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+	last := strings.IndexByte(letters, signature[len(signature)-2])
+	for name, altered := range map[string]string{
+		"a spare bit": signature[:len(signature)-2] + letters[last^1:last^1+1] + "=", "a line's end": signature[:9] + "\n" + signature[9:], "no padding": signature[:len(signature)-1],
+	} {
+		if _, signed, _ := s.Good(u.Path, url.Values{"Expires": u.Query()["Expires"], "Signature": {altered}}, now); signed {
+			t.Errorf("with %s changed it is good", name)
 		}
 	}
 	if _, signed, _ := s.Good(u.Path, url.Values{}, now); signed {

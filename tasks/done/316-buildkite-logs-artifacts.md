@@ -76,4 +76,6 @@ Outside models agreed on 450 random builds with 1,000 uploads, on 268 growing lo
 
 **For K8**, [in its card](../backlog/buildkite-cards.md): what an upload with `replace` does to a retry that is pending, where the projection and the domain would differ.
 
+- **An altered signature of a link** is refused: the text is compared, as several decode to the same bytes.
+
 After these, `mise run verify`, `mise run gen:check` and `mise run contracts` exit 0, and the fidelity total is the same.
