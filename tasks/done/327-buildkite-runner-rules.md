@@ -48,7 +48,7 @@ Card K7 of [Buildkite cards](../backlog/buildkite-cards.md); the design is [the 
 
 **Assertions changed**: none of what a rule does. `runners_test.go` reads the line where it read `Dues`, and wants an empty list for a nil one; the toy's `Wake` asks `Next`; the README's build is run by a rule.
 
-**Measured**, on a busy machine: a thousand builds of ten jobs run by one rule in one move of the clock, 31,000 events from the seed on, take 5.6 s made at once and 6.5 s made a second apart, and 9.3 s with a hundred agents, each job then waiting for one. All but a sixth of it is the projection and reading steps. `BenchmarkRuledBuilds` repeats it.
+**Measured**, on a busy machine: a thousand builds of ten jobs run by one rule in one move of the clock, 31,000 events from the seed on, take 5.6 s made at once and 6.5 s made a second apart, and 9.3 s with a hundred agents, each job then waiting for one. With card 323 merged in, and the machine busier, the three took 10.2, 8.9 and 16.8 s. All but a sixth of it is the projection and reading steps. `BenchmarkRuledBuilds` repeats it.
 
 **What the Actions card can use**
 
@@ -71,6 +71,6 @@ Card K7 of [Buildkite cards](../backlog/buildkite-cards.md); the design is [the 
 
 `docs/releases/v0.0.9.md` has no line of this card: v0.0.8 had no Buildkite, and no log of GitHub's has a rule. Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: pages of `buildkite.com/docs` only.
 
-VERIFY
+With main and card 323 merged in: `mise run verify` exit 0, `mise run gen:check` exit 0, `mise run contracts` 236 of 236. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. The race detector passed on Buildkite's server, twin and builds, the engine and the command.
 
 **Least sure**: how a retry's affinity and the agents' priorities go together (K69); -1 for a job that somebody cancelled, where another page has 143 (K52); and that an agent takes a job at the very second it is free.
