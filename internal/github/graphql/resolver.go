@@ -217,10 +217,9 @@ func (q queryResolver) Nodes(ctx context.Context, idList []string) ([]model.Node
 //     a full stop (the same, so a hidden repository can't be told from a
 //     missing one).
 //
-// An account's or App's legacy ID ("MDQ6VXNlcjE=", 04:User1) finds it as
-// its new one does (ids.ParseNode; believed, cards 086 and 146), with no
-// deprecation warning. The twin doesn't accept legacy repository IDs yet
-// (backlog graphql-legacy-node-ids).
+// A legacy ID finds an account or App ("MDQ6VXNlcjE=", 04:User1; believed,
+// cards 086 and 146) or a repository (observed, card 290) as its new one does
+// (ids.ParseNode). Only a repository's is warned of (repoByNode).
 func (r *Resolver) node(ctx context.Context, id string) (model.Node, error) {
 	if found, ok, err := r.prefixedNode(ctx, id); ok {
 		return found, err
@@ -244,7 +243,7 @@ func (r *Resolver) node(ctx context.Context, id string) (model.Node, error) {
 		}
 	case ids.Repository:
 		var repo orgproj.Repo
-		if repo, err = r.reader.RepoByID(ctx, v, n); err == nil {
+		if repo, err = r.repoByNode(ctx, id, n); err == nil {
 			var m *model.Repository
 			if m, err = repoModel(repo, v); err != nil {
 				return nil, err

@@ -59,7 +59,7 @@ func TestNodeIsDeterministicAndOrdered(t *testing.T) {
 func TestParseNodeRejectsMalformedIDs(t *testing.T) {
 	t.Parallel()
 
-	for _, id := range []string{"", "nounderscore", "_kgDOFZhgGw", "O_!!!", "O_", "O_kg", "MDEwOlJlcG9zaXRvcnkx", "O_kgDOFZhgGwAA"} {
+	for _, id := range []string{"", "nounderscore", "_kgDOFZhgGw", "O_!!!", "O_", "O_kg", "MDExOlB1bGxSZXF1ZXN0MQ==", "O_kgDOFZhgGwAA"} {
 		if _, _, err := ParseNode(id); !errors.Is(err, ErrNodeID) {
 			t.Errorf("ParseNode(%q) error = %v, want ErrNodeID", id, err)
 		}
@@ -212,6 +212,7 @@ func TestLegacyNodeMatchesObservedGitHubIDs(t *testing.T) {
 		{"User", 19864447, "MDQ6VXNlcjE5ODY0NDQ3"},
 		{"Organization", 81, "MDEyOk9yZ2FuaXphdGlvbjgx"},
 		{"Organization", 3428, "MDEyOk9yZ2FuaXphdGlvbjM0Mjg="},
+		{"Repository", 1, "MDEwOlJlcG9zaXRvcnkx"},
 	} {
 		got := LegacyNode(tt.name, tt.db)
 		if got != tt.want {
@@ -239,10 +240,17 @@ func TestLegacyAppNode(t *testing.T) {
 
 func TestParseNodeRejectsOtherLegacyIDs(t *testing.T) {
 	t.Parallel()
-	for _, raw := range []string{"010:Repository1", "04:User", "04:User01", "4:User1", "05:User1", "04:Userx", "06:Commit1:abc"} {
+	for _, raw := range []string{"010:Repository", "010:Repository0", "010:Repository01", "010:Repository+1", "10:Repository1", "0010:Repository1", "09:Repository1", "010:Repository1 ", "011:PullRequest1", "04:User", "04:User01", "4:User1", "05:User1", "04:Userx", "06:Commit1:abc"} {
 		id := base64.StdEncoding.EncodeToString([]byte(raw))
 		if _, _, err := ParseNode(id); !errors.Is(err, ErrNodeID) {
 			t.Errorf("ParseNode(%q, %s) error = %v, want ErrNodeID", id, raw, err)
+		}
+	}
+	// Other spellings of 010:Repository1 and 010:Repository12 that Go's base64
+	// reads.
+	for _, id := range []string{"MDEwOlJlcG9z\naXRvcnkx", "MDEwOlJlcG9zaXRvcnkxMh=="} {
+		if _, _, err := ParseNode(id); !errors.Is(err, ErrNodeID) {
+			t.Errorf("ParseNode(%q) error = %v, want ErrNodeID", id, err)
 		}
 	}
 }

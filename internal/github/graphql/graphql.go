@@ -233,10 +233,13 @@ func (t postTransport) Do(w http.ResponseWriter, r *http.Request, ex gqlgen.Grap
 		writeResponse(w, params.Query, &gqlgen.Response{Errors: errs})
 		return
 	}
-	responses, ctx := ex.DispatchOperation(withSpent(ctx, spent{cost: c, budget: b}), oc)
+	warned := &legacyWarnings{}
+	responses, ctx := ex.DispatchOperation(withLegacyWarnings(withSpent(ctx, spent{cost: c, budget: b}), warned), oc)
 	resp := responses(ctx)
 	if c.dryRun {
 		resp = rateLimitOnly(resp, oc)
+	} else {
+		warned.addTo(resp)
 	}
 	if timedOut(ctx, w, resp, oc) {
 		return
@@ -301,7 +304,8 @@ func writeResponse(w http.ResponseWriter, query string, r *gqlgen.Response) {
 		// GitHub refuses a query with too many node ids before running it, so
 		// the response has no data at all, not even null (observed 2026-11-29).
 		if t, _ := e.Extensions[extType].(string); t == typeArgumentLimit {
-			out.Data = nil
+			// Nor the warnings of what the twin resolved beside it (believed).
+			out.Data, out.Extensions = nil, nil
 		}
 	}
 	out.Errors = responseErrors(query, errs)

@@ -269,7 +269,7 @@ func (t issueTypeResolver) Issues(ctx context.Context, obj *model.IssueType, aft
 	if err != nil || kind != ids.Repository {
 		return nil, newError(ErrNotFound, typeNotFound, "Could not resolve to a Repository with the global id of '%s'.", repositoryID)
 	}
-	if _, err := t.r.reader.RepoByID(ctx, viewerOf(ctx), repoID); err != nil {
+	if _, err := t.r.repoByNode(ctx, repositoryID, repoID); err != nil {
 		return nil, fail(err, fmt.Sprintf("Could not resolve to a Repository with the global id of '%s'.", repositoryID))
 	}
 	a := newIssueListArgs(first, last, after, before, labels, states, orderBy, filterBy)
