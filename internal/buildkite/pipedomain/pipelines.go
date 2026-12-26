@@ -80,7 +80,7 @@ func (p PipelineCreated) check(d *Domain) error {
 		return err
 	}
 	_, refusals := p.Resolve(d.taken(p.Organization, ""))
-	return refused(refusals)
+	return Refused(refusals)
 }
 
 // Resolve is the pipeline's slug, or why it can't be made.
@@ -96,7 +96,11 @@ func (p PipelineCreated) Resolve(taken Taken) (slug string, refusals []Refusal) 
 
 func (p PipelineCreated) apply(d *Domain) {
 	slug, _ := p.Resolve(d.taken(p.Organization, ""))
-	d.pipelines[pipelineSlug{p.Organization, slug}] = &pipeline{name: p.Name}
+	d.made++
+	made := &pipeline{id: d.made, name: p.Name, cluster: d.clusters[clusterName{p.Organization, p.Cluster}], settings: DefaultSettings().With(p.ProviderSettings)}
+	made.Configuration = p.Configuration
+	made.set(p.Options, made.settings)
+	d.pipelines[pipelineSlug{p.Organization, slug}] = made
 }
 
 // checkName refuses a name that another pipeline has: "Any attempt to create a new
@@ -159,8 +163,8 @@ func (p PipelineUpdated) check(d *Domain) error {
 			return err
 		}
 	}
-	_, refusals := p.Resolve(was.name, was.archived, d.taken(p.Organization, p.Pipeline))
-	return refused(refusals)
+	_, refusals := p.Resolve(was.name, was.Archived, d.taken(p.Organization, p.Pipeline))
+	return Refused(refusals)
 }
 
 // Resolve is the pipeline's slug after the update, or why it can't be changed so.
@@ -189,10 +193,21 @@ func (p PipelineUpdated) Resolve(name string, archived bool, taken Taken) (slug 
 func (p PipelineUpdated) apply(d *Domain) {
 	at := pipelineSlug{p.Organization, p.Pipeline}
 	was := d.pipelines[at]
-	slug, _ := p.Resolve(was.name, was.archived, d.taken(p.Organization, p.Pipeline))
+	slug, _ := p.Resolve(was.name, was.Archived, d.taken(p.Organization, p.Pipeline))
 	if p.Name != nil {
 		was.name = *p.Name
 	}
+	if p.Configuration != nil {
+		was.Configuration = *p.Configuration
+	}
+	if p.Cluster.Given {
+		was.cluster = nil
+		if p.Cluster.Value != nil {
+			was.cluster = d.clusters[clusterName{p.Organization, *p.Cluster.Value}]
+		}
+	}
+	was.settings = was.settings.With(p.ProviderSettings)
+	was.set(p.Options, was.settings)
 	delete(d.pipelines, at)
 	d.pipelines[pipelineSlug{p.Organization, slug}] = was
 }
@@ -211,14 +226,14 @@ func (p PipelineArchived) organization() string { return p.Organization }
 
 func (p PipelineArchived) check(d *Domain) error {
 	was, err := d.pipeline(p.Organization, p.Pipeline)
-	if err == nil && was.archived {
+	if err == nil && was.Archived {
 		return fmt.Errorf("%w: pipeline %q is already archived", eventlog.ErrInvalid, p.Pipeline)
 	}
 	return err
 }
 
 func (p PipelineArchived) apply(d *Domain) {
-	d.pipelines[pipelineSlug{p.Organization, p.Pipeline}].archived = true
+	d.pipelines[pipelineSlug{p.Organization, p.Pipeline}].Archived = true
 }
 
 // PipelineUnarchived is an archived pipeline being taken back.
@@ -234,14 +249,14 @@ func (p PipelineUnarchived) organization() string { return p.Organization }
 
 func (p PipelineUnarchived) check(d *Domain) error {
 	was, err := d.pipeline(p.Organization, p.Pipeline)
-	if err == nil && !was.archived {
+	if err == nil && !was.Archived {
 		return fmt.Errorf("%w: pipeline %q is not archived", eventlog.ErrInvalid, p.Pipeline)
 	}
 	return err
 }
 
 func (p PipelineUnarchived) apply(d *Domain) {
-	d.pipelines[pipelineSlug{p.Organization, p.Pipeline}].archived = false
+	d.pipelines[pipelineSlug{p.Organization, p.Pipeline}].Archived = false
 }
 
 // PipelineDeleted is a pipeline going for good, with all it had. Its name and its slug

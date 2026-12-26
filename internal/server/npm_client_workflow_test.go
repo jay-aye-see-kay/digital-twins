@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm/npmtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -127,7 +127,7 @@ func TestNPMReleaseWithdrawn(t *testing.T) { //nolint:funlen // one story, each 
 	registry := httptest.NewServer(published.keep(t, npm.New(h.f.twin, "")))
 	t.Cleanup(registry.Close)
 
-	alice := npmtest.New(t, registry.URL, packager)
+	alice := npmtest.New(t, registry.URL, packager, "@acme")
 	alice.Write("index.js", "module.exports = (n) => 'o'.repeat(n)\n")
 	alice.Write("cli.js", "#!/usr/bin/env node\nconsole.log(require('./index.js')(3))\n")
 	alice.Write("abacus.1", ".TH ABACUS 1\n")
@@ -169,7 +169,7 @@ func TestNPMReleaseWithdrawn(t *testing.T) { //nolint:funlen // one story, each 
 		checkNPMMetadata(t, asObject(about["npm_metadata"]), published.of(version))
 	}
 
-	bob := npmtest.New(t, registry.URL, "installer")
+	bob := npmtest.New(t, registry.URL, "installer", "@acme")
 	const first = abacus + "@1.0.0"
 	runs := func(when string) {
 		t.Helper()

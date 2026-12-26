@@ -74,3 +74,11 @@ func representAll[T any, P interface {
 // millis is a time with milliseconds, which most of the pages' examples have. The
 // twin's clock is in whole seconds, so they are 000.
 func millis(t time.Time) string { return t.UTC().Format("2006-01-02T15:04:05.000Z") }
+
+// maybeMillis is millis, or nil for a time that hasn't come.
+func maybeMillis(t *time.Time) any {
+	if t == nil {
+		return nil
+	}
+	return millis(*t)
+}

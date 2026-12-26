@@ -18,6 +18,8 @@ type operation struct {
 	public    bool // needs no token
 	uncounted bool // counts against no rate limit
 	served    bool // listed in served.txt
+	// query is the parameters that a served one takes; name[*] is for any key.
+	query []string
 }
 
 // router matches a request's path against the templates: a literal segment

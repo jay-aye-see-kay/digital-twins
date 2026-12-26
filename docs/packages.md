@@ -465,7 +465,7 @@ A bearer token on each request (`_authToken`), no exchange. `npm login --auth-ty
 
 ### npm's model
 
-Built (`pkgdomain/npm.go`, `events_npm.go`, `pkgproj/apply_npm.go`).
+Built (`pkgdomain/npm.go`, `events_npm.go`, `pkgproj/apply_npm.go`). The grammars and the reading of a manifest are npm's, and are in [`internal/npmdoc`](npm.md#npms-documents); what GitHub refuses of them, and its words, are in `pkgdomain`.
 
 | Rule | Evidence |
 | --- | --- |
@@ -487,11 +487,11 @@ A publish moves the package's and the version's `updated_at`. So does a tag that
 
 **To read**, `Reader.Packument(ctx, viewer, name)` is the package, its tags and every version, oldest first: its manifest, tarball, publisher and time. The full and the abbreviated packument are both made from that. A manifest's `dist.tarball` is what the client made up, so what is served has to say its own. `Version.NPM` has the tarball too, without the manifest.
 
-**The body of a publish**, `npm.ReadPublish(body, store, name)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader finds that by the document's structure, wherever it is, and decodes it into the [blob store](#the-blob-store) as it comes. The rest is held, up to a little over 4 MiB (twin). It checks both hashes and that the package is the one named, and gives the event to append. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
+**The body of a publish**, `npm.ReadPublish(body, store, name)` (`registry/npm/body.go`), is one JSON document with the tarball in it as base64. The reader (`npmdoc.Read`) finds that by the document's structure, wherever it is, and decodes it into the [blob store](#the-blob-store) as it comes. The rest is held, up to a little over 4 MiB (twin). `ReadPublish` checks both hashes and that the package is the one named, and gives the event to append. Without the tarball (`deprecate`, `unpublish`: K15), or with two attachments (provenance) or two versions, it is refused by name. A body that is refused leaves nothing in the store.
 
 ### Installing
 
-Built (`registry/npm/installs.go`, `packument.go`). The bearer of each request is the GitHub token itself, looked up again each time, and access is [the one answer](#access-in-code)'s. A name's slash comes as `%2f` from npm's client; the twin takes it as it is too.
+Built (`registry/npm/installs.go`, `packument.go`, from the pieces of [`internal/npmdoc`](npm.md#npms-documents)). The bearer of each request is the GitHub token itself, looked up again each time, and access is [the one answer](#access-in-code)'s. A name's slash comes as `%2f` from npm's client; the twin takes it as it is too.
 
 | Caller | Answer, on a package, its tags or a tarball | Evidence |
 | --- | --- | --- |
@@ -648,7 +648,7 @@ web.Publish("2.0.0-rc.1", story.NPMTag("next"))
 web.Tag("stable", "1.0.0").Untag("next")
 ```
 
-`w.NPM("@acme/web")` names any, and `.Source("acme/api")` its repository. `DeleteVersion`, `RestoreVersion` and `Downloads` take the version's number. `pkgnpm` makes the tarballs: `package.json` first, every file dated as `npm pack` does, in a gzip of stored blocks that it writes itself, for the reason layers aren't compressed. `tar` and npm unpack them.
+`w.NPM("@acme/web")` names any, and `.Source("acme/api")` its repository. `DeleteVersion`, `RestoreVersion` and `Downloads` take the version's number. `npmpack` makes the tarballs, and `pkgnpm` the events: `package.json` first, every file dated as `npm pack` does, in a gzip of stored blocks that it writes itself, for the reason layers aren't compressed. `tar` and npm unpack them.
 
 The [`packages` story](base-world.md#packages) has a package of each kind.
 
