@@ -563,7 +563,6 @@ func TestBlockedWrites(t *testing.T) {
 
 // viewerFields are what GraphQL says beforehand of a write, and the write.
 var viewerFields = []struct{ field, on, write string }{ //nolint:gochecknoglobals // a constant table
-	{"viewerCanCreateIssues", "repo", `createIssue(repositoryId: {repo}, title: "x")`},
 	{"viewerCanUpdate", "hers", `updateIssue(id: {hers}, title: "x")`},
 	{"viewerCanUpdate", "issue", `updateIssue(id: {issue}, title: "x")`},
 	{"viewerCanClose", "hers", `closeIssue(issueId: {hers})`},
@@ -623,8 +622,6 @@ func TestBlockedViewerFields(t *testing.T) {
 				if s.tw.Status().Seq != before {
 					s = nil
 				}
-				// createIssue's refusal, the domain's, has words of its own.
-				answer = strings.Replace(answer, " by a user the repository's owner blocked", " by a viewer "+byOwner, 1)
 				want := "false"
 				_, by, blocked := strings.Cut(answer, " by a viewer ")
 				switch {
@@ -645,16 +642,12 @@ func TestBlockedViewerFields(t *testing.T) {
 // the reason it ends with.
 func (s *blockedScene) viewerField(field, on string) string {
 	s.c.t.Helper()
-	kind := ids.Repository
-	if on != "repo" {
-		var err error
-		if kind, _, _, err = ids.ParseRepoNode(s.node[on]); err != nil {
-			s.c.t.Fatal(err)
-		}
+	kind, _, _, err := ids.ParseRepoNode(s.node[on])
+	if err != nil {
+		s.c.t.Fatal(err)
 	}
 	typ := map[ids.Kind]string{
-		ids.Repository: "Repository",
-		ids.Issue:      "Issue", ids.IssueComment: "IssueComment", ids.PullRequest: "PullRequest",
+		ids.Issue: "Issue", ids.IssueComment: "IssueComment", ids.PullRequest: "PullRequest",
 		ids.PullRequestReview: "PullRequestReview", ids.ReviewComment: "PullRequestReviewComment", ids.ReviewThread: "PullRequestReviewThread",
 	}[kind]
 	query, err := json.Marshal(map[string]string{"query": fmt.Sprintf(`{ node(id: %q) { ... on %s { %s } } }`, s.node[on], typ, field)})

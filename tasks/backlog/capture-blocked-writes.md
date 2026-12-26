@@ -28,4 +28,5 @@ What the block itself does ([the rules](../../docs/domain.md#blocks), all believ
 - Do the assignments go, the pull request's and the closed issue's too? Does `updated_at` move, and is there an `unassigned` event in the timeline, and by whom?
 - Is the blocker off the blocked user's repository, and do their star and their assignment there go with it?
 - `POST .../forks` by the blocked user: its status and message, and which comes first, the block or a name already taken. Is a fork from before still there, a private repository's too?
+- A fork of a fork, by someone the root's owner blocked and the fork's owner didn't: the twin asks the owner of the repository being forked alone, and the pages don't say whether the root's counts.
 - Unblock: does anything come back?

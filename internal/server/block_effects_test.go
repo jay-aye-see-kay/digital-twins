@@ -9,8 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -34,7 +37,8 @@ var blockOwners = [][2]string{{world.Org, world.Owner}, {world.Frank, world.Fran
 var herCollaborators = []string{world.Dana, world.Frank, world.Owner} //nolint:gochecknoglobals // a constant list
 
 // blockScene is a twin where erin is assigned in each of the three repositories to an open
-// issue (1, with bob), a closed one (2) and a pull request (3), and frank and owen in hers.
+// issue (1, with bob), a closed one (2), a pull request (3) and an open issue alone (4), and
+// frank and owen in hers.
 // Each repository, hers too, has a webhook of what a block may change.
 type blockScene struct {
 	t *testing.T
@@ -59,6 +63,7 @@ func newBlockScene(t *testing.T) blockScene {
 		s.say(admin, "issue_closed", `"repo":%q,"number":2`, repo)
 		s.say(world.Bob, "pr_opened", `"repo":%q,"title":"Pull","base":"main","head":"one"`, repo)
 		s.say(admin, "issue_assigned", `"repo":%q,"number":3,"user":"erin"`, repo)
+		s.say(admin, "issue_opened", `"repo":%q,"title":"Hers alone","assignees":["erin"]`, repo)
 		s.hook(admin, repo)
 	}
 	s.say(world.Erin, "repo_created", `"owner":"erin","name":"own","visibility":"private","auto_init":true`)
@@ -98,7 +103,7 @@ func (s blockScene) seen() blockSeen {
 	s.t.Helper()
 	out := blockSeen{}
 	for _, o := range append([][2]string{{world.Erin, world.Erin}}, blockOwners...) {
-		repo, name, numbers := o[0]+"/shared", "shared", 3
+		repo, name, numbers := o[0]+"/shared", "shared", 4
 		if o[0] == world.Erin {
 			repo, name, numbers = "erin/own", "own", 1
 		}
@@ -215,14 +220,14 @@ func TestBlockEffects(t *testing.T) {
 		told                       []string // the deliveries that change with it
 	}{
 		{"an organisation's", world.Owner, "/orgs/acme/blocks/erin", world.Org, world.Org, "dana,erin,frank,owen", []string{
-			"pull_request unassigned W205", "issues unassigned W205", "issues unassigned W205", "member removed W142",
+			"pull_request unassigned W205", "issues unassigned W205", "issues unassigned W205", "issues unassigned W205", "issues status_changed W84", "member removed W142",
 		}},
 		{"a user's", world.Frank, "/user/blocks/erin", world.Frank, world.Frank, "dana,erin,owen", []string{
-			"pull_request unassigned W205", "issues unassigned W205", "issues unassigned W205", "member removed W142", "member removed W142",
+			"pull_request unassigned W205", "issues unassigned W205", "issues unassigned W205", "issues unassigned W205", "issues status_changed W84", "member removed W142", "member removed W142",
 		}},
 		{"an owner of the organisation's own", world.Owner, "/user/blocks/erin", world.Owner, "", "dana,erin,frank", []string{"member removed W142"}},
 		{"another user's", world.Dana, "/user/blocks/erin", world.Dana, world.Dana, "erin,frank,owen", []string{
-			"pull_request unassigned W205", "issues unassigned W205", "issues unassigned W205", "member removed W142", "member removed W142",
+			"pull_request unassigned W205", "issues unassigned W205", "issues unassigned W205", "issues unassigned W205", "issues status_changed W84", "member removed W142", "member removed W142",
 		}},
 	} {
 		t.Run(k.name, func(t *testing.T) {
@@ -320,6 +325,68 @@ func (s blockScene) forks(refused string) {
 		if r := s.f.do(http.MethodPost, "/_twin/events", "", line); r.status != http.StatusUnprocessableEntity || !strings.Contains(r.body, orgdomain.ErrBlocked.Error()) {
 			s.t.Errorf("a harness's fork of %s: %d %s", repo, r.status, r.body)
 		}
+	}
+}
+
+// TestLogsWithABlockBefore checks what docs/releases/v0.0.9.md says of a log saved by v0.0.8:
+// which events after a block stop it from loading, with what error, and that each of its two
+// repairs loads and changes no number.
+func TestLogsWithABlockBefore(t *testing.T) {
+	t.Parallel()
+	s := newBlockScene(t)
+	now := s.f.twin.ReadClock().Now
+	base := strings.TrimSpace(s.saved())
+	next := strings.Count(base, "\n") + 2
+	log := func(lines ...string) string {
+		out := base
+		for i, l := range lines {
+			out += fmt.Sprintf("\n"+`{"seq":%d,"at":%q,%s}`, next+i, now.Format(time.RFC3339), l)
+		}
+		return out + "\n"
+	}
+	load := func(jsonl string) error {
+		clk, err := clock.NewStep(now, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(jsonl)})
+		if err != nil {
+			return err //nolint:wrapcheck // the error is what is tested
+		}
+		if got, want := tw.Status().Seq, int64(strings.Count(jsonl, "\n")); got != want {
+			t.Errorf("%d events of %d lines", got, want)
+		}
+		return tw.Close() //nolint:wrapcheck // as above
+	}
+	const block = `"actor":"frank","type":"user_blocked","payload":{"blocker":"frank","user":"erin"}`
+	harmless := func(token string) string {
+		return fmt.Sprintf(`"actor":"twin","type":"token_issued","payload":{"token":%q,"login":"erin","scopes":[]}`, token)
+	}
+	written := []string{harmless("first")}
+	for _, k := range []struct {
+		line, want string
+		done       bool // the block has done it
+	}{
+		{`"actor":"erin","type":"repo_forked","payload":{"source":"frank/shared","owner":"erin","name":"shared"}`, `(repo_forked): invalid event: blocked: frank has blocked "erin"`, false},
+		{`"actor":"frank","type":"issue_unassigned","payload":{"repo":"frank/shared","number":1,"user":"erin"}`, `(issue_unassigned): unknown reference: "erin" is not assigned to #1`, true},
+		{`"actor":"frank","type":"commits_pushed","payload":{"repo":"erin/own","branch":"main","commits":[{"message":"m","files":[{"path":"x.txt","content":"x"}]}]}`, `(commits_pushed): unknown reference: repository "erin/own"`, false},
+		{`"actor":"erin","type":"collaborator_removed","payload":{"repo":"erin/own","user":"frank"}`, `(collaborator_removed): unknown reference: "frank" is not a collaborator on erin/own`, true},
+	} {
+		if err := load(log(block, k.line)); err == nil || !strings.HasSuffix(err.Error(), fmt.Sprintf("line %d: event %d %s", next+1, next+1, k.want)) {
+			t.Errorf("%s: %v, want %s", k.line, err, k.want)
+		}
+		if err := load(log(k.line, block)); err != nil {
+			t.Errorf("%s before the block: %v", k.line, err)
+		}
+		if k.done {
+			if err := load(log(block, harmless("instead"))); err != nil {
+				t.Errorf("another in its place: %v", err)
+			}
+		}
+		written = append(written, k.line)
+	}
+	if err := load(log(append(written, block)...)); err != nil {
+		t.Errorf("all four, and the block last: %v", err)
 	}
 }
 
