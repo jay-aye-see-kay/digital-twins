@@ -23,7 +23,7 @@ The next release has `buildkite-twin` for every platform `github-twin` has, as a
 ## Done when
 
 - [x] `scripts/release/build.sh` makes both for four platforms, stamped with the version; the list is in one place, and a twin's command missing from it fails a test.
-- [ ] Each image is built and passes its smoke test where Docker is available, or what couldn't be run is named; `actionlint` or the repository's own check passes on the workflows.
+- [x] Each image is built and passes its smoke test where Docker is available, or what couldn't be run is named; `actionlint` or the repository's own check passes on the workflows.
 - [x] The example world loads and saves to the same bytes, and the README's commands are run by a test.
 - [x] `mise run verify` passes; `mise run fidelity`'s total is unmoved.
 
@@ -35,7 +35,7 @@ The next release has `buildkite-twin` for every platform `github-twin` has, as a
 
 - `build.sh v0.0.9` made eight archives, each binary stamped. The four of `github-twin` have the same names and contents as the script before it made of the same commit, and binaries that are equal to the byte. `TestEveryTwinIsReleased` failed with `buildkite-twin`'s line taken out.
 - Both images were built and passed their smoke tests with Docker 26.1 on Linux **arm64**. The **amd64** images were not built or run here. `buildkite-twin`'s health check was seen to say `healthy`.
-- **The second condition is left open**: `actionlint` is not in the dev shell or on this machine and was not run**, as fetching it was outside what this card may fetch. In its place: both files parse; every action, job, condition and permission is the same as before; shellcheck passes on every `run` block; and the blocks that push and publish were run as GitHub runs them (`bash -e`) against a `docker` and a `gh` that only write down what they are asked, for a tag, main's tip, an older commit, a push that fails and a digest that is missing.
+- **`actionlint`** isn't in the dev shell: the main session ran it, from nixpkgs, on every workflow before merging, and it found nothing. Before that: both files parse; every action, job, condition and permission is the same as before; shellcheck passes on every `run` block; and the blocks that push and publish were run as GitHub runs them (`bash -e`) against a `docker` and a `gh` that only write down what they are asked, for a tag, main's tip, an older commit, a push that fails and a digest that is missing.
 - `TestBaseSeedIsCurrent`, `TestBaseSavesToTheSameBytes`, `TestBaseHasABuildInEachState`, and `TestREADME`, which runs the README's commands as written but for the port. The README's `docker run` isn't among them: the smoke test starts the same image.
 
 **Decisions**
