@@ -16,6 +16,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -43,7 +44,9 @@ func startReviewer(t *testing.T, api, hookURL string) (stop func() string) {
 	t.Helper()
 	dir := t.TempDir()
 	binary, key := filepath.Join(dir, "reviewer"), filepath.Join(dir, "reviewer.pem")
-	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "github.com/jay-aye-see-kay/digital-twins/examples/reviewer").CombinedOutput(); err != nil { //nolint:gosec // G204: this repository's own example
+	const example = "github.com/jay-aye-see-kay/digital-twins/examples/reviewer"
+	testinput.Built(t, example)
+	if out, err := exec.CommandContext(t.Context(), "go", "build", "-o", binary, example).CombinedOutput(); err != nil { //nolint:gosec // G204: this repository's own example
 		t.Fatalf("%v: %s", err, out)
 	}
 	if err := os.WriteFile(key, []byte(appkey.PrivatePEM(appkey.For(world.Reviewer))), 0o600); err != nil {
