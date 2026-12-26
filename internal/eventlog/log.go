@@ -28,6 +28,7 @@ type Factory func() []Domain
 type Log struct {
 	clock     Clock
 	build     Factory
+	domains   []Domain // in the factory's order
 	types     map[Type]registration
 	followers []Follower // in the factory's order
 	wakers    []Waker    // in the factory's order
@@ -63,8 +64,8 @@ type Dropped struct {
 // builds. The clock may be nil if every event is given its own timestamp (as a
 // seed file does). It fails if two payloads claim one type.
 func New(clock Clock, build Factory) (*Log, error) {
-	l := &Log{clock: clock, build: build, types: map[Type]registration{}}
-	for _, d := range build() {
+	l := &Log{clock: clock, build: build, domains: build(), types: map[Type]registration{}}
+	for _, d := range l.domains {
 		if f, ok := d.(Follower); ok {
 			l.followers = append(l.followers, f)
 		}
@@ -81,6 +82,12 @@ func New(clock Clock, build Factory) (*Log, error) {
 	}
 	return l, nil
 }
+
+// Domains are the log's own, in the factory's order, and not those of a rehearsal
+// or a dry run. They are for the control plane to say what a domain has made of the
+// harness's own events (the runner rules, docs/runners.md); no API is served from
+// them, and nothing but the log applies an event to one.
+func (l *Log) Domains() []Domain { return slices.Clone(l.domains) }
 
 // Subscribe registers an observer for every event admitted from now on. To
 // catch up on earlier events (after Load, say), read Events or After first.
