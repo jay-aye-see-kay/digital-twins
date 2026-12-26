@@ -142,7 +142,9 @@ func tellWorkflowRuns(api, scratch *story.RepoRef) {
 	matrix := func(name string) prdomain.PlannedJob {
 		return prdomain.PlannedJob{Key: "test", Name: "test " + name, MatrixName: "test ${{ matrix.os }}", Needs: []string{"build"}}
 	}
-	again := api.Workflow(path, "CI").By("bob").PlansJobs(planned("lint"), planned("build"), matrix("linux"), matrix("mac"), planned("ship", "test")).Run(api.RefSHA("checked"), "push")
+	checking := planned("build")
+	checking.Permissions = map[string]string{"checks": "write"}
+	again := api.Workflow(path, "CI").By("bob").PlansJobs(planned("lint"), checking, matrix("linux"), matrix("mac"), planned("ship", "test")).Run(api.RefSHA("checked"), "push")
 	again.Job("lint").Steps("Set up job", "Lint").Starts().Succeeds()
 	again.Job("build").Starts().Token("again-job").
 		Does(prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: api.RefSHA("checked"), Name: "size", Conclusion: prdomain.ConclusionNeutral}).
