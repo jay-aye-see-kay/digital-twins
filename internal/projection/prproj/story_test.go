@@ -135,6 +135,23 @@ func tellWorkflowRuns(api, scratch *story.RepoRef) {
 	stopped := api.Workflow(path, "CI").By("bob").PlansJobs(planned("build"), planned("lint"), planned("ship", "build")).Run(api.RefSHA("checked"), "push")
 	stopped.Job("build").Steps("Set up job", "Build", "Tidy").Starts()
 	stopped.Cancel("alice").ForceCancel("bob")
+	// One run again three times (card 313): what failed and needs it, all, and one job of a
+	// matrix, whose other failed.
+	matrix := func(name string) prdomain.PlannedJob {
+		return prdomain.PlannedJob{Key: "test", Name: "test " + name, MatrixName: "test ${{ matrix.os }}", Needs: []string{"build"}}
+	}
+	again := api.Workflow(path, "CI").By("bob").PlansJobs(planned("lint"), planned("build"), matrix("linux"), matrix("mac"), planned("ship", "test")).Run(api.RefSHA("checked"), "push")
+	again.Job("lint").Steps("Set up job", "Lint").Starts().Succeeds()
+	again.Job("build").Starts().Fails()
+	again.RerunFailed("alice").Job("build").Steps("Build").Starts().Succeeds()
+	again.Cancel("alice").Rerun("bob")
+	for _, job := range []string{"lint", "build"} {
+		again.Job(job).Starts().Succeeds()
+	}
+	mac := again.Job("test mac").Starts()
+	again.Job("test linux").Fails()
+	mac.Fails()
+	again.RerunJob("alice", "test mac").Job("test mac").Starts()
 	// One that is deleted, of a workflow turned off and on (card 309).
 	nightly := api.Workflow(".github/workflows/nightly.yml", "Nightly").By("bob").Plans("build")
 	gone := nightly.Run(api.RefSHA("checked"), "schedule")

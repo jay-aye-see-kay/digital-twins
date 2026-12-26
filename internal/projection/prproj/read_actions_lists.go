@@ -101,10 +101,11 @@ func (e *env) runsInState(ctx context.Context, f WorkflowRunFilter, conds []stri
 		err := scanErr(rows.Scan(&suite, &j.Key, &j.ContinueOnError, &stop))
 		plans[suite], stops[suite] = append(plans[suite], j), stop
 		return struct{}{}, err
-	}, `SELECT p.suite_id, p.job_key, p.continue_on_error, wr.stop FROM workflow_plan_jobs p JOIN workflow_runs wr ON wr.suite_id = p.suite_id WHERE p.suite_id IN `+inList+` ORDER BY p.suite_id, p.pos`, idList(suites)); err != nil {
+	}, `SELECT p.suite_id, p.job_key, p.continue_on_error, wa.stop FROM workflow_plan_jobs p JOIN workflow_runs wr ON wr.suite_id = p.suite_id
+		JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt WHERE p.suite_id IN `+inList+` ORDER BY p.suite_id, p.pos`, idList(suites)); err != nil {
 		return nil, err
 	}
-	runs, err := suiteRuns(ctx, e.db, suites)
+	runs, err := suiteRuns(ctx, e.db, suites, latestAttempt)
 	if err != nil {
 		return nil, err
 	}
@@ -114,9 +115,17 @@ func (e *env) runsInState(ctx context.Context, f WorkflowRunFilter, conds []stri
 	}), nil
 }
 
+// JobFilter is which jobs of a workflow run a list has: all of every attempt (All), those of
+// one (Attempt), or neither for the latest's.
+type JobFilter struct {
+	All     bool
+	Attempt int
+}
+
 // WorkflowRunJobs lists the jobs of the repository's workflow run with the database
-// ID in the order GitHub made them (observed, docs/public-ci.md), or ErrNotFound.
-func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID int64, page projection.PageArgs) (projection.Paged[Job], error) {
+// ID in the order GitHub made them (observed, docs/public-ci.md), or ErrNotFound for no
+// such run or attempt.
+func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID int64, f JobFilter, page projection.PageArgs) (projection.Paged[Job], error) {
 	none := projection.Paged[Job]{}
 	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
@@ -126,8 +135,22 @@ func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID in
 	if err != nil {
 		return none, err
 	}
+	where, args := []string{`c.suite_id = ?`}, []any{suite}
+	switch {
+	case f.Attempt != latestAttempt:
+		was, err := e.workflowRuns(ctx, []int64{suite}, f.Attempt)
+		if err != nil {
+			return none, err
+		}
+		if was[suite] == nil {
+			return none, fmt.Errorf("%w: attempt %d of workflow run %d", ErrNotFound, f.Attempt, runID)
+		}
+		where, args = append(where, `c.attempt = ?`), append(args, f.Attempt)
+	case !f.All:
+		where = append(where, `c.superseded = 0`)
+	}
 	rows, err := projection.Paginate(ctx, e.db, projection.Spec[checkRunRow]{
-		Select: checkRunColumns, From: `FROM check_runs c`, Where: []string{`c.suite_id = ?`}, Args: []any{suite},
+		Select: checkRunColumns, From: `FROM check_runs c`, Where: where, Args: args,
 		ID: `c.id`, Page: page, Scan: scanCheckRunRow,
 	})
 	if err != nil {
@@ -262,8 +285,8 @@ func (r *Reader) WorkflowRunsPulls(ctx context.Context, v Viewer, repoID int64, 
 // suiteOfRun is the check suite of the repository's workflow run with the database
 // ID, or ErrNotFound.
 func (e *env) suiteOfRun(ctx context.Context, repoID, runID int64) (int64, error) {
-	suites, err := queryAll(ctx, e.db, scanOne[int64], `SELECT wr.suite_id`+workflowRunFrom+`
-		WHERE w.repo_id = ? AND wr.run_id = ? ORDER BY wr.run_attempt DESC LIMIT 1`, repoID, runID)
+	suites, err := queryAll(ctx, e.db, scanOne[int64], `SELECT wr.suite_id FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id
+		WHERE w.repo_id = ? AND wr.run_id = ?`, repoID, runID)
 	if err != nil {
 		return 0, err
 	}

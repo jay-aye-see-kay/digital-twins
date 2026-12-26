@@ -34,7 +34,7 @@ Card 15 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 - **How a log is told**: `log` in each step, or one beside them, and never both. It is a text, or a blob's digest once it is over 64 KiB, as card 316 has it for Buildkite. A small log takes one call, a large one a `PUT` before it.
 - **A runner that tells none gets a refusal by name**, never an empty log and never a 404: each would say something false of GitHub. One job without a log refuses its run's archive, as a gap there is seen by nobody. So telling some steps and not others is refused as the job ends.
 - **Lines**: a log that has the runner's times is served to the byte; any other gets its step's start on each line, so that a harness can hand in plain output and a consumer still parses it. `::group::` isn't turned into `##[group]`, which is a runner's work.
-- **Who may read**: the pages disagree on a caller without a credential for a public repository. The 403 is the page on logs read literally; its words are from memory (A36).
+- **Who may read**: the pages disagree on a caller without a credential for a public repository. The 403 is the page on logs read literally; its words are from memory (A45).
 - **After 90 days a log is gone** (documented). The base world's are, on a twin whose clock is started a year later.
 - **`system.txt` is left out**, which a page documents, and a header on the download names it.
 - **The base world's jobs have logs** now. No ID moved.
@@ -47,13 +47,14 @@ Card 15 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 
 **The agreement suite**: nothing it selects, samples or skips changed. The four reads are listed as unmatched, since GraphQL has no logs; one write test and one bump case do more. No mutants were run.
 
-**What 313 has to change when the two are merged**, or this has to: only the first would fail to compile or conflict.
+**With 313, merged after it**
 
-- `events_actions.go`, `events_check.go`, `bump_test.go`, `capture-actions.md` and generated files conflict, each side adding its own.
-- `copyJob` has to copy the job's rows of `job_logs` and `job_logs_deleted`, beside its runner and steps, so that a copy's own ID reads the log of the job it copies (believed). Following `copy_of` in `Reader.JobLog` would do too.
-- `Reader.RunLogs` finds an attempt by `workflow_runs.run_attempt`, which will be the latest's, and takes every job of the suite. It has to ask `workflow_attempts`, that attempt's state, and its jobs that aren't copies: "the archive only includes the jobs that were re-run" (documented). A test of two attempts' archives should come with it.
-- `enable_debug_logging: true` is refused in `service.rerun`, for want of logs. It can be taken then. No read shows it (documented by the schemas), so the event has to say it for a harness to know.
-- `gh run view --log --attempt` needs 313's read of an attempt.
+- **A copied job has the log of the job it copies**, by its new ID (believed): `copyJob` copies which blobs they are. An attempt's archive leaves the copies out (documented).
+- **`enable_debug_logging: true` is taken** and is `debug` in the re-run's event, where a harness finds it. Nothing else changes, and no read shows it. `enable_debugger` is still refused.
+- **The 90 days count from the attempt that ran the job**, not from the run's first request, or the logs of a late re-run would be kept for two months (believed).
+- `gh run view --log --attempt` and `gh run rerun --debug` are in gh's test. gh keeps an archive by its run and when the attempt started, so two attempts in one second of the clock read as one to it.
+- One assertion of 313's changed: `TestActionsRerun` had debug logging refused, and has it taken.
+- The question of who may read is A45, as A36 is 313's.
 
 **For later cards**
 

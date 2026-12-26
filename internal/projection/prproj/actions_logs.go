@@ -91,9 +91,9 @@ type JobLog struct {
 	// Ran is whether a runner ever had it.
 	Ran       bool
 	StartedAt *time.Time
-	// RunCreatedAt is when its workflow run was made, from which its log is kept.
-	RunCreatedAt time.Time
-	Deleted      bool
+	// RanFor is when the attempt that ran it was asked for, from which its log is kept.
+	RanFor  time.Time
+	Deleted bool
 	// Whole is its log, told as one, or nil. Else its steps may have theirs.
 	Whole *LogBlob
 	Steps []StepLog
@@ -113,30 +113,47 @@ func (r *Reader) JobLog(ctx context.Context, job int64) (JobLog, error) {
 	return logs[0], nil
 }
 
-// RunLogs are the logs of a workflow run's jobs, in the order these were made, by the
-// run's ID and its attempt, and whether the run is over; or ErrNotFound. Who reads is
+// RunLogs are the logs of the jobs that an attempt of a workflow run ran, in the order
+// these were made, by the run's ID, and whether that attempt is over; or ErrNotFound. A job
+// that it copied from the last is no log of its own (docs/actions.md#logs). Who reads is
 // asked elsewhere, as for JobLog.
 func (r *Reader) RunLogs(ctx context.Context, run int64, attempt int) (logs []JobLog, over bool, err error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
 		return nil, false, fmt.Errorf("read workflow run logs: %w", err)
 	}
-	suites, err := queryAll(ctx, db, scanOne[int64], `SELECT suite_id FROM workflow_runs WHERE run_id = ? AND run_attempt = ?`, run, attempt)
+	type attempts struct {
+		suite  int64
+		latest int
+	}
+	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (a attempts, err error) {
+		return a, scanErr(rows.Scan(&a.suite, &a.latest))
+	}, `SELECT suite_id, run_attempt FROM workflow_runs WHERE run_id = ?`, run)
 	if err != nil {
 		return nil, false, err
 	}
-	if len(suites) == 0 {
+	if len(runs) == 0 || attempt < 1 || attempt > runs[0].latest {
 		return nil, false, fmt.Errorf("%w: attempt %d of workflow run %d", ErrNotFound, attempt, run)
 	}
-	state, err := r.CheckSuiteState(ctx, suites[0])
-	if err != nil {
-		return nil, false, err
+	over = attempt < runs[0].latest // only a run that is over is run again
+	if !over {
+		state, err := r.CheckSuiteState(ctx, runs[0].suite)
+		if err != nil {
+			return nil, false, err
+		}
+		over = state.Status == prdomain.CheckCompleted
 	}
-	logs, err = r.jobLogs(ctx, `c.suite_id = ?`, suites[0])
-	return logs, state.Status == prdomain.CheckCompleted, err
+	logs, err = r.jobLogs(ctx, `c.suite_id = ? AND c.attempt = ? AND c.copy_of IS NULL`, runs[0].suite, attempt)
+	return logs, over, err
 }
 
-func (r *Reader) jobLogs(ctx context.Context, cond string, arg int64) ([]JobLog, error) {
+// ranFor is when the attempt that ran a job c was asked for: for a copy, that of the job it
+// is of, which may be a copy too.
+const ranFor = `(WITH RECURSIVE o (copy_of, attempt) AS (SELECT c.copy_of, c.attempt
+	UNION ALL SELECT p.copy_of, p.attempt FROM o JOIN check_runs p ON p.id = o.copy_of)
+	SELECT wa.started_at FROM o JOIN workflow_attempts wa ON wa.suite_id = c.suite_id AND wa.attempt = o.attempt WHERE o.copy_of IS NULL)`
+
+func (r *Reader) jobLogs(ctx context.Context, cond string, args ...any) ([]JobLog, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read job logs: %w", err)
@@ -144,20 +161,20 @@ func (r *Reader) jobLogs(ctx context.Context, cond string, arg int64) ([]JobLog,
 	jobs, err := queryAll(ctx, db, func(rows *sql.Rows) (JobLog, error) {
 		var j JobLog
 		var conclusion, started sql.NullString
-		var created string
-		if err := rows.Scan(&j.JobID, &j.Name, &j.Status, &conclusion, &started, &j.Ran, &j.Deleted, &created); err != nil {
+		var ranFor string
+		if err := rows.Scan(&j.JobID, &j.Name, &j.Status, &conclusion, &started, &j.Ran, &j.Deleted, &ranFor); err != nil {
 			return j, scanErr(err)
 		}
 		j.Conclusion = prdomain.CheckConclusion(conclusion.String)
 		var err [2]error
 		j.StartedAt, err[0] = parseOptionalTime(started, "job started_at", j.JobID)
-		j.RunCreatedAt, err[1] = parseTime(created, "check suite created_at", j.JobID)
+		j.RanFor, err[1] = parseTime(ranFor, "workflow run attempt started_at", j.JobID)
 		return j, errors.Join(err[:]...)
 	}, `SELECT c.id, c.name, c.status, c.conclusion, c.started_at,
 			EXISTS (SELECT 1 FROM job_runners r WHERE r.run_id = c.id),
-			EXISTS (SELECT 1 FROM job_logs_deleted d WHERE d.run_id = c.id), s.created_at
-		FROM check_runs c JOIN check_suites s ON s.id = c.suite_id JOIN workflow_runs wr ON wr.suite_id = s.id
-		WHERE `+cond+` ORDER BY c.id`, arg)
+			EXISTS (SELECT 1 FROM job_logs_deleted d WHERE d.run_id = c.id), `+ranFor+`
+		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id
+		WHERE `+cond+` ORDER BY c.id`, args...)
 	if err != nil || len(jobs) == 0 {
 		return nil, err
 	}

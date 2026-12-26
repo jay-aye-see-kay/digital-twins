@@ -27,6 +27,9 @@ func TestGate(t *testing.T) {
 	run := func(name, app string, s prdomain.GateState) prdomain.GateReport {
 		return prdomain.GateReport{Context: name, Run: true, App: app, State: s}
 	}
+	older := func(s prdomain.GateState) prdomain.GateReport {
+		return prdomain.GateReport{Context: "build", Run: true, App: "ci", State: s, Older: true}
+	}
 	build := []prdomain.GateRequirement{{Context: "build"}}
 	for _, c := range []struct {
 		name     string
@@ -45,6 +48,10 @@ func TestGate(t *testing.T) {
 		{"required passes, another fails", build, []prdomain.GateReport{status("build", "", prdomain.GatePassing), status("lint", "", prdomain.GateFailing)}, nil, true},
 		{"a status matches ignoring case", build, []prdomain.GateReport{status("Build", "", prdomain.GatePassing)}, nil, false},
 		{"a run matches exactly", build, []prdomain.GateReport{run("Build", "ci", prdomain.GatePassing)}, []prdomain.GateBlock{{Context: "build", State: prdomain.GateExpected}}, false},
+		{"an older run's success", build, []prdomain.GateReport{older(prdomain.GatePassing)}, []prdomain.GateBlock{{Context: "build", State: prdomain.GateExpected}}, false},
+		{"an older run's failure beside a newer success", build, []prdomain.GateReport{older(prdomain.GateFailing), run("build", "ci", prdomain.GatePassing)}, nil, true},
+		{"an older run's success beside a newer failure", build, []prdomain.GateReport{older(prdomain.GatePassing), run("build", "ci", prdomain.GateFailing)},
+			[]prdomain.GateBlock{{Context: "build", State: prdomain.GateFailing}}, false},
 		{"a status and a run of the name are both required", build, []prdomain.GateReport{status("build", "", prdomain.GatePassing), run("build", "ci", prdomain.GatePending)},
 			[]prdomain.GateBlock{{Context: "build", State: prdomain.GatePending}}, false},
 		{"failing over pending", build, []prdomain.GateReport{run("build", "ci", prdomain.GatePending), run("build", "other", prdomain.GateFailing)},

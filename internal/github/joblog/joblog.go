@@ -70,9 +70,9 @@ func readable(j prproj.JobLog, now time.Time) error {
 	return nil
 }
 
-// expired is whether the logs of the job's run have had their time.
+// expired is whether the logs of the attempt that ran the job have had their time.
 func expired(j prproj.JobLog, now time.Time) bool {
-	return !now.Before(j.RunCreatedAt.Add(Retention))
+	return !now.Before(j.RanFor.Add(Retention))
 }
 
 // Job is a job's log as its parts.
@@ -127,7 +127,7 @@ func startOf(j prproj.JobLog, s *prproj.StepLog) time.Time {
 	case j.StartedAt != nil:
 		return *j.StartedAt
 	}
-	return j.RunCreatedAt
+	return j.RanFor
 }
 
 // Check is whether the parts are all in the store, so that an answer isn't begun that

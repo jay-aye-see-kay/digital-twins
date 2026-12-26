@@ -58,7 +58,7 @@ func (x *exchange) checkListFilter(name, status, filter, app oas.OptString) (all
 		return false, 0, x.notImplemented("empty checks check_name filter")
 	}
 	switch filter.Or("latest") {
-	case "all":
+	case wordAll:
 		all = true
 	case "latest":
 	default:

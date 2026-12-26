@@ -12,8 +12,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
-// Writes of GitHub Actions (cards 308 and 309, docs/actions.md#cancelling and
-// #deleting-a-run-turning-a-workflow-off), for who can write to
+// Writes of GitHub Actions (cards 308, 309 and 313, docs/actions.md#cancelling, #re-running
+// and #deleting-a-run-turning-a-workflow-off), for who can write to
 // the repository and an App with actions at write (documented). No write was seen
 // answered, so every refusal's words are believed (A16).
 
@@ -54,6 +54,75 @@ func (s *service) cancelRun(ctx context.Context, owner, repo string, run int, fo
 			{err: prdomain.ErrWorkflowRunOver, answer: func() error { return x.fail(http.StatusConflict, msgRunOver) }},
 		},
 	})
+}
+
+// The 403s for a run that can't be run again. That a refusal is a 403 is what gh takes it
+// for (gh run rerun, "run %d cannot be rerun; %s"), and what the operation on a job
+// documents; the words are believed (A16).
+const (
+	msgRunGoing    = "This workflow run is already running"
+	msgRunOld      = "Unable to retry this workflow run because it was created over a month ago"
+	msgRunReruns   = "This workflow run has been re-run the maximum number of times"
+	msgNoneFailed  = "This workflow run has no failed jobs to re-run"
+	msgWorkflowOff = "Unable to retry this workflow run because its workflow is disabled"
+)
+
+// ActionsReRunWorkflow is POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun: 201 with
+// an empty object, and a new attempt of the run.
+func (s *service) ActionsReRunWorkflow(ctx context.Context, req oas.OptNilActionsReRunWorkflowReq, p oas.ActionsReRunWorkflowParams) error {
+	return s.rerun(ctx, p.Owner, p.Repo, prdomain.WorkflowRunRerequested{Debug: req.Value.EnableDebugLogging.Value, Run: int64(p.RunID)})
+}
+
+// ActionsReRunWorkflowFailedJobs is POST
+// /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs, which runs what needs them
+// again too.
+func (s *service) ActionsReRunWorkflowFailedJobs(ctx context.Context, req oas.OptNilActionsReRunWorkflowFailedJobsReq, p oas.ActionsReRunWorkflowFailedJobsParams) error {
+	return s.rerun(ctx, p.Owner, p.Repo, prdomain.WorkflowRunRerequested{Debug: req.Value.EnableDebugLogging.Value, Run: int64(p.RunID), Failed: true})
+}
+
+// ActionsReRunJobForWorkflowRun is POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun:
+// the job, and what needs it.
+func (s *service) ActionsReRunJobForWorkflowRun(ctx context.Context, req oas.OptNilActionsReRunJobForWorkflowRunReq, p oas.ActionsReRunJobForWorkflowRunParams) (oas.ActionsReRunJobForWorkflowRunRes, error) {
+	if req.Value.EnableDebugger.Value {
+		return nil, exchangeFrom(ctx).notImplemented("enable_debugger, as no runner of the twin's has one")
+	}
+	return empty(s.rerun(ctx, p.Owner, p.Repo, prdomain.WorkflowRunRerequested{Debug: req.Value.EnableDebugLogging.Value, Job: p.JobID}))
+}
+
+// rerun has p, without its repository, and for a job without its run.
+func (s *service) rerun(ctx context.Context, owner, repo string, p prdomain.WorkflowRunRerequested) error {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	r, err := s.actionsWriteRepo(ctx, x, v, owner, repo, func(orgproj.Repo) scopeCheck { return x.requireAccepted })
+	if err != nil {
+		return err
+	}
+	p.Repo = r.FullName()
+	if p.Job != 0 {
+		job, err := s.pulls.WorkflowJob(ctx, v, r.ID, p.Job)
+		if err != nil {
+			return actionsReadError(x, err)
+		}
+		p.Run = job.Run.ID
+	}
+	return s.command(x, v, p, x.rerunRefusals())
+}
+
+func (x *exchange) rerunRefusals() refusals {
+	forbidden := func(err error, message string) refusalCase {
+		return refusalCase{err: err, answer: func() error { return x.fail(http.StatusForbidden, message) }}
+	}
+	return refusals{
+		notAllowed: x.needRepoAdmin,
+		reference:  x.notFound,
+		cases: []refusalCase{
+			forbidden(prdomain.ErrWorkflowRunGoing, msgRunGoing),
+			forbidden(prdomain.ErrWorkflowRunOld, msgRunOld),
+			forbidden(prdomain.ErrWorkflowRunReruns, msgRunReruns),
+			forbidden(prdomain.ErrWorkflowRunPassed, msgNoneFailed),
+			forbidden(prdomain.ErrWorkflowDisabled, msgWorkflowOff),
+			{err: eventlog.ErrInvalid, detail: func(err error) error { return x.notImplemented(err.Error()) }}, // what the plan doesn't say enough for
+		},
+	}
 }
 
 // ActionsDeleteWorkflowRun is DELETE /repos/{owner}/{repo}/actions/runs/{run_id}: 204.

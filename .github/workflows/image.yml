@@ -1,4 +1,6 @@
-name: github-twin image
+# Builds, tests and publishes the image of each twin of scripts/release/twins.txt
+# (docs/releasing.md#container-images). GitHub's is named first, and published first.
+name: twin images
 
 on:
   push:
@@ -10,7 +12,7 @@ permissions:
   packages: write
 
 env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/github-twin
+  IMAGES: ghcr.io/${{ github.repository_owner }}
 
 jobs:
   build:
@@ -21,7 +23,7 @@ jobs:
           - { arch: arm64, runner: ubuntu-24.04-arm }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
-    outputs:
+    outputs: # each a JSON object, of a digest by twin
       amd64: ${{ steps.push.outputs.amd64 }}
       arm64: ${{ steps.push.outputs.arm64 }}
     steps:
@@ -35,12 +37,7 @@ jobs:
           version=sha-${GITHUB_SHA:0:12}
           if [[ $GITHUB_REF_TYPE == tag ]]; then version=$GITHUB_REF_NAME; fi
           echo "VERSION=$version" >> "$GITHUB_ENV"
-          ctx=$RUNNER_TEMP/image
-          mkdir "$ctx"
-          cp internal/world/base.jsonl docker/github-twin/Dockerfile "$ctx/"
-          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=$version" -o "$ctx/github-twin" ./cmd/github-twin
-          docker buildx build --load -t twin:smoke "$ctx"
-          scripts/release/smoke-image.sh twin:smoke "$version"
+          scripts/release/build-images.sh "$version" "$RUNNER_TEMP/images"
       - uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -48,13 +45,18 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - id: push
         run: |
-          docker buildx build --provenance=mode=max --sbom=true \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.version=$VERSION" \
-            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
-            --metadata-file metadata.json "$RUNNER_TEMP/image"
-          echo "${{ matrix.arch }}=$(jq -er '.["containerimage.digest"]' metadata.json)" >> "$GITHUB_OUTPUT"
+          digests={}
+          while read -r twin _ <&3; do
+            docker buildx build --provenance=mode=max --sbom=true \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$VERSION" \
+              --output "type=image,name=$IMAGES/$twin,push-by-digest=true,name-canonical=true,push=true" \
+              --metadata-file metadata.json "$RUNNER_TEMP/images/$twin"
+            digest=$(jq -er '.["containerimage.digest"]' metadata.json)
+            digests=$(jq -c --arg twin "$twin" --arg digest "$digest" '.[$twin] = $digest' <<<"$digests")
+          done 3<scripts/release/twins.txt
+          echo "${{ matrix.arch }}=$digests" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: build
@@ -68,19 +70,25 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Publish the multi-platform index
+      - name: Publish the multi-platform indexes
         env:
           GH_TOKEN: ${{ github.token }}
-          AMD64: ${{ needs.build.outputs.amd64 }}
-          ARM64: ${{ needs.build.outputs.arm64 }}
+          AMD64_DIGESTS: ${{ needs.build.outputs.amd64 }}
+          ARM64_DIGESTS: ${{ needs.build.outputs.arm64 }}
         run: |
-          if [[ $GITHUB_REF_TYPE == tag ]]; then
-            tags=(-t "$IMAGE:$GITHUB_REF_NAME")
-          else
-            tags=(-t "$IMAGE:sha-${GITHUB_SHA:0:12}")
-            # An older, slower build must not roll edge backwards.
-            head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-            if [[ $GITHUB_SHA == "$head" ]]; then tags+=(-t "$IMAGE:edge"); fi
-          fi
-          docker buildx imagetools create "${tags[@]}" "$IMAGE@$AMD64" "$IMAGE@$ARM64"
-          docker buildx imagetools inspect "${tags[1]}" >> "$GITHUB_STEP_SUMMARY"
+          twins=$(jq -er 'keys_unsorted[]' <<<"$AMD64_DIGESTS")
+          for twin in $twins; do
+            image=$IMAGES/$twin
+            amd64=$(jq -er --arg twin "$twin" '.[$twin]' <<<"$AMD64_DIGESTS")
+            arm64=$(jq -er --arg twin "$twin" '.[$twin]' <<<"$ARM64_DIGESTS")
+            if [[ $GITHUB_REF_TYPE == tag ]]; then
+              tags=(-t "$image:$GITHUB_REF_NAME")
+            else
+              tags=(-t "$image:sha-${GITHUB_SHA:0:12}")
+              # An older, slower build must not roll edge backwards.
+              head=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+              if [[ $GITHUB_SHA == "$head" ]]; then tags+=(-t "$image:edge"); fi
+            fi
+            docker buildx imagetools create "${tags[@]}" "$image@$amd64" "$image@$arm64"
+            docker buildx imagetools inspect "${tags[1]}" >> "$GITHUB_STEP_SUMMARY"
+          done

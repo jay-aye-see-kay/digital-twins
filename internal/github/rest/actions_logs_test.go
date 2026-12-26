@@ -70,7 +70,7 @@ func TestActionsLogs(t *testing.T) {
 
 // TestActionsLogsViewers: who may read logs is who can read the repository, with a
 // credential even where it is public. The operations' pages say that none is needed there,
-// and the page on logs that one is: the words are believed (A36).
+// and the page on logs that one is: the words are believed (A45).
 // https://docs.github.com/en/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run
 // https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs
 func TestActionsLogsViewers(t *testing.T) {

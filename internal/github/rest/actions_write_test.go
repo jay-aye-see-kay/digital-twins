@@ -76,7 +76,7 @@ func TestActionsCancel(t *testing.T) {
 // time for all three, one whose runner had it, with its steps ended, and the run.
 func TestActionsCancelledMatchPublic(t *testing.T) {
 	t.Parallel()
-	runs, jobs := publicBodies(t)
+	runs, _, jobs := publicBodies(t)
 	f := newActionsWorld(t)
 	wantStatus(t, f.send(http.MethodPost, "token:alice-token", f.runPath("running")+"/force-cancel", ""), http.StatusAccepted, "")
 	github := func(raw string) map[string]any {
@@ -86,7 +86,7 @@ func TestActionsCancelledMatchPublic(t *testing.T) {
 		}
 		return body
 	}
-	compareFacts(t, "run", runs, []map[string]any{github(f.get("", f.runPath("running")).Raw)}, runFacts, 1)
+	compareFacts(t, "run", ofAttempt(runs, 1), []map[string]any{github(f.get("", f.runPath("running")).Raw)}, runFacts, 1)
 	list := subs(t, github(f.get("", f.runPath("running")+"/jobs").Raw), "jobs")
 	ended := make([]map[string]any, 0, len(list))
 	for _, j := range list {
@@ -97,7 +97,7 @@ func TestActionsCancelledMatchPublic(t *testing.T) {
 	if len(ended) != 2 || ended[1]["name"] != rawMatrix || ended[1]["started_at"] != ended[1]["completed_at"] {
 		t.Errorf("the cancelled jobs: %v", ended)
 	}
-	compareFacts(t, "job", jobs, ended, jobFacts, 2)
+	compareFacts(t, "job", ofAttempt(jobs, 1), ended, jobFacts, 2)
 }
 
 // actionsRefused sends a write as each viewer that may not make it, on acme/api, which

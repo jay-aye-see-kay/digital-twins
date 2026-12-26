@@ -131,7 +131,13 @@ func (l logReader) tellRun(jobs string) (run int64, ids map[string]int64) {
 		Runs []struct{ ID int64 } `json:"workflow_runs"`
 	}
 	l.get(apiRuns, &runs)
-	run, ids = runs.Runs[0].ID, map[string]int64{}
+	return runs.Runs[0].ID, l.jobs(runs.Runs[0].ID)
+}
+
+// jobs are those of a run's latest attempt, by their names.
+func (l logReader) jobs(run int64) map[string]int64 {
+	l.t.Helper()
+	ids := map[string]int64{}
 	var list struct {
 		Jobs []struct {
 			ID   int64
@@ -142,7 +148,7 @@ func (l logReader) tellRun(jobs string) (run int64, ids map[string]int64) {
 	for _, j := range list.Jobs {
 		ids[j.Name] = j.ID
 	}
-	return run, ids
+	return ids
 }
 
 func (l logReader) report(job int64, members string) {
@@ -243,6 +249,76 @@ func TestConsumerReadsLogs(t *testing.T) { //nolint:funlen // one story, step by
 	again.advance(joblog.Retention)
 	if r := again.f.do(http.MethodGet, logs, world.Token(world.Erin), ""); r.status != http.StatusGone {
 		t.Errorf("after 90 days: %d %s", r.status, r.body)
+	}
+}
+
+// TestLogsOfARerun is the backend after a failed job was run again, with debug logging: the
+// harness reads that it was asked for, the job that passed is copied and its new address
+// has the log it had, and each attempt's archive has the jobs that attempt ran, the run's
+// being the latest's. A log is kept for 90 days from the attempt that ran its job, and
+// deleting takes those of every attempt. Documented but for the copy's log and from when
+// the 90 days count, which are believed.
+// https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs#downloading-logs
+func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
+	t.Parallel()
+	l := newLogTwin(t, t.TempDir(), world.BaseJSONL(), time.Date(2026, 11, 29, 0, 0, 0, 0, time.UTC))
+	alice := func(method, path, body string, want int) {
+		t.Helper()
+		if r := l.f.do(method, path, world.Token(world.Alice), body); r.status != want {
+			t.Fatalf("%s %s: %d %s, want %d", method, path, r.status, r.body, want)
+		}
+	}
+	run, first := l.tellRun(job("build", "") + "," + job("lint", ""))
+	at := fmt.Sprintf("%s/%d", apiRuns, run)
+	l.report(first["lint"], `"conclusion":"success","log":"clean\n"`)
+	l.report(first["build"], `"conclusion":"failure","log":"broken\n"`)
+	const month = 29 * 24 * time.Hour
+	l.advance(month)
+	alice(http.MethodPost, at+"/rerun-failed-jobs", `{"enable_debug_logging":true}`, http.StatusCreated)
+	if log := l.f.do(http.MethodGet, "/_twin/events", "", "").body; !strings.Contains(log, `"type":"workflow_run_rerequested","payload":{"repo":"acme/api","run":`+strconv.FormatInt(run, 10)+`,"failed":true,"debug":true}`) {
+		t.Error("the event doesn't say that debug logging was asked for")
+	}
+	alice(http.MethodGet, at+"/logs", "", http.StatusNotFound) // it goes on
+	second := l.jobs(run)
+	if second["lint"] == first["lint"] {
+		t.Fatal("the job that passed wasn't copied")
+	}
+	l.report(second["build"], `"conclusion":"success","log":"##[debug]fixed\n"`)
+
+	archive := func(path string) string {
+		t.Helper()
+		var out []string
+		for name, text := range l.archive(path) {
+			_, line, _ := strings.Cut(text, "Z ")
+			out = append(out, name+"="+strings.TrimSpace(line))
+		}
+		slices.Sort(out)
+		return strings.Join(out, " ")
+	}
+	const before, latest = "0_build.txt=broken 1_lint.txt=clean", "0_build.txt=##[debug]fixed"
+	for path, want := range map[string]string{"/logs": latest, "/attempts/2/logs": latest, "/attempts/1/logs": before} {
+		if got := archive(at + path); got != want {
+			t.Errorf("%s has %q, want %q", path, got, want)
+		}
+	}
+	alice(http.MethodGet, at+"/attempts/3/logs", "", http.StatusNotFound)
+	of := func(id int64) string { return fmt.Sprintf("/repos/%s/actions/jobs/%d/logs", world.RepoAPI, id) }
+	if got := l.download(of(second["lint"]), plainText); got != l.download(of(first["lint"]), plainText) || !strings.HasSuffix(got, "Z clean\n") {
+		t.Errorf("the copy's log is %q", got)
+	}
+
+	l.advance(joblog.Retention - month)
+	for path, want := range map[string]int{
+		of(first["build"]): http.StatusGone, of(first["lint"]): http.StatusGone, of(second["lint"]): http.StatusGone, at + "/attempts/1/logs": http.StatusGone,
+	} {
+		alice(http.MethodGet, path, "", want)
+	}
+	if got := archive(at + "/logs"); got != latest {
+		t.Errorf("90 days after the first attempt, the second's archive has %q", got)
+	}
+	alice(http.MethodDelete, at+"/logs", "", http.StatusNoContent)
+	for _, path := range []string{of(first["build"]), of(second["build"]), of(second["lint"]), at + "/logs", at + "/attempts/1/logs"} {
+		alice(http.MethodGet, path, "", http.StatusNotFound)
 	}
 }
 

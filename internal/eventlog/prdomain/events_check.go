@@ -218,6 +218,9 @@ type CheckRunCreated struct {
 	CheckSuite int64 `json:"check_suite_id,omitempty"`
 	// Job is a GitHub Actions job's place in its run's plan, from 1.
 	Job int `json:"job,omitempty"`
+	// CopyOf is the check run, of the last attempt, that a job not run again is copied from
+	// into a new one: it has a new ID, and that one's times, runner, steps and output.
+	CopyOf int64 `json:"copy_of,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -279,6 +282,9 @@ type checkRun struct {
 	job               int
 	started, stopping time.Time
 	logs              jobLogs
+	// The attempt of its run it is of, and what SuiteRun has of it.
+	attempt            int
+	copied, unexpanded bool
 }
 
 // suiteKey is an App's suite for a commit: one per App per head SHA.
@@ -497,7 +503,7 @@ func (p CheckRunCreated) check(d *Domain, ev eventlog.Event) error {
 	if orgdomain.IsActions(ev.Actor) {
 		return p.checkJobMade(a.rs)
 	}
-	if p.CheckSuite != 0 || p.Job != 0 {
+	if p.CheckSuite != 0 || p.Job != 0 || p.CopyOf != 0 {
 		return fmt.Errorf("%w: only GitHub Actions names a check run's suite and job", eventlog.ErrInvalid)
 	}
 	cs := a.rs.checks()
@@ -524,12 +530,20 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	} else if status == "" {
 		status = CheckQueued
 	}
-	cs.runs[ev.Seq] = &checkRun{
+	run := &checkRun{
 		app: k.app, suite: suite, name: p.Name, status: status,
 		conclusion: p.Conclusion, created: ev.At, actions: p.Actions, job: p.Job,
 	}
+	cs.runs[ev.Seq] = run
 	cs.names[nameKey{suite, p.Name}]++
 	s := cs.suite[suite]
+	if p.Job != 0 {
+		run.attempt, run.unexpanded = s.attempt, p.Conclusion != ""
+		if p.CopyOf != 0 {
+			run.copied, run.unexpanded, run.logs = true, cs.runs[p.CopyOf].unexpanded, cs.runs[p.CopyOf].logs
+		}
+		s.jobs[p.Job] = ev.Seq
+	}
 	s.runs = append(s.runs, ev.Seq)
 	s.rerequested = false
 	d.runChanged(d.state(p.Repo), suite, ev.At)

@@ -173,6 +173,16 @@ func TestActionsBodiesFitDescriptions(t *testing.T) {
 			}
 		}
 		fits("the workflow", "workflow", workflowPath)
+		// Run again: the run, its attempts and the jobs of the second, a copy among them.
+		run := f.runPath("failed")
+		wantStatus(t, f.send(http.MethodPost, "token:alice-token", run+"/rerun-failed-jobs", ""), http.StatusCreated, "")
+		fits("a re-run", "workflow-run", run)
+		fits("its first attempt", "workflow-run", run+"/attempts/1")
+		for _, j := range subs(t, f.read(t, run+"/jobs"), "jobs") {
+			j, _ := j.(map[string]any)
+			fits(fmt.Sprint(j["name"], " of a re-run"), "job", checkPath(t, j, "url"))
+		}
+		wantStatus(t, f.send(http.MethodPost, "token:alice-token", run+"/cancel", ""), http.StatusAccepted, "")
 	}
 }
 

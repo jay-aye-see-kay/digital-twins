@@ -56,7 +56,7 @@ func (s shelf) log(text string) *prproj.LogBlob {
 // ran is a job that passed, with a step a minute for each text.
 func (s shelf) ran(id int64, name string, texts ...string) prproj.JobLog {
 	at := start()
-	j := prproj.JobLog{JobID: id, Name: name, Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess, Ran: true, StartedAt: &at, RunCreatedAt: start()}
+	j := prproj.JobLog{JobID: id, Name: name, Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess, Ran: true, StartedAt: &at, RanFor: start()}
 	for i, text := range texts {
 		began := start().Add(time.Duration(i) * time.Minute)
 		j.Steps = append(j.Steps, prproj.StepLog{

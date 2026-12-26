@@ -30,6 +30,7 @@ internal/buildkite/rest/openapi.json linguist-generated
 internal/webhook/webhooktest/schemas.json linguist-generated
 internal/world/base.jsonl linguist-generated
 internal/world/stories/*.jsonl linguist-generated
+internal/buildkite/world/base.jsonl linguist-generated
 recordings/*.jsonl linguist-generated
 docs/scope/*.txt linguist-generated
 

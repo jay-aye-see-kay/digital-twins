@@ -55,7 +55,7 @@ func (s *service) ActionsDownloadWorkflowRunAttemptLogs(ctx context.Context, p o
 // credential. The operations' pages say that none is needed "if only public resources are
 // requested", and the page on logs that one "must be logged in to a GitHub account to view
 // workflow run information, including for public repositories". The second is followed, and
-// the words of the refusal are believed (A36).
+// the words of the refusal are believed (A45).
 func (s *service) logsRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
 	r, err := s.checkReadRepo(ctx, x, v, owner, name)
 	switch {

@@ -200,6 +200,20 @@ func (UnimplementedHandler) ActionsGetWorkflowRun(ctx context.Context, params Ac
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsGetWorkflowRunAttempt implements actions/get-workflow-run-attempt operation.
+//
+// Gets a specific workflow run attempt.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}
+func (UnimplementedHandler) ActionsGetWorkflowRunAttempt(ctx context.Context, params ActionsGetWorkflowRunAttemptParams) (r *WorkflowRun, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsListJobsForWorkflowRun implements actions/list-jobs-for-workflow-run operation.
 //
 // Lists jobs for a workflow run. You can use parameters to narrow the list of results. For more
@@ -214,6 +228,23 @@ func (UnimplementedHandler) ActionsGetWorkflowRun(ctx context.Context, params Ac
 //
 // [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
 func (UnimplementedHandler) ActionsListJobsForWorkflowRun(ctx context.Context, params ActionsListJobsForWorkflowRunParams) (r *ActionsListJobsForWorkflowRunOKHeaders, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsListJobsForWorkflowRunAttempt implements actions/list-jobs-for-workflow-run-attempt operation.
+//
+// Lists jobs for a specific workflow run attempt. You can use parameters to narrow the list of
+// results. For more information about using parameters, see [Parameters].
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs
+//
+// [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
+func (UnimplementedHandler) ActionsListJobsForWorkflowRunAttempt(ctx context.Context, params ActionsListJobsForWorkflowRunAttemptParams) (r ActionsListJobsForWorkflowRunAttemptRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -284,6 +315,40 @@ func (UnimplementedHandler) ActionsListWorkflowRuns(ctx context.Context, params 
 // [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
 func (UnimplementedHandler) ActionsListWorkflowRunsForRepo(ctx context.Context, params ActionsListWorkflowRunsForRepoParams) (r ActionsListWorkflowRunsForRepoRes, _ error) {
 	return r, ht.ErrNotImplemented
+}
+
+// ActionsReRunJobForWorkflowRun implements actions/re-run-job-for-workflow-run operation.
+//
+// Re-run a job and its dependent jobs in a workflow run.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun
+func (UnimplementedHandler) ActionsReRunJobForWorkflowRun(ctx context.Context, req OptNilActionsReRunJobForWorkflowRunReq, params ActionsReRunJobForWorkflowRunParams) (r ActionsReRunJobForWorkflowRunRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsReRunWorkflow implements actions/re-run-workflow operation.
+//
+// Re-runs your workflow run using its `id`.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun
+func (UnimplementedHandler) ActionsReRunWorkflow(ctx context.Context, req OptNilActionsReRunWorkflowReq, params ActionsReRunWorkflowParams) error {
+	return ht.ErrNotImplemented
+}
+
+// ActionsReRunWorkflowFailedJobs implements actions/re-run-workflow-failed-jobs operation.
+//
+// Re-run all of the failed jobs and their dependent jobs in a workflow run using the `id` of the
+// workflow run.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs
+func (UnimplementedHandler) ActionsReRunWorkflowFailedJobs(ctx context.Context, req OptNilActionsReRunWorkflowFailedJobsReq, params ActionsReRunWorkflowFailedJobsParams) error {
+	return ht.ErrNotImplemented
 }
 
 // ActivityCheckRepoIsStarredByAuthenticatedUser implements activity/check-repo-is-starred-by-authenticated-user operation.

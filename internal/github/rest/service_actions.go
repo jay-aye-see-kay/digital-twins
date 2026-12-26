@@ -33,13 +33,47 @@ func (s *service) ActionsGetWorkflowRun(ctx context.Context, params oas.ActionsG
 	if err != nil {
 		return nil, actionsReadError(x, err)
 	}
-	var pulls []prproj.Pull
-	if exclude == nil || !*exclude {
-		if pulls, err = s.pulls.WorkflowRunPulls(ctx, v, suite); err != nil {
-			return nil, fmt.Errorf("workflow run pull requests: %w", err)
-		}
+	pulls, err := s.runPulls(ctx, v, suite, exclude)
+	if err != nil {
+		return nil, err
 	}
 	return represented[oas.WorkflowRun](s.workflowRunObj(ctx, x, v, r, suite, pulls))
+}
+
+// ActionsGetWorkflowRunAttempt is GET
+// /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}: the run as that
+// attempt left it.
+func (s *service) ActionsGetWorkflowRunAttempt(ctx context.Context, params oas.ActionsGetWorkflowRunAttemptParams) (*oas.WorkflowRun, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	r, err := s.checkReadRepo(ctx, x, v, params.Owner, params.Repo)
+	if err != nil {
+		return nil, err
+	}
+	exclude, err := x.flag("exclude_pull_requests", params.ExcludePullRequests)
+	if err != nil {
+		return nil, err
+	}
+	suite, err := s.pulls.WorkflowRunAttempt(ctx, v, r.ID, int64(params.RunID), params.AttemptNumber)
+	if err != nil {
+		return nil, actionsReadError(x, err)
+	}
+	pulls, err := s.runPulls(ctx, v, suite, exclude)
+	if err != nil {
+		return nil, err
+	}
+	return represented[oas.WorkflowRun](s.workflowAttemptObj(ctx, x, v, r, suite, pulls))
+}
+
+// runPulls are a run's pull_requests, none if they are excluded.
+func (s *service) runPulls(ctx context.Context, v auth.Viewer, suite prproj.CheckSuite, exclude *bool) ([]prproj.Pull, error) {
+	if exclude != nil && *exclude {
+		return nil, nil
+	}
+	pulls, err := s.pulls.WorkflowRunPulls(ctx, v, suite)
+	if err != nil {
+		return nil, fmt.Errorf("workflow run pull requests: %w", err)
+	}
+	return pulls, nil
 }
 
 // ActionsGetJobForWorkflowRun is GET /repos/{owner}/{repo}/actions/jobs/{job_id}.

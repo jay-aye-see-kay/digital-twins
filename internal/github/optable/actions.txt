@@ -42,3 +42,11 @@ actions/download-step-logs-for-workflow-run-job | repo | - | actions=read
 actions/download-workflow-run-logs              | repo | - | actions=read
 actions/download-workflow-run-attempt-logs      | repo | - | actions=read
 actions/delete-workflow-run-logs                | repo | - | actions=write | allowed | workflow_run_logs_deleted
+# Re-running a run (card 313). Scopes, permissions and who may: each operation's page and
+# "Re-running workflows and jobs" say so (documented, read 2026-12-27). The new attempt's
+# jobs, copies too, are events the twin makes of the one a request appends.
+actions/re-run-workflow                 | repo | - | actions=write | allowed | workflow_run_rerequested
+actions/re-run-workflow-failed-jobs     | repo | - | actions=write | allowed | workflow_run_rerequested
+actions/re-run-job-for-workflow-run     | repo | - | actions=write | allowed | workflow_run_rerequested
+actions/get-workflow-run-attempt            | repo | - | actions=read
+actions/list-jobs-for-workflow-run-attempt  | repo | - | actions=read

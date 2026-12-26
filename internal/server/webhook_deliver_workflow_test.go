@@ -78,6 +78,7 @@ type hookPayload struct {
 	} `json:"merge_group"`
 	WorkflowRun struct {
 		ID         int64   `json:"id"`
+		RunAttempt int     `json:"run_attempt"`
 		HeadBranch string  `json:"head_branch"`
 		Conclusion *string `json:"conclusion"`
 	} `json:"workflow_run"`

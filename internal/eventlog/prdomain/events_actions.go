@@ -16,15 +16,16 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
-// GitHub Actions (cards 146, 296, 308 and 309, docs/actions.md). The twin plays GitHub's
+// GitHub Actions (cards 146, 296, 308, 309 and 313, docs/actions.md). The twin plays GitHub's
 // half and never a runner's: a workflow run is requested, with its jobs planned
 // in it (WorkflowRunRequested), and the twin queues or skips each job as those it
 // needs finish (followRuns), as a check run in the run's suite made by GitHub
 // Actions' bot. A runner, which is a story or a harness, reports the rest with
 // CheckRunUpdated as that bot, through the seed or /_twin/events: no API request
-// can act as it. A run can be asked to stop (WorkflowRunCancelRequested), and time ends
-// what nobody reports on (actions_limits.go). Re-runs aren't modelled. How sure each
-// rule is stands in the design doc; none is captured (card 147).
+// can act as it. A run can be asked to stop (WorkflowRunCancelRequested) and run again
+// (WorkflowRunRerequested, in events_actions_rerun.go), and time ends what nobody reports
+// on (actions_limits.go). How sure each rule is stands in the design doc; none is captured
+// (card 147).
 
 // Event types for GitHub Actions.
 const (
@@ -32,6 +33,8 @@ const (
 	TypeWorkflowRunRequested eventlog.Type = "workflow_run_requested"
 	// TypeWorkflowRunCancelRequested is someone, or a run's time, asking it to stop.
 	TypeWorkflowRunCancelRequested eventlog.Type = "workflow_run_cancel_requested"
+	// TypeWorkflowRunRerequested is someone running a run that is over again.
+	TypeWorkflowRunRerequested eventlog.Type = "workflow_run_rerequested"
 	// TypeWorkflowRunDeleted is a run deleted, with its jobs.
 	TypeWorkflowRunDeleted eventlog.Type = "workflow_run_deleted"
 	// TypeWorkflowDisabled and TypeWorkflowEnabled turn a workflow off and on.
@@ -40,7 +43,7 @@ const (
 )
 
 func actionsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}}
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}}
 }
 
 // Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
@@ -278,7 +281,8 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 	wf.maxRun = max(wf.maxRun+1, p.RunNumber)
 	suite, run := ids.Child(ev.Seq, 1), ids.Child(ev.Seq, 2)
 	cs.suite[suite] = &checkSuite{
-		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, requested: ev.At,
+		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At,
+		attempt: 1, requested: ev.At, jobs: map[int]int64{},
 	}
 	cs.workflowRuns[run] = suite
 	d.running = append(d.running, runningRun{rs, suite})
@@ -365,7 +369,7 @@ func (p WorkflowRunDeleted) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if !a.rs.check.runOver(s) && ev.At.Sub(s.requested) <= WorkflowRunDeletable {
+	if !a.rs.check.runOver(s) && ev.At.Sub(s.created) <= WorkflowRunDeletable {
 		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, ErrWorkflowRunYoung, p.Run)
 	}
 	return nil
@@ -459,12 +463,14 @@ func (d *Domain) followRuns(last eventlog.Event) (eventlog.Draft, bool) {
 	return eventlog.Draft{}, false
 }
 
-// jobs are a workflow run's jobs as its events left them, by their place in the plan.
+// jobs are the jobs of a workflow run's latest attempt as its events left them, by their
+// place in the plan. One that isn't run again and still has to be copied counts as if it
+// had been.
 func (cs *checkState) jobs(s *checkSuite) RunJobs {
 	out := RunJobs{}
-	for _, id := range s.runs {
+	for place, id := range s.jobs {
 		r := cs.runs[id]
-		out[r.job] = SuiteRun{Status: r.status, Conclusion: r.conclusion}
+		out[place] = SuiteRun{Status: r.status, Conclusion: r.conclusion, Copied: r.copied || r.attempt < s.attempt, Unexpanded: r.unexpanded}
 	}
 	return out
 }
@@ -588,16 +594,6 @@ func checkSteps(actor string, steps []CheckStep) error {
 // isActions reports whether a suite is GitHub Actions'.
 func (s *checkSuite) isActions() bool { return s.app == orgdomain.ActionsApp }
 
-// refuseActionsRerequest refuses rerequesting GitHub Actions' suite or job:
-// on GitHub that re-runs the workflow as a new attempt, which the twin
-// doesn't model yet (docs/actions.md A4).
-func refuseActionsRerequest(s *checkSuite, what string, id int64) error {
-	if s.isActions() {
-		return unmodelled("rerequesting GitHub Actions' %s %d: a re-run is a new attempt, which isn't modelled", what, id)
-	}
-	return nil
-}
-
 // DefaultDisplayTitle is the title GitHub shows for a workflow run with no
 // run-name (believed, GitHub's docs on run-name: "If run-name is omitted or
 // is only whitespace, then the run name is set to event-specific
@@ -636,15 +632,15 @@ func (d *Domain) DefaultDisplayTitle(repo, sha, event string) (string, bool) {
 	return "", false
 }
 
-// WorkflowJob is the check run of a workflow run's job, by the run's check suite
-// and the job's name; ok is false until GitHub Actions has made it. The story
+// WorkflowJob is the check run of a job of a workflow run's latest attempt, by the run's
+// check suite and the job's name; ok is false until GitHub Actions has made it. The story
 // builder asks it.
 func (d *Domain) WorkflowJob(repo string, suite int64, name string) (id int64, ok bool) {
 	rs := d.current(repo)
 	if rs == nil || rs.check == nil || rs.check.suite[suite] == nil {
 		return 0, false
 	}
-	for _, id := range rs.check.suite[suite].runs {
+	for _, id := range rs.check.suite[suite].jobs {
 		if rs.check.runs[id].name == name {
 			return id, true
 		}

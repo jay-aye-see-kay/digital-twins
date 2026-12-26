@@ -14,7 +14,9 @@ import (
 // --log` prints each line of a finished run under its job and step, and `--log-failed`
 // those of the steps that failed, for a run, an attempt and a job. A job whose runner told
 // its log whole is under UNKNOWN STEP, as gh has it for GitHub's jobs without files of
-// their steps. A run that goes on, and one whose logs were deleted, have none.
+// their steps. `gh run rerun --debug` starts
+// another attempt, whose log is the run's from then on. A run that goes on, and one whose
+// logs were deleted, have none.
 //
 // Source: https://cli.github.com/manual/gh_run_view, and gh's own search of the archive
 // (pkg/cmd/run/view/logs.go). Nothing is captured.
@@ -84,6 +86,24 @@ func TestConsumerReadsLogsWithGh(t *testing.T) { //nolint:funlen // one story, s
 	prints(failed+lint, id, "--log-failed")
 	prints(failed, "--job", jobs["unit / linux (1)"], "--log-failed")
 	prints(strings.TrimPrefix(lint, "\n"), "--job", jobs["lint"], "--log")
+
+	// All of it is run again, later: gh keeps an archive by when its attempt started.
+	g.postFixture("/_twin/clock", http.StatusOK, `{"advance":"1m"}`)
+	ghCase{args: []string{"run", "rerun", id, "--debug", "-R", world.RepoAPI}}.verify(g)
+	prints(setUp+failed+lint, id, "--log", "--attempt", "1")
+	var again struct {
+		Jobs []struct {
+			ID   int64
+			Name string
+		}
+	}
+	g.restJSON("/repos/"+world.RepoAPI+"/actions/runs/"+id+"/jobs", &again)
+	for _, j := range again.Jobs {
+		report(strconv.FormatInt(j.ID, 10), fmt.Sprintf(`"log":"##[debug]%s\n"`, j.Name))
+	}
+	const debugged = "unit / linux (1)|UNKNOWN STEP|##[debug]unit / linux (1)\nlint|UNKNOWN STEP|##[debug]lint"
+	prints(debugged, id, "--log", "--attempt", "2")
+	prints(debugged, id, "--log")
 
 	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_logs_deleted","payload":{"repo":%q,"run":%s}}`, world.RepoAPI, id))
 	other := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Bob}) // whose gh has kept no archive
