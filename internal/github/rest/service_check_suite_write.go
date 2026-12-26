@@ -80,12 +80,23 @@ func (s *service) ChecksRerequestRun(ctx context.Context, params oas.ChecksRereq
 	return &oas.EmptyObject{}, nil
 }
 
-// ChecksRerequestSuite answers 201 with the pinned empty-object schema.
+// ChecksRerequestSuite answers 201 with the pinned empty-object schema. A suite of GitHub
+// Actions' is a workflow run, which is run again, all its jobs (believed,
+// docs/actions.md#re-running), for a person: an App has suites of its own to rerequest.
 func (s *service) ChecksRerequestSuite(ctx context.Context, params oas.ChecksRerequestSuiteParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.suiteWriteRepo(ctx, x, v, params.Owner, params.Repo, orgdomain.Write)
 	if err != nil {
 		return err
+	}
+	if x.cred.Installation == nil {
+		suite, err := s.pulls.CheckSuite(ctx, v, r.ID, int64(params.CheckSuiteID))
+		if err != nil {
+			return checkReadError(x, err)
+		}
+		if suite.WorkflowRun != nil {
+			return s.command(x, v, prdomain.WorkflowRunRerequested{Repo: r.FullName(), Run: suite.WorkflowRun.ID}, x.rerunRefusals())
+		}
 	}
 	p := prdomain.CheckSuiteRerequested{Repo: r.FullName(), Suite: int64(params.CheckSuiteID)}
 	return s.command(x, v, p, x.checkSuiteWriteRefusals())

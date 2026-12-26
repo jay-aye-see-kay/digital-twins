@@ -400,6 +400,59 @@ type ActionsDisableWorkflowNoContent struct{}
 // ActionsEnableWorkflowNoContent is response for ActionsEnableWorkflow operation.
 type ActionsEnableWorkflowNoContent struct{}
 
+type ActionsListJobsForWorkflowRunAttemptOK struct {
+	TotalCount int   `json:"total_count"`
+	Jobs       []Job `json:"jobs"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListJobsForWorkflowRunAttemptOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetJobs returns the value of Jobs.
+func (s *ActionsListJobsForWorkflowRunAttemptOK) GetJobs() []Job {
+	return s.Jobs
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListJobsForWorkflowRunAttemptOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetJobs sets the value of Jobs.
+func (s *ActionsListJobsForWorkflowRunAttemptOK) SetJobs(val []Job) {
+	s.Jobs = val
+}
+
+// ActionsListJobsForWorkflowRunAttemptOKHeaders wraps ActionsListJobsForWorkflowRunAttemptOK with response headers.
+type ActionsListJobsForWorkflowRunAttemptOKHeaders struct {
+	Link     OptString
+	Response ActionsListJobsForWorkflowRunAttemptOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListJobsForWorkflowRunAttemptOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListJobsForWorkflowRunAttemptOKHeaders) GetResponse() ActionsListJobsForWorkflowRunAttemptOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListJobsForWorkflowRunAttemptOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListJobsForWorkflowRunAttemptOKHeaders) SetResponse(val ActionsListJobsForWorkflowRunAttemptOK) {
+	s.Response = val
+}
+
+func (*ActionsListJobsForWorkflowRunAttemptOKHeaders) actionsListJobsForWorkflowRunAttemptRes() {}
+
 type ActionsListJobsForWorkflowRunOK struct {
 	TotalCount int   `json:"total_count"`
 	Jobs       []Job `json:"jobs"`
@@ -655,6 +708,63 @@ func (s *ActionsListWorkflowRunsOKHeaders) SetLink(val OptString) {
 // SetResponse sets the value of Response.
 func (s *ActionsListWorkflowRunsOKHeaders) SetResponse(val ActionsListWorkflowRunsOK) {
 	s.Response = val
+}
+
+type ActionsReRunJobForWorkflowRunReq struct {
+	// Whether to enable debug logging for the re-run.
+	EnableDebugLogging OptBool `json:"enable_debug_logging"`
+	// Whether to enable the debugger for the re-run of this job.
+	EnableDebugger OptBool `json:"enable_debugger"`
+}
+
+// GetEnableDebugLogging returns the value of EnableDebugLogging.
+func (s *ActionsReRunJobForWorkflowRunReq) GetEnableDebugLogging() OptBool {
+	return s.EnableDebugLogging
+}
+
+// GetEnableDebugger returns the value of EnableDebugger.
+func (s *ActionsReRunJobForWorkflowRunReq) GetEnableDebugger() OptBool {
+	return s.EnableDebugger
+}
+
+// SetEnableDebugLogging sets the value of EnableDebugLogging.
+func (s *ActionsReRunJobForWorkflowRunReq) SetEnableDebugLogging(val OptBool) {
+	s.EnableDebugLogging = val
+}
+
+// SetEnableDebugger sets the value of EnableDebugger.
+func (s *ActionsReRunJobForWorkflowRunReq) SetEnableDebugger(val OptBool) {
+	s.EnableDebugger = val
+}
+
+type ActionsReRunWorkflowFailedJobsReq struct {
+	// Whether to enable debug logging for the re-run.
+	EnableDebugLogging OptBool `json:"enable_debug_logging"`
+}
+
+// GetEnableDebugLogging returns the value of EnableDebugLogging.
+func (s *ActionsReRunWorkflowFailedJobsReq) GetEnableDebugLogging() OptBool {
+	return s.EnableDebugLogging
+}
+
+// SetEnableDebugLogging sets the value of EnableDebugLogging.
+func (s *ActionsReRunWorkflowFailedJobsReq) SetEnableDebugLogging(val OptBool) {
+	s.EnableDebugLogging = val
+}
+
+type ActionsReRunWorkflowReq struct {
+	// Whether to enable debug logging for the re-run.
+	EnableDebugLogging OptBool `json:"enable_debug_logging"`
+}
+
+// GetEnableDebugLogging returns the value of EnableDebugLogging.
+func (s *ActionsReRunWorkflowReq) GetEnableDebugLogging() OptBool {
+	return s.EnableDebugLogging
+}
+
+// SetEnableDebugLogging sets the value of EnableDebugLogging.
+func (s *ActionsReRunWorkflowReq) SetEnableDebugLogging(val OptBool) {
+	s.EnableDebugLogging = val
 }
 
 type ActivityCheckRepoIsStarredByAuthenticatedUserForbidden BasicError
@@ -7740,6 +7850,8 @@ func (s *BasicError) SetStatus(val OptString) {
 
 func (*BasicError) actionsCancelWorkflowRunRes()                    {}
 func (*BasicError) actionsForceCancelWorkflowRunRes()               {}
+func (*BasicError) actionsListJobsForWorkflowRunAttemptRes()        {}
+func (*BasicError) actionsReRunJobForWorkflowRunRes()               {}
 func (*BasicError) activityGetRepoSubscriptionRes()                 {}
 func (*BasicError) activityGetStargazerCountForRepoRes()            {}
 func (*BasicError) activityListPublicEventsRes()                    {}
@@ -12688,6 +12800,7 @@ type EmptyObject struct{}
 
 func (*EmptyObject) actionsCancelWorkflowRunRes()      {}
 func (*EmptyObject) actionsForceCancelWorkflowRunRes() {}
+func (*EmptyObject) actionsReRunJobForWorkflowRunRes() {}
 func (*EmptyObject) checksRerequestRunRes()            {}
 
 // Ref: #/components/responses/enterprise_team_unsupported
@@ -38831,6 +38944,210 @@ func (o OptMinimalRepositoryPullRequestCreationPolicy) Get() (v MinimalRepositor
 
 // Or returns value if set, or given parameter if does not.
 func (o OptMinimalRepositoryPullRequestCreationPolicy) Or(d MinimalRepositoryPullRequestCreationPolicy) MinimalRepositoryPullRequestCreationPolicy {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilActionsReRunJobForWorkflowRunReq returns new OptNilActionsReRunJobForWorkflowRunReq with value set to v.
+func NewOptNilActionsReRunJobForWorkflowRunReq(v ActionsReRunJobForWorkflowRunReq) OptNilActionsReRunJobForWorkflowRunReq {
+	return OptNilActionsReRunJobForWorkflowRunReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilActionsReRunJobForWorkflowRunReq is optional nullable ActionsReRunJobForWorkflowRunReq.
+type OptNilActionsReRunJobForWorkflowRunReq struct {
+	Value ActionsReRunJobForWorkflowRunReq
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilActionsReRunJobForWorkflowRunReq was set.
+func (o OptNilActionsReRunJobForWorkflowRunReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilActionsReRunJobForWorkflowRunReq) Reset() {
+	var v ActionsReRunJobForWorkflowRunReq
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilActionsReRunJobForWorkflowRunReq) SetTo(v ActionsReRunJobForWorkflowRunReq) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilActionsReRunJobForWorkflowRunReq) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilActionsReRunJobForWorkflowRunReq) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v ActionsReRunJobForWorkflowRunReq
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilActionsReRunJobForWorkflowRunReq) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilActionsReRunJobForWorkflowRunReq) Get() (v ActionsReRunJobForWorkflowRunReq, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilActionsReRunJobForWorkflowRunReq) Or(d ActionsReRunJobForWorkflowRunReq) ActionsReRunJobForWorkflowRunReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilActionsReRunWorkflowFailedJobsReq returns new OptNilActionsReRunWorkflowFailedJobsReq with value set to v.
+func NewOptNilActionsReRunWorkflowFailedJobsReq(v ActionsReRunWorkflowFailedJobsReq) OptNilActionsReRunWorkflowFailedJobsReq {
+	return OptNilActionsReRunWorkflowFailedJobsReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilActionsReRunWorkflowFailedJobsReq is optional nullable ActionsReRunWorkflowFailedJobsReq.
+type OptNilActionsReRunWorkflowFailedJobsReq struct {
+	Value ActionsReRunWorkflowFailedJobsReq
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilActionsReRunWorkflowFailedJobsReq was set.
+func (o OptNilActionsReRunWorkflowFailedJobsReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilActionsReRunWorkflowFailedJobsReq) Reset() {
+	var v ActionsReRunWorkflowFailedJobsReq
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilActionsReRunWorkflowFailedJobsReq) SetTo(v ActionsReRunWorkflowFailedJobsReq) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilActionsReRunWorkflowFailedJobsReq) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilActionsReRunWorkflowFailedJobsReq) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v ActionsReRunWorkflowFailedJobsReq
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilActionsReRunWorkflowFailedJobsReq) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilActionsReRunWorkflowFailedJobsReq) Get() (v ActionsReRunWorkflowFailedJobsReq, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilActionsReRunWorkflowFailedJobsReq) Or(d ActionsReRunWorkflowFailedJobsReq) ActionsReRunWorkflowFailedJobsReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilActionsReRunWorkflowReq returns new OptNilActionsReRunWorkflowReq with value set to v.
+func NewOptNilActionsReRunWorkflowReq(v ActionsReRunWorkflowReq) OptNilActionsReRunWorkflowReq {
+	return OptNilActionsReRunWorkflowReq{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilActionsReRunWorkflowReq is optional nullable ActionsReRunWorkflowReq.
+type OptNilActionsReRunWorkflowReq struct {
+	Value ActionsReRunWorkflowReq
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilActionsReRunWorkflowReq was set.
+func (o OptNilActionsReRunWorkflowReq) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilActionsReRunWorkflowReq) Reset() {
+	var v ActionsReRunWorkflowReq
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilActionsReRunWorkflowReq) SetTo(v ActionsReRunWorkflowReq) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilActionsReRunWorkflowReq) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilActionsReRunWorkflowReq) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v ActionsReRunWorkflowReq
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilActionsReRunWorkflowReq) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilActionsReRunWorkflowReq) Get() (v ActionsReRunWorkflowReq, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilActionsReRunWorkflowReq) Or(d ActionsReRunWorkflowReq) ActionsReRunWorkflowReq {
 	if v, ok := o.Get(); ok {
 		return v
 	}

@@ -103,3 +103,26 @@ func TestActionsDeletesReadBackAcrossAPIs(t *testing.T) {
 		entityAgrees(t, w.en, w.entities["workflow's runs"], workflow, w.viewers...)
 	}
 }
+
+// TestActionsRerunsReadBackAcrossAPIs (card 313): a run again, all of it, its cancelled
+// jobs and one job beside a copy, in each REST version: both APIs have the latest attempt.
+func TestActionsRerunsReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newActionsWriter(t)
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		run := w.run()
+		runs := fmt.Sprintf("runs/%d/", run)
+		w.send(http.MethodPost, runs+"force-cancel", version, http.StatusAccepted)
+		for _, again := range []string{"rerun", "rerun-failed-jobs", "job"} {
+			if again == "job" {
+				first := obj(list(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/"+runs+"jobs").body)["jobs"])[0])
+				w.send(http.MethodPost, fmt.Sprintf("jobs/%.0f/rerun", num(first["id"])), version, http.StatusCreated)
+			} else {
+				w.send(http.MethodPost, runs+again, version, http.StatusCreated)
+			}
+			w.reads(run, "queued", nil)
+			w.send(http.MethodPost, runs+"force-cancel", version, http.StatusAccepted)
+			w.reads(run, "completed", "cancelled")
+		}
+	}
+}

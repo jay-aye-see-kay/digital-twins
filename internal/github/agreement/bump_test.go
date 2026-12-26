@@ -656,6 +656,14 @@ func actionsBumpCases() []bumpCase {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
 			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_cancel_requested","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
 		}, want: nothing},
+		{name: "and run again", typ: "workflow_run_rerequested", event: func(b *bumpRun) string {
+			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
+			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_rerequested","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
+		}, want: nothing},
+		{name: "and cancelled again", typ: "workflow_run_cancel_requested", event: func(b *bumpRun) string {
+			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
+			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_cancel_requested","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
+		}, want: nothing},
 		{name: "its workflow turned off", typ: "workflow_disabled", event: fixed(`{"actor":"alice","type":"workflow_disabled","payload":{"repo":"acme/api","path":".github/workflows/bump.yml"}}`), want: nothing},
 		{name: "and on", typ: "workflow_enabled", event: fixed(`{"actor":"alice","type":"workflow_enabled","payload":{"repo":"acme/api","path":".github/workflows/bump.yml"}}`), want: nothing},
 		{name: "the run deleted", typ: "workflow_run_deleted", event: func(b *bumpRun) string {

@@ -33,6 +33,11 @@ const (
 	// WorkflowRunTimeout is how long a run takes at most, its waiting too: it is then
 	// "cancelled".
 	WorkflowRunTimeout = 35 * 24 * time.Hour
+	// WorkflowRerunWithin is how long after its request a run can be run again: "up to 30
+	// days after its initial run".
+	WorkflowRerunWithin = 30 * 24 * time.Hour
+	// MaxReruns is how often: "a maximum of 50 times", of a part of its jobs too.
+	MaxReruns = 50
 )
 
 // hosted says a job asks for a runner of GitHub's: one of its labels is of the shape of
@@ -79,18 +84,21 @@ func (cs *checkState) runChanged(id int64, at time.Time) (over bool) {
 	if status, _ := s.plan.State(jobs, s.stop); status == CheckCompleted {
 		return true
 	}
-	ids := make(map[int]int64, len(s.runs))
-	for _, run := range s.runs {
-		ids[cs.runs[run].job] = run
+	for i := range s.plan { // before anything of the new attempt's own (twin)
+		if run := s.jobs[i+1]; run != 0 && cs.runs[run].attempt < s.attempt {
+			s.next = s.copying(id, run, cs.runs[run])
+			break
+		}
 	}
 	end := func(place int) runStep {
+		run := s.jobs[place]
 		return func(repo string) eventlog.Payload {
-			return CheckRunUpdated{Repo: repo, Run: ids[place], Conclusion: ConclusionCancelled}
+			return CheckRunUpdated{Repo: repo, Run: run, Conclusion: ConclusionCancelled}
 		}
 	}
 	stops := s.plan.Stops(jobs, s.stop)
 	for _, place := range stops {
-		run := cs.runs[ids[place]]
+		run := cs.runs[s.jobs[place]]
 		if run.stopping.IsZero() {
 			run.stopping = at
 		}
@@ -105,7 +113,7 @@ func (cs *checkState) runChanged(id int64, at time.Time) (over bool) {
 		return WorkflowRunCancelRequested{Repo: repo, Run: s.run, Force: true}
 	}}
 	for i := range s.plan {
-		run := cs.runs[ids[i+1]]
+		run := cs.runs[s.jobs[i+1]]
 		if run == nil || run.status == CheckCompleted {
 			continue
 		}
@@ -126,6 +134,16 @@ func (s *checkSuite) making(id int64, place int, conclusion CheckConclusion) run
 		run := run
 		run.Repo = repo
 		return run
+	}
+}
+
+// copying is the check run GitHub Actions makes in a new attempt for a job of the last one
+// that isn't run again, id being the suite's and of the job's.
+func (s *checkSuite) copying(id, of int64, job *checkRun) runStep {
+	return func(repo string) eventlog.Payload {
+		return CheckRunCreated{
+			Repo: repo, HeadSHA: s.sha, Name: job.name, Status: CheckCompleted, Conclusion: job.conclusion, CheckSuite: id, Job: job.job, CopyOf: of,
+		}
 	}
 }
 

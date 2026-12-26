@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -299,7 +300,8 @@ func (m mutationResolver) CreateCheckSuite(ctx context.Context, input model.Crea
 // RerequestCheckSuite is REST's checks/rerequest-suite: the suite's App, or
 // a user with write (FORBIDDEN for one without, believed, as other
 // mutations'), sends it back to queued until one of its runs changes.
-// Another App is FORBIDDEN as REST's 403.
+// Another App is FORBIDDEN as REST's 403. A user's rerequest of a suite of GitHub Actions'
+// is a re-run of the workflow run it is, all its jobs, as over REST.
 func (m mutationResolver) RerequestCheckSuite(ctx context.Context, input model.RerequestCheckSuiteInput) (*model.RerequestCheckSuitePayload, error) {
 	const mutation, field = "RerequestCheckSuite", "rerequestCheckSuite"
 	repo, err := m.r.checkMutationRepo(ctx, mutation, input.RepositoryID, orgdomain.Write)
@@ -312,14 +314,23 @@ func (m mutationResolver) RerequestCheckSuite(ctx context.Context, input model.R
 	if err != nil || kind != ids.CheckSuite || repoID != repo.ID {
 		return nil, missing()
 	}
-	if _, err := m.r.pulls.CheckSuite(ctx, v, repo.ID, n); errors.Is(err, prproj.ErrNotFound) {
+	was, err := m.r.pulls.CheckSuite(ctx, v, repo.ID, n)
+	if errors.Is(err, prproj.ErrNotFound) {
 		return nil, missing()
-	} else if err != nil {
+	}
+	if err != nil {
 		return nil, fmt.Errorf("twin: check suite %d: %w", n, err)
 	}
 	rf := checkRefusals(field, missing)
 	rf.notAllowed = func() error { return noPermission(v, mutation) }
-	if err := m.r.command(ctx, "Mutation."+field, prdomain.CheckSuiteRerequested{Repo: repo.FullName(), Suite: n}, rf); err != nil {
+	var p eventlog.Payload = prdomain.CheckSuiteRerequested{Repo: repo.FullName(), Suite: n}
+	if was.WorkflowRun != nil && auth.CredentialFrom(ctx).Installation == nil {
+		p = prdomain.WorkflowRunRerequested{Repo: repo.FullName(), Run: was.WorkflowRun.ID}
+		// The words of GitHub's refusals here aren't known: each is named.
+		rf.cases = append([]refusalCase{{err: prdomain.ErrWorkflowDisabled, detail: rerunRefused(field)}}, rf.cases...)
+		rf.cases = append(rf.cases, refusalCase{err: eventlog.ErrInvalid, detail: rerunRefused(field)})
+	}
+	if err := m.r.command(ctx, "Mutation."+field, p, rf); err != nil {
 		return nil, err
 	}
 	s, err := m.r.pulls.CheckSuite(ctx, v, repo.ID, n)
@@ -331,6 +342,13 @@ func (m mutationResolver) RerequestCheckSuite(ctx context.Context, input model.R
 		return nil, err
 	}
 	return &model.RerequestCheckSuitePayload{ClientMutationID: input.ClientMutationID, CheckSuite: out}, nil
+}
+
+// rerunRefused names why a workflow run can't be run again.
+func rerunRefused(field string) func(error) error {
+	return func(err error) error {
+		return notImplementedArg("Mutation." + field + ": GitHub's answer to re-running a workflow run that it refuses: " + err.Error())
+	}
 }
 
 // UpdateCheckSuitePreferences is REST's checks/set-suites-preferences: an

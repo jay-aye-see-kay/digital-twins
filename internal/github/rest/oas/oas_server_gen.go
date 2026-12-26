@@ -94,6 +94,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs/{run_id}
 	ActionsGetWorkflowRun(ctx context.Context, params ActionsGetWorkflowRunParams) (*WorkflowRun, error)
+	// ActionsGetWorkflowRunAttempt implements actions/get-workflow-run-attempt operation.
+	//
+	// Gets a specific workflow run attempt.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}
+	ActionsGetWorkflowRunAttempt(ctx context.Context, params ActionsGetWorkflowRunAttemptParams) (*WorkflowRun, error)
 	// ActionsListJobsForWorkflowRun implements actions/list-jobs-for-workflow-run operation.
 	//
 	// Lists jobs for a workflow run. You can use parameters to narrow the list of results. For more
@@ -108,6 +119,20 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs
 	ActionsListJobsForWorkflowRun(ctx context.Context, params ActionsListJobsForWorkflowRunParams) (*ActionsListJobsForWorkflowRunOKHeaders, error)
+	// ActionsListJobsForWorkflowRunAttempt implements actions/list-jobs-for-workflow-run-attempt operation.
+	//
+	// Lists jobs for a specific workflow run attempt. You can use parameters to narrow the list of
+	// results. For more information about using parameters, see [Parameters].
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs
+	ActionsListJobsForWorkflowRunAttempt(ctx context.Context, params ActionsListJobsForWorkflowRunAttemptParams) (ActionsListJobsForWorkflowRunAttemptRes, error)
 	// ActionsListRepoWorkflows implements actions/list-repo-workflows operation.
 	//
 	// Lists the workflows in a repository.
@@ -165,6 +190,31 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs
 	ActionsListWorkflowRunsForRepo(ctx context.Context, params ActionsListWorkflowRunsForRepoParams) (ActionsListWorkflowRunsForRepoRes, error)
+	// ActionsReRunJobForWorkflowRun implements actions/re-run-job-for-workflow-run operation.
+	//
+	// Re-run a job and its dependent jobs in a workflow run.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun
+	ActionsReRunJobForWorkflowRun(ctx context.Context, req OptNilActionsReRunJobForWorkflowRunReq, params ActionsReRunJobForWorkflowRunParams) (ActionsReRunJobForWorkflowRunRes, error)
+	// ActionsReRunWorkflow implements actions/re-run-workflow operation.
+	//
+	// Re-runs your workflow run using its `id`.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun
+	ActionsReRunWorkflow(ctx context.Context, req OptNilActionsReRunWorkflowReq, params ActionsReRunWorkflowParams) error
+	// ActionsReRunWorkflowFailedJobs implements actions/re-run-workflow-failed-jobs operation.
+	//
+	// Re-run all of the failed jobs and their dependent jobs in a workflow run using the `id` of the
+	// workflow run.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs
+	ActionsReRunWorkflowFailedJobs(ctx context.Context, req OptNilActionsReRunWorkflowFailedJobsReq, params ActionsReRunWorkflowFailedJobsParams) error
 	// ActivityCheckRepoIsStarredByAuthenticatedUser implements activity/check-repo-is-starred-by-authenticated-user operation.
 	//
 	// Whether the authenticated user has starred the repository.

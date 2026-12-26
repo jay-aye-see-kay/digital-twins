@@ -86,6 +86,11 @@ type GateReport struct {
 	// bot posted a status; "" for a status a user posted.
 	App   string
 	State GateState
+	// Older says the run is of a workflow run that isn't its workflow's newest on the
+	// commit. It meets no requirement and fails none: "required status checks only evaluate
+	// the latest check suite for each workflow" (documented). Like any that isn't required, it
+	// can leave the head unstable, as the rollup shows it still (believed).
+	Older bool
 }
 
 // GateRequirement is a context a rule requires: App is the slug,
@@ -96,9 +101,9 @@ type GateRequirement struct {
 }
 
 // matches says whether a report satisfies the requirement's context and
-// App (the rule isRequired reads, prproj.RequiredChecks).
+// App (the rule isRequired reads, prproj.RequiredChecks). One of an older run does not.
 func (q GateRequirement) matches(r GateReport) bool {
-	if q.App != "" && q.App != r.App {
+	if r.Older || q.App != "" && q.App != r.App {
 		return false
 	}
 	if r.Run {
@@ -135,7 +140,7 @@ func (g ChecksGate) Blocked() bool { return len(g.Blocking) > 0 }
 
 // Gate is the checks rule's verdict on a head's latest reports (believed,
 // docs/domain-checks.md "The merge gate"). A required context is every
-// report that matches it, so a status and a check run of the same name are
+// report that matches it, of a workflow's runs only the newest's (GateReport.Older), so a status and a check run of the same name are
 // both required (GitHub's docs, "Troubleshooting required status checks");
 // it fails if one fails, else is pending if one is, else expected if none
 // matched, else passes. A report no required context matches makes the
@@ -288,8 +293,9 @@ func (rs *repoState) noteStatus(p StatusPosted, app string) {
 }
 
 // gateReports are a commit's latest reports as read at at: each context's
-// latest status, and each suite's latest run of each name (a run made
-// CheckRunStaleAfter before at and still incomplete reads stale, but for an Actions job).
+// latest status, and each suite's latest run of each name, of a workflow run's latest
+// attempt alone (a run made CheckRunStaleAfter before at and still incomplete reads stale,
+// but for an Actions job).
 func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
 	var out []GateReport
 	for _, s := range rs.latestStatus[sha] {
@@ -299,23 +305,38 @@ func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
 		return out
 	}
 	cs := rs.check
-	latest := map[nameKey]int64{}
-	for id, run := range cs.runs {
-		if cs.suite[run.suite].sha != sha {
-			continue
-		}
-		k := nameKey{run.suite, run.name}
-		if id > latest[k] {
-			latest[k] = id
+	// By workflow, the suite of its newest run on the commit. IDs rise as runs are requested,
+	// and running one again leaves it where it was (believed).
+	newest := map[string]int64{}
+	for id, s := range cs.suite {
+		if s.sha == sha && s.isActions() {
+			newest[s.workflow] = max(newest[s.workflow], id)
 		}
 	}
-	for _, id := range latest {
-		run := cs.runs[id]
+	report := func(run *checkRun, older bool) {
 		status, conclusion := run.status, run.conclusion
 		if status != CheckCompleted && run.staleAt(at) {
 			status, conclusion = CheckCompleted, ConclusionStale
 		}
-		out = append(out, GateReport{Context: run.name, Run: true, App: run.app, State: RunGateState(status, conclusion)})
+		out = append(out, GateReport{Context: run.name, Run: true, App: run.app, State: RunGateState(status, conclusion), Older: older})
+	}
+	for suite, s := range cs.suite {
+		if s.sha != sha {
+			continue
+		}
+		if s.isActions() {
+			for _, id := range s.jobs {
+				report(cs.runs[id], newest[s.workflow] != suite)
+			}
+			continue
+		}
+		seen := map[string]bool{}
+		for _, id := range slices.Backward(s.runs) {
+			if run := cs.runs[id]; !seen[run.name] {
+				seen[run.name] = true
+				report(run, false)
+			}
+		}
 	}
 	return out
 }
