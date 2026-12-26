@@ -81,14 +81,18 @@ func runIssueTypesCleared(ctx context.Context, tx *sql.Tx, ev eventlog.Event) er
 
 // runCollaboratorUnassigned takes a removed collaborator off the assignees of
 // the repository's issues and pull requests ("Unassigns the user from any
-// issues", remove-collaborator's description; believed). Whether that moves
+// issues", remove-collaborator's description; believed), and someone blocked
+// off those of the blocker's repositories (orgdomain.UserBlocked). Whether that moves
 // updated_at or shows in a timeline isn't said, so it does neither (open:
 // docs/domain-issues.md#assignees-and-reactions).
 func runCollaboratorUnassigned(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	p, ok := ev.Payload.(orgdomain.CollaboratorRemoved)
-	if !ok {
-		return nil
+	const unassign = `DELETE FROM issue_assignees WHERE user_id = (SELECT id FROM actors WHERE login_key = ?)
+		AND issue_id IN (SELECT i.id FROM issues i JOIN repos r ON r.id = i.repo_id WHERE `
+	switch p := ev.Payload.(type) {
+	case orgdomain.CollaboratorRemoved:
+		return exec(ctx, tx, unassign+`r.full_name_key = ?)`, key(p.User), key(p.Repo))
+	case orgdomain.UserBlocked:
+		return exec(ctx, tx, unassign+`r.owner_id = (SELECT id FROM actors WHERE login_key = ?))`, key(p.User), key(p.Blocker))
 	}
-	return exec(ctx, tx, `DELETE FROM issue_assignees WHERE user_id = (SELECT id FROM actors WHERE login_key = ?)
-		AND issue_id IN (SELECT i.id FROM issues i JOIN repos r ON r.id = i.repo_id WHERE r.full_name_key = ?)`, key(p.User), key(p.Repo))
+	return nil
 }

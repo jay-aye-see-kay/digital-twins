@@ -63,7 +63,7 @@ func (p RepoStarred) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if err := d.blockedFromStarring(r, ev.Actor); err != nil {
+	if err := d.blockedFromRepoOf(r, ev.Actor); err != nil {
 		return err
 	}
 	if d.stars[starKey{r.id, fold(ev.Actor)}] {
@@ -143,7 +143,7 @@ func (p RepoSubscriptionSet) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	if p.State != Unsubscribed {
-		if err := d.blockedFromStarring(r, ev.Actor); err != nil {
+		if err := d.blockedFromRepoOf(r, ev.Actor); err != nil {
 			return err
 		}
 	}
@@ -166,11 +166,12 @@ func (p RepoSubscriptionSet) apply(d *Domain, ev eventlog.Event) {
 	d.subscriptions[k] = p.State
 }
 
-// blockedFromStarring is the rule for a star or a watch (believed, from
-// GitHub's docs on blocking, card 078): refused if the repository's owner, an
+// blockedFromRepoOf is the rule for a star, a watch or a fork (believed, from
+// GitHub's docs on blocking: they can't "Fork, watch, pin, or star" the
+// blocker's repositories): refused if the repository's owner, an
 // organisation or a user, has blocked the user. Taking a star back or
 // removing a subscription stays allowed (the block took them anyway).
-func (d *Domain) blockedFromStarring(r *repo, login string) error {
+func (d *Domain) blockedFromRepoOf(r *repo, login string) error {
 	if d.Blocked(r.owner, login) {
 		return fmt.Errorf("%w: %w: %s has blocked %q", eventlog.ErrInvalid, ErrBlocked, r.owner, login)
 	}

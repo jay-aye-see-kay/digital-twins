@@ -212,10 +212,10 @@ func plainDescription(coord, d string) (string, error) {
 }
 
 // ViewerCanCreateIssues is whether the viewer may open an issue: the
-// repository has issues on and isn't archived, the viewer isn't blocked by
-// its owner, and an App's installation has issues: write (believed, from
-// GitHub's docs on blocking and on the issues setting; issues aren't
-// modelled, so this is what would let one be opened).
+// repository has issues on and isn't archived, and an App's installation has
+// issues: write (believed, from GitHub's docs on the issues setting). Someone
+// its owner blocked can't, and gets what createIssue answers them: not
+// implemented, by name (unlessBlocked).
 func (rr repositoryResolver) ViewerCanCreateIssues(ctx context.Context, obj *model.Repository) (bool, error) {
 	if !obj.HasIssuesEnabled || obj.IsArchived {
 		return false, nil
@@ -231,11 +231,7 @@ func (rr repositoryResolver) ViewerCanCreateIssues(ctx context.Context, obj *mod
 	if err != nil {
 		return false, fail(err, rr.notFound(obj))
 	}
-	blocked, err := rr.r.reader.IsBlocked(ctx, repo.Owner.ID, string(v))
-	if err != nil {
-		return false, fmt.Errorf("viewer can create issues: %w", err)
-	}
-	return !blocked, nil
+	return rr.r.unlessBlocked(ctx, true, repo)
 }
 
 // viewerEmails are the viewer's addresses (card 067's), then the noreply

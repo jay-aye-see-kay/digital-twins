@@ -83,8 +83,8 @@ func TestBlockCancelsInvitationsSent(t *testing.T) {
 }
 
 // TestUserBlockRules: a user's block takes the blocked user's grants on the
-// blocker's repositories, and keeps them out of the blocker's repositories
-// and organisations.
+// blocker's repositories and the blocker's on theirs, and keeps them out of the
+// blocker's repositories and organisations.
 func TestUserBlockRules(t *testing.T) {
 	t.Parallel()
 
@@ -92,10 +92,20 @@ func TestUserBlockRules(t *testing.T) {
 	refused := refuser(t, w)
 	w.do("dave", orgdomain.RepoCreated{Owner: "dave", Name: "tools", Visibility: orgdomain.Private})
 	w.do("dave", orgdomain.CollaboratorAdded{Repo: "dave/tools", User: "bob", Permission: orgdomain.Write})
+	w.do("alice", orgdomain.CollaboratorAdded{Repo: "acme/api", User: "dave", Permission: orgdomain.Write})
 	w.do("bob", orgdomain.UserBlocked{Blocker: "bob", User: "dave"})
-	if p, _ := w.org.Permission("bob", "dave/tools"); p != orgdomain.Write {
-		t.Errorf("bob blocking dave took bob's own grant on dave's repository: %q", p)
+	if p, _ := w.org.Permission("bob", "dave/tools"); p != orgdomain.None {
+		t.Errorf("bob blocking dave left bob's own grant on dave's repository: %q", p)
 	}
+	if p, _ := w.org.Permission("dave", "acme/api"); p != orgdomain.Write {
+		t.Errorf("bob blocking dave took dave's grant on his organisation's repository: %q", p)
+	}
+	refused("dave", orgdomain.CollaboratorAdded{Repo: "dave/tools", User: "bob", Permission: orgdomain.Write}, orgdomain.ErrBlocked, "adding the user who blocked them")
+	w.do("bob", orgdomain.UserUnblocked{Blocker: "bob", User: "dave"})
+	if p, _ := w.org.Permission("bob", "dave/tools"); p != orgdomain.None {
+		t.Errorf("unblocking gave bob back %q", p)
+	}
+	w.do("dave", orgdomain.CollaboratorAdded{Repo: "dave/tools", User: "bob", Permission: orgdomain.Write})
 	w.do("dave", orgdomain.UserBlocked{Blocker: "dave", User: "bob"})
 	if w.org.CanRead("bob", "dave/tools") {
 		t.Error("bob still reads dave/tools after dave blocked him")

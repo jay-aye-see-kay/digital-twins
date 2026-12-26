@@ -43,13 +43,18 @@ var ErrBlocked = errors.New("blocked")
 //   - a user's block removes the blocked user's direct grants on the
 //     blocker's own repositories, with the invitations they sent there, and
 //     cancels the pending repository invitations between the two on either
-//     one's own repositories.
+//     one's own repositories. It removes the blocker's own direct grants on
+//     the blocked user's repositories too ("You are removed as a
+//     collaborator on their repositories"), and nothing else of theirs there;
+//   - either takes the user's stars, watches and assignments on the blocker's
+//     own repositories (OnUnassigned: open or closed, issues and pull
+//     requests).
 //
 // After it, the rules that would bring them together again refuse
 // (Domain.Blocked): inviting or adding the user to the organisation or as a
-// collaborator, or following the blocker (card 068: the block also ends the
-// user's follow of the blocker). Stars, watches, comments, issues and pull
-// requests are not modelled yet; docs/domain.md lists what each card applies.
+// collaborator, following the blocker (card 068: the block also ends the
+// user's follow of the blocker), and starring, watching or forking its
+// repositories. docs/domain.md has GitHub's two pages item by item.
 type UserBlocked struct {
 	Blocker string `json:"blocker"` // an organisation's or a user's login
 	User    string `json:"user"`
@@ -87,6 +92,11 @@ func (p UserBlocked) apply(d *Domain, _ eventlog.Event) {
 	d.blocks[blocker][user] = true
 	d.unfollowBlocker(blocker, user) // card 068
 	d.dropStars(blocker, user)
+	for _, r := range d.repos {
+		if fold(r.owner) == blocker {
+			d.unassigned(r.fullName(), user)
+		}
+	}
 	if o := d.orgs[blocker]; o != nil {
 		if m := o.members[user]; m != nil && m.pending {
 			delete(o.members, user)
@@ -104,6 +114,7 @@ func (p UserBlocked) apply(d *Domain, _ eventlog.Event) {
 		case fold(r.owner) == blocker:
 			r.dropCollaborator(user)
 		case fold(r.owner) == user:
+			delete(r.collaborators, blocker)
 			delete(r.invitations, blocker)
 		}
 	}

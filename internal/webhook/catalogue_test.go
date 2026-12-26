@@ -75,7 +75,8 @@ func TestEveryEventTypeHasARow(t *testing.T) {
 // a repository, so its Apps can be found. A package's is the one it is linked to,
 // which its event doesn't name, an issue type's are
 // those of its issues, a lost star's those its user had starred, a lost
-// collaborator's those they reached, and an organisation's event has none.
+// collaborator's those they reached, a block's those of the issues it unassigns
+// the user from, and an organisation's event has none.
 func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	t.Parallel()
 	c, err := newCatalogue(families(), quiet(), eventTypes())
@@ -85,7 +86,7 @@ func TestUnbuiltCausesNameTheirRepository(t *testing.T) {
 	for _, p := range payloads() {
 		for _, r := range c.rules[p.EventType()] {
 			if r.event == "installation" || r.event == "installation_repositories" || r.event == "ping" || r.event == "registry_package" || r.event == "package" ||
-				p.EventType() == orgdomain.TypeIssueTypeDeleted || r.event == "star" ||
+				p.EventType() == orgdomain.TypeIssueTypeDeleted || p.EventType() == orgdomain.TypeUserBlocked || r.event == "star" ||
 				slices.Contains([]string{"organization", "team", "membership", "team_add", "member", "org_block"}, r.event) {
 				continue
 			}

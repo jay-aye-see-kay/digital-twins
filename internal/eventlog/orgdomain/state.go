@@ -22,7 +22,7 @@ type Domain struct {
 	tokens        map[string]string                     // token to the holder's lowercase login
 	forked        []func(RepoForked)                    // OnForked
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
-	unassign      []func(CollaboratorRemoved)           // OnCollaboratorRemoved
+	unassign      []func(repo, user string)             // OnUnassigned
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	social        social                                // follows, SSH keys and social accounts (card 068)
 	primaries     map[string]string                     // a user's primary email address, folded (card 080)

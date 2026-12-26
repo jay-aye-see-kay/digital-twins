@@ -9,8 +9,9 @@ Card 078 modelled blocks and their effects on grants and invitations; cards 070 
 
 Card [293](../done/293-blocked-user-writes.md) read [GitHub's two pages](../../docs/domain.md#a-blocked-users-writes-to-issues-and-pull-requests) item by item. What they say and the twin doesn't do:
 
-- **Forks**: a blocked user "cannot: Fork, watch, pin, or star" the blocker's repositories. `repos/create-fork` takes one (202, `repo_forked`), where a star is refused.
-- **Assignments**: a block removes the user's "issue assignments" from the blocker's repositories (both pages). The twin keeps them; `collaborator_removed` already takes them away, so a block could the same way.
-- **The blocker's own grants**: "You are removed as a collaborator on their repositories" (personal account). The twin cancels the invitation and keeps a grant accepted before.
 - **Mentions**: a blocked user can't send the blocker "any notifications, including by @mentioning your username". The twin has no notifications, but their mention subscribes the blocker to the thread and adds a `mentioned` event. Whether GitHub does either isn't said.
 - **Votes** on comments are deleted with the block. Whether a reaction is one isn't said, and the twin keeps them.
+
+What the pages don't say, and the twin does silently:
+
+- **Forks of private repositories.** A block that takes a grant on a private repository, the blocked user's or the blocker's own, leaves the fork they have of it. Removing a collaborator deletes it, by the description of `repos/remove-collaborator`, and is 501 for that. The block could be refused by name the same way, until [the cascade](membership-write-extras.md) is modelled.

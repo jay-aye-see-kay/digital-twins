@@ -310,7 +310,8 @@ func (p RepoUnarchived) check(d *Domain, ev eventlog.Event) error {
 func (p RepoUnarchived) apply(d *Domain, _ eventlog.Event) { d.repos[fold(p.Repo)].archived = false }
 
 // RepoForked is a user forking a repository they can read into an account
-// they can create repositories in, other than the source's own owner. The
+// they can create repositories in, other than the source's own owner. One whom
+// that owner has blocked is refused (blockedFromRepoOf). The
 // fork has the source's visibility at that moment (believed: GitHub forks of
 // private repositories are private, and public ones public) and records its
 // parent. The projection sets `fork` and `parent`.
@@ -342,6 +343,9 @@ func (p RepoForked) check(d *Domain, ev eventlog.Event) error {
 	if !d.CanReadOf(ev, p.Source) {
 		// Indistinguishable from a repository that doesn't exist.
 		return fmt.Errorf("%w: repository %q", eventlog.ErrReference, p.Source)
+	}
+	if err := d.blockedFromRepoOf(d.repos[fold(p.Source)], ev.Actor); err != nil {
+		return err
 	}
 	if err := d.checkCanCreateIn(p.Owner, p.Name, d.repos[fold(p.Source)].visibility, ev); err != nil {
 		return err
@@ -516,7 +520,7 @@ func (p CollaboratorPermissionChanged) apply(d *Domain, _ eventlog.Event) {
 // target themselves"). It also cancels the pending invitations to the
 // repository that the collaborator sent, takes back their star on it and
 // takes them off the assignees of its issues, which the pull request domain
-// does (OnCollaboratorRemoved; the same description: "Unstars the
+// does (OnUnassigned; the same description: "Unstars the
 // repository", "Unassigns the user from any issues"; all believed, not
 // captured). Their subscription stays (the description doesn't say). What
 // else it lists (forks, packages) the twin doesn't model.
@@ -554,16 +558,19 @@ func (p CollaboratorRemoved) apply(d *Domain, _ eventlog.Event) {
 		}
 	}
 	delete(d.stars, starKey{r.id, fold(p.User)})
-	for _, f := range d.unassign {
-		f(p)
-	}
+	d.unassigned(p.Repo, p.User)
 }
 
-// OnCollaboratorRemoved registers f to run when a collaborator is removed:
-// how the pull request domain unassigns them. It is for domains built on this
-// one (prdomain.New), not for observers of the log.
-func (d *Domain) OnCollaboratorRemoved(f func(CollaboratorRemoved)) {
-	d.unassign = append(d.unassign, f)
+// OnUnassigned registers f to run when a user is no longer to be assigned to
+// anything in a repository, as a removed collaborator or because its owner
+// blocked them (UserBlocked): how the pull request domain unassigns them. It is
+// for domains built on this one (prdomain.New), not for observers of the log.
+func (d *Domain) OnUnassigned(f func(repo, user string)) { d.unassign = append(d.unassign, f) }
+
+func (d *Domain) unassigned(repo, user string) {
+	for _, f := range d.unassign {
+		f(repo, user)
+	}
 }
 
 // BelowBase reports whether a permission is less than an organisation's base

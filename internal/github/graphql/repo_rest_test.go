@@ -228,7 +228,8 @@ func TestRepositoryFieldsAsAnApp(t *testing.T) {
 // TestViewerRepositoryDefaults: the commit address is the primary unless
 // kept private, the possible ones the verified addresses and the noreply
 // one, and the merge method the viewer's last while the repository allows
-// it. A blocked user can't create issues.
+// it. Whether a blocked user can create issues is not implemented, as their
+// createIssue is (TestBlockedViewerFields in internal/server has both).
 func TestViewerRepositoryDefaults(t *testing.T) {
 	t.Parallel()
 	f := newBase(t)
@@ -238,7 +239,8 @@ func TestViewerRepositoryDefaults(t *testing.T) {
 	f.ask(world.Frank, `{ repository(owner: "frank", name: "dotfiles") { viewerDefaultCommitEmail viewerPossibleCommitEmails } }`).
 		want(t, `{"repository":{"viewerDefaultCommitEmail":"1+frank@users.noreply.github.com","viewerPossibleCommitEmails":["frank@fork.test","1+frank@users.noreply.github.com"]}}`)
 	f.append(`{"actor":"owen","type":"user_blocked","payload":{"blocker":"acme","user":"erin"}}`)
-	f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { viewerCanCreateIssues } }`).want(t, `{"repository":{"viewerCanCreateIssues":false}}`)
+	f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { viewerCanCreateIssues } }`).
+		wantError(t, "NOT_IMPLEMENTED", `["repository","viewerCanCreateIssues"]`, "not implemented: Repository.viewerCanCreateIssues for a viewer blocked by the repository owner")
 }
 
 // TestNoRepositoryFieldCause names the limit of card 082's constants

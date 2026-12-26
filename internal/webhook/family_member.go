@@ -67,7 +67,10 @@ func member() Family {
 			return t.oweIn(ctx, p.Repo, Notice{Action: wasRemoved, About: AboutMember{Login: p.User}})
 		}),
 		orgdomain.TypeOutsideCollaboratorRemoved: grantsMoved(func(_ *Tick, p orgdomain.OutsideCollaboratorRemoved) string { return p.User }),
-		orgdomain.TypeUserBlocked:                grantsMoved(func(_ *Tick, p orgdomain.UserBlocked) string { return p.User }),
+		// A user who blocks another loses their own access to the other's repositories too.
+		orgdomain.TypeUserBlocked: both(
+			grantsMoved(func(_ *Tick, p orgdomain.UserBlocked) string { return p.User }),
+			grantsMoved(func(_ *Tick, p orgdomain.UserBlocked) string { return p.Blocker })),
 		orgdomain.TypeMemberConvertedToOutsideCollaborator: grantsMoved(
 			func(_ *Tick, p orgdomain.MemberConvertedToOutsideCollaborator) string { return p.Member }),
 		// A member who isn't an owner gets admin on what they create.

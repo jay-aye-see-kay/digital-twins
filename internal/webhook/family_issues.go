@@ -41,7 +41,7 @@ const (
 const (
 	issueEmptyBody   = "what changes.body.from is when there was no body isn't documented (open question W21)"
 	issueLosesFacet  = "whether deleting a label or a milestone is announced for each issue that has it isn't documented (open question W25)"
-	issueLosesUser   = "whether unassigning a collaborator as they are removed is announced for each issue isn't documented (open question W205)"
+	issueLosesUser   = "whether unassigning a collaborator as they are removed, or someone blocked, is announced for each issue isn't documented (open question W205)"
 	issueOpenedWith  = "whether what an issue is opened with is announced besides its opening isn't documented (open question W80)"
 	issueOtherStone  = "whether moving an issue to another milestone announces its leaving the first isn't documented (open question W81)"
 	issueOtherType   = "whether another type for an issue that has one is typed, untyped or both isn't documented (open question W81)"
@@ -105,9 +105,8 @@ func issues() Family {
 		prdomain.TypeMilestoneDeleted: issuesWithheld(demilestoned, issueLosesFacet, func(p prdomain.MilestoneDeleted) prproj.IssueStateFilter {
 			return prproj.IssueStateFilter{Repo: p.Repo, Milestone: p.Number}
 		}),
-		orgdomain.TypeCollaboratorRemoved: issuesWithheld(unassigned, issueLosesUser, func(p orgdomain.CollaboratorRemoved) prproj.IssueStateFilter {
-			return prproj.IssueStateFilter{Repo: p.Repo, Assignee: p.User}
-		}),
+		orgdomain.TypeCollaboratorRemoved: issuesWithheld(unassigned, issueLosesUser, issuesAssigned),
+		orgdomain.TypeUserBlocked:         issuesWithheld(unassigned, issueLosesUser, issuesBlocked),
 		orgdomain.TypeIssueTypeDeleted: issuesWithheld(untyped, issueTypeGone, func(p orgdomain.IssueTypeDeleted) prproj.IssueStateFilter {
 			return prproj.IssueStateFilter{TypeID: p.ID}
 		}),
@@ -116,6 +115,16 @@ func issues() Family {
 		}),
 		prdomain.TypeMergeGroupMerged: issuesLanded(),
 	}}
+}
+
+// issuesAssigned are a removed collaborator's issues in the repository.
+func issuesAssigned(p orgdomain.CollaboratorRemoved) prproj.IssueStateFilter {
+	return prproj.IssueStateFilter{Repo: p.Repo, Assignee: p.User}
+}
+
+// issuesBlocked are a blocked user's in the blocker's repositories.
+func issuesBlocked(p orgdomain.UserBlocked) prproj.IssueStateFilter {
+	return prproj.IssueStateFilter{Owner: p.Blocker, Assignee: p.User}
 }
 
 const statusChanged = "status_changed"

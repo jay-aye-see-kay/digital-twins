@@ -256,7 +256,8 @@ const msgForkNeedsOrg = msgNeedOrgAdmin
 // merge settings, 003). A name already taken in the account is "not
 // implemented": GitHub would answer with the viewer's existing fork, or add
 // a number to the name (believed, from its docs), which the twin doesn't
-// model.
+// model. Someone the source's owner blocked is refused as their star is
+// (blockedSocial), whatever else is wrong with where it would go.
 func (s *service) ReposCreateFork(ctx context.Context, req oas.OptNilReposCreateForkReq, params oas.ReposCreateForkParams) (oas.ReposCreateForkRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	if err := s.writeGate(x, v); err != nil {
@@ -293,10 +294,8 @@ func (s *service) ReposCreateFork(ctx context.Context, req oas.OptNilReposCreate
 	if err := x.checkRepoName(p.Name); err != nil {
 		return nil, err
 	}
-	if _, err := s.reader.Repo(ctx, v, p.Owner+"/"+p.Name); err == nil {
-		return nil, x.notImplemented("a fork into an account that has a repository of its name")
-	}
 	if err := s.command(x, v, p, refusals{
+		blocked:    x.blockedSocial,
 		notAllowed: func() error { return x.fail(http.StatusForbidden, msgForkNeedsOrg) },
 		exists:     func() error { return x.notImplemented("a fork into an account that has a repository of its name") },
 		// The source's own owner: GitHub's answer isn't known.
