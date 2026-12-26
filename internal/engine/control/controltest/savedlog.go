@@ -61,7 +61,7 @@ func (s SavedLogs) Test(t *testing.T) {
 	t.Helper()
 	var all seen
 	for n := range s.Runs {
-		p := &pair{SavedLogs: s, seen: &all, t: t, r: rng.New(uint64(n)), step: time.Duration(n%3) * time.Second} //nolint:gosec // G115: not negative
+		p := &pair{SavedLogs: s, seen: &all, t: t, r: rng.New(uint64(n)), step: time.Duration(n%3) * time.Second}
 		p.run()
 	}
 	t.Logf("%+v", all)

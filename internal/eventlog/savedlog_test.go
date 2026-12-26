@@ -21,8 +21,9 @@ func loadAt(t *testing.T, saved string, now time.Time, build eventlog.Factory) *
 }
 
 func droppedTexts(l *eventlog.Log) []string {
-	out := []string{}
-	for _, d := range l.Dropped() {
+	dropped := l.Dropped()
+	out := make([]string, 0, len(dropped))
+	for _, d := range dropped {
 		out = append(out, d.Event.Payload.(note).Text) //nolint:forcetypeassert // the test only appends notes
 	}
 	return out

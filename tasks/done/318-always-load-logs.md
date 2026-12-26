@@ -66,4 +66,4 @@ Two ways it failed, found reviewing [card 302](302-buildkite-people-tokens.md) (
 
 **The agreement suite**: nothing it selects, samples or skips changed. No mutants were run.
 
-**Least sure**: that a load on a clock _before_ the log's end isn't promised. One with a webhook attempt is refused there, as [it says](../../docs/webhooks.md).
+**Least sure**: that a load on a clock _before_ the save's isn't promised is enough. A log with a webhook attempt after that clock is refused there, as before ([webhooks](../../docs/webhooks.md)), and the property doesn't try one.

@@ -20,7 +20,7 @@ import (
 func runningFrom(clk *clock.Clock, seed io.Reader) (controltest.Running, error) {
 	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed})
 	if err != nil {
-		return controltest.Running{}, err
+		return controltest.Running{}, err //nolint:wrapcheck // for the test to see
 	}
 	return controltest.Running{Shell: tw.Shell}, nil
 }
