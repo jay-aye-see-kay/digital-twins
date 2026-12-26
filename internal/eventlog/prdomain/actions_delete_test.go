@@ -81,16 +81,16 @@ func TestDeleteRun(t *testing.T) {
 	}
 }
 
-// A pull request that a failed run alone holds is merged by its auto-merge once that run
-// is deleted, its check having passed in another: a required context is every report of
-// its name.
+// A pull request that a failed run holds is merged by its auto-merge once that run is
+// deleted, its check having passed in the run of the workflow before: that is the newest
+// then.
 func TestDeletedRunFreesAMerge(t *testing.T) {
 	t.Parallel()
 	w := awaiting()
 	api := w.Repo("acme/api").By("alice")
 	head := api.RefSHA("feature")
 	ci := api.Workflow(ciPath, "CI").Plans("ci")
-	failed, passed := ci.RunTitled(head, "push", "x"), ci.RunTitled(head, "pull_request", "x")
+	passed, failed := ci.RunTitled(head, "push", "x"), ci.RunTitled(head, "pull_request", "x")
 	w.Do("alice", enabling(1, gitmodel.Squash))
 	api.PR(1).By("alice").Approve("")
 	failed.Job("ci").Fails()

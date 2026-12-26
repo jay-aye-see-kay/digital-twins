@@ -219,3 +219,85 @@ func TestRerunGatesAutoMerge(t *testing.T) { //nolint:funlen // one pull request
 		}
 	}
 }
+
+// TestRerunDoesNotMergeOnAnOlderRun: a commit has two runs of one workflow, for its push,
+// whose deploy passed, and for its pull request, whose build and deploy failed. Main
+// requires the deploy, and auto-merge waits. Asking for the failed jobs again takes the
+// failed deploy away until the build is over: the older run's success doesn't merge the pull
+// request meanwhile, and the newer's does once it comes. In another pull request the older
+// run failed and the newer passes, which merges it. Documented: "required status checks only
+// evaluate the latest check suite for each workflow". Offline, not a recording.
+// https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks
+func TestRerunDoesNotMergeOnAnOlderRun(t *testing.T) { //nolint:funlen // two pull requests, step by step
+	t.Parallel()
+	alice := newLifecycleClient(t)
+	bob, owen := alice, alice
+	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
+	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
+	tellEvent(owen, world.Owner, "branch_protection_rule_edited", map[string]any{
+		"repo": world.RepoAPI, "pattern": "main", "rule": map[string]any{"checks": map[string]any{"required": []any{map[string]any{"context": "deploy"}}}},
+	})
+	open := func(branch string) checksMergeGate {
+		id, number, head := openApproved(alice, bob, branch)
+		alice.autoMerge(fmt.Sprintf(`mutation { answer: enablePullRequestAutoMerge(input: {pullRequestId: %q}) { pullRequest { ...auto } } }`, id))
+		return checksMergeGate{client: alice, id: id, number: number, head: head}
+	}
+	run := func(head, branch, event string) string {
+		tellEvent(alice, world.Alice, "workflow_run_requested", map[string]any{
+			"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": event, "sha": head, "branch": branch, "title": "CI",
+			"jobs": []any{map[string]any{"key": "build", "name": "build", "labels": []string{"self-hosted"}},
+				map[string]any{"key": "deploy", "name": "deploy", "labels": []string{"self-hosted"}, "needs": []string{"build"}, "when": "always"}},
+		})
+		var runs struct {
+			Runs []struct{ ID int64 } `json:"workflow_runs"`
+		}
+		readerDecode(t, alice.do(http.MethodGet, "/repos/"+world.RepoAPI+"/actions/runs?head_sha="+head, ""), http.StatusOK, &runs)
+		return fmt.Sprintf("/repos/%s/actions/runs/%d", world.RepoAPI, runs.Runs[0].ID)
+	}
+	report := func(run, job, conclusion string) {
+		t.Helper()
+		var list struct{ Jobs []ciTimes }
+		readerDecode(t, alice.do(http.MethodGet, run+"/jobs", ""), http.StatusOK, &list)
+		i := slices.IndexFunc(list.Jobs, func(j ciTimes) bool { return j.Name == job })
+		if i < 0 {
+			t.Fatalf("no job %s in %+v", job, list)
+		}
+		playActions(alice, map[string]any{
+			"repo": world.RepoAPI, "run": list.Jobs[i].ID, "conclusion": conclusion,
+			"runner": map[string]any{"id": 1, "name": "runner-1", "group_id": 1, "group_name": "Default"},
+		})
+	}
+	merged := func(g checksMergeGate, when string, want bool) {
+		t.Helper()
+		if got := alice.object(alice.do(http.MethodGet, g.pullPath(), ""), http.StatusOK)["merged"]; got != want {
+			t.Fatalf("%s: merged is %v, want %v", when, got, want)
+		}
+	}
+
+	g, second := open("older-passed"), open("older-failed")
+	older, newer := run(g.head, "older-passed", "push"), run(g.head, "older-passed", "pull_request")
+	report(newer, "build", "failure")
+	report(newer, "deploy", "failure")
+	report(older, "build", "success")
+	report(older, "deploy", "success")
+	merged(g, "the older run passed", false)
+	if r := bob.do(http.MethodPost, newer+"/rerun-failed-jobs", ""); r.status != http.StatusCreated {
+		t.Fatalf("re-running: %d %s", r.status, r.body)
+	}
+	merged(g, "the newer run was asked to run again", false)
+	g.refusesMerge(`Required status check "deploy" is expected.`)
+	report(newer, "build", "success")
+	merged(g, "its deploy is queued", false)
+	g.refusesMerge(`Required status check "deploy" is in progress.`)
+	report(newer, "deploy", "success")
+	merged(g, "its deploy passed", true)
+
+	g = second
+	older, newer = run(g.head, "older-failed", "push"), run(g.head, "older-failed", "pull_request")
+	report(older, "build", "failure")
+	report(older, "deploy", "failure")
+	report(newer, "build", "success")
+	merged(g, "the older run failed", false)
+	report(newer, "deploy", "success")
+	merged(g, "the newer run passed", true)
+}

@@ -58,6 +58,78 @@ func TestRerunGate(t *testing.T) {
 	})
 }
 
+// TestNewestRunGate: of a workflow's runs on a commit only the newest meets a required
+// check or fails one, whatever event each was for: an older success doesn't help, also
+// while the newest is run again and its job still to come, and an older failure doesn't
+// hold. Another workflow's run of the name counts beside it.
+// https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks
+func TestNewestRunGate(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: "deploy"})
+	jobs := []prdomain.PlannedJob{{Key: "build"}, {Key: "deploy", Needs: []string{"build"}, When: prdomain.WhenAlways}}
+	run := func(file, event string) *story.WorkflowRunRef {
+		return api.Workflow(".github/workflows/"+file, "CI").By("bob").PlansJobs(jobs...).Run(api.RefSHA("feature"), event)
+	}
+	var older, newer, other *story.WorkflowRunRef
+	does := func(what func()) func(*story.World) { return func(*story.World) { what() } }
+	checkGateSteps(t, w, []gateStep{
+		{"the older passes", does(func() {
+			older = run("ci.yml", "push")
+			older.Job("build").Succeeds()
+			older.Job("deploy").Succeeds()
+		}), prproj.MergeStateClean},
+		{"a newer one, whose deploy is to come", does(func() { newer = run("ci.yml", "pull_request") }), prproj.MergeStateBlocked},
+		{"it fails", does(func() { newer.Job("build").Fails(); newer.Job("deploy").Fails() }), prproj.MergeStateBlocked},
+		{"it is run again, and its deploy to come again", does(func() { newer.RerunFailed("bob") }), prproj.MergeStateBlocked},
+		{"its build passes", does(func() { newer.Job("build").Succeeds() }), prproj.MergeStateBlocked},
+		{"and its deploy", does(func() { newer.Job("deploy").Succeeds() }), prproj.MergeStateClean},
+		{"the older is run again, which leaves it the older", does(func() { older.Rerun("bob") }), prproj.MergeStateUnstable},
+		{"and fails", does(func() { older.Job("build").Fails(); older.Job("deploy").Fails() }), prproj.MergeStateUnstable},
+		{"another workflow's fails", does(func() {
+			other = run("other.yml", "push")
+			other.Job("build").Succeeds()
+			other.Job("deploy").Fails()
+		}), prproj.MergeStateBlocked},
+		{"that is deleted", does(func() { other.Delete("alice") }), prproj.MergeStateUnstable},
+		{"the newer is deleted, and the older is the newest", does(func() { newer.Delete("alice") }), prproj.MergeStateBlocked},
+	})
+}
+
+// TestNewestRunInQueue: the same of a merge queue's group, in each direction.
+func TestNewestRunInQueue(t *testing.T) {
+	t.Parallel()
+	w, r := queueWorld()
+	r.By("alice").Ruleset("queue", queueRuleset(gitmodel.Squash, 2))
+	r.Queue("main").Enqueue(1)
+	entry := domainQueue(t, w)[0]
+	ci := w.Repo(queueRepo).By("bob").Workflow(ciFile, "CI").PlansJobs(prdomain.PlannedJob{Key: "ci"}).On(prdomain.QueueBranch("main", 1, entry.Group.Parent))
+	want := map[int]string{}
+	then := func(state string) { want[len(mustEvents(t, w))] = "#1 on main " + state }
+	older := ci.RunTitled(entry.Group.Commit, "merge_group", "Merge #1")
+	older.Job("ci").Succeeds()
+	then("MERGEABLE")
+	newer := ci.RunTitled(entry.Group.Commit, "merge_group", "Merge #1")
+	want[len(mustEvents(t, w))-1] = "#1 on main AWAITING_CHECKS" // requested, and its job not queued
+	then("AWAITING_CHECKS")
+	older.Rerun("bob").Job("ci").Fails()
+	then("AWAITING_CHECKS")
+	newer.Job("ci").Succeeds()
+	then("MERGEABLE")
+
+	tw := newTwin(t)
+	moved := tw.movesQueues()
+	tw.replay(mustEvents(t, w), func(i int, ev eventlog.Event) {
+		moved(ev)
+		if state, ok := want[i+1]; ok {
+			if got := tw.checkQueue(fmt.Sprint("event ", i+1)); got != state {
+				t.Errorf("after event %d (%s): %s, want %s", i+1, ev.Type(), got, state)
+			}
+		}
+	})
+}
+
 // TestRerunInQueue: a merge queue's group whose check a run passed waits for it again once
 // that is run again, and is ready when it passes.
 func TestRerunInQueue(t *testing.T) {
@@ -215,6 +287,9 @@ func TestRerunsAgree(t *testing.T) {
 			{Key: "m", Name: "m 1", MatrixName: "m", Needs: []string{"a"}}, {Key: "m", Name: "m 2", MatrixName: "m", Needs: []string{"a"}},
 			{Key: "c", Needs: []string{"m"}, When: []prdomain.JobWhen{"", prdomain.WhenAlways, prdomain.WhenFailure}[r.IntN(3)]}, {Key: "d", Needs: []string{"b"}},
 		}
+		// An older run whose job passed, which a gate must not take for the newest's.
+		api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: "d"})
+		api.Workflow(ciFile, "CI").By("bob").Plans("d").Run(api.RefSHA("feature"), "push").Job("d").Succeeds()
 		run := api.Workflow(ciFile, "CI").By("bob").PlansJobs(jobs...).Run(api.RefSHA("feature"), "push")
 		for range 30 {
 			info := randomStep(t, w, run, jobs, r)

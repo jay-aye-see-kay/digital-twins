@@ -139,6 +139,10 @@ const latestAttempt = 0
 // suiteRuns are the check runs of each of the suites, of a workflow run those of one
 // attempt.
 func suiteRuns(ctx context.Context, q projection.Querier, suites []int64, attempt int) (map[int64]*suiteRunsNow, error) {
+	of := `c.superseded = 0 AND ?1 = 0`
+	if attempt != latestAttempt {
+		of = `c.attempt = ?1`
+	}
 	out := make(map[int64]*suiteRunsNow, len(suites))
 	for _, id := range suites {
 		out[id] = &suiteRunsNow{jobs: prdomain.RunJobs{}, names: map[string]bool{}}
@@ -168,8 +172,7 @@ func suiteRuns(ctx context.Context, q projection.Querier, suites []int64, attemp
 		return struct{}{}, nil
 	}, `SELECT c.suite_id, c.name, c.job, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, CASE WHEN `+staleNow+` THEN 'stale' ELSE c.conclusion END,
 			c.copy_of IS NOT NULL OR COALESCE(c.attempt < (SELECT wr.run_attempt FROM workflow_runs wr WHERE wr.suite_id = c.suite_id), 0) AND ?1 = 0, c.unexpanded
-		FROM check_runs c WHERE CASE ?1 WHEN 0 THEN c.superseded = 0 ELSE c.attempt = ?1 END
-			AND c.suite_id IN (SELECT value FROM json_each(?2)) ORDER BY c.id DESC`, attempt, idList(suites))
+		FROM check_runs c WHERE `+of+` AND c.suite_id IN (SELECT value FROM json_each(?2)) ORDER BY c.id DESC`, attempt, idList(suites))
 	return out, err
 }
 
