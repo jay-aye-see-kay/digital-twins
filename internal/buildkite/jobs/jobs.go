@@ -40,6 +40,22 @@ const (
 	Canceled        State = "canceled"
 )
 
+// Pending says whether an upload that replaces "the rest of the pipeline" takes away a
+// job in this state: all "but jobs that are already running and jobs that have already
+// completed". One that an agent has taken is as one that runs, and a block that was
+// opened and a step that was skipped are done (believed).
+func (s State) Pending() bool {
+	switch s {
+	case Waiting, WaitingFailed, Blocked, BlockedFailed, Scheduled:
+		return true
+	case Unblocked, UnblockedFailed, Broken, Accepted, Running, Finished, Canceling, Canceled:
+	}
+	return false
+}
+
+// AtWork says whether the job is an agent's now.
+func (s State) AtWork() bool { return s == Accepted || s == Running || s == Canceling }
+
 // REST is the state as the REST API has it, which "flattens finished into passed or
 // failed based on the job's exit status". A wait that is over has none, and passed.
 func (s State) REST(exit *int) string {
@@ -83,6 +99,10 @@ func (s BuildState) Over() bool {
 type Step struct {
 	Kind steps.Kind `json:"kind"`
 	Key  string     `json:"key,omitempty"`
+	// Number tells the step from the build's others, and Uploader is the number of the
+	// step whose job uploaded it, or nil. A plan with no uploads needs neither.
+	Number   int  `json:"number,omitempty"`
+	Uploader *int `json:"uploader,omitempty"`
 	// DependsOn is nil if waits and blocks order the step, as steps.Step has it.
 	DependsOn              []steps.Dependency `json:"depends_on"`
 	AllowDependencyFailure bool               `json:"allow_dependency_failure,omitempty"`
@@ -167,8 +187,9 @@ type Plan struct {
 // need is one step that another waits for.
 type need struct {
 	on int
-	// named is that depends_on says so, and leave that its failure is allowed. The
-	// others are waits, blocks, and what a wait or a block comes after.
+	// named is that depends_on says so, or that it uploaded the step, and leave that
+	// its failure is allowed. The others are waits, blocks, and what a wait or a block
+	// comes after.
 	named, leave bool
 }
 
@@ -211,14 +232,17 @@ func New(list []Step) (Plan, error) {
 // by nothing and orders nothing. It is enough to need the last wait or block that is
 // itself ordered so, which has all before it behind it, and what came since.
 func (p Plan) link() {
-	keys := map[string]int{}
-	for i, s := range p.steps {
-		if s.Key != "" {
-			keys[s.Key] = i
-		}
-	}
+	in := index(p.steps)
 	last, barriers, since := -1, []int(nil), []int(nil)
 	for i, s := range p.steps {
+		if s.Uploader != nil && s.DependsOn == nil {
+			// "By default, all steps depend on the step that uploads them. They will not
+			// run until the uploading step is finished": that it failed stops none, as a
+			// hook of a job that fails can upload another try of it.
+			if on, ok := in.numbers[*s.Uploader]; ok {
+				p.needs[i] = append(p.needs[i], need{on: on, named: true, leave: true})
+			}
+		}
 		implicit := func(on []int) {
 			if last >= 0 {
 				p.needs[i] = append(p.needs[i], need{on: last})
@@ -229,7 +253,7 @@ func (p Plan) link() {
 		}
 		switch {
 		case s.DependsOn != nil:
-			p.name(i, keys)
+			p.name(i, in)
 		case s.barrier():
 			implicit(since)
 			last, barriers, since = i, nil, nil
@@ -247,11 +271,38 @@ func (p Plan) link() {
 	}
 }
 
-// name links a step to those its depends_on names.
-func (p Plan) name(i int, keys map[string]int) {
+// indexed is where the steps of a plan are, by their keys and numbers, and which steps
+// each uploaded.
+type indexed struct {
+	keys    map[string]int
+	numbers map[int]int
+	uploads map[int][]int
+}
+
+func index(list []Step) indexed {
+	in := indexed{keys: map[string]int{}, numbers: map[int]int{}, uploads: map[int][]int{}}
+	for i, s := range list {
+		in.numbers[s.Number] = i
+		if s.Key != "" {
+			in.keys[s.Key] = i
+		}
+	}
+	for i, s := range list {
+		if s.Uploader != nil {
+			by := in.numbers[*s.Uploader]
+			in.uploads[by] = append(in.uploads[by], i)
+		}
+	}
+	return in
+}
+
+// name links a step to those its depends_on names, and to those that they uploaded: "if
+// step B depends on step A, and step A uploads step C, then step B will also depend on
+// step C". What A uploaded itself is no such B, or none of two that name A could run.
+func (p Plan) name(i int, in indexed) {
 	s := p.steps[i]
 	for _, d := range s.DependsOn {
-		on, ok := keys[d.Step]
+		on, ok := in.keys[d.Step]
 		if !ok {
 			p.lacks[i] = true
 			continue
@@ -261,7 +312,23 @@ func (p Plan) name(i int, keys map[string]int) {
 			leave = *d.AllowFailure
 		}
 		p.needs[i] = append(p.needs[i], need{on: on, named: true, leave: leave})
+		uploaded := in.under(on)
+		if slices.Contains(uploaded, i) {
+			continue
+		}
+		for _, j := range uploaded {
+			p.needs[i] = append(p.needs[i], need{on: j, named: true, leave: leave})
+		}
 	}
+}
+
+// under is every step that one uploaded, and those that they did.
+func (in indexed) under(i int) []int {
+	out := slices.Clone(in.uploads[i])
+	for at := 0; at < len(out); at++ {
+		out = append(out, in.uploads[out[at]]...)
+	}
+	return out
 }
 
 // outcome is what a step is to those that wait for it.
@@ -331,7 +398,7 @@ func (d *derivation) held() []bool {
 	held, closed := make([]bool, len(d.steps)), false
 	for i, s := range d.steps {
 		if s.DependsOn == nil {
-			held[i] = closed // which means nothing to an input: its turn is come
+			held[i] = closed && s.Kind != steps.KindInput // which waits for no block before it
 		}
 		for _, n := range d.needs[i] {
 			if n.named && d.steps[n.on].gate() && !d.reports[n.on].Unblocked {

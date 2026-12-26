@@ -45,6 +45,9 @@ func (p UserCreated) check(d *Domain, ev eventlog.Event) error {
 	if !emailPattern.MatchString(p.Email) {
 		return fmt.Errorf("%w: %q is no email address", eventlog.ErrInvalid, p.Email)
 	}
+	if strings.HasPrefix(Fold(p.Email), AgentPrefix) {
+		return fmt.Errorf("%w: an actor that begins with %q is an agent", eventlog.ErrInvalid, AgentPrefix)
+	}
 	if strings.TrimSpace(p.Name) == "" {
 		return fmt.Errorf("%w: a user has a name", eventlog.ErrInvalid)
 	}

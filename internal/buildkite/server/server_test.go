@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/restdesc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
@@ -62,7 +63,23 @@ func serve(t *testing.T, w *story.World, clk *clock.Clock) *fixture {
 // load is serve of a seed as it is saved.
 func load(t *testing.T, seed []byte, clk *clock.Clock) *fixture {
 	t.Helper()
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	return loadWith(t, seed, clk, store(t))
+}
+
+func store(t testing.TB) *blob.Store {
+	t.Helper()
+	s, err := blob.New(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+// loadWith is load with the logs and artifacts that are in a store.
+func loadWith(t *testing.T, seed []byte, clk *clock.Clock, blobs *blob.Store) *fixture {
+	t.Helper()
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: blobs})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +139,14 @@ func (f *fixture) send(method, path, authorization, body string) answer {
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}
-	resp, err := http.DefaultClient.Do(req)
+	return f.do(req)
+}
+
+// do makes a request, and follows no redirect.
+func (f *fixture) do(req *http.Request) answer {
+	f.t.Helper()
+	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
 	if err != nil {
 		f.t.Fatal(err)
 	}

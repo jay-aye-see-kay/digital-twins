@@ -20,6 +20,90 @@ type Handler interface {
 	//
 	// DELETE /v2/access-token
 	AccessTokenRevokeCurrentToken(ctx context.Context) error
+	// AgentsGetAgent implements agents/get-agent operation.
+	//
+	// Get an agent.
+	//
+	// GET /v2/organizations/{org.slug}/agents/{id}
+	AgentsGetAgent(ctx context.Context, params AgentsGetAgentParams) (*Agent, error)
+	// AgentsListAgents implements agents/list-agents operation.
+	//
+	// List agents.
+	//
+	// GET /v2/organizations/{org.slug}/agents
+	AgentsListAgents(ctx context.Context, params AgentsListAgentsParams) ([]Agent, error)
+	// AgentsPauseAgent implements agents/pause-agent operation.
+	//
+	// Pause an agent.
+	//
+	// PUT /v2/organizations/{org.slug}/agents/{id}/pause
+	AgentsPauseAgent(ctx context.Context, params AgentsPauseAgentParams) error
+	// AgentsResumeAgent implements agents/resume-agent operation.
+	//
+	// Resume an agent.
+	//
+	// PUT /v2/organizations/{org.slug}/agents/{id}/resume
+	AgentsResumeAgent(ctx context.Context, params AgentsResumeAgentParams) error
+	// AgentsStopAgent implements agents/stop-agent operation.
+	//
+	// Stop an agent.
+	//
+	// PUT /v2/organizations/{org.slug}/agents/{id}/stop
+	AgentsStopAgent(ctx context.Context, params AgentsStopAgentParams) error
+	// ArtifactsDeleteArtifact implements artifacts/delete-artifact operation.
+	//
+	// Delete an artifact.
+	//
+	// DELETE /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}
+	ArtifactsDeleteArtifact(ctx context.Context, params ArtifactsDeleteArtifactParams) error
+	// ArtifactsDeleteArtifactInBuild implements artifacts/delete-artifact-in-build operation.
+	//
+	// Delete an artifact.
+	//
+	// DELETE /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}
+	ArtifactsDeleteArtifactInBuild(ctx context.Context, params ArtifactsDeleteArtifactInBuildParams) error
+	// ArtifactsDownloadArtifact implements artifacts/download-artifact operation.
+	//
+	// Download an artifact.
+	//
+	// GET /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}/download
+	ArtifactsDownloadArtifact(ctx context.Context, params ArtifactsDownloadArtifactParams) (*ArtifactDownload, error)
+	// ArtifactsDownloadArtifactInBuild implements artifacts/download-artifact-in-build operation.
+	//
+	// Download an artifact.
+	//
+	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}/download
+	ArtifactsDownloadArtifactInBuild(ctx context.Context, params ArtifactsDownloadArtifactInBuildParams) (*ArtifactDownload, error)
+	// ArtifactsGetArtifact implements artifacts/get-artifact operation.
+	//
+	// Get an artifact.
+	//
+	// GET /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}
+	ArtifactsGetArtifact(ctx context.Context, params ArtifactsGetArtifactParams) (*Artifact, error)
+	// ArtifactsGetArtifactInBuild implements artifacts/get-artifact-in-build operation.
+	//
+	// Get an artifact.
+	//
+	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}
+	ArtifactsGetArtifactInBuild(ctx context.Context, params ArtifactsGetArtifactInBuildParams) (*Artifact, error)
+	// ArtifactsListArtifactsForBuild implements artifacts/list-artifacts-for-build operation.
+	//
+	// List artifacts for a build.
+	//
+	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/artifacts
+	ArtifactsListArtifactsForBuild(ctx context.Context, params ArtifactsListArtifactsForBuildParams) ([]Artifact, error)
+	// ArtifactsListArtifactsForJob implements artifacts/list-artifacts-for-job operation.
+	//
+	// List artifacts for a job.
+	//
+	// GET /v2/organizations/{org.slug}/jobs/{job.id}/artifacts
+	ArtifactsListArtifactsForJob(ctx context.Context, params ArtifactsListArtifactsForJobParams) ([]Artifact, error)
+	// ArtifactsListArtifactsForJobInBuild implements artifacts/list-artifacts-for-job-in-build operation.
+	//
+	// List artifacts for a job.
+	//
+	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts
+	ArtifactsListArtifactsForJobInBuild(ctx context.Context, params ArtifactsListArtifactsForJobInBuildParams) ([]Artifact, error)
 	// BuildsCancelBuild implements builds/cancel-build operation.
 	//
 	// Cancel a build.

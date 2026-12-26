@@ -18,6 +18,10 @@ import (
 // model yet. The message names it.
 var ErrNotImplemented = errors.New("not implemented by the twin")
 
+// AgentPrefix begins an actor that is an agent and no user: agent:acme/ci-1 is acme's
+// agent called ci-1 (builddomain.AgentActor).
+const AgentPrefix = "agent:"
+
 // Domain checks the events of this package. Create one with New.
 type Domain struct {
 	users  map[string]bool            // by folded email address

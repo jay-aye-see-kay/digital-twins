@@ -179,6 +179,77 @@ func examples() []example { //nolint:funlen // a table
 	}
 }
 
+// TestUploads: what depends on a step that uploads, and what it uploads, by the numbers
+// of the steps and of who uploaded them. Each source is a page as above.
+func TestUploads(t *testing.T) {
+	t.Parallel()
+	for _, e := range []struct {
+		example
+
+		by map[int]int // the uploader of each step that has one
+	}{
+		// "By default, all steps depend on the step that uploads them. They will not run
+		// until the uploading step is finished": defining-steps#build-states.
+		{example{"an uploaded step", `[{command: up}, {command: a}, wait, {command: b}]`, []stage{
+			{"started - - -", "running: running waiting waiting waiting"},
+			{"0 - - -", "running: finished scheduled waiting waiting"},
+			{"0 0 - -", "running: finished finished finished scheduled"},
+			// "the original job remains failed even if the diagnostic rerun succeeds":
+			// dynamic-pipelines#retrying-on-different-infrastructure.
+			{"137 - - -", "failing: finished scheduled waiting_failed waiting_failed"},
+			{"137 0 - -", "failed: finished finished waiting_failed waiting_failed"},
+		}}, map[int]int{1: 0}},
+		{example{"one that says it depends on nothing", `[{command: up}, {command: a, depends_on: []}]`, []stage{
+			{"started -", "running: running scheduled"},
+		}}, map[int]int{1: 0}},
+		// "if step B depends on step A, and step A uploads step C, then step B will also
+		// depend on step C": depends-on.
+		{example{"what depends on an uploader", `[{command: up, key: up}, {command: c}, {command: d}, {command: b, depends_on: up}]`, []stage{
+			{"0 - - -", "running: finished scheduled waiting waiting"},
+			{"0 0 0 -", "running: finished finished finished scheduled"},
+			{"0 0 1 -", "failed: finished finished finished waiting_failed"},
+		}}, map[int]int{1: 0, 2: 1}},
+		{example{"two that name who uploaded them", `[{command: up, key: up}, {command: c, depends_on: up}, {command: d, depends_on: up}]`, []stage{
+			{"0 - -", "running: finished scheduled scheduled"},
+			{"1 - -", "failed: finished waiting_failed waiting_failed"},
+		}}, map[int]int{1: 0, 2: 0}},
+		{example{"a block that was uploaded", `[{command: up, key: up}, {block: c}, {command: b, depends_on: up}]`, []stage{
+			{"0 - -", "blocked(passed): finished blocked? blocked"},
+			{"0 open -", "running: finished unblocked scheduled"},
+		}}, map[int]int{1: 0}},
+		{example{"an input that was", `[{command: up}, {input: c}]`, []stage{
+			{"started -", "running: running waiting"},
+			{"0 -", "blocked(passed): finished blocked?"},
+		}}, map[int]int{1: 0}},
+		{example{"a step that came", `[{command: b, depends_on: late}, {command: up}, {command: a, key: late}]`, []stage{
+			{"- started -", "running: waiting running waiting"},
+			{"- 0 0", "running: scheduled finished finished"},
+		}}, map[int]int{2: 1}},
+	} {
+		read, refusals := steps.Read([]byte("steps: " + e.steps))
+		if len(refusals) > 0 {
+			t.Fatalf("%s: %v", e.name, refusals)
+		}
+		list := make([]jobs.Step, len(read.Steps))
+		for i, s := range read.Steps {
+			list[i] = jobs.Of(s)
+			list[i].Number = 100 + i // which is no place in the list
+			if by, ok := e.by[i]; ok {
+				list[i].Uploader = new(100 + by)
+			}
+		}
+		p, err := jobs.New(list)
+		if err != nil {
+			t.Fatalf("%s: %v", e.name, err)
+		}
+		for _, s := range e.stages {
+			if got := told(p.Derive(reports(t, s.reports), false)); got != s.want {
+				t.Errorf("%s, with %s:\n got %s\nwant %s", e.name, s.reports, got, s.want)
+			}
+		}
+	}
+}
+
 func TestExamples(t *testing.T) {
 	t.Parallel()
 	for _, e := range examples() {

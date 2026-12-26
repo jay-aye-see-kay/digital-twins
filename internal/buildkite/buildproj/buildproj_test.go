@@ -29,7 +29,7 @@ const (
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
 // randomConfiguration is a pipeline's steps, each with a key, some with dependencies.
-func randomConfiguration(r *rng.Source) string {
+func randomConfiguration(r *rng.Source, prefix string) string {
 	n := 1 + r.IntN(7)
 	lines := make([]string, 0, n+1)
 	lines = append(lines, "steps:")
@@ -39,9 +39,9 @@ func randomConfiguration(r *rng.Source) string {
 			"wait: ~", "wait: ~, continue_on_failure: true", "block: Go, blocked_state: failed", "input: What",
 		}[r.IntN(9)]
 		if i > 0 && r.IntN(4) == 0 {
-			step += fmt.Sprintf(", depends_on: s%d, allow_dependency_failure: %t", r.IntN(i), r.IntN(2) == 0)
+			step += fmt.Sprintf(", depends_on: %s%d, allow_dependency_failure: %t", prefix, r.IntN(i), r.IntN(2) == 0)
 		}
-		lines = append(lines, fmt.Sprintf("  - {key: s%d, %s}", i, step))
+		lines = append(lines, fmt.Sprintf("  - {key: %s%d, %s}", prefix, i, step))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -49,50 +49,68 @@ func randomConfiguration(r *rng.Source) string {
 // told is what the test keeps of a build: what was reported, and when it saw its states
 // change.
 type told struct {
-	id                           int64
-	ref                          builddomain.BuildRef
-	plan                         jobs.Plan
-	reports                      []jobs.Report
-	canceled                     bool
-	was                          jobs.Build
-	started, failing, finished   *time.Time
-	runnable, jobEnded, jobBegan []*time.Time
+	id                         int64
+	ref                        builddomain.BuildRef
+	jobs                       []*toldJob // in the build's order
+	made, uploads              int
+	canceled                   bool
+	was                        jobs.Build
+	started, failing, finished *time.Time
 }
 
-func newTold(t *testing.T, id int64, ref builddomain.BuildRef, configuration string) *told {
+type toldJob struct {
+	number                 int
+	step                   jobs.Step
+	report                 jobs.Report
+	was                    jobs.Job
+	runnable, ended, began *time.Time
+}
+
+// add puts the steps of a document in the build, at a place.
+func (b *told) add(t *testing.T, definition string, at int, uploader *int) {
 	t.Helper()
-	read, refusals := steps.Read([]byte(configuration))
+	read, refusals := steps.Read([]byte(definition))
 	if len(refusals) > 0 {
 		t.Fatal(refusals)
 	}
-	list := make([]jobs.Step, len(read.Steps))
+	added := make([]*toldJob, len(read.Steps))
 	for i, s := range read.Steps {
-		list[i] = jobs.Of(s)
+		added[i] = &toldJob{number: b.made, step: jobs.Of(s)}
+		added[i].step.Number, added[i].step.Uploader = b.made, uploader
+		b.made++
+	}
+	b.jobs = slices.Insert(b.jobs, at, added...)
+}
+
+func (b *told) derive(t *testing.T) jobs.Build {
+	t.Helper()
+	list, reports := make([]jobs.Step, len(b.jobs)), make([]jobs.Report, len(b.jobs))
+	for i, j := range b.jobs {
+		list[i], reports[i] = j.step, j.report
 	}
 	plan, err := jobs.New(list)
 	if err != nil {
 		t.Fatal(err)
 	}
-	n := len(list)
-	return &told{id: id, ref: ref, plan: plan, reports: make([]jobs.Report, n), was: jobs.Build{Jobs: make([]jobs.Job, n)},
-		runnable: make([]*time.Time, n), jobEnded: make([]*time.Time, n), jobBegan: make([]*time.Time, n)}
+	return plan.Derive(reports, b.canceled)
 }
 
 // see derives the build after an event and notes what became true at that moment.
-func (b *told) see(at time.Time) {
-	now := b.plan.Derive(b.reports, b.canceled)
-	over := []jobs.State{jobs.Finished, jobs.Canceled}
-	for i, j := range now.Jobs {
-		if j.State == jobs.Scheduled && b.runnable[i] == nil {
-			b.runnable[i] = &at
+func (b *told) see(t *testing.T, at time.Time) {
+	t.Helper()
+	now := b.derive(t)
+	for i, j := range b.jobs {
+		j.was = now.Jobs[i]
+		if j.was.State == jobs.Scheduled && j.runnable == nil {
+			j.runnable = &at
 		}
-		if slices.Contains(over, j.State) && b.jobEnded[i] == nil {
-			b.jobEnded[i] = &at
+		if over := j.was.State == jobs.Finished || j.was.State == jobs.Canceled; over && j.ended == nil {
+			j.ended = &at
 		}
-		if b.reports[i].Started && b.jobBegan[i] == nil {
-			b.jobBegan[i] = &at
+		if j.report.Started && j.began == nil {
+			j.began = &at
 		}
-		if b.reports[i].Started && b.started == nil {
+		if j.report.Started && b.started == nil {
 			b.started = &at
 		}
 	}
@@ -119,35 +137,56 @@ func (b *told) check(t *testing.T, r *buildproj.Reader) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(all[b.id]) != len(b.jobs) {
+		t.Fatalf("build %d has %d jobs, and is to have %d", b.ref.Build, len(all[b.id]), len(b.jobs))
+	}
 	for i, j := range all[b.id] {
-		want := b.was.Jobs[i]
-		if (jobs.Job{State: j.State, SoftFailed: j.SoftFailed, Unblockable: j.Unblockable}) != want || j.REST != want.State.REST(b.reports[i].Exit) ||
-			!reflect.DeepEqual([]*time.Time{j.RunnableAt, j.StartedAt, j.FinishedAt}, []*time.Time{b.runnable[i], b.jobBegan[i], b.jobEnded[i]}) {
+		want := b.jobs[i]
+		if j.Number != want.number || (jobs.Job{State: j.State, SoftFailed: j.SoftFailed, Unblockable: j.Unblockable}) != want.was || j.REST != want.was.State.REST(want.report.Exit) ||
+			!reflect.DeepEqual([]*time.Time{j.RunnableAt, j.StartedAt, j.FinishedAt}, []*time.Time{want.runnable, want.began, want.ended}) {
 			t.Fatalf("build %d's job %d is kept as %+v, and is %+v", b.ref.Build, i, j, want)
 		}
 	}
 }
 
+// upload has a job upload steps, in place of those that are pending or beside them.
+func (b *told) upload(t *testing.T, r *rng.Source, j *toldJob) eventlog.Payload {
+	t.Helper()
+	p := builddomain.StepsUploaded{JobRef: builddomain.JobRef{BuildRef: b.ref, Job: &j.number}, Definition: randomConfiguration(r, fmt.Sprintf("u%d-", b.uploads)), Replace: r.IntN(3) == 0}
+	if p.Replace {
+		b.jobs = slices.DeleteFunc(b.jobs, func(j *toldJob) bool {
+			return slices.Contains([]jobs.State{jobs.Waiting, jobs.WaitingFailed, jobs.Blocked, jobs.BlockedFailed, jobs.Scheduled}, j.was.State)
+		})
+	}
+	b.add(t, p.Definition, 1+slices.Index(b.jobs, j), &j.number)
+	b.uploads++
+	return p
+}
+
 // next is something that can happen to the build now, or nil.
-func (b *told) next(r *rng.Source) (string, eventlog.Payload) {
-	var can []func() (string, eventlog.Payload)
-	for i, j := range b.was.Jobs {
-		ref, report := builddomain.JobRef{BuildRef: b.ref, Job: i}, &b.reports[i]
-		switch j.State { //nolint:exhaustive // nothing is reported of the others
+func (b *told) next(t *testing.T, r *rng.Source) (string, eventlog.Payload) {
+	t.Helper()
+	var can []func() eventlog.Payload
+	for _, j := range b.jobs {
+		ref := builddomain.JobRef{BuildRef: b.ref, Job: &j.number}
+		switch j.was.State { //nolint:exhaustive // nothing is reported of the others
 		case jobs.Scheduled:
-			can = append(can, func() (string, eventlog.Payload) {
-				report.Accepted = true
-				return eventlog.HarnessActor, builddomain.JobAccepted{JobRef: ref}
+			can = append(can, func() eventlog.Payload {
+				j.report.Accepted = true
+				return builddomain.JobAccepted{JobRef: ref}
 			})
 		case jobs.Accepted:
-			can = append(can, func() (string, eventlog.Payload) {
-				report.Started = true
-				return eventlog.HarnessActor, builddomain.JobStarted{JobRef: ref}
+			can = append(can, func() eventlog.Payload {
+				j.report.Started = true
+				return builddomain.JobStarted{JobRef: ref}
 			})
 		case jobs.Running, jobs.Canceling:
-			can = append(can, func() (string, eventlog.Payload) {
-				report.Exit, report.Late = new(r.IntN(3)/2), b.canceled
-				return eventlog.HarnessActor, builddomain.JobFinished{JobRef: ref, ExitStatus: report.Exit}
+			if !b.canceled && b.uploads < 3 {
+				can = append(can, func() eventlog.Payload { return b.upload(t, r, j) })
+			}
+			can = append(can, func() eventlog.Payload {
+				j.report.Exit, j.report.Late = new(r.IntN(3)/2), b.canceled
+				return builddomain.JobFinished{JobRef: ref, ExitStatus: j.report.Exit}
 			})
 		}
 	}
@@ -158,7 +197,7 @@ func (b *told) next(r *rng.Source) (string, eventlog.Payload) {
 		b.canceled = true
 		return ann, builddomain.BuildCanceled{BuildRef: b.ref}
 	}
-	return can[r.IntN(len(can))]()
+	return eventlog.HarnessActor, can[r.IntN(len(can))]()
 }
 
 // TestKeptStatesAreTheFunctions: whatever happens to some builds at once, each row has
@@ -171,7 +210,7 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 	acme := w.Organization("acme", "Acme", ann).Cluster("Linux", "small")
 	configurations := make([]string, 60)
 	for i := range configurations {
-		configurations[i] = randomConfiguration(r)
+		configurations[i] = randomConfiguration(r, "s")
 		acme.Pipeline(fmt.Sprintf("P%d", i), "Linux", repo, configurations[i])
 	}
 	seed, err := w.JSONL()
@@ -188,7 +227,7 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 	}
 	defer tw.Close() //nolint:errcheck // a test's
 	var open []*told
-	seen := map[jobs.BuildState]int{}
+	seen, uploads := map[jobs.BuildState]int{}, 0
 	if err := tw.Exclusive(func() error {
 		for n := range 4000 {
 			var b *told
@@ -199,12 +238,13 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 				if err != nil {
 					return err //nolint:wrapcheck // the test says it
 				}
-				b = newTold(t, ev.Seq, ref, configurations[pipeline])
-				b.see(ev.At)
+				b = &told{id: ev.Seq, ref: ref}
+				b.add(t, configurations[pipeline], 0, nil)
+				b.see(t, ev.At)
 				open = append(open, b)
 			} else {
 				b = open[r.IntN(len(open))]
-				actor, p := b.next(r)
+				actor, p := b.next(t, r)
 				if p == nil {
 					continue
 				}
@@ -212,7 +252,10 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 				if err != nil {
 					return err //nolint:wrapcheck // as above
 				}
-				b.see(ev.At)
+				b.see(t, ev.At)
+				if p.EventType() == builddomain.TypeStepsUploaded {
+					uploads++
+				}
 			}
 			seen[b.was.State]++
 			b.check(t, tw.Builds())
@@ -227,6 +270,10 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 		if seen[state] == 0 {
 			t.Errorf("no build was %s: %v", state, seen)
 		}
+	}
+
+	if uploads < 50 {
+		t.Errorf("%d uploads", uploads)
 	}
 
 	var log bytes.Buffer

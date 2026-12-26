@@ -4,6 +4,13 @@ package rest
 
 // bodies is the body of each served operation that takes one.
 var bodies = map[string]requestBody{
+	"agents/pause-agent": {listed: false, shape: shape{kind: "object", fields: map[string]shape{
+		"note":               {kind: "string"},
+		"timeout_in_minutes": {kind: "integer"},
+	}}},
+	"agents/stop-agent": {listed: false, shape: shape{kind: "object", fields: map[string]shape{
+		"force": {kind: "boolean"},
+	}}},
 	"queues/create-queue": {listed: false, shape: shape{kind: "object", required: []string{"key"}, fields: map[string]shape{
 		"description": {kind: "string"},
 		"hostedAgents": {kind: "object", required: []string{"instanceShape"}, fields: map[string]shape{

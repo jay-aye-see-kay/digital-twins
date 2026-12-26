@@ -18,6 +18,7 @@ type operation struct {
 	public    bool // needs no token
 	uncounted bool // counts against no rate limit
 	served    bool // listed in served.txt
+	byHand    bool // as one that isn't generated (hands)
 }
 
 // router matches a request's path against the templates: a literal segment

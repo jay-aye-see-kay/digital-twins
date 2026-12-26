@@ -75,16 +75,15 @@ func (s *Agent) Validate() error {
 		})
 	}
 	if err := func() error {
-		if s.Job == nil {
-			return nil // optional
-		}
-		if err := func() error {
-			if err := s.Job.Validate(); err != nil {
+		if value, ok := s.Job.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
 				return err
 			}
-			return nil
-		}(); err != nil {
-			return errors.Wrap(err, "pointer")
 		}
 		return nil
 	}(); err != nil {
@@ -112,6 +111,161 @@ func (s AgentConnectionState) Validate() error {
 	case "stopped":
 		return nil
 	case "lost":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s *AgentJob) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.Type.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "type",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.Step.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "step",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if err := s.State.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "state",
+			Error: err,
+		})
+	}
+	if err := func() error {
+		if value, ok := s.SignalReason.Get(); ok {
+			if err := func() error {
+				if err := value.Validate(); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "signal_reason",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s AgentJobSignalReason) Validate() error {
+	switch s {
+	case "agent_stop":
+		return nil
+	case "cancel":
+		return nil
+	case "process_run_error":
+		return nil
+	case "agent_refused":
+		return nil
+	case "signature_rejected":
+		return nil
+	case "stack_error":
+		return nil
+	case "agent_incompatible":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s AgentJobState) Validate() error {
+	switch s {
+	case "pending":
+		return nil
+	case "waiting":
+		return nil
+	case "waiting_failed":
+		return nil
+	case "blocked":
+		return nil
+	case "blocked_failed":
+		return nil
+	case "unblocked":
+		return nil
+	case "unblocked_failed":
+		return nil
+	case "scheduled":
+		return nil
+	case "assigned":
+		return nil
+	case "accepted":
+		return nil
+	case "running":
+		return nil
+	case "passed":
+		return nil
+	case "failed":
+		return nil
+	case "timed_out":
+		return nil
+	case "timing_out":
+		return nil
+	case "canceled":
+		return nil
+	case "canceling":
+		return nil
+	case "skipped":
+		return nil
+	case "broken":
+		return nil
+	case "expired":
+		return nil
+	case "limited":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s AgentJobType) Validate() error {
+	switch s {
+	case "script":
+		return nil
+	case "waiter":
+		return nil
+	case "manual":
+		return nil
+	case "trigger":
 		return nil
 	default:
 		return errors.Errorf("invalid value: %v", s)
@@ -150,6 +304,46 @@ func (s AgentRegistrationType) Validate() error {
 	case "registration_token":
 		return nil
 	case "hosted":
+		return nil
+	default:
+		return errors.Errorf("invalid value: %v", s)
+	}
+}
+
+func (s *Artifact) Validate() error {
+	if s == nil {
+		return validate.ErrNilPointer
+	}
+
+	var failures []validate.FieldError
+	if err := func() error {
+		if err := s.State.Validate(); err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		failures = append(failures, validate.FieldError{
+			Name:  "state",
+			Error: err,
+		})
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+	return nil
+}
+
+func (s ArtifactState) Validate() error {
+	switch s {
+	case "new":
+		return nil
+	case "error":
+		return nil
+	case "finished":
+		return nil
+	case "deleted":
+		return nil
+	case "expired":
 		return nil
 	default:
 		return errors.Errorf("invalid value: %v", s)

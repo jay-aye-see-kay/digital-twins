@@ -43,14 +43,44 @@ func (m model) find(key string) int {
 	return slices.IndexFunc(m.list, func(s jobs.Step) bool { return s.Key == key })
 }
 
+// camefrom says whether a step was uploaded by another, or by what that uploaded.
+func (m model) camefrom(i, j int) bool {
+	for by := m.list[i].Uploader; by != nil; by = m.list[*by].Uploader {
+		if *by == j {
+			return true
+		}
+	}
+	return false
+}
+
+// brings are the steps that count as another to one that names it: itself and "all steps
+// uploaded by that step", but for one of those.
+func (m model) brings(j, i int) []int {
+	out := []int{j}
+	for k := range m.list {
+		if m.camefrom(k, j) && !m.camefrom(i, j) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
 // waitsFor is every step that has a say in when another runs, and whether it also
 // names one that isn't there.
 func (m model) waitsFor(i int) (on []int, lacks bool) {
+	on, lacks = m.waitsForOthers(i)
+	if s := m.list[i]; s.Uploader != nil && s.DependsOn == nil {
+		on = append(on, *s.Uploader) // "will not run until the uploading step is finished"
+	}
+	return on, lacks
+}
+
+func (m model) waitsForOthers(i int) (on []int, lacks bool) {
 	s := m.list[i]
 	if s.DependsOn != nil {
 		for _, d := range s.DependsOn {
 			if j := m.find(d.Step); j >= 0 {
-				on = append(on, j)
+				on = append(on, m.brings(j, i)...)
 			} else {
 				lacks = true
 			}
@@ -75,16 +105,23 @@ func (m model) says(j, i int) string {
 	}
 	ill := fate == "broke" || fate == "never"
 	if s.DependsOn != nil {
-		leave := s.AllowDependencyFailure || s.Kind == steps.KindWait && s.ContinueOnFailure
 		for _, d := range s.DependsOn {
-			if d.Step == m.list[j].Key && d.AllowFailure != nil {
+			named := m.find(d.Step)
+			if named < 0 || !slices.Contains(m.brings(named, i), j) {
+				continue
+			}
+			leave := s.AllowDependencyFailure || s.Kind == steps.KindWait && s.ContinueOnFailure
+			if d.AllowFailure != nil {
 				leave = *d.AllowFailure
 			}
-		}
-		if ill && !leave {
-			return "stop"
+			if ill && !leave {
+				return "stop"
+			}
 		}
 		return "go"
+	}
+	if others, _ := m.waitsForOthers(i); !slices.Contains(others, j) {
+		return "go" // its uploader, which has only to end
 	}
 	// "If there's a failure followed by a regular wait step, nothing after the wait
 	// step will run, including any subsequent wait steps with continue_on_failure."
@@ -287,7 +324,12 @@ func randomSteps(r *rng.Source) []jobs.Step {
 	list := make([]jobs.Step, 1+r.IntN(9))
 	one := func(n int) bool { return r.IntN(n) == 0 }
 	for i := range list {
-		s := jobs.Step{Kind: steps.KindCommand, Key: "s" + strconv.Itoa(i)}
+		s := jobs.Step{Kind: steps.KindCommand, Key: "s" + strconv.Itoa(i), Number: i}
+		if i > 0 && one(3) {
+			if by := r.IntN(i); list[by].Kind == steps.KindCommand && !list[by].Skip {
+				s.Uploader = &by
+			}
+		}
 		switch r.IntN(10) {
 		case 0, 1, 2:
 			s.Kind, s.ContinueOnFailure = steps.KindWait, one(2)

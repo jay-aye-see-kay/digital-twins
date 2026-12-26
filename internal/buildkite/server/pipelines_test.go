@@ -49,6 +49,7 @@ func piped(t *testing.T) pipedFixture {
 		Do(alice, pipedomain.ClusterUpdated{Organization: "acme", Cluster: "Linux", DefaultQueue: "small"}).
 		Do(bob, pipedomain.ClusterCreated{Organization: "other", Name: "Theirs"}).
 		Do(alice, pipedomain.PipelineCreated{Organization: "acme", Name: "First", Cluster: "Linux", Repository: repo, Configuration: "steps: []"})
+	w.TheOrganization("acme", alice).Agent("ci-1", "Linux")
 	h := pipedFixture{fixture: serve(t, w, manual(t))}
 	for _, c := range h.ask("clusters/list-clusters", "/v2/organizations/acme/clusters", all, http.StatusOK).list(t) {
 		if c["name"] == "Linux" {
@@ -478,6 +479,8 @@ func TestBadBodies(t *testing.T) {
 		"queues/create-queue": h.linux + "/queues", "queues/pause-queue": h.small + "/pause_dispatch",
 		"builds/create-build": pipelines + "/first/builds",
 	}
+	agent := "/v2/organizations/acme/agents/" + fmt.Sprint(h.ask("agents/list-agents", "/v2/organizations/acme/agents", all, http.StatusOK).list(t)[0]["id"])
+	operations["agents/pause-agent"], operations["agents/stop-agent"] = agent+"/pause", agent+"/stop"
 	for _, op := range h.served() {
 		if op.Body() != nil && operations[op.ID] == "" {
 			t.Errorf("%s takes a body, and isn't tried here", op.ID)
@@ -665,7 +668,7 @@ func (f *fixture) served() []restdesc.Operation {
 	if err != nil {
 		f.t.Fatal(err)
 	}
-	names := strings.Split(string(list), "\n")
+	names := strings.Split(strings.ReplaceAll(string(list), " by hand", ""), "\n")
 	return slices.DeleteFunc(slices.Clone(f.desc.Operations), func(op restdesc.Operation) bool { return !slices.Contains(names, op.ID) })
 }
 

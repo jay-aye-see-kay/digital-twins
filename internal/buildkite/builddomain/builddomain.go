@@ -1,16 +1,21 @@
-// Package builddomain is the domain of builds and what is reported of their jobs. Its
-// rules are in docs/buildkite.md, "Builds and jobs".
+// Package builddomain is the domain of builds, of the agents that run their jobs, and
+// of what is reported of a job: its progress, its log, the steps it uploads and the
+// artifacts it leaves. Its rules are in docs/buildkite.md, "Builds and jobs" and
+// "Agents, logs and artifacts".
 //
 // The events are causes: a build asked for, a job taken, begun and ended, a build
 // cancelled. What each job is doing, and the build, is derived (internal/buildkite/jobs).
 package builddomain
 
 import (
+	"errors"
 	"fmt"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -18,38 +23,101 @@ import (
 type Domain struct {
 	org   *orgdomain.Domain
 	pipes *pipedomain.Domain
+	blobs blob.Source
 	// builds are each pipeline's, by its number in pipedomain: a build's own number is
 	// one more than its place. Those of a deleted pipeline are never asked for again.
 	builds map[int][]*build
+	// agents are those that are connected or stopping, by AgentActor.
+	agents map[string]*agent
 }
 
 type build struct {
-	branch   string
-	planned  Planned
-	reports  []jobs.Report
-	canceled bool
-	now      jobs.Build
+	branch string
+	// cluster is that which the pipeline was in, by its name: the build keeps it.
+	cluster string
+	// made are all the build's jobs by their numbers, in the order they were made: nil
+	// for one that an upload replaced. list has the job of each step there is, in the
+	// build's order: the latest, once a step can have several.
+	made, list []*job
+	plan       jobs.Plan
+	uploads    int
+	canceled   bool
+	now        jobs.Build
 }
 
-func (b *build) derive() { b.now = b.planned.Plan.Derive(b.reports, b.canceled) }
+// job is a job of a build, with what was reported of it.
+type job struct {
+	step   steps.Step
+	rule   jobs.Step
+	queue  string // its key, or empty
+	report jobs.Report
+	now    jobs.Job
+	agent  *agent // who took it, or nil if the harness never said
+	log    int64  // bytes
+	// artifacts are those it has uploaded, by their numbers.
+	artifacts []*artifact
+}
 
-var _ eventlog.Domain = (*Domain)(nil)
+// add puts planned jobs in the build, after one of the list or, with nil, at its end.
+func (b *build) add(p Planned, after *job) error {
+	var list []*job
+	at := len(b.list)
+	for i, j := range b.list {
+		if j == after {
+			at = i + 1
+		}
+	}
+	list = append(list, b.list[:at]...)
+	for i := range p.Steps {
+		j := &job{step: p.Steps[i], rule: p.Rules[i], queue: p.Queues[i]}
+		b.made, list = append(b.made, j), append(list, j)
+	}
+	b.list = append(list, b.list[at:]...)
+	plan, err := planOf(b.list)
+	b.plan = plan
+	return err
+}
 
-// New returns a Domain with nothing in it, that asks org who there is and pipes which
-// pipelines.
-func New(org *orgdomain.Domain, pipes *pipedomain.Domain) *Domain {
-	return &Domain{org: org, pipes: pipes, builds: map[int][]*build{}}
+func planOf(list []*job) (jobs.Plan, error) {
+	rules := make([]jobs.Step, len(list))
+	for i, j := range list {
+		rules[i] = j.rule
+	}
+	return jobs.New(rules) //nolint:wrapcheck // it says what it is
+}
+
+func (b *build) derive() {
+	reports := make([]jobs.Report, len(b.list))
+	for i, j := range b.list {
+		reports[i] = j.report
+	}
+	b.now = b.plan.Derive(reports, b.canceled)
+	for i, j := range b.list {
+		j.now = b.now.Jobs[i]
+	}
+}
+
+var _ eventlog.Completer = (*Domain)(nil)
+
+// New returns a Domain with nothing in it, that asks org who there is, pipes which
+// pipelines, and blobs for the logs and artifacts that events name.
+func New(org *orgdomain.Domain, pipes *pipedomain.Domain, blobs blob.Source) *Domain {
+	return &Domain{org: org, pipes: pipes, blobs: blobs, builds: map[int][]*build{}, agents: map[string]*agent{}}
 }
 
 // payload is an event of this domain.
 type payload interface {
 	eventlog.Payload
 	check(d *Domain, ev eventlog.Event) error
-	apply(d *Domain)
+	apply(d *Domain, ev eventlog.Event)
 }
 
 func payloads() []payload {
-	return []payload{BuildCreated{}, BuildCanceled{}, JobAccepted{}, JobStarted{}, JobFinished{}}
+	return []payload{
+		BuildCreated{}, BuildCanceled{}, JobAccepted{}, JobStarted{}, JobLogWritten{}, StepsUploaded{}, JobFinished{},
+		AgentConnected{}, AgentDisconnected{}, AgentLost{}, AgentStopping{}, AgentPaused{}, AgentResumed{},
+		ArtifactUploaded{}, ArtifactDeleted{},
+	}
 }
 
 // Payloads implements eventlog.Domain.
@@ -74,8 +142,24 @@ func (d *Domain) Check(ev eventlog.Event) error {
 // Apply implements eventlog.Domain.
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
-		p.apply(d)
+		p.apply(d, ev)
 	}
+}
+
+// Missing implements eventlog.Completer: the digests of the blobs that aren't there,
+// with their sizes.
+func (d *Domain) Missing(p eventlog.Payload) []string {
+	n, ok := p.(blob.Namer)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, r := range n.Blobs() {
+		if errors.Is(d.blobs.Check(r), blob.ErrMissing) {
+			out = append(out, fmt.Sprintf("%s (%d bytes)", r.Digest, r.Size))
+		}
+	}
+	return out
 }
 
 // BuildRef names a build: its pipeline by the slug at that point of the log.

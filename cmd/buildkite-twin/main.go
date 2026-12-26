@@ -19,6 +19,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -43,13 +44,14 @@ var version = "dev"
 // ErrUsage means a flag or an environment variable has a bad value.
 var ErrUsage = errors.New("usage")
 
-// randomSeed is the engine's: nothing of this twin draws from it yet, so there is no
-// flag for it.
+// randomSeed is the engine's. Only the key of the artifacts' links is drawn from it,
+// which nobody has to choose, so there is no flag for it.
 const randomSeed = 1
 
 // options is everything the command line decides.
 type options struct {
 	addr, seedFile, apiURL string
+	blobDir                string
 	clockMode, clockStart  string
 	clockStep              time.Duration
 	version                bool
@@ -70,6 +72,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.StringVar(&o.addr, "addr", env("ADDR", "127.0.0.1:8081"), "address to listen on (env BUILDKITE_TWIN_ADDR)")
 	fs.StringVar(&o.seedFile, "seed-file", env("SEED_FILE", ""), "JSONL events to load at startup (env BUILDKITE_TWIN_SEED_FILE)")
 	fs.StringVar(&o.apiURL, "api-url", env("API_URL", ""), "origin the API's addresses in bodies and Link headers are rooted at; default the origin each request reached (env BUILDKITE_TWIN_API_URL)")
+	fs.StringVar(&o.blobDir, "blob-dir", env("BLOB_DIR", ""), "directory the logs and artifacts too large for the event log are kept in; default a temporary directory removed on exit (env BUILDKITE_TWIN_BLOB_DIR)")
 	fs.StringVar(&o.clockMode, "clock", env("CLOCK", "step"), "clock mode: step, manual or wall (env BUILDKITE_TWIN_CLOCK)")
 	fs.StringVar(&o.clockStart, "clock-start", env("CLOCK_START", ""), "start time of a step or manual clock, RFC 3339, whole seconds; default the time of the seed's last event, or 2026-01-01T00:00:00Z with no seed (env BUILDKITE_TWIN_CLOCK_START)")
 	step := fs.String("clock-step", env("CLOCK_STEP", "1s"), "how far a step clock moves per recorded event, or 0 for same-second ties (env BUILDKITE_TWIN_CLOCK_STEP)")
@@ -133,8 +136,8 @@ func seedEnd(seed []byte) time.Time {
 	return end
 }
 
-func (o options) newTwin(stderr io.Writer) (*twin.Twin, error) {
-	cfg := twin.Config{Rand: rng.New(randomSeed), Logger: newLogger(stderr)}
+func (o options) newTwin(stderr io.Writer, blobs *blob.Store) (*twin.Twin, error) {
+	cfg := twin.Config{Blobs: blobs, Rand: rng.New(randomSeed), Logger: newLogger(stderr)}
 	var seed []byte
 	var err error
 	if o.seedFile != "" {
@@ -164,7 +167,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		_, _ = fmt.Fprintf(stderr, "buildkite-twin %s\n", version)
 		return nil
 	}
-	t, err := o.newTwin(stderr)
+	blobs, cleanup, err := blob.OpenDir(o.blobDir, "buildkite-twin-blobs-")
+	if err != nil {
+		return fmt.Errorf("blob directory: %w", err)
+	}
+	defer cleanup()
+	t, err := o.newTwin(stderr, blobs)
 	if err != nil {
 		return err
 	}

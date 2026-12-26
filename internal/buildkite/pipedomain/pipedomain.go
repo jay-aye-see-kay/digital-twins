@@ -19,12 +19,14 @@ type Domain struct {
 	org       *orgdomain.Domain
 	clusters  map[clusterName]*cluster
 	pipelines map[pipelineSlug]*pipeline
-	made      int // pipelines, those deleted too
+	made      int          // pipelines, those deleted too
+	there     map[int]bool // the numbers of those that weren't
 }
 
 type clusterName struct{ organization, name string }
 
 type cluster struct {
+	name         string
 	paused       map[string]bool // each queue, by its key: whether dispatch is paused
 	defaultQueue string          // its key, or empty
 }
@@ -44,7 +46,7 @@ var _ eventlog.Domain = (*Domain)(nil)
 
 // New returns a Domain with nothing in it, that asks org who there is.
 func New(org *orgdomain.Domain) *Domain {
-	return &Domain{org: org, clusters: map[clusterName]*cluster{}, pipelines: map[pipelineSlug]*pipeline{}}
+	return &Domain{org: org, clusters: map[clusterName]*cluster{}, pipelines: map[pipelineSlug]*pipeline{}, there: map[int]bool{}}
 }
 
 // payload is an event of this domain.
