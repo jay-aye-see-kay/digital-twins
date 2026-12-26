@@ -1,0 +1,78 @@
+== anchors.yml on push
+{"key":"test","name":"test","labels":["ubuntu-latest"],"when":"success","timeout_minutes":30}
+{"key":"alt-test","name":"alt-test","labels":["ubuntu-latest"],"when":"success","timeout_minutes":30}
+{"key":"lint","name":"lint","labels":["ubuntu-latest"],"when":"success"}
+== anchors.yml on pull_request
+{"key":"test","name":"test","labels":["ubuntu-latest"],"when":"success","timeout_minutes":30}
+{"key":"alt-test","name":"alt-test","labels":["ubuntu-latest"],"when":"success","timeout_minutes":30}
+{"key":"lint","name":"lint","labels":["ubuntu-latest"],"when":"success"}
+== called.yml on push
+{"key":"a_job","name":"a_job","labels":["ubuntu-latest"],"when":"success"}
+== called.yml on pull_request
+{"key":"a_job","name":"a_job","labels":["ubuntu-latest"],"when":"success"}
+== caller.yml on push
+jobs.local.uses: unplanned-call: the jobs of a workflow that a job calls aren't planned
+jobs.self.uses: unplanned-call: the jobs of a workflow that a job calls aren't planned
+jobs.remote.uses: unplanned-call: the jobs of a workflow that a job calls aren't planned
+== caller.yml on pull_request
+jobs.local.uses: unplanned-call: the jobs of a workflow that a job calls aren't planned
+jobs.self.uses: unplanned-call: the jobs of a workflow that a job calls aren't planned
+jobs.remote.uses: unplanned-call: the jobs of a workflow that a job calls aren't planned
+== codeql.yml on push
+{"key":"analyze","name":"Analyze (javascript-typescript)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false}
+{"key":"analyze","name":"Analyze (go)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false}
+== codeql.yml on pull_request
+{"key":"analyze","name":"Analyze (javascript-typescript)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false}
+{"key":"analyze","name":"Analyze (go)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false}
+== docker-publish.yml on push
+{"key":"build","name":"build","labels":["ubuntu-latest"],"when":"success"}
+== docker-publish.yml on pull_request
+{"key":"build","name":"build","labels":["ubuntu-latest"],"when":"success"}
+== dynamic.yml on push
+jobs.whole.strategy.matrix: job-output: the outputs of the job `setup` are known only once a runner has done it
+jobs.part.strategy.matrix.version: job-output: the outputs of the job `setup` are known only once a runner has done it
+jobs.part.strategy.matrix.include: job-output: the outputs of the job `setup` are known only once a runner has done it
+jobs.part.strategy.matrix.exclude: job-output: the outputs of the job `setup` are known only once a runner has done it
+== dynamic.yml on pull_request
+jobs.whole.strategy.matrix: job-output: the outputs of the job `setup` are known only once a runner has done it
+jobs.part.strategy.matrix.version: job-output: the outputs of the job `setup` are known only once a runner has done it
+jobs.part.strategy.matrix.include: job-output: the outputs of the job `setup` are known only once a runner has done it
+jobs.part.strategy.matrix.exclude: job-output: the outputs of the job `setup` are known only once a runner has done it
+== events.yml on push
+{"key":"if_error_or_failure","name":"if_error_or_failure","labels":["ubuntu-latest"],"when":"never"}
+== events.yml on pull_request
+{"key":"if_error_or_failure","name":"if_error_or_failure","labels":["ubuntu-latest"],"when":"never"}
+== node.yml on push
+{"key":"build","name":"build (20.x)","matrix_name":"build","labels":["ubuntu-latest"],"when":"success"}
+{"key":"build","name":"build (22.x)","matrix_name":"build","labels":["ubuntu-latest"],"when":"success"}
+{"key":"build","name":"build (24.x)","matrix_name":"build","labels":["ubuntu-latest"],"when":"success"}
+== node.yml on pull_request
+{"key":"build","name":"build (20.x)","matrix_name":"build","labels":["ubuntu-latest"],"when":"success"}
+{"key":"build","name":"build (22.x)","matrix_name":"build","labels":["ubuntu-latest"],"when":"success"}
+{"key":"build","name":"build (24.x)","matrix_name":"build","labels":["ubuntu-latest"],"when":"success"}
+== python.yml on push
+jobs.test.strategy.max-parallel: unplanned-parallel: 8 jobs, of which 4 at most run at once: a run can't be told that
+== python.yml on pull_request
+jobs.test.strategy.max-parallel: unplanned-parallel: 8 jobs, of which 4 at most run at once: a run can't be told that
+== release.yml on push
+concurrency: unplanned-concurrency: a run can't be told that it waits for its turn
+jobs.approve.concurrency: unplanned-concurrency: a job can't be told that it waits for its turn
+jobs.approve.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
+jobs.deploy.concurrency: unplanned-concurrency: a job can't be told that it waits for its turn
+jobs.deploy.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
+== release.yml on pull_request
+concurrency: unplanned-concurrency: a run can't be told that it waits for its turn
+jobs.approve.concurrency: unplanned-concurrency: a job can't be told that it waits for its turn
+jobs.approve.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
+jobs.deploy.concurrency: unplanned-concurrency: a job can't be told that it waits for its turn
+jobs.deploy.environment: unplanned-environment: environments aren't modelled, nor what they hold a job for
+== services.yml on push
+jobs.container-job.runs-on: value-unknown: the twin doesn't know `vars.ARCH`
+jobs.grouped.runs-on.group: unplanned-group: a run can't be told that a job runs on a group of runners
+== services.yml on pull_request
+jobs.container-job.runs-on: value-unknown: the twin doesn't know `vars.ARCH`
+jobs.grouped.runs-on.group: unplanned-group: a run can't be told that a job runs on a group of runners
+== traps.yml on push
+jobs.no.strategy.matrix: matrix-too-big: it makes more than 256 jobs
+== traps.yml on pull_request
+jobs.no.strategy.matrix: matrix-too-big: it makes more than 256 jobs
