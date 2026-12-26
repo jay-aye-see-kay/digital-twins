@@ -87,6 +87,66 @@ linters:
             - pkg: github.com/google/go-containerregistry
               desc: a registry client for tests only (docs/packages.md#libraries); the twin's types are image-spec's
 
+        # The engine imports no twin, and no twin another (docs/server.md#the-engine).
+        # A package the engine gains is added to its files and to what it, and
+        # Buildkite's twin, may import. $ ends a path that is allowed without what is
+        # under it: eventlog/orgdomain is GitHub's.
+        engine:
+          list-mode: lax
+          files:
+            - "**/internal/blob/**"
+            - "**/internal/clock/**"
+            - "**/internal/engine/**"
+            - "**/internal/eventlog/*.go"
+            - "**/internal/genfile/**"
+            - "**/internal/msgpack/**"
+            - "**/internal/projection/*.go"
+            - "**/internal/readtrace/**"
+            - "**/internal/rng/**"
+            - "!**/internal/projection/*_test.go" # tested with GitHub's domains
+          allow:
+            - github.com/jay-aye-see-kay/digital-twins/internal/blob
+            - github.com/jay-aye-see-kay/digital-twins/internal/clock
+            - github.com/jay-aye-see-kay/digital-twins/internal/engine
+            - github.com/jay-aye-see-kay/digital-twins/internal/eventlog$
+            - github.com/jay-aye-see-kay/digital-twins/internal/genfile
+            - github.com/jay-aye-see-kay/digital-twins/internal/msgpack
+            - github.com/jay-aye-see-kay/digital-twins/internal/projection$
+            - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
+            - github.com/jay-aye-see-kay/digital-twins/internal/rng
+          deny:
+            - pkg: github.com/jay-aye-see-kay/digital-twins
+              desc: the engine imports no twin; a twin gives it what it needs (engine.Config)
+
+        buildkite:
+          list-mode: lax
+          files:
+            - "**/internal/buildkite/**"
+            - "**/cmd/buildkite-twin/**"
+          allow:
+            - github.com/jay-aye-see-kay/digital-twins/internal/blob
+            - github.com/jay-aye-see-kay/digital-twins/internal/buildkite
+            - github.com/jay-aye-see-kay/digital-twins/internal/clock
+            - github.com/jay-aye-see-kay/digital-twins/internal/engine
+            - github.com/jay-aye-see-kay/digital-twins/internal/eventlog$
+            - github.com/jay-aye-see-kay/digital-twins/internal/genfile
+            - github.com/jay-aye-see-kay/digital-twins/internal/msgpack
+            - github.com/jay-aye-see-kay/digital-twins/internal/projection$
+            - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
+            - github.com/jay-aye-see-kay/digital-twins/internal/rng
+          deny:
+            - pkg: github.com/jay-aye-see-kay/digital-twins
+              desc: Buildkite's twin stands on the engine alone; what it shares with GitHub's belongs there
+
+        github:
+          files:
+            - $all
+            - "!**/internal/buildkite/**"
+            - "!**/cmd/buildkite-twin/**"
+          deny:
+            - pkg: github.com/jay-aye-see-kay/digital-twins/internal/buildkite
+              desc: GitHub's twin knows no other; twins talk over HTTP (docs/buildkite.md#decisions-to-make)
+
         # An example is copied out of this repository, and proves that the
         # public HTTP surface is enough.
         examples:

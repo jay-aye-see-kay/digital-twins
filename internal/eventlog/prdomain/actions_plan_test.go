@@ -192,7 +192,7 @@ func TestMatrixWithoutItsName(t *testing.T) {
 			_, err := log.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, At: x.w.Now(), Payload: prdomain.CheckRunUpdated{
 				Repo: "acme/api", Run: before[len(before)-1].Seq, Conclusion: c, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"},
 			}})
-			return err
+			return err //nolint:wrapcheck // the error is what is tested
 		}
 		for _, c := range []prdomain.CheckConclusion{prdomain.ConclusionFailure, prdomain.ConclusionCancelled} {
 			if err := report(c); !errors.Is(err, prdomain.ErrCheckUnmodelled) || !strings.Contains(err.Error(), "matrix_name") {

@@ -152,7 +152,7 @@ Everything else (the many `*_enabled_for_new_repositories` flags, sponsors, proj
 | Topics replaced (`repo_topics_replaced`) | Repo maintainer or admin (believed: GitHub's role table gives "Manage topics" to maintain) | The repository's topics become the event's names, in order: the whole list, as both APIs replace it, and an empty list clears them. A name is lowercase letters, digits and hyphens, not starting with a hyphen, at most 50 characters, at most 20 per repository, and the event holds them as GitHub saves them (lowercased, each once: `orgdomain.TopicNames`); anything else is refused (believed, from GitHub's docs). A topic is GitHub's, by name: the first event naming one creates it, and it outlives the repositories that had it (believed). Bumps `updated_at` (believed, as the settings: topics are edited beside the description), not `pushed_at`. Refused on an archived repository |
 | Archived or unarchived | Repo admin | Sets `isArchived`; bumps `updated_at`, not `pushed_at` (believed). An archived repository refuses every other write to it |
 | Commits pushed | Anyone with write | Sets `pushed_at`, makes the repo non-empty. Deleting a branch sets `pushed_at` too (captured 2026-12-02, through the git refs API) |
-| Forked | Anyone who can read it, into an account they can create repos in | Creates a repo with `fork: true`, a `parent` and a `source` (the network's root), the source's branches (or only its default, `default_branch_only`), its `pushed_at` and `has_issues` false (captured 2026-12-02, `forks`; [pull requests from forks](domain-pull-requests.md#pull-requests-from-forks)) |
+| Forked | Anyone who can read it, into an account they can create repos in | Creates a repo with `fork: true`, a `parent` and a `source` (the network's root), the source's branches (or only its default, `default_branch_only`), its `pushed_at` and `has_issues` false (captured 2026-12-02, `forks`; [pull requests from forks](domain-pull-requests.md#pull-requests-from-forks)). Refused to someone its owner [blocked](#blocks) |
 | Deleted (`repo_deleted`) | Repo admin or org owner | The repository and everything in it go: REST 404 and GraphQL `NOT_FOUND` for everyone, gone from every list and the organisation's counts (captured 2026-12-02). Its name is free again. The twin refuses to delete a repository that has forks (what happens to them isn't modelled) |
 | Starred, unstarred, watched, ignored, unwatched | A user who can read it | See [stars and watching](#stars-and-watching). A star or unstar bumps `updated_at` (believed); a watch bumps nothing |
 | Renamed, transferred | Repo admin or org owner | Not modelled. Renames would need 301 redirects from the old name |
@@ -314,15 +314,18 @@ An organisation or a user blocking a user (`orgdomain.UserBlocked` and `UserUnbl
 **What a block does**, applied with the event by the domain and the projection (the cause is the block; the effects are rules, not further events):
 
 - An organisation's block removes the user's direct grants on the organisation's repositories, cancels their pending repository invitations there, the invitations they sent there as an admin collaborator (as `CollaboratorRemoved` does), and their pending invitation to join. Afterwards, inviting them to the organisation or as a collaborator, or adding them as one, is refused (`ErrInvalid` with `orgdomain.ErrBlocked`), as is joining when any active owner has blocked them. REST's `repos/add-collaborator` answers that refusal 422 "User is blocked" (believed wording; `refusals.blocked`).
-- A user's block removes the blocked user's direct grants on the blocker's own repositories (with the invitations they sent there) and cancels the repository invitations between the two on either's own repositories. Afterwards neither can add or invite the other as a collaborator, and the blocker's repositories refuse the blocked user.
+- A user's block removes the blocked user's direct grants on the blocker's own repositories (with the invitations they sent there) and cancels the repository invitations between the two on either's own repositories. It removes the blocker's own direct grants on the blocked user's repositories too ("You are removed as a collaborator on their repositories", the personal account's page alone [6]). Only the grant is said to go: the blocker's stars, watches and assignments there stay (believed). Afterwards neither can add or invite the other as a collaborator, and the blocker's repositories refuse the blocked user.
 - Either block ends the blocked user's follow of the blocker, and following it again is refused (`ErrBlocked`); `User.viewerCanFollow` reads false for a viewer the user has blocked. The blocker's own follow of the blocked user stays. Believed: GitHub's docs say a blocked user stops following you and can't follow you; for an organisation's block it is inferred.
 - Either block also takes the blocked user's stars and watches on the blocker's own repositories (an organisation's, or a user's), and refuses new ones (`ErrBlocked`); taking a star back or removing a subscription stays allowed.
-- Unblocking restores nothing. Blocks bump no `updated_at`.
+- Either block takes the blocked user off the assignees of every issue and pull request, open or closed, in the blocker's own repositories (an organisation's, or a user's): "The user's stars and issue assignments are removed from your repositories" [6]. That a pull request's go with an issue's is our reading. It is as [a removed collaborator's](domain-issues.md#assignees-and-reactions): no timeline event, no `updated_at`, and `unassigned` is `withheld` ([W205](webhooks.md#open-questions)); none of that is documented.
+- Either block refuses the blocked user a fork of the blocker's own repositories (`ErrBlocked`, to a seed and a harness too), as a star: they cannot "Fork, watch, pin, or star" them [6]. Of a fork, its own owner's block counts, not the root's (believed: the pages don't say). A fork made before stays, and a repository made from a template isn't one.
+- Nothing else changes for anybody: an owner's personal block takes nothing in the organisation's repositories, and no block reaches a third account's.
+- Unblocking restores nothing (believed: neither page says). Blocks bump no `updated_at`. A block that takes nothing is its one event, as every block is.
 
 **What a blocked user's writes answer** (each write's rule checks `Domain.Blocked`):
 
-- Follows, stars and watches: REST 403, GraphQL `FORBIDDEN` (believed).
-- Issues and pull requests: [refused by name](#a-blocked-users-writes-to-issues-and-pull-requests). They can't be assigned in the blocker's repositories (an organisation's, or a user's own) either; GitHub removes the assignments they have there with the block, and the twin keeps them ([backlog](../tasks/backlog/block-effects-extras.md)).
+- Follows, stars, watches and forks: REST 403, GraphQL `FORBIDDEN` (believed; GraphQL has no mutation that forks). A fork's comes before what is wrong with where it would go.
+- Issues and pull requests: [refused by name](#a-blocked-users-writes-to-issues-and-pull-requests). They can't be assigned in the blocker's repositories (an organisation's, or a user's own) either: they have no write there.
 - Organisation invitations with teams: `member_invited` refuses a blocked invitee with `ErrBlocked`; `orgs/create-invitation` maps it to a 422, as `repos/add-collaborator` does, and a team maintainer adding a non-member (which invites them) is to be refused the same way. A block deletes the blocked user's invitation with its teams. Team grants need no rule of their own: a team's members are active members, whom an organisation can't block.
 - Not modelled: interaction limits, a block's duration (REST's `block-user` takes none), and the hiding of a blocked user's existing comments.
 
@@ -354,11 +357,12 @@ GitHub's words, each page's own, read 26 December 2026 on [blocking from an orga
 3. The same list: "React to your comments on issues, pull requests, and commits".
 4. Organisation: "Blocked users can still delete their existing content." Personal account: "You may still see the activity of blocked users in shared spaces and blocked users can delete their existing content."
 5. Personal account, the same list as 2: "Assign you to issues or pull requests".
+6. When the block is made, both: "The user's stars and issue assignments are removed from your repositories". Personal account only: "You are removed as a collaborator on their repositories". Afterwards they cannot, organisation: "Fork, watch, pin, or star your organization's repositories"; personal account: "Fork, watch, pin, or star your repositories".
 
 - An organisation's block is its repositories' owner's only, and what one of its owners blocks for themselves is a personal block: it reaches what they wrote, not the organisation's repositories.
 - **Assigning** counts who wasn't assigned before: one who stays in a replaced set isn't assigned again, and unassigning is taken. If any of the new ones has blocked the viewer the whole write is refused, its title and labels too. Without triage the answer is the role's, with nothing said of a block: REST drops the assignees, as it does anyone's. `viewerCanAssign` is of assigning at all, so stays `true`.
 - A write that changes nothing (closing what is closed, the same title) is refused as one that would. A repository the viewer can't see, and one that is archived, answers as it does without a block, so a refusal says nothing of one.
-- GraphQL's `viewerCan*` fields say what the write would: `NOT_IMPLEMENTED` where the block is what refuses it, `false` where a role is missing, `true` for a deletion. `Repository.viewerCanCreateIssues` is `false` for a user the owner blocked, from the docs, where `createIssue` is `NOT_IMPLEMENTED`, as its words aren't known.
+- GraphQL's `viewerCan*` fields say what the write would: `NOT_IMPLEMENTED` where the block is what refuses it, `false` where a role is missing, `true` for a deletion. `Repository.viewerCanCreateIssues` is the exception: `false` for a user the owner blocked, where `createIssue` is `NOT_IMPLEMENTED`. That they cannot "Open issues" is documented [1], and only the words of the refusal aren't known; and as the field can't be null, an error would leave them without the repository it is asked of.
 - `TestBlockedWrites` has every row over both APIs, and `TestBlockedWritesAreAll` refuses a new write without one.
 - A push to a fork's branch still moves its open pull request: the docs are silent.
 
@@ -369,11 +373,11 @@ GitHub's words, each page's own, read 26 December 2026 on [blocking from an orga
 | Stops following you (P) | Modelled |
 | Stops watching the repositories; stars removed | Modelled |
 | Unpins your repositories (P) | Nothing pins a repository |
-| Issue assignments removed | Not modelled: they stay ([backlog](../tasks/backlog/block-effects-extras.md)) |
+| Issue assignments removed | Modelled, a pull request's too |
 | Votes on discussions or comments deleted | Discussions aren't modelled; whether a vote on a comment is a reaction isn't said, and reactions stay |
 | Removed as a collaborator from your repositories | Modelled |
 | Contributions no longer counted, either way | Not modelled ([contributions](../tasks/backlog/user-contributions.md)) |
-| You are removed as a collaborator on theirs (P) | Not modelled: your grant stays ([backlog](../tasks/backlog/block-effects-extras.md)) |
+| You are removed as a collaborator on theirs (P) | Modelled |
 | Sponsorship cancelled (P); removed from each other's projects (P); comments on security advisories hidden | None of the three is modelled |
 | Pending invitations cancelled | Modelled, a repository's and an organisation's; an account successor's (P) isn't |
 
@@ -388,8 +392,7 @@ GitHub's words, each page's own, read 26 December 2026 on [blocking from an orga
 | Invite you as a collaborator on their repositories (P) | Refused |
 | Invite you to a security advisory (P); sponsor you (P); add you to their projects, or change your public ones (P) | None of the three is modelled |
 | Cross-reference your repositories in comments | Cross-references aren't modelled: the text is kept, and makes nothing |
-| Fork your repositories | Not modelled: a fork is taken ([backlog](../tasks/backlog/block-effects-extras.md)) |
-| Watch or star them | Refused |
+| Fork, watch or star your repositories | Refused |
 | Pin them | Nothing pins a repository |
 | Open issues; send or close pull requests; comment on issues or pull requests | Refused, above |
 | Merge pull requests | Takes write, which the block takes and nobody can give back while it stands |

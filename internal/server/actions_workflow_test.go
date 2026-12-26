@@ -11,7 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -441,5 +444,44 @@ func TestActionsRunGatesAutoMerge(t *testing.T) { //nolint:funlen // one workflo
 	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
 	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
 		t.Error("the saved log loads as another")
+	}
+}
+
+// TestLogsWithActionsBefore checks what docs/releases/v0.0.9.md says of a log saved by
+// v0.0.8 from the base world: it stops at the first check of GitHub Actions', and with a
+// harmless event in place of each it loads with every line's number, and takes a run told
+// the new way.
+func TestLogsWithActionsBefore(t *testing.T) {
+	t.Parallel()
+	base := strings.SplitAfter(string(world.BaseJSONL()), "\n")
+	first := slices.IndexFunc(base, func(l string) bool { return strings.Contains(l, `"type":"workflow_run_requested"`) })
+	now := time.Date(2025, 6, 4, 0, 0, 0, 0, time.UTC)
+	const at, sha = "2025-06-03T10:31:13Z", "81f247fffe28f6494c643e17bcad14d14fc88a81"
+	load := func(lines ...string) error {
+		clk, err := clock.NewStep(now, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(strings.Join(base[:first], "") + strings.Join(lines, "\n"))})
+		if err != nil {
+			return err //nolint:wrapcheck // the error is what is tested
+		}
+		return tw.Close()
+	}
+	line := func(i int, format string, args ...any) string {
+		return fmt.Sprintf(`{"seq":%d,"at":%q,`, first+1+i, at) + fmt.Sprintf(format, args...) + "}"
+	}
+	harmless := func(i int) string {
+		return line(i, `"actor":"twin","type":"token_issued","payload":{"token":"in-place-of-%d","login":"alice","scopes":[]}`, first+1+i)
+	}
+	suite := line(0, `"actor":"github-actions[bot]","type":"check_suite_created","payload":{"repo":"acme/api","head_sha":%q,"workflow_run":{"path":".github/workflows/ci.yml","name":"CI","event":"push","run_number":1,"run_attempt":1,"display_title":"Serve /metrics"}}`, sha)
+	job := line(1, `"actor":"github-actions[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":%q,"name":"build","status":"completed","conclusion":"success","check_suite_id":%d001,"steps":[{"name":"Set up job","number":1,"status":"completed","conclusion":"success"}]}`, sha, first+1)
+	run := line(2, `"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"rework-routes","title":"Serve /metrics","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]}]}`, sha)
+	want := fmt.Sprintf(`line %d: cannot decode event: payload of check_suite_created: decode: json: unknown field "workflow_run"`, first+1)
+	if err := load(suite, job, run); err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("a log saved by v0.0.8: %v, want %s", err, want)
+	}
+	if err := load(harmless(0), harmless(1), run); err != nil {
+		t.Errorf("repaired: %v", err)
 	}
 }

@@ -145,6 +145,10 @@ func (DeliveryAttempted) Unstepped() {}
 // consumer will answer.
 func (DeliveryAttempted) Unscheduled() {}
 
+// SelfRecorded implements eventlog.SelfRecorded: the twin records it as it sends
+// the delivery.
+func (DeliveryAttempted) SelfRecorded() {}
+
 // TypeRedeliveryRequested is the type of RedeliveryRequested.
 const TypeRedeliveryRequested eventlog.Type = "webhook_redelivery_requested"
 
@@ -183,8 +187,8 @@ func (*Domain) Payloads() []eventlog.Payload {
 func (d *Domain) Check(ev eventlog.Event) error {
 	switch p := ev.Payload.(type) {
 	case DeliveryAttempted:
-		if ev.Actor != orgdomain.HarnessActor {
-			return fmt.Errorf("%w: only the harness (%q) records a webhook delivery's attempt, not %q", eventlog.ErrNotAllowed, orgdomain.HarnessActor, ev.Actor)
+		if ev.Actor != eventlog.HarnessActor {
+			return fmt.Errorf("%w: only the harness (%q) records a webhook delivery's attempt, not %q", eventlog.ErrNotAllowed, eventlog.HarnessActor, ev.Actor)
 		}
 		if err := orgdomain.CausedBefore(p.Delivery, ev); err != nil {
 			return err //nolint:wrapcheck // the log names the event

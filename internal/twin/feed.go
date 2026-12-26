@@ -17,7 +17,7 @@ func (f Feed) Seen() (items []feed.Item, ok bool) {
 	if f.t.feed == nil {
 		return nil, false
 	}
-	if tr := f.t.recording(); tr != nil {
+	if tr := f.t.held.Trace(); tr != nil {
 		tr.Incomplete("the request read the events feed")
 	}
 	return f.t.feed.Seen(f.t.clock.Now()), true

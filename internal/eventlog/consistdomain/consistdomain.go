@@ -208,8 +208,8 @@ func (Domain) Payloads() []eventlog.Payload { return []eventlog.Payload{Consiste
 
 // Check implements eventlog.Domain.
 func (Domain) Check(ev eventlog.Event) error {
-	if ev.Actor != orgdomain.HarnessActor {
-		return fmt.Errorf("%w: only the harness (%q) sets consistency, not %q", eventlog.ErrNotAllowed, orgdomain.HarnessActor, ev.Actor)
+	if ev.Actor != eventlog.HarnessActor {
+		return fmt.Errorf("%w: only the harness (%q) sets consistency, not %q", eventlog.ErrNotAllowed, eventlog.HarnessActor, ev.Actor)
 	}
 	if p, ok := ev.Payload.(ConsistencySet); ok {
 		return p.Validate()

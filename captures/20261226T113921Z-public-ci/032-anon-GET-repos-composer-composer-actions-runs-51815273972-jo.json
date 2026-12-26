@@ -1,0 +1,1457 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:44:26Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972/jobs?per_page=100",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:44:28 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"7b4ca91070cb09bc9a15e4cb9c3e0db9f30b6ed4990f4ec28f1720c51ac3da51\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "33"
+      ],
+      [
+        "x-ratelimit-used",
+        "27"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F1D2:245963:64640EE:9EA873C:6B2FA89A"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "total_count": 17,
+      "jobs": [
+        {
+          "id": 160189390871,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAggFw",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189390871",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189390871",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:57Z",
+          "completed_at": "2026-12-25T16:34:06Z",
+          "name": "Composer validation",
+          "steps": {
+            "passed": 7,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189390871",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097519,
+          "runner_name": "GitHub Actions 1000097519",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391121,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAghEQ",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391121",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391121",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:57Z",
+          "completed_at": "2026-12-25T16:34:52Z",
+          "name": "CI (8.4, locked, ubuntu-latest, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:07Z",
+                "completed_at": "2026-12-25T16:34:07Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:34:50Z",
+                "completed_at": "2026-12-25T16:34:50Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391121",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097520,
+          "runner_name": "GitHub Actions 1000097520",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391345,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgh8Q",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391345",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391345",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:56Z",
+          "completed_at": "2026-12-25T16:35:16Z",
+          "name": "CI (7.2, highest, ubuntu-latest, false)",
+          "steps": {
+            "passed": 12,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Install dependencies from composer.lock using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 9,
+                "started_at": "2026-12-25T16:34:05Z",
+                "completed_at": "2026-12-25T16:34:05Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:06Z",
+                "completed_at": "2026-12-25T16:34:06Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:35:14Z",
+                "completed_at": "2026-12-25T16:35:14Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391345",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097521,
+          "runner_name": "GitHub Actions 1000097521",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391351,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgh9w",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391351",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391351",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:53Z",
+          "completed_at": "2026-12-25T16:35:04Z",
+          "name": "CI (8.5, macos-latest, locked, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:05Z",
+                "completed_at": "2026-12-25T16:34:05Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:35:02Z",
+                "completed_at": "2026-12-25T16:35:02Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391351",
+          "labels": [
+            "macos-latest"
+          ],
+          "runner_id": 1000097532,
+          "runner_name": "GitHub Actions 1000097532",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391353,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgh-Q",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391353",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391353",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:57Z",
+          "completed_at": "2026-12-25T16:34:41Z",
+          "name": "CI (8.5, highest, ubuntu-latest, false)",
+          "steps": {
+            "passed": 12,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Install dependencies from composer.lock using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 9,
+                "started_at": "2026-12-25T16:34:04Z",
+                "completed_at": "2026-12-25T16:34:04Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:05Z",
+                "completed_at": "2026-12-25T16:34:05Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:34:39Z",
+                "completed_at": "2026-12-25T16:34:39Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391353",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097523,
+          "runner_name": "GitHub Actions 1000097523",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391365,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgiBQ",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391365",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391365",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:58Z",
+          "completed_at": "2026-12-25T16:35:21Z",
+          "name": "CI (7.2, lowest, ubuntu-latest, false)",
+          "steps": {
+            "passed": 12,
+            "others": [
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:04Z",
+                "completed_at": "2026-12-25T16:34:04Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:04Z",
+                "completed_at": "2026-12-25T16:34:04Z"
+              },
+              {
+                "name": "Install dependencies from composer.lock using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 9,
+                "started_at": "2026-12-25T16:34:07Z",
+                "completed_at": "2026-12-25T16:34:07Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:07Z",
+                "completed_at": "2026-12-25T16:34:07Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:35:19Z",
+                "completed_at": "2026-12-25T16:35:19Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391365",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097522,
+          "runner_name": "GitHub Actions 1000097522",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391403,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgiKw",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391403",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391403",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:56Z",
+          "completed_at": "2026-12-25T16:35:10Z",
+          "name": "CI (8.2, locked, ubuntu-latest, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:04Z",
+                "completed_at": "2026-12-25T16:34:04Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:35:08Z",
+                "completed_at": "2026-12-25T16:35:08Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391403",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097524,
+          "runner_name": "GitHub Actions 1000097524",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391413,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgiNQ",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391413",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391413",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:57Z",
+          "completed_at": "2026-12-25T16:34:42Z",
+          "name": "CI (8.5, locked, ubuntu-latest, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:05Z",
+                "completed_at": "2026-12-25T16:34:05Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:34:41Z",
+                "completed_at": "2026-12-25T16:34:41Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391413",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097525,
+          "runner_name": "GitHub Actions 1000097525",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391450,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgiWg",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391450",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391450",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:56Z",
+          "completed_at": "2026-12-25T16:35:06Z",
+          "name": "CI (7.4, locked, ubuntu-latest, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:04Z",
+                "completed_at": "2026-12-25T16:34:04Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:35:05Z",
+                "completed_at": "2026-12-25T16:35:05Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391450",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097526,
+          "runner_name": "GitHub Actions 1000097526",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391479,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgidw",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391479",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391479",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:56Z",
+          "completed_at": "2026-12-25T16:34:58Z",
+          "name": "CI (8.0, locked, ubuntu-latest, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:01Z",
+                "completed_at": "2026-12-25T16:34:01Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:04Z",
+                "completed_at": "2026-12-25T16:34:04Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:34:57Z",
+                "completed_at": "2026-12-25T16:34:57Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391479",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097537,
+          "runner_name": "GitHub Actions 1000097537",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391481,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgieQ",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391481",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391481",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:53Z",
+          "completed_at": "2026-12-25T16:39:03Z",
+          "name": "CI (8.5, windows-latest, locked, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:14Z",
+                "completed_at": "2026-12-25T16:34:14Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:14Z",
+                "completed_at": "2026-12-25T16:34:14Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:14Z",
+                "completed_at": "2026-12-25T16:34:14Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:14Z",
+                "completed_at": "2026-12-25T16:34:14Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:14Z",
+                "completed_at": "2026-12-25T16:34:14Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Linux / macOS)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 11,
+                "started_at": "2026-12-25T16:34:20Z",
+                "completed_at": "2026-12-25T16:34:20Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:38:59Z",
+                "completed_at": "2026-12-25T16:38:59Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391481",
+          "labels": [
+            "windows-latest"
+          ],
+          "runner_id": 1000097531,
+          "runner_name": "GitHub Actions 1000097531",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391507,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgikw",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391507",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391507",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:57Z",
+          "completed_at": "2026-12-25T16:35:18Z",
+          "name": "CI (7.2, locked, ubuntu-latest, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:05Z",
+                "completed_at": "2026-12-25T16:34:05Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:35:16Z",
+                "completed_at": "2026-12-25T16:35:16Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391507",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097536,
+          "runner_name": "GitHub Actions 1000097536",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391527,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgipw",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391527",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391527",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:34:08Z",
+          "completed_at": "2026-12-25T16:34:51Z",
+          "name": "CI (8.3, locked, ubuntu-latest, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:15Z",
+                "completed_at": "2026-12-25T16:34:15Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:15Z",
+                "completed_at": "2026-12-25T16:34:15Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:15Z",
+                "completed_at": "2026-12-25T16:34:15Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:15Z",
+                "completed_at": "2026-12-25T16:34:15Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:15Z",
+                "completed_at": "2026-12-25T16:34:15Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:17Z",
+                "completed_at": "2026-12-25T16:34:17Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:34:48Z",
+                "completed_at": "2026-12-25T16:34:48Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391527",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097527,
+          "runner_name": "GitHub Actions 1000097527",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391537,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgisQ",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391537",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391537",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:57Z",
+          "completed_at": "2026-12-25T16:36:02Z",
+          "name": "CI (7.3, locked, ubuntu-latest, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:03Z",
+                "completed_at": "2026-12-25T16:34:03Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:05Z",
+                "completed_at": "2026-12-25T16:34:05Z"
+              },
+              {
+                "name": "Run tests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 14,
+                "started_at": "2026-12-25T16:34:05Z",
+                "completed_at": "2026-12-25T16:34:05Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391537",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097534,
+          "runner_name": "GitHub Actions 1000097534",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391551,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgivw",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391551",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391551",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:58Z",
+          "completed_at": "2026-12-25T16:34:49Z",
+          "name": "CI (8.6, lowest-ignore, ubuntu-latest, false)",
+          "steps": {
+            "passed": 13,
+            "others": [
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:06Z",
+                "completed_at": "2026-12-25T16:34:06Z"
+              },
+              {
+                "name": "Install dependencies from composer.lock using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 9,
+                "started_at": "2026-12-25T16:34:08Z",
+                "completed_at": "2026-12-25T16:34:08Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:09Z",
+                "completed_at": "2026-12-25T16:34:09Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:34:47Z",
+                "completed_at": "2026-12-25T16:34:47Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391551",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097535,
+          "runner_name": "GitHub Actions 1000097535",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391572,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgi1A",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391572",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391572",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:58Z",
+          "completed_at": "2026-12-25T16:35:00Z",
+          "name": "CI (8.1, locked, ubuntu-latest, false)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Handle ignore-platform-reqs dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Remove platform config to get latest dependencies for current PHP version when build is not locked",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Allow dev releases for latest-deps builds to catch problems earlier",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Update dependencies from composer.json using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:05Z",
+                "completed_at": "2026-12-25T16:34:05Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:34:58Z",
+                "completed_at": "2026-12-25T16:34:58Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391572",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097533,
+          "runner_name": "GitHub Actions 1000097533",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160189391729,
+          "run_id": 51815273972,
+          "workflow_name": "Continuous Integration",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOABxyq88AAAAlTAgjcQ",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "url": "https://api.github.com/repos/composer/composer/actions/jobs/160189391729",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972/job/160189391729",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T16:33:50Z",
+          "started_at": "2026-12-25T16:33:57Z",
+          "completed_at": "2026-12-25T16:34:41Z",
+          "name": "CI (8.6, highest-ignore, ubuntu-latest, false)",
+          "steps": {
+            "passed": 13,
+            "others": [
+              {
+                "name": "Handle lowest dependencies update",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-25T16:34:02Z",
+                "completed_at": "2026-12-25T16:34:02Z"
+              },
+              {
+                "name": "Install dependencies from composer.lock using composer binary provided by system",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 9,
+                "started_at": "2026-12-25T16:34:04Z",
+                "completed_at": "2026-12-25T16:34:04Z"
+              },
+              {
+                "name": "Make source binary the one used by default (Windows)",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T16:34:04Z",
+                "completed_at": "2026-12-25T16:34:04Z"
+              },
+              {
+                "name": "Run complete test suite on 7.3",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T16:34:40Z",
+                "completed_at": "2026-12-25T16:34:40Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/composer/composer/check-runs/160189391729",
+          "labels": [
+            "ubuntu-latest"
+          ],
+          "runner_id": 1000097538,
+          "runner_name": "GitHub Actions 1000097538",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        }
+      ]
+    }
+  }
+}

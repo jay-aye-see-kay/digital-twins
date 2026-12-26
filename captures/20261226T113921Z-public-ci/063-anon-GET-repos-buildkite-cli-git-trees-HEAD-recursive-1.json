@@ -1,0 +1,3974 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:50:53Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/buildkite/cli/git/trees/HEAD?recursive=1",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:50:53 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"cf08d195a2dd11909265008f47bff2d4fd43dfaded7c016681616909cd644561\""
+      ],
+      [
+        "last-modified",
+        "Thu, 24 Dec 2026 10:23:11 GMT"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "6"
+      ],
+      [
+        "x-ratelimit-used",
+        "54"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F219:3FF1AD:6520093:9F855C9:6B2FAA1D"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "sha": "965ace64a30a5cc0476abb0b2f920381cda62501",
+      "url": "https://api.github.com/repos/buildkite/cli/git/trees/965ace64a30a5cc0476abb0b2f920381cda62501",
+      "tree": [
+        {
+          "path": ".buildkite",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "d873c1f7e336e702fcd53444320289a7e9b249d5",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/d873c1f7e336e702fcd53444320289a7e9b249d5"
+        },
+        {
+          "path": ".buildkite/hooks",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "3f2c2303a070c8718fa10c5bfa86367fac4aa36f",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/3f2c2303a070c8718fa10c5bfa86367fac4aa36f"
+        },
+        {
+          "path": ".buildkite/hooks/pre-command",
+          "mode": "100755",
+          "type": "blob",
+          "sha": "eadcc5ced198b6c3d75d0545fdc3aaaeafd45a5c",
+          "size": 397,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/eadcc5ced198b6c3d75d0545fdc3aaaeafd45a5c"
+        },
+        {
+          "path": ".buildkite/pipeline.release.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "7f4da3a6be35c6d21a93c2b2b233ddedba9891cd",
+          "size": 1492,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/7f4da3a6be35c6d21a93c2b2b233ddedba9891cd"
+        },
+        {
+          "path": ".buildkite/pipeline.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0fb50b3c8ac5102ddda72d8fce7fa64305c83157",
+          "size": 2665,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0fb50b3c8ac5102ddda72d8fce7fa64305c83157"
+        },
+        {
+          "path": ".buildkite/release-pr.sh",
+          "mode": "100755",
+          "type": "blob",
+          "sha": "3caf4bea04a0e4e10dec7a01463e0f17e5966a1d",
+          "size": 6395,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/3caf4bea04a0e4e10dec7a01463e0f17e5966a1d"
+        },
+        {
+          "path": ".buildkite/release.sh",
+          "mode": "100755",
+          "type": "blob",
+          "sha": "9da2081ba3ae36fa1a1c2fa1838140f507f2c6b5",
+          "size": 906,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9da2081ba3ae36fa1a1c2fa1838140f507f2c6b5"
+        },
+        {
+          "path": ".buildkite/release_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6bfbbd2feb920675ad061d9eaae69a6a4a4be69c",
+          "size": 17964,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6bfbbd2feb920675ad061d9eaae69a6a4a4be69c"
+        },
+        {
+          "path": ".buildkite/upload-packages.sh",
+          "mode": "100755",
+          "type": "blob",
+          "sha": "21b0099dd251644ec50aadef67ff0e643374943e",
+          "size": 2212,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/21b0099dd251644ec50aadef67ff0e643374943e"
+        },
+        {
+          "path": ".dockerignore",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "cb71b55bc7573e681a3059099876f03c6c200b60",
+          "size": 480,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/cb71b55bc7573e681a3059099876f03c6c200b60"
+        },
+        {
+          "path": ".github",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "2a595c5a691289ea43e13dc8f7a2e1cf398ea84f",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/2a595c5a691289ea43e13dc8f7a2e1cf398ea84f"
+        },
+        {
+          "path": ".github/ISSUE_TEMPLATE",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "ea4e345d055611c1c9dda9bc3fe9bcf4a311a645",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/ea4e345d055611c1c9dda9bc3fe9bcf4a311a645"
+        },
+        {
+          "path": ".github/ISSUE_TEMPLATE/bug_report.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2ae143cc5932db319a1d24f57d3b918d498b5504",
+          "size": 1403,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2ae143cc5932db319a1d24f57d3b918d498b5504"
+        },
+        {
+          "path": ".github/ISSUE_TEMPLATE/config.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9e0a267ef340267f33adacc4098cd256bc79dafe",
+          "size": 315,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9e0a267ef340267f33adacc4098cd256bc79dafe"
+        },
+        {
+          "path": ".github/ISSUE_TEMPLATE/feature_request.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "db8b2a7258ccd117461d690444a8592e2d86d30e",
+          "size": 1010,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/db8b2a7258ccd117461d690444a8592e2d86d30e"
+        },
+        {
+          "path": ".github/pull_request_template.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "60a9efb6cd12d7c644d348a03189d0ac57348dd6",
+          "size": 476,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/60a9efb6cd12d7c644d348a03189d0ac57348dd6"
+        },
+        {
+          "path": ".gitignore",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e19a1ec509d7e6149c9aff877b806245581dae29",
+          "size": 112,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e19a1ec509d7e6149c9aff877b806245581dae29"
+        },
+        {
+          "path": ".golangci.yaml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9c6e0b460d7fc117c2988275dddf6a03851dcaa3",
+          "size": 546,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9c6e0b460d7fc117c2988275dddf6a03851dcaa3"
+        },
+        {
+          "path": ".goreleaser.yaml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "93647f98a38f491ad27a05047603d541999324a2",
+          "size": 3797,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/93647f98a38f491ad27a05047603d541999324a2"
+        },
+        {
+          "path": ".graphqlrc.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9484b9cad704a2fcee0c007815af23beebbd3f2e",
+          "size": 23,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9484b9cad704a2fcee0c007815af23beebbd3f2e"
+        },
+        {
+          "path": "AGENT.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "985b1a8f5d61997e93bb6bafc5c220a927f9d015",
+          "size": 608,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/985b1a8f5d61997e93bb6bafc5c220a927f9d015"
+        },
+        {
+          "path": "CONTRIBUTING.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5da9f02fe20019dbb7ea417a16afb7f02261f31f",
+          "size": 6416,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5da9f02fe20019dbb7ea417a16afb7f02261f31f"
+        },
+        {
+          "path": "Dockerfile",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "069896bf759928775fe7e27b9fde07635de1a730",
+          "size": 729,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/069896bf759928775fe7e27b9fde07635de1a730"
+        },
+        {
+          "path": "LICENSE.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "70cd0852e86aec2a1755c26d3386dda0f76def6b",
+          "size": 1079,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/70cd0852e86aec2a1755c26d3386dda0f76def6b"
+        },
+        {
+          "path": "README.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "92f0f52a5a0eb9125e31ad47b4570c9e6aaaa5d7",
+          "size": 1718,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/92f0f52a5a0eb9125e31ad47b4570c9e6aaaa5d7"
+        },
+        {
+          "path": "VERSION",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9801345582991ccca0e15084300513af438ff448",
+          "size": 7,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9801345582991ccca0e15084300513af438ff448"
+        },
+        {
+          "path": "cmd",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "7e6a7c5750f057d851e8c624bc2faea53ffb2938",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/7e6a7c5750f057d851e8c624bc2faea53ffb2938"
+        },
+        {
+          "path": "cmd/agent",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "852c676acafcea8e903a20bb569b2939feb60cad",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/852c676acafcea8e903a20bb569b2939feb60cad"
+        },
+        {
+          "path": "cmd/agent/agent_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c61ea75f81e56551b5fe39f04d422a55bbec11ac",
+          "size": 1332,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/c61ea75f81e56551b5fe39f04d422a55bbec11ac"
+        },
+        {
+          "path": "cmd/agent/cluster_flags_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5fb49126a46e795da6bf739c25ae0de5b1a399e1",
+          "size": 1538,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5fb49126a46e795da6bf739c25ae0de5b1a399e1"
+        },
+        {
+          "path": "cmd/agent/install.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "536bbf85a1a7191455cc5a7d0f78703439b61e26",
+          "size": 8656,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/536bbf85a1a7191455cc5a7d0f78703439b61e26"
+        },
+        {
+          "path": "cmd/agent/install_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ff2a4188ccd8d582b8c75755f4fcda9f16128060",
+          "size": 2237,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/ff2a4188ccd8d582b8c75755f4fcda9f16128060"
+        },
+        {
+          "path": "cmd/agent/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9745919f1987186c54a3ff4a502348d2ae5889f0",
+          "size": 6677,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9745919f1987186c54a3ff4a502348d2ae5889f0"
+        },
+        {
+          "path": "cmd/agent/list_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "75bb5e4aedb2cb2d3846aa81e4d24078499f8cd3",
+          "size": 13297,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/75bb5e4aedb2cb2d3846aa81e4d24078499f8cd3"
+        },
+        {
+          "path": "cmd/agent/pause.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d1812478cf0cef5b684324cf8390a725cfe3947b",
+          "size": 2851,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d1812478cf0cef5b684324cf8390a725cfe3947b"
+        },
+        {
+          "path": "cmd/agent/pause_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b83bf923c4a01db14a4119407729678541aab54d",
+          "size": 1525,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b83bf923c4a01db14a4119407729678541aab54d"
+        },
+        {
+          "path": "cmd/agent/queue_selection_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3b34baba525fc30ec18f9e67e82f9dabd3c25100",
+          "size": 9733,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/3b34baba525fc30ec18f9e67e82f9dabd3c25100"
+        },
+        {
+          "path": "cmd/agent/resume.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1c385468d65edff4f2746bff6536d75bc3a82e05",
+          "size": 1212,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1c385468d65edff4f2746bff6536d75bc3a82e05"
+        },
+        {
+          "path": "cmd/agent/resume_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d17a5183cf95c8da021e52cd518f9f86bf09d41d",
+          "size": 517,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d17a5183cf95c8da021e52cd518f9f86bf09d41d"
+        },
+        {
+          "path": "cmd/agent/run.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "69f65f48b50b8e0c022b91ad3f4bcc4cc6d2cf5a",
+          "size": 8426,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/69f65f48b50b8e0c022b91ad3f4bcc4cc6d2cf5a"
+        },
+        {
+          "path": "cmd/agent/run_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f0c0e6aa4d41a83d2b40e9e74d39354b6cc73509",
+          "size": 5804,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f0c0e6aa4d41a83d2b40e9e74d39354b6cc73509"
+        },
+        {
+          "path": "cmd/agent/stop.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2e7d8343407a6602c726c727603b6bbe86c6daeb",
+          "size": 5627,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2e7d8343407a6602c726c727603b6bbe86c6daeb"
+        },
+        {
+          "path": "cmd/agent/stop_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "792396fe5b1632e161de449bf220f38609e5e458",
+          "size": 6211,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/792396fe5b1632e161de449bf220f38609e5e458"
+        },
+        {
+          "path": "cmd/agent/util.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9c250086ae1c8a26195e3d6dd7548a68e410d18b",
+          "size": 713,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9c250086ae1c8a26195e3d6dd7548a68e410d18b"
+        },
+        {
+          "path": "cmd/agent/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "edeb5b1cba66add5e50e12fdc0f6d73890915c38",
+          "size": 3833,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/edeb5b1cba66add5e50e12fdc0f6d73890915c38"
+        },
+        {
+          "path": "cmd/agent/view_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "55ba2038d688638e56c50a17eade1260b8a9da12",
+          "size": 1212,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/55ba2038d688638e56c50a17eade1260b8a9da12"
+        },
+        {
+          "path": "cmd/api",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "9df3cdfae309030c831901ee97c6e449841fde19",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/9df3cdfae309030c831901ee97c6e449841fde19"
+        },
+        {
+          "path": "cmd/api/api.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6060fed10a02f0bd4aa355f44cb292d6fc6fee5e",
+          "size": 21699,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6060fed10a02f0bd4aa355f44cb292d6fc6fee5e"
+        },
+        {
+          "path": "cmd/api/api_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "71c533065f2d434dc8fa70c25e82a0172c908e6f",
+          "size": 48421,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/71c533065f2d434dc8fa70c25e82a0172c908e6f"
+        },
+        {
+          "path": "cmd/api/fields.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "901491a1e65d5e03fb5bef8f3d010c581652466a",
+          "size": 6082,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/901491a1e65d5e03fb5bef8f3d010c581652466a"
+        },
+        {
+          "path": "cmd/api/graphql.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a9d28af25bfb339f5e7a27c3a4e18648c874502f",
+          "size": 6899,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a9d28af25bfb339f5e7a27c3a4e18648c874502f"
+        },
+        {
+          "path": "cmd/artifacts",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "ccd086a0517f71b8fb1b2444caf07c8f41917e6d",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/ccd086a0517f71b8fb1b2444caf07c8f41917e6d"
+        },
+        {
+          "path": "cmd/artifacts/download.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "567b94cd8a9f96964e5f6cd241b4541b06f7e983",
+          "size": 10451,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/567b94cd8a9f96964e5f6cd241b4541b06f7e983"
+        },
+        {
+          "path": "cmd/artifacts/download_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0ccb848dda5b70ab9166d247a4c009712747a14f",
+          "size": 17265,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0ccb848dda5b70ab9166d247a4c009712747a14f"
+        },
+        {
+          "path": "cmd/artifacts/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "52a0c827cc955583dc6728a8b5ca990cf400ef88",
+          "size": 5845,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/52a0c827cc955583dc6728a8b5ca990cf400ef88"
+        },
+        {
+          "path": "cmd/artifacts/list_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "eb1a3303d466edd09537cc12bfb3d2fb8e5b4bb8",
+          "size": 4480,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/eb1a3303d466edd09537cc12bfb3d2fb8e5b4bb8"
+        },
+        {
+          "path": "cmd/auth",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "393b6f9a50d90f73c00072bc76ed118c9aad41dd",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/393b6f9a50d90f73c00072bc76ed118c9aad41dd"
+        },
+        {
+          "path": "cmd/auth/coordination_process_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b3d2e1072ee49324e72351092b821922f5e00acd",
+          "size": 8983,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b3d2e1072ee49324e72351092b821922f5e00acd"
+        },
+        {
+          "path": "cmd/auth/login.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "196bb18e72bb2214593640c7a91f32e8bbdb5dac",
+          "size": 14488,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/196bb18e72bb2214593640c7a91f32e8bbdb5dac"
+        },
+        {
+          "path": "cmd/auth/login_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1484466d4f69c7dd0ecdfa14095f9111799adeca",
+          "size": 18718,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1484466d4f69c7dd0ecdfa14095f9111799adeca"
+        },
+        {
+          "path": "cmd/auth/logout.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4b9a5979357e0fb799028a25727903d81a45b565",
+          "size": 2123,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4b9a5979357e0fb799028a25727903d81a45b565"
+        },
+        {
+          "path": "cmd/auth/status.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "abc9bdbd38272ac2332e2412f3c7fa83cd2ae08a",
+          "size": 2278,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/abc9bdbd38272ac2332e2412f3c7fa83cd2ae08a"
+        },
+        {
+          "path": "cmd/auth/switch.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4b702a5a461c3d5a4396b12acd5cf99cfe5cc99c",
+          "size": 1895,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4b702a5a461c3d5a4396b12acd5cf99cfe5cc99c"
+        },
+        {
+          "path": "cmd/auth/switch_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3d2f05d3306c91a98746495a6e1d43eedf14c4e0",
+          "size": 4034,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/3d2f05d3306c91a98746495a6e1d43eedf14c4e0"
+        },
+        {
+          "path": "cmd/auth/token.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8b56da15cb5fa9ab91675b84b9f25a0eab4542b7",
+          "size": 3503,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8b56da15cb5fa9ab91675b84b9f25a0eab4542b7"
+        },
+        {
+          "path": "cmd/auth/token_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c80ef7574edec326f979d913295a17beffd7215a",
+          "size": 7388,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/c80ef7574edec326f979d913295a17beffd7215a"
+        },
+        {
+          "path": "cmd/browse",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "a9b837c95df2e5476d239b09f8445df9df51b181",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/a9b837c95df2e5476d239b09f8445df9df51b181"
+        },
+        {
+          "path": "cmd/browse/browse.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "11e20ef5d74cded8853c45cb5d81b720943c0d62",
+          "size": 7469,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/11e20ef5d74cded8853c45cb5d81b720943c0d62"
+        },
+        {
+          "path": "cmd/browse/browse_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4d303ff322e1ff46ad41239281e5212e41abcc90",
+          "size": 2274,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4d303ff322e1ff46ad41239281e5212e41abcc90"
+        },
+        {
+          "path": "cmd/build",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "66edd770a1df1c61cb29255570941568fdd688c9",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/66edd770a1df1c61cb29255570941568fdd688c9"
+        },
+        {
+          "path": "cmd/build/annotations.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b4377784b40a55b870968713e675672ba51631a4",
+          "size": 6149,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b4377784b40a55b870968713e675672ba51631a4"
+        },
+        {
+          "path": "cmd/build/annotations_linux_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "556862823d7496f07042b39588f0c164b5444f31",
+          "size": 7256,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/556862823d7496f07042b39588f0c164b5444f31"
+        },
+        {
+          "path": "cmd/build/annotations_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2ec28cda442c13f4a091fe2dc78720e292f6d5dd",
+          "size": 8733,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2ec28cda442c13f4a091fe2dc78720e292f6d5dd"
+        },
+        {
+          "path": "cmd/build/cancel.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5660a78a6d42125477715ea9c677ec6070bc95f8",
+          "size": 2847,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5660a78a6d42125477715ea9c677ec6070bc95f8"
+        },
+        {
+          "path": "cmd/build/compare.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "71cc826fc59de58f99195782f43746a684ef3eb1",
+          "size": 12588,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/71cc826fc59de58f99195782f43746a684ef3eb1"
+        },
+        {
+          "path": "cmd/build/compare_jobs.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "cc00fb560d63fa4ae1fc1f3d649825ac8335ae22",
+          "size": 7337,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/cc00fb560d63fa4ae1fc1f3d649825ac8335ae22"
+        },
+        {
+          "path": "cmd/build/compare_linux_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "78107f22532ddb016c9051f0102086f71de36c79",
+          "size": 2905,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/78107f22532ddb016c9051f0102086f71de36c79"
+        },
+        {
+          "path": "cmd/build/compare_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "dc0036e7cabc386308acc3dafe204645676dc81f",
+          "size": 19622,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/dc0036e7cabc386308acc3dafe204645676dc81f"
+        },
+        {
+          "path": "cmd/build/create.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3e8ad670801d6c7fe84b90a31eb770579584446a",
+          "size": 8056,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/3e8ad670801d6c7fe84b90a31eb770579584446a"
+        },
+        {
+          "path": "cmd/build/download.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e592f25683c83794003ee6a2471ea4c5639c314a",
+          "size": 8905,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e592f25683c83794003ee6a2471ea4c5639c314a"
+        },
+        {
+          "path": "cmd/build/download_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f22df2b9ef1d85e7bc3475f16a760cb8a86ef3f4",
+          "size": 13514,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f22df2b9ef1d85e7bc3475f16a760cb8a86ef3f4"
+        },
+        {
+          "path": "cmd/build/failed_tests.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c3557aef5a4928ca2a29e1ff632ec2fd2d4f3777",
+          "size": 5962,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/c3557aef5a4928ca2a29e1ff632ec2fd2d4f3777"
+        },
+        {
+          "path": "cmd/build/failed_tests_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "87dbf8b33fed31b46b0b8fac5ffce89c60337f4d",
+          "size": 7453,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/87dbf8b33fed31b46b0b8fac5ffce89c60337f4d"
+        },
+        {
+          "path": "cmd/build/graphql",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "b1264c931cc9881e4625e31fe58c974bddc02d71",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/b1264c931cc9881e4625e31fe58c974bddc02d71"
+        },
+        {
+          "path": "cmd/build/graphql/find_user_by_email.graphql",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f2f9f2072106257f224f6f11ecdeeec64c8ab8fa",
+          "size": 241,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f2f9f2072106257f224f6f11ecdeeec64c8ab8fa"
+        },
+        {
+          "path": "cmd/build/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fc92b99347ac18ae9b5e73e7a674d6dcf8ca662d",
+          "size": 17713,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fc92b99347ac18ae9b5e73e7a674d6dcf8ca662d"
+        },
+        {
+          "path": "cmd/build/list_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f98bf0bea1f48e9784228fca5d053fedba2559f6",
+          "size": 7078,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f98bf0bea1f48e9784228fca5d053fedba2559f6"
+        },
+        {
+          "path": "cmd/build/rebuild.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a3d0e8b71c4fa5192ea19d5537d607c4a9670274",
+          "size": 4254,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a3d0e8b71c4fa5192ea19d5537d607c4a9670274"
+        },
+        {
+          "path": "cmd/build/recursive.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9d67cf553470c691248eed93df135bf21bb2c984",
+          "size": 5100,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9d67cf553470c691248eed93df135bf21bb2c984"
+        },
+        {
+          "path": "cmd/build/recursive_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "241928b20c5f6efbc1aa0f25342db77d03599781",
+          "size": 10050,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/241928b20c5f6efbc1aa0f25342db77d03599781"
+        },
+        {
+          "path": "cmd/build/retry_failed_jobs.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b9c9192c692766ea7e1c16a212f0bcd2987bafa5",
+          "size": 7909,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b9c9192c692766ea7e1c16a212f0bcd2987bafa5"
+        },
+        {
+          "path": "cmd/build/retry_failed_jobs_linux_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "125cda4ff089294d397ad80741cf20dfd01933a5",
+          "size": 4404,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/125cda4ff089294d397ad80741cf20dfd01933a5"
+        },
+        {
+          "path": "cmd/build/retry_failed_jobs_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "52afe539a6096b72e9f6f1f9635a638912bf65a2",
+          "size": 11784,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/52afe539a6096b72e9f6f1f9635a638912bf65a2"
+        },
+        {
+          "path": "cmd/build/step_uploads.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4f4c971ec1effce4a2b5800fa03f6725412f0c35",
+          "size": 5988,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4f4c971ec1effce4a2b5800fa03f6725412f0c35"
+        },
+        {
+          "path": "cmd/build/step_uploads_linux_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9bf24db7ca87d2d173d558fbe07a9b0660378a85",
+          "size": 6315,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9bf24db7ca87d2d173d558fbe07a9b0660378a85"
+        },
+        {
+          "path": "cmd/build/step_uploads_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a90baacf7f1f356426ab9f81b1b0428caa6043b6",
+          "size": 9736,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a90baacf7f1f356426ab9f81b1b0428caa6043b6"
+        },
+        {
+          "path": "cmd/build/summary.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "084d286d6fb2af00520e9d36af906ab6f6b859e1",
+          "size": 2582,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/084d286d6fb2af00520e9d36af906ab6f6b859e1"
+        },
+        {
+          "path": "cmd/build/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "59aafeb9a8eed0fc8c86c8bae3faf2b9862c4b80",
+          "size": 9256,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/59aafeb9a8eed0fc8c86c8bae3faf2b9862c4b80"
+        },
+        {
+          "path": "cmd/build/view_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "72b5fbff10cbb5b6847b11a921e2462473298c8d",
+          "size": 8488,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/72b5fbff10cbb5b6847b11a921e2462473298c8d"
+        },
+        {
+          "path": "cmd/build/watch.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "90d280899205b37860e196990a3f76d7dc6797b4",
+          "size": 7614,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/90d280899205b37860e196990a3f76d7dc6797b4"
+        },
+        {
+          "path": "cmd/build/watch_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6ac3c07d3bfd65930b7a9faef450965fa0beadc2",
+          "size": 8944,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6ac3c07d3bfd65930b7a9faef450965fa0beadc2"
+        },
+        {
+          "path": "cmd/cache",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "7ce65970f794a9ecc9d88a14f71e7f7e5bc2869a",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/7ce65970f794a9ecc9d88a14f71e7f7e5bc2869a"
+        },
+        {
+          "path": "cmd/cache/registry",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "e5624722d5d9e99c52fc061c2c5e1722a6abfc1e",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/e5624722d5d9e99c52fc061c2c5e1722a6abfc1e"
+        },
+        {
+          "path": "cmd/cache/registry/create.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fbfb2f1bcb943963f68e579ede18f039ad51c265",
+          "size": 3698,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fbfb2f1bcb943963f68e579ede18f039ad51c265"
+        },
+        {
+          "path": "cmd/cache/registry/delete.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f82017266dcfb74503153895224f8951162338d5",
+          "size": 2810,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f82017266dcfb74503153895224f8951162338d5"
+        },
+        {
+          "path": "cmd/cache/registry/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "df30c167a6e421a33ed08a9f8c43a2c2aac05360",
+          "size": 4625,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/df30c167a6e421a33ed08a9f8c43a2c2aac05360"
+        },
+        {
+          "path": "cmd/cache/registry/policy.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b96916f02d6cc411160634e18696ff20521a5dde",
+          "size": 1185,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b96916f02d6cc411160634e18696ff20521a5dde"
+        },
+        {
+          "path": "cmd/cache/registry/registry_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e7c77509b61a106371ce4a8cc14cafb45d633e49",
+          "size": 15446,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e7c77509b61a106371ce4a8cc14cafb45d633e49"
+        },
+        {
+          "path": "cmd/cache/registry/render.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e29e5ead0780f05d9bc74e025ee2768a73a4abb5",
+          "size": 1832,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e29e5ead0780f05d9bc74e025ee2768a73a4abb5"
+        },
+        {
+          "path": "cmd/cache/registry/update.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "cdf4cf0efdcb94e734c472b30af85e41393dd305",
+          "size": 5534,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/cdf4cf0efdcb94e734c472b30af85e41393dd305"
+        },
+        {
+          "path": "cmd/cache/registry/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "865429035a76ce28fcb7b25fadf8a7d68f662ed6",
+          "size": 1982,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/865429035a76ce28fcb7b25fadf8a7d68f662ed6"
+        },
+        {
+          "path": "cmd/cluster",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "d77acf1905a64e39a4c1909978ef439f08be8fb0",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/d77acf1905a64e39a4c1909978ef439f08be8fb0"
+        },
+        {
+          "path": "cmd/cluster/cluster_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "469e547ad27fe0d5b0da26b06304409e1cfaf394",
+          "size": 13304,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/469e547ad27fe0d5b0da26b06304409e1cfaf394"
+        },
+        {
+          "path": "cmd/cluster/create.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "82b8dd0eee8f7f3d0f04a2b7854c0ccfdbc126c9",
+          "size": 2581,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/82b8dd0eee8f7f3d0f04a2b7854c0ccfdbc126c9"
+        },
+        {
+          "path": "cmd/cluster/delete.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "087d9cf4c418c7fb79faba8823835a3aefe0a851",
+          "size": 1711,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/087d9cf4c418c7fb79faba8823835a3aefe0a851"
+        },
+        {
+          "path": "cmd/cluster/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fe47c429715f647cbf373d7c6346931f6cbfdf9c",
+          "size": 2183,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fe47c429715f647cbf373d7c6346931f6cbfdf9c"
+        },
+        {
+          "path": "cmd/cluster/update.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "af33bbc5eb5b68ad70004d7aee9ee679aa863dbc",
+          "size": 4235,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/af33bbc5eb5b68ad70004d7aee9ee679aa863dbc"
+        },
+        {
+          "path": "cmd/cluster/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9dba8f0808c45c1fdcd9ef4fde56efadd9143de3",
+          "size": 3359,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9dba8f0808c45c1fdcd9ef4fde56efadd9143de3"
+        },
+        {
+          "path": "cmd/config",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "5a824fe8ddb2d7e9ec850fc80431f732b5d54d96",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/5a824fe8ddb2d7e9ec850fc80431f732b5d54d96"
+        },
+        {
+          "path": "cmd/config/config.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5ba6294c58086d61b6ad9c94491b7dd051c3aacc",
+          "size": 4502,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5ba6294c58086d61b6ad9c94491b7dd051c3aacc"
+        },
+        {
+          "path": "cmd/config/config_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "906ca9c35e013822537a0f24b1966c9fe755b5ac",
+          "size": 3387,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/906ca9c35e013822537a0f24b1966c9fe755b5ac"
+        },
+        {
+          "path": "cmd/config/get.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "235fbedd5079ffe5722133d5d4a5bffb7eb02afd",
+          "size": 1761,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/235fbedd5079ffe5722133d5d4a5bffb7eb02afd"
+        },
+        {
+          "path": "cmd/config/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "24f62d9ee54dea521d8ca449d2a1f4ed2848c7ec",
+          "size": 2121,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/24f62d9ee54dea521d8ca449d2a1f4ed2848c7ec"
+        },
+        {
+          "path": "cmd/config/set.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e980b92eaeff9d270de08f0bbfe0c62c107c7fd8",
+          "size": 1921,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e980b92eaeff9d270de08f0bbfe0c62c107c7fd8"
+        },
+        {
+          "path": "cmd/config/unset.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4fb4881ca69c698b04028a2c0382e778186194c0",
+          "size": 934,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4fb4881ca69c698b04028a2c0382e778186194c0"
+        },
+        {
+          "path": "cmd/configure",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "ebff0fd90f0318260997df45dcfd6d8dedefc17b",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/ebff0fd90f0318260997df45dcfd6d8dedefc17b"
+        },
+        {
+          "path": "cmd/configure/configure.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3ce53e11d50a7c1b747430ceee66daf0a66bdd73",
+          "size": 4192,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/3ce53e11d50a7c1b747430ceee66daf0a66bdd73"
+        },
+        {
+          "path": "cmd/configure/configure_case_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2e879e71b4cbd03cf0f7e00ae48fe64940cb86e6",
+          "size": 1529,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2e879e71b4cbd03cf0f7e00ae48fe64940cb86e6"
+        },
+        {
+          "path": "cmd/configure/configure_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "bac4a21282d4ad2e9cd232a4f48c145de6b772c6",
+          "size": 5250,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/bac4a21282d4ad2e9cd232a4f48c145de6b772c6"
+        },
+        {
+          "path": "cmd/help",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "ba711a1792b0b5d3ba5686bf5d3c689fe77927ff",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/ba711a1792b0b5d3ba5686bf5d3c689fe77927ff"
+        },
+        {
+          "path": "cmd/help/help.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a9c7148d7d614bc375a67e8df8921efa7c283540",
+          "size": 8012,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a9c7148d7d614bc375a67e8df8921efa7c283540"
+        },
+        {
+          "path": "cmd/help/topics",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "43374dd451bb6913ff30623b6380e1852a5082d8",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/43374dd451bb6913ff30623b6380e1852a5082d8"
+        },
+        {
+          "path": "cmd/help/topics/agent.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "df5974c84607e1245020db89ff197f845cc32746",
+          "size": 7172,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/df5974c84607e1245020db89ff197f845cc32746"
+        },
+        {
+          "path": "cmd/help/topics/api.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2b467f35240542d9a3e123ad036e89e860a87e62",
+          "size": 9771,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2b467f35240542d9a3e123ad036e89e860a87e62"
+        },
+        {
+          "path": "cmd/help/topics/artifacts.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "223b1ed0e2ced975cf878d91cc017454420309e9",
+          "size": 5640,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/223b1ed0e2ced975cf878d91cc017454420309e9"
+        },
+        {
+          "path": "cmd/help/topics/auth.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a937074eb397178b593a18e84810cfa0f93d05bc",
+          "size": 4180,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a937074eb397178b593a18e84810cfa0f93d05bc"
+        },
+        {
+          "path": "cmd/help/topics/build.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d69f001718b631058ac9bf2c166da605b4998d6",
+          "size": 4729,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8d69f001718b631058ac9bf2c166da605b4998d6"
+        },
+        {
+          "path": "cmd/help/topics/cache.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "bf490afcda07df9d16c920580bc0402104dae152",
+          "size": 7295,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/bf490afcda07df9d16c920580bc0402104dae152"
+        },
+        {
+          "path": "cmd/help/topics/cluster.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2849c79ac70c63b571ffdef0bfa13b3ab3befb02",
+          "size": 5403,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2849c79ac70c63b571ffdef0bfa13b3ab3befb02"
+        },
+        {
+          "path": "cmd/help/topics/config.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "376b4c179d00abd8c73db76eec6f91f204386923",
+          "size": 5184,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/376b4c179d00abd8c73db76eec6f91f204386923"
+        },
+        {
+          "path": "cmd/help/topics/hosted-queues.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1c47b6a66bf5f7507c2d6dc81130b60eb657a3bb",
+          "size": 5143,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1c47b6a66bf5f7507c2d6dc81130b60eb657a3bb"
+        },
+        {
+          "path": "cmd/help/topics/init.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "665a94fee279210d51dedbea0f9970e33a8da92a",
+          "size": 3738,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/665a94fee279210d51dedbea0f9970e33a8da92a"
+        },
+        {
+          "path": "cmd/help/topics/job.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9129542d1df451a534f14c9fd4ed6bb3fc02e20b",
+          "size": 4878,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9129542d1df451a534f14c9fd4ed6bb3fc02e20b"
+        },
+        {
+          "path": "cmd/help/topics/output.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "985765e3ac241731f633c226c7a6368ea8c8cba6",
+          "size": 4203,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/985765e3ac241731f633c226c7a6368ea8c8cba6"
+        },
+        {
+          "path": "cmd/help/topics/package.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6ec6f71fcf2185b25427d33f5f8ba5462a433ff8",
+          "size": 4398,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6ec6f71fcf2185b25427d33f5f8ba5462a433ff8"
+        },
+        {
+          "path": "cmd/help/topics/pipeline.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3d8c827b8dacdc15c56d2bf4f0c52dec23bd320c",
+          "size": 3413,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/3d8c827b8dacdc15c56d2bf4f0c52dec23bd320c"
+        },
+        {
+          "path": "cmd/help/topics/preflight.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f27fe2e58427078f1d194259b4e4bc45ca990739",
+          "size": 5677,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f27fe2e58427078f1d194259b4e4bc45ca990739"
+        },
+        {
+          "path": "cmd/help/topics/queue.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "47605a7ebf5cf07dff1af8e507e8734228d5fb90",
+          "size": 5166,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/47605a7ebf5cf07dff1af8e507e8734228d5fb90"
+        },
+        {
+          "path": "cmd/help/topics/secret.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "cc919408162f44b0a7b5b29e436fe4d2b1f39ed3",
+          "size": 4092,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/cc919408162f44b0a7b5b29e436fe4d2b1f39ed3"
+        },
+        {
+          "path": "cmd/init",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "1b55e346d5cf979dde71c7f806a80385a61f1154",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/1b55e346d5cf979dde71c7f806a80385a61f1154"
+        },
+        {
+          "path": "cmd/init/init.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "23280276690fe008ead029cf66e0c3ce8193fd00",
+          "size": 897,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/23280276690fe008ead029cf66e0c3ce8193fd00"
+        },
+        {
+          "path": "cmd/init/init_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1f75ab7ec9c2643670653652506537e993f47df8",
+          "size": 4072,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1f75ab7ec9c2643670653652506537e993f47df8"
+        },
+        {
+          "path": "cmd/job",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "d3752d4e00f7e361c9b12e811e9a2949a71b5c7c",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/d3752d4e00f7e361c9b12e811e9a2949a71b5c7c"
+        },
+        {
+          "path": "cmd/job/cancel.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ea6622a074cce78772e153e581cd1ac5efbf153d",
+          "size": 2426,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/ea6622a074cce78772e153e581cd1ac5efbf153d"
+        },
+        {
+          "path": "cmd/job/cancel_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1f1d5e08ab197198e6bba4272dd8b96df793e207",
+          "size": 3254,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1f1d5e08ab197198e6bba4272dd8b96df793e207"
+        },
+        {
+          "path": "cmd/job/context_flags.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c8937b52a843a4bad84179d8194c20dcc6064140",
+          "size": 353,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/c8937b52a843a4bad84179d8194c20dcc6064140"
+        },
+        {
+          "path": "cmd/job/context_flags_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "191c21e9c90bab631efbc0bf1f694c4debfccb70",
+          "size": 1020,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/191c21e9c90bab631efbc0bf1f694c4debfccb70"
+        },
+        {
+          "path": "cmd/job/environment.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5b8563d0823475b0ebfd938f3b5ccafec91e15c7",
+          "size": 2497,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5b8563d0823475b0ebfd938f3b5ccafec91e15c7"
+        },
+        {
+          "path": "cmd/job/flaky_tests.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "98539c244c4150535bb14b8d25bc8153e4a10ac1",
+          "size": 5559,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/98539c244c4150535bb14b8d25bc8153e4a10ac1"
+        },
+        {
+          "path": "cmd/job/flaky_tests_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a35ccd99eb45f7676c5ae2f696099eb8d48a7ed6",
+          "size": 6790,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a35ccd99eb45f7676c5ae2f696099eb8d48a7ed6"
+        },
+        {
+          "path": "cmd/job/graphql",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "56824bc29074ced9e3e33f597a8d11e40b9c277a",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/56824bc29074ced9e3e33f597a8d11e40b9c277a"
+        },
+        {
+          "path": "cmd/job/graphql/list_jobs_by_agent_query_rules.graphql",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b25cdb8e6de975f9b8c137694f0f584c2b4c57ac",
+          "size": 861,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b25cdb8e6de975f9b8c137694f0f584c2b4c57ac"
+        },
+        {
+          "path": "cmd/job/graphql/list_jobs_by_queue.graphql",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5ead9bdf6a1adc60c2647b4a147dfd2f911adb10",
+          "size": 838,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5ead9bdf6a1adc60c2647b4a147dfd2f911adb10"
+        },
+        {
+          "path": "cmd/job/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2a2bf3ba8ad8a55e88750a169b5e671de6811cec",
+          "size": 31663,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2a2bf3ba8ad8a55e88750a169b5e671de6811cec"
+        },
+        {
+          "path": "cmd/job/list_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fa9dd2d986d196396c987e173ebf04ef099e3f96",
+          "size": 36179,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fa9dd2d986d196396c987e173ebf04ef099e3f96"
+        },
+        {
+          "path": "cmd/job/log.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4163f6f7a74fe7b47fc528e06eff55dad32c3d4f",
+          "size": 4866,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4163f6f7a74fe7b47fc528e06eff55dad32c3d4f"
+        },
+        {
+          "path": "cmd/job/log_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1c27ebbf6b34d15091e4e7c184fdff7cf1ea312d",
+          "size": 5095,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1c27ebbf6b34d15091e4e7c184fdff7cf1ea312d"
+        },
+        {
+          "path": "cmd/job/organization.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "7673f5d6087a34c6e6e03431a49b84028bbaf567",
+          "size": 267,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/7673f5d6087a34c6e6e03431a49b84028bbaf567"
+        },
+        {
+          "path": "cmd/job/organization_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fbea90e5f1751a89a1ffc3a846eeaa1aa1113060",
+          "size": 503,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fbea90e5f1751a89a1ffc3a846eeaa1aa1113060"
+        },
+        {
+          "path": "cmd/job/remote_session.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "da26e943f6da742be4d69699f8491cca030f71ae",
+          "size": 728,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/da26e943f6da742be4d69699f8491cca030f71ae"
+        },
+        {
+          "path": "cmd/job/reprioritize.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "480ec0ec047c0efdd0a1e9f8b9423d0d28a6d810",
+          "size": 1858,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/480ec0ec047c0efdd0a1e9f8b9423d0d28a6d810"
+        },
+        {
+          "path": "cmd/job/rest.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "653e695e1beb7ec5305ebf437ac108517d054e62",
+          "size": 5369,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/653e695e1beb7ec5305ebf437ac108517d054e62"
+        },
+        {
+          "path": "cmd/job/retry.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2513ceb799972bbba752f3f1e66fc3980029c7e1",
+          "size": 1881,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2513ceb799972bbba752f3f1e66fc3980029c7e1"
+        },
+        {
+          "path": "cmd/job/retry_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e682a8c7c312f485bba3dead95d09ddf957fea52",
+          "size": 4376,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e682a8c7c312f485bba3dead95d09ddf957fea52"
+        },
+        {
+          "path": "cmd/job/ssh.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "05f00ae833771c74a5be8daaa25610151949ff99",
+          "size": 11455,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/05f00ae833771c74a5be8daaa25610151949ff99"
+        },
+        {
+          "path": "cmd/job/ssh_resize_unix.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2ba3d8d3c46cc0f7285ea468607c3fdd8c069107",
+          "size": 308,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2ba3d8d3c46cc0f7285ea468607c3fdd8c069107"
+        },
+        {
+          "path": "cmd/job/ssh_resize_windows.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a3574cbda9e163ad5be6b709a94ac563690e4d4d",
+          "size": 1163,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a3574cbda9e163ad5be6b709a94ac563690e4d4d"
+        },
+        {
+          "path": "cmd/job/ssh_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e8d32104c0d31da9b6a7b7268199a1c875adc449",
+          "size": 28744,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e8d32104c0d31da9b6a7b7268199a1c875adc449"
+        },
+        {
+          "path": "cmd/job/unblock.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a2a03b88208db5bcd08fad82be7378706801960a",
+          "size": 3073,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a2a03b88208db5bcd08fad82be7378706801960a"
+        },
+        {
+          "path": "cmd/job/unblock_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "18b85b48a423041984e4997ffe5fc11fda2b1d9c",
+          "size": 7349,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/18b85b48a423041984e4997ffe5fc11fda2b1d9c"
+        },
+        {
+          "path": "cmd/job/vnc.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b6acc5861acb18b9f05a4cb4582a4802e7ad0733",
+          "size": 4460,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b6acc5861acb18b9f05a4cb4582a4802e7ad0733"
+        },
+        {
+          "path": "cmd/job/vnc_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "359a34effb546bb2125c3d28ab04209ef986cd0e",
+          "size": 12335,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/359a34effb546bb2125c3d28ab04209ef986cd0e"
+        },
+        {
+          "path": "cmd/maintainer",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "1275eaf0c1e77d4de6fb84f21f64ca481746d788",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/1275eaf0c1e77d4de6fb84f21f64ca481746d788"
+        },
+        {
+          "path": "cmd/maintainer/create.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8ee010d017522979699b2ee3b4f1877ec99e99f2",
+          "size": 3375,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8ee010d017522979699b2ee3b4f1877ec99e99f2"
+        },
+        {
+          "path": "cmd/maintainer/delete.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a458ff95fd02a9cd33c21b332dda326a7e963dbb",
+          "size": 1972,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a458ff95fd02a9cd33c21b332dda326a7e963dbb"
+        },
+        {
+          "path": "cmd/maintainer/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "565747bbfded1d3f63d0efe1e174e600ccc4eadd",
+          "size": 2540,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/565747bbfded1d3f63d0efe1e174e600ccc4eadd"
+        },
+        {
+          "path": "cmd/maintainer/maintainer_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f16797fffbb557fa63eb9331e1234a32b41ce5f9",
+          "size": 4306,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f16797fffbb557fa63eb9331e1234a32b41ce5f9"
+        },
+        {
+          "path": "cmd/organization",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "7564926240cae719954abfbeeeaa088a7073df3c",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/7564926240cae719954abfbeeeaa088a7073df3c"
+        },
+        {
+          "path": "cmd/organization/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "887bb791894aa2ea8e7fdc74a46f6fea365be323",
+          "size": 2204,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/887bb791894aa2ea8e7fdc74a46f6fea365be323"
+        },
+        {
+          "path": "cmd/pipeline",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "ef8d8112b495eea90745eb44df25309ccad5016b",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/ef8d8112b495eea90745eb44df25309ccad5016b"
+        },
+        {
+          "path": "cmd/pipeline/convert.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c17e44ed7e793269905ade3b2934b50ccc2c6973",
+          "size": 9904,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/c17e44ed7e793269905ade3b2934b50ccc2c6973"
+        },
+        {
+          "path": "cmd/pipeline/convert_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "36f95899af47cdbb1e8f8642af5db0d9d27412bd",
+          "size": 9078,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/36f95899af47cdbb1e8f8642af5db0d9d27412bd"
+        },
+        {
+          "path": "cmd/pipeline/copy.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6d91ed55484fd40f813f86d99423c7316f0594e4",
+          "size": 13371,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6d91ed55484fd40f813f86d99423c7316f0594e4"
+        },
+        {
+          "path": "cmd/pipeline/create.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e555c67d55b03ca5a332f963e559ed92ae5e5aa7",
+          "size": 20917,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e555c67d55b03ca5a332f963e559ed92ae5e5aa7"
+        },
+        {
+          "path": "cmd/pipeline/create_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f74add12697ee3c1e3646bd2bb9b10f9b4daf438",
+          "size": 12733,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f74add12697ee3c1e3646bd2bb9b10f9b4daf438"
+        },
+        {
+          "path": "cmd/pipeline/graphql",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "b500162f1f0f529ac3d805f728d033e301568947",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/b500162f1f0f529ac3d805f728d033e301568947"
+        },
+        {
+          "path": "cmd/pipeline/graphql/create_webhook.graphql",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3aa12f89d140bc92890e589a0dec17f854d9bd40",
+          "size": 131,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/3aa12f89d140bc92890e589a0dec17f854d9bd40"
+        },
+        {
+          "path": "cmd/pipeline/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "833f38278522c4eeaad83731545479d3f202f93c",
+          "size": 5039,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/833f38278522c4eeaad83731545479d3f202f93c"
+        },
+        {
+          "path": "cmd/pipeline/teams.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f72015998bb5bdcc7308fb37664b0561ab9fd356",
+          "size": 2707,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f72015998bb5bdcc7308fb37664b0561ab9fd356"
+        },
+        {
+          "path": "cmd/pipeline/teams_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ef91d05ca044e0cd80731df300efa92555abd901",
+          "size": 17555,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/ef91d05ca044e0cd80731df300efa92555abd901"
+        },
+        {
+          "path": "cmd/pipeline/validate.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d1dfd14aeed8cc86608e2741e2fb9d0c4edc3d00",
+          "size": 8651,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d1dfd14aeed8cc86608e2741e2fb9d0c4edc3d00"
+        },
+        {
+          "path": "cmd/pipeline/validate_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6ad42b64a21d41269abdea21f35a844662806ed1",
+          "size": 10437,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6ad42b64a21d41269abdea21f35a844662806ed1"
+        },
+        {
+          "path": "cmd/pipeline/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "92b803f4b4ac1b37b3fc1dcbc39b0963d8292590",
+          "size": 4816,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/92b803f4b4ac1b37b3fc1dcbc39b0963d8292590"
+        },
+        {
+          "path": "cmd/pkg",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "31aabeb775365c5729f0b88874c584841d591714",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/31aabeb775365c5729f0b88874c584841d591714"
+        },
+        {
+          "path": "cmd/pkg/push.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6597a6a4d79c2ec00464310a7d20bcf3e550539e",
+          "size": 6636,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6597a6a4d79c2ec00464310a7d20bcf3e550539e"
+        },
+        {
+          "path": "cmd/pkg/push_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "194d6ecbf44f96788653573c9c6f41fcb7a7e48c",
+          "size": 2666,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/194d6ecbf44f96788653573c9c6f41fcb7a7e48c"
+        },
+        {
+          "path": "cmd/pkg/registry_update.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ad3db055ea70248f9499d10398b01934a1e5fb21",
+          "size": 2455,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/ad3db055ea70248f9499d10398b01934a1e5fb21"
+        },
+        {
+          "path": "cmd/preflight",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "85cfc5321d3aa4fc75b63fdf96e25fe42bb18e81",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/85cfc5321d3aa4fc75b63fdf96e25fe42bb18e81"
+        },
+        {
+          "path": "cmd/preflight/cleanup_cmd.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6dfa529b537cabbfd754ecdb0751437fccbc9714",
+          "size": 4408,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6dfa529b537cabbfd754ecdb0751437fccbc9714"
+        },
+        {
+          "path": "cmd/preflight/cleanup_cmd_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3641d712b7a6c4e4bd89a0febdba528edc8f303a",
+          "size": 16425,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/3641d712b7a6c4e4bd89a0febdba528edc8f303a"
+        },
+        {
+          "path": "cmd/preflight/event.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2688c5e18cc5a962dab877b5ed4cba35556496de",
+          "size": 6791,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2688c5e18cc5a962dab877b5ed4cba35556496de"
+        },
+        {
+          "path": "cmd/preflight/event_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5c04a57393b56f405de08116c27b353f647c8847",
+          "size": 2534,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5c04a57393b56f405de08116c27b353f647c8847"
+        },
+        {
+          "path": "cmd/preflight/job_presenter.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3961fb88131fb3287f4248a07ab430834eb17b8a",
+          "size": 4311,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/3961fb88131fb3287f4248a07ab430834eb17b8a"
+        },
+        {
+          "path": "cmd/preflight/job_presenter_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d914e245d2bd87746cd9b952b56d94c4481557f6",
+          "size": 7524,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d914e245d2bd87746cd9b952b56d94c4481557f6"
+        },
+        {
+          "path": "cmd/preflight/preflight.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "bc11562445e30daadb1822c522ea2cbff157125a",
+          "size": 22378,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/bc11562445e30daadb1822c522ea2cbff157125a"
+        },
+        {
+          "path": "cmd/preflight/preflight_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ee6b0ab35660905c30313d890f6a90f7fff5f2f4",
+          "size": 65795,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/ee6b0ab35660905c30313d890f6a90f7fff5f2f4"
+        },
+        {
+          "path": "cmd/preflight/render.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "93997858f87c6f99566d4e1bf70461b1c4e5b4af",
+          "size": 10469,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/93997858f87c6f99566d4e1bf70461b1c4e5b4af"
+        },
+        {
+          "path": "cmd/preflight/render_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4024bf236674472be8f31ec348062711017f902e",
+          "size": 25236,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4024bf236674472be8f31ec348062711017f902e"
+        },
+        {
+          "path": "cmd/preflight/result.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "06508d09009f0c0bf632736eb064a65a3f5ca48b",
+          "size": 1962,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/06508d09009f0c0bf632736eb064a65a3f5ca48b"
+        },
+        {
+          "path": "cmd/preflight/result_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "441170bc5bad8361ba9a5909a95f0c3a578c6aa2",
+          "size": 4505,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/441170bc5bad8361ba9a5909a95f0c3a578c6aa2"
+        },
+        {
+          "path": "cmd/preflight/test_presenter.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "851eeedf0e32488208233479b92b7674073d22f2",
+          "size": 2981,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/851eeedf0e32488208233479b92b7674073d22f2"
+        },
+        {
+          "path": "cmd/preflight/test_presenter_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6739f40bf59a78bb64de4aaeba21d192e4bf700c",
+          "size": 1470,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6739f40bf59a78bb64de4aaeba21d192e4bf700c"
+        },
+        {
+          "path": "cmd/preflight/tty.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "501645ff81bb01d1404acd9003ef406d11223e82",
+          "size": 6882,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/501645ff81bb01d1404acd9003ef406d11223e82"
+        },
+        {
+          "path": "cmd/preflight/tty_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2bf64946599b2e887adb6e94a85166c782d6b0f0",
+          "size": 3993,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2bf64946599b2e887adb6e94a85166c782d6b0f0"
+        },
+        {
+          "path": "cmd/queue",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "5d5076663382c64caec0885d85668fc8e75ecd08",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/5d5076663382c64caec0885d85668fc8e75ecd08"
+        },
+        {
+          "path": "cmd/queue/create.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e22ba7348cc23da43d4992393fd8009c24d08782",
+          "size": 4409,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e22ba7348cc23da43d4992393fd8009c24d08782"
+        },
+        {
+          "path": "cmd/queue/delete.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1a2fb525bea444947f4e9f4810b27813e259764e",
+          "size": 1795,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1a2fb525bea444947f4e9f4810b27813e259764e"
+        },
+        {
+          "path": "cmd/queue/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "14dfcb3de66e48967125510f51c096c1db7bae05",
+          "size": 3619,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/14dfcb3de66e48967125510f51c096c1db7bae05"
+        },
+        {
+          "path": "cmd/queue/pause.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b7d95e95acb40ea78daca5c81a1e2e8ec769ed53",
+          "size": 2576,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b7d95e95acb40ea78daca5c81a1e2e8ec769ed53"
+        },
+        {
+          "path": "cmd/queue/queue_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0599904d43c4ea369d4bed5a21ac4c327a2aaac5",
+          "size": 10501,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0599904d43c4ea369d4bed5a21ac4c327a2aaac5"
+        },
+        {
+          "path": "cmd/queue/recommendations.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2443dce6eaa0c22cffaddac933a0726b211da9e6",
+          "size": 2901,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2443dce6eaa0c22cffaddac933a0726b211da9e6"
+        },
+        {
+          "path": "cmd/queue/resume.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "69eb8fe619f2dac730f90f8211eafc08f714dd51",
+          "size": 2534,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/69eb8fe619f2dac730f90f8211eafc08f714dd51"
+        },
+        {
+          "path": "cmd/queue/update.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0a0f3232d04ae1108b86d936166cc477719fbb6b",
+          "size": 3711,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0a0f3232d04ae1108b86d936166cc477719fbb6b"
+        },
+        {
+          "path": "cmd/queue/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "7d7ffdd57320ca850746fd43eaa861800a24b318",
+          "size": 3840,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/7d7ffdd57320ca850746fd43eaa861800a24b318"
+        },
+        {
+          "path": "cmd/repositoryconnection",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "e5885026e569fbcebfd3fe83e58baeb0f259e49e",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/e5885026e569fbcebfd3fe83e58baeb0f259e49e"
+        },
+        {
+          "path": "cmd/repositoryconnection/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "be9315c49556c8f748e92b7aac02cdf996a478e5",
+          "size": 3177,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/be9315c49556c8f748e92b7aac02cdf996a478e5"
+        },
+        {
+          "path": "cmd/repositoryconnection/render.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9d151441c52dcb4233e6876e7b180c64d807f17d",
+          "size": 2888,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9d151441c52dcb4233e6876e7b180c64d807f17d"
+        },
+        {
+          "path": "cmd/repositoryconnection/repositoryconnection_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "dab453d5869f34624fa38ebb1d55bb7ff0f7caaf",
+          "size": 8718,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/dab453d5869f34624fa38ebb1d55bb7ff0f7caaf"
+        },
+        {
+          "path": "cmd/repositoryconnection/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6970f98fee9d68aa3fb2475f4fd1c47a7a0c5996",
+          "size": 3672,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6970f98fee9d68aa3fb2475f4fd1c47a7a0c5996"
+        },
+        {
+          "path": "cmd/schema",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "02ecc9b8f0229cf482b4f663bcbe3c641198b4aa",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/02ecc9b8f0229cf482b4f663bcbe3c641198b4aa"
+        },
+        {
+          "path": "cmd/schema/main.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "04296998af7c9103a922ce507b9f682f019d889e",
+          "size": 877,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/04296998af7c9103a922ce507b9f682f019d889e"
+        },
+        {
+          "path": "cmd/secret",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "44a3507610e5fe1432b73bfa9c9896763dd65559",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/44a3507610e5fe1432b73bfa9c9896763dd65559"
+        },
+        {
+          "path": "cmd/secret/create.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "7aa577275623077c31181e663bb586f6c31d7476",
+          "size": 4930,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/7aa577275623077c31181e663bb586f6c31d7476"
+        },
+        {
+          "path": "cmd/secret/create_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "bba16ff120b23f886f02148217c5eef87305be4d",
+          "size": 3138,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/bba16ff120b23f886f02148217c5eef87305be4d"
+        },
+        {
+          "path": "cmd/secret/delete.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b7cde7fba0ac3b9e939725374641a8311d72e5b4",
+          "size": 1886,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b7cde7fba0ac3b9e939725374641a8311d72e5b4"
+        },
+        {
+          "path": "cmd/secret/get.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b814b916f037fa0581f2659f044b0f8b2ae6deae",
+          "size": 3353,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b814b916f037fa0581f2659f044b0f8b2ae6deae"
+        },
+        {
+          "path": "cmd/secret/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d52209f33a829b6ebe877e996959eae8559468ae",
+          "size": 2517,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d52209f33a829b6ebe877e996959eae8559468ae"
+        },
+        {
+          "path": "cmd/secret/migrate_github_actions.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f140810116557761c70452337fc8e3b01f54ce38",
+          "size": 4109,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f140810116557761c70452337fc8e3b01f54ce38"
+        },
+        {
+          "path": "cmd/secret/migrate_github_actions_clients.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "63d3ae59b5b0738dc27fe6b3399cbfbdaf35d5d8",
+          "size": 3356,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/63d3ae59b5b0738dc27fe6b3399cbfbdaf35d5d8"
+        },
+        {
+          "path": "cmd/secret/migrate_github_actions_migration.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "18f8a5c4c11778b55b019faf4099f7a450bfb3a7",
+          "size": 16643,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/18f8a5c4c11778b55b019faf4099f7a450bfb3a7"
+        },
+        {
+          "path": "cmd/secret/migrate_github_actions_policy.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "61bfb24eac90d3085b690dc8545ac8a355aaca02",
+          "size": 4651,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/61bfb24eac90d3085b690dc8545ac8a355aaca02"
+        },
+        {
+          "path": "cmd/secret/migrate_github_actions_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2a52a712d39a1f16c134f47236037457d1f023e4",
+          "size": 14958,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2a52a712d39a1f16c134f47236037457d1f023e4"
+        },
+        {
+          "path": "cmd/secret/migrate_github_actions_workflow.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "25e72904b34e5ead38283bbebe8e1595fa547623",
+          "size": 8041,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/25e72904b34e5ead38283bbebe8e1595fa547623"
+        },
+        {
+          "path": "cmd/secret/secret_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "507ea14e6cdad68cf6a15e4928b1d7884b45ddec",
+          "size": 10904,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/507ea14e6cdad68cf6a15e4928b1d7884b45ddec"
+        },
+        {
+          "path": "cmd/secret/update.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ee506a94b16e81267f1fd429917ce3ea7652e1f2",
+          "size": 4351,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/ee506a94b16e81267f1fd429917ce3ea7652e1f2"
+        },
+        {
+          "path": "cmd/skill",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "1a9046950128bb918f3507a1f044b49d78f7d9fa",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/1a9046950128bb918f3507a1f044b49d78f7d9fa"
+        },
+        {
+          "path": "cmd/skill/skill.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "98a1dfbd27043371501f42ce09c28dea651e195b",
+          "size": 12582,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/98a1dfbd27043371501f42ce09c28dea651e195b"
+        },
+        {
+          "path": "cmd/skill/skill_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4969d9313f763dec7f7dac2368b60ed93081c942",
+          "size": 9065,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4969d9313f763dec7f7dac2368b60ed93081c942"
+        },
+        {
+          "path": "cmd/team",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "9f367f7cf1f0e7f412e45f57aebd5023f92e9a7a",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/9f367f7cf1f0e7f412e45f57aebd5023f92e9a7a"
+        },
+        {
+          "path": "cmd/team/create.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0b570d3235be38b84770385aa2fc7c91748cb2df",
+          "size": 4155,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0b570d3235be38b84770385aa2fc7c91748cb2df"
+        },
+        {
+          "path": "cmd/team/delete.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a0d23c16daa5a1dd370c4f99fd8869ed42db3c4a",
+          "size": 1682,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a0d23c16daa5a1dd370c4f99fd8869ed42db3c4a"
+        },
+        {
+          "path": "cmd/team/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "efafb57fd02939675e738167ba4cb8cb3dd6b142",
+          "size": 3794,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/efafb57fd02939675e738167ba4cb8cb3dd6b142"
+        },
+        {
+          "path": "cmd/team/team_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6ebc607714b07be1e9e4051d81d070d5808d8941",
+          "size": 28061,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6ebc607714b07be1e9e4051d81d070d5808d8941"
+        },
+        {
+          "path": "cmd/team/update.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fae682794396eefc65e8bad88ef6b557544ebf49",
+          "size": 5673,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fae682794396eefc65e8bad88ef6b557544ebf49"
+        },
+        {
+          "path": "cmd/team/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "23e3f97f7781ca6f0ed9db4cc3ede6caad07d55a",
+          "size": 2007,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/23e3f97f7781ca6f0ed9db4cc3ede6caad07d55a"
+        },
+        {
+          "path": "cmd/update",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "f713d9d34dd382de0281e62b2ee4073b5c6fb67e",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/f713d9d34dd382de0281e62b2ee4073b5c6fb67e"
+        },
+        {
+          "path": "cmd/update/update.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "86cb0b4da4c82f96cfc1a4c0d9e21c1980f0c4e8",
+          "size": 4721,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/86cb0b4da4c82f96cfc1a4c0d9e21c1980f0c4e8"
+        },
+        {
+          "path": "cmd/update/update_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "7853f901f063367e957360575abb92e7efdc8784",
+          "size": 5055,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/7853f901f063367e957360575abb92e7efdc8784"
+        },
+        {
+          "path": "cmd/use",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "7bbd53a60de5f4f3b2904fb35bc3d59574041e30",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/7bbd53a60de5f4f3b2904fb35bc3d59574041e30"
+        },
+        {
+          "path": "cmd/use/use.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4c54e9e3e5265c4864d38cb711733b27bffe6f6f",
+          "size": 2514,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4c54e9e3e5265c4864d38cb711733b27bffe6f6f"
+        },
+        {
+          "path": "cmd/user",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "aa99bd41f8f4c73788f0ad26dbc13c808490ed8a",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/aa99bd41f8f4c73788f0ad26dbc13c808490ed8a"
+        },
+        {
+          "path": "cmd/user/graphql",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "40be8e9e4bf9e757a4945a6a3c80f877df16ccb0",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/40be8e9e4bf9e757a4945a6a3c80f877df16ccb0"
+        },
+        {
+          "path": "cmd/user/graphql/invite_user.graphql",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d63d7cf51967ce5f524cd65d0ee1724086eef792",
+          "size": 190,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d63d7cf51967ce5f524cd65d0ee1724086eef792"
+        },
+        {
+          "path": "cmd/user/invite.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b6011dddfba79dac5d9fa93b00945327bf5cd78e",
+          "size": 2281,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b6011dddfba79dac5d9fa93b00945327bf5cd78e"
+        },
+        {
+          "path": "cmd/user/invite_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a5b7cace08cc05146155117ca0ebf1e90876f900",
+          "size": 1223,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a5b7cace08cc05146155117ca0ebf1e90876f900"
+        },
+        {
+          "path": "cmd/version",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "15fd49ce262892a2b0f70b624a028b17ed69f378",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/15fd49ce262892a2b0f70b624a028b17ed69f378"
+        },
+        {
+          "path": "cmd/version/update_check.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "638ff8545d4fddec1548beba04fd3fced00f14b4",
+          "size": 3161,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/638ff8545d4fddec1548beba04fd3fced00f14b4"
+        },
+        {
+          "path": "cmd/version/update_check_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "837350379722e1bfecc4132499c226d9638b6b7f",
+          "size": 5045,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/837350379722e1bfecc4132499c226d9638b6b7f"
+        },
+        {
+          "path": "cmd/version/version.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "26234f6d2abe2e4f880efc389ffa2498824a8dd7",
+          "size": 648,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/26234f6d2abe2e4f880efc389ffa2498824a8dd7"
+        },
+        {
+          "path": "cmd/whoami",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "e5313fae3189f4f4d9bf5fd7eb31371858e28a89",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/e5313fae3189f4f4d9bf5fd7eb31371858e28a89"
+        },
+        {
+          "path": "cmd/whoami/whoami.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "13307f0928c52d7b93927fb79c8ee6e2872a8f87",
+          "size": 2326,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/13307f0928c52d7b93927fb79c8ee6e2872a8f87"
+        },
+        {
+          "path": "docs",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "3117f6338b148c22ecc6897d5047fd77c52afb14",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/3117f6338b148c22ecc6897d5047fd77c52afb14"
+        },
+        {
+          "path": "docs/images",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "40accc3250dea89ee7921a71d23922edc5027bbf",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/40accc3250dea89ee7921a71d23922edc5027bbf"
+        },
+        {
+          "path": "docs/images/prompt.png",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d0db4ca6913da7fce34bbdf919cb5b62f3c98b62",
+          "size": 691241,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d0db4ca6913da7fce34bbdf919cb5b62f3c98b62"
+        },
+        {
+          "path": "docs/secret-migration-github-actions.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "bde17499e45017bf64dde4550d640d87cfaf955d",
+          "size": 4955,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/bde17499e45017bf64dde4550d640d87cfaf955d"
+        },
+        {
+          "path": "docs/shell-prompt-integration.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8c1a274a7f42dcc1fdd3e5c2e03cfafafc9644c4",
+          "size": 2921,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8c1a274a7f42dcc1fdd3e5c2e03cfafafc9644c4"
+        },
+        {
+          "path": "fixtures",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "8d7d8af149ceaa4bf0f11f6028d07f31cf16c654",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/8d7d8af149ceaa4bf0f11f6028d07f31cf16c654"
+        },
+        {
+          "path": "fixtures/build.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "77ab476b6ef933c7bebb6ce1b2b6f49fbd5fd7a8",
+          "size": 2633,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/77ab476b6ef933c7bebb6ce1b2b6f49fbd5fd7a8"
+        },
+        {
+          "path": "fixtures/config",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "71c598cce9c98de40831edcdc7c4cf9090462a54",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/71c598cce9c98de40831edcdc7c4cf9090462a54"
+        },
+        {
+          "path": "fixtures/config/local.basic.yaml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8b5f4d4591dccaa932589d0671c183ba64329f75",
+          "size": 143,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8b5f4d4591dccaa932589d0671c183ba64329f75"
+        },
+        {
+          "path": "fixtures/config/user.basic.yaml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5da4d1bd4398e67556c5487c5d0640b2b2071498",
+          "size": 92,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5da4d1bd4398e67556c5487c5d0640b2b2071498"
+        },
+        {
+          "path": "go.mod",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d53f4773d0fc355581b85694c36256dd0159ee3f",
+          "size": 4240,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d53f4773d0fc355581b85694c36256dd0159ee3f"
+        },
+        {
+          "path": "go.sum",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "3c73dbb4bb1185f76963ea39b1699688c58acfb9",
+          "size": 24298,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/3c73dbb4bb1185f76963ea39b1699688c58acfb9"
+        },
+        {
+          "path": "images",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "386e9ec7c58d8ab7ace4260785d265cf1e4d5091",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/386e9ec7c58d8ab7ace4260785d265cf1e4d5091"
+        },
+        {
+          "path": "images/demo.gif",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f76e7569b2efc7aa452df41632f85a5042a918e8",
+          "size": 168760,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f76e7569b2efc7aa452df41632f85a5042a918e8"
+        },
+        {
+          "path": "internal",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "8daa94039e1d378c31af348f9fe0df07d08ebc72",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/8daa94039e1d378c31af348f9fe0df07d08ebc72"
+        },
+        {
+          "path": "internal/agent",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "c864ff369dc5dfad53feeb0909d3d56723bb4de7",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/c864ff369dc5dfad53feeb0909d3d56723bb4de7"
+        },
+        {
+          "path": "internal/agent/download.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "20c1f311881812e3dff8505771bd4d78e9dff710",
+          "size": 6390,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/20c1f311881812e3dff8505771bd4d78e9dff710"
+        },
+        {
+          "path": "internal/agent/download_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "aaf0744c949c03f0e24b42e60baf96162cd74b75",
+          "size": 7905,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/aaf0744c949c03f0e24b42e60baf96162cd74b75"
+        },
+        {
+          "path": "internal/agent/platform.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "dec8d1866b8ca48d557fb7f1f8c2625bd38f0805",
+          "size": 2636,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/dec8d1866b8ca48d557fb7f1f8c2625bd38f0805"
+        },
+        {
+          "path": "internal/agent/platform_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "982b0ac6cfe5c00d969e3f8e7d942b3031f4cb58",
+          "size": 4136,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/982b0ac6cfe5c00d969e3f8e7d942b3031f4cb58"
+        },
+        {
+          "path": "internal/agent/queue.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b83d4f3e7a666f00b8a56be3d9e9e700cde60694",
+          "size": 3014,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b83d4f3e7a666f00b8a56be3d9e9e700cde60694"
+        },
+        {
+          "path": "internal/agent/queue_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "bfa1939712489bce8db09b06469bbdad9de40300",
+          "size": 6092,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/bfa1939712489bce8db09b06469bbdad9de40300"
+        },
+        {
+          "path": "internal/agent/token.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f4b0e33acf35ec118825e625306dedcad919b125",
+          "size": 4079,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f4b0e33acf35ec118825e625306dedcad919b125"
+        },
+        {
+          "path": "internal/agent/token_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "bf350dcb0f760b0ea5ff53e699f1456b7d4ab3df",
+          "size": 7383,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/bf350dcb0f760b0ea5ff53e699f1456b7d4ab3df"
+        },
+        {
+          "path": "internal/annotation",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "42db97ce3db6445d911e912632de5c45321ff952",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/42db97ce3db6445d911e912632de5c45321ff952"
+        },
+        {
+          "path": "internal/annotation/annotation.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8e1f5a9d14875e86b56b39a58dabc7ac9d9eaada",
+          "size": 272,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8e1f5a9d14875e86b56b39a58dabc7ac9d9eaada"
+        },
+        {
+          "path": "internal/annotation/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8ac0523831374b4ecaf7235c7c54157ddfcb53cf",
+          "size": 780,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8ac0523831374b4ecaf7235c7c54157ddfcb53cf"
+        },
+        {
+          "path": "internal/artifact",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "660464d957fbb0dbe763afcc874362bdda6d6115",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/660464d957fbb0dbe763afcc874362bdda6d6115"
+        },
+        {
+          "path": "internal/artifact/artifact.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e63ea1279b585eee287a2b1d8678a3279a5cfca0",
+          "size": 558,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e63ea1279b585eee287a2b1d8678a3279a5cfca0"
+        },
+        {
+          "path": "internal/artifact/download.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "675bad12b4d1b206fc6ebe555a2f7711b39c99c6",
+          "size": 1859,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/675bad12b4d1b206fc6ebe555a2f7711b39c99c6"
+        },
+        {
+          "path": "internal/artifact/download_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "667cca00b7dd57b2ada34b99ef79f4d1383755ad",
+          "size": 1749,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/667cca00b7dd57b2ada34b99ef79f4d1383755ad"
+        },
+        {
+          "path": "internal/artifact/list.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "521416c4ce1081a9d6dc9c212e31b7ef281ded14",
+          "size": 3233,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/521416c4ce1081a9d6dc9c212e31b7ef281ded14"
+        },
+        {
+          "path": "internal/artifact/list_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "17c411e2ac659b93495aba41c5c97e3a92195f91",
+          "size": 11792,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/17c411e2ac659b93495aba41c5c97e3a92195f91"
+        },
+        {
+          "path": "internal/artifact/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fb53ef269aacdd4e65b5938f401204bbf855b885",
+          "size": 494,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fb53ef269aacdd4e65b5938f401204bbf855b885"
+        },
+        {
+          "path": "internal/build",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "e5fd83ebe35545328b6468e09e0ca6523367e263",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/e5fd83ebe35545328b6468e09e0ca6523367e263"
+        },
+        {
+          "path": "internal/build/build.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4ffc1fad450b62f06d96c4456df85717ccfb7379",
+          "size": 97,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4ffc1fad450b62f06d96c4456df85717ccfb7379"
+        },
+        {
+          "path": "internal/build/resolver",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "db7992962bf4b33cfe84360a1d780eb7b13d78ed",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/db7992962bf4b33cfe84360a1d780eb7b13d78ed"
+        },
+        {
+          "path": "internal/build/resolver/cli.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "96b920711032e3c2990abd8302b2cdf3355f0542",
+          "size": 2037,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/96b920711032e3c2990abd8302b2cdf3355f0542"
+        },
+        {
+          "path": "internal/build/resolver/cli_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f7c988b7df9cac72c4744d706ad1cdcc4aebebd0",
+          "size": 3523,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f7c988b7df9cac72c4744d706ad1cdcc4aebebd0"
+        },
+        {
+          "path": "internal/build/resolver/options",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "111108b2167d804a7ab02474c4a2817731352f80",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/111108b2167d804a7ab02474c4a2817731352f80"
+        },
+        {
+          "path": "internal/build/resolver/options/options.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "79f9a7ba1a450e2b023b3c086258377c9ce0e044",
+          "size": 2852,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/79f9a7ba1a450e2b023b3c086258377c9ce0e044"
+        },
+        {
+          "path": "internal/build/resolver/options/options_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8823de9013019249068aeb94c0f753247e48c37a",
+          "size": 1991,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8823de9013019249068aeb94c0f753247e48c37a"
+        },
+        {
+          "path": "internal/build/resolver/resolver.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "cf42504aaf28d3924a26730e7f598c350bc67538",
+          "size": 1492,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/cf42504aaf28d3924a26730e7f598c350bc67538"
+        },
+        {
+          "path": "internal/build/resolver/url.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0d80ce7f5f62c5d7abf2c81c300688c12c75b3b8",
+          "size": 925,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0d80ce7f5f62c5d7abf2c81c300688c12c75b3b8"
+        },
+        {
+          "path": "internal/build/resolver/with_options.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f89ca9da1325d2f4f27d3000e50b9e0735987eb3",
+          "size": 1445,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f89ca9da1325d2f4f27d3000e50b9e0735987eb3"
+        },
+        {
+          "path": "internal/build/resolver/with_options_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "387de04ac423dc49b0feb05e41a2c3ab1c3c577c",
+          "size": 1718,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/387de04ac423dc49b0feb05e41a2c3ab1c3c577c"
+        },
+        {
+          "path": "internal/build/state",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "62ec95a02a74318cb8565af82edf6274719ad222",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/62ec95a02a74318cb8565af82edf6274719ad222"
+        },
+        {
+          "path": "internal/build/state/state.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a2e5ec7389ba5e1c47640d9c63c581bece95b56f",
+          "size": 637,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a2e5ec7389ba5e1c47640d9c63c581bece95b56f"
+        },
+        {
+          "path": "internal/build/state/state_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b4823aa78d4e8d5ec1ad5ed3c4373437bb291bad",
+          "size": 1776,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b4823aa78d4e8d5ec1ad5ed3c4373437bb291bad"
+        },
+        {
+          "path": "internal/build/view",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "e76b54e4e2b400d5db61de8f4502ffa79bf36434",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/e76b54e4e2b400d5db61de8f4502ffa79bf36434"
+        },
+        {
+          "path": "internal/build/view/shared",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "49d56bf396eb4aaed7c2cddfbb02af1bc6dbc546",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/49d56bf396eb4aaed7c2cddfbb02af1bc6dbc546"
+        },
+        {
+          "path": "internal/build/view/shared/summary.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "685047ad6fe0e37146c105142253abb45b367173",
+          "size": 735,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/685047ad6fe0e37146c105142253abb45b367173"
+        },
+        {
+          "path": "internal/build/view/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b43b75bf161c165868d071dc72f8a94e532a3062",
+          "size": 6386,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b43b75bf161c165868d071dc72f8a94e532a3062"
+        },
+        {
+          "path": "internal/build/view/view_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "20293bbecb1d8b5668a0b6d292ed36628a384a62",
+          "size": 4235,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/20293bbecb1d8b5668a0b6d292ed36628a384a62"
+        },
+        {
+          "path": "internal/build/watch",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "58d507e749d3a8d2db70edcbc781df05d09e86e3",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/58d507e749d3a8d2db70edcbc781df05d09e86e3"
+        },
+        {
+          "path": "internal/build/watch/job.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b02e57c3dd460e183f1eb510d2f28a5206bce8e2",
+          "size": 1935,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b02e57c3dd460e183f1eb510d2f28a5206bce8e2"
+        },
+        {
+          "path": "internal/build/watch/promised.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fbb687f519dcccaf5b2790c7904cf26d58efada1",
+          "size": 1829,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fbb687f519dcccaf5b2790c7904cf26d58efada1"
+        },
+        {
+          "path": "internal/build/watch/promised_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1db00e857d4d0f61ca03d6bf68aff45f7bcb6da2",
+          "size": 2428,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1db00e857d4d0f61ca03d6bf68aff45f7bcb6da2"
+        },
+        {
+          "path": "internal/build/watch/tracker.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "55da141bbd88987d8176593bcb608b81cd9f40e9",
+          "size": 7222,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/55da141bbd88987d8176593bcb608b81cd9f40e9"
+        },
+        {
+          "path": "internal/build/watch/tracker_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "062a24b3fa60e8a8456ac2e0c74444ff825f4084",
+          "size": 26095,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/062a24b3fa60e8a8456ac2e0c74444ff825f4084"
+        },
+        {
+          "path": "internal/build/watch/watch.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "87036bee81b8d89bc17b1e7990300ab2c2492b8a",
+          "size": 3104,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/87036bee81b8d89bc17b1e7990300ab2c2492b8a"
+        },
+        {
+          "path": "internal/build/watch/watch_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a2609287c4c1479cea41c41f8318864ade77afe3",
+          "size": 6696,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a2609287c4c1479cea41c41f8318864ade77afe3"
+        },
+        {
+          "path": "internal/cli",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "09ccfae406b9f808a66afa7a4db66d7c7fe29145",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/09ccfae406b9f808a66afa7a4db66d7c7fe29145"
+        },
+        {
+          "path": "internal/cli/context.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c1f8b06b0c8d9ba1221148b586a7c8400a863931",
+          "size": 532,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/c1f8b06b0c8d9ba1221148b586a7c8400a863931"
+        },
+        {
+          "path": "internal/cluster",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "c3caf2d9426fd713b48699fa211fd3eca151cced",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/c3caf2d9426fd713b48699fa211fd3eca151cced"
+        },
+        {
+          "path": "internal/cluster/query.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "881180890cbdc73039368bf8fc0f4fffc29951ec",
+          "size": 1298,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/881180890cbdc73039368bf8fc0f4fffc29951ec"
+        },
+        {
+          "path": "internal/cluster/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4f0e0a59e38f4572b26d4c065d1e9bdfbb5d4136",
+          "size": 2133,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4f0e0a59e38f4572b26d4c065d1e9bdfbb5d4136"
+        },
+        {
+          "path": "internal/config",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "5caf2ac050a236f2a0980e8b120a5343fda969d5",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/5caf2ac050a236f2a0980e8b120a5343fda969d5"
+        },
+        {
+          "path": "internal/config/config.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5b78f14959646f8871fb688a7424bf64bbabdaaf",
+          "size": 17435,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5b78f14959646f8871fb688a7424bf64bbabdaaf"
+        },
+        {
+          "path": "internal/config/config_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6cabc7b45c6546edf51df419ee29fbf150a22a94",
+          "size": 20888,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6cabc7b45c6546edf51df419ee29fbf150a22a94"
+        },
+        {
+          "path": "internal/emoji",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "d3c8132f4599b2d3e30f4c951318e2fa0aec028b",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/d3c8132f4599b2d3e30f4c951318e2fa0aec028b"
+        },
+        {
+          "path": "internal/emoji/emoji.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c6ee3538f1ef42850083bef5b929f838588f4734",
+          "size": 2065,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/c6ee3538f1ef42850083bef5b929f838588f4734"
+        },
+        {
+          "path": "internal/emoji/emoji_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "46fb93b08f8d8adeb59edbc888437d4dbf495b66",
+          "size": 1810,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/46fb93b08f8d8adeb59edbc888437d4dbf495b66"
+        },
+        {
+          "path": "internal/errors",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "e0737139828b93327ff20b38177b29bd716adac4",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/e0737139828b93327ff20b38177b29bd716adac4"
+        },
+        {
+          "path": "internal/errors/README.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "44ad14cc2ddcc79158ee9b2358aaebfd7f1af70a",
+          "size": 2810,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/44ad14cc2ddcc79158ee9b2358aaebfd7f1af70a"
+        },
+        {
+          "path": "internal/errors/api.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ed56b0995c19b2be564ca27ab87a86f2aa20e894",
+          "size": 4258,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/ed56b0995c19b2be564ca27ab87a86f2aa20e894"
+        },
+        {
+          "path": "internal/errors/api_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "e41475ae9d031e4e6b43b4c911578f3bcadc3eb9",
+          "size": 5699,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/e41475ae9d031e4e6b43b4c911578f3bcadc3eb9"
+        },
+        {
+          "path": "internal/errors/errors.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "168f1b3e8e831920b10a140e6d488de36518ec47",
+          "size": 10262,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/168f1b3e8e831920b10a140e6d488de36518ec47"
+        },
+        {
+          "path": "internal/errors/errors_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5b6295db482129c1baf4fb370bd38ae5ea5aca83",
+          "size": 7196,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5b6295db482129c1baf4fb370bd38ae5ea5aca83"
+        },
+        {
+          "path": "internal/errors/handler.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b1d5d741334d9233d71f22bcca0b840c66dac60c",
+          "size": 6958,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b1d5d741334d9233d71f22bcca0b840c66dac60c"
+        },
+        {
+          "path": "internal/errors/handler_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "295a87150b12bb157119b34865eddf6a850f2ef8",
+          "size": 8389,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/295a87150b12bb157119b34865eddf6a850f2ef8"
+        },
+        {
+          "path": "internal/graphql",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "cc4eddcfb78dcfd53fbc2b57f3595bf73396456f",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/cc4eddcfb78dcfd53fbc2b57f3595bf73396456f"
+        },
+        {
+          "path": "internal/graphql/client.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b9b3b9e7dc89e9619f56815e8f4d6d975c3f970c",
+          "size": 2526,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b9b3b9e7dc89e9619f56815e8f4d6d975c3f970c"
+        },
+        {
+          "path": "internal/graphql/client_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9ffc5b00ad7d1e13797b0c520447eba6ba2483be",
+          "size": 2276,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9ffc5b00ad7d1e13797b0c520447eba6ba2483be"
+        },
+        {
+          "path": "internal/graphql/schema_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0dbb69754cfa651f3ba0baa5c3470cec061fe45a",
+          "size": 1772,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0dbb69754cfa651f3ba0baa5c3470cec061fe45a"
+        },
+        {
+          "path": "internal/http",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "5b6684beeec64b9d91caff25b9398c0de85c2b33",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/5b6684beeec64b9d91caff25b9398c0de85c2b33"
+        },
+        {
+          "path": "internal/http/README.md",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a0b39ae60a187be1506cbd4c120c4aaaa5d46e04",
+          "size": 1838,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a0b39ae60a187be1506cbd4c120c4aaaa5d46e04"
+        },
+        {
+          "path": "internal/http/client.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "89744d82aaa0275239ec3b62ea28b05c9ae40f3b",
+          "size": 6342,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/89744d82aaa0275239ec3b62ea28b05c9ae40f3b"
+        },
+        {
+          "path": "internal/http/client_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b5187de228f3187927db660f73424e4737dbf642",
+          "size": 8791,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b5187de228f3187927db660f73424e4737dbf642"
+        },
+        {
+          "path": "internal/http/ratelimit.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6a5891186745b0f61f80a26a9a65f18fbe9aa643",
+          "size": 3456,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6a5891186745b0f61f80a26a9a65f18fbe9aa643"
+        },
+        {
+          "path": "internal/http/ratelimit_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f4816ddd0b3a7724a266957dd5440e3cc26a2525",
+          "size": 8069,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f4816ddd0b3a7724a266957dd5440e3cc26a2525"
+        },
+        {
+          "path": "internal/http/refresh_persistence_unix_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8bd643c3ed5d0bb5efbe3004a8c1687a6af8d82f",
+          "size": 5346,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8bd643c3ed5d0bb5efbe3004a8c1687a6af8d82f"
+        },
+        {
+          "path": "internal/http/refresh_process_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a626589703dbc75a010561177eb859597cf1600c",
+          "size": 3365,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a626589703dbc75a010561177eb859597cf1600c"
+        },
+        {
+          "path": "internal/http/refresh_transport.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fa63a1086c16c2b7643fdafb8f5bb6495173d957",
+          "size": 10533,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fa63a1086c16c2b7643fdafb8f5bb6495173d957"
+        },
+        {
+          "path": "internal/http/refresh_transport_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "67275fa68129c55956c06c120a7eb374788b82a5",
+          "size": 22587,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/67275fa68129c55956c06c120a7eb374788b82a5"
+        },
+        {
+          "path": "internal/io",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "96b8dc583a8e6b811ddf22b65e80aead7fdad7e2",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/96b8dc583a8e6b811ddf22b65e80aead7fdad7e2"
+        },
+        {
+          "path": "internal/io/confirm.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1ebaafe468b62ea3c4a53989f31da5831e5f90e6",
+          "size": 1284,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1ebaafe468b62ea3c4a53989f31da5831e5f90e6"
+        },
+        {
+          "path": "internal/io/input.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "94820b4c3498705570b3bb82c61a8b9bf62dcd22",
+          "size": 443,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/94820b4c3498705570b3bb82c61a8b9bf62dcd22"
+        },
+        {
+          "path": "internal/io/pager.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "648b414eacb49f689d0e3e0f2877b5b8168a4341",
+          "size": 2454,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/648b414eacb49f689d0e3e0f2877b5b8168a4341"
+        },
+        {
+          "path": "internal/io/pager_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1c830140b4a17b98288d91006b05e192b399a2ee",
+          "size": 6646,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1c830140b4a17b98288d91006b05e192b399a2ee"
+        },
+        {
+          "path": "internal/io/progress.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9fa519717133f781d322927b20b5cbd9f426248a",
+          "size": 752,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9fa519717133f781d322927b20b5cbd9f426248a"
+        },
+        {
+          "path": "internal/io/progress_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8d2b5210927501da4f2dc85490fec3314b24e8e3",
+          "size": 1996,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8d2b5210927501da4f2dc85490fec3314b24e8e3"
+        },
+        {
+          "path": "internal/io/prompt.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "faafd75bdb285b51bf4facdbc992593d27de5245",
+          "size": 3744,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/faafd75bdb285b51bf4facdbc992593d27de5245"
+        },
+        {
+          "path": "internal/io/prompt_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ffd5372de5968b1ef3cef6868ba43a6db739c7d0",
+          "size": 966,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/ffd5372de5968b1ef3cef6868ba43a6db739c7d0"
+        },
+        {
+          "path": "internal/io/readline.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8b5046760a11a475fd3519a0526377e01445da19",
+          "size": 1387,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8b5046760a11a475fd3519a0526377e01445da19"
+        },
+        {
+          "path": "internal/io/spinner.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a7d165c3f8834b10f1285c7a2e8ca4692673e6a6",
+          "size": 1257,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a7d165c3f8834b10f1285c7a2e8ca4692673e6a6"
+        },
+        {
+          "path": "internal/io/spinner_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a035dc1db77f95a74a0a1bc039e25b6f9616803d",
+          "size": 2391,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a035dc1db77f95a74a0a1bc039e25b6f9616803d"
+        },
+        {
+          "path": "internal/io/terminal.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "487f7804ae1960561bd9e2e9267ab1d38f06e100",
+          "size": 550,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/487f7804ae1960561bd9e2e9267ab1d38f06e100"
+        },
+        {
+          "path": "internal/job",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "49ab5dfb2fc448d0d8e26e9deeb9b0d69307893a",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/49ab5dfb2fc448d0d8e26e9deeb9b0d69307893a"
+        },
+        {
+          "path": "internal/job/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9e77635edb5ed67532344c43ca02762c54c43c93",
+          "size": 459,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9e77635edb5ed67532344c43ca02762c54c43c93"
+        },
+        {
+          "path": "internal/pipeline",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "0581874ff3a32358583dcfd9e81caef682218c34",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/0581874ff3a32358583dcfd9e81caef682218c34"
+        },
+        {
+          "path": "internal/pipeline/pipeline.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6f446d24ceac986ec861009f9c1de937ac6a4b8c",
+          "size": 158,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6f446d24ceac986ec861009f9c1de937ac6a4b8c"
+        },
+        {
+          "path": "internal/pipeline/resolver",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "878d758964c1a554ae97c766d129741c0e6a5514",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/878d758964c1a554ae97c766d129741c0e6a5514"
+        },
+        {
+          "path": "internal/pipeline/resolver/cli.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "68ab4f8c6aa21d9d87679d54ee2caf3cc15bf9c7",
+          "size": 2453,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/68ab4f8c6aa21d9d87679d54ee2caf3cc15bf9c7"
+        },
+        {
+          "path": "internal/pipeline/resolver/cli_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d415cf9de8a91a7b7d74064e71e82a0c2a1d3d2b",
+          "size": 2695,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d415cf9de8a91a7b7d74064e71e82a0c2a1d3d2b"
+        },
+        {
+          "path": "internal/pipeline/resolver/config.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "eecc44687e08854d9a6e65c28007dee2fcaf603c",
+          "size": 416,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/eecc44687e08854d9a6e65c28007dee2fcaf603c"
+        },
+        {
+          "path": "internal/pipeline/resolver/config_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "bb49875ec89842d123f57f7add49ede69ef8c289",
+          "size": 1803,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/bb49875ec89842d123f57f7add49ede69ef8c289"
+        },
+        {
+          "path": "internal/pipeline/resolver/flag.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "59ac365282b5d046bf1ae040ebb3314bc2306f5f",
+          "size": 1020,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/59ac365282b5d046bf1ae040ebb3314bc2306f5f"
+        },
+        {
+          "path": "internal/pipeline/resolver/flag_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "4c23115399743d8d00b3d6649cd75ad3fb55a144",
+          "size": 3508,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/4c23115399743d8d00b3d6649cd75ad3fb55a144"
+        },
+        {
+          "path": "internal/pipeline/resolver/picker.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "767e8ab20b74f9edbc5a9d2dafc86edea9614315",
+          "size": 2846,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/767e8ab20b74f9edbc5a9d2dafc86edea9614315"
+        },
+        {
+          "path": "internal/pipeline/resolver/picker_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0fa8b080251a2257262cd9b54e9ae2dc85c2f061",
+          "size": 2639,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0fa8b080251a2257262cd9b54e9ae2dc85c2f061"
+        },
+        {
+          "path": "internal/pipeline/resolver/repository.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "307b209320ecf7ff7e0797f3f1be0eee0b8d675e",
+          "size": 3826,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/307b209320ecf7ff7e0797f3f1be0eee0b8d675e"
+        },
+        {
+          "path": "internal/pipeline/resolver/repository_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d9b708a4b2da7863cf3e7e14ce947f02ee1608e9",
+          "size": 4940,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d9b708a4b2da7863cf3e7e14ce947f02ee1608e9"
+        },
+        {
+          "path": "internal/pipeline/resolver/resolver.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9f817a9c0b02301d0b38863c32bb13a8439d1112",
+          "size": 2032,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9f817a9c0b02301d0b38863c32bb13a8439d1112"
+        },
+        {
+          "path": "internal/pipeline/resolver/resolver_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "29fce6c1195ae39cdbbb733a3e451f3c52ee95f5",
+          "size": 2437,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/29fce6c1195ae39cdbbb733a3e451f3c52ee95f5"
+        },
+        {
+          "path": "internal/pipeline/setup",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "0f773e4917a246eb5fc32f24fb316325d0ac29e8",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/0f773e4917a246eb5fc32f24fb316325d0ac29e8"
+        },
+        {
+          "path": "internal/pipeline/setup/setup.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b7a81c31b40d50ef1a1932b62cd899e64471b173",
+          "size": 7738,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b7a81c31b40d50ef1a1932b62cd899e64471b173"
+        },
+        {
+          "path": "internal/pipeline/setup/setup_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f4dec7f799d71147745969f2776cef4131264cde",
+          "size": 5339,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f4dec7f799d71147745969f2776cef4131264cde"
+        },
+        {
+          "path": "internal/preflight",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "ac66dd4f65aa7b91c48d1c6dc132ec8c840ff0f9",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/ac66dd4f65aa7b91c48d1c6dc132ec8c840ff0f9"
+        },
+        {
+          "path": "internal/preflight/branch_build.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "44f404cd2808bdc757781b3e6cefe52ea0cf1a4a",
+          "size": 6063,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/44f404cd2808bdc757781b3e6cefe52ea0cf1a4a"
+        },
+        {
+          "path": "internal/preflight/branch_build_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "13e5c6d0d0b63a4287473b2b8115d75971c18d81",
+          "size": 2172,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/13e5c6d0d0b63a4287473b2b8115d75971c18d81"
+        },
+        {
+          "path": "internal/preflight/cleanup.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "7f1a24b90ea0bee95942ae8af4e675833facc77a",
+          "size": 1304,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/7f1a24b90ea0bee95942ae8af4e675833facc77a"
+        },
+        {
+          "path": "internal/preflight/cleanup_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "540d9d8d636f7b062519f0e6067b1319c1e39837",
+          "size": 2350,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/540d9d8d636f7b062519f0e6067b1319c1e39837"
+        },
+        {
+          "path": "internal/preflight/exit_policy.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ebae63bf7086d700081789ff3ccceae72a82079a",
+          "size": 1238,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/ebae63bf7086d700081789ff3ccceae72a82079a"
+        },
+        {
+          "path": "internal/preflight/git.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b6cfa2da40e7da55fd27406c72f617be167ec533",
+          "size": 3162,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b6cfa2da40e7da55fd27406c72f617be167ec533"
+        },
+        {
+          "path": "internal/preflight/run_summary.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "45cc5d9f007efcab8927fee2aada199c07a62928",
+          "size": 4910,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/45cc5d9f007efcab8927fee2aada199c07a62928"
+        },
+        {
+          "path": "internal/preflight/run_summary_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9ab6605228913b6b6815ecbfa780d5b89c56e04b",
+          "size": 1633,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9ab6605228913b6b6815ecbfa780d5b89c56e04b"
+        },
+        {
+          "path": "internal/preflight/snapshot.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9563310bcb8f0913a66a577d2a765a4969d1e8c9",
+          "size": 4906,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9563310bcb8f0913a66a577d2a765a4969d1e8c9"
+        },
+        {
+          "path": "internal/preflight/snapshot_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a05f4a3259e3030c1631624b979844c1ca898b0b",
+          "size": 13479,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a05f4a3259e3030c1631624b979844c1ca898b0b"
+        },
+        {
+          "path": "internal/programstatus",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "020d4f70655ae6b0231b4aa14c6cd51af21148ae",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/020d4f70655ae6b0231b4aa14c6cd51af21148ae"
+        },
+        {
+          "path": "internal/programstatus/programstatus.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8ba7e7a6b5db19165347da8a33ba7a606e84da40",
+          "size": 3160,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8ba7e7a6b5db19165347da8a33ba7a606e84da40"
+        },
+        {
+          "path": "internal/programstatus/programstatus_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9f62ec9ee2717cd76d0cefc4d5614b91475c5f0b",
+          "size": 3989,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9f62ec9ee2717cd76d0cefc4d5614b91475c5f0b"
+        },
+        {
+          "path": "internal/secret",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "88643c0d4bd448d36cc5566f34ba2fc2999e2713",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/88643c0d4bd448d36cc5566f34ba2fc2999e2713"
+        },
+        {
+          "path": "internal/secret/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "522fa52b5663279daf272fcd4722077960100adb",
+          "size": 670,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/522fa52b5663279daf272fcd4722077960100adb"
+        },
+        {
+          "path": "internal/selfupdate",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "ef2549efaf37ece9b18ee9b31dd2d467a8a1d228",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/ef2549efaf37ece9b18ee9b31dd2d467a8a1d228"
+        },
+        {
+          "path": "internal/selfupdate/selfupdate.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "78879b8f91324bfa804be393f740e97b2ead5aab",
+          "size": 8393,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/78879b8f91324bfa804be393f740e97b2ead5aab"
+        },
+        {
+          "path": "internal/selfupdate/selfupdate_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0279d957742afbc9039db8e759f320b61d234b2d",
+          "size": 6039,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0279d957742afbc9039db8e759f320b61d234b2d"
+        },
+        {
+          "path": "internal/team",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "9de4c93953015d8a57ab3d080e72555e68de2a92",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/9de4c93953015d8a57ab3d080e72555e68de2a92"
+        },
+        {
+          "path": "internal/team/view.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "760e6e338e893584af8a9adcbfac9fbe93c37885",
+          "size": 2474,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/760e6e338e893584af8a9adcbfac9fbe93c37885"
+        },
+        {
+          "path": "internal/team/view_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0210272793150943f76e915698c7628502d97a95",
+          "size": 3966,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0210272793150943f76e915698c7628502d97a95"
+        },
+        {
+          "path": "internal/util",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "a2c548d080800d239007b21725aca731e0ba1098",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/a2c548d080800d239007b21725aca731e0ba1098"
+        },
+        {
+          "path": "internal/util/util.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fc2680e58f53b39b1ab773086fa59802697f37b3",
+          "size": 544,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fc2680e58f53b39b1ab773086fa59802697f37b3"
+        },
+        {
+          "path": "internal/validation",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "5ee77f6a5071fc589d2caa792b648de7eea1b613",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/5ee77f6a5071fc589d2caa792b648de7eea1b613"
+        },
+        {
+          "path": "internal/validation/errors.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "be23b9776031560f41c929c0d38861dbb1e03ac7",
+          "size": 446,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/be23b9776031560f41c929c0d38861dbb1e03ac7"
+        },
+        {
+          "path": "internal/validation/rule.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "20fc9516d1b3d3d6ef690be355e32eb5cf14273a",
+          "size": 79,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/20fc9516d1b3d3d6ef690be355e32eb5cf14273a"
+        },
+        {
+          "path": "internal/validation/validator.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f6e8e2b61f1f10ae3c7c737a223b44b7947fd600",
+          "size": 2222,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f6e8e2b61f1f10ae3c7c737a223b44b7947fd600"
+        },
+        {
+          "path": "internal/validation/validator_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "d7987a2dccbcfd2e95a7471289cf5903f1302a67",
+          "size": 6947,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/d7987a2dccbcfd2e95a7471289cf5903f1302a67"
+        },
+        {
+          "path": "lefthook.yml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fd7b1aafa4f9d97293369c48d05a5b018101e207",
+          "size": 641,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fd7b1aafa4f9d97293369c48d05a5b018101e207"
+        },
+        {
+          "path": "main.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6afb9dfef2d95bb675e9da753e7ba8d2962b48a1",
+          "size": 23252,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6afb9dfef2d95bb675e9da753e7ba8d2962b48a1"
+        },
+        {
+          "path": "main_environment_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "48e9fe89103da95be51f40615b144810cbf6cd91",
+          "size": 7073,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/48e9fe89103da95be51f40615b144810cbf6cd91"
+        },
+        {
+          "path": "main_help_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "c4269e96470d64169149f9a964c34bce8cd72697",
+          "size": 9573,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/c4269e96470d64169149f9a964c34bce8cd72697"
+        },
+        {
+          "path": "main_list_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a4a97e6f2b3c23fd5af9eb9903c1530235443a9a",
+          "size": 5045,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a4a97e6f2b3c23fd5af9eb9903c1530235443a9a"
+        },
+        {
+          "path": "main_package_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "ce37b2a23d27244dca65b7b7965f9c3fadca1f58",
+          "size": 7807,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/ce37b2a23d27244dca65b7b7965f9c3fadca1f58"
+        },
+        {
+          "path": "main_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fe14c7da0bc8a4b12de40cdb513d7a6c306a8985",
+          "size": 72849,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fe14c7da0bc8a4b12de40cdb513d7a6c306a8985"
+        },
+        {
+          "path": "mise.lock",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "74c66732cf48dafc4da9143019d6dc839adf98a4",
+          "size": 8785,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/74c66732cf48dafc4da9143019d6dc839adf98a4"
+        },
+        {
+          "path": "mise.release.lock",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "68cc77062a8e2646427183fbffc756d0a95e8575",
+          "size": 6900,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/68cc77062a8e2646427183fbffc756d0a95e8575"
+        },
+        {
+          "path": "mise.release.toml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "51825d94b48961adf41626264e3b03eaf28d5ea7",
+          "size": 166,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/51825d94b48961adf41626264e3b03eaf28d5ea7"
+        },
+        {
+          "path": "mise.toml",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "1f28f5a604766ef2710f921562fcd5cdf761c880",
+          "size": 1881,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/1f28f5a604766ef2710f921562fcd5cdf761c880"
+        },
+        {
+          "path": "pkg",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "1a2811f72bdfb60baeae7fbe190e53435f28b013",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/1a2811f72bdfb60baeae7fbe190e53435f28b013"
+        },
+        {
+          "path": "pkg/analytics",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "bd0176228615dc389f66bf531b631937bfd1a4d6",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/bd0176228615dc389f66bf531b631937bfd1a4d6"
+        },
+        {
+          "path": "pkg/analytics/analytics.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a986cc4f70c6c9ced3d43df4463bc07ca86e7f8f",
+          "size": 2884,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a986cc4f70c6c9ced3d43df4463bc07ca86e7f8f"
+        },
+        {
+          "path": "pkg/analytics/analytics_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "9a2dc6ee143617a8d72cd983a3a8ba99b2335eec",
+          "size": 3393,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/9a2dc6ee143617a8d72cd983a3a8ba99b2335eec"
+        },
+        {
+          "path": "pkg/analytics/logger.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "28216e6b4beb1bdc645c57fdb63e7053001022de",
+          "size": 393,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/28216e6b4beb1bdc645c57fdb63e7053001022de"
+        },
+        {
+          "path": "pkg/cmd",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "c25d6ae820494162e54b9e211a3049ce48767884",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/c25d6ae820494162e54b9e211a3049ce48767884"
+        },
+        {
+          "path": "pkg/cmd/factory",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "a4dd083d804f8fe50f5b1b5140c31c9c329d18d4",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/a4dd083d804f8fe50f5b1b5140c31c9c329d18d4"
+        },
+        {
+          "path": "pkg/cmd/factory/factory.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "256d8ce7ef3ca2584a28cf05d3faff1465115885",
+          "size": 11668,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/256d8ce7ef3ca2584a28cf05d3faff1465115885"
+        },
+        {
+          "path": "pkg/cmd/factory/factory_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "71d688649e235f6f76eb969c7422b507580489fa",
+          "size": 47846,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/71d688649e235f6f76eb969c7422b507580489fa"
+        },
+        {
+          "path": "pkg/cmd/factory/repository.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a3c2635f6647f14a1d87f8ad3f90f4ca2a8b9dc3",
+          "size": 1522,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a3c2635f6647f14a1d87f8ad3f90f4ca2a8b9dc3"
+        },
+        {
+          "path": "pkg/cmd/validation",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "fec96474e384b18d742732837a16c44ef58ec300",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/fec96474e384b18d742732837a16c44ef58ec300"
+        },
+        {
+          "path": "pkg/cmd/validation/config.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "650c1491d4bee30a2c5a7cbc4d702a4e5efb3d75",
+          "size": 2406,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/650c1491d4bee30a2c5a7cbc4d702a4e5efb3d75"
+        },
+        {
+          "path": "pkg/cmd/validation/config_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "08cf7feceb598e62844e12dd5df86fa3daa4c740",
+          "size": 4933,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/08cf7feceb598e62844e12dd5df86fa3daa4c740"
+        },
+        {
+          "path": "pkg/keyring",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "3669d60b1bb841197759e04f85f3285f08cb618d",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/3669d60b1bb841197759e04f85f3285f08cb618d"
+        },
+        {
+          "path": "pkg/keyring/coordination.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "a1d1b01995388c379b0b415c41cdc4d1a2930a72",
+          "size": 2982,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/a1d1b01995388c379b0b415c41cdc4d1a2930a72"
+        },
+        {
+          "path": "pkg/keyring/coordination_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "dbca3f91040488c93e1be470fd03a11fc3f3cf10",
+          "size": 11672,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/dbca3f91040488c93e1be470fd03a11fc3f3cf10"
+        },
+        {
+          "path": "pkg/keyring/coordination_unix.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "0f79f46bf143fc581d86f62a98a26929c074836d",
+          "size": 5298,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/0f79f46bf143fc581d86f62a98a26929c074836d"
+        },
+        {
+          "path": "pkg/keyring/coordination_unix_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "b811b5c95e5213838cf64ff0c8179054a28207e2",
+          "size": 8089,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/b811b5c95e5213838cf64ff0c8179054a28207e2"
+        },
+        {
+          "path": "pkg/keyring/coordination_windows.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "133d632bd8071edae6e6cb32deea1160c49b1f1a",
+          "size": 3903,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/133d632bd8071edae6e6cb32deea1160c49b1f1a"
+        },
+        {
+          "path": "pkg/keyring/keyring.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "65deb4e7988a1ef16a7956098ac80e3fd442e5d8",
+          "size": 21581,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/65deb4e7988a1ef16a7956098ac80e3fd442e5d8"
+        },
+        {
+          "path": "pkg/keyring/keyring_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "06f6397483c7880ddc0ae48ea69b015e6cbe0022",
+          "size": 20853,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/06f6397483c7880ddc0ae48ea69b015e6cbe0022"
+        },
+        {
+          "path": "pkg/keyring/owner_unix.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "f058a78fc6fd9bdfd83a5b61b13657d3d8833ca1",
+          "size": 218,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/f058a78fc6fd9bdfd83a5b61b13657d3d8833ca1"
+        },
+        {
+          "path": "pkg/keyring/owner_windows.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8c87ae3055b01757538a44c019f6d7cf58e359fe",
+          "size": 117,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8c87ae3055b01757538a44c019f6d7cf58e359fe"
+        },
+        {
+          "path": "pkg/oauth",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "8e97f4c9965311a64db69bbed5e22a72d29dbd51",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/8e97f4c9965311a64db69bbed5e22a72d29dbd51"
+        },
+        {
+          "path": "pkg/oauth/device_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "eb42634ec1d6fa729c1bdc2e10cd45b595be96b0",
+          "size": 8719,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/eb42634ec1d6fa729c1bdc2e10cd45b595be96b0"
+        },
+        {
+          "path": "pkg/oauth/oauth.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fb7c61415ed36499a8a2f797cc5bd03b88386392",
+          "size": 17236,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fb7c61415ed36499a8a2f797cc5bd03b88386392"
+        },
+        {
+          "path": "pkg/oauth/oauth_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "fcd68c7cc63d0397e2770519b0ba27ede9c646f4",
+          "size": 3874,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/fcd68c7cc63d0397e2770519b0ba27ede9c646f4"
+        },
+        {
+          "path": "pkg/oauth/refresh_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "6b589d9012d9cc68fab071eade45c36618f7c4aa",
+          "size": 3058,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/6b589d9012d9cc68fab071eade45c36618f7c4aa"
+        },
+        {
+          "path": "pkg/output",
+          "mode": "040000",
+          "type": "tree",
+          "sha": "686d7a903d886513357aa01a9bfd47ec2ced0f6b",
+          "url": "https://api.github.com/repos/buildkite/cli/git/trees/686d7a903d886513357aa01a9bfd47ec2ced0f6b"
+        },
+        {
+          "path": "pkg/output/color.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "eb8746c1c200b6a4461ef2521330dfe260c997fb",
+          "size": 639,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/eb8746c1c200b6a4461ef2521330dfe260c997fb"
+        },
+        {
+          "path": "pkg/output/flags.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "8fcd40e783deb9548988b09faebf99bf65e9633d",
+          "size": 788,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/8fcd40e783deb9548988b09faebf99bf65e9633d"
+        },
+        {
+          "path": "pkg/output/flags_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "2037b3bedfb609c5a6fb54f3d6567e3df0b1a474",
+          "size": 1048,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/2037b3bedfb609c5a6fb54f3d6567e3df0b1a474"
+        },
+        {
+          "path": "pkg/output/output.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "da9d34d0dc09c056218f4435ebba215680cd2b3e",
+          "size": 2116,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/da9d34d0dc09c056218f4435ebba215680cd2b3e"
+        },
+        {
+          "path": "pkg/output/output_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "51f93899680e0f8d17488e54f153c4e454c2af15",
+          "size": 1344,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/51f93899680e0f8d17488e54f153c4e454c2af15"
+        },
+        {
+          "path": "pkg/output/table.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "180963c3db5324d445158735a2e98d9efc9c6e2e",
+          "size": 7361,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/180963c3db5324d445158735a2e98d9efc9c6e2e"
+        },
+        {
+          "path": "pkg/output/table_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "af87f0aaec614c77b105926b9897f496aec35ffc",
+          "size": 11229,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/af87f0aaec614c77b105926b9897f496aec35ffc"
+        },
+        {
+          "path": "pkg/output/value.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "49050095f117e2b2cb7d1340ee2d49441c7807d3",
+          "size": 131,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/49050095f117e2b2cb7d1340ee2d49441c7807d3"
+        },
+        {
+          "path": "pkg/output/viewable.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "01140601066d459a264da16059b0e4cbae37f2fe",
+          "size": 734,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/01140601066d459a264da16059b0e4cbae37f2fe"
+        },
+        {
+          "path": "pkg/output/viewable_test.go",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "aacccb4cc6adce2bb492a7a6f432303c690fe504",
+          "size": 1696,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/aacccb4cc6adce2bb492a7a6f432303c690fe504"
+        },
+        {
+          "path": "renovate.json",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "5266b3f8d498e7a0955768d8ccbdc8c5bd514159",
+          "size": 1584,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/5266b3f8d498e7a0955768d8ccbdc8c5bd514159"
+        },
+        {
+          "path": "schema.graphql",
+          "mode": "100644",
+          "type": "blob",
+          "sha": "041b94dcc69cbbca2bec68f397d3c7315c53d087",
+          "size": 262876,
+          "url": "https://api.github.com/repos/buildkite/cli/git/blobs/041b94dcc69cbbca2bec68f397d3c7315c53d087"
+        }
+      ],
+      "truncated": false
+    }
+  }
+}

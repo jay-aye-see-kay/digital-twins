@@ -286,7 +286,7 @@ func TestIssueWebhooksWithheld(t *testing.T) {
 		{"its label deleted", h.as(world.Alice, http.MethodDelete, "/labels/question", ""), []string{"issues unlabeled W25", "label deleted"}},
 		{"its milestone deleted", h.as(world.Alice, http.MethodDelete, "/milestones/2", ""), []string{"issues demilestoned W25", "milestone deleted"}},
 		{"its type deleted", event("issue_type_deleted", fmt.Sprintf(`{"org":"acme","id":%s}`, bug)), []string{"issues untyped W87"}},
-		{"its assignee no longer a collaborator", issue("collaborator_removed", `"user":"bob"`), []string{"issues unassigned W205"}},
+		{"its assignee no longer a collaborator", issue("collaborator_removed", `"user":"bob"`), []string{"issues unassigned W205", "issues status_changed W84"}},
 		{"closed", h.as(world.Alice, http.MethodPatch, "/issues/2", `{"state":"closed"}`), []string{"issues closed", "issues status_changed W84"}},
 		{"for another reason", issue("issue_reason_changed", `"number":2,"reason":"not_planned"`), []string{"issues status_changed W83"}},
 		{"transferred", issue("issue_transferred", `"number":2,"to":"acme/api"`), []string{"issues transferred W82", "issues opened W82"}},

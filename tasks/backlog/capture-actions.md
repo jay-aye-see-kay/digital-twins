@@ -1,6 +1,6 @@
 # Capture GitHub Actions
 
-Needs test org: yes, with **alpha** and its `workflow` scope, in a repository of its own with Actions on. No admin, but for the webhooks, which take someone who can make one. The questions are [A1 to A22](../../docs/actions.md#open-questions); [card 147's sitting C](../ready/147-capture-checks.md) has A1 to A4, and card 299 answered some from public repositories, which isn't a recording.
+Needs test org: yes, with **alpha** and its `workflow` scope, in a repository of its own with Actions on. No admin, but for the webhooks, which take someone who can make one. The questions are [A1 to A22](../../docs/actions.md#open-questions); [card 147's sitting C](../ready/147-capture-checks.md) has A1 to A4. [What public repositories show](../../docs/public-ci.md) answers some already, and isn't a recording.
 
 A workflow of small jobs that sleep, on `workflow_dispatch`, read every few seconds over REST (`runs/{id}`, `runs/{id}/jobs`, `check-suites/{id}`, `commits/{ref}/check-runs`) and GraphQL (the suite and the rollup), whole answers kept:
 

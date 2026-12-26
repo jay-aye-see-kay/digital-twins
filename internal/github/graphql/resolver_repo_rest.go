@@ -214,8 +214,10 @@ func plainDescription(coord, d string) (string, error) {
 // ViewerCanCreateIssues is whether the viewer may open an issue: the
 // repository has issues on and isn't archived, the viewer isn't blocked by
 // its owner, and an App's installation has issues: write (believed, from
-// GitHub's docs on blocking and on the issues setting; issues aren't
-// modelled, so this is what would let one be opened).
+// GitHub's docs on blocking and on the issues setting). The page on blocking
+// says that they cannot "Open issues", so false is documented for someone
+// blocked, though the words of createIssue's refusal aren't
+// (docs/domain.md#blocks).
 func (rr repositoryResolver) ViewerCanCreateIssues(ctx context.Context, obj *model.Repository) (bool, error) {
 	if !obj.HasIssuesEnabled || obj.IsArchived {
 		return false, nil

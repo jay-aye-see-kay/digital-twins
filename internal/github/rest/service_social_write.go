@@ -32,10 +32,10 @@ import (
 // one takes itself (believed).
 var subscribeScopes = []orgdomain.Scope{"notifications", scopeRepo} //nolint:gochecknoglobals // a constant list
 
-// blockedSocial is the answer to a star, a watch or a follow that a block
+// blockedSocial is the answer to a star, a watch, a fork or a follow that a block
 // refuses: the repository's owner, or the user to follow, has blocked the
-// viewer (believed: 403, from GitHub's docs on blocking, "they can't star
-// or watch your repositories or follow you", whose API answer isn't
+// viewer (believed: 403, from GitHub's docs on blocking, they cannot "Fork,
+// watch, pin, or star your repositories" or "Follow you", whose API answer isn't
 // recorded; org-writes.sh's block pass would). GraphQL's FORBIDDEN words
 // it otherwise (msgBlockedSocial); both are believed.
 func (x *exchange) blockedSocial() error { return x.fail(http.StatusForbidden, "Forbidden") }

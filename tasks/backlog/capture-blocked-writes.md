@@ -22,3 +22,11 @@ Blocked by the author alone, in a repository of somebody else's:
 - Assigning the blocker, alone and with somebody else, by each API's own operation, by an update with a title too, and on a new issue: is the whole write refused, or the one assignee dropped? The blocker is then assigned by somebody else, and a set that keeps them is sent. The docs say only that they can't "assign you".
 - Asking the blocker to review: the docs don't list it, and the twin takes it.
 - What the docs don't list, and the twin takes: reacting to their issue or pull request itself, closing, labelling, merging or making a draft of it, resolving a thread on it, editing one's own comment on it, and replying to the blocker's thread on somebody else's pull request.
+
+What the block itself does ([the rules](../../docs/domain.md#blocks), all believed). Before it, assign the blocked user to an open issue, a closed one and a pull request in the blocker's repository, one of them with somebody else, and to one in the third account's; give the blocker write on the blocked user's repository, and there a star and an assignment. Read each before and after, an organisation's block and a user's own:
+
+- Do the assignments go, the pull request's and the closed issue's too? Does `updated_at` move, and is there an `unassigned` event in the timeline, and by whom?
+- Is the blocker off the blocked user's repository, and do their star and their assignment there go with it?
+- `POST .../forks` by the blocked user: its status and message, and which comes first, the block or a name already taken. Is a fork from before still there, a private repository's too?
+- A fork of a fork, by someone the root's owner blocked and the fork's owner didn't: the twin asks the owner of the repository being forked alone, and the pages don't say whether the root's counts.
+- Unblock: does anything come back?

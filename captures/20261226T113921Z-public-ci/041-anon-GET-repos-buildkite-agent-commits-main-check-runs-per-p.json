@@ -1,0 +1,196 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:46:09Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/buildkite/agent/commits/main/check-runs?per_page=100",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:46:09 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"5cb512178b6cc758e8d4b277d8714fd212e6afae44d67484c3668eb2da57d6fe\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "25"
+      ],
+      [
+        "x-ratelimit-used",
+        "35"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "content-length",
+        "3044"
+      ],
+      [
+        "x-github-request-id",
+        "F1F5:0CA9:37467A0:58016D6:6B2FA901"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "total_count": 1,
+      "check_runs": [
+        {
+          "id": 159462421675,
+          "name": "Plerion Code Security",
+          "node_id": "CR_kwDOAPlwHM8AAAAlILN0qw",
+          "head_sha": "11987879900ddc8e83d86862b951d3219b0f0275",
+          "external_id": "",
+          "url": "https://api.github.com/repos/buildkite/agent/check-runs/159462421675",
+          "html_url": "https://github.com/buildkite/agent/runs/159462421675",
+          "details_url": "https://au.app.plerion.com/code-security/scans/efcc76cb-0ba9-6faa-1d52-4f8dd586b0ca/findings",
+          "status": "completed",
+          "conclusion": "success",
+          "started_at": "2026-12-24T13:16:51Z",
+          "completed_at": "2026-12-24T13:16:51Z",
+          "output": {
+            "title": "<41 characters>",
+            "summary": "<182 characters>",
+            "text": null,
+            "annotations_count": 0
+          },
+          "check_suite": {
+            "id": 139277327813
+          },
+          "app": {
+            "id": 1274051,
+            "client_id": "Iv23liWmJeoM6gKaxq3r",
+            "slug": "plerion-code-security",
+            "node_id": "A_kwHOBYtlUs4AE3DD",
+            "owner": {
+              "login": "plerionhq",
+              "type": "Organization",
+              "id": 93021522
+            },
+            "name": "Plerion Code Security",
+            "description": "Find and fix security issues in code before deployment",
+            "html_url": "https://github.com/apps/plerion-code-security",
+            "created_at": "2025-05-14T06:56:50Z",
+            "updated_at": "2025-10-14T05:49:35Z",
+            "permissions": {
+              "actions": "read",
+              "checks": "write",
+              "contents": "write",
+              "emails": "read",
+              "metadata": "read",
+              "pull_requests": "write",
+              "secret_scanning_alerts": "write",
+              "security_events": "write"
+            },
+            "events": [
+              "check_suite",
+              "pull_request",
+              "push",
+              "repository",
+              "workflow_run"
+            ]
+          },
+          "pull_requests": [
+            {
+              "number": 1
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,150 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:50:50Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/buildkite/agent/contents/api/pipelines.go",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "content-length",
+        "2868"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:50:50 GMT"
+      ],
+      [
+        "etag",
+        "\"323c8479f074c4b66426c1773e4379885e05e8e6\""
+      ],
+      [
+        "last-modified",
+        "Thu, 24 Dec 2026 08:12:01 GMT"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "vary",
+        "Accept, Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "7"
+      ],
+      [
+        "x-ratelimit-used",
+        "53"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F218:0C27:16A40F5:2401DAC:6B2FAA1A"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "name": "pipelines.go",
+      "path": "api/pipelines.go",
+      "sha": "323c8479f074c4b66426c1773e4379885e05e8e6",
+      "size": 1504,
+      "url": "https://api.github.com/repos/buildkite/agent/contents/api/pipelines.go?ref=main",
+      "html_url": "https://github.com/buildkite/agent/blob/main/api/pipelines.go",
+      "type": "file",
+      "content": "cGFja2FnZSBhcGkKCmltcG9ydCAoCgkiY29udGV4dCIKCSJmbXQiCikKCi8v\nIFBpcGVsaW5lQ2hhbmdlIHJlcHJlc2VudHMgYSBCdWlsZGtpdGUgQWdlbnQg\nQVBJIFBpcGVsaW5lQ2hhbmdlCnR5cGUgUGlwZWxpbmVDaGFuZ2Ugc3RydWN0\nIHsKCS8vIFVVSUQgaWRlbnRpZmllcyB0aGlzIHBpcGVsaW5lIGNoYW5nZS4g\nV2Uga2VlcCB0aGlzIGNvbnN0YW50IGR1cmluZwoJLy8gcmV0cnkgbG9vcHMg\nc28gdGhhdCB3b3JrIGlzIG5vdCByZXBlYXRlZCBvbiB0aGUgQVBJIHNlcnZl\ncgoJVVVJRCAgICAgc3RyaW5nIGBqc29uOiJ1dWlkImAKCVBpcGVsaW5lIGFu\neSAgICBganNvbjoicGlwZWxpbmUiYAoJUmVwbGFjZSAgYm9vbCAgIGBqc29u\nOiJyZXBsYWNlLG9taXRlbXB0eSJgCn0KCnR5cGUgUGlwZWxpbmVVcGxvYWRT\ndGF0dXMgc3RydWN0IHsKCVN0YXRlICAgc3RyaW5nIGBqc29uOiJzdGF0ZSJg\nCglNZXNzYWdlIHN0cmluZyBganNvbjoibWVzc2FnZSJgCn0KCi8vIFVwbG9h\nZFBpcGVsaW5lIHVwbG9hZHMgdGhlIHBpcGVsaW5lIHRvIHRoZSBCdWlsZGtp\ndGUgQWdlbnQgQVBJLiBJdCBkb2VzIG5vdCB3YWl0IGZvciB0aGUKLy8gcGlw\nZWxpbmUgdG8gZmluaXNoIHByb2Nlc3NpbmcgYnV0IHdpbGwgaW5zdGVhZCBy\nZXR1cm4gd2l0aCBhIHJlZGlyZWN0IHRvIHRoZSBsb2NhdGlvbiB0byBjaGVj\nawovLyB0aGUgcGlwZWxpbmUncyBzdGF0dXMuCmZ1bmMgKGMgKkNsaWVudCkg\nVXBsb2FkUGlwZWxpbmUoCgljdHggY29udGV4dC5Db250ZXh0LAoJam9iSWQg\nc3RyaW5nLAoJcGlwZWxpbmUgKlBpcGVsaW5lQ2hhbmdlLAoJaGVhZGVycyAu\nLi5IZWFkZXIsCikgKCpSZXNwb25zZSwgZXJyb3IpIHsKCXUgOj0gZm10LlNw\ncmludGYoImpvYnMvJXMvcGlwZWxpbmVzP2FzeW5jPXRydWUiLCByYWlsc1Bh\ndGhFc2NhcGUoam9iSWQpKQoKCXJlcSwgZXJyIDo9IGMubmV3UmVxdWVzdChj\ndHgsICJQT1NUIiwgdSwgcGlwZWxpbmUsIGhlYWRlcnMuLi4pCglpZiBlcnIg\nIT0gbmlsIHsKCQlyZXR1cm4gbmlsLCBlcnIKCX0KCglyZXR1cm4gYy5kb1Jl\ncXVlc3QocmVxLCBuaWwpCn0KCmZ1bmMgKGMgKkNsaWVudCkgUGlwZWxpbmVV\ncGxvYWRTdGF0dXMoCgljdHggY29udGV4dC5Db250ZXh0LAoJam9iSWQgc3Ry\naW5nLAoJdXVpZCBzdHJpbmcsCgloZWFkZXJzIC4uLkhlYWRlciwKKSAoKlBp\ncGVsaW5lVXBsb2FkU3RhdHVzLCAqUmVzcG9uc2UsIGVycm9yKSB7Cgl1IDo9\nIGZtdC5TcHJpbnRmKCJqb2JzLyVzL3BpcGVsaW5lcy8lcyIsIHJhaWxzUGF0\naEVzY2FwZShqb2JJZCksIHJhaWxzUGF0aEVzY2FwZSh1dWlkKSkKCglyZXEs\nIGVyciA6PSBjLm5ld1JlcXVlc3QoY3R4LCAiR0VUIiwgdSwgbmlsLCBoZWFk\nZXJzLi4uKQoJaWYgZXJyICE9IG5pbCB7CgkJcmV0dXJuIG5pbCwgbmlsLCBl\ncnIKCX0KCglzdGF0dXMgOj0gJlBpcGVsaW5lVXBsb2FkU3RhdHVze30KCXJl\nc3AsIGVyciA6PSBjLmRvUmVxdWVzdChyZXEsIHN0YXR1cykKCXJldHVybiBz\ndGF0dXMsIHJlc3AsIGVycgp9Cg==\n",
+      "encoding": "base64",
+      "_links": {
+        "self": "https://api.github.com/repos/buildkite/agent/contents/api/pipelines.go?ref=main",
+        "git": "https://api.github.com/repos/buildkite/agent/git/blobs/323c8479f074c4b66426c1773e4379885e05e8e6",
+        "html": "https://github.com/buildkite/agent/blob/main/api/pipelines.go"
+      }
+    }
+  }
+}

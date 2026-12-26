@@ -1,0 +1,180 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:48:38Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/buildkite/agent/commits/9539592bb698d1cfa75a2c8525afc33e518e6326/statuses?per_page=100",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:48:38 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"e1fd13aaa3d826f24d279543abbcd5d781d72fa8454763e3f63ed3d933601bd8\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "16"
+      ],
+      [
+        "x-ratelimit-used",
+        "44"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "content-length",
+        "5048"
+      ],
+      [
+        "x-github-request-id",
+        "F205:E9BA0:645403B:9EBD7E9:6B2FA996"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "url": "https://api.github.com/repos/buildkite/agent/statuses/9539592bb698d1cfa75a2c8525afc33e518e6326",
+        "id": 61943028263,
+        "node_id": "SC_kwDOAPlwHM8AAAAObBeaJw",
+        "state": "success",
+        "description": "Build #15928 passed (9 minutes, 51 seconds)",
+        "target_url": "https://buildkite.com/buildkite/agent/builds/15928",
+        "context": "buildkite/agent",
+        "created_at": "2026-12-18T00:56:08Z",
+        "updated_at": "2026-12-18T00:56:08Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/buildkite/agent/statuses/9539592bb698d1cfa75a2c8525afc33e518e6326",
+        "id": 61942402484,
+        "node_id": "SC_kwDOAPlwHM8AAAAObA4NtA",
+        "state": "pending",
+        "description": "Build #15928 started",
+        "target_url": "https://buildkite.com/buildkite/agent/builds/15928",
+        "context": "buildkite/agent",
+        "created_at": "2026-12-18T00:46:15Z",
+        "updated_at": "2026-12-18T00:46:15Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/buildkite/agent/statuses/9539592bb698d1cfa75a2c8525afc33e518e6326",
+        "id": 61942401601,
+        "node_id": "SC_kwDOAPlwHM8AAAAObA4KQQ",
+        "state": "pending",
+        "description": "Build #15928 scheduled",
+        "target_url": "https://buildkite.com/buildkite/agent/builds/15928",
+        "context": "buildkite/agent",
+        "created_at": "2026-12-18T00:46:15Z",
+        "updated_at": "2026-12-18T00:46:15Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      }
+    ]
+  }
+}

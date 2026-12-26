@@ -1,0 +1,1659 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:43:57Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/composer/composer/actions/workflows/continuous-integration.yml/runs?status=success&per_page=30",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:43:59 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"762d7b3c68d2769a44d1ff127d12dfc551c7ee0543ab9c960a013facf4d71ed9\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "link",
+        "<https://api.github.com/repositories/1864363/actions/workflows/continuous-integration.yml/runs?status=success&per_page=30&page=2>; rel=\"next\", <https://api.github.com/repositories/1864363/actions/workflows/continuous-integration.yml/runs?status=success&per_page=30&page=39>; rel=\"last\""
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "39"
+      ],
+      [
+        "x-ratelimit-used",
+        "21"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F1C8:0C79:52E52BA:823083D:6B2FA87D"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "total_count": 1163,
+      "workflow_runs": [
+        {
+          "id": 51927193625,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMFxoYGQ",
+          "head_branch": "<branch>",
+          "head_sha": "b3b350689e20d5d2cf46b1598f1f920121bdc656",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<64 characters>",
+          "run_number": 7830,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 140366367778,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgrnzMIg",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51927193625",
+          "html_url": "https://github.com/composer/composer/actions/runs/51927193625",
+          "pull_requests": [],
+          "created_at": "2026-12-26T09:18:30Z",
+          "updated_at": "2026-12-26T09:22:32Z",
+          "actor": {
+            "login": "<user 126>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T09:18:30Z",
+          "triggering_actor": {
+            "login": "<user 126>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51927193625/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/140366367778",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "b3b350689e20d5d2cf46b1598f1f920121bdc656",
+            "tree_id": "6f775099edbd474b5da947e4ac6abe8e4276e16b",
+            "timestamp": "2026-12-26T09:17:36Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 126>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51927095603,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMFxiZMw",
+          "head_branch": "<branch>",
+          "head_sha": "3de73552d776624edba83c2c13f7a967fed79acb",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<69 characters>",
+          "run_number": 7829,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 140366087269,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgrniEZQ",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51927095603",
+          "html_url": "https://github.com/composer/composer/actions/runs/51927095603",
+          "pull_requests": [],
+          "created_at": "2026-12-26T09:17:35Z",
+          "updated_at": "2026-12-26T09:22:37Z",
+          "actor": {
+            "login": "<user 131>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T09:17:35Z",
+          "triggering_actor": {
+            "login": "<user 131>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51927095603/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/140366087269",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "3de73552d776624edba83c2c13f7a967fed79acb",
+            "tree_id": "0cfc81b9e96f755f0ae2b04746ea2249d50bcabf",
+            "timestamp": "2026-12-26T09:11:46Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 131>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51862826777,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAME0PvGQ",
+          "head_branch": "<branch>",
+          "head_sha": "30cc4f0344c36d6d2c9e4aa84603dfb13c8c1138",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<54 characters>",
+          "run_number": 7828,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 140182188074,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgo4JwKg",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51862826777",
+          "html_url": "https://github.com/composer/composer/actions/runs/51862826777",
+          "pull_requests": [],
+          "created_at": "2026-12-25T23:15:23Z",
+          "updated_at": "2026-12-25T23:20:13Z",
+          "actor": {
+            "login": "<user 122>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-25T23:15:23Z",
+          "triggering_actor": {
+            "login": "<user 122>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51862826777/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/140182188074",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "30cc4f0344c36d6d2c9e4aa84603dfb13c8c1138",
+            "tree_id": "5d3085e79422dc3df8dbc5d20bbf0baba61c4cb8",
+            "timestamp": "2026-12-19T01:35:01Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 122>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51815273972,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMEG5V9A",
+          "head_branch": "<branch>",
+          "head_sha": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<43 characters>",
+          "run_number": 7827,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 140046784719,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgm3BYzw",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972",
+          "html_url": "https://github.com/composer/composer/actions/runs/51815273972",
+          "pull_requests": [],
+          "created_at": "2026-12-25T16:33:50Z",
+          "updated_at": "2026-12-25T16:39:03Z",
+          "actor": {
+            "login": "<user 121>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-25T16:33:50Z",
+          "triggering_actor": {
+            "login": "<user 121>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51815273972/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/140046784719",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "f951bf85d1704ffa2c4393c46c3ac6a124ebe044",
+            "tree_id": "df046b13b38774d85b811b359f79370baee3d250",
+            "timestamp": "2026-12-25T16:10:19Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 121>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51805442353,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMD9hRMQ",
+          "head_branch": "<branch>",
+          "head_sha": "ff0b2eacc644216e965aacb0e84049583894296b",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<43 characters>",
+          "run_number": 7826,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 140018855860,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgmcYvtA",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51805442353",
+          "html_url": "https://github.com/composer/composer/actions/runs/51805442353",
+          "pull_requests": [],
+          "created_at": "2026-12-25T15:14:36Z",
+          "updated_at": "2026-12-25T15:19:33Z",
+          "actor": {
+            "login": "<user 121>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-25T15:14:36Z",
+          "triggering_actor": {
+            "login": "<user 121>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51805442353/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/140018855860",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "ff0b2eacc644216e965aacb0e84049583894296b",
+            "tree_id": "6da16af349887b426af2824e0ebd8b618ca0011a",
+            "timestamp": "2026-12-25T14:30:24Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 121>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51780957500,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMDmK1PA",
+          "head_branch": "<branch>",
+          "head_sha": "a51395b05a9153ff14f807e75e6efed198c2e3f1",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<66 characters>",
+          "run_number": 7825,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139949439492,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAglaL6BA",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51780957500",
+          "html_url": "https://github.com/composer/composer/actions/runs/51780957500",
+          "pull_requests": [],
+          "created_at": "2026-12-25T11:54:15Z",
+          "updated_at": "2026-12-25T11:59:26Z",
+          "actor": {
+            "login": "<user 121>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-25T11:54:15Z",
+          "triggering_actor": {
+            "login": "<user 121>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51780957500/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139949439492",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "a51395b05a9153ff14f807e75e6efed198c2e3f1",
+            "tree_id": "85ab02b3c92f66b49a0dfc0593b6d4c7ce656a8d",
+            "timestamp": "2026-12-25T11:27:11Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 121>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51756129766,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMDOfd5g",
+          "head_branch": "<branch>",
+          "head_sha": "99d3be935b1f42254375135c3be8558d2dc85064",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<77 characters>",
+          "run_number": 7824,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139879593852,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgkXk3fA",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51756129766",
+          "html_url": "https://github.com/composer/composer/actions/runs/51756129766",
+          "pull_requests": [],
+          "created_at": "2026-12-25T08:34:29Z",
+          "updated_at": "2026-12-25T08:39:24Z",
+          "actor": {
+            "login": "<user 121>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-25T08:34:29Z",
+          "triggering_actor": {
+            "login": "<user 121>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51756129766/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139879593852",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "99d3be935b1f42254375135c3be8558d2dc85064",
+            "tree_id": "87f42915883d4b17a10fd414db06c76682cb2060",
+            "timestamp": "2026-12-25T07:47:07Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 121>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51661845384,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMB0kziA",
+          "head_branch": "<branch>",
+          "head_sha": "87b638a391d3f0d170bd85da0a335808779cad68",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<60 characters>",
+          "run_number": 7823,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139611119641,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAggXigGQ",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51661845384",
+          "html_url": "https://github.com/composer/composer/actions/runs/51661845384",
+          "pull_requests": [],
+          "created_at": "2026-12-24T20:29:52Z",
+          "updated_at": "2026-12-24T20:34:39Z",
+          "actor": {
+            "login": "<user 123>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T20:29:52Z",
+          "triggering_actor": {
+            "login": "<user 123>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51661845384/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139611119641",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "87b638a391d3f0d170bd85da0a335808779cad68",
+            "tree_id": "46cf7ed8f6566440545b7859d31e2ef89383d3d5",
+            "timestamp": "2026-12-24T19:01:31Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 123>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51655317001,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMBuWWCQ",
+          "head_branch": "<branch>",
+          "head_sha": "4fd2c781e1df7bd8542eadd74dcf65171d22055e",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<53 characters>",
+          "run_number": 7822,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139592638962,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAggF6h8g",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51655317001",
+          "html_url": "https://github.com/composer/composer/actions/runs/51655317001",
+          "pull_requests": [],
+          "created_at": "2026-12-24T19:44:43Z",
+          "updated_at": "2026-12-24T19:50:10Z",
+          "actor": {
+            "login": "<user 127>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T19:44:43Z",
+          "triggering_actor": {
+            "login": "<user 127>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51655317001/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139592638962",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "4fd2c781e1df7bd8542eadd74dcf65171d22055e",
+            "tree_id": "5fcf07df9a6bf87216afbe3bc3153ec53d7f02bd",
+            "timestamp": "2026-12-24T19:44:34Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 127>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51650672531,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMBp63kw",
+          "head_branch": "<branch>",
+          "head_sha": "57f5fc6a740479d254c5888d21c190e462fb762c",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<49 characters>",
+          "run_number": 7820,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139579532502,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgf5ak1g",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51650672531",
+          "html_url": "https://github.com/composer/composer/actions/runs/51650672531",
+          "pull_requests": [
+            {
+              "number": 13461
+            }
+          ],
+          "created_at": "2026-12-24T19:13:03Z",
+          "updated_at": "2026-12-24T19:17:08Z",
+          "actor": {
+            "login": "dependabot[bot]",
+            "type": "Bot",
+            "id": 49699333
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T19:13:03Z",
+          "triggering_actor": {
+            "login": "dependabot[bot]",
+            "type": "Bot",
+            "id": 49699333
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51650672531/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139579532502",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "57f5fc6a740479d254c5888d21c190e462fb762c",
+            "tree_id": "ade4167b8798299796141f318447b5ed32079be2",
+            "timestamp": "2026-12-24T19:12:55Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51650661333,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMBp6L1Q",
+          "head_branch": "<branch>",
+          "head_sha": "57f5fc6a740479d254c5888d21c190e462fb762c",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<49 characters>",
+          "run_number": 7819,
+          "event": "push",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139579501094,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgf5YqJg",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51650661333",
+          "html_url": "https://github.com/composer/composer/actions/runs/51650661333",
+          "pull_requests": [
+            {
+              "number": 13461
+            }
+          ],
+          "created_at": "2026-12-24T19:12:58Z",
+          "updated_at": "2026-12-24T19:17:07Z",
+          "actor": {
+            "login": "dependabot[bot]",
+            "type": "Bot",
+            "id": 49699333
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T19:12:58Z",
+          "triggering_actor": {
+            "login": "dependabot[bot]",
+            "type": "Bot",
+            "id": 49699333
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51650661333/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139579501094",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "57f5fc6a740479d254c5888d21c190e462fb762c",
+            "tree_id": "ade4167b8798299796141f318447b5ed32079be2",
+            "timestamp": "2026-12-24T19:12:55Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51650522083,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMBpxr4w",
+          "head_branch": "<branch>",
+          "head_sha": "f8375ac0046308e9388e1b95d72fd82615867bfe",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<49 characters>",
+          "run_number": 7818,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139579115576,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgf5BIOA",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51650522083",
+          "html_url": "https://github.com/composer/composer/actions/runs/51650522083",
+          "pull_requests": [
+            {
+              "number": 13460
+            }
+          ],
+          "created_at": "2026-12-24T19:12:04Z",
+          "updated_at": "2026-12-24T19:17:10Z",
+          "actor": {
+            "login": "dependabot[bot]",
+            "type": "Bot",
+            "id": 49699333
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T19:12:04Z",
+          "triggering_actor": {
+            "login": "dependabot[bot]",
+            "type": "Bot",
+            "id": 49699333
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51650522083/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139579115576",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "f8375ac0046308e9388e1b95d72fd82615867bfe",
+            "tree_id": "3fdd47c8bfb04789038170cad8967fdc0754468b",
+            "timestamp": "2026-12-24T19:11:56Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51650511354,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMBpxB-g",
+          "head_branch": "<branch>",
+          "head_sha": "f8375ac0046308e9388e1b95d72fd82615867bfe",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<49 characters>",
+          "run_number": 7817,
+          "event": "push",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139579086189,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgf4_VbQ",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51650511354",
+          "html_url": "https://github.com/composer/composer/actions/runs/51650511354",
+          "pull_requests": [
+            {
+              "number": 13460
+            }
+          ],
+          "created_at": "2026-12-24T19:12:00Z",
+          "updated_at": "2026-12-24T19:16:43Z",
+          "actor": {
+            "login": "dependabot[bot]",
+            "type": "Bot",
+            "id": 49699333
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T19:12:00Z",
+          "triggering_actor": {
+            "login": "dependabot[bot]",
+            "type": "Bot",
+            "id": 49699333
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51650511354/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139579086189",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "f8375ac0046308e9388e1b95d72fd82615867bfe",
+            "tree_id": "3fdd47c8bfb04789038170cad8967fdc0754468b",
+            "timestamp": "2026-12-24T19:11:56Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51619187550,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMBL5LXg",
+          "head_branch": "<branch>",
+          "head_sha": "1bd6ec383adb7d3aead86d8e614ffffe125a2dd6",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<54 characters>",
+          "run_number": 7816,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139490298018,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgekUIog",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51619187550",
+          "html_url": "https://github.com/composer/composer/actions/runs/51619187550",
+          "pull_requests": [],
+          "created_at": "2026-12-24T15:54:10Z",
+          "updated_at": "2026-12-24T15:59:20Z",
+          "actor": {
+            "login": "<user 124>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T15:54:10Z",
+          "triggering_actor": {
+            "login": "<user 124>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51619187550/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139490298018",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "1bd6ec383adb7d3aead86d8e614ffffe125a2dd6",
+            "tree_id": "a9b5ec47c22a5d4e59c2fbbd9a347bb46234c688",
+            "timestamp": "2026-12-24T15:51:41Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 124>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51614571282,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMBHfbEg",
+          "head_branch": "<branch>",
+          "head_sha": "202ef2b36fbf4f690620977613e6bcf7763f4e7b",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<53 characters>",
+          "run_number": 7815,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139477234929,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgeX208Q",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51614571282",
+          "html_url": "https://github.com/composer/composer/actions/runs/51614571282",
+          "pull_requests": [],
+          "created_at": "2026-12-24T15:26:33Z",
+          "updated_at": "2026-12-24T15:31:43Z",
+          "actor": {
+            "login": "<user 124>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T15:26:33Z",
+          "triggering_actor": {
+            "login": "<user 124>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51614571282/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139477234929",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "202ef2b36fbf4f690620977613e6bcf7763f4e7b",
+            "tree_id": "281735a0f91b240daba92d776ff8b38d4221641e",
+            "timestamp": "2026-12-24T13:37:55Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 124>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51558351572,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMAR4C1A",
+          "head_branch": "<branch>",
+          "head_sha": "ca2cb106abbbb835203ef39cfe9a6532ef3c6f0c",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<75 characters>",
+          "run_number": 7814,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139319236540,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgcBLXvA",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51558351572",
+          "html_url": "https://github.com/composer/composer/actions/runs/51558351572",
+          "pull_requests": [],
+          "created_at": "2026-12-24T09:44:18Z",
+          "updated_at": "2026-12-24T09:49:58Z",
+          "actor": {
+            "login": "<user 130>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T09:44:18Z",
+          "triggering_actor": {
+            "login": "<user 130>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51558351572/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139319236540",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "ca2cb106abbbb835203ef39cfe9a6532ef3c6f0c",
+            "tree_id": "513c74aa42a3c9959bac455d04a5d884dbb3ecd6",
+            "timestamp": "2026-12-24T09:26:17Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 130>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51558340287,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMAR3Wvw",
+          "head_branch": "<branch>",
+          "head_sha": "ac3ad10c2c342076fd4dd79e3f7be12e94942de6",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<73 characters>",
+          "run_number": 7813,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139319205774,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgcBJfjg",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51558340287",
+          "html_url": "https://github.com/composer/composer/actions/runs/51558340287",
+          "pull_requests": [],
+          "created_at": "2026-12-24T09:44:14Z",
+          "updated_at": "2026-12-24T09:49:24Z",
+          "actor": {
+            "login": "<user 130>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T09:44:14Z",
+          "triggering_actor": {
+            "login": "<user 130>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51558340287/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139319205774",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "ac3ad10c2c342076fd4dd79e3f7be12e94942de6",
+            "tree_id": "17c598213e629697370b71b425624b6d62d05628",
+            "timestamp": "2026-12-24T08:58:42Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 130>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51558329104,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAMAR2rEA",
+          "head_branch": "<branch>",
+          "head_sha": "6b82efca971e855742dc15366a5dab095bd391f8",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<77 characters>",
+          "run_number": 7812,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139319173920,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgcBHjIA",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51558329104",
+          "html_url": "https://github.com/composer/composer/actions/runs/51558329104",
+          "pull_requests": [],
+          "created_at": "2026-12-24T09:44:10Z",
+          "updated_at": "2026-12-24T09:49:25Z",
+          "actor": {
+            "login": "<user 130>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T09:44:10Z",
+          "triggering_actor": {
+            "login": "<user 130>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51558329104/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139319173920",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "6b82efca971e855742dc15366a5dab095bd391f8",
+            "tree_id": "25471dfe102450e7081897fc6a919f45e1c472c6",
+            "timestamp": "2026-12-24T09:20:24Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 130>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51529601093,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL_2dQRQ",
+          "head_branch": "<branch>",
+          "head_sha": "22f43fc80c7a5436823225ab8a6dd19af9cc5c1f",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<93 characters>",
+          "run_number": 7811,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 139240489579,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAga2FCaw",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51529601093",
+          "html_url": "https://github.com/composer/composer/actions/runs/51529601093",
+          "pull_requests": [],
+          "created_at": "2026-12-24T06:46:21Z",
+          "updated_at": "2026-12-24T06:51:27Z",
+          "actor": {
+            "login": "<user 120>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-24T06:46:21Z",
+          "triggering_actor": {
+            "login": "<user 120>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51529601093/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/139240489579",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "22f43fc80c7a5436823225ab8a6dd19af9cc5c1f",
+            "tree_id": "cdf989ba9c1a448f4e6d321ab7374138e0189db2",
+            "timestamp": "2026-12-24T06:46:09Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 120>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51380503435,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL9oRDiw",
+          "head_branch": "<branch>",
+          "head_sha": "2a75d4fd0d333e14f389ef12d9d0669302aa7a35",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<69 characters>",
+          "run_number": 7810,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 138828541943,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgUtNv9w",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51380503435",
+          "html_url": "https://github.com/composer/composer/actions/runs/51380503435",
+          "pull_requests": [],
+          "created_at": "2026-12-23T16:21:51Z",
+          "updated_at": "2026-12-23T16:26:59Z",
+          "actor": {
+            "login": "<user 128>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-23T16:21:51Z",
+          "triggering_actor": {
+            "login": "<user 128>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51380503435/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/138828541943",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "2a75d4fd0d333e14f389ef12d9d0669302aa7a35",
+            "tree_id": "e405cebc4a719528854a548d7745cd1d2ae1d712",
+            "timestamp": "2026-12-23T16:21:42Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 128>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51345696461,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL9HEmzQ",
+          "head_branch": "<branch>",
+          "head_sha": "6bdb1e5e5f7b9e4e0f19c02010d8df1160b0db47",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<67 characters>",
+          "run_number": 7809,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 138731368143,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgTQiuzw",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51345696461",
+          "html_url": "https://github.com/composer/composer/actions/runs/51345696461",
+          "pull_requests": [],
+          "created_at": "2026-12-23T13:37:10Z",
+          "updated_at": "2026-12-23T13:42:28Z",
+          "actor": {
+            "login": "<user 125>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-23T13:37:10Z",
+          "triggering_actor": {
+            "login": "<user 125>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51345696461/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/138731368143",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "6bdb1e5e5f7b9e4e0f19c02010d8df1160b0db47",
+            "tree_id": "42a36064632eabb1f123fdc6051d87f7d365c0c3",
+            "timestamp": "2026-12-23T13:33:04Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 125>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51339906499,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL9BjNww",
+          "head_branch": "<branch>",
+          "head_sha": "60cdf60eb33a39601e153f634bf09407b0f945d6",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<41 characters>",
+          "run_number": 7808,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 138715158304,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgTBFXIA",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51339906499",
+          "html_url": "https://github.com/composer/composer/actions/runs/51339906499",
+          "pull_requests": [],
+          "created_at": "2026-12-23T13:08:08Z",
+          "updated_at": "2026-12-23T13:13:07Z",
+          "actor": {
+            "login": "<user 129>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-23T13:08:08Z",
+          "triggering_actor": {
+            "login": "<user 129>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51339906499/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/138715158304",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "60cdf60eb33a39601e153f634bf09407b0f945d6",
+            "tree_id": "c92eb785ee5c21cda65a34da7e1cf41a0d743afb",
+            "timestamp": "2026-12-23T13:07:53Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 129>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51335950471,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL89xwhw",
+          "head_branch": "<branch>",
+          "head_sha": "e784dda3c929c1b2f64e3233003c6c09baf1fe23",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<64 characters>",
+          "run_number": 7807,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 138704085421,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgS2hhrQ",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51335950471",
+          "html_url": "https://github.com/composer/composer/actions/runs/51335950471",
+          "pull_requests": [],
+          "created_at": "2026-12-23T12:47:38Z",
+          "updated_at": "2026-12-23T12:52:42Z",
+          "actor": {
+            "login": "<user 129>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-23T12:47:38Z",
+          "triggering_actor": {
+            "login": "<user 129>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51335950471/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/138704085421",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e784dda3c929c1b2f64e3233003c6c09baf1fe23",
+            "tree_id": "5ada45de0907b15a7aa5ffc37456a9e0245e1f38",
+            "timestamp": "2026-12-23T12:47:27Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 129>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51310136159,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL8lKLXw",
+          "head_branch": "<branch>",
+          "head_sha": "dc81465565a569fc196eafcdb225436337115248",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<86 characters>",
+          "run_number": 7806,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 138632991088,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgRyuRcA",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51310136159",
+          "html_url": "https://github.com/composer/composer/actions/runs/51310136159",
+          "pull_requests": [],
+          "created_at": "2026-12-23T10:31:25Z",
+          "updated_at": "2026-12-23T10:36:44Z",
+          "actor": {
+            "login": "<user 117>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-23T10:31:25Z",
+          "triggering_actor": {
+            "login": "<user 117>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51310136159/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/138632991088",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "dc81465565a569fc196eafcdb225436337115248",
+            "tree_id": "3925046c40fbc0bf956f4e5ac82398510a0382d7",
+            "timestamp": "2026-12-23T10:30:30Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 117>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51294184415,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL8V8j3w",
+          "head_branch": "<branch>",
+          "head_sha": "913a0f9768d75fa78c0227ab8c2bf34430523b3c",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<64 characters>",
+          "run_number": 7805,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 138589778458,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgRJgyGg",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51294184415",
+          "html_url": "https://github.com/composer/composer/actions/runs/51294184415",
+          "pull_requests": [],
+          "created_at": "2026-12-23T09:08:20Z",
+          "updated_at": "2026-12-23T09:13:37Z",
+          "actor": {
+            "login": "<user 129>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-23T09:08:20Z",
+          "triggering_actor": {
+            "login": "<user 129>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51294184415/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/138589778458",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "913a0f9768d75fa78c0227ab8c2bf34430523b3c",
+            "tree_id": "35bffaa8efeec6d5cdf7569f3f32a963fc59deb1",
+            "timestamp": "2026-12-23T09:03:08Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 129>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51294040316,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL8Vzw_A",
+          "head_branch": "<branch>",
+          "head_sha": "ed1182e81efe1371adb6017619e1c76174bbb9eb",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<41 characters>",
+          "run_number": 7804,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 138589390293,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgRJJF1Q",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51294040316",
+          "html_url": "https://github.com/composer/composer/actions/runs/51294040316",
+          "pull_requests": [],
+          "created_at": "2026-12-23T09:07:35Z",
+          "updated_at": "2026-12-23T09:12:50Z",
+          "actor": {
+            "login": "<user 129>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-23T09:07:35Z",
+          "triggering_actor": {
+            "login": "<user 129>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51294040316/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/138589390293",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "ed1182e81efe1371adb6017619e1c76174bbb9eb",
+            "tree_id": "6a06a863fa5f631be9c91f8d43192d9b16ebedcc",
+            "timestamp": "2026-12-23T09:07:23Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 129>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51267192009,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL78NEyQ",
+          "head_branch": "<branch>",
+          "head_sha": "c03972db431c690984237f1b04158d093be0b7e8",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<80 characters>",
+          "run_number": 7803,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 138516641720,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgQDw3uA",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51267192009",
+          "html_url": "https://github.com/composer/composer/actions/runs/51267192009",
+          "pull_requests": [],
+          "created_at": "2026-12-23T06:34:53Z",
+          "updated_at": "2026-12-23T06:39:43Z",
+          "actor": {
+            "login": "<user 130>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-23T06:34:53Z",
+          "triggering_actor": {
+            "login": "<user 130>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51267192009/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/138516641720",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "c03972db431c690984237f1b04158d093be0b7e8",
+            "tree_id": "4b279bf33a552b36d986e48d93b333a8abf329a9",
+            "timestamp": "2026-12-23T06:34:05Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 130>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51167915227,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL6dhs2w",
+          "head_branch": "<branch>",
+          "head_sha": "bde67775576c3cabc06d1199996c877de1a9e3d7",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<54 characters>",
+          "run_number": 7802,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 138248574492,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgMEHWHA",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51167915227",
+          "html_url": "https://github.com/composer/composer/actions/runs/51167915227",
+          "pull_requests": [],
+          "created_at": "2026-12-22T20:57:12Z",
+          "updated_at": "2026-12-22T21:02:13Z",
+          "actor": {
+            "login": "<user 125>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-22T20:57:12Z",
+          "triggering_actor": {
+            "login": "<user 125>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51167915227/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/138248574492",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "bde67775576c3cabc06d1199996c877de1a9e3d7",
+            "tree_id": "cf11cd49429906b39342175aaa6df208547d959d",
+            "timestamp": "2026-12-22T20:52:07Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 125>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51151643642,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL6OAj-g",
+          "head_branch": "<branch>",
+          "head_sha": "9972f28c4af322acff63fa07796400b718c47f50",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<74 characters>",
+          "run_number": 7801,
+          "event": "pull_request",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 138203681014,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgLZTQ9g",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51151643642",
+          "html_url": "https://github.com/composer/composer/actions/runs/51151643642",
+          "pull_requests": [],
+          "created_at": "2026-12-22T19:39:45Z",
+          "updated_at": "2026-12-22T19:44:45Z",
+          "actor": {
+            "login": "<user 119>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-22T19:39:45Z",
+          "triggering_actor": {
+            "login": "<user 119>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51151643642/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/138203681014",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "9972f28c4af322acff63fa07796400b718c47f50",
+            "tree_id": "73cad6c8837047009a57b5412aba3f44862c5203",
+            "timestamp": "2026-12-22T19:39:37Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "<user 119>/composer",
+            "fork": true,
+            "private": false
+          }
+        },
+        {
+          "id": 51059304996,
+          "name": "Continuous Integration",
+          "node_id": "WFR_kwLOABxyq88AAAAL418qJA",
+          "head_branch": "main",
+          "head_sha": "d188823570c1b64623d06a411133076d1ddf38d1",
+          "path": ".github/workflows/continuous-integration.yml",
+          "display_title": "<70 characters>",
+          "run_number": 7800,
+          "event": "push",
+          "status": "completed",
+          "conclusion": "success",
+          "workflow_id": 1081307,
+          "check_suite_id": 137947132126,
+          "check_suite_node_id": "CS_kwDOABxyq88AAAAgHkow3g",
+          "url": "https://api.github.com/repos/composer/composer/actions/runs/51059304996",
+          "html_url": "https://github.com/composer/composer/actions/runs/51059304996",
+          "pull_requests": [],
+          "created_at": "2026-12-22T12:37:37Z",
+          "updated_at": "2026-12-22T12:42:32Z",
+          "actor": {
+            "login": "<user 118>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-22T12:37:37Z",
+          "triggering_actor": {
+            "login": "<user 118>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/composer/composer/actions/runs/51059304996/jobs",
+          "check_suite_url": "https://api.github.com/repos/composer/composer/check-suites/137947132126",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "d188823570c1b64623d06a411133076d1ddf38d1",
+            "tree_id": "687e674fbbc6b204ee9223a59e3501a67d4a90c9",
+            "timestamp": "2026-12-22T12:37:34Z"
+          },
+          "repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "composer/composer",
+            "fork": false,
+            "private": false
+          }
+        }
+      ]
+    }
+  }
+}

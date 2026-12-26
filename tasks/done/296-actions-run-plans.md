@@ -30,13 +30,13 @@ Card 1 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub Ac
 
 - Jobs are known by their place in the plan (`job` in `check_run_created`), not by name.
 - A run that has started can read `queued` again. The design's table was wrong. The twin now reads `in_progress` while a job is, else `queued` while one is; that order is believed (A22).
-- A matrix that is skipped is one job on GitHub, under a name the plan doesn't have, so a matrix of several jobs that could be skipped is refused by name (A21). That refuses a common shape, a matrix that `needs` a build: whoever builds matrices should lift it.
+- A matrix that is skipped is one job, named with its raw `${{ matrix.x }}` text. A planned job has an optional `matrix_name` for it, which the reader of files has before it expands anything. The one job takes the place of the matrix's first, and the other places are over with it, for the run's state, for whoever needs the key and for replay. Without a `matrix_name` the plan is taken, and the event that would skip the matrix is refused before it is recorded (`Plan.checkSkips`). It is enough to ask at a report's end and at the request: what follows by itself is only queued jobs and more skips. Accepting the plan matters, as "build, then a matrix" is the commonest shape.
 
 **Decisions**
 
 - `when` has a fifth value, `never`: an `if:` that is false whatever the needs did. Without it a story couldn't tell the commonest skipped job.
 - `success` and `failure` look at every ancestor, as the documentation has it, not only the direct needs. A failure under `continue_on_error` counts as a success for the jobs that need it (believed).
-- Two jobs of one name are still refused by name: both are listed, but what the rollup and a required check make of them isn't known.
+- Two jobs of one name are still refused by name: both are listed, but what the rollup and a required check make of them isn't known ([backlog](../backlog/two-jobs-one-name.md)).
 - A told job is accepted only when it is the one the twin makes. A finished job takes no second report. A runner can't report `skipped`, `neutral` or `action_required`.
 - A run needs its `branch`: a branch or tag, or the head of a pull request to the repository.
 - A skipped job's times are all one second, where GitHub's `completed_at` is sometimes a second earlier.
@@ -56,7 +56,9 @@ Card 1 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub Ac
 
 - **Webhooks** (card 3 of the list): `workflow_run` `in_progress` is expected once an attempt. Don't derive it from each change of status, which can go back to `queued`; take the attempt's first job that starts. `completed` can follow the status. A skipped job is a check run created completed, so its `check_run` `completed` is withheld by W6 today, where the design has `workflow_job` `completed` sent.
 - **Re-runs**: nothing here prevents attempts in one suite, but `workflow_runs` has one row a suite, and `checkState.jobs` and `prproj.runJobs` take the latest run of each place, so attempts need a column on the check run.
-- **Cancelling**: "asked to stop" goes first in `runConclusions`, and `not_cancelled` becomes different from `always` in `runs`.
+- **Upgrading**: no log saved by v0.0.8 from the base world loads, as each has the old events. [The release notes](../../docs/releases/v0.0.9.md#github-actions-checks-are-told-another-way) have the error and a repair, which `TestLogsWithActionsBefore` checks.
+- **REST's jobs** (card 2): `Reader.WorkflowJob` gives a skipped matrix the labels of its first job. On GitHub it kept labels that name no matrix; those that do weren't seen.
+- **Cancelling**: a matrix cancelled before it is expanded is one job too, and `Plan` meets it already (`TestPlanMatrixCancelledUnexpanded`); making one is what is left. "Asked to stop" goes first in `runConclusions`, and `not_cancelled` becomes different from `always` in `runs`.
 - `go run ./cmd/scope queries 9` can't reach the new types yet ([capture-actions](../backlog/capture-actions.md)).
 - `AGENTS.md`'s index line for `actions.md` changed, and [actions-cards](../backlog/actions-cards.md) says card 1 is done.
 

@@ -36,7 +36,7 @@ flowchart LR
 
 **The events.** The model, its rules and how sure each is are in [GitHub Actions](actions.md#the-model); this is what the twin takes.
 
-- `workflow_run_requested`, by who triggered it: `repo`, `path` (directly in `.github/workflows`, `.yml` or `.yaml`), `name`, `event`, `sha`, `branch`, `title`, `jobs`, and `run_number` only to replay a real run's. A commit can have many, unlike another App's one suite.
+- `workflow_run_requested`, by who triggered it: `repo`, `path` (directly in `.github/workflows`, `.yml` or `.yaml`), `name`, `event`, `sha`, `branch`, `title`, `jobs` ([each](actions.md#causes) with `key`, `name`, `labels`, and optionally `needs`, `when`, `continue_on_error` and `matrix_name`), and `run_number` only to replay a real run's. A commit can have many, unlike another App's one suite.
 - `check_run_created` by `github-actions[bot]`, a job queued or skipped, is the twin's own: `/_twin/events` answers a workflow run with the run alone, and the jobs are in the log after it.
 - `check_run_updated` by `github-actions[bot]` is a runner's report on a job: `status` `in_progress` with `runner` (`id`, `name`, `group_id`, `group_name`) as it starts, `steps` (name, number from 1 in order, status, conclusion, times, optional external ID; each report replaces them), and once a `conclusion`. A job reported finished without having started says its runner then. The job's ID is its check run's, from any read of the commit's check runs.
 

@@ -1,0 +1,1914 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:44:33Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570/jobs?per_page=100",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:44:36 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"308a88c01c3c8592186d2dbaa36626c6cea2e2c8e66da94f45c51076d0d6215d\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "32"
+      ],
+      [
+        "x-ratelimit-used",
+        "28"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F1D3:21CB51:65C6253:A021E66:6B2FA8A1"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "total_count": 51,
+      "jobs": [
+        {
+          "id": 160093710424,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlQoWA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093710424",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093710424",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:31Z",
+          "started_at": "2026-12-25T12:29:34Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "Determine changes",
+          "steps": {
+            "passed": 17,
+            "others": [
+              {
+                "name": "Set up uv for the fuzz corpus lookup",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-25T12:29:52Z",
+                "completed_at": "2026-12-25T12:29:52Z"
+              },
+              {
+                "name": "Find the fuzz corpus on main",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T12:29:52Z",
+                "completed_at": "2026-12-25T12:29:52Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093710424",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212250,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212250",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093879635,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla9Uw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093879635",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093879635",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:30:21Z",
+          "name": "cargo fmt",
+          "steps": {
+            "passed": 6,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093879635",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212259,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212259",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093879669,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla9dQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093879669",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093879669",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:30:25Z",
+          "name": "shellcheck",
+          "steps": {
+            "passed": 7,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093879669",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212258,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212258",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093879679,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla9fw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093879679",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093879679",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:00Z",
+          "completed_at": "2026-12-25T12:33:18Z",
+          "name": "cargo test (linux, release)",
+          "steps": {
+            "passed": 8,
+            "others": [
+              {
+                "name": "Run tests",
+                "status": "completed",
+                "conclusion": "failure",
+                "number": 6,
+                "started_at": "2026-12-25T12:30:35Z",
+                "completed_at": "2026-12-25T12:33:16Z"
+              },
+              {
+                "name": "Run doctests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T12:33:16Z",
+                "completed_at": "2026-12-25T12:33:16Z"
+              },
+              {
+                "name": "Post Run Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-25T12:33:16Z",
+                "completed_at": "2026-12-25T12:33:16Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093879679",
+          "labels": [
+            "depot-ubuntu-22.04-16"
+          ],
+          "runner_id": 3184410,
+          "runner_name": "depot-bl02b4xngn",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093879695,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla9jw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093879695",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093879695",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:38:34Z",
+          "name": "cargo hawk",
+          "steps": {
+            "passed": 9,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093879695",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212257,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212257",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093879813,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla-BQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093879813",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093879813",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:32:12Z",
+          "name": "cargo clippy",
+          "steps": {
+            "passed": 9,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093879813",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212260,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212260",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880087,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla_Fw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880087",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880087",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:00Z",
+          "completed_at": "2026-12-25T12:34:22Z",
+          "name": "cargo publish dry-run",
+          "steps": {
+            "passed": 7,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880087",
+          "labels": [
+            "depot-ubuntu-22.04-8"
+          ],
+          "runner_id": 3179913,
+          "runner_name": "depot-gxtrnjbf0t",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880097,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla_IQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880097",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880097",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:00Z",
+          "completed_at": "2026-12-25T12:31:12Z",
+          "name": "prek",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880097",
+          "labels": [
+            "depot-ubuntu-22.04-16"
+          ],
+          "runner_id": 3184427,
+          "runner_name": "depot-cvp6jd6w50",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880125,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla_PQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880125",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880125",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:00Z",
+          "completed_at": "2026-12-25T12:32:52Z",
+          "name": "ty completion evaluation",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880125",
+          "labels": [
+            "depot-ubuntu-22.04-16"
+          ],
+          "runner_id": 3183442,
+          "runner_name": "depot-xrbv68qd2z",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880161,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla_YQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880161",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880161",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:30:34Z",
+          "name": "cargo deny",
+          "steps": {
+            "passed": 10,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880161",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212261,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212261",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880180,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla_dA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880180",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880180",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:31:09Z",
+          "name": "test scripts",
+          "steps": {
+            "passed": 20,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880180",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212263,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212263",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880182,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla_dg",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880182",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880182",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:00Z",
+          "completed_at": "2026-12-25T12:33:02Z",
+          "name": "cargo test (linux)",
+          "steps": {
+            "passed": 8,
+            "others": [
+              {
+                "name": "Run tests",
+                "status": "completed",
+                "conclusion": "failure",
+                "number": 6,
+                "started_at": "2026-12-25T12:30:36Z",
+                "completed_at": "2026-12-25T12:33:00Z"
+              },
+              {
+                "name": "Run doctests",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 7,
+                "started_at": "2026-12-25T12:33:00Z",
+                "completed_at": "2026-12-25T12:33:00Z"
+              },
+              {
+                "name": "Check parser without stacker",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 8,
+                "started_at": "2026-12-25T12:33:00Z",
+                "completed_at": "2026-12-25T12:33:00Z"
+              },
+              {
+                "name": "Dogfood ty on py-fuzzer",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 9,
+                "started_at": "2026-12-25T12:33:00Z",
+                "completed_at": "2026-12-25T12:33:00Z"
+              },
+              {
+                "name": "Dogfood ty on ty_benchmark",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 10,
+                "started_at": "2026-12-25T12:33:00Z",
+                "completed_at": "2026-12-25T12:33:00Z"
+              },
+              {
+                "name": "Dogfood ty on scripts",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 11,
+                "started_at": "2026-12-25T12:33:00Z",
+                "completed_at": "2026-12-25T12:33:00Z"
+              },
+              {
+                "name": "Run cargo doc --all --no-deps",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T12:33:00Z",
+                "completed_at": "2026-12-25T12:33:00Z"
+              },
+              {
+                "name": "Run cargo doc --no-deps -p ty_python_semantic -p ty_python_core -p ty_module_resolver -p ty_site_packages -p ty_combine -p ty_project -p ty_ide -p ty_wasm -p ty_vendored -p ty_static -p ty -p ty_test -p ruff_db -p ruff_python_formatter --document-private-items",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 13,
+                "started_at": "2026-12-25T12:33:00Z",
+                "completed_at": "2026-12-25T12:33:00Z"
+              },
+              {
+                "name": "Post Run Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 25,
+                "started_at": "2026-12-25T12:33:00Z",
+                "completed_at": "2026-12-25T12:33:00Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880182",
+          "labels": [
+            "depot-ubuntu-22.04-16"
+          ],
+          "runner_id": 3183838,
+          "runner_name": "depot-cmfncf8fd5",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880196,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRla_hA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880196",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880196",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:31:59Z",
+          "name": "cargo fuzz build",
+          "steps": {
+            "passed": 10,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880196",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212264,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212264",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880348,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAHA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880348",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880348",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:00Z",
+          "completed_at": "2026-12-25T12:34:35Z",
+          "name": "Fuzz for new ty panics/timeouts",
+          "steps": {
+            "passed": 13,
+            "others": [
+              {
+                "name": "Upload failing inputs and ty binaries",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 10,
+                "started_at": "2026-12-25T12:34:33Z",
+                "completed_at": "2026-12-25T12:34:33Z"
+              },
+              {
+                "name": "Prepare fuzz status messages",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 11,
+                "started_at": "2026-12-25T12:34:33Z",
+                "completed_at": "2026-12-25T12:34:33Z"
+              },
+              {
+                "name": "Upload the fuzz status messages",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 12,
+                "started_at": "2026-12-25T12:34:33Z",
+                "completed_at": "2026-12-25T12:34:33Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880348",
+          "labels": [
+            "depot-ubuntu-22.04-16"
+          ],
+          "runner_id": 3183795,
+          "runner_name": "depot-2hwpm9bkj8",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880384,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAQA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880384",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880384",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:00Z",
+          "completed_at": "2026-12-25T12:34:03Z",
+          "name": "benchmarks walltime ty (build)",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880384",
+          "labels": [
+            "depot-ubuntu-24.04-4"
+          ],
+          "runner_id": 3183860,
+          "runner_name": "depot-c4g4z5f279",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880420,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAZA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880420",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880420",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:30:30Z",
+          "name": "cargo shear",
+          "steps": {
+            "passed": 7,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880420",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212262,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212262",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880422,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAZg",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880422",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880422",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:00Z",
+          "completed_at": "2026-12-25T12:34:06Z",
+          "name": "benchmarks instrumented ty (build)",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880422",
+          "labels": [
+            "depot-ubuntu-24.04-4"
+          ],
+          "runner_id": 3179139,
+          "runner_name": "depot-fc6wlvs73j",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880450,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAgg",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880450",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880450",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:32:39Z",
+          "name": "cargo test (wasm)",
+          "steps": {
+            "passed": 12,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880450",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212266,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212266",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880468,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAlA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880468",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880468",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:21Z",
+          "completed_at": "2026-12-25T12:34:17Z",
+          "name": "cargo test (namespace-profile-windows-2022-x86-64-16x32)",
+          "steps": {
+            "passed": 9,
+            "others": [
+              {
+                "name": "Run astral-sh/github-actions/demudhra@7bbc49eb2b2fb43532bb65b0bc4d74bb073ba10c",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 3,
+                "started_at": "2026-12-25T12:30:13Z",
+                "completed_at": "2026-12-25T12:30:13Z"
+              },
+              {
+                "name": "Run tests",
+                "status": "completed",
+                "conclusion": "failure",
+                "number": 8,
+                "started_at": "2026-12-25T12:31:20Z",
+                "completed_at": "2026-12-25T12:34:14Z"
+              },
+              {
+                "name": "Post Run Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T12:34:14Z",
+                "completed_at": "2026-12-25T12:34:14Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880468",
+          "labels": [
+            "namespace-profile-windows-2022-x86-64-16x32"
+          ],
+          "runner_id": 42660,
+          "runner_name": "nsc-runner-hbqnil7do71as",
+          "runner_group_id": 1,
+          "runner_group_name": "Default"
+        },
+        {
+          "id": 160093880470,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAlg",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880470",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880470",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:32:00Z",
+          "name": "mkdocs",
+          "steps": {
+            "passed": 13,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880470",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212267,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212267",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880477,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAnQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880477",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880477",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:27Z",
+          "completed_at": "2026-12-25T12:33:11Z",
+          "name": "cargo test (namespace-profile-macos-15)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Run tests",
+                "status": "completed",
+                "conclusion": "failure",
+                "number": 8,
+                "started_at": "2026-12-25T12:30:52Z",
+                "completed_at": "2026-12-25T12:33:08Z"
+              },
+              {
+                "name": "Post Run Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 15,
+                "started_at": "2026-12-25T12:33:09Z",
+                "completed_at": "2026-12-25T12:33:09Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880477",
+          "labels": [
+            "namespace-profile-macos-15"
+          ],
+          "runner_id": 42661,
+          "runner_name": "nsc-runner-2h6n0p3fv4rr8",
+          "runner_group_id": 1,
+          "runner_group_name": "Default"
+        },
+        {
+          "id": 160093880480,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAoA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880480",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880480",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:00Z",
+          "completed_at": "2026-12-25T12:32:02Z",
+          "name": "cargo build (msrv)",
+          "steps": {
+            "passed": 9,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880480",
+          "labels": [
+            "depot-ubuntu-24.04-8"
+          ],
+          "runner_id": 3178043,
+          "runner_name": "depot-t5qwzwcdjc",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880482,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAog",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880482",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880482",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:16Z",
+          "completed_at": "2026-12-25T12:30:27Z",
+          "name": "crates cooldowns",
+          "steps": {
+            "passed": 6,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880482",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-2"
+          ],
+          "runner_id": 1004212256,
+          "runner_name": "github-ubuntu-24.04-x86_64-2-1004212256",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093880501,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbAtQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093880501",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093880501",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:30:01Z",
+          "completed_at": "2026-12-25T12:31:22Z",
+          "name": "python package",
+          "steps": {
+            "passed": 12,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093880501",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": 1004212265,
+          "runner_name": "github-ubuntu-24.04-x86_64-4-1004212265",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160093881543,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbExw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093881543",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093881543",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:29:58Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "check playground",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093881543",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160093881636,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbFJA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093881636",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093881636",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:29:58Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "security-review",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093881636",
+          "labels": [],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160093881652,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbFNA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093881652",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093881652",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:29:58Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "ecosystem",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093881652",
+          "labels": [
+            "depot-ubuntu-24.04-8"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160093882131,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbHEw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093882131",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093882131",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:29:58Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "benchmarks walltime ruff (x86_64)",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093882131",
+          "labels": [
+            "codspeed-macro-x64-ryzen-9950x-ubuntu-24-04"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160093882200,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbHWA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093882200",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093882200",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:29:58Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "publish-ecosystem-report",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093882200",
+          "labels": [],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160093882271,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbHnw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093882271",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093882271",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:29:58Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "benchmarks walltime ruff (build)",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093882271",
+          "labels": [
+            "depot-ubuntu-24.04-4"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160093882280,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbHqA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093882280",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093882280",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:29:58Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "formatter instabilities and black similarity",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093882280",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-4"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160093882290,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbHsg",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093882290",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093882290",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:29:58Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "benchmarks instrumented (ruff)",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093882290",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160093882433,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbIQQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093882433",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093882433",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:29:58Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "PGO",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093882433",
+          "labels": [
+            "depot-ubuntu-24.04-8"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160093882654,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRlbJHg",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160093882654",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160093882654",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:29:58Z",
+          "started_at": "2026-12-25T12:29:58Z",
+          "completed_at": "2026-12-25T12:29:58Z",
+          "name": "fuzz parser",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160093882654",
+          "labels": [
+            "depot-ubuntu-22.04-16"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160095493734,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm9eZg",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095493734",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095493734",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:34:04Z",
+          "started_at": "2026-12-25T12:34:38Z",
+          "completed_at": "2026-12-25T12:37:34Z",
+          "name": "benchmarks walltime ty (x86_64)",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095493734",
+          "labels": [
+            "codspeed-macro-x64-ryzen-9950x-ubuntu-24-04"
+          ],
+          "runner_id": 3184523,
+          "runner_name": "CodSpeed Runner b86e58b1-4990-43e4-bd59-1bbae29f0853",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513062,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-p5g",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513062",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513062",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:40:51Z",
+          "name": "benchmarks instrumented ty (simulation: constraint_set-2)",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513062",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3182376,
+          "runner_name": "depot-0cvl3xnwcm",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513064,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-p6A",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513064",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513064",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:36:05Z",
+          "name": "benchmarks instrumented ty (simulation: module_resolution)",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513064",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3183664,
+          "runner_name": "depot-9b3z8n8kd4",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513079,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-p9w",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513079",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513079",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:40:24Z",
+          "name": "benchmarks instrumented ty (simulation: projects)",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513079",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3182834,
+          "runner_name": "depot-x6vrln47sh",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513087,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-p_w",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513087",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513087",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:40:04Z",
+          "name": "benchmarks instrumented ty (simulation: micro-3)",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513087",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3183857,
+          "runner_name": "depot-d21476x8sr",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513095,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-qBw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513095",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513095",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:41:48Z",
+          "name": "benchmarks instrumented ty (simulation: micro-4)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Run benchmarks",
+                "status": "completed",
+                "conclusion": "failure",
+                "number": 7,
+                "started_at": "2026-12-25T12:34:38Z",
+                "completed_at": "2026-12-25T12:41:46Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513095",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3184224,
+          "runner_name": "depot-9drwltffcv",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513097,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-qCQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513097",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513097",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:39:16Z",
+          "name": "benchmarks instrumented ty (memory: micro-2)",
+          "steps": {
+            "passed": 9,
+            "others": [
+              {
+                "name": "Configure apt mirror fallback",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T12:34:39Z",
+                "completed_at": "2026-12-25T12:34:39Z"
+              },
+              {
+                "name": "Run benchmarks",
+                "status": "completed",
+                "conclusion": "failure",
+                "number": 7,
+                "started_at": "2026-12-25T12:34:39Z",
+                "completed_at": "2026-12-25T12:39:14Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513097",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3180908,
+          "runner_name": "depot-tcztg56k0h",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513102,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-qDg",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513102",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513102",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:35:54Z",
+          "name": "benchmarks instrumented ty (memory: micro-1)",
+          "steps": {
+            "passed": 9,
+            "others": [
+              {
+                "name": "Configure apt mirror fallback",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T12:34:49Z",
+                "completed_at": "2026-12-25T12:34:49Z"
+              },
+              {
+                "name": "Run benchmarks",
+                "status": "completed",
+                "conclusion": "failure",
+                "number": 7,
+                "started_at": "2026-12-25T12:34:49Z",
+                "completed_at": "2026-12-25T12:35:51Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513102",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3182380,
+          "runner_name": "depot-zg4hqtgbkx",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513104,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-qEA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513104",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513104",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:40:27Z",
+          "name": "benchmarks instrumented ty (simulation: constraint_set-1)",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513104",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3182926,
+          "runner_name": "depot-1f79pjcll7",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513105,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-qEQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513105",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513105",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:41:15Z",
+          "name": "benchmarks instrumented ty (simulation: micro-1)",
+          "steps": {
+            "passed": 11,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513105",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3182708,
+          "runner_name": "depot-x64n0xwr6t",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513112,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-qGA",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513112",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513112",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:38:07Z",
+          "name": "benchmarks instrumented ty (memory: constraint_set)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Configure apt mirror fallback",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T12:34:54Z",
+                "completed_at": "2026-12-25T12:34:54Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513112",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3182702,
+          "runner_name": "depot-ng5kjmhlbp",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513143,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-qNw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513143",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513143",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:37:35Z",
+          "name": "benchmarks instrumented ty (memory: projects)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Configure apt mirror fallback",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-25T12:34:43Z",
+                "completed_at": "2026-12-25T12:34:43Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513143",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3184393,
+          "runner_name": "depot-ddmslh2k4f",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095513149,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRm-qPQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095513149",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095513149",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-25T12:34:07Z",
+          "started_at": "2026-12-25T12:34:08Z",
+          "completed_at": "2026-12-25T12:36:37Z",
+          "name": "benchmarks instrumented ty (simulation: micro-2)",
+          "steps": {
+            "passed": 10,
+            "others": [
+              {
+                "name": "Run benchmarks",
+                "status": "completed",
+                "conclusion": "failure",
+                "number": 7,
+                "started_at": "2026-12-25T12:34:39Z",
+                "completed_at": "2026-12-25T12:36:36Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095513149",
+          "labels": [
+            "depot-ubuntu-24.04"
+          ],
+          "runner_id": 3180877,
+          "runner_name": "depot-dw2c7lldl6",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160095708917,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRnKm9Q",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095708917",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095708917",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:34:36Z",
+          "started_at": "2026-12-25T12:34:36Z",
+          "completed_at": "2026-12-25T12:34:36Z",
+          "name": "notify-ty-fuzz",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095708917",
+          "labels": [],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160095709463,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRnKpFw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095709463",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095709463",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:34:36Z",
+          "started_at": "2026-12-25T12:34:36Z",
+          "completed_at": "2026-12-25T12:34:36Z",
+          "name": "Minimize ty fuzz failures",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095709463",
+          "labels": [
+            "depot-ubuntu-22.04-16"
+          ],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160095709833,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRnKqiQ",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160095709833",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160095709833",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-25T12:34:36Z",
+          "started_at": "2026-12-25T12:34:36Z",
+          "completed_at": "2026-12-25T12:34:36Z",
+          "name": "publish-ty-fuzz-report",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160095709833",
+          "labels": [],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        },
+        {
+          "id": 160097261659,
+          "run_id": 51785217570,
+          "workflow_name": "CI",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/astral-sh/ruff/actions/runs/51785217570",
+          "run_attempt": 1,
+          "node_id": "CR_kwDOHy0Bzc8AAAAlRopYWw",
+          "head_sha": "ac8f10791a7f9c800a6952402c9f1f2e9ebc2ba9",
+          "url": "https://api.github.com/repos/astral-sh/ruff/actions/jobs/160097261659",
+          "html_url": "https://github.com/astral-sh/ruff/actions/runs/51785217570/job/160097261659",
+          "status": "completed",
+          "conclusion": "failure",
+          "created_at": "2026-12-25T12:38:34Z",
+          "started_at": "2026-12-25T12:38:42Z",
+          "completed_at": "2026-12-25T12:38:56Z",
+          "name": "all required checks passed",
+          "steps": {
+            "passed": 4,
+            "others": [
+              {
+                "name": "Check required jobs passed",
+                "status": "completed",
+                "conclusion": "failure",
+                "number": 3,
+                "started_at": "2026-12-25T12:38:54Z",
+                "completed_at": "2026-12-25T12:38:54Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/astral-sh/ruff/check-runs/160097261659",
+          "labels": [
+            "github-ubuntu-24.04-x86_64-2"
+          ],
+          "runner_id": 1004212331,
+          "runner_name": "github-ubuntu-24.04-x86_64-2-1004212331",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,212 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:45:48Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/bazelbuild/bazel/commits/master/statuses?per_page=50",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:45:49 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"9be38cc4fd8147cae3011be7b16619898adb73ff284d57679d31b9892c27f5fc\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "27"
+      ],
+      [
+        "x-ratelimit-used",
+        "33"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "content-length",
+        "8532"
+      ],
+      [
+        "x-github-request-id",
+        "F1F3:26FB8A:6548332:9FB1AE5:6B2FA8ED"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "url": "https://api.github.com/repos/bazelbuild/bazel/statuses/fdd85c86597d252bae5d231324971832508ed6db",
+        "id": 62506985987,
+        "node_id": "SC_kwDOATz7jc8AAAAOjbTqAw",
+        "state": "success",
+        "description": "Build #39376 passed (1 hour, 9 minutes, 49 seconds)",
+        "target_url": "https://buildkite.com/bazel/bazel-bazel/builds/39376",
+        "context": "buildkite/bazel-bazel",
+        "created_at": "2026-12-24T20:57:31Z",
+        "updated_at": "2026-12-24T20:57:31Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/bazelbuild/bazel/statuses/fdd85c86597d252bae5d231324971832508ed6db",
+        "id": 62503955330,
+        "node_id": "SC_kwDOATz7jc8AAAAOjYargg",
+        "state": "success",
+        "description": "Build #32952 passed (7 minutes, 37 seconds)",
+        "target_url": "https://buildkite.com/bazel-trusted/publish-bazel-binaries/builds/32952",
+        "context": "buildkite/publish-bazel-binaries",
+        "created_at": "2026-12-24T19:55:20Z",
+        "updated_at": "2026-12-24T19:55:20Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/bazelbuild/bazel/statuses/fdd85c86597d252bae5d231324971832508ed6db",
+        "id": 62503582593,
+        "node_id": "SC_kwDOATz7jc8AAAAOjYD7gQ",
+        "state": "pending",
+        "description": "Build #39376 started",
+        "target_url": "https://buildkite.com/bazel/bazel-bazel/builds/39376",
+        "context": "buildkite/bazel-bazel",
+        "created_at": "2026-12-24T19:47:42Z",
+        "updated_at": "2026-12-24T19:47:42Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/bazelbuild/bazel/statuses/fdd85c86597d252bae5d231324971832508ed6db",
+        "id": 62503582427,
+        "node_id": "SC_kwDOATz7jc8AAAAOjYD62w",
+        "state": "pending",
+        "description": "Build #32952 started",
+        "target_url": "https://buildkite.com/bazel-trusted/publish-bazel-binaries/builds/32952",
+        "context": "buildkite/publish-bazel-binaries",
+        "created_at": "2026-12-24T19:47:42Z",
+        "updated_at": "2026-12-24T19:47:42Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/bazelbuild/bazel/statuses/fdd85c86597d252bae5d231324971832508ed6db",
+        "id": 62503582025,
+        "node_id": "SC_kwDOATz7jc8AAAAOjYD5SQ",
+        "state": "pending",
+        "description": "Build #39376 scheduled",
+        "target_url": "https://buildkite.com/bazel/bazel-bazel/builds/39376",
+        "context": "buildkite/bazel-bazel",
+        "created_at": "2026-12-24T19:47:41Z",
+        "updated_at": "2026-12-24T19:47:41Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      }
+    ]
+  }
+}

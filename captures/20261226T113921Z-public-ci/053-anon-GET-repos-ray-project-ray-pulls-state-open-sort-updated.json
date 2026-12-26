@@ -1,0 +1,586 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:49:27Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/ray-project/ray/pulls?state=open&sort=updated&direction=desc&per_page=30",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "content-length",
+        "598906"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:49:28 GMT"
+      ],
+      [
+        "etag",
+        "\"2d4348530cecef0207d8139f43524d087689d8007a9007b87ff617da72e4c1cc\""
+      ],
+      [
+        "link",
+        "<https://api.github.com/repositories/71932349/pulls?state=open&sort=updated&direction=desc&per_page=30&page=2>; rel=\"next\", <https://api.github.com/repositories/71932349/pulls?state=open&sort=updated&direction=desc&per_page=30&page=36>; rel=\"last\""
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "vary",
+        "Accept, Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "13"
+      ],
+      [
+        "x-ratelimit-used",
+        "47"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F20D:0C8E:2A2E682:42D1C9A:6B2FA9C7"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "number": 69422,
+        "draft": false,
+        "created_at": "2026-12-26T10:22:09Z",
+        "updated_at": "2026-12-26T11:08:55Z",
+        "merged_at": null,
+        "head": {
+          "sha": "86e082db35862592d215063381ef8f3750671770",
+          "repo": {
+            "full_name": "<user 240>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69423,
+        "draft": false,
+        "created_at": "2026-12-26T10:40:45Z",
+        "updated_at": "2026-12-26T10:51:42Z",
+        "merged_at": null,
+        "head": {
+          "sha": "38bf9d6f490d8d01bc2b5c5d8290b23bfa2dbf9f",
+          "repo": {
+            "full_name": "<user 256>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69406,
+        "draft": false,
+        "created_at": "2026-12-25T15:17:51Z",
+        "updated_at": "2026-12-26T10:49:07Z",
+        "merged_at": null,
+        "head": {
+          "sha": "20175d2adf08aa7f11ed45143a79f17c16d19029",
+          "repo": {
+            "full_name": "<user 255>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 68536,
+        "draft": false,
+        "created_at": "2026-11-25T02:27:06Z",
+        "updated_at": "2026-12-26T10:00:30Z",
+        "merged_at": null,
+        "head": {
+          "sha": "06f1d287b865835aa1e5a1461b5a2e80b884ef86",
+          "repo": {
+            "full_name": "<user 250>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69421,
+        "draft": false,
+        "created_at": "2026-12-26T09:57:48Z",
+        "updated_at": "2026-12-26T09:59:10Z",
+        "merged_at": null,
+        "head": {
+          "sha": "719102da40364ddd6576547b6f70903a021476c2",
+          "repo": {
+            "full_name": "<user 241>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69410,
+        "draft": false,
+        "created_at": "2026-12-25T23:12:36Z",
+        "updated_at": "2026-12-26T08:39:01Z",
+        "merged_at": null,
+        "head": {
+          "sha": "979b6174d2af92428e1167854645d3c7ba68b2f9",
+          "repo": {
+            "full_name": "<user 245>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69415,
+        "draft": false,
+        "created_at": "2026-12-26T03:03:44Z",
+        "updated_at": "2026-12-26T07:01:41Z",
+        "merged_at": null,
+        "head": {
+          "sha": "fdae937cf4dc184b6bc5aea9eb8865b936ee62f4",
+          "repo": {
+            "full_name": "<user 250>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69416,
+        "draft": false,
+        "created_at": "2026-12-26T03:13:51Z",
+        "updated_at": "2026-12-26T07:01:38Z",
+        "merged_at": null,
+        "head": {
+          "sha": "a0bce00e633aa60b1e1a4ffdd8715f1522007433",
+          "repo": {
+            "full_name": "<user 249>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69417,
+        "draft": false,
+        "created_at": "2026-12-26T03:21:45Z",
+        "updated_at": "2026-12-26T07:01:35Z",
+        "merged_at": null,
+        "head": {
+          "sha": "39143b45b2ff821a170d0b9415bafeecce517fc8",
+          "repo": {
+            "full_name": "<user 242>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69418,
+        "draft": false,
+        "created_at": "2026-12-26T03:41:03Z",
+        "updated_at": "2026-12-26T07:01:32Z",
+        "merged_at": null,
+        "head": {
+          "sha": "af2cab035ad01b361486680fb3ddffe6b6ff0e14",
+          "repo": {
+            "full_name": "<user 242>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69419,
+        "draft": false,
+        "created_at": "2026-12-26T04:19:18Z",
+        "updated_at": "2026-12-26T07:01:28Z",
+        "merged_at": null,
+        "head": {
+          "sha": "3aef708c8cb9e5b4274b483e54b9d3cda3fd6ad3",
+          "repo": {
+            "full_name": "<user 242>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69420,
+        "draft": false,
+        "created_at": "2026-12-26T06:02:32Z",
+        "updated_at": "2026-12-26T07:01:24Z",
+        "merged_at": null,
+        "head": {
+          "sha": "d5aff042c309c2f7eea833aa998fc4b5ed453293",
+          "repo": {
+            "full_name": "<user 244>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 67274,
+        "draft": true,
+        "created_at": "2026-10-22T09:54:32Z",
+        "updated_at": "2026-12-26T06:24:06Z",
+        "merged_at": null,
+        "head": {
+          "sha": "a7e440e31f192044ba68d9efcf9df9e9e9bc99c8",
+          "repo": {
+            "full_name": "<user 250>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 68807,
+        "draft": false,
+        "created_at": "2026-12-04T01:12:31Z",
+        "updated_at": "2026-12-26T06:19:36Z",
+        "merged_at": null,
+        "head": {
+          "sha": "e2b4a0f9c159f1b38b5934a59da223ffe4c34c4f",
+          "repo": {
+            "full_name": "<user 237>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69169,
+        "draft": false,
+        "created_at": "2026-12-16T18:49:20Z",
+        "updated_at": "2026-12-26T05:20:44Z",
+        "merged_at": null,
+        "head": {
+          "sha": "eeef0f3d7aca1e89aa0ec6b61c6861056059d02b",
+          "repo": {
+            "full_name": "<user 172>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69158,
+        "draft": false,
+        "created_at": "2026-12-16T13:34:55Z",
+        "updated_at": "2026-12-26T05:20:12Z",
+        "merged_at": null,
+        "head": {
+          "sha": "b5702ce9a091ee3ef49b33b079378d07e5c22109",
+          "repo": {
+            "full_name": "<user 172>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69260,
+        "draft": false,
+        "created_at": "2026-12-20T14:47:59Z",
+        "updated_at": "2026-12-26T05:04:20Z",
+        "merged_at": null,
+        "head": {
+          "sha": "879562a02e32f52a13c9ca19098ad01d43aca29c",
+          "repo": {
+            "full_name": "<user 246>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 68564,
+        "draft": false,
+        "created_at": "2026-11-25T17:36:41Z",
+        "updated_at": "2026-12-26T04:13:21Z",
+        "merged_at": null,
+        "head": {
+          "sha": "ada1b13ec6ebec1322b637e08edbaa330f852745",
+          "repo": {
+            "full_name": "<user 237>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69002,
+        "draft": false,
+        "created_at": "2026-12-11T18:24:55Z",
+        "updated_at": "2026-12-26T00:35:10Z",
+        "merged_at": null,
+        "head": {
+          "sha": "a1532b4d086cc4ffa29c1fe75d55f4159f52240b",
+          "repo": {
+            "full_name": "<user 247>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 68881,
+        "draft": false,
+        "created_at": "2026-12-06T13:23:49Z",
+        "updated_at": "2026-12-26T00:34:58Z",
+        "merged_at": null,
+        "head": {
+          "sha": "d581adb95d5cb643dfa71a19c84fe6f4e27f1da1",
+          "repo": {
+            "full_name": "<user 254>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 68657,
+        "draft": false,
+        "created_at": "2026-11-29T18:54:37Z",
+        "updated_at": "2026-12-26T00:34:36Z",
+        "merged_at": null,
+        "head": {
+          "sha": "e5da9d6acfa6ea11ced8cfa7f681ad715495b654",
+          "repo": {
+            "full_name": "<user 251>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 67976,
+        "draft": false,
+        "created_at": "2026-11-09T14:54:23Z",
+        "updated_at": "2026-12-26T00:34:09Z",
+        "merged_at": null,
+        "head": {
+          "sha": "d9261441bf79b6ccb78f672a86b802acbc707533",
+          "repo": {
+            "full_name": "ray-project/ray",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 67766,
+        "draft": false,
+        "created_at": "2026-11-03T20:03:00Z",
+        "updated_at": "2026-12-26T00:34:02Z",
+        "merged_at": null,
+        "head": {
+          "sha": "2e708f45de5326db35043f949cfb4f75ba953e7b",
+          "repo": {
+            "full_name": "ray-project/ray",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69408,
+        "draft": true,
+        "created_at": "2026-12-25T19:18:24Z",
+        "updated_at": "2026-12-25T20:37:43Z",
+        "merged_at": null,
+        "head": {
+          "sha": "6d62e85507215e53411486abbe069216f9982732",
+          "repo": {
+            "full_name": "<user 257>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69403,
+        "draft": false,
+        "created_at": "2026-12-25T14:43:54Z",
+        "updated_at": "2026-12-25T19:01:29Z",
+        "merged_at": null,
+        "head": {
+          "sha": "40850c3585ac7a9e448f58c9189195dd5da57cdc",
+          "repo": {
+            "full_name": "<user 199>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69405,
+        "draft": false,
+        "created_at": "2026-12-25T14:56:44Z",
+        "updated_at": "2026-12-25T19:01:26Z",
+        "merged_at": null,
+        "head": {
+          "sha": "6878280c6f982348f514bd61f33261bb55a907b3",
+          "repo": {
+            "full_name": "<user 199>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69407,
+        "draft": false,
+        "created_at": "2026-12-25T17:31:15Z",
+        "updated_at": "2026-12-25T19:01:17Z",
+        "merged_at": null,
+        "head": {
+          "sha": "a4dcc1a52c8ac73f277688c5b6305bc5af4da637",
+          "repo": {
+            "full_name": "<user 199>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69362,
+        "draft": false,
+        "created_at": "2026-12-24T03:44:02Z",
+        "updated_at": "2026-12-25T17:35:42Z",
+        "merged_at": null,
+        "head": {
+          "sha": "e7e9cfc7fffb5749ca05f91b29c31ec235265cd1",
+          "repo": {
+            "full_name": "<user 243>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69361,
+        "draft": false,
+        "created_at": "2026-12-24T03:30:49Z",
+        "updated_at": "2026-12-25T17:35:03Z",
+        "merged_at": null,
+        "head": {
+          "sha": "0fc2e71e794f25a85d64a9bbd9ca4892a0b6b239",
+          "repo": {
+            "full_name": "<user 243>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 69092,
+        "draft": false,
+        "created_at": "2026-12-15T03:35:16Z",
+        "updated_at": "2026-12-25T17:33:34Z",
+        "merged_at": null,
+        "head": {
+          "sha": "500c7940803d661733ba1487a829e77c3c3aaeac",
+          "repo": {
+            "full_name": "<user 253>/ray",
+            "fork": true,
+            "private": false
+          }
+        }
+      }
+    ]
+  }
+}

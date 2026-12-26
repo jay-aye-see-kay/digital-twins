@@ -1,0 +1,228 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:45:26Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/rails/rails/commits/main/statuses?per_page=100",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:45:26 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"e5b0c3bcd55da4b81da56994fa8426153645d7f395debcc4d3f168e5dbd3dc94\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "30"
+      ],
+      [
+        "x-ratelimit-used",
+        "30"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "content-length",
+        "10065"
+      ],
+      [
+        "x-github-request-id",
+        "F1EF:0CA2:3559528:54CE350:6B2FA8D6"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "url": "https://api.github.com/repos/rails/rails/statuses/14df83ce7560d85379a129a37acb6b07e3f78cfb",
+        "id": 62589414911,
+        "node_id": "SC_kwDNIULPAAAADpKerf8",
+        "state": "success",
+        "description": "Build #140634 passed (7 minutes, 28 seconds)",
+        "target_url": "https://buildkite.com/rails/rails/builds/140634",
+        "context": "buildkite/rails",
+        "created_at": "2026-12-26T11:23:37Z",
+        "updated_at": "2026-12-26T11:23:37Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/rails/rails/statuses/14df83ce7560d85379a129a37acb6b07e3f78cfb",
+        "id": 62589368470,
+        "node_id": "SC_kwDNIULPAAAADpKd-JY",
+        "state": "success",
+        "description": "Build #29748 passed (6 minutes)",
+        "target_url": "https://buildkite.com/rails/docs-preview/builds/29748",
+        "context": "buildkite/docs-preview",
+        "created_at": "2026-12-26T11:22:09Z",
+        "updated_at": "2026-12-26T11:22:09Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/rails/rails/statuses/14df83ce7560d85379a129a37acb6b07e3f78cfb",
+        "id": 62589180114,
+        "node_id": "SC_kwDNIULPAAAADpKbGNI",
+        "state": "pending",
+        "description": "Build #140634 started",
+        "target_url": "https://buildkite.com/rails/rails/builds/140634",
+        "context": "buildkite/rails",
+        "created_at": "2026-12-26T11:16:08Z",
+        "updated_at": "2026-12-26T11:16:08Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/rails/rails/statuses/14df83ce7560d85379a129a37acb6b07e3f78cfb",
+        "id": 62589180111,
+        "node_id": "SC_kwDNIULPAAAADpKbGM8",
+        "state": "pending",
+        "description": "Build #29748 started",
+        "target_url": "https://buildkite.com/rails/docs-preview/builds/29748",
+        "context": "buildkite/docs-preview",
+        "created_at": "2026-12-26T11:16:08Z",
+        "updated_at": "2026-12-26T11:16:08Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/rails/rails/statuses/14df83ce7560d85379a129a37acb6b07e3f78cfb",
+        "id": 62589179733,
+        "node_id": "SC_kwDNIULPAAAADpKbF1U",
+        "state": "pending",
+        "description": "Build #29748 scheduled",
+        "target_url": "https://buildkite.com/rails/docs-preview/builds/29748",
+        "context": "buildkite/docs-preview",
+        "created_at": "2026-12-26T11:16:08Z",
+        "updated_at": "2026-12-26T11:16:08Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/rails/rails/statuses/14df83ce7560d85379a129a37acb6b07e3f78cfb",
+        "id": 62589179672,
+        "node_id": "SC_kwDNIULPAAAADpKbFxg",
+        "state": "pending",
+        "description": "Build #140634 scheduled",
+        "target_url": "https://buildkite.com/rails/rails/builds/140634",
+        "context": "buildkite/rails",
+        "created_at": "2026-12-26T11:16:08Z",
+        "updated_at": "2026-12-26T11:16:08Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      }
+    ]
+  }
+}

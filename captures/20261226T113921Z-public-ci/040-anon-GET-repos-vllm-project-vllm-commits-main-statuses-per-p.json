@@ -1,0 +1,1732 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:46:02Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/vllm-project/vllm/commits/main/statuses?per_page=100&page=2",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:46:03 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"ad747a4df18e7a6666de15dbb045273053a0ea8113123facd7e8079be6ec8792\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "link",
+        "<https://api.github.com/repositories/599547518/statuses/main?per_page=100&page=1>; rel=\"prev\", <https://api.github.com/repositories/599547518/statuses/main?per_page=100&page=3>; rel=\"next\", <https://api.github.com/repositories/599547518/statuses/main?per_page=100&page=4>; rel=\"last\", <https://api.github.com/repositories/599547518/statuses/main?per_page=100&page=1>; rel=\"first\""
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "26"
+      ],
+      [
+        "x-ratelimit-used",
+        "34"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F1F4:0C5F:4CF62FE:7A3DF06:6B2FA8FB"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589514721,
+        "node_id": "SC_kwDOI7xefs8AAAAOkqAz4Q",
+        "state": "success",
+        "description": "Passed in 15 minutes, 26 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-779a-4e67-8b25-359896f311b4",
+        "context": "ci/step: (H200 MIG 18GB) Basic Models (Initialization)",
+        "created_at": "2026-12-26T11:26:50Z",
+        "updated_at": "2026-12-26T11:26:50Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589512784,
+        "node_id": "SC_kwDOI7xefs8AAAAOkqAsUA",
+        "state": "success",
+        "description": "Passed in 10 minutes, 19 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-775d-4e5d-8def-d541fae658ea",
+        "context": "ci/step: (MI355 DPX) Basic Models (Initialization)",
+        "created_at": "2026-12-26T11:26:46Z",
+        "updated_at": "2026-12-26T11:26:46Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589511830,
+        "node_id": "SC_kwDOI7xefs8AAAAOkqAolg",
+        "state": "success",
+        "description": "Passed in 10 minutes, 21 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7738-4371-a944-e00f5e5367b7",
+        "context": "ci/step: (MI355 DPX) Basic Correctness CuMem",
+        "created_at": "2026-12-26T11:26:44Z",
+        "updated_at": "2026-12-26T11:26:44Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589510406,
+        "node_id": "SC_kwDOI7xefs8AAAAOkqAjBg",
+        "state": "success",
+        "description": "Passed in 15 minutes, 18 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76f0-4dda-85fc-04ea5247b43a",
+        "context": "ci/step: (H200 MIG 18GB) Benchmarks CLI",
+        "created_at": "2026-12-26T11:26:41Z",
+        "updated_at": "2026-12-26T11:26:41Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589508018,
+        "node_id": "SC_kwDOI7xefs8AAAAOkqAZsg",
+        "state": "success",
+        "description": "Passed in 15 minutes, 13 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-778e-4e38-9935-3ca0b39644ff",
+        "context": "ci/step: (H200 MIG 35GB) V1 KV Connectors",
+        "created_at": "2026-12-26T11:26:37Z",
+        "updated_at": "2026-12-26T11:26:37Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589507709,
+        "node_id": "SC_kwDOI7xefs8AAAAOkqAYfQ",
+        "state": "success",
+        "description": "Passed in 19 minutes, 18 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76fc-4a83-a434-345d53932f2f",
+        "context": "ci/step: CPU-Quantization Model Tests",
+        "created_at": "2026-12-26T11:26:36Z",
+        "updated_at": "2026-12-26T11:26:36Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589507692,
+        "node_id": "SC_kwDOI7xefs8AAAAOkqAYbA",
+        "state": "success",
+        "description": "Passed in 15 minutes, 3 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7777-44fe-b167-514a2d18a055",
+        "context": "ci/step: (B200) Miscellaneous Kernels",
+        "created_at": "2026-12-26T11:26:36Z",
+        "updated_at": "2026-12-26T11:26:36Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589506093,
+        "node_id": "SC_kwDOI7xefs8AAAAOkqASLQ",
+        "state": "success",
+        "description": "Passed in 15 minutes, 10 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7701-4ee2-ab2d-1f4f4973708f",
+        "context": "ci/step: (H200 MIG 18GB) CUDAGraph",
+        "created_at": "2026-12-26T11:26:33Z",
+        "updated_at": "2026-12-26T11:26:33Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589502869,
+        "node_id": "SC_kwDOI7xefs8AAAAOkqAFlQ",
+        "state": "success",
+        "description": "Passed in 15 minutes, 3 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-772b-4e69-a2e0-27e52e936764",
+        "context": "ci/step: (H200 MIG 35GB) Entrypoints Integration (Pooling)",
+        "created_at": "2026-12-26T11:26:27Z",
+        "updated_at": "2026-12-26T11:26:27Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589502341,
+        "node_id": "SC_kwDOI7xefs8AAAAOkqADhQ",
+        "state": "success",
+        "description": "Passed in 14 minutes, 52 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7719-40dc-8988-cfcd45f170ee",
+        "context": "ci/step: (H100) ShardQ Sequence Parallel",
+        "created_at": "2026-12-26T11:26:26Z",
+        "updated_at": "2026-12-26T11:26:26Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589498378,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp_0Cg",
+        "state": "success",
+        "description": "Passed in 19 minutes, 2 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76fa-4833-af8c-874dbcf020e3",
+        "context": "ci/step: CPU-Language Generation and Pooling Model Tests",
+        "created_at": "2026-12-26T11:26:18Z",
+        "updated_at": "2026-12-26T11:26:18Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589498103,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp_y9w",
+        "state": "success",
+        "description": "Passed in 14 minutes, 44 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7719-4fcd-8272-2e4c9fef4b5a",
+        "context": "ci/step: (H100) Context Parallel Core (2 GPUs)",
+        "created_at": "2026-12-26T11:26:18Z",
+        "updated_at": "2026-12-26T11:26:18Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589494850,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp_mQg",
+        "state": "success",
+        "description": "Passed in 14 minutes, 37 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77b9-40d9-aaf6-3d707b529f52",
+        "context": "ci/step: (B200) Quantized MoE",
+        "created_at": "2026-12-26T11:26:11Z",
+        "updated_at": "2026-12-26T11:26:11Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589489734,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp_SRg",
+        "state": "success",
+        "description": "Passed in 9 minutes, 39 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7761-4b4d-af27-221dfff339dd",
+        "context": "ci/step: (MI250) Multimodal Models (Standard) 3: llava + qwen2_vl",
+        "created_at": "2026-12-26T11:26:01Z",
+        "updated_at": "2026-12-26T11:26:01Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589488020,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp_LlA",
+        "state": "success",
+        "description": "Passed in 9 minutes, 33 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7758-48df-b7c3-3eea5b7ef58a",
+        "context": "ci/step: (MI355 DPX) UMBP Connector Integration",
+        "created_at": "2026-12-26T11:25:58Z",
+        "updated_at": "2026-12-26T11:25:58Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589487250,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp_Ikg",
+        "state": "success",
+        "description": "Passed in 14 minutes, 34 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-772c-4ad8-a556-da6960fa5b8f",
+        "context": "ci/step: (H200 MIG 35GB) Entrypoints Integration (Responses API)",
+        "created_at": "2026-12-26T11:25:57Z",
+        "updated_at": "2026-12-26T11:25:57Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589484657,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp--cQ",
+        "state": "success",
+        "description": "Passed in 7 minutes, 8 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7753-4f39-ae4b-bee140746f6f",
+        "context": "ci/step: (MI355) mHC Kernels",
+        "created_at": "2026-12-26T11:25:52Z",
+        "updated_at": "2026-12-26T11:25:52Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589484639,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp--Xw",
+        "state": "success",
+        "description": "Passed in 14 minutes, 20 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7780-4b59-8fe0-c72ad5e9f56b",
+        "context": "ci/step: (H100) LM Eval KV-Offload Medium",
+        "created_at": "2026-12-26T11:25:52Z",
+        "updated_at": "2026-12-26T11:25:52Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589483167,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp-4nw",
+        "state": "success",
+        "description": "Passed in 14 minutes, 26 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7723-4a03-9749-7344625e59cd",
+        "context": "ci/step: (H200 MIG 18GB) Engine Core",
+        "created_at": "2026-12-26T11:25:49Z",
+        "updated_at": "2026-12-26T11:25:49Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589477941,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp-kNQ",
+        "state": "success",
+        "description": "Passed in 14 minutes, 15 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-778d-4831-b3a6-36721ad43c98",
+        "context": "ci/step: (H200 MIG 35GB) Examples",
+        "created_at": "2026-12-26T11:25:39Z",
+        "updated_at": "2026-12-26T11:25:39Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589477409,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp-iIQ",
+        "state": "success",
+        "description": "Passed in 14 minutes, 3 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7798-495f-b53f-856f22cff1ca",
+        "context": "ci/step: (B200) Nemotron Shortcut",
+        "created_at": "2026-12-26T11:25:38Z",
+        "updated_at": "2026-12-26T11:25:38Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589477399,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp-iFw",
+        "state": "success",
+        "description": "Passed in 9 minutes, 9 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7763-4f9a-a344-00df170596f3",
+        "context": "ci/step: (MI355 DPX) PyTorch Compilation H100 Cases",
+        "created_at": "2026-12-26T11:25:38Z",
+        "updated_at": "2026-12-26T11:25:38Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589475595,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp-bCw",
+        "state": "success",
+        "description": "Passed in 14 minutes, 6 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-778b-4be1-aada-97dfecf1c79e",
+        "context": "ci/step: (H200 MIG 18GB) V1 Executor + Worker",
+        "created_at": "2026-12-26T11:25:35Z",
+        "updated_at": "2026-12-26T11:25:35Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589472978,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp-Q0g",
+        "state": "success",
+        "description": "Passed in 18 minutes, 13 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76fa-4f79-bd1b-b40f399983b8",
+        "context": "ci/step: CPU-Kernel Tests",
+        "created_at": "2026-12-26T11:25:30Z",
+        "updated_at": "2026-12-26T11:25:30Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589471893,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp-MlQ",
+        "state": "success",
+        "description": "Passed in 8 minutes, 55 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7769-4cb7-9baf-15101d9b7a07",
+        "context": "ci/step: (MI355 DPX) Rust Frontend Other Server Tests",
+        "created_at": "2026-12-26T11:25:28Z",
+        "updated_at": "2026-12-26T11:25:28Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589469674,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp-D6g",
+        "state": "success",
+        "description": "Passed in 14 minutes",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7723-4713-8511-eb28b0f6e2e4",
+        "context": "ci/step: (H200 MIG 35GB) E2E Core Large Memory",
+        "created_at": "2026-12-26T11:25:24Z",
+        "updated_at": "2026-12-26T11:25:24Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589468220,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp9-PA",
+        "state": "success",
+        "description": "Passed in 13 minutes, 57 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-772e-4f48-ae0a-a5fe9aa8bdcd",
+        "context": "ci/step: (H200 MIG 35GB) Entrypoints Unit",
+        "created_at": "2026-12-26T11:25:21Z",
+        "updated_at": "2026-12-26T11:25:21Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589467703,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp98Nw",
+        "state": "success",
+        "description": "Passed in 8 minutes, 47 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7769-4bfb-9b46-a7cd67ef5546",
+        "context": "ci/step: (MI355 DPX) Rust Frontend Integration (API Server Generate)",
+        "created_at": "2026-12-26T11:25:20Z",
+        "updated_at": "2026-12-26T11:25:20Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589465813,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp901Q",
+        "state": "success",
+        "description": "Passed in 13 minutes, 40 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-777e-47bf-8152-3d92b6657707",
+        "context": "ci/step: (L4) Quantization Kernels",
+        "created_at": "2026-12-26T11:25:16Z",
+        "updated_at": "2026-12-26T11:25:16Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589463782,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp9s5g",
+        "state": "success",
+        "description": "Passed in 13 minutes, 48 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77ad-4a6f-83cc-8a925ab33693",
+        "context": "ci/step: (H200 MIG 35GB) Multimodal Accuracy Eval (Small Models)",
+        "created_at": "2026-12-26T11:25:12Z",
+        "updated_at": "2026-12-26T11:25:12Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589461314,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp9jQg",
+        "state": "success",
+        "description": "Passed in 13 minutes, 44 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7790-47e4-8060-130d3ebff021",
+        "context": "ci/step: (H200 MIG 35GB) V1 Sample",
+        "created_at": "2026-12-26T11:25:07Z",
+        "updated_at": "2026-12-26T11:25:07Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589460997,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp9iBQ",
+        "state": "success",
+        "description": "Passed in 13 minutes, 43 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76ed-49d0-ac55-1b68ea1f28a6",
+        "context": "ci/step: (H200 MIG 18GB) Basic Correctness Models",
+        "created_at": "2026-12-26T11:25:07Z",
+        "updated_at": "2026-12-26T11:25:07Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589452293,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp9ABQ",
+        "state": "success",
+        "description": "Passed in 13 minutes, 26 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77ab-4ff8-9722-1715888239c6",
+        "context": "ci/step: (H200 MIG 18GB) Multimodal Models (Standard) 1: qwen2",
+        "created_at": "2026-12-26T11:24:50Z",
+        "updated_at": "2026-12-26T11:24:50Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589451333,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp88RQ",
+        "state": "success",
+        "description": "Passed in 13 minutes, 19 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-779c-4a79-bad6-84142e201732",
+        "context": "ci/step: (H200) Qwen4 Exp",
+        "created_at": "2026-12-26T11:24:48Z",
+        "updated_at": "2026-12-26T11:24:48Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589450765,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp86DQ",
+        "state": "success",
+        "description": "Passed in 13 minutes, 11 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-777d-4a53-9503-9ca8e46e51ba",
+        "context": "ci/step: (L4) MoE Kernels",
+        "created_at": "2026-12-26T11:24:47Z",
+        "updated_at": "2026-12-26T11:24:47Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589450722,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp854g",
+        "state": "success",
+        "description": "Passed in 13 minutes, 23 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77ce-4cdf-b235-fdeba2b85d50",
+        "context": "ci/step: (H200 MIG 35GB) Spec Decode MTP Qwen3.5",
+        "created_at": "2026-12-26T11:24:47Z",
+        "updated_at": "2026-12-26T11:24:47Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589449509,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp81JQ",
+        "state": "success",
+        "description": "Passed in 5 minutes, 9 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7796-4076-acce-956d0a22778f",
+        "context": "ci/step: (CPU) Qwen4 Exp",
+        "created_at": "2026-12-26T11:24:44Z",
+        "updated_at": "2026-12-26T11:24:44Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589449503,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp81Hw",
+        "state": "success",
+        "description": "Passed in 13 minutes, 21 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7781-4312-aefe-875377a86a9f",
+        "context": "ci/step: (H200 MIG 18GB) LM Eval TurboQuant k3v4nc",
+        "created_at": "2026-12-26T11:24:44Z",
+        "updated_at": "2026-12-26T11:24:44Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589448838,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8yhg",
+        "state": "success",
+        "description": "Passed in 5 minutes, 13 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-771e-414e-a13f-0ced0b024ad9",
+        "context": "ci/step: (CPU) Docker Build Metadata",
+        "created_at": "2026-12-26T11:24:43Z",
+        "updated_at": "2026-12-26T11:24:43Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589445455,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8lTw",
+        "state": "success",
+        "description": "Passed in 4 minutes, 15 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76f3-47d9-9d2f-1f3eaf66d2d2",
+        "context": "ci/step: Build Zen CPU image",
+        "created_at": "2026-12-26T11:24:37Z",
+        "updated_at": "2026-12-26T11:24:37Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589445365,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8k9Q",
+        "state": "success",
+        "description": "Passed in 13 minutes, 4 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77c6-48ba-b988-438ba7e712d2",
+        "context": "ci/step: (H200 MIG 35GB) Rust Frontend Integration (API Server Generate)",
+        "created_at": "2026-12-26T11:24:36Z",
+        "updated_at": "2026-12-26T11:24:36Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589444691,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8iUw",
+        "state": "success",
+        "description": "Passed in 13 minutes, 11 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77bb-4d59-94fa-77e68cc1c1a2",
+        "context": "ci/step: (H200 MIG 35GB) Quantized Models",
+        "created_at": "2026-12-26T11:24:35Z",
+        "updated_at": "2026-12-26T11:24:35Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589444164,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8gRA",
+        "state": "success",
+        "description": "Passed in 13 minutes, 9 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77b4-4510-aaf0-91e653ddbb83",
+        "context": "ci/step: (H200 MIG 18GB) PyTorch Compilation H100 Cases",
+        "created_at": "2026-12-26T11:24:34Z",
+        "updated_at": "2026-12-26T11:24:34Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589440291,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8RIw",
+        "state": "success",
+        "description": "Passed in 13 minutes, 3 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77c7-44ee-8033-c9ded644c84f",
+        "context": "ci/step: (H200 MIG 35GB) Rust Frontend Integration (OpenAI API completion)",
+        "created_at": "2026-12-26T11:24:26Z",
+        "updated_at": "2026-12-26T11:24:26Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589439836,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8PXA",
+        "state": "success",
+        "description": "Passed in 8 minutes, 3 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7749-4fdc-80a7-109b344bc5fc",
+        "context": "ci/step: (MI355 DPX) E2E Core Large Memory",
+        "created_at": "2026-12-26T11:24:26Z",
+        "updated_at": "2026-12-26T11:24:26Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589439832,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8PWA",
+        "state": "success",
+        "description": "Passed in 13 minutes, 2 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-772d-427b-850c-24d3c172ce7f",
+        "context": "ci/step: (H200 MIG 35GB) Entrypoints Integration (Speech to Text)",
+        "created_at": "2026-12-26T11:24:26Z",
+        "updated_at": "2026-12-26T11:24:26Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589439812,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8PRA",
+        "state": "success",
+        "description": "Passed in 13 minutes, 2 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77c8-48ec-9220-b542bfa7a685",
+        "context": "ci/step: (H200 MIG 35GB) Rust Frontend Integration (Responses API)",
+        "created_at": "2026-12-26T11:24:26Z",
+        "updated_at": "2026-12-26T11:24:26Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589437329,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8FkQ",
+        "state": "success",
+        "description": "Passed in 12 minutes, 57 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-772a-4ad2-a124-675745243f66",
+        "context": "ci/step: (H200 MIG 35GB) Entrypoints Integration (Multimodal)",
+        "created_at": "2026-12-26T11:24:21Z",
+        "updated_at": "2026-12-26T11:24:21Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589436593,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8CsQ",
+        "state": "success",
+        "description": "Passed in 7 minutes, 54 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-775a-4257-991d-292ebed7bf20",
+        "context": "ci/step: (MI355 DPX) V1 Core",
+        "created_at": "2026-12-26T11:24:19Z",
+        "updated_at": "2026-12-26T11:24:19Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589436280,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp8BeA",
+        "state": "success",
+        "description": "Passed in 7 minutes, 58 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7743-46eb-972b-f05e20598c90",
+        "context": "ci/step: (MI300 DPX) Distributed Torchrun + Shutdown",
+        "created_at": "2026-12-26T11:24:19Z",
+        "updated_at": "2026-12-26T11:24:19Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589433646,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp73Lg",
+        "state": "success",
+        "description": "Passed in 12 minutes, 36 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77ca-4081-85fb-1e20101aaa82",
+        "context": "ci/step: (L4) Samplers",
+        "created_at": "2026-12-26T11:24:13Z",
+        "updated_at": "2026-12-26T11:24:13Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589433003,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp70qw",
+        "state": "success",
+        "description": "Passed in 12 minutes, 45 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77ad-4aed-97cf-844644f3c567",
+        "context": "ci/step: (H200 MIG 18GB) Multimodal Processor",
+        "created_at": "2026-12-26T11:24:12Z",
+        "updated_at": "2026-12-26T11:24:12Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589432985,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp70mQ",
+        "state": "success",
+        "description": "Passed in 12 minutes, 44 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7781-4a20-a856-80565a7fa728",
+        "context": "ci/step: (H200 MIG 18GB) LM Eval TurboQuant t3nc",
+        "created_at": "2026-12-26T11:24:12Z",
+        "updated_at": "2026-12-26T11:24:12Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589432386,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp7yQg",
+        "state": "success",
+        "description": "Passed in 12 minutes, 37 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7707-44ea-b590-0cdf6f23f56c",
+        "context": "ci/step: (H100) Fusion E2E TP2 Quick",
+        "created_at": "2026-12-26T11:24:11Z",
+        "updated_at": "2026-12-26T11:24:11Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589428187,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp7h2w",
+        "state": "success",
+        "description": "Passed in 12 minutes, 31 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7703-47ac-aa87-5e234e391a54",
+        "context": "ci/step: (B200) Fusion E2E TP2",
+        "created_at": "2026-12-26T11:24:03Z",
+        "updated_at": "2026-12-26T11:24:03Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589427304,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp7eaA",
+        "state": "success",
+        "description": "Passed in 12 minutes, 21 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7778-4485-8451-68905e0b97c6",
+        "context": "ci/step: (H100) DeepSeek V4 Kernels",
+        "created_at": "2026-12-26T11:24:01Z",
+        "updated_at": "2026-12-26T11:24:01Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589426526,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp7bXg",
+        "state": "success",
+        "description": "Passed in 12 minutes, 24 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7778-48c7-b6b7-903f7183264b",
+        "context": "ci/step: (H100) FusedMoE Layer Kernels (2 GPUs)",
+        "created_at": "2026-12-26T11:23:59Z",
+        "updated_at": "2026-12-26T11:23:59Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589423724,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp7QbA",
+        "state": "success",
+        "description": "Passed in 12 minutes, 30 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7782-440a-a0a9-5c8c40e1344a",
+        "context": "ci/step: (H200 MIG 18GB) LM Eval TurboQuant t4nc",
+        "created_at": "2026-12-26T11:23:54Z",
+        "updated_at": "2026-12-26T11:23:54Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589421381,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp7HRQ",
+        "state": "success",
+        "description": "Passed in 12 minutes, 25 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77b0-4693-9fe2-2e03cf7353c3",
+        "context": "ci/step: (H200 MIG 35GB) Unlimited-OCR-2",
+        "created_at": "2026-12-26T11:23:49Z",
+        "updated_at": "2026-12-26T11:23:49Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589419454,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6_vg",
+        "state": "success",
+        "description": "Passed in 12 minutes, 22 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77b6-4276-8004-f6514d8e7743",
+        "context": "ci/step: (H200 MIG 35GB) PyTorch Fullgraph",
+        "created_at": "2026-12-26T11:23:45Z",
+        "updated_at": "2026-12-26T11:23:45Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589418868,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp69dA",
+        "state": "success",
+        "description": "Passed in 12 minutes, 11 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-771b-4ce2-8194-00f3f4d0766b",
+        "context": "ci/step: (L4) Distributed Preload",
+        "created_at": "2026-12-26T11:23:44Z",
+        "updated_at": "2026-12-26T11:23:44Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589416084,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6ylA",
+        "state": "success",
+        "description": "Passed in 7 minutes, 16 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7768-43df-87aa-260dc0b28d90",
+        "context": "ci/step: (MI250) PyTorch Fullgraph CUDAGraph Compatibility",
+        "created_at": "2026-12-26T11:23:39Z",
+        "updated_at": "2026-12-26T11:23:39Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589414980,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6uRA",
+        "state": "success",
+        "description": "Passed in 7 minutes, 9 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7760-41d1-8ee2-6f31bc2a4145",
+        "context": "ci/step: (MI355 DPX) Multimodal Models (Standard) 1: qwen2",
+        "created_at": "2026-12-26T11:23:37Z",
+        "updated_at": "2026-12-26T11:23:37Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589414544,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6skA",
+        "state": "success",
+        "description": "Passed in 12 minutes, 6 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7773-4eb3-bf4a-f2900267c617",
+        "context": "ci/step: (B200) FusedMoE Layer Kernels",
+        "created_at": "2026-12-26T11:23:37Z",
+        "updated_at": "2026-12-26T11:23:37Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589413963,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6qSw",
+        "state": "success",
+        "description": "Passed in 16 minutes, 19 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76f6-4027-abdb-04eef724a0cb",
+        "context": "ci/step: CPU-Distributed Tests (DP+TP)",
+        "created_at": "2026-12-26T11:23:35Z",
+        "updated_at": "2026-12-26T11:23:35Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589413447,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6oRw",
+        "state": "success",
+        "description": "Passed in 12 minutes, 11 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7782-43ae-a3e0-781e07f0b89f",
+        "context": "ci/step: (H200 MIG 35GB) LM Eval KV-Offload",
+        "created_at": "2026-12-26T11:23:35Z",
+        "updated_at": "2026-12-26T11:23:35Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589412761,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6lmQ",
+        "state": "success",
+        "description": "Passed in 7 minutes, 10 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7747-42c2-bc9c-4a06028a53cd",
+        "context": "ci/step: (MI250) E2E Core",
+        "created_at": "2026-12-26T11:23:33Z",
+        "updated_at": "2026-12-26T11:23:33Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589412755,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6lkw",
+        "state": "success",
+        "description": "Passed in 12 minutes, 10 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7721-468c-ad7d-75e898e155c3",
+        "context": "ci/step: (H200 MIG 18GB) E2E Core",
+        "created_at": "2026-12-26T11:23:33Z",
+        "updated_at": "2026-12-26T11:23:33Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589412744,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6liA",
+        "state": "success",
+        "description": "Passed in 12 minutes, 10 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76e9-497f-982c-781f755d777f",
+        "context": "ci/step: (H200 MIG 18GB) Basic Correctness CPU Offload",
+        "created_at": "2026-12-26T11:23:33Z",
+        "updated_at": "2026-12-26T11:23:33Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589407887,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6Sjw",
+        "state": "success",
+        "description": "Passed in 6 minutes, 52 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-776b-42d7-9d36-63b79cfc3b4d",
+        "context": "ci/step: (MI355 DPX) Rust Frontend Integration (Responses API)",
+        "created_at": "2026-12-26T11:23:24Z",
+        "updated_at": "2026-12-26T11:23:24Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589407197,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6P3Q",
+        "state": "success",
+        "description": "Passed in 7 minutes",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7763-4109-8ee0-dcc582f52a30",
+        "context": "ci/step: (MI300) PyTorch Compilation / Dynamic Shapes",
+        "created_at": "2026-12-26T11:23:23Z",
+        "updated_at": "2026-12-26T11:23:23Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589406032,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6LUA",
+        "state": "success",
+        "description": "Passed in 11 minutes, 46 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-771a-4a3c-aef2-88f1890fe275",
+        "context": "ci/step: (L4) Distributed Comm Ops",
+        "created_at": "2026-12-26T11:23:21Z",
+        "updated_at": "2026-12-26T11:23:21Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589404502,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp6FVg",
+        "state": "success",
+        "description": "Passed in 11 minutes, 42 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77b6-4889-a541-4cbbb1a94e83",
+        "context": "ci/step: (L4) PyTorch Compilation Passes",
+        "created_at": "2026-12-26T11:23:18Z",
+        "updated_at": "2026-12-26T11:23:18Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589401604,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp56BA",
+        "state": "success",
+        "description": "Passed in 15 minutes, 56 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76fc-44fa-8bc6-b7d6822a6d4a",
+        "context": "ci/step: CPU-Qwen4Exp Model Tests",
+        "created_at": "2026-12-26T11:23:12Z",
+        "updated_at": "2026-12-26T11:23:12Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589399649,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp5yYQ",
+        "state": "success",
+        "description": "Passed in 11 minutes, 45 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77cd-4cda-915b-043dbdfacc6d",
+        "context": "ci/step: (H200 MIG 35GB) Spec Decode Eagle 1: DeepSeek + Qwen",
+        "created_at": "2026-12-26T11:23:08Z",
+        "updated_at": "2026-12-26T11:23:08Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589398776,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp5u-A",
+        "state": "success",
+        "description": "Passed in 6 minutes, 37 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7762-4cbc-b795-d83e26201428",
+        "context": "ci/step: (MI355 DPX) Unlimited-OCR-2",
+        "created_at": "2026-12-26T11:23:07Z",
+        "updated_at": "2026-12-26T11:23:07Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589397224,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp5o6A",
+        "state": "success",
+        "description": "Passed in 11 minutes, 40 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77b5-40ab-bb48-a5bab591b730",
+        "context": "ci/step: (H200 MIG 35GB) PyTorch Compilation",
+        "created_at": "2026-12-26T11:23:04Z",
+        "updated_at": "2026-12-26T11:23:04Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589395092,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp5glA",
+        "state": "success",
+        "description": "Passed in 11 minutes, 36 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-772a-4981-9d2e-ed653b437fe1",
+        "context": "ci/step: (H200 MIG 35GB) Entrypoints Integration (OpenAI API chat_completion)",
+        "created_at": "2026-12-26T11:23:00Z",
+        "updated_at": "2026-12-26T11:23:00Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589386601,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp4_aQ",
+        "state": "success",
+        "description": "Passed in 4 minutes, 1 second",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-773f-48c3-b279-e68b46f465d1",
+        "context": "ci/step: (MI355) Distributed Compile + RPC",
+        "created_at": "2026-12-26T11:22:44Z",
+        "updated_at": "2026-12-26T11:22:44Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589381500,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp4rfA",
+        "state": "success",
+        "description": "Passed in 11 minutes, 11 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77c7-43bb-b6e6-7fd25e481861",
+        "context": "ci/step: (H200 MIG 35GB) Rust Frontend Integration (OpenAI API chat_completion)",
+        "created_at": "2026-12-26T11:22:34Z",
+        "updated_at": "2026-12-26T11:22:34Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589381488,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp4rcA",
+        "state": "success",
+        "description": "Passed in 11 minutes, 11 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77cc-410e-9dd1-e440cbf4ff63",
+        "context": "ci/step: (H200 MIG 18GB) Spec Decode Draft Model",
+        "created_at": "2026-12-26T11:22:34Z",
+        "updated_at": "2026-12-26T11:22:34Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589381180,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp4qPA",
+        "state": "success",
+        "description": "Passed in 6 minutes, 9 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7758-4474-8f8b-8bfa5dee298f",
+        "context": "ci/step: (MI355 DPX) UMBP Connector Unit Tests",
+        "created_at": "2026-12-26T11:22:34Z",
+        "updated_at": "2026-12-26T11:22:34Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589380365,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp4nDQ",
+        "state": "success",
+        "description": "Passed in 11 minutes, 9 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76ee-4955-accf-7a9be4f30b2b",
+        "context": "ci/step: (H200 MIG 18GB) Basic Correctness Sleep Mode",
+        "created_at": "2026-12-26T11:22:32Z",
+        "updated_at": "2026-12-26T11:22:32Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589378034,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp4d8g",
+        "state": "success",
+        "description": "Passed in 2 minutes, 47 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7796-4dd9-8fbd-e47bbbc7e33b",
+        "context": "ci/step: Ergo ROCm MonoKernel (host)",
+        "created_at": "2026-12-26T11:22:28Z",
+        "updated_at": "2026-12-26T11:22:28Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589377773,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp4c7Q",
+        "state": "success",
+        "description": "Passed in 10 minutes, 53 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7799-4072-bea2-2e37b0a4f5e4",
+        "context": "ci/step: (B200) Qwen4 Exp Kernels",
+        "created_at": "2026-12-26T11:22:27Z",
+        "updated_at": "2026-12-26T11:22:27Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589376838,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp4ZRg",
+        "state": "success",
+        "description": "Passed in 6 minutes, 2 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7754-4a40-aed6-165d0f04ae1c",
+        "context": "ci/step: (MI355 DPX) LM Eval Watermarking",
+        "created_at": "2026-12-26T11:22:25Z",
+        "updated_at": "2026-12-26T11:22:25Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589373686,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp4M9g",
+        "state": "success",
+        "description": "Passed in 10 minutes, 56 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77a2-44d2-a5c7-5c2d2da1cdaf",
+        "context": "ci/step: (H200 MIG 18GB) Language Models (Standard)",
+        "created_at": "2026-12-26T11:22:19Z",
+        "updated_at": "2026-12-26T11:22:19Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589371257,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp4DeQ",
+        "state": "success",
+        "description": "Passed in 10 minutes, 51 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-778b-48df-8578-b855d0c29401",
+        "context": "ci/step: (H200 MIG 18GB) Extract Hidden States Integration",
+        "created_at": "2026-12-26T11:22:15Z",
+        "updated_at": "2026-12-26T11:22:15Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589369563,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp382w",
+        "state": "success",
+        "description": "Passed in 10 minutes, 39 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7718-4e16-a853-081a07548854",
+        "context": "ci/step: (B200) Distributed Preload with Mooncake Store",
+        "created_at": "2026-12-26T11:22:11Z",
+        "updated_at": "2026-12-26T11:22:11Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589368076,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp33DA",
+        "state": "success",
+        "description": "Passed in 10 minutes, 45 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77a2-41ff-b1d5-a7d957082e3b",
+        "context": "ci/step: (H200 MIG 35GB) Language Models (Extra Standard)",
+        "created_at": "2026-12-26T11:22:08Z",
+        "updated_at": "2026-12-26T11:22:08Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589364667,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp3puw",
+        "state": "success",
+        "description": "Passed in 5 minutes, 35 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-775c-43dc-a426-da14a7dbf6ad",
+        "context": "ci/step: (MI355 DPX) V1 Metrics + LM Eval",
+        "created_at": "2026-12-26T11:22:02Z",
+        "updated_at": "2026-12-26T11:22:02Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589364410,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp3oug",
+        "state": "success",
+        "description": "Passed in 10 minutes, 38 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-778d-4bad-9f2f-94005e47b3fc",
+        "context": "ci/step: (H200 MIG 35GB) EC Filesystem Tiering",
+        "created_at": "2026-12-26T11:22:01Z",
+        "updated_at": "2026-12-26T11:22:01Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589362934,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp3i9g",
+        "state": "success",
+        "description": "Passed in 2 minutes, 29 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7732-4732-8a34-988dd276be95",
+        "context": "ci/step: (CPU) Fault Tolerance Unit Tests",
+        "created_at": "2026-12-26T11:21:59Z",
+        "updated_at": "2026-12-26T11:21:59Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589359019,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp3Tqw",
+        "state": "success",
+        "description": "Passed in 10 minutes, 14 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7784-42b1-83cb-1f21d59eea1b",
+        "context": "ci/step: (L4) LM Eval Watermark Feature Combination",
+        "created_at": "2026-12-26T11:21:53Z",
+        "updated_at": "2026-12-26T11:21:53Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589356844,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp3LLA",
+        "state": "success",
+        "description": "Passed in 10 minutes, 26 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7781-4482-abaf-8ab90d4e96f4",
+        "context": "ci/step: (H200 MIG 18GB) LM Eval TurboQuant k8v4",
+        "created_at": "2026-12-26T11:21:49Z",
+        "updated_at": "2026-12-26T11:21:49Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589355356,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp3FXA",
+        "state": "success",
+        "description": "Passed in 2 minutes, 18 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-76ff-41db-b955-7d12db65e176",
+        "context": "ci/step: Report nightly results to CRCR",
+        "created_at": "2026-12-26T11:21:46Z",
+        "updated_at": "2026-12-26T11:21:46Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589347503,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp2mrw",
+        "state": "success",
+        "description": "Passed in 2 minutes, 47 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-774f-430a-b629-57f856a9fed4",
+        "context": "ci/step: (MI355) MoRI EP Healthy Baseline",
+        "created_at": "2026-12-26T11:21:30Z",
+        "updated_at": "2026-12-26T11:21:30Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589342092,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp2RjA",
+        "state": "success",
+        "description": "Passed in 4 minutes, 51 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7761-4e17-8441-5d54074daea0",
+        "context": "ci/step: (MI355 DPX) Multimodal Accuracy Eval (Small Models)",
+        "created_at": "2026-12-26T11:21:20Z",
+        "updated_at": "2026-12-26T11:21:20Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589339719,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp2IRw",
+        "state": "success",
+        "description": "Passed in 9 minutes, 32 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-7797-4d02-86a2-829831a18cc8",
+        "context": "ci/step: (B200) Kimi K3",
+        "created_at": "2026-12-26T11:21:16Z",
+        "updated_at": "2026-12-26T11:21:16Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      },
+      {
+        "url": "https://api.github.com/repos/vllm-project/vllm/statuses/8215411643d993d06e1fbcc9b0806f58b68cdfef",
+        "id": 62589339152,
+        "node_id": "SC_kwDOI7xefs8AAAAOkp2GEA",
+        "state": "success",
+        "description": "Passed in 9 minutes, 51 seconds",
+        "target_url": "https://buildkite.com/vllm/ci/builds/113215#01a2b208-77b5-4992-bcc5-85d723cacf1b",
+        "context": "ci/step: (H200 MIG 35GB) PyTorch Compilation / Dynamic Shapes",
+        "created_at": "2026-12-26T11:21:15Z",
+        "updated_at": "2026-12-26T11:21:15Z",
+        "creator": {
+          "login": "buildkite-limited-access[bot]",
+          "type": "Bot",
+          "id": 20291210
+        }
+      }
+    ]
+  }
+}
