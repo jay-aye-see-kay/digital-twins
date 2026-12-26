@@ -25,6 +25,8 @@ type Store struct {
 	// early are the commits that came before something behind them, whose generation
 	// isn't known yet.
 	early []*Commit
+	// more finds commits that the store doesn't hold until they are asked for (FindMore).
+	more func(prefix string) []*Commit
 }
 
 // NewStore returns an empty store.
@@ -38,8 +40,29 @@ func (s *Store) Add(c *Commit) {
 
 // at is a commit by SHA, or nil.
 func (s *Store) at(sha string) *Commit {
-	c, _ := s.commits.get(sha)
+	c, _ := s.Commit(sha)
 	return c
+}
+
+// FindMore gives the store commits that it is to hold only once somebody asks for one: find
+// makes those whose ID or whose tree's begins with a prefix, all of them for "". Their
+// parents are to be in the store. A clone finds them as the store does.
+func (s *Store) FindMore(find func(prefix string) []*Commit) { s.more = find }
+
+// find adds what FindMore's function finds.
+func (s *Store) find(prefix string) {
+	more := s.more
+	if more == nil {
+		return
+	}
+	if prefix == "" {
+		s.more = nil // that is all there is
+	}
+	for _, c := range more(prefix) {
+		if _, ok := s.commits.get(c.SHA); !ok {
+			s.Add(c)
+		}
+	}
 }
 
 // SetBranch points a branch at a commit, creating it if need be.
@@ -50,7 +73,12 @@ func (s *Store) DeleteBranch(name string) { delete(s.branches, name) }
 
 // Commit returns a commit by SHA.
 func (s *Store) Commit(sha string) (*Commit, bool) {
-	return s.commits.get(sha)
+	c, ok := s.commits.get(sha)
+	if !ok && s.more != nil && ValidSHA(sha) {
+		s.find(sha)
+		return s.commits.get(sha)
+	}
+	return c, ok
 }
 
 // Tip returns the commit a branch points at.
@@ -67,7 +95,10 @@ func (s *Store) Tip(branch string) (*Commit, bool) {
 func (s *Store) Branches() []string { return slices.Sorted(maps.Keys(s.branches)) }
 
 // Commits lists every commit's SHA, sorted.
-func (s *Store) Commits() []string { return slices.Sorted(s.commits.keys) }
+func (s *Store) Commits() []string {
+	s.find("")
+	return slices.Sorted(s.commits.keys)
+}
 
 // Empty reports whether the store has no branches.
 func (s *Store) Empty() bool { return len(s.branches) == 0 }

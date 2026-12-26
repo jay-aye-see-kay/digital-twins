@@ -117,6 +117,7 @@ func (s *Store) Abbreviated(prefix string) (*Commit, bool) {
 		return nil, false
 	}
 	prefix = strings.ToLower(prefix)
+	s.find(prefix)
 	var found *Commit
 	for sha, c := range s.commits.all {
 		if strings.HasPrefix(sha, prefix) {

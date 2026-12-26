@@ -79,12 +79,11 @@ type pullHead struct {
 	sha    string
 }
 
-// testMergeCommits makes the repository's test merges again from store,
-// which holds their parents, sorted by SHA. Every test merge the tick made
-// is made: GitHub keeps a superseded one until its gc (believed), and REST's
-// merge_commit_sha may still name one (a closed pull request keeps its
-// last).
-func testMergeCommits(ctx context.Context, q projection.Querier, repoID int64, store *gitmodel.Store) ([]*gitmodel.Commit, error) {
+// testMergeCommits makes test merges of the repository again from store,
+// which holds their parents, sorted by SHA: those for which where holds. GitHub
+// keeps a superseded one until its gc (believed), and REST's merge_commit_sha may
+// still name one (a closed pull request keeps its last).
+func testMergeCommits(ctx context.Context, q projection.Querier, repoID int64, store *gitmodel.Store, where string, args ...any) ([]*gitmodel.Commit, error) {
 	type row struct {
 		sha, an, ae, at, cn, ce, base, head string
 	}
@@ -92,12 +91,15 @@ func testMergeCommits(ctx context.Context, q projection.Querier, repoID int64, s
 		var x row
 		return x, scanErr(rows.Scan(&x.sha, &x.an, &x.ae, &x.at, &x.cn, &x.ce, &x.base, &x.head))
 	}, `SELECT sha, author_name, author_email, authored_at, committer_name, committer_email, base_sha, head_sha
-		FROM test_merges WHERE repo_id = ? ORDER BY sha`, repoID)
+		FROM test_merges WHERE repo_id = ? AND `+where+` ORDER BY sha`, append([]any{repoID}, args...)...)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]*gitmodel.Commit, 0, len(rows))
 	for _, x := range rows {
+		if !holds(store, x.base, x.head) {
+			continue // made by a write since the store was read
+		}
 		when, err := time.Parse(gitTime, x.at)
 		if err != nil {
 			return nil, fmt.Errorf("%w: test merge %s: %w", ErrInconsistent, x.sha, err)
@@ -114,17 +116,21 @@ func testMergeCommits(ctx context.Context, q projection.Querier, repoID int64, s
 	return out, nil
 }
 
-// withPullRefs adds the repository's test merges to a read's store, and
-// each pull request's refs/pull/N/head and refs/pull/N/merge as refs, so a
-// revision can name them (believed: GitHub resolves them as any ref).
+func holds(store *gitmodel.Store, shas ...string) bool {
+	for _, sha := range shas {
+		if _, ok := store.Commit(sha); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// withPullRefs adds each pull request's refs/pull/N/head and refs/pull/N/merge to a
+// read's store as refs, so a revision can name them (believed: GitHub resolves
+// them as any ref), and has it make the repository's test merges once they are asked
+// for: every push to a base makes one for each pull request into it, and hardly
+// any is ever read.
 func withPullRefs(ctx context.Context, q projection.Querier, repoID int64, store *gitmodel.Store) error {
-	merges, err := testMergeCommits(ctx, q, repoID, store)
-	if err != nil {
-		return err
-	}
-	for _, c := range merges {
-		store.Add(c)
-	}
 	heads, err := pullHeads(ctx, q, repoID)
 	if err != nil {
 		return err
@@ -139,5 +145,20 @@ func withPullRefs(ctx context.Context, q projection.Querier, repoID int64, store
 	for n, sha := range refs {
 		store.SetRef(pullMergeRef(n), sha)
 	}
+	parents := store.Clone() // has no more to find
+	ctx = context.WithoutCancel(ctx)
+	store.FindMore(func(prefix string) []*gitmodel.Commit {
+		where, args := `TRUE`, []any(nil)
+		if prefix != "" {
+			where = `(sha BETWEEN ? AND ? OR tree_sha BETWEEN ? AND ?)`
+			last := prefix + "g" // after every hexadecimal digit
+			args = []any{prefix, last, prefix, last}
+		}
+		merges, err := testMergeCommits(ctx, q, repoID, parents, where, args...)
+		if err != nil {
+			panic(err) // the twin's own fault, as the tick made each of them from these
+		}
+		return merges
+	})
 	return nil
 }

@@ -46,6 +46,9 @@ func CheckStores(ctx context.Context, p *projection.Projection, lastSeq int64) e
 		if err := sameStore(kept, fresh); err != nil {
 			return fmt.Errorf("repository %d: %w", id, err)
 		}
+		if err := sameTestMerges(ctx, db, id, fresh); err != nil {
+			return fmt.Errorf("repository %d: %w", id, err)
+		}
 	}
 	return nil
 }
@@ -86,4 +89,47 @@ func sameStore(kept, fresh *gitmodel.Store) error {
 		}
 	}
 	return nil
+}
+
+// sameTestMerges compares each test merge as a read's store finds it, by its ID, its tree's
+// and an object that only it may have, with the one made from its row.
+func sameTestMerges(ctx context.Context, db projection.Querier, id int64, store *gitmodel.Store) error {
+	all, err := testMergeCommits(ctx, db, id, store, `TRUE`)
+	if err != nil {
+		return err
+	}
+	rows, err := queryAll(ctx, db, scanOne[string], `SELECT sha FROM test_merges WHERE repo_id = ? ORDER BY sha`, id)
+	if err != nil {
+		return err
+	}
+	if len(all) != len(rows) {
+		return fmt.Errorf("%w: %d test merges, want %d", errStores, len(all), len(rows))
+	}
+	for i, c := range all[max(0, len(all)-3):] {
+		read := store.Clone()
+		if err := withPullRefs(ctx, db, id, read); err != nil {
+			return err
+		}
+		asked := []string{c.SHA, c.Tree, leafOf(c)}[i]
+		if got, ok := read.Object(asked); !ok || got.SHA != asked {
+			return fmt.Errorf("%w: object %s of test merge %s isn't found", errStores, asked, c.SHA)
+		}
+		if got, ok := read.Commit(c.SHA); !ok || !reflect.DeepEqual(plain(got), plain(c)) {
+			return fmt.Errorf("%w: test merge %+v, want %+v", errStores, got, c)
+		}
+	}
+	return nil
+}
+
+// leafOf is the first object that a commit has, a file or a tree of its tree's.
+func leafOf(c *gitmodel.Commit) string {
+	for o := range c.Objects {
+		return o.SHA
+	}
+	return c.Tree
+}
+
+// plain is a commit by what anybody can read of it.
+func plain(c *gitmodel.Commit) []any {
+	return []any{c.SHA, c.Tree, c.Parents, c.Author, c.Committer, c.Message, c.Files, c.Modes}
 }

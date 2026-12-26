@@ -90,7 +90,9 @@ func (s *soup) step() {
 
 func (s *soup) branch() string { return pick(s.r, "main", "feature", "a", "b", "c") }
 
-func (s *soup) repo() string { return pick(s.r, "acme/api", "acme/api", "acme/api", "acme/ops", "bob/api") }
+func (s *soup) repo() string {
+	return pick(s.r, "acme/api", "acme/api", "acme/api", "acme/ops", "bob/api")
+}
 
 // commit is a commit of the repository, any or a branch's tip.
 func (s *soup) commit(repo string) string {

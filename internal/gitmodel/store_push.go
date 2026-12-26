@@ -17,7 +17,7 @@ import (
 func (s *Store) Clone() *Store {
 	return &Store{
 		commits: s.commits.share(), branches: maps.Clone(s.branches), refs: maps.Clone(s.refs),
-		loose: s.loose.share(), derived: s.derived.share(), unindexed: slices.Clone(s.unindexed), early: slices.Clone(s.early),
+		loose: s.loose.share(), derived: s.derived.share(), unindexed: slices.Clone(s.unindexed), early: slices.Clone(s.early), more: s.more,
 	}
 }
 

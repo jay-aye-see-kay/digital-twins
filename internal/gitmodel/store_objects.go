@@ -29,6 +29,7 @@ func (s *Store) PutObject(o Object) error {
 // LooseObjects lists the objects PutObject recorded that no commit yields, by
 // SHA: what a store must keep beside its commits.
 func (s *Store) LooseObjects() []Object {
+	s.find("")
 	s.Index()
 	var out []Object
 	for sha, o := range s.loose.all {
@@ -50,7 +51,13 @@ func (s *Store) Object(sha string) (Object, bool) {
 		return Object{Kind: KindCommit, SHA: sha, Body: c.body()}, true
 	}
 	s.Index()
-	return s.derived.get(sha)
+	o, ok := s.derived.get(sha)
+	if !ok && s.more != nil && ValidSHA(sha) { // a tree or a blob that only one of them has
+		s.find("")
+		s.Index()
+		o, ok = s.derived.get(sha)
+	}
+	return o, ok
 }
 
 // Index works out what Object and the walks back need of the commits added since the last

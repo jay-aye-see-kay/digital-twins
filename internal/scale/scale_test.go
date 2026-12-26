@@ -24,6 +24,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/scale"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -78,7 +79,7 @@ func timeWorld(t *testing.T, events, calls int) {
 	before = cpu(t)
 	tw, err := twin.New(twin.Config{
 		Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), RateLimits: ratelimit.Raised(1 << 30),
-		Webhooks: rest.NewPayloads("http://twin.test"), Feed: rest.NewFeedItems(),
+		Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test")), Feed: rest.NewFeedItems(),
 	})
 	if err != nil {
 		t.Fatal(err)
