@@ -209,6 +209,22 @@ func (r *WorkflowRunRef) DeleteLogs(by string) {
 	r.wf.repo.w.emit(by, prdomain.WorkflowRunLogsDeleted{Repo: r.wf.repo.name, Run: r.ID()})
 }
 
+// DeleteArtifact has someone delete an artifact of the run, the newest of its name.
+func (r *WorkflowRunRef) DeleteArtifact(by, name string) *WorkflowRunRef {
+	w := r.wf.repo.w
+	pd, ok := w.replayed("artifact " + name + " of " + r.wf.path + " in")
+	if !ok {
+		return r
+	}
+	id, ok := pd.WorkflowArtifact(r.wf.repo.name, r.suite, name)
+	if !ok {
+		w.failf("DeleteArtifact: the run of %s has left no %q", r.wf.path, name)
+		return r
+	}
+	w.emit(by, prdomain.WorkflowArtifactDeleted{Repo: r.wf.repo.name, Artifact: id})
+	return r
+}
+
 // Disable has someone turn the workflow off, so that nothing triggers it, and Enable on.
 func (wf *WorkflowRef) Disable(by string) *WorkflowRef {
 	wf.repo.w.emit(by, prdomain.WorkflowDisabled{Repo: wf.repo.name, Path: wf.path})
@@ -236,6 +252,8 @@ type JobRef struct {
 	// one of them as the job ends. Neither is told if it is nil.
 	logs []string
 	log  *string
+	// artifacts are what it leaves as it ends.
+	artifacts []prdomain.JobArtifact
 	// last is the steps as last reported, whose start times later reports
 	// keep.
 	last []prdomain.CheckStep
@@ -277,6 +295,13 @@ func (j *JobRef) Logs(texts ...string) *JobRef {
 // Log says what the job wrote, for a runner that doesn't tell its steps apart.
 func (j *JobRef) Log(text string) *JobRef {
 	j.log = &text
+	return j
+}
+
+// Artifacts says what the job leaves, told as it ends (docs/actions.md#artifacts), such as a
+// test report: prdomain.JobArtifact{Name: "junit", Files: map[string]string{"junit.xml": …}}.
+func (j *JobRef) Artifacts(left ...prdomain.JobArtifact) *JobRef {
+	j.artifacts = append(j.artifacts, left...)
 	return j
 }
 
@@ -335,7 +360,7 @@ func (j *JobRef) report(status prdomain.CheckStatus, conclusion prdomain.CheckCo
 		Repo: j.run.wf.repo.name, Run: id, Status: status, Conclusion: conclusion, Steps: j.stepsAt(status, conclusion, last),
 	}
 	if conclusion != "" {
-		up.Outputs = j.outputs
+		up.Outputs, up.Artifacts = j.outputs, j.artifacts
 	}
 	if !j.started {
 		up.Runner = &prdomain.JobRunner{ID: 1, Name: runnerGroup + " 1", GroupName: runnerGroup}

@@ -133,6 +133,7 @@ func tellWorkflowRuns(api, scratch *story.RepoRef) {
 	logged.Job("build").Steps("Set up job", "Build").Logs("ready\n", "built\n").Starts().Succeeds()
 	logged.Job("lint").Log("clean\n").Succeeds()
 	logged.DeleteLogs("alice")
+	tellArtifacts(api)
 	// One cancelled, whose build has five minutes to end, and then by force (card 308).
 	stopped := api.Workflow(path, "CI").By("bob").PlansJobs(planned("build"), planned("lint"), planned("ship", "build")).Run(api.RefSHA("checked"), "push")
 	stopped.Job("build").Steps("Set up job", "Build", "Tidy").Starts().Token("stopped-job")
@@ -481,4 +482,16 @@ func queuedUp(w *story.World, acme *story.Org) {
 	w.Wait(6 * time.Minute)
 	r.DeleteRuleset("reviews")
 	queue.Enqueue(4).Report(4, "ci", prdomain.StatusSuccess)
+}
+
+// tellArtifacts has a run leave artifacts, and one of the same name as it is run again, and one
+// deleted (card 331).
+func tellArtifacts(api *story.RepoRef) {
+	told := func(text string) prdomain.JobArtifact {
+		return prdomain.JobArtifact{Name: "report", RetentionDays: 5, Files: map[string]string{"junit.xml": text}}
+	}
+	reports := api.Workflow(".github/workflows/reports.yml", "Reports").By("bob").Plans("build").Run(api.RefSHA("checked"), "push")
+	reports.Job("build").Artifacts(told("<one/>"), prdomain.JobArtifact{Name: "site", Files: map[string]string{"a/index.html": "a", "b": ""}}).Fails()
+	reports.Rerun("alice").Job("build").Artifacts(told("<two/>")).Succeeds()
+	reports.DeleteArtifact("alice", "report")
 }

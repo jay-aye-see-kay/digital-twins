@@ -362,21 +362,6 @@ func TestActionsWorkflows(t *testing.T) {
 	}
 }
 
-// TestActionsArtifacts: a run has none, as no event says it left one; what is no run
-// is a 404.
-func TestActionsArtifacts(t *testing.T) {
-	t.Parallel()
-	f := newActionsWorld(t)
-	for _, query := range []string{"", "?per_page=100", "?name=logs&direction=asc"} {
-		if r := f.get("", f.runPath("passed")+"/artifacts"+query); r.Status != http.StatusOK || strings.TrimSpace(r.Raw) != `{"total_count":0,"artifacts":[]}` {
-			t.Errorf("%s: %d %s", query, r.Status, r.Raw)
-		}
-	}
-	for _, id := range []int64{1, f.run["vault"]} {
-		wantStatus(t, f.get("token:alice-token", fmt.Sprintf("%s/%d/artifacts", runsPath, id)), http.StatusNotFound, "Not Found")
-	}
-}
-
 // publicList is a list of runs or of jobs of a public repository, as it was answered.
 type publicList struct {
 	what, url, link string

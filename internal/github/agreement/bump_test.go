@@ -671,7 +671,11 @@ func actionsBumpCases() []bumpCase {
 			return fmt.Sprintf(`{"actor":"github-actions[bot]","type":"job_token_issued","payload":{"repo":"acme/api","job":%.0f,"token":"bump-job"}}`, latestBumpJob(b))
 		}, want: nothing},
 		{name: "and done", typ: "check_run_updated", event: func(b *bumpRun) string {
-			return fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,"conclusion":"success"}}`, latestBumpJob(b))
+			return fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,"conclusion":"success","artifacts":[{"name":"report","files":{"a.txt":"a"}}]}}`, latestBumpJob(b))
+		}, want: nothing},
+		{name: "and its artifact deleted", typ: "workflow_artifact_deleted", event: func(b *bumpRun) string {
+			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/artifacts").body)["artifacts"])[0])
+			return fmt.Sprintf(`{"actor":"alice","type":"workflow_artifact_deleted","payload":{"repo":"acme/api","artifact":%.0f}}`, num(latest["id"]))
 		}, want: nothing},
 		{name: "and once more", typ: "workflow_run_rerequested", event: func(b *bumpRun) string {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])

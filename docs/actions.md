@@ -1,6 +1,6 @@
 # GitHub Actions domain
 
-> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, over REST and in webhooks, cancelling, re-running and deleting them, turning a workflow off, the token of a job, and the runs that a push, a pull request and a merge group start from a repository's workflow files](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
+> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, over REST and in webhooks, cancelling, re-running and deleting them, turning a workflow off, the token of a job, its logs and its artifacts, and the runs that a push, a pull request and a merge group start from a repository's workflow files](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
 
 It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the log's [follow-ups and deadlines](event-log.md#an-event-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
 
@@ -36,6 +36,8 @@ Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by i
 [Running a run again](#re-running), all of it or a part, over REST and GraphQL, and the attempts that come of it.
 
 [The logs](#logs) of its jobs, over REST, as their runner told them.
+
+[The artifacts](#artifacts) that its jobs leave, such as test reports, over REST.
 
 [The token of a job](#job-tokens), `GITHUB_TOKEN`: a harness gets one for a job that runs, and uses GitHub's APIs, git and the registries with it.
 
@@ -123,7 +125,7 @@ flowchart LR
 | --- | --- | --- |
 | `workflow_run_requested` | Who triggered it | A run of a workflow on a commit, with its plan |
 | `check_run_created` | `github-actions[bot]`, made by the twin | A job of the plan is queued, or skipped |
-| `check_run_updated` | `github-actions[bot]`: a runner, through the seed or `/_twin/events` | The job started, on which runner; its steps; its outcome; [its log](#logs) |
+| `check_run_updated` | `github-actions[bot]`: a runner, through the seed or `/_twin/events` | The job started, on which runner; its steps; its outcome; [its log](#logs); [what it left](#artifacts) |
 | the same | `github-actions[bot]`, made by the twin | A job is cancelled that no runner has |
 | `workflow_run_rerequested` (`run`, and `failed` or `job`) | A user with write, or an App with `actions:write` | [A new attempt](#re-running): all jobs, those that failed, or one |
 | `check_run_created` with `copy_of` | `github-actions[bot]`, made by the twin | A job of the last attempt that isn't run again |
@@ -132,6 +134,7 @@ flowchart LR
 | Anything a job does with it | `github-actions[bot]`, with the job in the event's `job` | As by any App |
 | `workflow_permissions_set` (`repo` or `org`, `default_workflow_permissions`, `can_approve_pull_request_reviews`) | Who administers it | What such a token [may do by default](#job-tokens) |
 | `workflow_run_logs_deleted` (`run`) | the same | Its [logs](#logs) deleted, and not the run |
+| `workflow_artifact_deleted` (`artifact`) | the same | One of its [artifacts](#artifacts) deleted |
 | `workflow_run_deleted` (`run`), `workflow_disabled`, `workflow_enabled` (`path`) | the same | As named |
 | `workflow_dispatched` (`ref`, `inputs`) | the same | A manual trigger; the run follows |
 
@@ -267,6 +270,7 @@ Built. For who can write (P for a deletion, believed for the switch, whose page 
 **A deleted run**
 
 - **Can be deleted** once it is over, or more than two weeks old (P). Another is refused by name (A11). One that wasn't over has no more jobs, and the clock leaves it alone.
+- **Its artifacts go with it** (P), those of every attempt.
 - **Its jobs go with it**, their check runs and annotations, and its check suite (believed, A11): each is a 404, `node(id:)` finds none, and no list or count has them. So its commit's checks are as if it had never run: a required check it passed is missing again, one it failed no longer holds a merge, which [auto-merge](event-log.md#an-event-the-twin-makes) or a [merge queue](merge-queue.md) then acts on.
 - **Its workflow stays**, without a run too, and its number isn't given again (believed).
 - **What was sent** of it stands, and can be sent again.
@@ -395,7 +399,7 @@ Built, over REST in both versions ([`service_actions_lists.go`](../internal/gith
 | `GET …/actions/runs/{id}/jobs` | Jobs by ID, oldest first (O): with `filter=latest`, or without it, those of the latest attempt, copies too (O), and with `all` those of every one (O) |
 | `GET …/actions/runs/{id}/attempts/{n}/jobs` | Those of one attempt, in the same order (believed) |
 | `GET …/actions/workflows` | Workflows by ID, oldest first (believed, as the description's example is) |
-| `GET …/actions/runs/{id}/artifacts` | Nothing, for a run there is: no event can say that a run left an artifact. `gh run view` asks it of every run, and fails without an answer. What [artifacts](#later) will change |
+| `GET …/actions/artifacts`, `…/actions/runs/{id}/artifacts` | [Artifacts](#artifacts), a repository's or a run's |
 
 **Filters** of the lists of runs. Several narrow each other (I).
 
@@ -512,6 +516,42 @@ sequenceDiagram
 **Deleting them** (`DELETE …/runs/{id}/logs`, 204) is for who can write (P) and an App with `actions` at write (P). It takes the logs of every job the run has had (P, "all logs"), those never told too. The run, its jobs and its `updated_at` stay as they are (believed). Of a run that goes on it is refused by name, and done twice it records nothing (A38). No webhook tells of it (D).
 
 **Debug logging** isn't in anything that reads a run: a run and a job have no field for it (D). `enable_debug_logging` with a [re-run](#re-running) asks its runners to write more, so the request's event has `debug` for a harness to see in `/_twin/events`, and what it then tells is its own to choose (twin).
+
+### Artifacts
+
+Built: the five operations, over REST in both versions ([`service_actions_artifacts.go`](../internal/github/rest/service_actions_artifacts.go), [`events_actions_artifact.go`](../internal/eventlog/prdomain/events_actions_artifact.go)). GraphQL has none (D). An artifact is one archive with a name, that a job uploads as it runs: a test report, a build.
+
+**A harness gives one in one call** (twin). GitHub's runners upload to a service of its own, which no page describes, so `actions/upload-artifact` itself doesn't run against the twin.
+
+| Way | For |
+| --- | --- |
+| `artifacts` in the job's [report](checks.md#github-actions), with `files`: texts by their paths, `{"name": "junit", "files": {"junit.xml": "<testsuites>…"}}` | Test reports. The twin makes the archive, which has to fit in the event (64 KiB). The same files have the same digest always |
+| `POST /_twin/actions/artifacts?job=292&name=junit`, its body the zip, up to 32 MB | Any files, while the job runs. It answers with the artifact's `id` and `digest`, and appends a report with nothing else in it |
+| `"zip": {"digest", "size"}` in the report, in place of `files`, of a zip put in [the blob store](packages.md#the-blob-store) | Any size. One of 64 KiB or less has its bytes in the event, as `data` in base64 |
+
+With `retention_days` in each. A story has [`.Artifacts(…)`](base-world.md#the-story-builder). Several reports of one job add up, and the one that ends it may have some: so a harness that reports once gives everything in that call. A job that no runner has, or that is over, leaves none.
+
+| Rule | How sure |
+| --- | --- |
+| A **name** is taken once in an attempt, by any of its jobs: artifacts "are considered immutable", so another needs another name | P; that it is the attempt's jobs together, believed (A58) |
+| Once it is deleted its name is free | Believed (A58) |
+| Names are told apart by their case. None is empty or has `"`, `:`, `<`, `>`, ` | `, `*`, `?`, `\`, `/` or a control character, and nor has a path in `files`, but for its slashes | Believed: remembered of the action, which refuses them |
+| **A re-run keeps what the attempts before left**, and may leave one of the same name. A run's list has all of them, and doesn't say which attempt left which | Believed (A58). gh's source has the first of each name in the list, and the newest is first |
+| A copied job leaves nothing again | Believed |
+| **`digest` and `size_in_bytes`** are the archive's: what is downloaded has them | P, "a SHA256 digest of the Artifact you uploaded", which a download is checked against; that the size is the archive's and not its files', believed |
+| It is kept for 90 days, or `retention_days` of them, from 1 to 90: "cannot exceed the retention limit", which nothing changes here | P. That a day is 24 hours from `created_at`, believed |
+| Then it is still there, `expired`, and a download is a 410 | D for both; for how long it is still listed isn't said, and here it is for good (A59) |
+| `updated_at` is its `created_at` | Believed |
+| `node_id` has the old form, `MDg6QXJ0aWZhY3Qx…` | D, by the example |
+| Deleting it is for good, and it is a 404 from then on | P, "it cannot be restored"; the 404 believed |
+| Deleting its run deletes it; deleting the run's [logs](#logs) doesn't | P; believed |
+| What isn't a zip is refused by name | (twin): whether an artifact can be one is A60 |
+
+**The lists** are newest first (believed, A58; D that `direction` is `desc` unless told, which only a run's list takes), by ID. `name` keeps those of exactly that name (D). An empty name, or another direction, is refused by name. A page with an artifact of a run whose [`head_repository`](#derived-state) isn't known is refused, as [a page of runs](#the-lists) is: its `workflow_run` has the ID of that repository. A run [that isn't started](#a-run-that-isnt-started) has left nothing yet, so unlike a list of runs, these answer without it (twin).
+
+**Who.** Whoever can read the repository lists and reads them, with no credential where it is public (P), and downloads with one: "people who are signed into GitHub and have read access". For a download a classic token needs `repo`, for a public repository too, as that operation's page says without a condition (P, D). Without it the twin answers 403, and 401 to nobody, with words that are remembered (A59). An App needs `actions` at read, a [job's token](#job-tokens) too. Deleting is for who can write (P) and `actions` at write (P), refused as [cancelling](#cancelling) is. No webhook tells of any of it (D).
+
+**A download** is a 302 to a link that is good for a minute (P), on the twin's clock, as [a log's](#logs) is, and `zip` is the only format (P; any other is refused by name). GitHub's is on `*.blob.core.windows.net` (P: where runners put artifacts). The twin's is `/_artifacts/{id}.zip` on its own API's host, with the parameters of such a store's links, `se`, `sig`, `rscd` and `rsct` (believed). The answer has a length, takes a `Range`, and says to save it as `<name>.zip`. Followed too late or altered it is a 403, and a 404 if the artifact was deleted or has expired meanwhile. The twin isn't held while it is sent, and a [fault rule](faults.md) can name `/_artifacts/**`.
 
 ### Job tokens
 
@@ -897,16 +937,15 @@ By name, before anything is recorded, as elsewhere.
 
 ## Where other things meet it
 
-- **A runner** needs four things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, and somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)). All but the artifacts are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
+- **A runner** needs four things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, and somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)). All are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
 - **A Buildkite twin** reaches GitHub as any CI does: it hears `push` and `pull_request`, and reports statuses or an App's checks. It never uses anything on this page. [What the two share](ci-plan.md#the-overlap) is in the engine, and the plan of jobs isn't among it.
 - **The merge queue** lands on the checks of a workflow on `merge_group`, which [runs for each group](#what-a-workflow-file-starts).
 
 ## Later
 
-- **Artifacts**: five operations, as [logs](#logs) are, with names, sizes and expiry on the clock.
 - **Environments and deployments**: reviews, wait timers, `waiting` jobs, 21 operations, 4 webhook events and 2 mutations. A domain of its own that Actions uses.
 - **Approving a run** (`action_required`), of a fork's pull request or of what a job's token did, with the setting that asks for it.
-- **Settings**, but for [a token's defaults](#job-tokens): whether Actions is on, secrets, variables, runners, caches, OIDC. Each is stored and read back; only the first would change a rule above.
+- **Settings**, but for [a token's defaults](#job-tokens): whether Actions is on, for how long [artifacts](#artifacts) and logs are kept, secrets, variables, runners, caches, OIDC. Each is stored and read back; only the first two would change a rule above.
 
 ## Open questions
 
@@ -968,6 +1007,9 @@ By name, before anything is recorded, as elsewhere.
 | A55 | Can a job's token give a branch a change of a workflow file that somebody else committed: by a merge, an update of a branch, or a push? | Remembered: it can't | Capture, with a push that moves a branch to commits that are there. [Refused by name](#workflow-files), but for a new branch or a tag at such a commit |
 | A56 | What exactly has the permissive default: `id-token`, `copilot-requests`? Is `metadata` there with `permissions: {}`? | P: "read and write access for all permissions" | Capture: a run's log lists them, under "GITHUB_TOKEN Permissions". All but `id-token`; it is |
 | A57 | How soon after a job's end is its token no good, and what is the answer? | P: "expires when the job finishes" | Capture. At once, a 401 |
+| A58 | Which artifacts does a run's list have after a re-run, in what order, and may two have one name: of two jobs, of two attempts, after one was deleted? Does the name's case count? | P: they are immutable, so one name isn't used twice. gh's source takes the first of each name | Capture: a workflow whose matrix uploads one name, run again. All attempts', newest first; no, yes and yes; it does |
+| A59 | What does a download answer without a credential, to a token without `repo`, of an expired artifact and of one there isn't? How long is an expired one listed? | D: 410 for an expired one, and the operation asks for `repo`. Remembered: "You must have the actions scope to download artifacts.", "Artifact has expired" | One request without a credential, and one with a token without scopes. 401, 403, 410, 404; for good |
+| A60 | Can an artifact be a file that isn't zipped, and what are its size, digest and type then? | P: the format "must be `zip`" | A capture, with the newest `upload-artifact`. Refused by name |
 
 **A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7, A12 and A23 to A25.
 
@@ -985,3 +1027,4 @@ By name, before anything is recorded, as elsewhere.
 - **P**, read 2026-12-27 for [re-running](#re-running): `how-tos/manage-workflow-runs/re-run-workflows-and-jobs` and `reference/limits`; "Events that trigger workflows" (`workflow_run`); `rest/actions/workflow-runs` (the three "Re-run …", "Get a workflow run attempt") and `rest/actions/workflow-jobs`; `rest/checks/runs` and `rest/checks/suites` ("Rerequest …").
 - **P**, read 2026-12-27 for [what a file starts](#what-a-workflow-file-starts): under `docs.github.com/en/actions`: `reference/workflows-and-actions/events-that-trigger-workflows` (`push`, `pull_request`, `merge_group`), `…/workflow-syntax` (`on`, its filters, "Git diff comparisons", the filter pattern cheat sheet, `concurrency`, `run-name`), `…/contexts` (`github`), `reference/limits` (runs queued); `concepts/workflows-and-actions/workflows`, `concepts/security/github_token`; `how-tos/manage-workflow-runs/skip-workflow-runs` and `…/approve-runs-from-forks`, `how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow` and `…/control-workflow-concurrency`, `how-tos/troubleshoot-workflows`; and "Managing GitHub Actions settings for a repository" (forks), "Troubleshooting required status checks", "Managing a merge queue".
 - **P**, read 2026-12-27 for [job tokens](#job-tokens), under `docs.github.com/en`: `actions/concepts/security/github_token`, `actions/tutorials/authenticate-with-github_token`, `actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow`; `actions/reference/workflows-and-actions/workflow-syntax` (`permissions`, `jobs.<job_id>.permissions`, "How permissions are calculated for a workflow job"); "Managing GitHub Actions settings for a repository" and "Disabling or limiting GitHub Actions for your organization" (the workflow permissions); `rest/actions/permissions` (the four "… default workflow permissions …"); "Rate limits for the REST API" and "Rate limits and query limits for the GraphQL API"; "Publishing and installing a package with GitHub Actions".
+- **P**, read 2026-12-27 for [artifacts](#artifacts), under `docs.github.com/en`: `rest/actions/artifacts` (all of it); `actions/concepts/workflows-and-actions/workflow-artifacts`, `actions/tutorials/store-and-share-data`, `actions/how-tos/manage-workflow-runs/download-workflow-artifacts` and `…/remove-workflow-artifacts`; "Managing GitHub Actions settings for a repository" and "Configuring the retention period for checks, workflow runs, commit statuses, artifacts, and logs in your organization". gh's source is `pkg/cmd/run/download/download.go` and `pkg/cmd/run/shared/artifacts.go` of `cli/cli` at `v2.106.0`. The page of `actions/upload-artifact` itself wasn't read.

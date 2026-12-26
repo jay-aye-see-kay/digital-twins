@@ -349,6 +349,6 @@ workflow: id node_id name path state created_at updated_at url html_url badge_ur
 # What a job's token may do by default (card 325).
 actions-get-default-workflow-permissions: default_workflow_permissions can_approve_pull_request_reviews
 
-# A run's artifacts (card 305): the twin has none to list, so only what tells one apart
-# is generated.
-artifact: id name
+# Artifacts (card 331, docs/actions.md#artifacts).
+artifact: id node_id name size_in_bytes url archive_download_url expired created_at expires_at updated_at digest workflow_run
+artifact.workflow_run: id repository_id head_repository_id head_branch head_sha

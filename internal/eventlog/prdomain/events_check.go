@@ -254,6 +254,9 @@ type CheckRunUpdated struct {
 	// that ends it: {} says that it set none, and left out that nobody told, which is
 	// refused if the if: of one reads them (docs/actions.md#outputs-of-a-job).
 	Outputs map[string]string `json:"outputs,omitzero"`
+	// Artifacts are what a GitHub Actions job left since its last report
+	// (events_actions_artifact.go): these are added to what it left before.
+	Artifacts []JobArtifact `json:"artifacts,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -318,13 +321,15 @@ type checkState struct {
 	started map[runKey]int64
 	// workflowRuns are the suites workflow runs are, by the run's ID.
 	workflowRuns map[int64]int64
+	// artifacts are those that workflow runs' jobs left, by ID.
+	artifacts map[int64]artifact
 }
 
 func (rs *repoState) checks() *checkState {
 	if rs.check == nil {
 		rs.check = &checkState{
 			runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{},
-			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{}, started: map[runKey]int64{},
+			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{}, started: map[runKey]int64{}, artifacts: map[int64]artifact{},
 		}
 	}
 	return rs.check
@@ -601,10 +606,13 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 		if err := p.checkJobReport(a.rs.checks(), run, a.rs.fullName, ev.At); err != nil {
 			return err
 		}
-	} else if p.Runner != nil || p.Outputs != nil || len(p.Steps) > 0 {
-		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner and outputs", eventlog.ErrInvalid)
+	} else if p.Runner != nil || p.Outputs != nil || len(p.Steps) > 0 || len(p.Artifacts) > 0 {
+		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner, outputs and artifacts", eventlog.ErrInvalid)
 	}
 	if err := p.checkLogs(d, ev.Actor, run, p.isTwins(a.rs.checks().suite[run.suite], a.rs.fullName, ev.At)); err != nil {
+		return err
+	}
+	if err := p.checkArtifacts(d, a.rs.checks(), run); err != nil {
 		return err
 	}
 	completed := run.status == CheckCompleted
@@ -652,6 +660,7 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 		run.actions = p.Actions
 	}
 	p.applyLogs(run)
+	p.applyArtifacts(cs, run, ev.Seq)
 	cs.suite[run.suite].rerequested = false
 	d.runChanged(d.state(p.Repo), run.suite, ev.At)
 }
