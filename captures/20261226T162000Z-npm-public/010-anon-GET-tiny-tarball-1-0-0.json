@@ -1,0 +1,117 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:19:42Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/tiny-tarball/1.0.0",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:19:43 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "925"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "DYNAMIC"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "max-age=300"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "vary",
+        "accept-encoding, accept"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "members": [
+        "dist",
+        "main",
+        "name",
+        "_from",
+        "author",
+        "_shasum",
+        "license",
+        "scripts",
+        "_npmUser",
+        "_npmVersion",
+        "description",
+        "maintainers",
+        "_nodeVersion",
+        "_id",
+        "version"
+      ],
+      "dist": {
+        "shasum": "bbf102d5ae73afe2c553295e0fb02230216f65b1",
+        "tarball": "https://registry.npmjs.org/tiny-tarball/-/tiny-tarball-1.0.0.tgz",
+        "integrity": "sha512-SxmEuEiq4d9L2UjUCyP7g3KHND65MJnsFbEwCbaoMp9NYjHjufAzIUCRaRHB+FNTwzZ1e2xjBoYobBB8pqB5IQ==",
+        "signatures": [
+          {
+            "sig": "MEUCICguG74eMv+l6RBT6cDoOhWysqtjms2zSXyWwg6LC5XnAiEAq1VSNbCx+D4LT6lgzYx0JGs0PPWKgP9XuQn8tniow2c=",
+            "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+          }
+        ]
+      },
+      "name": "tiny-tarball",
+      "_from": ".",
+      "author": {
+        "name": "<user 1>",
+        "email": "<email>"
+      },
+      "license": "ISC",
+      "_npmUser": {
+        "name": "<user 2>",
+        "email": "<email>"
+      },
+      "_npmVersion": "2.7.0",
+      "maintainers": [
+        {
+          "name": "<user 2>",
+          "email": "<email>"
+        }
+      ],
+      "_nodeVersion": "1.5.0",
+      "_id": "tiny-tarball@1.0.0",
+      "version": "1.0.0"
+    }
+  }
+}

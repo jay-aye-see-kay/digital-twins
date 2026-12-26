@@ -1,0 +1,63 @@
+{
+  "Name": "Reusable",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "workflow_call",
+      "Inputs": [
+        {
+          "Name": "username",
+          "Type": "string",
+          "Description": "A username passed from the caller workflow",
+          "Default": {
+            "Kind": "text",
+            "Text": "john-doe"
+          }
+        },
+        {
+          "Name": "retries",
+          "Type": "number",
+          "Required": true
+        }
+      ],
+      "Secrets": [
+        {
+          "Name": "access-token",
+          "Description": "A token passed from the caller workflow",
+          "Required": true
+        },
+        {
+          "Name": "other"
+        }
+      ],
+      "Outputs": [
+        {
+          "Name": "first",
+          "Description": "The first job output",
+          "Value": "${{ jobs.a_job.outputs.first }}"
+        }
+      ]
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "a_job",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "outputs",
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": null,
+  "Concurrency": null,
+  "Kept": null
+}

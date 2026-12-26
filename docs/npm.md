@@ -1,0 +1,444 @@
+# npm twin
+
+> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Nothing is built.
+
+[Card 312](../tasks/done/312-design-npm-twin.md) asked for it, and the cards that build it are [npm cards](../tasks/backlog/npm-cards.md). It isn't GitHub's npm registry, which is [in the GitHub twin](packages.md#the-npm-registry).
+
+**What it is for** (the owner, 2026-12-26): "we're building high fidelity simulators, we do what npm does. the main use cases here is not installing a project from fake npm, it's publishing and querying package stats/history, and that sort of api use". So the consumers are backends and dashboards: publishing from CI, watching versions and dist-tags, downloads by day and by version, search, deprecations, who maintains what. A package nobody published is npm's 404. Nothing is fetched from the real registry, and there is no way to seed a project's dependencies but to publish them.
+
+How sure each rule is:
+
+| Label | Meaning |
+| --- | --- |
+| **[A]**, **[D*n*]**, **[R*n*]**, **[C]** | Documented: [npm's description of its API, a page of its documentation, its registry's repository, its client's source](#sources) |
+| **O** with a number | Observed on the public registry on 2026-12-26, in [that file](public-npm.md). It supports a rule, and never proves it. Where O and a page differ, O is what the twin does |
+| **remembered** | From memory, with no source read |
+| **believed** | Inferred from a neighbouring rule |
+| **(twin)** | The twin's own choice |
+| **Q*n*** | An [open question](#open-questions) |
+
+**Nothing is captured.** No account was made and nothing was written.
+
+## Decisions
+
+The owner accepted the direction. These are taken as recommended, but for the [three that are his](#what-is-the-owners).
+
+**1. In this repository, a binary of its own, a log of its own.** `npm-twin` beside the other two, its packages under `internal/npm`, on [the engine](server.md#the-engine). As [Buildkite's first two decisions](buildkite.md#decisions-to-make), for the same reasons. The lint rule that keeps twins apart gets a third.
+
+**2. Two origins, as npm has.** `registry.npmjs.org` and `api.npmjs.org` are two listeners with an address flag each, since a client is told each host by itself. `/_twin` is on the registry's: no package's name starts with `_` [C].
+
+**3. npm's own description where it has one, ours for the rest.** npm publishes an OpenAPI description of 33 operations (access, organisations, teams, tokens, trust, staging, publish, search) [A]. Its [terms](#the-description) let it be copied. The packument, dist-tags, `whoami`, attestations, keys and all of the downloads API aren't in it, so a second file is written by us, as [Buildkite's](buildkite.md#the-description) was.
+
+- _Not taken_: generating Go types. A packument is an open object whose members are the publisher's, and handlers of a few JSON shapes are short. What is generated is the route table that says "not implemented"; what is checked against both files, in tests, is every body.
+
+**4. What npm's protocol says is written once.** GitHub's twin has read publishes and written packuments since milestone 8. The half that is npm's moves to a package both twins may import, [by file](#what-moves-out-of-githubs-registry), with no answer of GitHub's changing. The model (who owns a scope, who may read) stays GitHub's: npm's is another.
+
+**5. Downloads are told as a run of days, and the twin counts its own.** A year of a package's downloads is [one event](#download-counts) with its 365 numbers. A tarball that the twin itself serves is one more download, as it is on npm.
+
+- _Options_: only what a harness tells, as GitHub's twin has it. There no API shows the count, and here it is a main use: a consumer that publishes, downloads and asks the next day should see 1.
+- _Cost_: reading a tarball writes an event. It doesn't step the clock, and [no ID counts it](#what-is-derived), so a read changes no other answer.
+
+**6. Search answers which packages, and in an order of the twin's own.** npm's is OpenSearch over a readme's text, and its scores are nobody's to reproduce. The twin matches, narrows, counts and pages as documented and observed, and orders by [a rule it states](#search).
+
+**7. Rules with a date are the ones in force in December 2026.** npm is changing how CI publishes, month by month ([below](#what-is-the-owners)). The twin doesn't read its simulated clock to pick a rule, as npm gives months and no days.
+
+**8. An identity token is checked against keys the log declares.** A trusted publisher's token is a JWT from a CI provider. The twin holds the public half of each issuer's key, as an event, like [a GitHub App's](server.md#apps), and calls nobody. A test signs as the CI.
+
+**9. Registry signatures are real, under the twin's own key; provenance is kept, and not verified.** `npm audit signatures` can then pass against the twin's `/-/npm/v1/keys`. A provenance bundle leads to Sigstore's public log, which a simulation has no part in: the twin checks what the bundle says of the tarball, and says that it checked no more.
+
+**10. Two-factor is a code from a secret, on the simulated clock.** The harness asks `/_twin` for the code that a person would read from their device, or approves a web sign-in there. Until that is built, a request that needs one gets npm's own refusal.
+
+### What is the owner's
+
+1. **What should happen in January 2027?** "The ability to publish new package versions directly with a granular access token will be removed in **January 2027**" [D1]. That is a main use named in the brief, and it is weeks away. What replaces it is [trusted publishing](#trusted-publishing), or [staging](#staging) that a maintainer approves. _Recommended_: build the direct publish first, as it works today and every other way ends in the same event; build staging and trusted publishing right after it; and when npm names the day, make the rule a setting of the twin's, on by default, so a consumer can be tested on both sides of it.
+2. **An npm account for evidence?** Publishing tests npm's real refusals, and [what it would take](#evidence) includes publishing real packages, which stay public for ever in part: a version's number is never free again [D9]. _Recommended_: an organisation of its own and packages that say what they are, when a consumer is about to depend on a refusal's words.
+3. **Do his backends follow npm's change feed?** `replicate.npmjs.com` is a third host, for whoever watches every package [R4]. It wasn't probed, as it wasn't in the card's leave, and its documentation is old. _Recommended_: not until one does. Watching named packages by polling is served without it.
+
+## The surfaces
+
+"Shape" is where the form of an answer is known from.
+
+| Surface | Requests | Shape | Slice |
+| --- | --- | --- | --- |
+| Packuments, full and abbreviated; one version by number or tag | `GET /{package}`, `/{package}/{version}` | [R2], O002 to O013, O024 | 1 |
+| Tarballs | `GET /{package}/-/{name}-{version}.tgz` | O078 | 1 |
+| Publishing | `PUT /{package}` | [A] [C] | 1 |
+| Dist-tags | `/-/package/{package}/dist-tags`, `…/{tag}` | [C], O015, O016 | 1 |
+| Deprecating | `PUT /{package}` with no tarball | [C] [D11] | 1 |
+| Who is asking, and who has what | `/-/whoami`; `/-/package/{package}/collaborators`, `…/visibility`; `/-/user/{user}/package`, `/-/org/{org}/package` | [A] [C], O035 to O042 | 1 |
+| Download counts | `api.npmjs.org`: `/downloads/point/…`, `/downloads/range/…`, `/versions/{package}/last-week` | [R1], O059 to O089 | 1 |
+| Staging, and a version's status | `/-/stage…`, `/-/package/{package}/version/{version}/status` | [A] | 2 |
+| Trusted publishing | `/-/npm/v1/oidc/token/exchange/package/{package}`, `/-/package/{package}/trust` | [A] | 2 |
+| Signatures and provenance | `/-/npm/v1/keys`, `/-/npm/v1/attestations/{package}@{version}` | O025, O026, O033 | 2 |
+| Search | `GET /-/v1/search` | [A], O050 to O057, O093 | 2 |
+| Owners, access, organisations and teams | `PUT /{package}/-rev/{rev}`; `/-/package/{package}/access`; `/-/org/…`, `/-/team/…` | [A] [C] | 2 |
+| Tokens over the API | `/-/npm/v1/tokens…` | [A] | 3 |
+| Signing in, two-factor | `/-/v1/login`, `/-/user/org.couchdb.user:{user}`, `npm-otp` | [A] [C] [R6] | 3 |
+| Unpublishing | `PUT` and `DELETE …/-rev/{rev}` | [C] [D9] | 3 |
+
+**Left for later, and refused by name**: audits (`/-/npm/v1/security/advisories/bulk` [A]: advisories are GitHub's data, and an empty answer would say that a package is safe); the profile (`/-/npm/v1/user`); stars (`users`); the change feed. **Not planned**: npm's website and its private endpoints, billing, invitations by email, npm Enterprise, and webhooks: npm's repository documents hooks [R5], but its client no longer has the command [C], so whether they still exist is Q20.
+
+**Conventions of the registry's origin**
+
+- **There is no one shape of error.** Each part of npm has its own: `{"error"}`, `{"message"}`, both, `{"code","message"}`, a bare JSON string, or no body (O012, O016, O018, O020, O035 to O046). The table of [refusals](#refusals-and-their-order) says which is whose. npm's client reads `error`, then `message` [C].
+- **`npm-notice`** is a line npm's client prints. The accounts' endpoints send the news of the day in it (O036 to O046): the twin sends none (twin).
+- **The path of a scoped name** is taken with its slash as `%2f` or as it is (O095). Names are matched with their case (O082).
+- **Headers**: `Content-Type`, `Cache-Control: public, max-age=300`, `Vary: accept-encoding, accept`, `ETag`, `Last-Modified`, `Access-Control-Allow-Origin: *`. Cloudflare's own aren't sent (twin).
+- **Conditional requests**: `If-None-Match` with the `ETag`, which is the MD5 of the body, is a 304, and `If-Modified-Since` isn't looked at (O002 to O008). A single version has no `ETag` (O010).
+
+## A first slice
+
+**A CI job publishes a version with a granular token, moves a dist-tag and deprecates an old version; a backend reads the packument, the versions, the tags and the maintainers; and a dashboard draws a year of downloads and last week's by version.** In slice 1:
+
+- **Served**: the rows marked 1 above, on both origins, and `/_twin`.
+- **Tokens** are told by a seed or `/_twin/events`: granular ones of each kind, and sessions. One that would need a code gets npm's 401 for it, which nothing in this slice can answer.
+- **Everybody has a package** as npm has it: users, organisations, teams and their access are events from the start, since who may publish depends on them. Changing them over the API is slice 2.
+- **Checked with** the real `npm` (`publish`, `view`, `dist-tag`, `deprecate`, `owner ls`, `whoami`, `access list`), a client in a test, and the public evidence file by file.
+
+Slice 2 is what publishing from CI is becoming (staging, trusted publishing, provenance), then search and who may do what. Slice 3 is two-factor, tokens over the API and unpublishing. The cards are [in the backlog](../tasks/backlog/npm-cards.md).
+
+## The model
+
+```mermaid
+flowchart LR
+    ci["CI, a person:<br/>npm publish"] -->|"PUT, a token"| ev["version_published"]
+    st["npm stage publish"] --> sp["version_staged"] -->|"a maintainer, two-factor"| ap["stage_approved"]
+    ev --> pk["packument: versions,<br/>time, dist-tags"]
+    ap --> pk
+    h["the harness:<br/>a run of days"] --> dl["downloads_counted"]
+    tgz["a tarball is served"] --> td["tarball_downloaded"]
+    dl --> dc["counts by package,<br/>version and day"]
+    td --> dc
+    pk --> r["registry.npmjs.org"]
+    dc --> a["api.npmjs.org"]
+    dc --> s["search"]
+    pk --> s
+```
+
+### Causes
+
+| Event | Actor | What it says |
+| --- | --- | --- |
+| `user_created` | The user, or the harness | `name`, `email`, and later the two-factor mode and secret |
+| `org_created`, `org_member_set`, `org_member_removed` | An owner | A scope of the same name, with a `developers` team that has everybody [D15]; roles `owner`, `admin`, `developer` [A] |
+| `team_created`, `team_deleted`, `team_member_added`, `team_member_removed`, `team_access_set`, `team_access_removed` | An owner or an admin [D14] | `read-only` or `read-write` on a package [A] |
+| `token_issued`, `token_revoked` | The user, or the harness | [A token](#tokens): its kind and what it may do |
+| `version_published` | Who published: a user, or a trusted publisher | `package`, `version`, `manifest` as sent, `tags`, `tarball` by digest, `access`, `provenance` by digest |
+| `dist_tag_set`, `dist_tag_removed` | The same | As named |
+| `versions_deprecated` | A user | `versions` and `message`, `""` to undo it |
+| `owner_added`, `owner_removed`, `package_access_changed`, `package_publishing_changed` | A user, with two-factor | Who maintains it; `public` or `restricted`; whether tokens may publish it |
+| `version_staged`, `stage_approved`, `stage_rejected` | Whoever may stage; a maintainer, with two-factor | [Staging](#staging) |
+| `issuer_declared` | The harness | A CI provider's name and public key |
+| `trust_configured`, `trust_removed` | A user, with two-factor | [A trusted publisher](#trusted-publishing) |
+| `version_unpublished`, `package_unpublished` | A user, with two-factor | [Unpublishing](#unpublishing) |
+| `downloads_counted` | The harness | [A run of days](#download-counts) |
+| `tarball_downloaded` | Whoever asked, or `anonymous` | One download of one version. Made by the twin, and unstepped |
+
+- **An actor is a username.** A trusted publisher is the configuration that let it in, `trust:<id>`, which every answer shows as `GitHub Actions` (O024). Nobody is `anonymous`, for a download alone (twin).
+- **A publish is one event**, whichever way it came: a direct one, or the approval of a staged one, which names the staged bytes.
+- **`npm deprecate` sends the whole packument back** [C], and `npm owner` its new list of maintainers. The event is what changed, worked out against what is there, so two people who deprecate at once both succeed. A body that changes anything else is refused by name.
+
+### What is derived
+
+| Thing | Rule | Evidence |
+| --- | --- | --- |
+| The package | Made by its first publish. An unscoped name is the publisher's, and always public; a scoped one belongs to its user or organisation and is `restricted` unless the publish says `public` | [D13] [C] |
+| `versions` | In the order they were published | O024 |
+| A version's manifest | As sent, with `_id`, `dist.tarball`, `dist.signatures`, `_npmUser`, `maintainers` as they were then, `_hasShrinkwrap`, `directories`, and `_npmOperationalInternal`, added by npm | O024, O029; which of them the client sends is Q2 |
+| `dist.fileCount`, `dist.unpackedSize` | From the tarball | [R2] |
+| The top of the full packument | `maintainers` are today's. `description`, `readme`, `license`, `homepage`, `keywords`, `repository`, `bugs`, `author` and `contributors` are the latest version's | [R2], O029. Whether "latest" is the tag or the newest is Q3 |
+| `time` | `created`, `modified` and each version's, in milliseconds | O002. An unpublished version's stays (remembered, Q4) |
+| `modified` | Moves with a publish, and with a dist-tag, a deprecation and an owner | That it moves with no publish O029; with which of these believed (Q5) |
+| `latest` | On what a publish with no tag publishes, and on the first version whatever its tag. It can be on a lower version than others | [D12] [R2], O031 |
+| `_rev` | The number of changes the package has had, `-`, and 32 hexadecimal digits | The form O002; the count believed |
+| The abbreviated packument | `name`, `modified`, `dist-tags`, `versions` with the members an install needs, and `hasInstallScript` if it has one | [R2]. Without `directories` and `_hasShrinkwrap`, O003, O095 |
+| A trusted publisher's `_npmUser` | `{"name":"GitHub Actions","email":"npm-oidc-no-reply@github.com","trustedPublisher":{"id":"github","oidcConfigId"}}` | O024 |
+| Who has which access | `write` or `read`, by user, of a package; and by package, of a user or an organisation | O039, O041, O042. [A] has `read-write` and `read-only` |
+
+- **Milliseconds**: the clock has whole seconds, so times end in `.000Z` (twin).
+- **IDs** (a token's key, a stage's, a trusted publisher's) are UUIDs hashed from the event's type and how many of that type came before it. Not from its sequence number, as the other twins' are: a download that is counted would move them (twin).
+- **Names**: 214 characters at most, lowercase, URL-safe, with no leading `.`, `-` or `_` [C] [D18]. npm refuses a new unscoped name too like another [D18], by a rule it doesn't give: the twin allows it (Q6).
+
+## Download counts
+
+`api.npmjs.org` shows how often a package was downloaded on each day of UTC, and each version over the last seven.
+
+### Telling them
+
+```jsonl
+{"at":"2026-01-01T00:00:00Z","actor":"twin","type":"downloads_counted","payload":{"package":"@acme/web","from":"2025-01-01","days":[120,131,40,38,155],"versions":{"1.4.0":9,"1.3.2":1}}}
+```
+
+- **`days` are downloads of `from`, the day after it, and so on.** A year is 365 numbers in one line of at most a few kilobytes, so a hundred packages with a year each are a hundred lines. A run is at most 1,100 days, which is more than any answer shows (twin).
+- **`versions` shares each day out by weight**: here nine to one, to whole numbers, the largest remainders first and then the later version. What a package has is the sum of what its versions have, which is npm's own arithmetic: both sums were equal to the last digit (O060, O086, and O076, O087). So the event can't say one without the other. A single version may be a text in place of the map.
+- **They add up.** The event is a cause, "these downloads happened", so two for one day are both counted, and a correction is a new seed.
+- **A day may be ahead of the clock.** It is read once the clock has passed it, as [any seeded event](event-log.md) is, so one event can also tell the year to come.
+- **Refused**: a package or a version that isn't there; downloads on a day before the version was published, or after it was unpublished; a negative number. A version unpublished later keeps what was told up to that day. So a year with a dozen releases in it is a dozen runs, or one shared among the versions that were there throughout.
+- **The story builder makes the numbers**: `web.Downloads("2025-01-01", story.Daily(1200).Weekends(0.3).Growing(1.5).Noise(seed))`, and gives each day to the version `latest` was on, as a run for each stretch. The log has only what came out, so nothing is drawn at a load.
+
+**The twin's own**: each `GET` of a tarball that is answered 200 is a `tarball_downloaded`. A `HEAD`, a 304 and a request for part of one aren't (believed: npm counts from its logs [R1], and the page that says what it counts wasn't read, Q7).
+
+### Reading them
+
+| Rule | Evidence |
+| --- | --- |
+| A period is `last-day`, `last-week` (7 days), `last-month` (30), `last-year` (365), a date, or two with a colon, both included | [R1], O059 to O063 |
+| The named ones end on the last day that has landed. A day lands "soon after UTC midnight" [R1]: at midnight in the twin, or as much later as a [consistency setting](consistency.md) says (Q8) | [R1]; yesterday's was there at 16:22, O059 |
+| A day that hasn't landed, asked for by date, is 0 | O065, O066 |
+| An end after tomorrow is tomorrow | O065; why tomorrow isn't known |
+| A start before 2015-01-10 is that day | [R1], O067 |
+| A start more than 18 months before the end is 18 months before it, with no word of it | [R1], O068 |
+| `range` has every day, those with nothing as 0 | O065, O067 |
+| `point`: `downloads`, `start`, `end`, `package`. `range`: `start`, `end`, `package`, and `downloads` as a list of `{"downloads","day"}`. `start` and `end` are what was used, not what was asked | O059, O063, O068 |
+| With no package, the total of every package the twin has, and no `package` | The shape [R1], O064; the total (twin) |
+| Several unscoped names with commas: a map by name, `null` for one that isn't there. 128 names and 365 days at most | [R1], O073, O074, O084, O085 |
+| By version: `{"package","downloads":{"<version>":n}}`, for `last-week` alone | [R1], O086, O088. That a version nobody downloaded is left out is believed (Q9) |
+| A package that isn't there: a 404 by itself, `null` among several, no versions by version | O022, O073, O089 |
+
+Search shows a week's and a month's too, from its own copy: its numbers for `semver` were 5% off the API's in the same minutes (O050, O060). The twin's are the same, unless a consistency setting has search lag.
+
+## Tokens
+
+| Kind | From | What it may do |
+| --- | --- | --- |
+| **Granular** | npm's website, or `POST /-/npm/v1/tokens` | What it says, and never more than its user may [D1] |
+| **Session** | `npm login` | What its user may, and the only kind that reads tokens, organisations and teams [A] |
+| **Exchanged** | [A trusted publisher's](#trusted-publishing) identity token, for one package and an hour [A] | What its configuration says |
+
+A **granular** token has [A] [D1] [D2]:
+
+- `packages_and_scopes_permission`: `no-access`, `read-only`, `read-write`, or `read-write-stage-only`, over at most 50 `packages` and `scopes`, or all;
+- `orgs_permission`: `no-access`, `read-only`, `read-write`, over at most 50 organisations. It is for managing them, and gives no right to publish their packages;
+- `expires`: 90 days at most with write and 7 if not said; with read alone, no most, and 30;
+- `bypass_2fa`, off unless said, and `cidr`, the addresses it may be used from.
+
+It is `npm_` and 36 letters and digits, and a list shows the first eight characters and the last four [A]. In a seed it is any text, as [GitHub's](server.md#tokens) are. A revoked one stops at once: npm says "up to an hour" on one page [D3] and "immediately" on another [C], so the hour is a consistency setting (Q10).
+
+## Who may do what
+
+**Reading.** Anybody reads a public package, whatever they send. A restricted one is read by its owner, its collaborators, and members of a team that has it [D13]. To anybody else it is a 404, like one that isn't there (believed: npm's client words its 404 as "could not be found or you do not have permission" [C]).
+
+**Writing** takes write on the package, through being its owner or in a team with `read-write`, and then what the token allows:
+
+|  | Session, or granular without bypass | Granular with bypass | Granular, stage only | Exchanged |
+| --- | --- | --- | --- | --- |
+| Publish | With a code [D7] | Yes, unless the package disallows tokens [D7] | 403 `E_STAGE_REQUIRED` [A] [D1] | If `createPackage` [A] |
+| Stage | Yes, no code [C] | Yes | Yes | If `createStagedPackage`; always, for one made since 2026-09-03 [D4] |
+| Move a dist-tag | With a code [C] | Yes | Yes [D1], and with a code unless it bypasses | If `manageDistTags` [A] |
+| Deprecate | With a code [D8] | Yes (believed) | Yes [D1], likewise | No [D4] |
+| Unpublish, owners, access, teams, organisations, tokens, trust | With a code [D1] [A] | 403 [A] | 403 if it bypasses | No [D4] |
+| Approve or reject a stage | With a code [A] | With a code [A] | With a code [A] | No [D4] |
+
+- **A code is asked for by the action**, and by the user's mode: `auth-and-writes`, the default, or `auth-only`, where writes to packages aren't in the list [D8]. Yet "all packages now require two-factor authentication or a granular token with bypass" to publish [D7], so a publish always asks (Q11).
+- **A user with no two-factor** can't publish with a session at all: 403 `Please enable 2fa for your account`, which is documented for trust and staging [A] and believed for a publish.
+- **Organisations**: an owner manages members, an owner or an admin teams and their packages, and any member makes packages in the scope [D14].
+- **`restricted` needs a paid plan**: 402 without one [C]. An unscoped package is never restricted [D19]. A user or an organisation says in its event whether it pays.
+
+## Publishing
+
+`PUT /{package}` with one version's manifest, its tags, `access` and the tarball in base64, and a Sigstore bundle beside it if there is provenance [A] [C]. It is read [as a stream](packages.md#npms-model), as GitHub's is.
+
+- **Answer**: 200 `{"success":true}` [A].
+- **Then it is there**, in every read. npm validates a version for some time first (`validating` [A]), and its cache may be five minutes behind (`max-age`, and two revisions at once: O002, O090). Both are consistency settings, off by default.
+- **A version is never taken twice**, though it was unpublished [D9].
+- **The client asks first**: `npm publish` reads the packument, and refuses a version that is there or lower than the highest without a tag [C]. So the registry's own answer to one shows with `--force`, or to another client.
+
+### Staging
+
+`POST /-/stage/package/{package}` takes the same body and answers with a `stageId` [A] [C]. A maintainer lists, looks at, downloads, approves or rejects it. An approval publishes the version, with an `approver` in what search shows of its publisher (O093).
+
+- A staged version holds its number: it can't be published, nor staged again, until it is rejected [C].
+- Staging a package that isn't there makes it, with a public placeholder at `0.0.0-stage` [D5].
+- `GET /-/package/{package}/version/{version}/status` is `staged`, then `published`; `deleted` once unpublished [A]. `validating` and `blocked` need npm's scanner: a harness may say so with an event, later.
+
+### Trusted publishing
+
+```mermaid
+sequenceDiagram
+    participant J as A CI job
+    participant N as npm twin
+    Note over N: trust_configured: this repository, this workflow file
+    J->>N: POST /-/npm/v1/oidc/token/exchange/package/web<br/>Bearer the CI's JWT
+    N->>N: signed by a declared issuer, in date,<br/>for this audience, claims match a configuration
+    N-->>J: 201, a token for an hour and this package
+    J->>N: PUT /web, with that token
+    N-->>J: 200, version_published by trust:<id>
+```
+
+- **A configuration** is `github`, `gitlab` or `circleci` with claims: for GitHub the `repository`, the workflow's file name and perhaps an `environment`, and what it permits [A]. Up to 10 a package [D4], though the API's description still says one, with a 409 for a second (Q12).
+- **It expires** if nothing is published through it for 2 days after it was made [D4], which is a [deadline](event-log.md#a-deadline).
+- **The audience** is `npm:registry.npmjs.org` [A]. npm's client asks GitHub for one named after the registry it talks to [C], so the twin takes its own host's name too (twin).
+- **From a self-hosted runner** it is refused [D4], which GitHub's token says in `runner_environment` (remembered).
+- **What isn't told apart**: npm answers 401 or 404 for the exchange [A], and its client drops the reason and goes on with no token [C]. The twin's log says why (twin).
+- **From the GitHub twin**: its Actions runs have no identity tokens yet. Once they do, its issuer's key is one more `issuer_declared`, and nothing here changes.
+
+### Provenance and signatures
+
+- `dist.signatures` has an ECDSA P-256 signature of `name@version:integrity` [D17], by a key the twin makes from its seed. Go signs the same bytes to the same signature when given no random source (RFC 6979), so a replay has the same.
+- A publish with a bundle [D6] gets `dist.attestations`, and `/-/npm/v1/attestations/…` has the bundle and npm's own of the publish (O033). The twin's own has no entry in a transparency log, so a full check of it fails, and that is said in the refusals (twin).
+- The bundle's subject has to be this package, this version and this tarball's SHA-512, or it is a 400 (believed).
+
+### Unpublishing
+
+The rules need time and downloads, which a simulation has [D9] [D10]:
+
+| Rule |  |
+| --- | --- |
+| Within 72 hours of the package's publication | If no other package of the registry depends on it |
+| After them | If none does, it had fewer than 300 downloads in the last week, and one maintainer |
+| A name whose package was unpublished whole | Can't be published for 24 hours |
+| A version | Its number is never free again |
+
+What is left of a package is Q4: npm's client looks for `time.unpublished` in its packument [C].
+
+## Search
+
+`GET /-/v1/search?text=…&size=…&from=…` [A].
+
+- **Matches**: the words of `text` in the name, the description, the readme and the keywords [D16]. `keywords:`, `maintainer:` and `author:` narrow [R3], the first two O052, O093. `scope:` is documented [R3] and finds nothing (O051): the twin finds nothing too. `not:`, `is:` and `boost-exact:` are refused by name (Q13).
+- **Out**: a package that is deprecated whole [D9] [D11], and one that isn't public.
+- **Order** (twin): the package of that very name, then by how many of the words the name has, then downloads of the last week, then the name. `searchScore` falls in that order, and its size means nothing.
+- **Pages**: `size` is 20 if not said and 250 at most, in silence [R3], O056. `from` past the end is an empty page with the true `total` (O052).
+- **Each object** has `downloads`, `dependents`, `updated`, `searchScore`, `package`, `score` with three ones, and `flags.insecure` 0 [A], O050. `dependents` was a string in most and a number in the rest: the description says a number, and the twin sends that.
+- **A new package may take two weeks to appear** [D16]: a consistency setting.
+
+## Refusals and their order
+
+The order is believed, but for its first two steps.
+
+1. A path that is npm's and not built: 501, in the words of the twin.
+2. What can be told from the path alone: a version that isn't exact, on the status endpoint, is a 400 before anybody is asked who they are [A], O046.
+3. No credential where one is needed, or one nobody issued: 401.
+4. A package that isn't there, or that the caller can't write to: 404 [A].
+5. What the token may not do: 403.
+6. A code that is missing or wrong: 401 with `www-authenticate: OTP` [A].
+7. The package's own setting, and stage only: 403.
+8. The body: 400. The version is there: 403 (remembered; for a stage 409 [A]).
+
+| Refusal | Answer | Evidence |
+| --- | --- | --- |
+| A package that isn't there | 404 `{"error":"Not found"}` | O018, O019 |
+| Its dist-tags, or one version of it | 404 `"Not Found"` | O020, O021 |
+| A version that isn't there | 404 `"version not found: 9.9.9"` | O013 |
+| No credential: a publish, access, teams | 401 `{"error":"Missing \"Bearer\" header."}` | [A] |
+| `whoami` | 401 `{"error":"Unauthorized"}` | O035 |
+| The rest of [what an account is for](public-npm.md#accounts-asked-as-nobody) | As each was seen | O036 to O046 |
+| A bypass token at what it may not do | 403 `{"error":"Granular access tokens that bypass two-factor authentication may not perform this action. For more info, visit: https://gh.io/npm-gat-bypass2fa-deprecation"}` | [A] |
+| Stage only | 403, with `E_STAGE_REQUIRED` in the message | [A]; the rest of the words Q14 |
+| A code is needed | 401, `www-authenticate: OTP`, and for a client that says `npm-auth-type: web`, `authUrl` and `doneUrl` | [A] [C] |
+| A version that exists | 403 `You cannot publish over the previously published versions: 1.0.0.` | remembered; the same words are the client's own [C] (Q14) |
+| The exchange | `OIDC token exchange error - ` and `bad request`, `unauthorized` or `package not found` | [A] |
+| A bad period, too many names | The 400s of [downloads](public-npm.md#downloads) | O069 to O071, O075, O084, O085 |
+| `GET` of what is only written | 405 `{"code":"MethodNotAllowedError","message":"GET is not allowed"}`, with `Allow` | O016 |
+
+**Refused by name (501)**, before anything is recorded: every surface [left for later](#the-surfaces); a body that publishes several versions, or changes more than a deprecation or an owner; `Basic`, which npm's client sends for `_auth`; an account's own endpoints; search's other qualifiers.
+
+**Faults** are the twin's own, by path, on either origin: too many requests, 502, 503, an answer cut off, a count that hasn't landed. npm's 429 wasn't seen, and documentation has only `{"message":"Too Many Requests - Rate limit exceeded."}` for staging [A] (Q15). The windows and hit counts are what [runner rules](../tasks/ready/311-script-runner-rules.md) take out of GitHub's faults.
+
+## What moves out of GitHub's registry
+
+Read on 2026-12-27. `internal/npmdoc` is a new package that imports `blob` and the standard library, and that both twins may import; `internal/engine/origin` is what any origin that streams needs.
+
+| File | What moves | What stays GitHub's |
+| --- | --- | --- |
+| `internal/eventlog/pkgdomain/npm.go` | The grammars of names, versions, tags and ranges; `Dist`, `DistHash`; the reading of a manifest and its `dist` | That a name must have a scope; 256 MB; `SourceRepo`, which links a repository; which gaps are K15 or K37 |
+| `internal/github/registry/npm/body.go` | The stream reader: one JSON document, its attachments decoded to the store as they come. It gives what the document says, with any second attachment | `publish`: one version, one attachment, the package of the URL, and the event |
+| `internal/github/registry/npm/packument.go` | The object that keeps its order, `wantsShort`, the media types, the times' form, a manifest with its tarball's address replaced, the list of members an install needs, `hasInstallScript` | `full` and `abbreviated`: which members the top has |
+| `internal/eventlog/pkgdomain/pkgnpm/pkgnpm.go` | The builder of tarballs and manifests | `Publish`, which makes GitHub's event |
+| `internal/github/registry/npm/npmtest/npmtest.go` | All of it. `New` takes which scopes, or all, the registry is for | Nothing |
+| `internal/github/registry/registry.go` | `Decide`, `Answer`, the two steps, and the streaming of a blob | `Front`'s count of requests, request ID and fault rule |
+
+- **The words stay byte for byte.** Several errors have a K number of GitHub's in them, so the shared half returns a reason that each twin words. The card holds the two apart as [card 301](../tasks/done/301-split-webhook-outbox.md) did: every answer of GitHub's registry over its stories, before and after.
+- **Not moved**: `registry/npm/npm.go`, `installs.go`, `publishes.go`, `events_npm.go`, `pkgproj/apply_npm.go`, `access.go` and `tickets.go`. They are GitHub's scopes, tokens, words and [redirect](packages.md#where-blobs-come-from). npm serves a tarball itself (O078).
+- **From Buildkite's twin**, a third user makes these shared: the buffered answer, the routing past `/_twin`, the reader and checker of a description (`rest/restdesc`), the command's clock flags and shutdown, the story builder's cursor.
+- **What npm's evidence says of GitHub's twin**: nothing is changed by it. GitHub's packuments remain K13's question, as GitHub isn't npm.
+
+## The description
+
+- **`api-docs.npmjs.com` is one page with the description inside it**, OpenAPI 3.0.3, version 1.0.0, last changed on 2026-11-30. There is no address for the file alone.
+- **Its terms**: `info.license` in the description itself says MIT, with a link to its text, and names no copyright holder. Nothing else on the page states terms. So it may be copied into `specs/npm/` with that statement, the MIT text and where it came from beside it. That is a card's to do; nothing is copied yet.
+- **It is wrong in places**, against the client, itself or what was observed: the paths of a team's members (`/-/org/{org}/{team}/user`, where the client has `/-/team/{scope}/{team}/user` [C]); `read-write` where npm says `write` (O039); visibility as a map of packages (O038); what needs a session (O038 to O042); `expiry` for what the client calls `expires` and `cidr` for `cidr_whitelist` [C]. The copy isn't edited: our second file says what wins, and why.
+- **The rest of npm's documentation isn't copied.** The documentation's text is CC BY 4.0, the client's source under the Artistic License 2.0, and the registry's repository states no licence. They are cited.
+
+## Evidence
+
+- **What there is**: [78 anonymous requests](public-npm.md), of public packages. A test of each card compares the twin's answer with the file's: the members, types and statuses, and for a refusal every byte.
+- **Offline**: the real `npm`, pinned, as an oracle: publish, view, dist-tag, deprecate, search, access, stage. The flake's is 11.19.1. Staging needs 11.15 and dist-tags by a trusted publisher 11.21 [D12].
+- **What captures would take**, by role, each from [configuration](capture-plans.md#configuration):
+
+| Role | Who or what | For |
+| --- | --- | --- |
+| `maintainer` | An npm user with two-factor, who owns a new organisation | Everything that writes |
+| `member` | A second user, a developer there | Who may do what |
+| `outsider` | A third, with nothing | What a stranger is told |
+| `ci-token`, `stage-token`, `read-token` | Granular tokens of the maintainer's, a week long | Each column of [who may do what](#who-may-do-what) |
+| `workflow` | A public repository with a workflow and `id-token: write` | Trusted publishing, provenance |
+
+A plan publishes under one scope, packages whose readme says they are a test, and unpublishes within the 72 hours. The version numbers stay used.
+
+## Open questions
+
+Until a question is settled, the last column holds.
+
+|  | Question | What is known | Until then |
+| --- | --- | --- | --- |
+| Q1 | What does a restricted package answer to a stranger: a 404 as one that isn't there? | [A] says so of a version's status | 404, the same |
+| Q2 | Which members does the registry add to a manifest, and which does the client send? | The client's [C]: `_id`, `dist`, `_nodeVersion`, `_npmVersion`, `gitHead`. Seen beside those: `_npmUser`, `maintainers`, `directories`, `_hasShrinkwrap`, `_npmOperationalInternal` | Those five are added; `_npmOperationalInternal`, npm's own storage, is left out |
+| Q3 | Is the top of a packument the version `latest` is on, or the newest? | [R2]: "from the latest version published" | The one `latest` is on |
+| Q4 | What is left of an unpublished version, and of a package unpublished whole? | The client reads `time.unpublished` [C] | The version's `time`; a packument of `_id`, `name` and `time` with `unpublished` |
+| Q5 | What moves `modified`? | It moves without a publish: O024, O029 | A tag, a deprecation, an owner, not a download |
+| Q6 | When is a name too like another? | [D18] says it is refused | Allowed |
+| Q7 | What counts as a download: an anonymous one, a repeat, a part of a file? | [R1] refers to a post on npm's old blog, not read | Each whole 200 |
+| Q8 | When does a day land, and do all packages' at once? | "Soon after UTC midnight" [R1] | At midnight |
+| Q9 | Does the list by version have versions with none? | All 122 of `semver` were there, the least with 34 | Left out |
+| Q10 | How long does a revoked token work? | "Up to an hour" [D3], "immediately" [C] | Not at all |
+| Q11 | Does a dist-tag other than `latest` need a code? The client's page says yes [C], an old one no [R6] | Open | Yes |
+| Q12 | How many trusted publishers may a package have? | 10 [D4]; one, with a 409 [A]. The page says the change was rolling out | 10 |
+| Q13 | What do `is:`, `not:` and `boost-exact:` do now, and why does `scope:` find nothing? | [R3], of the old search | Refused by name; nothing |
+| Q14 | The words of a publish's refusals: stage only, a version that is there, a bad name, one too large | The status and a part of the first [A] | The status, with words labelled believed |
+| Q15 | A 429's body and headers on each origin, and the limits | Not seen in 78 requests | A 429 with `{"error"}` and `Retry-After`, believed |
+| Q16 | How large may a publish be? | Not found in the pages read | 256 MB, as GitHub's, refused by name past it |
+| Q17 | What do downloads of an unpublished package answer? | Open | The counts there were |
+| Q18 | Does `Last-Modified` follow the copy or the change? | One or two seconds after `modified`: O002, O024 | `modified`, to the second |
+| Q19 | On which day in January 2027 does a granular token stop publishing, and what does it answer? | [D1] gives the month | [As today](#what-is-the-owners) |
+| Q20 | Do npm's webhooks still exist? | Documented [R5], and gone from the client [C] | Refused by name |
+| Q21 | What does the change feed have in it now? | [R4], of a CouchDB that is gone | Refused by name |
+
+## Sources
+
+Read 2026-12-26 and 27.
+
+- **[A]**: `https://api-docs.npmjs.com/`, whose description was read whole (SHA-256 of the page `e49ed618…a4b4f346`).
+- **[C]**: `github.com/npm/cli` at `7acc3775`, npm 12.2.3: `lib/commands` (`publish`, `unpublish`, `deprecate`, `owner`, `dist-tag`, `token`, `stage`, `trust`, `view`), `lib/utils` (`oidc`, `auth`, `get-identity`, `error-message`), `workspaces/libnpm*`, `node_modules/npm-profile` and `npm-registry-fetch`, `mock-registry`, and the commands' pages in `docs/lib/content/commands`.
+- **[D*n*]**: pages of `docs.npmjs.com`, from their source, `github.com/npm/documentation` at `c8e4e53d`.
+- **[R*n*]**: files of `github.com/npm/registry` at `ae49abf1`, last changed in May 2024 and mostly much older.
+
+|     | Page                                                                    |
+| --- | ----------------------------------------------------------------------- |
+| D1  | `about-access-tokens`                                                   |
+| D2  | `creating-and-viewing-access-tokens`                                    |
+| D3  | `revoking-access-tokens`                                                |
+| D4  | `trusted-publishers`                                                    |
+| D5  | `staged-publishing`                                                     |
+| D6  | `generating-provenance-statements`                                      |
+| D7  | `requiring-2fa-for-package-publishing-and-settings-modification`        |
+| D8  | `about-two-factor-authentication`                                       |
+| D9  | `policies/unpublish`                                                    |
+| D10 | `unpublishing-packages-from-the-registry`                               |
+| D11 | `deprecating-and-undeprecating-packages-or-package-versions`            |
+| D12 | `adding-dist-tags-to-packages`                                          |
+| D13 | `package-scope-access-level-and-visibility`                             |
+| D14 | `org-roles-and-permissions`                                             |
+| D15 | `about-developers-team`                                                 |
+| D16 | `searching-for-and-choosing-packages-to-download`                       |
+| D17 | `about-registry-signatures`, `verifying-registry-signatures`            |
+| D18 | `package-name-guidelines`                                               |
+| D19 | `changing-package-visibility`                                           |
+| R1  | `docs/download-counts.md`                                               |
+| R2  | `docs/responses/package-metadata.md`                                    |
+| R3  | `docs/REGISTRY-API.md`                                                  |
+| R4  | `docs/REPLICATE-API.md`, and `docs/follower.md`, whose text wasn't read |
+| R5  | `docs/hooks`                                                            |
+| R6  | `docs/user/authentication.md`, `docs/user/profile.md`                   |
+
+**Not read**: npm's old blog, which says what a download is and why names are refused; its website; `replicate.npmjs.com`; the text of GitHub's own pages on tokens that npm's link to.

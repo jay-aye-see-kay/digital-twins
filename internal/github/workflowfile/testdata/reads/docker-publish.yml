@@ -1,0 +1,41 @@
+# After the starter workflow that publishes a container: a schedule, tags, permissions.
+name: Docker
+on:
+  schedule:
+    - cron: "27 4 * * *"
+    - cron: "30 5 * * MON-FRI"
+      timezone: "America/New_York"
+  push:
+    branches: [$default-branch]
+    # Publish semver tags as releases.
+    tags: ["v*.*.*"]
+    paths-ignore: ["docs/**"]
+  pull_request:
+    branches-ignore:
+      - "wip/**"
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+      - name: Log into registry ${{ env.REGISTRY }}
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@28218f9b04b4f3f62068d7b6ce6ca5b26e35336c
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: push
+        uses: docker/build-push-action@v6
+        with:
+          push: ${{ github.event_name != 'pull_request' }}

@@ -1,0 +1,100 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:22:44Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.npmjs.org/downloads/point/2026-12-26/tiny-tarball",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:22:44 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "80"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "MISS"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "expires",
+        "Sat, 26 Dec 2026 16:27:44 GMT"
+      ],
+      [
+        "last-modified",
+        "Sat, 26 Dec 2026 16:22:44 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "access-control-allow-headers",
+        "Authorization, Content-Type, If-None-Match"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET, HEAD, POST, PUT, DELETE, OPTIONS"
+      ],
+      [
+        "access-control-expose-headers",
+        "WWW-Authenticate, Server-Authorization"
+      ],
+      [
+        "request-id",
+        "a7016d113eeae69e_d258"
+      ]
+    ],
+    "body": {
+      "downloads": 0,
+      "start": "2026-12-26",
+      "end": "2026-12-26",
+      "package": "tiny-tarball"
+    }
+  }
+}

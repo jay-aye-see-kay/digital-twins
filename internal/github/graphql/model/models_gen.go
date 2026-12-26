@@ -33274,6 +33274,10 @@ type Workflow struct {
 	UpdatedAt string `json:"updatedAt"`
 	// The HTTP URL for this workflow
 	URL string `json:"url"`
+	// Its file on the default branch, or the last one there. Name is right if there was none.
+	BlobSHA string `json:"-"`
+	// The path of its file.
+	Path string `json:"-"`
 }
 
 func (Workflow) IsNode() {}

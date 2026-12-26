@@ -1,0 +1,130 @@
+{
+  "Name": "",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "pull_request_target",
+      "Types": [
+        "labeled"
+      ]
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "local",
+      "Call": {
+        "Uses": "./.github/workflows/called.yml",
+        "With": [
+          {
+            "Name": "username",
+            "Value": {
+              "Kind": "text",
+              "Text": "mona"
+            }
+          },
+          {
+            "Name": "retries",
+            "Value": {
+              "Kind": "number",
+              "Text": "3"
+            }
+          },
+          {
+            "Name": "verbose",
+            "Value": {
+              "Kind": "bool",
+              "Text": "true"
+            }
+          }
+        ],
+        "InheritSecrets": true
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": null
+    },
+    {
+      "ID": "self",
+      "Call": {
+        "Uses": "$/.github/workflows/called.yml"
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": null
+    },
+    {
+      "ID": "remote",
+      "Name": "remote ${{ matrix.target }}",
+      "Needs": [
+        "local",
+        "self"
+      ],
+      "If": "success()",
+      "Call": {
+        "Uses": "octo-org/example-repo/.github/workflows/called-workflow.yml@main",
+        "With": [
+          {
+            "Name": "target",
+            "Value": {
+              "Kind": "text",
+              "Text": "${{ matrix.target }}"
+            }
+          }
+        ],
+        "Secrets": [
+          {
+            "Name": "access-token",
+            "Value": {
+              "Kind": "text",
+              "Text": "${{ secrets.PERSONAL_ACCESS_TOKEN }}"
+            }
+          }
+        ]
+      },
+      "Strategy": {
+        "Matrix": {
+          "Expr": "",
+          "Variables": [
+            {
+              "Name": "target",
+              "Values": [
+                {
+                  "Kind": "text",
+                  "Text": "dev"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "stage"
+                }
+              ]
+            }
+          ]
+        },
+        "FailFast": {
+          "Value": true
+        },
+        "MaxParallel": {}
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Permissions": {
+        "Scopes": [
+          {
+            "Name": "contents",
+            "Access": "write"
+          }
+        ]
+      },
+      "Kept": null
+    }
+  ],
+  "Permissions": {},
+  "Concurrency": null,
+  "Kept": null
+}

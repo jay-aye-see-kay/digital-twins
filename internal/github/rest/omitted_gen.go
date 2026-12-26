@@ -7,10 +7,10 @@ package rest
 var omittedFieldsTable = map[Version]map[string][]string{
 	"2022-11-28": {
 		"actions/get-job-for-workflow-run":                       {},
-		"actions/get-workflow":                                   {"deleted_at"},
+		"actions/get-workflow":                                   {},
 		"actions/get-workflow-run":                               {"head_repository_id"},
 		"actions/list-jobs-for-workflow-run":                     {},
-		"actions/list-repo-workflows":                            {"deleted_at"},
+		"actions/list-repo-workflows":                            {},
 		"actions/list-workflow-run-artifacts":                    {"archive_download_url", "created_at", "digest", "expired", "expires_at", "node_id", "size_in_bytes", "updated_at", "url", "workflow_run"},
 		"actions/list-workflow-runs":                             {"head_repository_id"},
 		"actions/list-workflow-runs-for-repo":                    {"head_repository_id"},
@@ -406,10 +406,10 @@ var omittedFieldsTable = map[Version]map[string][]string{
 	},
 	"2026-03-10": {
 		"actions/get-job-for-workflow-run":                       {},
-		"actions/get-workflow":                                   {"deleted_at"},
+		"actions/get-workflow":                                   {},
 		"actions/get-workflow-run":                               {"head_repository_id"},
 		"actions/list-jobs-for-workflow-run":                     {},
-		"actions/list-repo-workflows":                            {"deleted_at"},
+		"actions/list-repo-workflows":                            {},
 		"actions/list-workflow-run-artifacts":                    {"archive_download_url", "created_at", "digest", "expired", "expires_at", "node_id", "size_in_bytes", "updated_at", "url", "workflow_run"},
 		"actions/list-workflow-runs":                             {"head_repository_id"},
 		"actions/list-workflow-runs-for-repo":                    {"head_repository_id"},

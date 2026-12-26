@@ -5,15 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/search"
-	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -218,9 +215,8 @@ func (s *service) ActionsListJobsForWorkflowRun(ctx context.Context, p oas.Actio
 	}}, nil
 }
 
-// ActionsListRepoWorkflows is GET /repos/{owner}/{repo}/actions/workflows. The twin
-// knows a workflow from its runs, so where the default branch has a file that no run
-// has named, the list would lack it, on this page or by its count, and is refused.
+// ActionsListRepoWorkflows is GET /repos/{owner}/{repo}/actions/workflows. As with a page
+// of runs, one with a workflow that the twin can't represent is refused, naming its file.
 func (s *service) ActionsListRepoWorkflows(ctx context.Context, p oas.ActionsListRepoWorkflowsParams) (*oas.ActionsListRepoWorkflowsOKHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.checkReadRepo(ctx, x, v, p.Owner, p.Repo)
@@ -235,20 +231,6 @@ func (s *service) ActionsListRepoWorkflows(ctx context.Context, p oas.ActionsLis
 	if err != nil {
 		return nil, actionsReadError(x, err)
 	}
-	files, err := s.workflowFiles(ctx, x, v, r)
-	if err != nil {
-		return nil, err
-	}
-	var unknown []string
-	for _, file := range files {
-		if !slices.ContainsFunc(all, func(w prproj.Workflow) bool { return w.Path == file }) {
-			unknown = append(unknown, file)
-		}
-	}
-	if len(unknown) > 0 {
-		return nil, x.notImplemented("the list of workflows, which would lack " + strings.Join(unknown, ", ") +
-			", on the default branch and never run: the twin doesn't read workflow files yet")
-	}
 	workflows := make([]oas.Workflow, 0, len(all))
 	for _, w := range window(all, pg) {
 		o, err := represented[oas.Workflow](s.workflowObj(ctx, x, r, w))
@@ -261,33 +243,6 @@ func (s *service) ActionsListRepoWorkflows(ctx context.Context, p oas.ActionsLis
 	return &oas.ActionsListRepoWorkflowsOKHeaders{Link: optLink(x.link(path, pg, len(all))), Response: oas.ActionsListRepoWorkflowsOK{
 		TotalCount: len(all), Workflows: workflows,
 	}}, nil
-}
-
-// workflowFiles are the workflow files at the tip of the default branch, by path.
-func (s *service) workflowFiles(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo) ([]string, error) {
-	g, err := s.gitObjects(ctx, x, v, r.FullName())
-	if err != nil {
-		return nil, err
-	}
-	tip, ok := g.Store.Tip(r.DefaultBranch)
-	if !ok {
-		return nil, nil
-	}
-	dir, ok, err := entryAt(g.Store, tip, workflowDir)
-	if err != nil || !ok || dir.mode != gitmodel.ModeTree {
-		return nil, err
-	}
-	entries, err := treeOf(g.Store, dir.sha)
-	if err != nil {
-		return nil, err
-	}
-	var out []string
-	for _, e := range entries {
-		if e.Mode.Kind() == gitmodel.KindBlob && (strings.HasSuffix(e.Name, ".yml") || strings.HasSuffix(e.Name, ".yaml")) {
-			out = append(out, workflowDir+e.Name)
-		}
-	}
-	return out, nil
 }
 
 // ActionsListWorkflowRunArtifacts is GET
