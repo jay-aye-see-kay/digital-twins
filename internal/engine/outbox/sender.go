@@ -118,6 +118,9 @@ func (s *Sender) post(ctx context.Context, c Call) (Outcome, error) {
 		// Not Header.Set, which would spell X-GitHub-Event X-Github-Event.
 		req.Header[h.Name] = append(req.Header[h.Name], h.Value)
 	}
+	if _, ok := req.Header["User-Agent"]; !ok {
+		req.Header["User-Agent"] = []string{""} // or Go sends its own, which the call doesn't say
+	}
 	// A transport and no client, which would follow redirects and turn a
 	// password in the URL into a credential. Proxy is nil: no variable is read.
 	// Each call has a connection of its own, which also means that the

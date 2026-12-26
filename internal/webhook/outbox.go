@@ -58,7 +58,9 @@ func New(proj *projection.Projection, world World, r Renderer, cfg outbox.Config
 		rules: faultproj.NewReader(proj), settings: consistproj.NewReader(proj), hits: faultproj.Counts{},
 	}
 	cfg.Timeout = timeout
-	o.Outbox = outbox.New(o, cfg)
+	if o.Outbox, err = outbox.New(o, cfg); err != nil {
+		return nil, err //nolint:wrapcheck // it names the config
+	}
 	return o, nil
 }
 

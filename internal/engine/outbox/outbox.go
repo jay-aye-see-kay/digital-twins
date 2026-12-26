@@ -32,6 +32,8 @@ var (
 	// ErrAttempt means an attempt is recorded at a call that there isn't, or
 	// that wasn't to be sent. It fails the load of a log that has one.
 	ErrAttempt = errors.New("attempt at a webhook delivery")
+	// ErrConfig means a Config is missing something.
+	ErrConfig = errors.New("invalid outbox config")
 )
 
 // Rules are the twin's half of its outbox. Both are asked holding the twin.
@@ -40,7 +42,8 @@ type Rules interface {
 	// for what the outbox says of a Call. It is asked of every event, as the log is
 	// loaded too, once the projection has applied it, and must be a function of the
 	// log: no clock, no random source. An attempt is an event as any other, so what
-	// a failure leads to, if anything, is owed here.
+	// a failure leads to, if anything, is owed here. It reads the projection inside
+	// Projection.Pinned: another read would release what is due in the middle of a tick.
 	Owes(ev eventlog.Event) ([]Call, error)
 	// Attempt is the event that records what came of the call with the ID, which
 	// the harness's actor causes. The outbox knows it again as it comes.
@@ -88,7 +91,8 @@ type Call struct {
 	// ID is the outbox's to give: the n'th call (from 1) that the event with
 	// sequence s causes is 1000s+n, so IDs rise in the order calls are owed. Seq is s.
 	ID, Seq int64
-	// URL, Headers and Body are the request, a POST, sent as they are. InsecureSSL
+	// URL, Headers and Body are the request, a POST, sent as they are, with no
+	// User-Agent unless Headers has one. InsecureSSL
 	// is whether a certificate that can't be verified will do.
 	URL         string
 	InsecureSSL bool
@@ -121,7 +125,8 @@ type Config struct {
 	Clock *clock.Clock
 	// Timers are the waits on real time, nil for the machine's (clock.RealTimers).
 	Timers clock.Timers
-	// Timeout is how long whoever is called has to answer, on a wall clock.
+	// Timeout is how long whoever is called has to answer, on a wall clock:
+	// required, or every call would have run out of time as it was made.
 	Timeout time.Duration
 	// Allow are the targets that calls may go to besides loopback.
 	Allow []Target
@@ -151,12 +156,15 @@ type Outbox struct {
 var _ eventlog.Observer = (*Outbox)(nil)
 
 // New is an empty outbox. Every call is past until Loaded.
-func New(rules Rules, cfg Config) *Outbox {
+func New(rules Rules, cfg Config) (*Outbox, error) {
+	if cfg.Clock == nil || cfg.Timeout <= 0 {
+		return nil, fmt.Errorf("%w: a clock and a timeout are required", ErrConfig)
+	}
 	o := &Outbox{rules: rules, clock: cfg.Clock, timers: cfg.Timers, timeout: cfg.Timeout, sender: NewSender(cfg.Allow), loading: true}
 	if o.timers == nil {
 		o.timers = clock.RealTimers
 	}
-	return o
+	return o, nil
 }
 
 // Loaded says that engine.New has returned, with held: the load of the log is

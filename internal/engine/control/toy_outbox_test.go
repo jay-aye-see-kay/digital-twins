@@ -124,7 +124,10 @@ type callingToy struct {
 func newCallingToy(t *testing.T, clk *clock.Clock, seed, base string) *callingToy {
 	t.Helper()
 	rules := &callRules{base: base}
-	rules.box = outbox.New(rules, outbox.Config{Clock: clk, Timeout: time.Minute})
+	var err error
+	if rules.box, err = outbox.New(rules, outbox.Config{Clock: clk, Timeout: time.Minute}); err != nil {
+		t.Fatal(err)
+	}
 	s, held, err := engine.New(engine.Config{
 		Clock: clk, Rand: rng.New(7), Seed: strings.NewReader(seed),
 		Domains: func() []eventlog.Domain { return append(newDoorbells(), phones{}) }, Modules: []projection.Module{doors{}, phonesModule{}},

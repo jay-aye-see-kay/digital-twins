@@ -56,3 +56,5 @@ Card E2 of [Buildkite cards](../backlog/buildkite-cards.md); the design is [the 
 - K9: declare the attempt's event with `AttemptOf`, and a domain that refuses a second attempt; the outbox refuses one that has no call. Each call needs `Due`. How long Buildkite waits for an answer isn't in its design: `Config.Timeout` needs a value and a label.
 - K9 and the link: whether a new due time or an attempt follows a failure is one case in `Owes`. Settling two twins' outboxes at once is still the link's card.
 - `-webhook-allow` is in the engine's message for a blocked target, so each twin's command should call its flag that.
+
+**After a review**: an outbox without a timeout or a clock is refused (it recorded every call as timed out), and a call with no `User-Agent` is sent with none, where Go added its own. What Buildkite's statuses lack is in [its cards](../backlog/buildkite-cards.md#not-carded-and-why).
