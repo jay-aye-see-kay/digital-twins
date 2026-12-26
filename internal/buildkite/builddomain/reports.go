@@ -63,6 +63,8 @@ func (d *Domain) reported(ev eventlog.Event, r JobRef, what string, from ...jobs
 	case ev.Actor == eventlog.HarnessActor:
 	case !strings.HasPrefix(ev.Actor, orgdomain.AgentPrefix):
 		return nil, nil, fmt.Errorf("%w: %q can't report of a job: agents do, and the harness", eventlog.ErrNotAllowed, ev.Actor)
+	case AgentName(r.Organization, ev.Actor) == "":
+		return nil, nil, fmt.Errorf("%w: %q is no agent of %s's", eventlog.ErrNotAllowed, ev.Actor, r.Organization)
 	case a == nil:
 		return nil, nil, fmt.Errorf("%w: %q isn't connected", eventlog.ErrReference, ev.Actor)
 	case j.now.State.AtWork() && j.agent != a:
@@ -93,11 +95,11 @@ func (p JobAccepted) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if j.queue != "" && d.pipes.Dispatch(p.Organization, b.cluster).Queues[j.queue] {
+	if j.queue != "" && d.pipes.Dispatch(b.cluster).Queues[j.queue] {
 		return fmt.Errorf("%w: dispatch of queue %q is paused", eventlog.ErrInvalid, j.queue)
 	}
 	if a := d.agents[ev.Actor]; a != nil {
-		return d.takes(a, p.Organization, b, j, ev.At)
+		return d.takes(a, b, j, ev.At)
 	}
 	return nil
 }

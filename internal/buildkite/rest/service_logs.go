@@ -2,6 +2,7 @@ package rest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -147,8 +148,8 @@ func (s *service) logTail(x *exchange, parts []joblog.Part, asked string) error 
 		return x.fail(bad, "Range requests are only supported with Accept: text/plain")
 	}
 	suffix, ok := strings.CutPrefix(asked, "bytes=-")
-	n, err := strconv.ParseInt(suffix, 10, 64)
-	if !ok || err != nil || n <= 0 || strings.HasPrefix(suffix, "+") {
+	n, err := strconv.ParseInt(suffix, 10, 64) // the largest there is, of a number that is larger
+	if !ok || err != nil && !errors.Is(err, strconv.ErrRange) || n <= 0 || strings.HasPrefix(suffix, "+") {
 		return x.fail(bad, "Only suffix byte ranges, such as bytes=-100, are supported")
 	}
 	size := joblog.Size(parts)

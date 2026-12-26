@@ -83,7 +83,10 @@ func TestConsumerReadsAJobsLog(t *testing.T) {
 	if all := h.accepting("text/plain", orgJobs+id+"/log", "bytes=-1000000"); all.status != http.StatusPartialContent || all.raw != aLog {
 		t.Errorf("more than there is: %d %q", all.status, all.raw)
 	}
-	for _, bad := range []string{"bytes=500-1000", "bytes=0-", "bytes=-5,-3", "bytes=-0", "bytes=-", "bytes=-x", "bytes=-+5", "lines=-5"} {
+	if all := h.accepting("text/plain", orgJobs+id+"/log", "bytes=-99999999999999999999"); all.status != http.StatusPartialContent || all.raw != aLog {
+		t.Errorf("more than a number holds: %d %q", all.status, all.raw)
+	}
+	for _, bad := range []string{"bytes=500-1000", "bytes=0-", "bytes=-5,-3", "bytes=-0", "bytes=-000", "bytes=-", "bytes=-x", "bytes=-+5", "lines=-5"} {
 		if got := h.accepting("text/plain", orgJobs+id+"/log", bad); got.status != http.StatusBadRequest {
 			t.Errorf("Range: %s: %d", bad, got.status)
 		}
@@ -318,6 +321,13 @@ func TestArtifacts(t *testing.T) { //nolint:funlen // one story
 	was := link()
 	if got := h.send(http.MethodGet, was, "", ""); got.status != http.StatusOK || got.raw != "fine\n" || got.header.Get("Content-Type") != "text/plain" || got.header.Get("Content-Length") != "5" || got.header.Get("Ratelimit-Limit") != "" {
 		t.Errorf("%d %q %v", got.status, got.raw, got.header)
+	}
+	if got := h.accepting("", was, "bytes=1-2"); got.status != http.StatusPartialContent || got.raw != "in" || got.header.Get("Content-Range") != "bytes 1-2/5" {
+		t.Errorf("a part: %d %q %v", got.status, got.raw, got.header)
+	}
+	if got := h.accepting("", was, "bytes=9-"); got.status != http.StatusRequestedRangeNotSatisfiable || !strings.HasSuffix(got.raw, "<Error><Code>InvalidRange</Code><Message>The requested range is not satisfiable</Message></Error>") ||
+		got.header.Get("Content-Type") != "application/xml" || got.header.Get("Content-Range") != "bytes */5" {
+		t.Errorf("a part that isn't there: %d %q %v", got.status, got.raw, got.header)
 	}
 	refused := func(path, code string, status int) {
 		t.Helper()

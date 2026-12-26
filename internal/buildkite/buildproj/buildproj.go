@@ -82,6 +82,7 @@ func (Module) Schema() []string { //nolint:funlen // its tables
 			pipeline_env TEXT, -- the configuration's own, as it is written
 			jobs_made INTEGER NOT NULL DEFAULT 0, -- those that an upload replaced too
 			uploads INTEGER NOT NULL DEFAULT 0,
+			uploads_env TEXT, -- the top levels' of its uploads so far, the later over the earlier, as JSON
 			cancel_reason TEXT, -- null unless it was cancelled
 			created_at TEXT NOT NULL,
 			state TEXT NOT NULL DEFAULT '', -- derived, as are all below
@@ -112,7 +113,8 @@ func (Module) Schema() []string { //nolint:funlen // its tables
 			artifact_paths TEXT,
 			priority INTEGER NOT NULL,
 			skip_reason TEXT,
-			env TEXT, -- its step's, over that of the upload it came in, as JSON
+			env TEXT, -- its step's own, as it is written
+			uploads_env TEXT, -- the build's as the job started, which it keeps
 			agent_id INTEGER REFERENCES agents (id), -- null for none, or one nobody named
 			cluster_id INTEGER REFERENCES clusters (id),
 			queue_id INTEGER REFERENCES queues (id),
@@ -291,32 +293,38 @@ func insertJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, build int64, 
 	if err != nil {
 		return fmt.Errorf("%w: a build's step: %w", projection.ErrApply, err)
 	}
-	env := planned.StepEnv(i)
-	if planned.Rules[i].Uploader != nil && planned.Env != nil {
-		if env, err = over(planned.Env, env); err != nil {
-			return err
-		}
-	}
 	// A command alone is run somewhere, so no other job has a cluster.
 	return exec(ctx, tx, `INSERT INTO jobs (uuid, build_id, number, place, rule, step_uuid, kind, step_key, label, command, agents, artifact_paths, priority, skip_reason, env, cluster_id, queue_id, created_at)
 		SELECT ?, b.id, ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, nullif(?, ''), ?, nullif(?, ''), ?,
 			iif(?, b.cluster_id, NULL), (SELECT q.id FROM queues q WHERE q.cluster_id = b.cluster_id AND q.key = ?), ? FROM builds b WHERE b.id = ?`,
 		ids.UUID(ev.At, ev.Seq, 2*i+1), planned.Rules[i].Number, place, string(rule), ids.UUID(ev.At, ev.Seq, 2*i+2), string(s.Kind), s.Key, s.Label, strings.Join(command.Commands, "\n"),
-		agents, strings.Join(command.ArtifactPaths, ";"), priority, command.SkipReason, document(env), s.Kind == steps.KindCommand, planned.Queues[i], projection.FormatTime(ev.At), build)
+		agents, strings.Join(command.ArtifactPaths, ";"), priority, command.SkipReason, document(planned.StepEnv(i)), s.Kind == steps.KindCommand, planned.Queues[i], projection.FormatTime(ev.At), build)
 }
 
-// over is the variables of one object with those of another put over them.
-func over(under, by json.RawMessage) (json.RawMessage, error) {
-	all := map[string]json.RawMessage{}
-	for _, d := range []json.RawMessage{under, by} {
+// setEnv puts the variables of an upload's top level over those of the build's uploads
+// before it: they are for every command that hasn't started, whoever uploaded it, and for
+// later uploads.
+func setEnv(ctx context.Context, tx *sql.Tx, build int64, env json.RawMessage) error {
+	if env == nil {
+		return nil
+	}
+	all, was := map[string]json.RawMessage{}, []byte(nil)
+	if err := tx.QueryRowContext(ctx, `SELECT uploads_env FROM builds WHERE id = ?`, build).Scan(&was); err != nil {
+		return fmt.Errorf("%w: a build's env: %w", projection.ErrDatabase, err)
+	}
+	for _, d := range [][]byte{was, env} {
 		if d == nil {
 			continue
 		}
 		if err := json.Unmarshal(d, &all); err != nil {
-			return nil, fmt.Errorf("%w: a step's env: %w", projection.ErrApply, err)
+			return fmt.Errorf("%w: an upload's env: %w", projection.ErrApply, err)
 		}
 	}
-	return json.Marshal(all) //nolint:wrapcheck // it was read as JSON
+	merged, err := json.Marshal(all)
+	if err != nil {
+		return fmt.Errorf("%w: an upload's env: %w", projection.ErrApply, err)
+	}
+	return exec(ctx, tx, `UPDATE builds SET uploads_env = ? WHERE id = ?`, string(merged), build)
 }
 
 func applyStepsUploaded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.StepsUploaded) error {
@@ -349,6 +357,9 @@ func applyStepsUploaded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p bu
 		}
 	}
 	if err := insertJobs(ctx, tx, ev, build, planned, place, uploads); err != nil {
+		return err
+	}
+	if err := setEnv(ctx, tx, build, planned.Env); err != nil {
 		return err
 	}
 	return exec(ctx, tx, `UPDATE builds SET uploads = uploads + 1 WHERE id = ?`, build)
@@ -389,7 +400,7 @@ func applyJobAccepted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p buil
 }
 
 func applyJobStarted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.JobStarted) error {
-	return exec(ctx, tx, `UPDATE jobs SET started_at = ?`+theJob, job(p.JobRef, projection.FormatTime(ev.At))...)
+	return exec(ctx, tx, `UPDATE jobs SET started_at = ?, uploads_env = (SELECT uploads_env FROM builds WHERE id = jobs.build_id)`+theJob, job(p.JobRef, projection.FormatTime(ev.At))...)
 }
 
 func applyJobLogWritten(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.JobLogWritten) error {

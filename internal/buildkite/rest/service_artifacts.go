@@ -163,15 +163,45 @@ type storageError struct {
 	Message string   `xml:"Message"`
 }
 
+func writeStorageError(w http.ResponseWriter, status int, code, message string) {
+	body, _ := xml.Marshal(storageError{Code: code, Message: message}) // texts always do
+	w.Header().Set("Content-Type", "application/xml")
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, xml.Header+string(body)) // the client has gone
+}
+
+// rangeOf is an answer to a request for a part of a file. When there is no such part, it
+// says so as the storage does and not as net/http.
+type rangeOf struct {
+	http.ResponseWriter
+
+	refused bool
+}
+
+func (w *rangeOf) WriteHeader(status int) {
+	if status != http.StatusRequestedRangeNotSatisfiable {
+		w.ResponseWriter.WriteHeader(status)
+		return
+	}
+	w.refused = true
+	w.Header().Del("Content-Length")
+	w.Header().Del("X-Content-Type-Options")
+	writeStorageError(w.ResponseWriter, status, "InvalidRange", "The requested range is not satisfiable")
+}
+
+func (w *rangeOf) Write(p []byte) (int, error) {
+	if w.refused { // net/http's own words
+		return len(p), nil
+	}
+	return w.ResponseWriter.Write(p) //nolint:wrapcheck // the writer it stands for
+}
+
 // download answers an address that linkArtifact gave, which asks for no token and counts
 // against no limit, as it isn't the API's. Its end is asked before anything else.
 func (h *Handler) download(ctx context.Context, x *exchange, r *http.Request) error {
 	refuse := func(status int, code, message string) error {
 		x.after = func(w http.ResponseWriter, _ *http.Request) {
-			body, _ := xml.Marshal(storageError{Code: code, Message: message}) // texts always do
-			w.Header().Set("Content-Type", "application/xml")
-			w.WriteHeader(status)
-			_, _ = io.WriteString(w, xml.Header+string(body)) // the client has gone
+			writeStorageError(w, status, code, message)
 		}
 		return nil
 	}
@@ -202,6 +232,9 @@ func (h *Handler) download(ctx context.Context, x *exchange, r *http.Request) er
 	x.after = func(w http.ResponseWriter, r *http.Request) {
 		defer f.Close() //nolint:errcheck // a read-only file
 		w.Header().Set("Content-Type", a.MimeType)
+		if r.Header.Get("Range") != "" {
+			w = &rangeOf{ResponseWriter: w}
+		}
 		http.ServeContent(w, r, "", time.Time{}, f)
 	}
 	return nil

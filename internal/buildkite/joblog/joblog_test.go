@@ -163,6 +163,21 @@ func TestCutOff(t *testing.T) {
 	}
 }
 
+// TestAReaderThatLeaves: a log that nobody takes isn't read to its end.
+func TestAReaderThatLeaves(t *testing.T) {
+	t.Parallel()
+	gone := writer{iotest.ErrTimeout}
+	for name, write := range map[string]func(log io.Reader) error{
+		"JSON": func(log io.Reader) error { return joblog.WriteJSON(gone, "", nil, log) },
+		"HTML": func(log io.Reader) error { return joblog.WriteHTML(gone, log) },
+	} {
+		log := strings.NewReader(strings.Repeat("a line of a log\n", 1<<20))
+		if err := write(log); !errors.Is(err, gone.err) || log.Len() < 15<<20 {
+			t.Errorf("%s: %v, with %d bytes not read", name, err, log.Len())
+		}
+	}
+}
+
 type writer struct{ err error }
 
 func (w writer) Write([]byte) (int, error) { return 0, w.err }

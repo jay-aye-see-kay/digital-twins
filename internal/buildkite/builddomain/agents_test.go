@@ -93,6 +93,38 @@ func TestAgentsThatCantBe(t *testing.T) { //nolint:funlen // a table
 	}
 }
 
+// TestAnotherOrganizationsAgent: two organisations can have a cluster and an agent of one
+// name, and neither's agent has a say in the other's jobs.
+func TestAnotherOrganizationsAgent(t *testing.T) {
+	t.Parallel()
+	const theirs = "agent:evil/ci-1"
+	ref := builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: 1, Job: new(0)}
+	file := builddomain.Text("x")
+	for state, events := range map[string][]eventlog.Payload{
+		"scheduled": {builddomain.JobAccepted{JobRef: ref}},
+		"accepted":  {builddomain.JobStarted{JobRef: ref}},
+		"running": {
+			builddomain.JobFinished{JobRef: ref, ExitStatus: new(0)}, builddomain.JobLogWritten{JobRef: ref, Log: file},
+			builddomain.StepsUploaded{JobRef: ref, Definition: "[]"}, builddomain.ArtifactUploaded{JobRef: ref, Path: "x", MimeType: "text/plain", Content: &file},
+		},
+		"any": {builddomain.AgentDisconnected{AgentRef: theAgent()}, builddomain.ArtifactDeleted{JobRef: ref, Artifact: new(0)}},
+	} {
+		for _, p := range events {
+			w, acme := world("steps: [{command: a}]", pipedomain.Options{})
+			acme.Agent("ci-1", "Linux")
+			w.Organization("evil", "Evil", eve).Cluster("Linux", "small", "big").Agent("ci-1", "Linux")
+			b := acme.Build("p", "main", "HEAD", "Try").By("ci-1")
+			if state == "accepted" || state == "running" {
+				b.Accept(0)
+			}
+			if state == "running" {
+				b.Start(0)
+			}
+			refusal{"another's agent, of a job that is " + state, theirs, p, eventlog.ErrNotAllowed, ""}.try(t, w)
+		}
+	}
+}
+
 // TestAgentsAtWork: an agent has one job at a time, is let go by whatever ends it, and
 // leaves its name to another. A pause has the timeout that the last one had.
 func TestAgentsAtWork(t *testing.T) {
@@ -197,6 +229,9 @@ func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 		{"no log", twin, builddomain.JobLogWritten{JobRef: ref}, invalid, "no log"},
 		{"a file with no name", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "/" }), invalid, "names a file"},
 		{"from the root", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "/etc/x" }), invalid, "names a file"},
+		{"above the job's directory", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "../x" }), invalid, "names a file"},
+		{"by a way that folds", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "log/./x" }), invalid, "names a file"},
+		{"by an empty one", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "log//x" }), invalid, "names a file"},
 		{"with no type", twin, file(func(a *builddomain.ArtifactUploaded) { a.MimeType = "" }), invalid, "mime_type"},
 		{"new, with content", twin, file(func(a *builddomain.ArtifactUploaded) { a.State = builddomain.ArtifactNew }), invalid, "says no state"},
 		{"of a size of its own", twin, file(func(a *builddomain.ArtifactUploaded) { a.Size = new(int64(3)) }), invalid, "says its size"},

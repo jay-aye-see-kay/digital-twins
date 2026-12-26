@@ -119,8 +119,10 @@ func (p ArtifactUploaded) check(d *Domain, ev eventlog.Event) error {
 	invalid := func(format string, args ...any) error {
 		return fmt.Errorf("%w: artifact %q: %s", eventlog.ErrInvalid, p.Path, fmt.Sprintf(format, args...))
 	}
-	if strings.Trim(p.Path, "/") == "" || strings.HasPrefix(p.Path, "/") || strings.HasSuffix(p.Path, "/") {
-		return invalid("a path names a file, from the job's directory")
+	for segment := range strings.SplitSeq(p.Path, "/") {
+		if segment == "" || segment == "." || segment == ".." { // which a client folds away in an address
+			return invalid("a path names a file, from the job's directory, with nothing empty, . or .. in it")
+		}
 	}
 	if strings.TrimSpace(p.MimeType) == "" {
 		return invalid("mime_type isn't given")

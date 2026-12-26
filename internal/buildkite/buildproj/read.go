@@ -283,17 +283,17 @@ func (r *Reader) Log(ctx context.Context, job int64) ([]LogPart, error) {
 }
 
 // Env is the variables of a job that somebody wrote, as JSON objects and each over those
-// before it: its pipeline's configuration's, its build's and its step's. One that there
-// is none of is nil.
+// before it: its pipeline's configuration's, its build's, its build's uploads' and its
+// step's. One that there is none of is nil.
 func (r *Reader) Env(ctx context.Context, job int64) ([]json.RawMessage, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("an environment: %w", err)
 	}
-	out := make([]json.RawMessage, 3)
+	out := make([]json.RawMessage, 4)
 	_, err = projection.QueryAll(ctx, db, func(r *sql.Rows) (any, error) {
-		return nil, r.Scan((*[]byte)(&out[0]), (*[]byte)(&out[1]), (*[]byte)(&out[2]))
-	}, `SELECT b.pipeline_env, b.env, j.env FROM jobs j JOIN builds b ON b.id = j.build_id WHERE j.id = ?`, job)
+		return nil, r.Scan((*[]byte)(&out[0]), (*[]byte)(&out[1]), (*[]byte)(&out[2]), (*[]byte)(&out[3]))
+	}, `SELECT b.pipeline_env, b.env, iif(j.started_at IS NULL, b.uploads_env, j.uploads_env), j.env FROM jobs j JOIN builds b ON b.id = j.build_id WHERE j.id = ?`, job)
 	if err != nil {
 		return nil, fmt.Errorf("an environment: %w", err)
 	}

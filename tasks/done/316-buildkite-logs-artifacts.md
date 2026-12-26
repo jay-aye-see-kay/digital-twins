@@ -59,3 +59,19 @@ Card K6 of [Buildkite cards](../backlog/buildkite-cards.md); the design is [the 
 **Least sure**: what a log answers before its job starts (K43); which lines make `header_times`; which variables `env` has beyond the example (K44); that a pipeline's own `agents` don't reach uploaded steps (K41).
 
 `mise run verify` exit 0, `mise run gen:check` exit 0, `mise run contracts` 221 of 221. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. The race detector passed on the server, `joblog` and the command. Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: pages of `buildkite.com/docs` only.
+
+### After the review
+
+Outside models agreed on 450 random builds with 1,000 uploads, on 268 growing logs and on the scopes. Fixed, each with a test:
+
+- **An upload's top-level `env` reaches every command that hasn't started**, and later uploads', as the page says (B74). It reached the uploaded steps alone, which was labelled believed and was wrong. A job keeps what it had as it started. That a step's own `env` is over it is believed (K41).
+- **An agent of one organisation can't touch another's job.** It could take one where both had a cluster of one name, and the domain and the projection then disagreed. An agent reports in its own organisation alone, and clusters are compared by a number of their own. The other events that name two things of different owners look both up in one organisation already.
+- **A client that leaves a log** ends the reading of it, as JSON and as HTML.
+- **An artifact's path** can't have an empty segment, `.` or `..`: a client folds them, and the signature then fails.
+- **`bytes=-` with a number too large for a machine** is all of the log.
+- **A range of a download that isn't there** is S3's XML and not Go's text.
+- **A step whose uploader isn't in the build** counts as nobody's, and not as the first step's. No event makes one until K8.
+
+**Left as it is**: making a build of 4,000 jobs holds the twin for about half a second (460 to 540 ms here, on a busy machine). Some 27% of the time measured was holding the body against the description, some 27% reading the steps, three times over, and the rest is mostly the event. The first could be done after the lock is let go, but the generated server encodes inside it, so all operations on builds would have to be served by hand for a quarter of the time.
+
+**For K8**, [in its card](../backlog/buildkite-cards.md): what an upload with `replace` does to a retry that is pending, where the projection and the domain would differ.

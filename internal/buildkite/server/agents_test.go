@@ -275,6 +275,7 @@ func TestEnvironment(t *testing.T) {
 	t.Parallel()
 	h := built(t, func(w *story.World, acme *story.Organization) {
 		acme.Pipeline("Env", "Linux", repo, "{env: {A: pipeline, B: pipeline, C: pipeline, CI: mine}, steps: [{command: [a, b], label: 'It''s', key: k, env: {C: 1.5, D: true}}, wait, {command: c, env: {N: }}]}").
+			Pipeline("Spread", "Linux", repo, "steps: [{command: up}, {command: taken}, {command: own, env: {X: step}}]").
 			Agent("ci-1", "Linux", "queue=small", "local=true", "my-tag=x y")
 		w.Do(bob, builddomain.BuildCreated{Organization: "acme", Pipeline: "env", Commit: "HEAD", Branch: "main", Message: new("Two\nlines $x"), Env: map[string]string{"B": "build", "C": "build"}})
 		acme.TheBuild("env", 1).By("ci-1").Accept(0).Start(0).Upload(0, "{env: {D: upload, E: upload}, steps: [{command: u, env: {E: step}}]}").Finish(0, 0)
@@ -304,6 +305,7 @@ func TestEnvironment(t *testing.T) {
 	if got := h.ask("jobs/get-job-env-in-build", at+"/jobs/"+fmt.Sprint(list[3]["id"])+"/env", "reads", http.StatusNotImplemented); !strings.Contains(got.raw, "`env.N`") {
 		t.Errorf("a null: %s", got.raw)
 	}
+	h.tellUploads(list[0]["id"])
 	path := "/v2/organizations/acme/jobs/" + fmt.Sprint(list[0]["id"]) + "/env"
 	text := h.send(http.MethodGet, path+".txt", "Bearer reads", "")
 	for _, line := range []string{"A=pipeline\n", `BUILDKITE_MESSAGE="Two\nlines \$x"` + "\n", "\nBUILDKITE_LABEL=\"It's\"\n", "\nBUILDKITE_TAG=\n"} {
@@ -313,6 +315,44 @@ func TestEnvironment(t *testing.T) {
 	}
 	if by := h.accepting("text/plain", path, ""); by.raw != text.raw || by.header.Get("Content-Type") != "text/plain; charset=utf-8" {
 		t.Errorf("asked for by Accept: %s", by.raw)
+	}
+}
+
+// tellUploads: a variable at the top of an upload is set "on each of the command steps in
+// the pipeline that have not already started running, and is equivalent to setting the env
+// attribute on every step. This includes further pipeline uploads". started is a job whose
+// environment none changes any more.
+func (h pipedFixture) tellUploads(started any) {
+	t := h.t
+	t.Helper()
+	h.tell("builds/create-build", pipelines+"/spread/builds", all, `{"commit":"HEAD","branch":"main","env":{"X":"build","Y":"build"}}`, http.StatusCreated)
+	was := h.ask("jobs/get-job-env", orgJobs+fmt.Sprint(started)+"/env", "reads", http.StatusOK).raw
+	tell := func(job int, kind, more string) {
+		t.Helper()
+		h.tellEvent("twin", kind, fmt.Sprintf(`{"organization":"acme","pipeline":"spread","build":1,"job":%d%s}`, job, more), http.StatusOK)
+	}
+	is := func(when string, want map[string]string) { // each job's X and Y, by its command
+		t.Helper()
+		for _, j := range jobsOf(t, h.ask("builds/get-build", pipelines+"/spread/builds/1", "reads", http.StatusOK).object(t)) {
+			env, _ := h.ask("jobs/get-job-env", orgJobs+fmt.Sprint(j["id"])+"/env", "reads", http.StatusOK).object(t)["env"].(map[string]any)
+			if got := fmt.Sprint(env["X"], " ", env["Y"]); got != want[fmt.Sprint(j["command"])] {
+				t.Errorf("%s: %v has %s", when, j["command"], got)
+			}
+		}
+	}
+	is("at first", map[string]string{"up": "build build", "taken": "build build", "own": "step build"})
+	tell(0, "job_accepted", "")
+	tell(0, "job_started", "")
+	tell(1, "job_accepted", "")
+	tell(0, "steps_uploaded", `,"definition":"{env: {X: one}, steps: [{command: first}]}"`)
+	is("after an upload", map[string]string{"up": "build build", "taken": "one build", "own": "step build", "first": "one build"})
+	tell(1, "job_started", "")
+	tell(0, "steps_uploaded", `,"definition":"{env: {X: two, Y: two}, steps: [{command: second, env: {Y: step}}]}"`)
+	is("after another", map[string]string{"up": "build build", "taken": "one build", "own": "step two", "first": "two two", "second": "two step"})
+	tell(0, "steps_uploaded", `,"definition":"[{command: third}]"`)
+	is("after one with none", map[string]string{"up": "build build", "taken": "one build", "own": "step two", "first": "two two", "second": "two step", "third": "two two"})
+	if is := h.ask("jobs/get-job-env", orgJobs+fmt.Sprint(started)+"/env", "reads", http.StatusOK).raw; is != was {
+		t.Errorf("another build's job has another environment:\n%s\nit was\n%s", is, was)
 	}
 }
 

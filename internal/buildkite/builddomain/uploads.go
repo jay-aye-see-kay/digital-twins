@@ -41,7 +41,7 @@ func (p StepsUploaded) check(d *Domain, ev eventlog.Event) error {
 	if b.uploads >= MaxUploads {
 		return fmt.Errorf("%w: a build has %d uploads at most", eventlog.ErrInvalid, MaxUploads)
 	}
-	planned, refusals := PlanUpload(d.pipes.Dispatch(p.Organization, b.cluster), p.Definition, j.rule.Number, len(b.made))
+	planned, refusals := PlanUpload(d.pipes.Dispatch(b.cluster), p.Definition, j.rule.Number, len(b.made))
 	if err := pipedomain.Refused(refusals); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
@@ -73,7 +73,7 @@ func (p StepsUploaded) apply(d *Domain, _ eventlog.Event) {
 	if err != nil {
 		return
 	}
-	planned, _ := PlanUpload(d.pipes.Dispatch(p.Organization, b.cluster), p.Definition, j.rule.Number, len(b.made))
+	planned, _ := PlanUpload(d.pipes.Dispatch(b.cluster), p.Definition, j.rule.Number, len(b.made))
 	b.list = p.kept(b)
 	for i, was := range b.made {
 		if was != nil && p.Replace && was.now.State.Pending() {

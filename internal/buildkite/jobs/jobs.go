@@ -288,8 +288,10 @@ func index(list []Step) indexed {
 		}
 	}
 	for i, s := range list {
-		if s.Uploader != nil {
-			by := in.numbers[*s.Uploader]
+		if s.Uploader == nil {
+			continue
+		}
+		if by, ok := in.numbers[*s.Uploader]; ok { // or an upload has replaced it since
 			in.uploads[by] = append(in.uploads[by], i)
 		}
 	}

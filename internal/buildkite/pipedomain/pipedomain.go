@@ -18,6 +18,7 @@ import (
 type Domain struct {
 	org       *orgdomain.Domain
 	clusters  map[clusterName]*cluster
+	numbered  []*cluster // by their numbers, less 1
 	pipelines map[pipelineSlug]*pipeline
 	made      int          // pipelines, those deleted too
 	there     map[int]bool // the numbers of those that weren't
@@ -26,7 +27,7 @@ type Domain struct {
 type clusterName struct{ organization, name string }
 
 type cluster struct {
-	name         string
+	id           int             // from 1, in the order they were made
 	paused       map[string]bool // each queue, by its key: whether dispatch is paused
 	defaultQueue string          // its key, or empty
 }

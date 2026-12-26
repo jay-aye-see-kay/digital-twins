@@ -33,8 +33,9 @@ type Domain struct {
 
 type build struct {
 	branch string
-	// cluster is that which the pipeline was in, by its name: the build keeps it.
-	cluster string
+	// cluster is that which the pipeline was in, by its number (pipedomain): the build
+	// keeps it.
+	cluster int
 	// made are all the build's jobs by their numbers, in the order they were made: nil
 	// for one that an upload replaced. list has the job of each step there is, in the
 	// build's order: the latest, once a step can have several.

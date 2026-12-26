@@ -52,7 +52,9 @@ func (p ClusterCreated) check(d *Domain) error {
 }
 
 func (p ClusterCreated) apply(d *Domain) {
-	d.clusters[clusterName{p.Organization, p.Name}] = &cluster{name: p.Name, paused: map[string]bool{}}
+	made := &cluster{id: len(d.numbered) + 1, paused: map[string]bool{}}
+	d.numbered = append(d.numbered, made)
+	d.clusters[clusterName{p.Organization, p.Name}] = made
 }
 
 var colorPattern = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)

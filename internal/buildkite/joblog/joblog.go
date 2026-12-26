@@ -111,7 +111,7 @@ func WriteJSON(w io.Writer, url string, parts []Part, log io.Reader) error {
 	}
 	out := bufio.NewWriterSize(w, bufferSize)
 	headers := headerTimes{parts: parts, times: []int64{}}
-	_, _ = fmt.Fprintf(out, `{"url":%s,"content":"`, address) // a bufio.Writer keeps its error for Flush
+	_, _ = fmt.Fprintf(out, `{"url":%s,"content":"`, address) // a bufio.Writer keeps its error
 	if err := lines(log, headers.line, textWriter{out, writeJSONText}); err != nil {
 		return err
 	}
@@ -156,6 +156,9 @@ func lines(log io.Reader, begin func(line []byte, offset int64), out textWriter)
 			cut = cutCharacter(piece)
 		}
 		out.write(piece[:len(piece)-cut])
+		if _, err := out.out.Write(nil); err != nil { // the error that it keeps: whoever reads has gone
+			return fmt.Errorf("%w: %w", ErrLog, err)
+		}
 		rest = append([]byte(nil), piece[len(piece)-cut:]...)
 		switch {
 		case errors.Is(err, io.EOF):

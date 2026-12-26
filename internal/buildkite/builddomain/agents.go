@@ -31,11 +31,12 @@ const ExitLost = -1
 
 // agent is one that is connected or stopping.
 type agent struct {
-	cluster, queue string
-	tags           []string
-	stopping       bool
-	pausedUntil    time.Time // zero for not paused
-	timeout        int       // of its next pause, in minutes
+	cluster     int    // its number (pipedomain), which is one organisation's alone
+	queue       string // its key
+	tags        []string
+	stopping    bool
+	pausedUntil time.Time // zero for not paused
+	timeout     int       // of its next pause, in minutes
 	// job is the last it took, of a build of a pipeline.
 	job      *job
 	build    *build
@@ -77,7 +78,7 @@ func (d *Domain) busy(a *agent) bool {
 
 // takes refuses a job that Buildkite wouldn't have given the agent. Whether the job was
 // the next in line isn't looked at.
-func (d *Domain) takes(a *agent, organization string, b *build, j *job, at time.Time) error {
+func (d *Domain) takes(a *agent, b *build, j *job, at time.Time) error {
 	why := ""
 	switch {
 	case d.busy(a):
@@ -96,7 +97,7 @@ func (d *Domain) takes(a *agent, organization string, b *build, j *job, at time.
 		}
 	}
 	if why != "" {
-		return fmt.Errorf("%w: the agent of %s can't take the job: %s", eventlog.ErrInvalid, organization, why)
+		return fmt.Errorf("%w: the agent can't take the job: %s", eventlog.ErrInvalid, why)
 	}
 	return nil
 }
@@ -158,7 +159,7 @@ func (p AgentConnected) check(d *Domain, ev eventlog.Event) error {
 			return fmt.Errorf("%w: %w: an agent with two tags called %s", eventlog.ErrInvalid, orgdomain.ErrNotImplemented, name)
 		}
 	}
-	if _, err := p.queue(d); err != nil {
+	if _, _, err := p.queue(d); err != nil {
 		return err
 	}
 	if d.agents[AgentActor(p.Organization, p.Name)] != nil {
@@ -173,13 +174,13 @@ func (p AgentConnected) QueueTag() string {
 	return key
 }
 
-func (p AgentConnected) queue(d *Domain) (string, error) {
+func (p AgentConnected) queue(d *Domain) (cluster int, key string, err error) {
 	return d.pipes.Queue(p.Organization, p.Cluster, p.QueueTag()) //nolint:wrapcheck // it says what it is
 }
 
 func (p AgentConnected) apply(d *Domain, _ eventlog.Event) {
-	if queue, err := p.queue(d); err == nil {
-		d.agents[AgentActor(p.Organization, p.Name)] = &agent{cluster: p.Cluster, queue: queue, tags: p.Tags, timeout: DefaultPause}
+	if cluster, queue, err := p.queue(d); err == nil {
+		d.agents[AgentActor(p.Organization, p.Name)] = &agent{cluster: cluster, queue: queue, tags: p.Tags, timeout: DefaultPause}
 	}
 }
 

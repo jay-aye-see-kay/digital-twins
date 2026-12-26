@@ -221,6 +221,9 @@ func TestUploads(t *testing.T) {
 			{"started -", "running: running waiting"},
 			{"0 -", "blocked(passed): finished blocked?"},
 		}}, map[int]int{1: 0}},
+		{example{"one whose uploader is gone", `[{command: a, key: first}, {command: c}, {command: b, depends_on: first}]`, []stage{
+			{"0 - -", "running: finished scheduled scheduled"},
+		}}, map[int]int{1: 50}},
 		{example{"a step that came", `[{command: b, depends_on: late}, {command: up}, {command: a, key: late}]`, []stage{
 			{"- started -", "running: waiting running waiting"},
 			{"- 0 0", "running: scheduled finished finished"},
