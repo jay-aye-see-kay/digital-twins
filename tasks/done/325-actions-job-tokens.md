@@ -38,8 +38,8 @@ Card 16 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 - **The token is asked for, not given with the job's start**, so a harness that needs none sees nothing new. The event says no permissions: they follow from the plan, the settings and the fork, and would otherwise be the fixture author's to get right.
 - **One a job.** A runner that asks twice is refused, as GitHub makes one.
 - **A check run it makes** is in its run's suite and is no job (believed, A53). That had to be told from a job in the jobs API, the logs, the webhooks and the merge gate.
-- **Refused by name**: approving and asking for changes (A54), a merge that changes a workflow file (A55), a check run on another commit, changing a job's own (A53), a fork that can't be told.
-- **A push that changes a workflow file is refused**, in words that are remembered. No page read says it of this token; that `workflows` isn't among a workflow's permissions is documented.
+- **Refused by name**: approving and asking for changes (A54), giving a branch somebody else's change of a workflow file by any way (A55), a check run on another commit, changing a job's own (A53), a fork that can't be told.
+- **A push that changes a workflow file is refused**, to any ref, in words that are remembered. No page read says it of this token; that `workflows` isn't among a workflow's permissions is documented.
 - **Packages**: a job publishes a new package, which K5 still refuses to other Apps, as a page documents it. It is public if its repository is, unlike a person's. It also deletes and restores over REST, against the description and by the page. K5 lost that line.
 - **`can_approve_pull_request_reviews` is stored and served, and decides nothing.**
 
@@ -57,10 +57,17 @@ Card 16 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 - **Access to a package for another repository's workflows** is a list no event tells of.
 - A53 to A57 are new, with a step in [the capture](../backlog/capture-actions.md). A47 to A52 are 324's.
 
-**Least sure of**: which suite a token's check run is in (A53), what the permissive default has exactly (A56), and whether an update of a branch by a job may bring in a workflow file, which goes through here (A55).
+**Least sure of**: which suite a token's check run is in (A53), what the permissive default has exactly (A56), and whether a job may give a branch a workflow change that is in the repository already, which is refused by name (A55).
 
 **The agreement suite**: nothing it selects, samples or skips changed. The two new reads are listed as unmatched, since GraphQL has none of it; one write test and five bump cases are new. No mutants were run.
 
 **Network.** 13 ordinary pages of `docs.github.com`, one of which wasn't there. No API, account or token.
 
 `mise run verify` exit 0, `mise run contracts` exit 0. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained); no recording changed.
+
+**After a review**
+
+- **A run whose job made a check run couldn't be run again**: the projection read the check run for a job, and the twin broke. Runs with one are now run again, whole, in part and by their suite, cancelled, deleted and reloaded in `TestRunsWithAJobsCheckRun`. Of the other queries over a suite's runs, deleting its logs took it for a job too, in the domain and the projection.
+- **The refusal of workflow files was passed by a tag**, or a second ref of the push. It is asked of every ref a job makes or moves, and of every commit that no ref had, by its parents. A branch that is there keeps its workflow files whichever way it is moved, so a push, a merge, an update of a branch and a merge queue agree. A new branch or a tag at a commit the repository has is taken ([the rules](../../docs/actions.md#workflow-files)).
+- **A token given up** by `DELETE /installation/token` ends in the domain as well.
+- A check run that a job made is refused a rerequest as what it is, and the control plane's refusal of a request without a job says why.

@@ -277,7 +277,7 @@ func applyWorkflowRunRerequested(ctx context.Context, tx *sql.Tx, ev eventlog.Ev
 		run.Conclusion = prdomain.CheckConclusion(conclusion.String)
 		jobs[place], places[id] = run, place
 		return struct{}{}, err
-	}, `SELECT id, job, status, conclusion, unexpanded FROM check_runs WHERE suite_id = ? AND superseded = 0 ORDER BY id`, suite); err != nil {
+	}, `SELECT id, job, status, conclusion, unexpanded FROM check_runs WHERE suite_id = ? AND superseded = 0 AND job IS NOT NULL ORDER BY id`, suite); err != nil {
 		return err
 	}
 	again, err := json.Marshal(plan.Rerun(jobs, p.Failed, places[p.Job]))

@@ -251,3 +251,23 @@ func orgDomain(t *testing.T, w *story.World) *orgdomain.Domain {
 	}
 	return org
 }
+
+// TestJobTokenEnqueues: a job adds a pull request to a merge queue, unless it would have the
+// queue land a change of a workflow.
+func TestJobTokenEnqueues(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"docs.md", ".github/workflows/new.yml"} {
+		w := queues()
+		api := w.Repo("acme/api").By("alice")
+		api.Branch("work").From("main").By("alice").Push(story.Commit("Work").File(path, "on: push\n"))
+		number := api.OpenPR("alice", "Work").Head("work").Number()
+		api.Status(api.RefSHA("work"), "ci").By("alice").Success()
+		job := api.Workflow(ciPath, "CI").PlansJobs(prdomain.PlannedJob{Key: "build", Permissions: map[string]string{"contents": "write"}}).
+			On("main").Run(api.RefSHA("main"), "push").Job("build").Starts().Token("t")
+		w.Check(t)
+		job.Does(prdomain.PREnqueued{Repo: "acme/api", Number: number})
+		if err := w.Err(); path == "docs.md" && err != nil || path != "docs.md" && !errors.Is(err, prdomain.ErrProtectionUnmodelled) {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}

@@ -144,7 +144,9 @@ func tellWorkflowRuns(api, scratch *story.RepoRef) {
 	}
 	again := api.Workflow(path, "CI").By("bob").PlansJobs(planned("lint"), planned("build"), matrix("linux"), matrix("mac"), planned("ship", "test")).Run(api.RefSHA("checked"), "push")
 	again.Job("lint").Steps("Set up job", "Lint").Starts().Succeeds()
-	again.Job("build").Starts().Fails()
+	again.Job("build").Starts().Token("again-job").
+		Does(prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: api.RefSHA("checked"), Name: "size", Conclusion: prdomain.ConclusionNeutral}).
+		Does(orgdomain.TokenRevoked{Token: "again-job"}).Fails()
 	again.RerunFailed("alice").Job("build").Steps("Build").Starts().Succeeds()
 	again.Cancel("alice").Rerun("bob")
 	for _, job := range []string{"lint", "build"} {

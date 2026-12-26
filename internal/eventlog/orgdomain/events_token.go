@@ -188,7 +188,14 @@ func (p TokenRevoked) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p TokenRevoked) apply(d *Domain, _ eventlog.Event) { d.revoked[p.Token] = true }
+func (p TokenRevoked) apply(d *Domain, _ eventlog.Event) {
+	d.revoked[p.Token] = true
+	for _, t := range d.jobTokens {
+		if t.token == p.Token {
+			t.over = true
+		}
+	}
+}
 
 // installationByID is the installation with the ID, or nil.
 func (d *Domain) installationByID(id int64) *installation {

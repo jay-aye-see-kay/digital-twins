@@ -262,6 +262,9 @@ func (p RefCreated) check(d *Domain, ev eventlog.Event) error {
 	if other, ok := store.RefConflict(p.Ref); ok {
 		return fmt.Errorf("%w: %w: %s beside %s", eventlog.ErrInvalid, ErrRefConflict, p.Ref, other)
 	}
+	if err := d.checkJobRef(ev, a, store, p.Ref, p.SHA); err != nil {
+		return err
+	}
 	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
 		// Before what making it would do to a pull request, as for a deletion.
 		if err := d.checkCreation(ev, a, store, b, p.SHA); err != nil {
@@ -313,6 +316,9 @@ func (p RefUpdated) check(d *Domain, ev eventlog.Event) error {
 	}
 	if b, ok := strings.CutPrefix(p.Ref, gitmodel.HeadsPrefix); ok {
 		return d.checkMove(ev, a, store, b, p.SHA)
+	}
+	if err := d.checkJobRef(ev, a, store, p.Ref, p.SHA); err != nil {
+		return err
 	}
 	return d.checkTag(ev, a, store, p.Ref, old, p.SHA)
 }

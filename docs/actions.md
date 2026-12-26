@@ -535,7 +535,7 @@ sequenceDiagram
 
 | First that says | The token has | How sure |
 | --- | --- | --- |
-| The job's `permissions`, else the workflow's | Those alone: "all of those that are not specified are set to none". `read-all` and `write-all` are all of the page's, `vulnerability-alerts` at read in both | P |
+| The job's `permissions`, else the workflow's | Those alone: "all of those that are not specified are set to none". `read-all` and `write-all` are "all of the available permissions", with `vulnerability-alerts` at read in both | P. That `read-all` hasn't `id-token` and `copilot-requests`, which the page gives no `read`, is believed |
 | The repository's default, or its organisation's where that is the stricter | `read`: `contents` and `packages` at read | P |
 |  | `write`: "read and write access for all permissions" | P; that `id-token` isn't among them, believed (A56) |
 
@@ -546,20 +546,26 @@ sequenceDiagram
 
 **Its reach** is the repository of its workflow (P), a person's too, where no other App can be installed in the twin. Of any other it reads what is public.
 
-**It ends** when its job does, whoever ends that: its runner, a cancel or [the clock](#what-the-clock-does). Else 24 hours after it was given (P: "it can only be refreshed for up to 24 hours", and on GitHub's own runners a job has 6). From then it is a 401 `Bad credentials`, as any expired token (believed, A57), and an event that says such a job did something is refused. So is one after a [re-run](#re-running): the new attempt's jobs are other jobs, with tokens of their own.
+**It ends** when it is revoked (`DELETE /installation/token`), or when its job does, whoever ends that: its runner, a cancel or [the clock](#what-the-clock-does). Else 24 hours after it was given (P: "it can only be refreshed for up to 24 hours", and on GitHub's own runners a job has 6). From then it is a 401 `Bad credentials`, as any expired token (believed, A57), and an event that says such a job did something is refused. So is one after a [re-run](#re-running): the new attempt's jobs are other jobs, with tokens of their own.
 
 **What it does** is by `github-actions[bot]`: a comment's `user`, with `performed_via_github_app` the Actions App, GraphQL's `author`, a push's pusher, `merged_by`, and a webhook's `sender`. It can do [what the twin lets an App do](app-writers.md), by its permissions, and [publish packages](packages.md#who-may-do-what), which another App can't. Beside that:
 
 | It can't | Answer | How sure |
 | --- | --- | --- |
 | Start a run, but by the two dispatches, and by a pull request it opens or pushes to, whose runs wait for approval | [None is made](#what-a-workflow-file-starts) | P |
-| Push a commit that changes a workflow file | git's refusal: "refusing to allow a GitHub App to create or update workflow … without `workflows` permission" | Believed: `workflows` isn't among a workflow's permissions (P), the words are remembered |
-| Merge one | By name, 501 | A55 |
+| Push a commit that changes a workflow file, [to any ref](#workflow-files) | git's refusal: "refusing to allow a GitHub App to create or update workflow … without `workflows` permission" | Believed: `workflows` isn't among a workflow's permissions (P), the words are remembered |
+| Give a branch somebody else's change of one, by a push, a merge, an update of a pull request's branch or a merge queue | [By name](#workflow-files) | A55 |
 | Approve, or ask for changes | By name, 501. The setting that allows approving is stored and served, and decides nothing yet | A54 |
 | Open a pull request, write to a plain issue and the rest that [no App can](app-writers.md) | By name | (twin) |
 | Read `viewer`, or anything of a person's own | The 403 of any installation token | [As any App's](server.md#apps) |
 
-**A check run it makes** goes in its own run's check suite (believed, A53), and is no job: the jobs API doesn't have it, no `workflow_job` tells of it, its page is `/runs/{id}`, and it doesn't change how the run ends. A required check of its name reads it. One on another commit than its run's is refused by name, and so is changing a job's own check run.
+<a id="workflow-files"></a>**Workflow files.** `checkJobRef` asks it of each ref that a job makes or moves, a tag's and any other's too:
+
+- **A commit that no ref of the repository had** may not write a workflow file: have one that is in none of its parents, or be without one that all have. Each is asked, not only the last, so that none comes in by a tag, on a second ref of the push or under a commit that takes it back.
+- **A branch that is there keeps its workflow files as they are.** A fast-forward of `main` to a branch where somebody else changed one is refused, as a merge of that branch over the API is, and an update of a pull request's branch that brings in its base's change. GitHub may let a job do these, as the commits are there already: no page says, so each is refused by name (A55). Merging a branch that changes none goes through.
+- **A branch made at a commit the repository has is taken**, and so is a tag made or moved there: that writes nothing, and is what a job that starts a backport or moves `v1` does. So a job can delete a branch that isn't protected and make it again elsewhere, which a rule for branches wouldn't see.
+
+**A check run it makes** goes in its own run's check suite (believed, A53), and is no job: the jobs API doesn't have it, no `workflow_job` tells of it, its page is `/runs/{id}`, and it doesn't change how the run ends. It stays, as one of an attempt, when the run is [run again](#re-running) (believed), and goes with the run when that is deleted. Asking for it again is refused by name: that resets its check suite, which here is a workflow run. A required check of its name reads it. One on another commit than its run's is refused by name, and so is changing a job's own check run.
 
 **The mark.** An event that a job caused has the job's ID beside its actor: `{"actor":"github-actions[bot]","job":292,…}`. Whether a job's token did something is read from the actor alone, as on GitHub nobody else is that bot: a push told by a seed as `github-actions[bot]` is a token's, whichever job's. What decides that a run isn't started asks that of each trigger, so that the dispatches can pass.
 
@@ -859,7 +865,7 @@ By name, before anything is recorded, as elsewhere.
 | A46 | What becomes of outputs over 1 MB: is the job failed, or are they left out? Are they those of the last of a matrix's jobs to end, or to start? | P: the two limits, "approximated based on UTF-16 encoding", and "the last matrix job that runs and sets the output" | Capture. Refused by name; to end |
 | A53 | Which check suite is a check run in that a job makes with its token, on its run's commit and on another? Can the token change a job's own check run? Does it move the run's conclusion? | P: `checks: write` "permits an action to create a check run" | Capture. Its run's; refused by name for the other two; no |
 | A54 | What does an approval by `github-actions[bot]` count for, and what is answered where the setting doesn't allow one? | P: the setting, off by default | Capture, with someone who can change the setting. Refused by name |
-| A55 | Can a job's token merge a pull request, or update a branch, that brings in a change of a workflow file? | Remembered: it can't | Capture. A merge is refused by name, an update of a branch goes through |
+| A55 | Can a job's token give a branch a change of a workflow file that somebody else committed: by a merge, an update of a branch, or a push? | Remembered: it can't | Capture, with a push that moves a branch to commits that are there. [Refused by name](#workflow-files), but for a new branch or a tag at such a commit |
 | A56 | What exactly has the permissive default: `id-token`, `copilot-requests`? Is `metadata` there with `permissions: {}`? | P: "read and write access for all permissions" | Capture: a run's log lists them, under "GITHUB_TOKEN Permissions". All but `id-token`; it is |
 | A57 | How soon after a job's end is its token no good, and what is the answer? | P: "expires when the job finishes" | Capture. At once, a 401 |
 

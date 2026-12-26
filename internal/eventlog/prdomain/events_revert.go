@@ -73,6 +73,9 @@ func (p CommitReverted) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
+	if err := d.checkJobRef(ev, a, store, gitmodel.HeadsPrefix+p.Branch, c.SHA, c); err != nil {
+		return err
+	}
 	return d.checkCreation(ev, a, store, p.Branch, c.SHA, c)
 }
 

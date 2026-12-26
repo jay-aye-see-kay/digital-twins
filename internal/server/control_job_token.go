@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -11,6 +12,8 @@ import (
 
 // A job's token (card 325, docs/actions.md#job-tokens): how whoever plays a runner gets
 // what GitHub gives one with its job.
+
+var errNoJob = errors.New("no job")
 
 type jobTokenRequest struct {
 	Job int64 `json:"job"`
@@ -32,7 +35,11 @@ func (c *ownControl) jobToken(w http.ResponseWriter, r *http.Request) {
 	var req jobTokenRequest
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil || req.Job == 0 {
+	err := dec.Decode(&req)
+	if err == nil && req.Job <= 0 {
+		err = errNoJob
+	}
+	if err != nil {
 		control.Fail(w, fmt.Errorf(`%w: want a job by its ID, such as {"job": 292}: %w`, control.ErrBadRequest, err))
 		return
 	}

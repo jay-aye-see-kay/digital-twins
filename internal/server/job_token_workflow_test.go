@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -448,6 +449,170 @@ func TestConsumerPublishesFromAWorkflow(t *testing.T) { //nolint:funlen // one s
 	saved := j.f.do(http.MethodGet, "/_twin/events", "", "").body
 	if strings.Count(saved, `"type":"container_manifest_pushed"`) != 3 {
 		t.Errorf("pushes in the log: %s", saved)
+	}
+}
+
+// TestJobTokenChangesNoWorkflow: no ref that a job makes or moves brings in a commit that
+// writes a workflow file, whatever else is pushed with it, and no branch gets another's
+// change of one, by a push, a merge, an update of it or a merge queue's.
+func TestJobTokenChangesNoWorkflow(t *testing.T) { //nolint:funlen // one repository, step by step
+	t.Parallel()
+	gittest.Require(t)
+	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart(), WithGitDir(t.TempDir()))
+	const ops = "/repos/" + world.RepoOps
+	alice := world.Token(world.Alice)
+	token := j.starts(world.RepoOps, j.run(world.Alice, world.RepoOps, "push", j.head(world.RepoOps, "main"), "main", `,"permissions":{"contents":"write","pull_requests":"write"}`)).Token
+	dir := t.TempDir()
+	git := func(args ...string) string { t.Helper(); return strings.TrimSpace(runGit(t, dir, args...)) }
+	as := func(token string) string {
+		return strings.Replace(j.f.srv.URL, "://", "://x-access-token:"+token+"@", 1) + "/" + world.RepoOps + ".git"
+	}
+	git("clone", "--quiet", "--branch", "main", as(token), ".")
+	git("remote", "add", "alice", as(alice))
+	commit := func(path, text string) string {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, path)), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, path), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "--all")
+		git("-c", "user.name=bot", "-c", "user.email=bot@example.com", "commit", "--quiet", "--message", "Change "+path)
+		return git("rev-parse", "HEAD")
+	}
+	refused := func(says string, args ...string) {
+		t.Helper()
+		twintest.WantNothingAppended(t, j.f.twin, func() {
+			if said := refusedPush(t, dir, nil, append([]string{"origin"}, args...)...); !strings.Contains(said, says) {
+				t.Errorf("a push of %v says %s", args, said)
+			}
+		})
+	}
+	const words, theirs = "refusing to allow a GitHub App to create or update workflow", "The commits are there already"
+
+	clean := commit("clean.txt", "clean\n")
+	evil := commit(".github/workflows/evil.yml", "on: push\n")
+	git("rm", "--quiet", ".github/workflows/evil.yml")
+	git("-c", "user.name=bot", "-c", "user.email=bot@example.com", "commit", "--quiet", "--message", "Hide it")
+	hidden := git("rev-parse", "HEAD")
+	refused(words, evil+":refs/tags/evil")
+	refused(words, evil+":refs/notes/evil")
+	refused(words, evil+":refs/tags/evil", evil+":refs/heads/evil")
+	refused(words, clean+":refs/heads/a-clean", evil+":refs/heads/evil")
+	refused(words, hidden+":refs/heads/hidden")
+	git("-c", "user.name=bot", "-c", "user.email=bot@example.com", "tag", "--annotate", "--message", "Evil", "evil-tag", evil)
+	refused(words, "refs/tags/evil-tag")
+	git("push", "--quiet", "origin", clean+":refs/heads/clean", clean+":refs/tags/moving")
+	refused(words, "--force", evil+":refs/tags/moving")
+	refused(words, evil+":refs/heads/clean")
+
+	// Somebody else's change of a workflow, which is in the repository.
+	git("push", "--quiet", "alice", evil+":refs/heads/theirs")
+	refused(theirs, evil+":refs/heads/main")
+	refused(theirs, evil+":refs/heads/clean")
+	git("push", "--quiet", "origin", evil+":refs/heads/copy", evil+":refs/tags/theirs")
+	var pull struct{ Number int }
+	readerDecode(t, j.f.do(http.MethodPost, ops+"/pulls", alice, `{"title":"Theirs","head":"theirs","base":"main"}`), http.StatusCreated, &pull)
+	j.call(alice, http.MethodPut, ops+"/contents/.github/workflows/main.yml", `{"message":"CI","content":"b246IHB1c2gK","branch":"main"}`, http.StatusCreated)
+	readerDecode(t, j.f.do(http.MethodPost, ops+"/pulls", alice, `{"title":"Behind","head":"clean","base":"main"}`), http.StatusCreated, &pull)
+	twintest.WantNothingAppended(t, j.f.twin, func() {
+		for what, c := range map[string][2]string{
+			"a merge of a workflow":  {http.MethodPut, fmt.Sprintf("%s/pulls/%d/merge", ops, pull.Number-1)},
+			"an update that has one": {http.MethodPut, fmt.Sprintf("%s/pulls/%d/update-branch", ops, pull.Number)},
+		} {
+			if r := j.f.do(c[0], c[1], token, `{}`); r.status != http.StatusNotImplemented || !strings.Contains(r.body, "a change of the workflow `.github/workflows/") {
+				t.Errorf("%s: %d %s", what, r.status, r.body)
+			}
+		}
+	})
+	j.call(alice, http.MethodPut, fmt.Sprintf("%s/pulls/%d/update-branch", ops, pull.Number), `{}`, http.StatusAccepted)
+	j.call(token, http.MethodPut, fmt.Sprintf("%s/pulls/%d/merge", ops, pull.Number), `{}`, http.StatusOK)
+}
+
+// TestRunsWithAJobsCheckRun: a check run that a job made is in its run's suite and is no job
+// of it, whatever is done with the run: it is run again, whole, in part or by its suite, is
+// stopped and is deleted, and the log loads as the same world. The token itself can be given
+// up, and what it did after that is refused.
+func TestRunsWithAJobsCheckRun(t *testing.T) { //nolint:gocognit // a case for each thing done with a run
+	t.Parallel()
+	const api = "/repos/" + world.RepoAPI
+	alice := world.Token(world.Alice)
+	for _, c := range []struct {
+		name, method, path string // of the run, the job or the suite
+		over               bool   // whether the run is over first
+		status             int
+	}{
+		{"rerun", http.MethodPost, "/actions/runs/{run}/rerun", true, http.StatusCreated},
+		{"rerun failed", http.MethodPost, "/actions/runs/{run}/rerun-failed-jobs", true, http.StatusCreated},
+		{"rerun job", http.MethodPost, "/actions/jobs/{job}/rerun", true, http.StatusCreated},
+		{"rerequest suite", http.MethodPost, "/check-suites/{suite}/rerequest", true, http.StatusCreated},
+		{"cancel", http.MethodPost, "/actions/runs/{run}/cancel", false, http.StatusAccepted},
+		{"force-cancel", http.MethodPost, "/actions/runs/{run}/force-cancel", false, http.StatusAccepted},
+		{"delete logs", http.MethodDelete, "/actions/runs/{run}/logs", true, http.StatusNoContent},
+		{"delete", http.MethodDelete, "/actions/runs/{run}", true, http.StatusNoContent},
+		{"rerun the check run", http.MethodPost, "/actions/jobs/{check}/rerun", true, http.StatusNotFound},
+		{"rerequest the check run", http.MethodPost, "/check-runs/{check}/rerequest", true, http.StatusNotImplemented},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+			sha := j.head(world.RepoAPI, "main")
+			id := j.run(world.Alice, world.RepoAPI, "push", sha, "main", `,"permissions":{"checks":"write"}`)
+			token := j.starts(world.RepoAPI, id).Token
+			made := j.call(token, http.MethodPost, api+"/check-runs", fmt.Sprintf(`{"name":"report","head_sha":%q,"conclusion":"failure"}`, sha), http.StatusCreated)
+			run := child(t, j.call(alice, http.MethodGet, api+"/actions/runs", "", http.StatusOK), "workflow_runs")
+			runID, checkID := int64(run["id"].(float64)), int64(made["id"].(float64)) //nolint:forcetypeassert // a test's
+			if c.over {
+				j.report(world.RepoAPI, id, `"conclusion":"failure"`)
+			}
+			r := j.f.do(c.method, api+strings.NewReplacer("{run}", strconv.FormatInt(runID, 10), "{job}", strconv.FormatInt(id, 10), "{suite}", fmt.Sprintf("%.0f", run["check_suite_id"]), "{check}", strconv.FormatInt(checkID, 10)).Replace(c.path), alice, "")
+			if r.status != c.status || c.name == "rerequest the check run" && !strings.Contains(r.body, "made with its token") {
+				t.Fatalf("%d %s", r.status, r.body)
+			}
+			if jobs := j.f.do(http.MethodGet, fmt.Sprintf("%s/actions/runs/%d/jobs?filter=all", api, runID), alice, ""); c.name != "delete" && (jobs.status != http.StatusOK || strings.Contains(jobs.body, `"report"`)) {
+				t.Errorf("the run's jobs: %d %s", jobs.status, jobs.body)
+			}
+			want := http.StatusOK
+			if c.name == "delete" {
+				want = http.StatusNotFound
+			}
+			j.call(alice, http.MethodGet, fmt.Sprintf("%s/check-runs/%d", api, checkID), "", want)
+			if c.name == "rerun" { // to its end again
+				again := child(t, j.call(alice, http.MethodGet, fmt.Sprintf("%s/actions/runs/%d/jobs", api, runID), "", http.StatusOK), "jobs")
+				j.report(world.RepoAPI, int64(again["id"].(float64)), `"conclusion":"success",`+jobRunner) //nolint:forcetypeassert // a test's
+				if run := j.call(alice, http.MethodGet, fmt.Sprintf("%s/actions/runs/%d", api, runID), "", http.StatusOK); run["conclusion"] != "success" || run["run_attempt"] != 2.0 {
+					t.Errorf("the second attempt is %v, %v", run["run_attempt"], run["conclusion"])
+				}
+			}
+			saved := j.f.do(http.MethodGet, "/_twin/events", "", "").body
+			again := newJobTokens(t, []byte(saved), j.f.twin.ReadClock().Now)
+			for _, path := range []string{"/_twin/events", api + "/actions/runs", api + "/commits/" + sha + "/check-runs?filter=all"} {
+				one, two := j.f.do(http.MethodGet, path, alice, "").body, again.f.do(http.MethodGet, path, alice, "").body
+				if strings.ReplaceAll(one, j.f.srv.URL, "") != strings.ReplaceAll(two, again.f.srv.URL, "") {
+					t.Errorf("%s isn't the same after a reload", path)
+				}
+			}
+		})
+	}
+}
+
+// TestJobTokenGivenUp: a job that revokes its token has none: the API and the log agree.
+func TestJobTokenGivenUp(t *testing.T) {
+	t.Parallel()
+	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
+	id := j.run(world.Alice, world.RepoAPI, "push", j.head(world.RepoAPI, "main"), "main", `,"permissions":{"issues":"write","pull_requests":"write"}`)
+	for body, status := range map[string]int{`{}`: http.StatusBadRequest, `{"job":0}`: http.StatusBadRequest, `{"job":1}`: http.StatusUnprocessableEntity, `nope`: http.StatusBadRequest} {
+		if r := j.f.do(http.MethodPost, jobTokenPath, "", body); r.status != status || strings.Contains(r.body, "%!") {
+			t.Errorf("asking with %s: %d %s", body, r.status, r.body)
+		}
+	}
+	token := j.starts(world.RepoAPI, id).Token
+	j.call(token, http.MethodDelete, "/installation/token", "", http.StatusNoContent)
+	j.call(token, http.MethodGet, "/repos/"+world.RepoAPI, "", http.StatusUnauthorized)
+	late := fmt.Sprintf(`{"actor":%q,"job":%d,"type":"issue_comment_posted","payload":{"repo":"acme/api","number":3,"body":"Late."}}`, actionsBot, id)
+	if r := j.f.do(http.MethodPost, "/_twin/events", "", late); r.status != http.StatusUnprocessableEntity {
+		t.Errorf("a comment after it: %d %s", r.status, r.body)
 	}
 }
 

@@ -31,6 +31,7 @@ const (
 
 // jobToken is what the domain knows of a job's token.
 type jobToken struct {
+	token       string
 	repo        int64
 	permissions map[string]string
 	expires     time.Time
@@ -133,7 +134,7 @@ func (d *Domain) HasJobToken(job int64) bool { return d.jobTokens[job] != nil }
 func (d *Domain) IssueJobToken(token string, job int64, repo string, permissions map[string]string, at time.Time) {
 	r := d.repos[fold(repo)]
 	d.tokens[token] = ActionsBot
-	d.jobTokens[job] = &jobToken{repo: r.id, permissions: permissions, expires: at.Add(JobTokenLifetime)}
+	d.jobTokens[job] = &jobToken{token: token, repo: r.id, permissions: permissions, expires: at.Add(JobTokenLifetime)}
 }
 
 // EndJobToken ends the token of a job that is over, if it was given one.

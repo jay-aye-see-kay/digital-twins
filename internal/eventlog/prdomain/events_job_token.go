@@ -148,33 +148,89 @@ func (cs *checkState) suiteOfJob(job int64, sha string) (int64, bool) {
 	return run.suite, true
 }
 
-// workflowChanged is the first workflow file that a push changes, "" for none: what differs
-// at the pushed tip from the nearest commits before it that the repository had, by each
-// commit's first parent.
-func workflowChanged(had, with *gitmodel.Store, tip string) string {
-	pushed, ok := with.Commit(tip)
-	at := pushed
-	for ok {
-		if _, known := had.Commit(at.SHA); known {
-			return workflowDiffers(at, pushed)
-		}
-		if len(at.Parents) == 0 {
-			break
-		}
-		at, ok = with.Commit(at.Parents[0])
+// checkJobRef refuses a ref that a job makes or moves with its token where that would give
+// the repository, or a branch, another workflow file (docs/actions.md#workflow-files). store
+// has what the event brings, or planned does, the commits the event would make. An event
+// that no job caused is anybody's.
+//
+//   - A commit that no ref of the repository had, on any ref: it may not change a workflow
+//     file itself, so none is brought in by a tag, or on the way to a tip that has none.
+//   - A branch that is there: its workflow files are to stay as they are, whoever wrote the
+//     others.
+//
+// One that is made at a commit the repository has, or a tag, brings nothing new.
+func (d *Domain) checkJobRef(ev eventlog.Event, a access, store *gitmodel.Store, ref, to string, planned ...*gitmodel.Commit) error {
+	if ev.Job == 0 {
+		return nil
 	}
-	if pushed == nil {
+	store = withPlanned(store, planned)
+	target, ok := store.Peel(to)
+	if !ok {
+		return nil
+	}
+	refuse := func(path, why string) error {
+		if len(planned) > 0 { // an API's, whose answer isn't known
+			return fmt.Errorf("%w: %w: a change of the workflow `%s`, by a job's token (A55)", eventlog.ErrInvalid, ErrProtectionUnmodelled, path)
+		}
+		return fmt.Errorf("%w: %w: %s", eventlog.ErrNotAllowed, ErrWorkflowFiles, why)
+	}
+	for _, sha := range store.Unreferenced(target.SHA) {
+		if path := workflowWritten(store, sha); path != "" {
+			return refuse(path, fmt.Sprintf("refusing to allow a GitHub App to create or update workflow `%s` without `workflows` permission", path))
+		}
+	}
+	branch, isBranch := strings.CutPrefix(ref, gitmodel.HeadsPrefix)
+	was, there := d.git(a.rs).Tip(branch)
+	if now, ok := store.Commit(target.SHA); ok && isBranch && there {
+		if path := workflowDiffers(was, now); path != "" {
+			return refuse(path, fmt.Sprintf("the workflow `%s` would be another on %s. The commits are there already, so GitHub may allow it: that isn't known (A55)", path, branch))
+		}
+	}
+	return nil
+}
+
+// workflowWritten is the first workflow file, by path, that a commit has as none of its
+// parents does, a deletion too: "" for a commit that writes none.
+func workflowWritten(store *gitmodel.Store, sha string) string {
+	c, _ := store.Commit(sha)
+	if c == nil {
 		return ""
 	}
-	return workflowDiffers(&gitmodel.Commit{}, pushed)
+	parents := make([]*gitmodel.Commit, 0, len(c.Parents))
+	for _, p := range c.Parents {
+		if parent, ok := store.Commit(p); ok {
+			parents = append(parents, parent)
+		}
+	}
+	if len(parents) == 0 {
+		return workflowDiffers(&gitmodel.Commit{}, c)
+	}
+	var out []string
+	for _, of := range append(slices.Clone(parents), c) {
+		for path := range of.Files {
+			if workflowPath.MatchString(path) && !slices.ContainsFunc(parents, func(p *gitmodel.Commit) bool { return sameFile(p, c, path) }) {
+				out = append(out, path)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return slices.Min(out)
+}
+
+func sameFile(a, b *gitmodel.Commit, path string) bool {
+	one, inA := a.Files[path]
+	two, inB := b.Files[path]
+	return inA == inB && one == two && a.ModeOf(path) == b.ModeOf(path)
 }
 
 // workflowDiffers is the first workflow file, by path, that isn't the same in two commits.
 func workflowDiffers(a, b *gitmodel.Commit) string {
 	var out []string
-	for _, pair := range [][2]*gitmodel.Commit{{a, b}, {b, a}} {
-		for path, content := range pair[0].Files {
-			if other, there := pair[1].Files[path]; workflowPath.MatchString(path) && (!there || other != content) {
+	for _, c := range []*gitmodel.Commit{a, b} {
+		for path := range c.Files {
+			if workflowPath.MatchString(path) && !sameFile(a, b, path) {
 				out = append(out, path)
 			}
 		}

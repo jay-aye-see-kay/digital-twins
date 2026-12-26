@@ -186,10 +186,8 @@ func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error 
 	if err != nil {
 		return err
 	}
-	if base, ok := d.git(a.rs).Tip(pr.base); ok && ev.Job != 0 {
-		if path := workflowDiffers(base, commits[len(commits)-1]); path != "" {
-			return fmt.Errorf("%w: %w: a merge, by a job's token, that changes the workflow %s, which no job's token may push (A55)", eventlog.ErrInvalid, ErrProtectionUnmodelled, path)
-		}
+	if err := d.checkJobRef(ev, a, d.git(a.rs), gitmodel.HeadsPrefix+pr.base, commits[len(commits)-1].SHA, commits...); err != nil {
+		return err
 	}
 	// The base may be the head of another pull request.
 	return d.checkHeadOwners(a, d.git(a.rs), pr.base, commits[len(commits)-1].SHA, commits...)
