@@ -3,6 +3,8 @@ package graphql
 import (
 	"context"
 	"fmt"
+
+	gqlgen "github.com/99designs/gqlgen/graphql"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -95,7 +97,7 @@ func (r *Resolver) reactionNode(ctx context.Context, id string) (model.Node, err
 	if err != nil {
 		return nil, fail(err, missing)
 	}
-	allowed, err := reachable(ctx, subject)
+	allowed, err := gate{r: r}.reachable(ctx, gqlgen.GetFieldContext(ctx), subject)
 	if err != nil {
 		return nil, err
 	}

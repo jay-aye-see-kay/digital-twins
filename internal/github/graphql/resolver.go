@@ -293,6 +293,9 @@ func (r *Resolver) accountNode(ctx context.Context, v orgproj.Viewer, n int64) (
 // prefixedNode resolves the node IDs that ids.ParseNode doesn't: a team's,
 // an invitation's (card 085) and a pull request's (and their kin). ok is false for any other ID.
 func (r *Resolver) prefixedNode(ctx context.Context, id string) (found model.Node, ok bool, err error) {
+	if err := r.gitNodeGate(ctx, id); err != nil {
+		return nil, true, err
+	}
 	if strings.HasPrefix(id, string(ids.Team)+"_") {
 		found, err = r.teamNode(ctx, id)
 		return found, true, err

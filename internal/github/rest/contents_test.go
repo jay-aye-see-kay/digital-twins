@@ -141,6 +141,27 @@ func TestDownloadInstallationPermissions(t *testing.T) {
 	wantStatus(t, f.get(world.AppBot, loc), http.StatusOK, "")
 }
 
+// TestCommitSearchNeedsContents (card 328): a search of commits takes no permission,
+// and doesn't show an installation token without contents:read the commits of a
+// private repository (believed).
+func TestCommitSearchNeedsContents(t *testing.T) {
+	f := newBase(t)
+	jwt := f.jwt(f.clientID(t))
+	inst := fmt.Sprint(f.get(jwt, "/orgs/acme/installation").object(t)["id"])
+	for permissions, private := range map[string]bool{`{}`: false, `{"contents":"read"}`: true} {
+		issued := f.send(http.MethodPost, jwt, "/app/installations/"+inst+"/access_tokens", `{"permissions":`+permissions+`}`)
+		wantStatus(t, issued, http.StatusCreated, "")
+		tok := "token:" + str(t, issued.object(t), "token")
+		for repo, found := range map[string]bool{"acme/api": true, "acme/ops": private} {
+			r := f.get(tok, "/search/commits?q=initial+repo:"+repo)
+			wantStatus(t, r, http.StatusOK, "")
+			if n, _ := r.object(t)["total_count"].(float64); (n > 0) != found {
+				t.Errorf("with %s, %v commits of %s", permissions, n, repo)
+			}
+		}
+	}
+}
+
 // TestContentsWrites: a create (201), an update (200), a stale SHA's 409, a
 // delete, and a reader's 404.
 func TestContentsWrites(t *testing.T) {

@@ -373,7 +373,7 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 }
 
 var (
-	contentsWrite = auth.Permissions{{"contents": levelWrite}}                    //nolint:gochecknoglobals // a constant set
+	contentsWrite = auth.Permissions{{permContents: levelWrite}}                  //nolint:gochecknoglobals // a constant set
 	adminWrite    = auth.Permissions{{"administration": levelWrite}}              //nolint:gochecknoglobals // a constant set
 	orgAdminWrite = auth.Permissions{{"organization_administration": levelWrite}} //nolint:gochecknoglobals // a constant set
 	membersWrite  = auth.Permissions{{permMembers: levelWrite}}                   //nolint:gochecknoglobals // a constant set

@@ -217,7 +217,7 @@ func (h *Handler) push(ctx context.Context, w *buffer, r *http.Request, c auth.C
 	if err != nil {
 		return err
 	}
-	objs, err := h.pushedObjects(ctx, snap, repoDir)
+	objs, err := h.pushedObjects(ctx, snap, repoDir, cmds)
 	if err != nil {
 		return err
 	}
@@ -472,9 +472,13 @@ func (h *Handler) pushEvents(ctx context.Context, repo, repoDir string, cmds []c
 	return out
 }
 
-// pushedObjects reads the objects the recording run kept, leaving out those
-// the repository already has (a thin pack's bases), in git's order (by ID).
-func (h *Handler) pushedObjects(ctx context.Context, snap prproj.GitSnapshot, repoDir string) ([]prdomain.PushedObject, error) {
+// pushedObjects are the objects a push brings the log, by ID: those the recording run
+// kept, and those its refs reach that git left out of what it kept because the
+// repository on disk has them. The log may not: the disk also holds the pull requests'
+// test merges (prproj.GitSnapshot.TestMerges), old ones too, and a client that merges a
+// base into a head makes the test merge's own tree. What the log has (a thin pack's
+// bases) is left out.
+func (h *Handler) pushedObjects(ctx context.Context, snap prproj.GitSnapshot, repoDir string, cmds []command) ([]prdomain.PushedObject, error) {
 	have := map[string]bool{}
 	for _, c := range snap.Commits {
 		for o := range c.Objects {
@@ -484,12 +488,57 @@ func (h *Handler) pushedObjects(ctx context.Context, snap prproj.GitSnapshot, re
 	for _, o := range snap.Objects {
 		have[o.SHA] = true
 	}
-	cmd := exec.CommandContext(ctx, h.git, "cat-file", "--batch-all-objects", "--batch") //nolint:gosec // G204: the git binary found on PATH
-	cmd.Env = append(gitEnv(h.dir), "GIT_DIR="+repoDir, "GIT_OBJECT_DIRECTORY="+filepath.Join(h.pushDir(), "objects"))
-	raw, err := cmd.Output()
+	kept := filepath.Join(h.pushDir(), "objects")
+	both := []string{"GIT_DIR=" + repoDir, "GIT_ALTERNATE_OBJECT_DIRECTORIES=" + kept}
+	found, err := h.gitOutput(ctx, "", []string{"GIT_DIR=" + repoDir, "GIT_OBJECT_DIRECTORY=" + kept}, "cat-file", "--batch-all-objects", "--batch-check=%(objectname)")
 	if err != nil {
-		return nil, fmt.Errorf("%w: read the pushed objects: %w", ErrServe, err)
+		return nil, err
 	}
+	var tips strings.Builder
+	for _, c := range cmds {
+		if c.new != zeroSHA {
+			tips.WriteString(c.new + "\n")
+		}
+	}
+	if tips.Len() > 0 {
+		reached, err := h.gitOutput(ctx, tips.String(), both, "rev-list", "--objects", "--stdin")
+		if err != nil {
+			return nil, err
+		}
+		found = append(found, reached...)
+	}
+	var missing []string
+	for line := range strings.Lines(string(found)) {
+		if sha := strings.Fields(line)[0]; !have[sha] { // rev-list has a path after it
+			have[sha] = true
+			missing = append(missing, sha)
+		}
+	}
+	if len(missing) == 0 {
+		return nil, nil
+	}
+	slices.Sort(missing)
+	raw, err := h.gitOutput(ctx, strings.Join(missing, "\n")+"\n", both, "cat-file", "--batch")
+	if err != nil {
+		return nil, err
+	}
+	return readBatch(raw)
+}
+
+// gitOutput is what git prints, given a standard input, on the repositories env names.
+func (h *Handler) gitOutput(ctx context.Context, stdin string, env []string, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, h.git, args...) //nolint:gosec // G204: the git binary found on PATH
+	cmd.Env = append(gitEnv(h.dir), env...)
+	cmd.Stdin = strings.NewReader(stdin)
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("%w: read the pushed objects: git %s: %w", ErrServe, args[0], err)
+	}
+	return out, nil
+}
+
+// readBatch reads what cat-file --batch prints.
+func readBatch(raw []byte) ([]prdomain.PushedObject, error) {
 	var out []prdomain.PushedObject
 	rd := bufio.NewReader(bytes.NewReader(raw))
 	for {
@@ -512,9 +561,7 @@ func (h *Handler) pushedObjects(ctx context.Context, snap prproj.GitSnapshot, re
 		if _, err := io.ReadFull(rd, body); err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrServe, err)
 		}
-		if !have[f[0]] {
-			out = append(out, prdomain.NewPushedObject(gitmodel.Object{Kind: f[1], SHA: f[0], Body: body[:size]}))
-		}
+		out = append(out, prdomain.NewPushedObject(gitmodel.Object{Kind: f[1], SHA: f[0], Body: body[:size]}))
 	}
 }
 
