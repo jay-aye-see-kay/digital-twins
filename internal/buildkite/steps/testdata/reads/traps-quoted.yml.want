@@ -1,0 +1,92 @@
+{
+  "Steps": [
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": "no",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "on"
+        ],
+        "Agents": [
+          "postgres=1.9.4",
+          "n=y",
+          "image=node:18",
+          "port=8080:80"
+        ],
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": null,
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": [
+        {
+          "Name": "env",
+          "Value": {
+            "NODE_VERSION": "1.10",
+            "PYTHON": "3.10",
+            "DAY": "2026-01-02",
+            "PORTS": "22:22",
+            "MODE": "0755",
+            "COMMIT": "1e10",
+            "BLOCK": "yes"
+          }
+        }
+      ]
+    },
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": "3.5",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "echo \"a"
+        ],
+        "Agents": null,
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": null,
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": null
+    }
+  ],
+  "Agents": null,
+  "Priority": null,
+  "Kept": null,
+  "Unused": null
+}

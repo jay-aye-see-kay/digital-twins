@@ -1,0 +1,146 @@
+{
+  "Steps": [
+    {
+      "Kind": "block",
+      "Key": "request",
+      "Label": "Request Release",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": null,
+      "Wait": null,
+      "Block": {
+        "Prompt": "Fill out the details for release",
+        "Submit": "Yes, deploy it!",
+        "BlockedState": "running",
+        "Fields": [
+          {
+            "Key": "release-name",
+            "Select": false,
+            "Name": "Code Name",
+            "Hint": "What's the code name for this release? :name_badge:",
+            "Required": false,
+            "Default": [
+              "Release #"
+            ],
+            "Format": "[a-zA-Z# ]+",
+            "Multiple": false,
+            "Options": null
+          },
+          {
+            "Key": "deploy/regions",
+            "Select": true,
+            "Name": "Regions",
+            "Hint": "",
+            "Required": true,
+            "Default": [
+              "na",
+              "eur"
+            ],
+            "Format": "",
+            "Multiple": true,
+            "Options": [
+              {
+                "Label": "North America",
+                "Value": "na"
+              },
+              {
+                "Label": "Europe",
+                "Value": "eur"
+              }
+            ]
+          },
+          {
+            "Key": "unnamed",
+            "Select": false,
+            "Name": "",
+            "Hint": "",
+            "Required": true,
+            "Default": null,
+            "Format": "",
+            "Multiple": false,
+            "Options": null
+          }
+        ]
+      },
+      "Kept": null
+    },
+    {
+      "Kind": "input",
+      "Key": "who",
+      "Label": "Who is running this script?",
+      "DependsOn": [],
+      "AllowDependencyFailure": false,
+      "Command": null,
+      "Wait": null,
+      "Block": {
+        "Prompt": "",
+        "Submit": "Continue",
+        "BlockedState": "",
+        "Fields": [
+          {
+            "Key": "team",
+            "Select": true,
+            "Name": "Team",
+            "Hint": "",
+            "Required": true,
+            "Default": [
+              "1"
+            ],
+            "Format": "",
+            "Multiple": false,
+            "Options": [
+              {
+                "Label": "One",
+                "Value": "1"
+              },
+              {
+                "Label": "Two",
+                "Value": "2"
+              }
+            ]
+          }
+        ]
+      },
+      "Kept": null
+    },
+    {
+      "Kind": "wait",
+      "Key": "",
+      "Label": "",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": null,
+      "Wait": {
+        "ContinueOnFailure": true
+      },
+      "Block": null,
+      "Kept": null
+    },
+    {
+      "Kind": "wait",
+      "Key": "last",
+      "Label": "",
+      "DependsOn": [
+        {
+          "Step": "request",
+          "AllowFailure": null
+        },
+        {
+          "Step": "who",
+          "AllowFailure": null
+        }
+      ],
+      "AllowDependencyFailure": true,
+      "Command": null,
+      "Wait": {
+        "ContinueOnFailure": false
+      },
+      "Block": null,
+      "Kept": null
+    }
+  ],
+  "Agents": null,
+  "Priority": null,
+  "Kept": null,
+  "Unused": null
+}

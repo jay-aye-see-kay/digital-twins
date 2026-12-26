@@ -109,7 +109,7 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 | The log, and its load from a seed or an image | `Domains`: the log's factory, whose domains check, follow and [wake](event-log.md#a-deadline) |
 | The projection, fed by the log and made current before each read | `Modules`: the projection's |
 | The lock, `Exclusive`, `Traced`, and the clock's control | The API's handlers, which run inside `Exclusive` |
-| The observers' order, and the wake of who waits for a change | `Around`: observers before and after the projection, for what isn't in it, as the webhook outbox and the events feed are |
+| The observers' order, and the wake of who waits for a change | `Around`: observers before and after the projection, for what isn't in it, as the [outbox](#the-outbox) and the events feed are |
 | The one append function, for the harness's lines and for handlers | `Admit`: the refusals only those observers can make, asked before an append |
 | `/_twin`'s status, events, clock, dropped events and blobs, and the reading of a request's body before the twin is held (`internal/engine/control`); the `Date` of every answer (`internal/engine/dated`) | `control.Routes`: the rest |
 
@@ -118,9 +118,28 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 - **The harness is `twin` in every log** (`eventlog.HarnessActor`).
 - **An event only the twin records** (an attempt at a delivery) says so itself, as an `eventlog.SelfRecorded`: a seed may have it, `POST /_twin/events` may not.
 - **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` only the engine, and nothing else imports `internal/buildkite`.
-- **Not in the engine**: the outbox, its sender and the goroutine that works on a wall clock ([webhooks](webhooks.md#sending-and-settling)). Without them, what falls due on a wall clock is released by the next request. Nor **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
+- **The goroutine that works on a wall clock is [the outbox's](#the-outbox)** (`KeepDelivering`). In a twin without one, what falls due on a wall clock is released by the next request.
+- **Not in the engine**: **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
 
 `internal/engine/control/toy_test.go` is the smallest whole twin: doorbells, on all of the above.
+
+### The outbox
+
+`internal/engine/outbox` is the calls a twin owes others because of its events: a webhook, or a request to another service's API with a token. A twin that owes none doesn't make one. How calls are frozen, sent, replayed, faulted and waited for is the same for every twin, and is in [webhooks](webhooks.md#the-decision).
+
+| The outbox has | A twin gives |
+| --- | --- |
+| Each call's ID, state and attempt, and the checks of an attempt as a log is loaded | `Rules.Owes`: the calls an event causes, each a URL, headers, body and due time, or the reason it can't be made |
+| Sending: one at a time, on every clock, to [allowed](webhooks.md#outbound-access) targets, and an `Outcome` in no service's words | `Rules.Attempt`: the event that records an outcome, in a type and words of its own. `Config.Timeout`: how long an answer may take |
+| What each [effect](webhooks.md#faults-and-disorder) does | `Call.Fault`: which calls, by its own fault rules |
+| `/_twin/webhooks`, `deliver` and `wait` | `Routes(show)`: a call as its JSON shows it |
+
+- **It plugs in by `Around`**, as an observer after the projection, and `Loaded` gives it the lock once `engine.New` has returned.
+- **A signature is a header.** It is made with the body, as the call is derived, so a time in it is the event's.
+- **What a failure leads to is a rule like any other.** An attempt is an event, and `Owes` is asked about it too: GitHub's owes nothing for one. There is no setting for retries.
+- **One twin has one outbox**, whatever kinds of calls it owes: `Call.About` tells them apart, and one is in flight at a time across all.
+
+`internal/engine/control/toy_outbox_test.go` has the doorbells call a chime, signed with a time, and an API, with a token.
 
 ## Concurrency
 

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"maps"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
@@ -18,7 +19,7 @@ import (
 //	POST /_twin/consistency  change them (a consistency_set event)
 //	GET  /_twin/limits    GitHub's limits the harness sets (card 076)
 //	POST /_twin/limits    change them (an invitation_limits_set event)
-//	GET  /_twin/webhooks  the deliveries Apps' webhooks are owed (control_webhooks.go)
+//	GET  /_twin/webhooks  the deliveries Apps' webhooks are owed (outbox.Outbox.Routes)
 //	POST /_twin/webhooks/deliver  send what is due, and say whether all is settled
 //	POST /_twin/webhooks/wait  answer once all is settled, or an event has come
 type ownControl struct {
@@ -27,16 +28,14 @@ type ownControl struct {
 
 func (c *ownControl) routes() control.Routes {
 	s := c.twin.Shell
-	return control.Routes{
+	out := control.Routes{
 		"/_twin/faults": {
 			http.MethodGet: control.Reads(c.faults), http.MethodPost: control.Causes(s, wantFault, scriptFault),
 			http.MethodDelete: control.Clears(s, faultdomain.FaultsCleared{}),
 		},
 		"/_twin/consistency": {http.MethodGet: control.Reads(c.consistency), http.MethodPost: control.Causes(s, wantConsistency, setConsistency)},
 		"/_twin/limits":      {http.MethodGet: control.Reads(c.limits), http.MethodPost: control.Causes(s, wantLimits, setLimits)},
-		"/_twin/webhooks":    {http.MethodGet: c.webhooks},
-
-		"/_twin/webhooks/deliver": {http.MethodPost: c.deliver},
-		"/_twin/webhooks/wait":    {http.MethodPost: c.wait},
 	}
+	maps.Copy(out, c.webhooks())
+	return out
 }

@@ -1,0 +1,172 @@
+{
+  "Steps": [
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": ":hammer: Tests",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "scripts/tests.sh"
+        ],
+        "Agents": null,
+        "ArtifactPaths": null,
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": null,
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": [
+        {
+          "Name": "plugins",
+          "Value": [
+            {
+              "docker-compose#v5.13.0": {
+                "run": "app"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "Kind": "wait",
+      "Key": "",
+      "Label": "",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": null,
+      "Wait": {
+        "ContinueOnFailure": false
+      },
+      "Block": null,
+      "Kept": null
+    },
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": ":package: Package",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "scripts/build-binaries.sh"
+        ],
+        "Agents": null,
+        "ArtifactPaths": [
+          "pkg/*;logs/**/*"
+        ],
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": null,
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": null
+    },
+    {
+      "Kind": "block",
+      "Key": "",
+      "Label": ":shipit: Release",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": null,
+      "Wait": null,
+      "Block": {
+        "Prompt": "",
+        "Submit": "Continue",
+        "BlockedState": "",
+        "Fields": null
+      },
+      "Kept": null
+    },
+    {
+      "Kind": "command",
+      "Key": "",
+      "Label": ":github: Release",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": {
+        "Commands": [
+          "scripts/build-github-release.sh",
+          "echo done"
+        ],
+        "Agents": [
+          "queue=deploy",
+          "gpu=true",
+          "cores=8"
+        ],
+        "ArtifactPaths": [
+          "releases/**/*"
+        ],
+        "SoftFail": {
+          "Any": false,
+          "ExitStatuses": null
+        },
+        "Retry": {
+          "Automatic": null,
+          "Manual": {
+            "Allowed": true,
+            "PermitOnPassed": null,
+            "Reason": ""
+          }
+        },
+        "Timeout": 0,
+        "Priority": null,
+        "Skip": false,
+        "SkipReason": ""
+      },
+      "Wait": null,
+      "Block": null,
+      "Kept": null
+    },
+    {
+      "Kind": "input",
+      "Key": "",
+      "Label": "",
+      "DependsOn": null,
+      "AllowDependencyFailure": false,
+      "Command": null,
+      "Wait": null,
+      "Block": {
+        "Prompt": "",
+        "Submit": "Continue",
+        "BlockedState": "",
+        "Fields": null
+      },
+      "Kept": null
+    }
+  ],
+  "Agents": null,
+  "Priority": null,
+  "Kept": null,
+  "Unused": null
+}

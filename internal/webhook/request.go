@@ -42,29 +42,29 @@ func requestHeaders(to Recipient, event, guid string, body []byte) []Header {
 		contentType = "application/x-www-form-urlencoded"
 	}
 	headers := []Header{
-		{"Content-Type", contentType},
-		{"User-Agent", userAgent},
-		{"X-GitHub-Delivery", guid},
-		{"X-GitHub-Event", event},
-		{"X-GitHub-Hook-ID", strconv.FormatInt(to.Hook.ID, 10)},
+		{Name: "Content-Type", Value: contentType},
+		{Name: "User-Agent", Value: userAgent},
+		{Name: "X-GitHub-Delivery", Value: guid},
+		{Name: "X-GitHub-Event", Value: event},
+		{Name: "X-GitHub-Hook-ID", Value: strconv.FormatInt(to.Hook.ID, 10)},
 	}
 	switch {
 	case to.RepoID != 0:
 		headers = append(headers,
-			Header{targetID, strconv.FormatInt(to.RepoID, 10)},
-			Header{targetType, "repository"})
+			Header{Name: targetID, Value: strconv.FormatInt(to.RepoID, 10)},
+			Header{Name: targetType, Value: "repository"})
 	case to.OrgID != 0:
 		headers = append(headers,
-			Header{targetID, strconv.FormatInt(to.OrgID, 10)},
-			Header{targetType, "organization"})
+			Header{Name: targetID, Value: strconv.FormatInt(to.OrgID, 10)},
+			Header{Name: targetType, Value: "organization"})
 	default:
 		// What its companion, the Target-Type, is for an App is open question W1.
-		headers = append(headers, Header{targetID, strconv.FormatInt(to.AppID, 10)})
+		headers = append(headers, Header{Name: targetID, Value: strconv.FormatInt(to.AppID, 10)})
 	}
 	if to.Hook.Secret != nil {
 		headers = append(headers,
-			Header{"X-Hub-Signature", "sha1=" + sign(sha1.New, *to.Hook.Secret, body)},
-			Header{"X-Hub-Signature-256", "sha256=" + sign(sha256.New, *to.Hook.Secret, body)})
+			Header{Name: "X-Hub-Signature", Value: "sha1=" + sign(sha1.New, *to.Hook.Secret, body)},
+			Header{Name: "X-Hub-Signature-256", Value: "sha256=" + sign(sha256.New, *to.Hook.Secret, body)})
 	}
 	return headers
 }

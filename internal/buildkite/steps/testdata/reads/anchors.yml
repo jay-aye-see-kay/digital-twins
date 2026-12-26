@@ -1,0 +1,29 @@
+# After "Using YAML anchors with plugins" (plugins/using) and "Apply the same retry
+# policy across multiple steps" (configure/retry).
+common:
+  - docker-step: &docker-step
+      command: "uname -a"
+      plugins:
+        docker#v5.13.0:
+          image: alpine
+        ecr#v2.9.0: ~
+  - env: &env
+      NODE_ENV: test
+      PORT: 8080
+retry_policy: &retry_policy
+  automatic:
+    - exit_status: -1
+      limit: 2
+    - exit_status: [143, 255]
+      limit: 1
+
+steps:
+  - *docker-step
+  - <<: *docker-step
+    command: "date"
+    retry: *retry_policy
+    env:
+      <<: *env
+      PORT: 9090
+  - command: "make"
+    retry: *retry_policy

@@ -1,4 +1,4 @@
-package twin
+package outbox
 
 import (
 	"context"
@@ -43,17 +43,17 @@ type Waited struct {
 // change, and moves and sends nothing: on a manual or step clock someone else
 // must. If its timeout passes first it fails with ErrWaitTimeout, and Waited is
 // how things stood then. A twin that breaks ends it, with the cause.
-func (t *Twin) Wait(ctx context.Context, opts WaitOptions) (Waited, error) {
-	if opts.Until != "" && !slices.Contains(t.proj.EventTypes(), opts.Until) { // they are fixed as the twin is made
+func (o *Outbox) Wait(ctx context.Context, opts WaitOptions) (Waited, error) {
+	if opts.Until != "" && !slices.Contains(o.held.EventTypes(), opts.Until) { // they are fixed as the twin is made
 		return Waited{}, fmt.Errorf("wait for %q: %w", opts.Until, eventlog.ErrUnknownType)
 	}
 	asked := opts
-	limited, cancel := t.timers.Limit(ctx, opts.Timeout, ErrWaitTimeout)
+	limited, cancel := o.timers.Limit(ctx, opts.Timeout, ErrWaitTimeout)
 	defer cancel()
 	for {
 		// Before the look, so that the last look is after the end.
 		ended := limited.Err() != nil
-		got, holds, changed, err := t.look(&opts)
+		got, holds, changed, err := o.look(&opts)
 		if err != nil || holds {
 			return got, err
 		}
@@ -81,28 +81,25 @@ func (o WaitOptions) missed() error {
 // look says whether what is waited for holds, how things stand if they are asked
 // for, and what is closed at the next change. It moves After past what it looked
 // at.
-func (t *Twin) look(opts *WaitOptions) (got Waited, holds bool, changed <-chan struct{}, err error) {
-	t.held.Lock()
-	defer t.held.Unlock()
-	if t.outbox == nil {
-		return Waited{}, false, nil, ErrNoWebhooks
-	}
-	if err := t.healthy(); err != nil {
+func (o *Outbox) look(opts *WaitOptions) (got Waited, holds bool, changed <-chan struct{}, err error) {
+	o.held.Lock()
+	defer o.held.Unlock()
+	if err := o.healthy(); err != nil {
 		return Waited{}, false, nil, err
 	}
-	got.Standing = t.standing()
+	got.Standing = o.standing()
 	if opts.Until == "" {
 		if len(got.Blocked) > 0 {
 			return Waited{}, false, nil, fmt.Errorf("%w: %d blocked, the first (%d) because of this: %s", ErrNeverSettles, len(got.Blocked), got.Blocked[0].ID, got.Blocked[0].Reason)
 		}
-		return got, got.Settled, t.held.Changes(), nil
+		return got, got.Settled, o.held.Changes(), nil
 	}
-	for _, ev := range t.held.After(opts.After) {
+	for _, ev := range o.held.After(opts.After) {
 		if ev.Type() == opts.Until {
 			got.Event = &ev
 			return got, true, nil, nil
 		}
 	}
 	opts.After = max(opts.After, got.Seq)
-	return got, false, t.held.Changes(), nil
+	return got, false, o.held.Changes(), nil
 }
