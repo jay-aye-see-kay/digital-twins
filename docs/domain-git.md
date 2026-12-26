@@ -102,7 +102,7 @@ Node IDs are `B_`, `TR_`, `TA_` and `C_` with the repository's ID and the SHA (`
 
 ## Who may read it
 
-Whoever can read a repository reads its git data. An App's installation token also needs `contents: read`, unless the repository is public. REST, GraphQL and git give one answer to that (`TestContentsAccess`):
+Whoever can read a repository reads its git data. An App's installation token, and a workflow job's, also needs `contents: read`, unless the repository is public. REST, GraphQL and git give one answer to that (`TestContentsAccess`):
 
 | A token without `contents: read` | REST | GraphQL | git |
 | --- | --- | --- | --- |

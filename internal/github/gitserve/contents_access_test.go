@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -117,7 +118,38 @@ func contentsQuestions(g *gitTwin, repo string, number int, merge, tag string) [
 	}
 }
 
-// TestContentsAccess (card 328): whether an App's token may read a repository's git
+// contentsToken is an installation token and what it was narrowed to, or a job's.
+type contentsToken struct {
+	name, token, narrowed string
+	pulls, contents       bool
+}
+
+// jobToken is the GITHUB_TOKEN of a job of a run on a repository's side branch.
+func (g *gitTwin) jobToken(repo, name, permissions string) string {
+	t := g.t
+	t.Helper()
+	bob := world.Token(world.Bob)
+	tell := func(actor, kind, payload string) {
+		t.Helper()
+		ev := fmt.Sprintf(`{"actor":%q,"type":%q,"payload":{"repo":%q,%s}}`, actor, kind, repo, payload)
+		if status, body := g.do(http.MethodPost, "/_twin/events", "", []byte(ev)); status != http.StatusOK {
+			t.Fatalf("append: %d %v", status, body)
+		}
+	}
+	tell(world.Bob, "workflow_run_requested", fmt.Sprintf(`"path":".github/workflows/%[1]s.yml","name":%[1]q,"event":"push","sha":%[2]q,"branch":"side","title":%[1]q,"jobs":[{"key":%[1]q,"name":%[1]q,"labels":["self-hosted"],"permissions":%[3]s}]`,
+		name, str(g.rest("/repos/"+repo+"/branches/side", bob), "commit", "sha"), permissions))
+	runs := list(g.rest("/repos/"+repo+"/actions/runs", bob), "workflow_runs")
+	run, _ := obj(runs[0], "id").(float64)
+	job, _ := obj(list(g.rest(fmt.Sprintf("/repos/%s/actions/runs/%.0f/jobs", repo, run), bob), "jobs")[0], "id").(float64)
+	tell("github-actions[bot]", "check_run_updated", fmt.Sprintf(`"run":%.0f,"status":"in_progress","runner":{"id":4,"name":"arm-4","group_id":1,"group_name":"Default"}`, job))
+	status, v := g.do(http.MethodPost, "/_twin/actions/token", "", fmt.Appendf(nil, `{"job":%.0f}`, job))
+	if status != http.StatusCreated {
+		t.Fatalf("the job's token: %d %v", status, v)
+	}
+	return str(v, "token")
+}
+
+// TestContentsAccess (card 328): whether an App's token, or a job's, may read a repository's git
 // data is one answer, from REST, GraphQL and git: with contents:read, or if the
 // repository is public. A refusal is REST's 403, GraphQL's FORBIDDEN beside a null
 // (found or not), and git's not found. A repository that the token doesn't reach is
@@ -128,10 +160,7 @@ func TestContentsAccess(t *testing.T) {
 	g := newGitTwin(t)
 	inst := g.installation(world.App)
 	const rest = `"metadata":"read","pull_requests":"read","checks":"read","issues":"read"`
-	tokens := []struct {
-		name, token, narrowed string
-		pulls, contents       bool
-	}{
+	tokens := []contentsToken{
 		{"nothing", "nothing", `"permissions":{}`, false, false},
 		{"all but contents", "all-but", `"permissions":{` + strings.Replace(rest, `"checks":"read",`, "", 1) + `}`, true, false},
 		{"contents", "contents", `"permissions":{"contents":"read","pull_requests":"read"}`, true, true},
@@ -149,6 +178,10 @@ func TestContentsAccess(t *testing.T) {
 	}
 	for _, repo := range []string{"acme/api", "acme/ops"} {
 		number, merge, tag := g.mergedPull(repo)
+		tokens := append(slices.Clone(tokens),
+			contentsToken{"a job with nothing", g.jobToken(repo, "none", `{}`), "", false, false},
+			contentsToken{"a job without contents", g.jobToken(repo, "some", `{"pull_requests":"read"}`), "", true, false},
+			contentsToken{"a job with contents", g.jobToken(repo, "all", `{"contents":"read","pull_requests":"read"}`), "", true, true})
 		questions := contentsQuestions(g, repo, number, merge, tag)
 		for _, tok := range tokens {
 			t.Run(repo+", "+tok.name, func(t *testing.T) {
