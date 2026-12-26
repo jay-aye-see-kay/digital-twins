@@ -421,6 +421,12 @@ func TestDeadlines(t *testing.T) {
 			w.Wait(10 * 24 * time.Hour)
 			b.Run(0, 1).Retry(0)
 		}, "job_accepted 0 240h0m1s, job_started 0 240h0m2s, job_finished 0 240h0m3s, job_retried 0 240h0m4s, build_lifetime_reached 0 720h0m0s"},
+		// Both waits are as long, and the page has the lifetime cancel a build that is scheduled:
+		// so it does where the lifetime is the shorter.
+		"a short life": {"[{command: a}]", func(w *story.World, _ *story.Build) {
+			w.Do(twin, builddomain.TimeoutsSet{Organization: "acme", Lifetime: new(5)})
+			w.Do(ann, builddomain.BuildCreated{Organization: "acme", Pipeline: "p", RebuiltFrom: new(1)})
+		}, "timeouts_set 0 1s, build_created 0 2s, build_lifetime_reached 0 5m2s, job_expired 0 720h0m0s"},
 		"shorter": {"[{command: a}]", func(w *story.World, _ *story.Build) {
 			w.Do(ann, builddomain.TimeoutsSet{Organization: "acme", Expiry: new(5)}) // for what is made from then on
 			w.Do(ann, builddomain.BuildCreated{Organization: "acme", Pipeline: "p", RebuiltFrom: new(1)})
