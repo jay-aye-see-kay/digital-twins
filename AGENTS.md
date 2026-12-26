@@ -165,8 +165,9 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-pull-requests](docs/domain-pull-requests.md): reviews, threads, `updatedAt`, `mergeable`
 - [domain-git](docs/domain-git.md): objects, refs, commits, contents
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
-- [actions](docs/actions.md): workflow runs with their jobs planned, who reports them, and the design of the rest, workflow files among it
+- [actions](docs/actions.md): workflow runs with their jobs planned, who reports them, the reader of workflow files, which workflows there are, and the design of the rest
 - [buildkite](docs/buildkite.md): a second twin, of Buildkite: the design of its builds, jobs, agents and link to GitHub; so far users, organisations, tokens, rate limits, the frame of its REST API, the reader of a pipeline's steps, clusters, queues and pipelines are built
+- [npm](docs/npm.md): a third twin, of npm's own registry: the design of publishing, reading packages, download counts and search. Nothing built
 - [domain-branch-protection](docs/domain-branch-protection.md): rules by pattern, merges and pushes under them, bypass, CODEOWNERS
 - [rulesets](docs/rulesets.md): the design: how they combine with protection, bypass, refusals
 - [merge-queue](docs/merge-queue.md): entries, groups, required checks on a group, landing and timeouts, webhooks; by a ruleset or by protection
@@ -199,6 +200,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [fidelity](docs/fidelity.md): recordings, replay, scoring, declarations
 - [raw-captures](docs/raw-captures.md): real GitHub's answers
 - [public-ci](docs/public-ci.md): what public repositories show of Actions and Buildkite, observed and not captured
+- [public-npm](docs/public-npm.md): what npm's public registry and its downloads API show, observed and not captured
 - [capture-plans](docs/capture-plans.md): captures ready to run, for any account
 - [test-org](docs/test-org.md): the lab org, actors, runbooks; [setup](docs/test-org-setup.md)
 - [contracts](docs/contracts.md): consumer workflows checked offline

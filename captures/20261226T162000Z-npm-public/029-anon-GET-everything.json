@@ -1,0 +1,290 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:20:28Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/everything",
+    "headers": [
+      [
+        "accept",
+        "application/json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:20:28 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "12520"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "REVALIDATED"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "etag",
+        "\"7e023dd6897c7847c5032e9d47104e6c\""
+      ],
+      [
+        "last-modified",
+        "Wed, 20 May 2026 09:46:53 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "vary",
+        "accept-encoding, accept"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "members": [
+        "_id",
+        "_rev",
+        "name",
+        "dist-tags",
+        "versions",
+        "time",
+        "bugs",
+        "license",
+        "homepage",
+        "keywords",
+        "repository",
+        "description",
+        "contributors",
+        "maintainers",
+        "readme",
+        "readmeFilename"
+      ],
+      "_id": "everything",
+      "_rev": "12-b31c77127d89f4e2fdb0abc932067329",
+      "name": "everything",
+      "dist-tags": {
+        "latest": "3.0.0"
+      },
+      "versions": {
+        "0.0.0": {
+          "members": [
+            "name",
+            "version",
+            "keywords",
+            "author",
+            "license",
+            "_id",
+            "maintainers",
+            "homepage",
+            "bugs",
+            "dist",
+            "main",
+            "_from",
+            "_shasum",
+            "scripts",
+            "_npmUser",
+            "repository",
+            "_npmVersion",
+            "description",
+            "directories"
+          ],
+          "name": "everything",
+          "version": "0.0.0",
+          "author": "<a person>",
+          "license": "MIT",
+          "_id": "everything@0.0.0",
+          "maintainers": [
+            {
+              "name": "<user 203>",
+              "email": "<email>"
+            }
+          ],
+          "dist": {
+            "shasum": "1a415e0aec28d3465891433fa463a5e329bf9a1c",
+            "tarball": "https://registry.npmjs.org/everything/-/everything-0.0.0.tgz",
+            "integrity": "sha512-Qx0SnR6ed86CkywCfh5TWidalN8nNn6QteKgLgzSgFVEPDZrwFw0QUflJkfYuiYGgoSrQMajeC/C+8xFkAKTpw==",
+            "signatures": [
+              {
+                "sig": "MEUCIHSH+GbVvgrvjaAfyZZcAjuEgiMh9M3OCCl7X1V1Ab9TAiEA8JvzWTr7cBo7dfbmWzhZgUW64rlEO6MsXpZKl8G27vY=",
+                "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+              }
+            ]
+          },
+          "_from": ".",
+          "_npmUser": {
+            "name": "<user 203>",
+            "email": "<email>"
+          },
+          "_npmVersion": "1.4.9",
+          "directories": {}
+        },
+        "3.0.0": {
+          "members": [
+            "name",
+            "version",
+            "keywords",
+            "license",
+            "_id",
+            "maintainers",
+            "contributors",
+            "homepage",
+            "bugs",
+            "dist",
+            "main",
+            "gitHead",
+            "scripts",
+            "_npmUser",
+            "repository",
+            "_npmVersion",
+            "description",
+            "directories",
+            "_nodeVersion",
+            "dependencies",
+            "_hasShrinkwrap",
+            "_npmOperationalInternal"
+          ],
+          "name": "everything",
+          "version": "3.0.0",
+          "license": "MIT",
+          "_id": "everything@3.0.0",
+          "maintainers": [
+            {
+              "name": "<user 203>",
+              "email": "<email>"
+            }
+          ],
+          "contributors": [
+            {
+              "name": "<user 202>",
+              "email": "<email>"
+            },
+            {
+              "name": "<user 206>",
+              "email": "<email>"
+            },
+            {
+              "name": "<user 200>",
+              "email": "<email>"
+            },
+            {
+              "name": "<user 205>",
+              "email": "<email>"
+            },
+            {
+              "name": "<user 201>",
+              "email": "<email>"
+            }
+          ],
+          "dist": {
+            "shasum": "91ba5de5df6fdea2103261c4d5b51770464cc1a3",
+            "tarball": "https://registry.npmjs.org/everything/-/everything-3.0.0.tgz",
+            "fileCount": 2,
+            "integrity": "sha512-QRAgZiHU+7pXsssLKue8EgImxARWbpQPq5sr9fbdxhdnSa86Tu8Juir9v3XDfh4fQuLkr/mH9P4d8BTG1Uz8aQ==",
+            "signatures": [
+              {
+                "sig": "MEQCIFwH4t2NdWGd2BhXVVH75HOrEZWN4QWGOSBvilncIRAKAiA4vGjTDi8QuoqYemyRyq9JWjLnj7EJbFnVdVIiaRoo4Q==",
+                "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+              }
+            ],
+            "attestations": {
+              "url": "https://registry.npmjs.org/-/npm/v1/attestations/everything@3.0.0",
+              "provenance": {
+                "predicateType": "https://slsa.dev/provenance/v1"
+              }
+            },
+            "unpackedSize": 919
+          },
+          "_npmUser": {
+            "name": "<user 203>",
+            "email": "<email>"
+          },
+          "_npmVersion": "10.2.3",
+          "directories": {},
+          "_nodeVersion": "20.10.0",
+          "_hasShrinkwrap": false,
+          "_npmOperationalInternal": {
+            "tmp": "tmp/everything_3.0.0_1703909152536_0.6429497558649435",
+            "host": "s3://npm-registry-packages"
+          }
+        }
+      },
+      "time": {
+        "created": "2014-06-20T19:48:14.729Z",
+        "modified": "2026-05-20T09:46:52.022Z",
+        "0.0.0": "2014-06-20T19:48:14.729Z",
+        "3.0.0": "2023-12-30T04:05:52.688Z"
+      },
+      "license": "MIT",
+      "contributors": [
+        {
+          "name": "<user 202>",
+          "email": "<email>"
+        },
+        {
+          "name": "<user 206>",
+          "email": "<email>"
+        },
+        {
+          "name": "<user 200>",
+          "email": "<email>"
+        },
+        {
+          "name": "<user 205>",
+          "email": "<email>"
+        },
+        {
+          "name": "<user 201>",
+          "email": "<email>"
+        }
+      ],
+      "maintainers": [
+        {
+          "email": "<email>",
+          "name": "<user 203>"
+        },
+        {
+          "email": "<email>",
+          "name": "<user 204>"
+        }
+      ],
+      "readmeFilename": "",
+      "versions_count": 7,
+      "deprecated_count": 0,
+      "time_count": 9
+    }
+  }
+}

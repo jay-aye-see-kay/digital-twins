@@ -17,15 +17,27 @@ import (
 // Reads of GitHub Actions' workflow runs and job steps (card 146), for both
 // APIs: each needs only read on the repository, as the suites' and runs'.
 
-// Workflow is a repository's workflow, as Actions' runs named it.
+// Workflow is a repository's workflow: one whose file the default branch has or had, or
+// that a run has named (docs/actions.md#which-workflows-there-are).
 type Workflow struct {
 	ID, RepoID int64
-	Path, Name string
-	State      prdomain.WorkflowState
-	// CreatedAt is when a run first named it (believed: the twin doesn't
-	// read workflow files, so it knows a workflow only from its runs), and
-	// UpdatedAt when it was last turned off or on, if it was (believed).
+	Path       string
+	// State is deleted once its file has gone from the default branch, whether or not it
+	// was turned off: nothing can trigger it. It is what it was if the file comes back.
+	State prdomain.WorkflowState
+	// RunName is what its latest run called it, and BlobSHA its file on the default
+	// branch, or the last one there, "" if there was none. WorkflowName has its name.
+	RunName, BlobSHA string
+	// CreatedAt is when the default branch first had its file or a run first named it,
+	// and UpdatedAt when the branch last changed the file, or it was last turned off or
+	// on, or CreatedAt if neither ever was (all believed).
 	CreatedAt, UpdatedAt time.Time
+	// DeletedAt is when its file went from the default branch, nil if it didn't.
+	DeletedAt *time.Time
+	// Idle is that it is a fork's, is there, has never run and was never turned off or on. GitHub
+	// runs nothing in a fork until somebody turns its workflows on, and what state they
+	// are in before isn't known.
+	Idle bool
 }
 
 // NodeID is the workflow's node ID (ids.Workflow).
@@ -37,7 +49,9 @@ type WorkflowRun struct {
 	ID, RepoID, SuiteID   int64
 	RunNumber, RunAttempt int
 	Event, DisplayTitle   string
-	Workflow              Workflow
+	// Name is what its workflow was called when it was requested.
+	Name     string
+	Workflow Workflow
 	// Repo is the repository's full name, for the run's and workflow's web
 	// pages.
 	Repo string
@@ -56,30 +70,49 @@ type WorkflowRun struct {
 // NodeID is the run's node ID (ids.WorkflowRun).
 func (w WorkflowRun) NodeID() string { return ids.NodeInRepo(ids.WorkflowRun, w.RepoID, w.ID) }
 
-const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wr.run_attempt, wr.stop, wr.event, wr.display_title, wr.head_repo_id,
-	w.id, w.repo_id, w.path, w.name, w.state, w.created_at, w.updated_at`
+const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wr.run_attempt, wr.stop, wr.workflow_name, wr.event, wr.display_title, wr.head_repo_id, ` + workflowColumns
 
-const workflowRunFrom = ` FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id`
+const workflowRunFrom = ` FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id` + workflowFileJoin
+
+// workflowColumns are of a workflow w with workflowFileJoin, for workflowRow.
+const (
+	workflowColumns = `w.id, w.repo_id, w.path, w.name, w.state, w.created_at, COALESCE(wf.blob_sha, ''), max(COALESCE(wf.changed_at, w.created_at), COALESCE(w.switched_at, w.created_at)), wf.gone_at,
+	EXISTS (SELECT 1 FROM repos f WHERE f.id = w.repo_id AND f.fork = 1) AND w.last_run_number = 0 AND w.switched_at IS NULL`
+	workflowFileJoin = ` LEFT JOIN workflow_files wf ON wf.workflow_id = w.id`
+)
+
+type workflowRow struct {
+	Workflow
+
+	created, updated string
+	gone             sql.NullString
+}
+
+func (x *workflowRow) into() []any {
+	return []any{&x.ID, &x.RepoID, &x.Path, &x.RunName, &x.State, &x.created, &x.BlobSHA, &x.updated, &x.gone, &x.Idle}
+}
+
+func (x *workflowRow) finish() (Workflow, error) {
+	var err [3]error
+	x.CreatedAt, err[0] = parseTime(x.created, "workflow created_at", x.ID)
+	x.UpdatedAt, err[1] = parseTime(x.updated, "workflow updated_at", x.ID)
+	x.DeletedAt, err[2] = parseOptionalTime(x.gone, "workflow deleted_at", x.ID)
+	if x.DeletedAt != nil {
+		x.State, x.Idle = prdomain.WorkflowDeleted, false
+	}
+	return x.Workflow, errors.Join(err[:]...)
+}
 
 func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 	var x WorkflowRun
-	var created, updated string
-	if err := rows.Scan(&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Event, &x.DisplayTitle, &x.headRepoID,
-		&x.Workflow.ID, &x.Workflow.RepoID, &x.Workflow.Path, &x.Workflow.Name, &x.Workflow.State, &created, &updated); err != nil {
+	var w workflowRow
+	if err := rows.Scan(append([]any{&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID}, w.into()...)...); err != nil {
 		return x, scanErr(err)
 	}
-	x.RepoID = x.Workflow.RepoID
+	x.RepoID = w.RepoID
 	var err error
-	x.Workflow.CreatedAt, x.Workflow.UpdatedAt, err = workflowTimes(x.Workflow.ID, created, updated)
+	x.Workflow, err = w.finish()
 	return x, err
-}
-
-func workflowTimes(id int64, created, updated string) (c, u time.Time, err error) {
-	if c, err = parseTime(created, "workflow created_at", id); err != nil {
-		return c, u, err
-	}
-	u, err = parseTime(updated, "workflow updated_at", id)
-	return c, u, err
 }
 
 // workflowRuns are the workflow runs that suites are, by suite: none for a suite not
@@ -266,13 +299,12 @@ func (r *Reader) WorkflowRunSuite(ctx context.Context, v Viewer, repoID, runID i
 // Workflow is the repository's workflow with the database ID, or
 // ErrNotFound.
 func (r *Reader) Workflow(ctx context.Context, v Viewer, repoID, id int64) (Workflow, error) {
-	return r.oneWorkflow(ctx, v, repoID, fmt.Sprintf("workflow %d", id), `id = ?`, id)
+	return r.oneWorkflow(ctx, v, repoID, fmt.Sprintf("workflow %d", id), `w.id = ?`, id)
 }
 
-// WorkflowAt is the repository's workflow with the path, or ErrNotFound: also for
-// a file that no run has named, which the twin hasn't read.
+// WorkflowAt is the repository's workflow with the path, or ErrNotFound.
 func (r *Reader) WorkflowAt(ctx context.Context, v Viewer, repoID int64, path string) (Workflow, error) {
-	return r.oneWorkflow(ctx, v, repoID, "workflow "+path, `path = ?`, path)
+	return r.oneWorkflow(ctx, v, repoID, "workflow "+path, `w.path = ?`, path)
 }
 
 func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, cond string, arg any) (Workflow, error) {
@@ -280,7 +312,7 @@ func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, 
 	if err != nil {
 		return Workflow{}, err
 	}
-	out, err := queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows WHERE repo_id = ? AND `+cond, repoID, arg)
+	out, err := queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows w`+workflowFileJoin+` WHERE w.repo_id = ? AND `+cond, repoID, arg)
 	if err != nil {
 		return Workflow{}, err
 	}
@@ -290,17 +322,12 @@ func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, 
 	return out[0], nil
 }
 
-const workflowColumns = `id, repo_id, path, name, state, created_at, updated_at`
-
 func scanWorkflow(rows *sql.Rows) (Workflow, error) {
-	var w Workflow
-	var created, updated string
-	if err := rows.Scan(&w.ID, &w.RepoID, &w.Path, &w.Name, &w.State, &created, &updated); err != nil {
-		return w, scanErr(err)
+	var x workflowRow
+	if err := rows.Scan(x.into()...); err != nil {
+		return x.Workflow, scanErr(err)
 	}
-	var err error
-	w.CreatedAt, w.UpdatedAt, err = workflowTimes(w.ID, created, updated)
-	return w, err
+	return x.finish()
 }
 
 // CheckStep is a step of a GitHub Actions job, as its latest report gave it.

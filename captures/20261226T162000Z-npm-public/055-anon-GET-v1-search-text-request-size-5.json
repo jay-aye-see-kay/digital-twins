@@ -1,0 +1,239 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:22:02Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/-/v1/search?text=request&size=5",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:22:02 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "5053"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "DYNAMIC"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "max-age=300"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "vary",
+        "accept-encoding, accept"
+      ],
+      [
+        "access-control-allow-headers",
+        "X-Requested-With"
+      ]
+    ],
+    "body": {
+      "objects": [
+        {
+          "downloads": {
+            "monthly": 265548002,
+            "weekly": 56164797
+          },
+          "dependents": "55",
+          "updated": "2026-12-26T07:19:52.712Z",
+          "searchScore": 507.97345,
+          "package": {
+            "name": "retry-request",
+            "keywords": [
+              "request",
+              "retry",
+              "stream"
+            ],
+            "version": "9.2.0",
+            "description": "<16 characters>",
+            "sanitized_name": "retry-request",
+            "publisher": {
+              "email": "<email>",
+              "username": "<user 217>"
+            },
+            "maintainers": [
+              {
+                "email": "<email>",
+                "username": "<user 222>"
+              },
+              {
+                "email": "<email>",
+                "username": "<user 217>"
+              }
+            ],
+            "license": "MIT",
+            "date": "2026-12-08T00:23:00.745Z",
+            "links": {
+              "homepage": "<url>",
+              "repository": "<url>",
+              "bugs": "<url>",
+              "npm": "<url>"
+            }
+          },
+          "score": {
+            "final": 507.97345,
+            "detail": {
+              "popularity": 1,
+              "quality": 1,
+              "maintenance": 1
+            }
+          },
+          "flags": {
+            "insecure": 0
+          }
+        },
+        {
+          "downloads": {
+            "monthly": 244840039,
+            "weekly": 53122847
+          },
+          "dependents": "30",
+          "updated": "2026-12-26T07:19:29.329Z",
+          "searchScore": 484.61438,
+          "package": {
+            "name": "teeny-request",
+            "keywords": [
+              "request",
+              "node-fetch",
+              "fetch"
+            ],
+            "version": "11.2.0",
+            "description": "<26 characters>",
+            "sanitized_name": "teeny-request",
+            "publisher": {
+              "email": "<email>",
+              "username": "<user 217>"
+            },
+            "maintainers": [
+              {
+                "email": "<email>",
+                "username": "<user 219>"
+              },
+              {
+                "email": "<email>",
+                "username": "<user 216>"
+              },
+              {
+                "email": "<email>",
+                "username": "<user 220>"
+              },
+              {
+                "email": "<email>",
+                "username": "<user 217>"
+              }
+            ],
+            "license": "Apache-2.0",
+            "date": "2026-12-08T00:20:10.800Z",
+            "links": {
+              "homepage": "<url>",
+              "repository": "<url>",
+              "bugs": "<url>",
+              "npm": "<url>"
+            }
+          },
+          "score": {
+            "final": 484.61438,
+            "detail": {
+              "popularity": 1,
+              "quality": 1,
+              "maintenance": 1
+            }
+          },
+          "flags": {
+            "insecure": 0
+          }
+        },
+        {
+          "downloads": {
+            "monthly": 111500342,
+            "weekly": 24067641
+          },
+          "dependents": "1186",
+          "updated": "2026-12-26T07:15:14.166Z",
+          "searchScore": 451.18393,
+          "package": {
+            "name": "@types/request",
+            "keywords": [],
+            "version": "2.48.13",
+            "description": "<34 characters>",
+            "sanitized_name": "@types/request",
+            "publisher": {
+              "email": "<email>",
+              "username": "types"
+            },
+            "maintainers": [
+              {
+                "email": "<email>",
+                "username": "types"
+              }
+            ],
+            "license": "MIT",
+            "date": "2025-07-28T22:02:22.810Z",
+            "links": {
+              "homepage": "<url>",
+              "repository": "<url>",
+              "npm": "<url>"
+            }
+          },
+          "score": {
+            "final": 451.18393,
+            "detail": {
+              "popularity": 1,
+              "quality": 1,
+              "maintenance": 1
+            }
+          },
+          "flags": {
+            "insecure": 0
+          }
+        }
+      ],
+      "total": 191700,
+      "time": "2026-12-26T16:22:02.392Z",
+      "count": 5
+    }
+  }
+}

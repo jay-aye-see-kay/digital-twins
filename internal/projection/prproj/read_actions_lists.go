@@ -144,14 +144,13 @@ func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID in
 	return projection.Paged[Job]{Items: jobs, Cursors: rows.Cursors, Total: rows.Total, PageInfo: rows.PageInfo}, err
 }
 
-// Workflows are the repository's workflows that a run has named, oldest first
-// (believed).
+// Workflows are the repository's workflows, deleted ones too, oldest first (believed).
 func (r *Reader) Workflows(ctx context.Context, v Viewer, repoID int64) ([]Workflow, error) {
 	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
 		return nil, err
 	}
-	return queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows WHERE repo_id = ? ORDER BY id`, repoID)
+	return queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows w`+workflowFileJoin+` WHERE w.repo_id = ? ORDER BY w.id`, repoID)
 }
 
 // PreloadCommits reads the head commits of a repository's suites at once and leaves

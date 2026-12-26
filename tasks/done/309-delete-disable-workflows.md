@@ -61,4 +61,6 @@ Both:
 
 **The agreement suite**: nothing it selects, samples or skips changed. One write test and three bump cases are new. No mutants were run.
 
+**With card 310 merged**: a workflow's state is decided once, in `prproj.Workflow.State`, for both APIs. `deleted` wins over `disabled_manually`, which is kept beside it (`workflows.state`, `switched_at`) and holds again if the file comes back. A workflow can be turned off before it ever ran, by its file. A fork's that never ran can be turned either way, after which its state is known. A deleted one can't, by name. A fork's workflow whose runs were all deleted has still run. The note above on `workflows.state` needing `deleted` no longer holds.
+
 **Least sure**: that the check runs go with the run.

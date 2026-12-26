@@ -1,0 +1,174 @@
+{
+  "Name": "yes",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "push"
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "no",
+      "Name": "off",
+      "RunsOn": {
+        "Labels": [
+          "on"
+        ]
+      },
+      "Strategy": {
+        "Matrix": {
+          "Expr": "",
+          "Variables": [
+            {
+              "Name": "text",
+              "Values": [
+                {
+                  "Kind": "text",
+                  "Text": "yes"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "no"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "on"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "off"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "y"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "n"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "22:22"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "2026-01-02"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "1_000"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "0b11"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "1.2.3"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "="
+                },
+                {
+                  "Kind": "text",
+                  "Text": "1e"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "1.10"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "true"
+                }
+              ]
+            },
+            {
+              "Name": "number",
+              "Values": [
+                {
+                  "Kind": "number",
+                  "Text": "1.1"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "1"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "10"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "8"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "31"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "1000"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "1"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "0.5"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "3"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "12345678901234"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "0"
+                }
+              ]
+            },
+            {
+              "Name": "else",
+              "Values": [
+                {
+                  "Kind": "bool",
+                  "Text": "true"
+                },
+                {
+                  "Kind": "bool",
+                  "Text": "false"
+                },
+                {
+                  "Kind": "null"
+                },
+                {
+                  "Kind": "null"
+                }
+              ]
+            }
+          ]
+        },
+        "FailFast": {
+          "Value": true
+        },
+        "MaxParallel": {}
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": null,
+  "Concurrency": null,
+  "Kept": null
+}

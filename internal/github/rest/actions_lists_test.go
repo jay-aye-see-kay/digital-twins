@@ -334,43 +334,28 @@ func TestActionsJobs(t *testing.T) {
 	}
 }
 
-// TestActionsWorkflows: the list is refused while a file of the default branch that
-// never ran would be missing from it, and only then.
+// TestActionsWorkflows: the list has each workflow as it is alone, those of files that
+// never ran too, oldest first.
 func TestActionsWorkflows(t *testing.T) {
 	t.Parallel()
 	f := newActionsWorld(t)
 	const path = "/repos/acme/api/actions/workflows"
-	wantStatus(t, f.get("", path), http.StatusNotImplemented,
-		"not implemented: the list of workflows, which would lack .github/workflows/release.yml, on the default branch and never run: the twin doesn't read workflow files yet")
-	commit := func(typ, file, more string) {
-		f.append(fmt.Sprintf(`{"actor":"alice","type":%q,"payload":{"repo":"acme/api","branch":"main","path":%q,"message":"m"%s}}`, typ, file, more))
-	}
-	// What is no workflow file doesn't count, nor one on another branch.
-	commit("file_committed", ".github/workflows/README.md", `,"content_base64":"eA=="`)
-	commit("file_committed", ".github/workflows/shared/deep.yml", `,"content_base64":"eA=="`)
-	f.append(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/release.yml","name":"Release","event":"push","sha":%q,"branch":"main","title":"T","jobs":[{"key":"a","name":"a","labels":["x"]}]}}`,
-		str(t, f.read(t, f.runPath("main")), "head_sha")))
 	o := f.read(t, path)
 	listed := subs(t, o, "workflows")
 	got := make([]string, 0, len(listed))
 	for _, w := range listed {
 		w, _ := w.(map[string]any)
-		got = append(got, str(t, w, "name"))
+		got = append(got, str(t, w, "path"))
 		if alone := f.read(t, checkPath(t, w, "url")); fmt.Sprint(alone) != fmt.Sprint(w) {
 			t.Errorf("listed %v, alone %v", w, alone)
 		}
 	}
-	if fmt.Sprint(got) != "[CI & tests Release]" || num(t, o, "total_count") != 2 {
+	if fmt.Sprint(got) != "[.github/workflows/release.yml .github/workflows/ci.yml]" || num(t, o, "total_count") != 2 {
 		t.Errorf("%v of %v", got, o["total_count"])
 	}
 	one := f.get("", path+"?per_page=1&page=2")
 	if list := subs(t, one.object(t), "workflows"); len(list) != 1 || num(t, one.object(t), "total_count") != 2 || !strings.Contains(one.Header.Get("Link"), `page=1>; rel="prev"`) {
 		t.Errorf("the second page: %s %s", one.Header.Get("Link"), one.Raw)
-	}
-	// Whichever page is asked for, as the count would be wrong too.
-	commit("file_committed", ".github/workflows/new.yaml", `,"content_base64":"eA=="`)
-	if r := f.get("", path+"?per_page=1"); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, ".github/workflows/new.yaml") {
-		t.Errorf("another file that never ran: %d %s", r.Status, r.Raw)
 	}
 	if o := f.read(t, "/repos/dave/api/actions/workflows"); num(t, o, "total_count") != 0 {
 		t.Errorf("a repository without workflows: %v", o)

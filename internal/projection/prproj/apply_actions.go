@@ -51,8 +51,11 @@ func actionsFeature() feature {
 
 func actionsTables() []string {
 	return []string{
-		// A repository's workflows, by path, as Actions' runs named them.
-		// id is ids.Child(sequence, 3) of the first event that named the path.
+		// A repository's workflows, by path: those whose file the default branch has
+		// or had (workflow_files), and those a run named. id is of the first event that
+		// brought the path: ids.Child(sequence, 3) of a run, and (sequence, i) of the
+		// i'th file it put on the default branch (addWorkflow). name is what the
+		// latest run called it, the path if it has none.
 		`CREATE TABLE workflows (
 		id INTEGER PRIMARY KEY,
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
@@ -61,7 +64,7 @@ func actionsTables() []string {
 		state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'disabled_manually')),
 		last_run_number INTEGER NOT NULL DEFAULT 0, -- of a run deleted since, too
 		created_at TEXT NOT NULL,
-		updated_at TEXT NOT NULL,
+		switched_at TEXT, -- when it was last turned off or on, whatever its file
 		UNIQUE (repo_id, path)
 	) STRICT`,
 		// The workflow run each Actions suite is: run_id is
@@ -75,6 +78,8 @@ func actionsTables() []string {
 		run_attempt INTEGER NOT NULL,
 		-- whether the attempt was asked to stop (prdomain.Stop), '' for not
 		stop TEXT NOT NULL DEFAULT '' CHECK (stop IN ('', 'cancel', 'force')),
+		-- what the workflow was called then
+		workflow_name TEXT NOT NULL,
 		event TEXT NOT NULL,
 		display_title TEXT NOT NULL,
 		-- the repository its branch is in, its own or a pull request's fork
@@ -141,8 +146,10 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 	if err := insertSuite(ctx, tx, ev, newSuite{id: suite, repo: repo, app: orgdomain.ActionsAppID, sha: p.SHA, branch: p.Branch}); err != nil {
 		return err
 	}
-	if err := exec(ctx, tx, `INSERT INTO workflows (id, repo_id, path, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?5, ?5)
-		ON CONFLICT (repo_id, path) DO NOTHING`, ids.Child(ev.Seq, 3), repo, p.Path, p.Name, ts(ev)); err != nil {
+	if err := addWorkflow(ctx, tx, repo, p.Path, p.Name, ids.Child(ev.Seq, 3), ts(ev)); err != nil {
+		return err
+	}
+	if err := execOne(ctx, tx, `UPDATE workflows SET name = ? WHERE repo_id = ? AND path = ?`, p.Name, repo, p.Path); err != nil {
 		return err
 	}
 	workflow, err := one[int64](ctx, tx, `SELECT id FROM workflows WHERE repo_id = ? AND path = ?`, repo, p.Path)
@@ -157,9 +164,9 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 	if err := execOne(ctx, tx, `UPDATE workflows SET last_run_number = max(?, last_run_number + 1) WHERE id = ?`, p.RunNumber, workflow); err != nil {
 		return err
 	}
-	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, run_attempt, event, display_title, head_repo_id)
-		SELECT ?, ?, id, last_run_number, 1, ?, ?, ? FROM workflows WHERE id = ?`,
-		suite, ids.Child(ev.Seq, 2), p.Event, p.Title, headRepo, workflow); err != nil {
+	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, run_attempt, workflow_name, event, display_title, head_repo_id)
+		SELECT ?, ?, id, last_run_number, 1, ?, ?, ?, ? FROM workflows WHERE id = ?`,
+		suite, ids.Child(ev.Seq, 2), p.Name, p.Event, p.Title, headRepo, workflow); err != nil {
 		return err
 	}
 	for i, j := range p.Jobs {
@@ -215,7 +222,7 @@ func switchWorkflow(ctx context.Context, tx *sql.Tx, ev eventlog.Event, name, pa
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `UPDATE workflows SET state = ?, updated_at = ? WHERE repo_id = ? AND path = ?`, string(to), ts(ev), repo, path)
+	return execOne(ctx, tx, `UPDATE workflows SET state = ?, switched_at = ? WHERE repo_id = ? AND path = ?`, string(to), ts(ev), repo, path)
 }
 
 // headRepoOfRun is the repository a run's branch is in: its own, or for a pull

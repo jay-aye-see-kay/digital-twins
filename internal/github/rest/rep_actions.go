@@ -2,6 +2,7 @@ package rest
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -47,7 +48,7 @@ func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer
 	}
 	id, repo := strconv.FormatInt(run.ID, 10), x.repoAPI(r.FullName())
 	api := x.workflowRunURL(r.FullName(), run.ID)
-	return newObj().set("id", run.ID).set("name", run.Workflow.Name).set("node_id", run.NodeID()).
+	return newObj().set("id", run.ID).set("name", run.Name).set("node_id", run.NodeID()).
 		set("head_branch", optString(suite.HeadBranch)).set("head_sha", suite.HeadSHA).set("path", run.Workflow.Path).
 		set("display_title", run.DisplayTitle).set("run_number", run.RunNumber).set("event", run.Event).
 		set("status", string(suite.Status)).set("conclusion", conclusion).set("workflow_id", run.Workflow.ID).
@@ -87,7 +88,7 @@ func (x *exchange) workflowJobObj(r orgproj.Repo, j prproj.Job) (*obj, error) {
 			set("number", st.Number).set("started_at", optTimestamp(st.StartedAt)).set("completed_at", optTimestamp(st.CompletedAt)))
 	}
 	id, run := strconv.FormatInt(j.ID, 10), x.workflowRunURL(r.FullName(), j.Run.ID)
-	o := newObj().set("id", j.ID).set("run_id", j.Run.ID).set("workflow_name", j.Run.Workflow.Name).
+	o := newObj().set("id", j.ID).set("run_id", j.Run.ID).set("workflow_name", j.Run.Name).
 		set("head_branch", optString(j.HeadBranch)).set("run_url", run).set("run_attempt", j.Run.RunAttempt).
 		set("node_id", j.NodeID()).set("head_sha", j.HeadSHA).set("url", x.repoAPI(r.FullName())+"/actions/jobs/"+id).
 		set("html_url", jobPage(r.FullName(), j.Run.ID, j.ID)).
@@ -116,14 +117,28 @@ func (x *exchange) workflowURL(repo string, id int64) string {
 // times are written as the description's examples are, with milliseconds in the
 // reader's time zone.
 func (s *service) workflowObj(ctx context.Context, x *exchange, r orgproj.Repo, w prproj.Workflow) (*obj, error) {
+	name, err := s.pulls.WorkflowName(ctx, w)
+	switch {
+	case errors.Is(err, prproj.ErrNameUnknown):
+		return nil, x.notImplemented(err.Error())
+	case err != nil:
+		return nil, fmt.Errorf("workflow name: %w", err)
+	}
+	if w.Idle {
+		return nil, x.notImplemented("the state of " + w.Path + ", a fork's workflow that has never run (docs/actions.md, open question A33)")
+	}
 	zone, err := s.zoneOf(ctx, x.viewer)
 	if err != nil {
 		return nil, err
 	}
 	page := webURL + r.FullName()
-	return newObj().set("id", w.ID).set("node_id", w.NodeID()).set("name", w.Name).set("path", w.Path).
+	o := newObj().set("id", w.ID).set("node_id", w.NodeID()).set("name", name).set("path", w.Path).
 		set("state", string(w.State)).set("created_at", localTimestamp(w.CreatedAt, zone)).set("updated_at", localTimestamp(w.UpdatedAt, zone)).
 		set("url", x.workflowURL(r.FullName(), w.ID)).
 		set("html_url", page+"/blob/"+escapedPath(r.DefaultBranch)+"/"+escapedPath(w.Path)).
-		set("badge_url", page+"/workflows/"+url.PathEscape(w.Name)+"/badge.svg"), nil
+		set("badge_url", page+"/workflows/"+url.PathEscape(name)+"/badge.svg")
+	if w.DeletedAt != nil {
+		o.set("deleted_at", localTimestamp(*w.DeletedAt, zone))
+	}
+	return o, nil
 }

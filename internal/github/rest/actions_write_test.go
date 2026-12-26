@@ -231,3 +231,39 @@ func TestActionsSwitch(t *testing.T) {
 		})
 	}
 }
+
+// TestActionsSwitchInFork: what state a fork's workflow is in before anybody turned it on
+// isn't known (A33), and is once somebody turns it either way, or it has run, though the
+// run is deleted.
+func TestActionsSwitchInFork(t *testing.T) {
+	t.Parallel()
+	f := newActionsWorld(t)
+	file := func(name string) string {
+		r := f.send(http.MethodPut, "token:dave-token", "/repos/dave/api/contents/.github/workflows/"+name, `{"message":"Add","content":"b246IHB1c2gK","branch":"main"}`)
+		wantStatus(t, r, http.StatusCreated, "")
+		path := "/repos/dave/api/actions/workflows/" + name
+		if r := f.get("", path); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "A33") {
+			t.Errorf("%s: %d %s", name, r.Status, r.Raw)
+		}
+		return path
+	}
+	for way, want := range map[string]string{"enable": "active", "disable": "disabled_manually"} {
+		path := file(way + ".yml")
+		for range 2 {
+			wantStatus(t, f.send(http.MethodPut, "token:dave-token", path+"/"+way, ""), http.StatusNoContent, "")
+			if got := f.read(t, path)["state"]; got != want {
+				t.Errorf("%s: %v", way, got)
+			}
+		}
+	}
+	path := file("ran.yml")
+	sha := str(t, sub(t, f.read(t, "/repos/dave/api/git/ref/heads/main"), "object"), "sha")
+	run := ids.Child(f.event("dave", prdomain.WorkflowRunRequested{
+		Repo: "dave/api", Path: ".github/workflows/ran.yml", Name: "Ran", Event: "push", SHA: sha, Branch: "main", Title: "Ran",
+		Jobs: prdomain.Plan{{Key: "a", Name: "a", When: prdomain.WhenNever}},
+	}), 2)
+	wantStatus(t, f.send(http.MethodDelete, "token:dave-token", fmt.Sprintf("/repos/dave/api/actions/runs/%d", run), ""), http.StatusNoContent, "")
+	if got := f.read(t, path)["state"]; got != "active" {
+		t.Errorf("a fork's workflow whose one run was deleted: %v", got)
+	}
+}

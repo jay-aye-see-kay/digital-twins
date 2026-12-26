@@ -1,0 +1,162 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:23:21Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.npmjs.org/downloads/range/last-week/semver,tiny-tarball",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:23:21 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "737"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "MISS"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "expires",
+        "Sat, 26 Dec 2026 16:28:21 GMT"
+      ],
+      [
+        "last-modified",
+        "Sat, 26 Dec 2026 16:23:21 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "access-control-allow-headers",
+        "Authorization, Content-Type, If-None-Match"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET, HEAD, POST, PUT, DELETE, OPTIONS"
+      ],
+      [
+        "access-control-expose-headers",
+        "WWW-Authenticate, Server-Authorization"
+      ],
+      [
+        "request-id",
+        "a7016df6280df0c9_bdaf"
+      ]
+    ],
+    "body": {
+      "semver": {
+        "downloads": [
+          {
+            "downloads": 110799893,
+            "day": "2026-12-19"
+          },
+          {
+            "downloads": 107945589,
+            "day": "2026-12-20"
+          },
+          {
+            "downloads": 199320053,
+            "day": "2026-12-21"
+          },
+          {
+            "downloads": 219256874,
+            "day": "2026-12-23"
+          },
+          {
+            "downloads": 176898297,
+            "day": "2026-12-24"
+          },
+          {
+            "downloads": 135077014,
+            "day": "2026-12-25"
+          }
+        ],
+        "package": "semver",
+        "start": "2026-12-19",
+        "end": "2026-12-25",
+        "count": 7,
+        "sum": 1178531071
+      },
+      "tiny-tarball": {
+        "downloads": [
+          {
+            "downloads": 150,
+            "day": "2026-12-19"
+          },
+          {
+            "downloads": 41,
+            "day": "2026-12-20"
+          },
+          {
+            "downloads": 12,
+            "day": "2026-12-21"
+          },
+          {
+            "downloads": 126,
+            "day": "2026-12-23"
+          },
+          {
+            "downloads": 53,
+            "day": "2026-12-24"
+          },
+          {
+            "downloads": 158,
+            "day": "2026-12-25"
+          }
+        ],
+        "package": "tiny-tarball",
+        "start": "2026-12-19",
+        "end": "2026-12-25",
+        "count": 7,
+        "sum": 565
+      }
+    }
+  }
+}

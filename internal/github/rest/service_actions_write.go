@@ -94,8 +94,13 @@ func (s *service) switchWorkflow(ctx context.Context, owner, repo, name string, 
 		return err
 	}
 	w, err := s.workflow(ctx, x, v, r, name)
-	if err != nil || w.State == to {
+	switch {
+	case err != nil:
 		return err
+	case w.DeletedAt != nil:
+		return x.notImplemented("turning off or on " + w.Path + ", a workflow whose file has gone from the default branch (docs/actions.md, open question A31)")
+	case w.State == to && !w.Idle:
+		return nil
 	}
 	var p eventlog.Payload = prdomain.WorkflowDisabled{Repo: r.FullName(), Path: w.Path}
 	if to == prdomain.WorkflowActive {

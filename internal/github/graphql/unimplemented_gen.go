@@ -447,6 +447,20 @@ func (Unimplemented) Workflow() exec.WorkflowResolver { return UnimplementedWork
 // UnimplementedWorkflow answers "not implemented" for every field of Workflow.
 type UnimplementedWorkflow struct{}
 
+// WorkflowRun returns exec.WorkflowRunResolver implementation.
+func (Unimplemented) WorkflowRun() exec.WorkflowRunResolver { return UnimplementedWorkflowRun{} }
+
+// UnimplementedWorkflowRun answers "not implemented" for every field of WorkflowRun.
+type UnimplementedWorkflowRun struct{}
+
+// WorkflowRunFile returns exec.WorkflowRunFileResolver implementation.
+func (Unimplemented) WorkflowRunFile() exec.WorkflowRunFileResolver {
+	return UnimplementedWorkflowRunFile{}
+}
+
+// UnimplementedWorkflowRunFile answers "not implemented" for every field of WorkflowRunFile.
+type UnimplementedWorkflowRunFile struct{}
+
 func (UnimplementedAddCommentPayload) TimelineEdge(ctx context.Context, obj *model.AddCommentPayload) (*model.IssueTimelineItemEdge, error) {
 	var zero *model.IssueTimelineItemEdge
 	return zero, notImplemented(ctx)
@@ -3243,7 +3257,19 @@ func (UnimplementedUserStatus) Organization(ctx context.Context, obj *model.User
 	var zero *model.Organization
 	return zero, notImplemented(ctx)
 }
+func (UnimplementedWorkflow) Name(ctx context.Context, obj *model.Workflow) (string, error) {
+	var zero string
+	return zero, notImplemented(ctx)
+}
 func (UnimplementedWorkflow) Runs(ctx context.Context, obj *model.Workflow, after *string, before *string, first *int, last *int, orderBy *model.WorkflowRunOrder) (*model.WorkflowRunConnection, error) {
 	var zero *model.WorkflowRunConnection
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedWorkflowRun) File(ctx context.Context, obj *model.WorkflowRun) (*model.WorkflowRunFile, error) {
+	var zero *model.WorkflowRunFile
+	return zero, notImplemented(ctx)
+}
+func (UnimplementedWorkflowRunFile) ViewerCanPushRepository(ctx context.Context, obj *model.WorkflowRunFile) (bool, error) {
+	var zero bool
 	return zero, notImplemented(ctx)
 }

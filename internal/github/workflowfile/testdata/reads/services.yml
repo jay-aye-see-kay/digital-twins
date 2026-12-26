@@ -1,0 +1,48 @@
+# After the pages on containers and services, defaults, and background steps.
+name: Integration
+on: [push, pull_request, merge_group]
+defaults:
+  run:
+    shell: bash
+    working-directory: ./scripts
+permissions: read-all
+jobs:
+  container-job:
+    runs-on: [self-hosted, linux, "${{ vars.ARCH }}"]
+    container:
+      image: node:18
+      env:
+        NODE_ENV: development
+      ports:
+        - 80
+      options: --cpus 1
+    services:
+      postgres:
+        image: postgres
+        env:
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready --health-interval 10s
+        ports:
+          - 5432:5432
+    env:
+      TZ: UTC
+      RETRIES: 1.10
+    steps:
+      - uses: actions/checkout@v6
+      - id: server
+        run: npm start
+        background: true
+      - parallel:
+          - run: npm run unit
+          - run: npm run e2e
+      - cancel: server
+      - wait-all:
+  grouped:
+    runs-on:
+      group: ubuntu-runners
+      labels: ubuntu-24.04-16core
+    snapshot: my-image
+    cache-mode: read
+    steps:
+      - run: make

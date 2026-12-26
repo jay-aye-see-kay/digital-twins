@@ -61,29 +61,28 @@ var (
 // "completed, or is more than two weeks old".
 const WorkflowRunDeletable = 14 * 24 * time.Hour
 
-// WorkflowState is whether a workflow can be triggered, in REST's words. A deleted file,
-// a fork and inactivity have states of their own, which nothing brings about here.
+// WorkflowState is whether a workflow can be triggered, in REST's words. A fork and
+// inactivity have states of their own, which nothing brings about here.
 type WorkflowState string
 
 // The states a workflow of the twin's has.
 const (
 	WorkflowActive           WorkflowState = "active"
 	WorkflowDisabledManually WorkflowState = "disabled_manually"
+	WorkflowDeleted          WorkflowState = "deleted" // its file has gone from the default branch
 )
 
 // WorkflowRunRequested is a run of a workflow on a commit, whoever told of it.
 // Its actor is who triggered it. The run's check suite is ids.Child(sequence, 1),
-// the run ids.Child(sequence, 2), and the workflow ids.Child(sequence, 3) of the
-// first run that names its path.
+// the run ids.Child(sequence, 2), and the workflow, if nothing brought its path before,
+// ids.Child(sequence, 3).
 type WorkflowRunRequested struct {
 	Repo string `json:"repo"`
 	// Path is the workflow file, ".github/workflows/<file>.yml" (or .yaml).
-	// Whether the commit has that file isn't checked: the twin doesn't read
-	// workflows.
+	// Whether the commit has that file isn't checked.
 	Path string `json:"path"`
-	// Name is the workflow's name (its file's name:, else its path, as GitHub
-	// shows it). A workflow keeps the name its first run gave it: a rename
-	// is refused (ErrCheckUnmodelled).
+	// Name is the workflow's name in the file it ran (its name:, else its path, as
+	// GitHub shows it). Whether the file says so isn't checked.
 	Name string `json:"name"`
 	// Event is the webhook event that triggered the run (push, pull_request,
 	// workflow_dispatch, ...).
@@ -179,9 +178,9 @@ var workflowPath = regexp.MustCompile(`^\.github/workflows/[^/]+\.ya?ml$`)
 var eventName = regexp.MustCompile(`^[a-z][a-z_]*$`)
 
 // workflow is what the domain knows of a repository's workflow, for its
-// rules: its name, its last run's number, deleted or not, and whether it is off.
+// rules: its last run's number, deleted or not, and whether it is off. It has one once a
+// run names it or somebody turns it off or on.
 type workflow struct {
-	name     string
 	maxRun   int
 	disabled bool
 }
@@ -236,9 +235,6 @@ func (p WorkflowRunRequested) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: %q is no branch or tag of %s, nor the head of a pull request to it", eventlog.ErrReference, p.Branch, p.Repo)
 	}
 	if wf := a.rs.checks().workflow(p.Path); wf != nil {
-		if wf.name != p.Name {
-			return unmodelled("workflow %s renamed from %q to %q", p.Path, wf.name, p.Name)
-		}
 		if wf.disabled {
 			return fmt.Errorf("%w: %w: %s in %s", eventlog.ErrNotAllowed, ErrWorkflowDisabled, p.Path, p.Repo)
 		}
@@ -272,7 +268,7 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 	cs := rs.checks()
 	wf := cs.workflow(p.Path)
 	if wf == nil {
-		wf = &workflow{name: p.Name}
+		wf = &workflow{}
 		cs.workflows[p.Path] = wf
 	}
 	wf.maxRun = max(wf.maxRun+1, p.RunNumber)
@@ -398,21 +394,43 @@ func (d *Domain) checkSwitch(ev eventlog.Event, repo, path string, off bool) err
 	if err != nil {
 		return err
 	}
-	switch wf := a.rs.checks().workflow(path); {
-	case wf == nil:
-		return fmt.Errorf("%w: workflow %q in %s, which no run has named", eventlog.ErrReference, path, repo)
-	case wf.disabled == off:
+	wf := a.rs.checks().workflow(path)
+	switch {
+	case wf == nil && !d.hasWorkflowFile(a, path):
+		return fmt.Errorf("%w: workflow %q in %s, whose default branch hasn't the file, and which no run has named", eventlog.ErrReference, path, repo)
+	case wf == nil && a.info.Fork:
+		return nil // what state it was in isn't known (A33), and what it is in then is
+	case off == (wf != nil && wf.disabled):
 		return fmt.Errorf("%w: %w: %s in %s", eventlog.ErrInvalid, ErrWorkflowAsIs, path, repo)
 	}
 	return nil
 }
 
+// hasWorkflowFile says the repository's default branch has a workflow file at a path, as
+// the projection's workflow_files system finds them.
+func (d *Domain) hasWorkflowFile(a access, path string) bool {
+	tip, ok := d.git(a.rs).Tip(a.info.DefaultBranch)
+	if !ok || !workflowPath.MatchString(path) {
+		return false
+	}
+	_, there := tip.Files[path]
+	mode := tip.ModeOf(path)
+	return there && (mode == gitmodel.ModeFile || mode == gitmodel.ModeExec)
+}
+
 func (p WorkflowDisabled) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).checks().workflow(p.Path).disabled = true
+	d.state(p.Repo).checks().switchWorkflow(p.Path, true)
 }
 
 func (p WorkflowEnabled) apply(d *Domain, _ eventlog.Event) {
-	d.state(p.Repo).checks().workflow(p.Path).disabled = false
+	d.state(p.Repo).checks().switchWorkflow(p.Path, false)
+}
+
+func (cs *checkState) switchWorkflow(path string, off bool) {
+	if cs.workflow(path) == nil {
+		cs.workflows[path] = &workflow{}
+	}
+	cs.workflows[path].disabled = off
 }
 
 // runningRun is a workflow run that isn't over.

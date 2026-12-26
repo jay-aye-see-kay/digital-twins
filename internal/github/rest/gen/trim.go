@@ -693,7 +693,7 @@ func tidyServedProperty(p *object, f fieldSet, name string) error {
 var localTimes = map[string][]string{ //nolint:gochecknoglobals // a constant table
 	"installation":    {createdAt, "updated_at", "suspended_at"}, // the last believed to be as the others
 	"ssh-signing-key": {createdAt},
-	"workflow":        {createdAt, "updated_at"}, // believed: the description's examples are written so
+	"workflow":        {createdAt, "updated_at", "deleted_at"}, // believed: the description's examples are written so
 }
 
 const createdAt = "created_at"

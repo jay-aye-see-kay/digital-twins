@@ -1,0 +1,30 @@
+# After the pages on reusable workflows: jobs that call one.
+on:
+  pull_request_target:
+    types:
+      - labeled
+permissions: {}
+jobs:
+  local:
+    uses: ./.github/workflows/called.yml
+    with:
+      username: mona
+      retries: 3
+      verbose: true
+    secrets: inherit
+  self:
+    uses: $/.github/workflows/called.yml
+  remote:
+    name: remote ${{ matrix.target }}
+    needs: [local, self]
+    if: success()
+    strategy:
+      matrix:
+        target: [dev, stage]
+    permissions:
+      contents: write
+    uses: octo-org/example-repo/.github/workflows/called-workflow.yml@main
+    with:
+      target: ${{ matrix.target }}
+    secrets:
+      access-token: ${{ secrets.PERSONAL_ACCESS_TOKEN }}
