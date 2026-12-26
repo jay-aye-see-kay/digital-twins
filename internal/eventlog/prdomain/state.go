@@ -19,6 +19,9 @@ type Domain struct {
 	// waiting are the open pull requests with auto-merge enabled, in the order
 	// it was (auto_merge.go).
 	waiting []waitingPull
+	// running are the workflow runs with jobs still to be made, in the order
+	// they were requested (events_actions.go).
+	running []runningRun
 	// deletions are the head branches still to be deleted after a landing
 	// (queue_landing.go).
 	deletions landedHeads
@@ -364,6 +367,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		issueSubscriptionPayloads(),
 		prPayloads(),
 		autoMergePayloads(),
+		actionsPayloads(),
 		queuePayloads(),
 		commentPayloads(),
 		issueCommentPayloads(),
@@ -381,6 +385,11 @@ func (d *Domain) Check(ev eventlog.Event) error {
 	p, ok := ev.Payload.(payload)
 	if !ok {
 		return fmt.Errorf("%w: %T is not a pull request event", eventlog.ErrInvalid, ev.Payload)
+	}
+	if ev.Actor == orgdomain.HarnessActor {
+		// Every event here is something an account does, GitHub's own included
+		// (Actions', the merge queue's), and shows who did it.
+		return fmt.Errorf("%w: %q is the harness, not an account, and %s needs one as its actor", eventlog.ErrNotAllowed, ev.Actor, ev.Type())
 	}
 	if err := d.org.CheckActing(ev); err != nil {
 		return fmt.Errorf("acting installation: %w", err)

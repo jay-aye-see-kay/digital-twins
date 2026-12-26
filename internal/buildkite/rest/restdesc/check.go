@@ -14,7 +14,7 @@ import (
 // serve in silence.
 //
 // see, if it isn't nil, is called for each property met, with the component
-// schema it is in.
+// schema it is in, and for each object itself, with no property.
 func (d *Description) Check(schema Node, v any, see func(component, property string, v any)) []string {
 	c := &checker{schemas: d.Schemas(), see: see}
 	c.value("", "$", schema, v)
@@ -73,13 +73,16 @@ func (c *checker) value(component, at string, schema Node, v any) {
 }
 
 func (c *checker) object(component, at string, schema Node, v map[string]any) {
+	properties, _ := schema["properties"].(Node)
+	if c.see != nil && properties != nil {
+		c.see(component, "", v)
+	}
 	required, _ := schema["required"].([]any)
 	for _, name := range required {
 		if _, ok := v[fmt.Sprint(name)]; !ok {
 			c.differf(at, "lacks %v", name)
 		}
 	}
-	properties, _ := schema["properties"].(Node)
 	for _, k := range sortedKeys(v) {
 		if prop, ok := properties[k].(Node); ok {
 			if c.see != nil {

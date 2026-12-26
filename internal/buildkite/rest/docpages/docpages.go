@@ -102,7 +102,9 @@ func anchor(title string) string {
 // split adds a page's sections. A third-level heading's anchor starts with the
 // one it is under: #clusters-get-a-cluster.
 func (d *Docs) split(page, text string) {
-	var cur *Section
+	// What is above the first heading is the page's own section: meta#.
+	cur := &Section{Page: page + "#"}
+	d.sections[cur.Page] = cur
 	parent, fenced := "", false
 	for line := range strings.Lines(text) {
 		if strings.HasPrefix(line, "```") {
@@ -110,9 +112,7 @@ func (d *Docs) split(page, text string) {
 		}
 		m := headingRE.FindStringSubmatch(strings.TrimSuffix(line, "\n"))
 		if m == nil || fenced {
-			if cur != nil {
-				cur.Text += line
-			}
+			cur.Text += line
 			continue
 		}
 		cur = &Section{Page: page + "#" + anchor(m[2]), Title: m[2]}
@@ -134,23 +134,35 @@ func (d *Docs) Section(page string) (*Section, bool) {
 	return s, ok
 }
 
-// Whole is a section's text with that of the headings under it and of the
-// partials it includes.
-func (d *Docs) Whole(page string) string {
+// Own is a section's text, with the partials it includes in their places.
+func (d *Docs) Own(page string) string {
 	s, ok := d.sections[page]
 	if !ok {
 		return ""
 	}
-	parts := []string{s.Text}
+	return partialRE.ReplaceAllStringFunc(s.Text, func(m string) string {
+		return d.partials[partialRE.FindStringSubmatch(m)[1]]
+	})
+}
+
+// Whole is Own with the text of the headings under the section.
+func (d *Docs) Whole(page string) string {
+	parts := []string{d.Own(page)}
 	for _, k := range d.order {
 		if d.sections[k].parent == page {
-			parts = append(parts, d.sections[k].Text)
+			parts = append(parts, d.Own(k))
 		}
 	}
-	for _, m := range partialRE.FindAllStringSubmatch(strings.Join(parts, ""), -1) {
-		parts = append(parts, d.partials[m[1]])
-	}
 	return strings.Join(parts, "")
+}
+
+// Around is Whole with the text of the section it is under, which may say what
+// is true of each heading in it.
+func (d *Docs) Around(page string) string {
+	if s, ok := d.sections[page]; ok && s.parent != "" {
+		return d.Whole(page) + d.Own(s.parent)
+	}
+	return d.Whole(page)
 }
 
 var (
@@ -222,6 +234,7 @@ func curlEndpoint(call string) (Endpoint, bool) {
 var (
 	scopeRE   = regexp.MustCompile("Required scopes?: (none|`[^`]*`)")
 	successRE = regexp.MustCompile("Success response: (.*)")
+	proseRE   = regexp.MustCompile("(?:`|<code>)([45]\\d\\d)\\b")
 	codeRE    = regexp.MustCompile("`(\\d{3}) [^`]*`")
 	wordRE    = regexp.MustCompile(`\w+`)
 )
@@ -241,7 +254,7 @@ func (d *Docs) Scopes(page string) ([]string, bool) {
 // Successes is the statuses a section gives for success.
 func (d *Docs) Successes(page string) []string {
 	var out []string
-	if m := successRE.FindStringSubmatch(d.Whole(page)); m != nil {
+	for _, m := range successRE.FindAllStringSubmatch(d.Whole(page), -1) {
 		for _, c := range codeRE.FindAllStringSubmatch(m[1], -1) {
 			out = append(out, c[1])
 		}
@@ -249,11 +262,59 @@ func (d *Docs) Successes(page string) []string {
 	return out
 }
 
+// Failures is every other status a section gives, in a table of errors, in the
+// words of a parameter, or in prose.
+func (d *Docs) Failures(page string) []string {
+	found := proseRE.FindAllStringSubmatch(d.Around(page), -1)
+	out := make([]string, 0, len(found))
+	for _, m := range found {
+		out = append(out, m[1])
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// Table is an HTML table, and what the page says between it and the one before.
+type Table struct {
+	Lead string
+	Rows []Row
+}
+
+// Row is a row of a table: the names in its heading, and its text.
+type Row struct {
+	Names []string
+	Text  string
+}
+
+// Tables is a section's tables, without those of the headings under it.
+func (d *Docs) Tables(page string) []Table { return tables(d.Own(page)) }
+
+func tables(text string) []Table {
+	var out []Table
+	for {
+		lead, rest, found := strings.Cut(text, "<table")
+		if !found {
+			return out
+		}
+		body, after, _ := strings.Cut(rest, "</table>")
+		t := Table{Lead: lead}
+		// Not every row is closed, so a row is what is up to the next.
+		for _, chunk := range strings.Split(body, "<tr>")[1:] {
+			head, cell, _ := strings.Cut(chunk, "<td>")
+			r := Row{Text: cell}
+			for _, n := range nameRE.FindAllStringSubmatch(head, -1) {
+				r.Names = append(r.Names, html.UnescapeString(n[1]))
+			}
+			t.Rows = append(t.Rows, r)
+		}
+		out, text = append(out, t), after
+	}
+}
+
 var (
-	rowRE     = regexp.MustCompile(`(?s)<th>(.*?)</th>\s*(?:<th>(.*?)</th>\s*)?<td>(.*?)</td>`)
 	nameRE    = regexp.MustCompile(`<code>([^<]*)</code>`)
 	statusRE  = regexp.MustCompile(`^(\d{3}) `)
-	messageRE = regexp.MustCompile(`(?s)<code>\s*(\{.*?\})\s*</code>`)
+	messageRE = regexp.MustCompile(`(?s)<code>\s*(\{[^<]*?\})\s*</code>`)
 )
 
 // Refusal is an error a section documents: a status, and the body if the page
@@ -265,20 +326,32 @@ type Refusal struct {
 // Refusals is the errors a section documents.
 func (d *Docs) Refusals(page string) []Refusal {
 	var out []Refusal
-	for _, m := range rowRE.FindAllStringSubmatch(d.Whole(page), -1) {
-		name := nameRE.FindStringSubmatch(m[1])
-		if name == nil {
-			continue
+	for _, table := range tables(d.Whole(page)) {
+		for _, row := range table.Rows {
+			if len(row.Names) == 0 {
+				continue
+			}
+			status := statusRE.FindStringSubmatch(row.Names[0])
+			if status == nil {
+				continue
+			}
+			r := Refusal{Status: status[1]}
+			if b := messageRE.FindStringSubmatch(row.Text); b != nil {
+				r.Body = html.UnescapeString(b[1])
+			}
+			out = append(out, r)
 		}
-		status := statusRE.FindStringSubmatch(name[1])
-		if status == nil {
-			continue
+	}
+	return out
+}
+
+// Quoted is every error body a section quotes, wherever it does.
+func (d *Docs) Quoted(page string) []string {
+	var out []string
+	for _, m := range messageRE.FindAllStringSubmatch(d.Around(page), -1) {
+		if strings.Contains(m[1], `"message"`) {
+			out = append(out, html.UnescapeString(m[1]))
 		}
-		r := Refusal{Status: status[1]}
-		if b := messageRE.FindStringSubmatch(m[3]); b != nil {
-			r.Body = html.UnescapeString(b[1])
-		}
-		out = append(out, r)
 	}
 	return out
 }
@@ -319,6 +392,15 @@ var (
 	trailingRE = regexp.MustCompile(`,(\s*[}\]])`)
 	missingRE  = regexp.MustCompile(`(["}\]el\d])(\s*\n\s*")`)
 )
+
+// Value decodes a value the pages write as code: JSON, or else a bare word.
+func Value(code string) any {
+	var v any
+	if err := json.Unmarshal([]byte(lenient(html.UnescapeString(code))), &v); err != nil {
+		return code
+	}
+	return v
+}
 
 // lenient mends an example: an emoji's escaped colons, a comma before a closing
 // bracket, and a line that lacks its comma.

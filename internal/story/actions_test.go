@@ -11,7 +11,7 @@ func TestActionsJobStepsUseReportTimeAfterPendingCreation(t *testing.T) {
 	t.Parallel()
 	w := acmeWithAPI()
 	api := w.Repo("acme/api")
-	job := api.Workflow(".github/workflows/ci.yml", "CI").RunTitled(api.RefSHA("main"), "push", "CI").Job("build").Steps("compile", "test")
+	job := api.Workflow(".github/workflows/ci.yml", "CI").By("alice").Plans("build").RunTitled(api.RefSHA("main"), "push", "CI").Job("build").Steps("compile", "test")
 
 	w.User("before-start") // held back until the job reports
 	job.Starts()
@@ -22,16 +22,16 @@ func TestActionsJobStepsUseReportTimeAfterPendingCreation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	start, finish := events[job.ID()-1], events[len(events)-1]
-	created, ok := start.Payload.(prdomain.CheckRunCreated)
-	if !ok || len(created.Steps) != 2 {
-		t.Fatalf("start payload = %#v, want a check run with two steps", start.Payload)
+	start, finish := events[len(events)-3], events[len(events)-1]
+	started, ok := start.Payload.(prdomain.CheckRunUpdated)
+	if !ok || len(started.Steps) != 2 || started.Runner == nil {
+		t.Fatalf("start payload = %#v, want a check run update with two steps and a runner", start.Payload)
 	}
 	updated, ok := finish.Payload.(prdomain.CheckRunUpdated)
 	if !ok || len(updated.Steps) != 2 {
 		t.Fatalf("finish payload = %#v, want a check run update with two steps", finish.Payload)
 	}
-	if at := created.Steps[0].StartedAt; at == nil || !at.Equal(start.At) {
+	if at := started.Steps[0].StartedAt; at == nil || !at.Equal(start.At) {
 		t.Errorf("first step started at %v, want start event time %s", at, start.At)
 	}
 	if at := updated.Steps[0].StartedAt; at == nil || !at.Equal(start.At) {

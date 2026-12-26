@@ -45,6 +45,7 @@ Generating the whole description would still not give "everything returns not im
 - only the listed operations, with their path-level parameters, in route-table order
 - only the components they reach, transitively, sorted by section and name
 - no OpenAPI example maps (most of the description's size; ogen ignores them)
+- **a path parameter that is a number or a name made a string** (`workflow_id`, by `idOrName`): the handler tells them apart, as ogen can't.
 - **query parameters loosened to optional plain strings.** GitHub ignores malformed or out-of-range query values (observed 2026-11-29: `per_page=abc`, `page=abc` and `type=bogus` return 200 with the defaults, and `per_page=1000` is capped at 100). ogen would reject them with a 400, so handlers parse query values and apply GitHub's defaults themselves.
 
 Path parameters keep their types. One that doesn't decode (`pulls/abc`, a number past 64 bits) names nothing, so `apiError` answers the operation's 404, as GitHub does (captured: `media-types` 041), not ogen's decoding error.

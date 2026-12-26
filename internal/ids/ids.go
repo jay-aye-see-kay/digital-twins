@@ -253,9 +253,9 @@ func nodeIn(kind Kind, header byte, parts ...any) string {
 // NodeInRepo is the node ID of an entity of a pull request domain kind
 // (PullRequest, PullRequestReview, ReviewComment, ReviewThread, IssueComment,
 // Label, Milestone): the kind and the MessagePack array [0, repositoryID,
-// ID].
+// ID], or [2, repositoryID, ID] for a workflow run (firstInRepo).
 func NodeInRepo(kind Kind, repoID, id int64) string {
-	return nodeIn(kind, msgpack.Array3, 0, repoID, id)
+	return nodeIn(kind, msgpack.Array3, int(firstInRepo(kind)), repoID, id)
 }
 
 // NodeReaction is a reaction's node ID: [subject, repositoryID, subjectID,
@@ -354,8 +354,8 @@ func TeamNode(orgID, teamID int64) string {
 }
 
 // ParseRepoNode is the inverse of NodeInRepo (and of TeamNode, with the
-// organisation's ID in place of the repository's). It accepts only the
-// [0, repositoryID, ID] shape; the other prefixes have no parser yet.
+// organisation's ID in place of the repository's). It accepts only the shape
+// NodeInRepo gives the kind; the other prefixes have no parser yet.
 func ParseRepoNode(id string) (kind Kind, repoID, entityID int64, err error) {
 	prefix, body, ok := strings.Cut(id, "_")
 	if !ok || prefix == "" {
@@ -365,8 +365,8 @@ func ParseRepoNode(id string) (kind Kind, repoID, entityID int64, err error) {
 	if err != nil {
 		return "", 0, 0, fmt.Errorf("%w: %q: %w", ErrNodeID, id, err)
 	}
-	if len(raw) < 3 || raw[0] != msgpack.Array3 || raw[1] != 0x00 {
-		return "", 0, 0, fmt.Errorf("%w: %w: %q is not a [0, repository, id] MessagePack array", ErrNodeID, ErrNodeTemplate, id)
+	if len(raw) < 3 || raw[0] != msgpack.Array3 || raw[1] != firstInRepo(Kind(prefix)) {
+		return "", 0, 0, fmt.Errorf("%w: %w: %q is not a [%d, repository, id] MessagePack array", ErrNodeID, ErrNodeTemplate, id, firstInRepo(Kind(prefix)))
 	}
 	repo, rest, err := msgpack.ReadUint(raw[2:])
 	if err != nil {

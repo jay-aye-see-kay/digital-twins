@@ -1,42 +1,92 @@
 package story
 
 import (
+	"cmp"
+	"slices"
+
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
-// GitHub Actions as a check source (card 146): a story says what Actions
-// did, as Actions' bot, which the twin never does by itself:
+// GitHub Actions (docs/actions.md): a story says that a workflow ran, with the
+// jobs its file plans, and plays the runner. The twin queues and skips the jobs:
 //
-//	w.Repo("acme/api").Workflow(".github/workflows/ci.yml", "CI").
-//		Run(sha, "pull_request").Job("build").Succeeds()
+//	ci := w.Repo("acme/api").Workflow(".github/workflows/ci.yml", "CI").Plans("build", "lint")
+//	run := ci.Run(sha, "pull_request")
+//	run.Job("build").Steps("compile").Starts().Succeeds()
+//	run.Job("lint").Fails()
 //
-// A run is a workflow run (an Actions check suite), and each of its jobs a
-// check run in it, with steps.
+// A run is a workflow run (an Actions check suite), and each of its jobs a check
+// run in it, with steps.
 
-// WorkflowRef is a repository's workflow, by its file and name.
+// The runner a story's jobs are on, and what they ask for, unless told
+// otherwise: made up, after GitHub's own.
+const (
+	runnerLabel = "ubuntu-latest"
+	runnerGroup = "GitHub Actions"
+)
+
+// WorkflowRef is a repository's workflow, by its file and name, with the jobs its
+// next run plans.
 type WorkflowRef struct {
 	repo       *RepoRef
 	path, name string
+	actor      string
+	branch     string
+	plan       prdomain.Plan
 }
 
-// Workflow refers to a workflow of the repository.
+// Workflow refers to a workflow of the repository. Its runs are triggered by the
+// repository handle's actor.
 func (r *RepoRef) Workflow(path, name string) *WorkflowRef {
-	return &WorkflowRef{repo: r, path: path, name: name}
+	return &WorkflowRef{repo: r, path: path, name: name, actor: r.actor}
+}
+
+// By sets who triggers its runs from now on.
+func (wf *WorkflowRef) By(actor string) *WorkflowRef {
+	wf.actor = actor
+	return wf
+}
+
+// On sets the branch or tag its runs are for from now on. Without it, a run is
+// for the branch whose tip its commit is.
+func (wf *WorkflowRef) On(branch string) *WorkflowRef {
+	wf.branch = branch
+	return wf
+}
+
+// Plans sets the jobs of its runs from now on: each on ubuntu-latest, needing
+// nothing, its key its name.
+func (wf *WorkflowRef) Plans(names ...string) *WorkflowRef {
+	wf.plan = nil
+	for _, name := range names {
+		wf.plan = append(wf.plan, prdomain.PlannedJob{Key: name, Name: name, Labels: []string{runnerLabel}})
+	}
+	return wf
+}
+
+// PlansJobs is Plans with all there is to say of each job. A job without a name
+// has its key's, and one without labels is on ubuntu-latest.
+func (wf *WorkflowRef) PlansJobs(jobs ...prdomain.PlannedJob) *WorkflowRef {
+	wf.plan = slices.Clone(jobs)
+	for i, j := range wf.plan {
+		wf.plan[i].Name = cmp.Or(j.Name, j.Key)
+		if j.Labels == nil {
+			wf.plan[i].Labels = []string{runnerLabel}
+		}
+	}
+	return wf
 }
 
 // WorkflowRunRef is a workflow run: GitHub Actions' check suite.
 type WorkflowRunRef struct {
 	wf    *WorkflowRef
-	run   prdomain.WorkflowRun
-	sha   string
 	suite int64
 }
 
-// Run has the workflow run on a commit for an event, with the next run
-// number and the title GitHub would show without a run-name
-// (prdomain.DefaultDisplayTitle).
+// Run has the workflow run on a commit for an event, with the title GitHub would
+// show without a run-name (prdomain.DefaultDisplayTitle).
 func (wf *WorkflowRef) Run(sha, event string) *WorkflowRunRef {
 	pd, ok := wf.repo.w.replayed("run " + wf.path + " of " + wf.repo.name + " in")
 	if !ok {
@@ -57,16 +107,17 @@ func (wf *WorkflowRef) RunTitled(sha, event, title string) *WorkflowRunRef {
 	if !ok {
 		return &WorkflowRunRef{wf: wf}
 	}
-	run := prdomain.WorkflowRun{
-		Path: wf.path, Name: wf.name, Event: event, RunNumber: pd.NextRunNumber(wf.repo.name, wf.path),
-		RunAttempt: 1, DisplayTitle: title,
+	branch := wf.branch
+	if branch == "" {
+		if branch, ok = pd.BranchAt(wf.repo.name, sha); !ok {
+			wf.repo.w.failf("Workflow.Run: %s is the tip of no branch of %s, or of several: say which with On", sha, wf.repo.name)
+			return &WorkflowRunRef{wf: wf}
+		}
 	}
-	return wf.attempt(sha, run)
-}
-
-func (wf *WorkflowRef) attempt(sha string, run prdomain.WorkflowRun) *WorkflowRunRef {
-	ev := wf.repo.w.emitEvent(orgdomain.ActionsBot, prdomain.CheckSuiteCreated{Repo: wf.repo.name, HeadSHA: sha, WorkflowRun: &run})
-	ref := &WorkflowRunRef{wf: wf, run: run, sha: sha}
+	ev := wf.repo.w.emitEvent(wf.actor, prdomain.WorkflowRunRequested{
+		Repo: wf.repo.name, Path: wf.path, Name: wf.name, Event: event, SHA: sha, Branch: branch, Title: title, Jobs: wf.plan,
+	})
+	ref := &WorkflowRunRef{wf: wf}
 	if ev.Seq != 0 {
 		ref.suite = ids.Child(ev.Seq, 1)
 	}
@@ -76,26 +127,27 @@ func (wf *WorkflowRef) attempt(sha string, run prdomain.WorkflowRun) *WorkflowRu
 // SuiteID is the run's check suite's database ID, 0 if it wasn't made.
 func (r *WorkflowRunRef) SuiteID() int64 { return r.suite }
 
-// JobRef is a job of a workflow run: GitHub Actions' check run.
+// JobRef is a job of a workflow run, GitHub Actions' check run, and the runner
+// it is on.
 // Its steps, if any, are named before the first lifecycle step; Starts
 // runs the first, Succeeds completes them all successfully, and Fails
 // fails the last after the others succeed.
 type JobRef struct {
-	run   *WorkflowRunRef
-	name  string
-	steps []string
-	id    int64
+	run     *WorkflowRunRef
+	name    string
+	steps   []string
+	started bool
 	// last is the steps as last reported, whose start times later reports
 	// keep.
 	last []prdomain.CheckStep
 }
 
-// Job starts telling a job of the run.
+// Job is a job of the run, by its name.
 func (r *WorkflowRunRef) Job(name string) *JobRef { return &JobRef{run: r, name: name} }
 
 // Steps names the job's steps.
 func (j *JobRef) Steps(names ...string) *JobRef {
-	if j.id != 0 {
+	if j.started {
 		j.run.wf.repo.w.failf("Job.Steps must come before the job reports")
 		return j
 	}
@@ -103,8 +155,20 @@ func (j *JobRef) Steps(names ...string) *JobRef {
 	return j
 }
 
-// ID is the job's check run's database ID, 0 until it is created.
-func (j *JobRef) ID() int64 { return j.id }
+// ID is the job's check run's database ID. The story fails if GitHub hasn't
+// queued or skipped the job.
+func (j *JobRef) ID() int64 {
+	w := j.run.wf.repo.w
+	pd, ok := w.replayed("job " + j.name + " of " + j.run.wf.path + " in")
+	if !ok {
+		return 0
+	}
+	id, ok := pd.WorkflowJob(j.run.wf.repo.name, j.run.suite, j.name)
+	if !ok {
+		w.failf("Job: %s of %s isn't in the plan, or needs a job that isn't over", j.name, j.run.wf.path)
+	}
+	return id
+}
 
 // stepsAt are the job's steps with the last one in state, the ones before
 // it succeeded and the ones after queued, at the cursor: a step keeps the
@@ -132,33 +196,25 @@ func (j *JobRef) stepsAt(state prdomain.CheckStatus, conclusion prdomain.CheckCo
 	return out
 }
 
-// report creates the job, or updates it, with a status, a conclusion and
-// its steps. Settle first so the steps use the time of this report, not
-// that of a held-back creation.
+// report updates the job with a status, a conclusion and its steps, and says
+// which runner it is on when that starts it. Settle first so the steps use the
+// time of this report, not that of a held-back creation.
 func (j *JobRef) report(status prdomain.CheckStatus, conclusion prdomain.CheckConclusion, last int) *JobRef {
 	w := j.run.wf.repo.w
 	w.settle()
+	id := j.ID()
 	if !w.ok() {
 		return j
 	}
-	steps := j.stepsAt(status, conclusion, last)
-	if j.id == 0 {
-		ev := w.emitEvent(orgdomain.ActionsBot, prdomain.CheckRunCreated{
-			Repo: j.run.wf.repo.name, HeadSHA: j.run.sha, Name: j.name, Status: status, Conclusion: conclusion,
-			CheckSuite: j.run.suite, Steps: steps,
-		})
-		j.id = ev.Seq
-		return j
+	up := prdomain.CheckRunUpdated{
+		Repo: j.run.wf.repo.name, Run: id, Status: status, Conclusion: conclusion, Steps: j.stepsAt(status, conclusion, last),
 	}
-	w.emit(orgdomain.ActionsBot, prdomain.CheckRunUpdated{
-		Repo: j.run.wf.repo.name, Run: j.id, Status: status, Conclusion: conclusion, Steps: steps,
-	})
+	if !j.started {
+		up.Runner = &prdomain.JobRunner{ID: 1, Name: runnerGroup + " 1", GroupName: runnerGroup}
+		j.started = true
+	}
+	w.emit(orgdomain.ActionsBot, up)
 	return j
-}
-
-// Queues creates the job queued, its steps queued.
-func (j *JobRef) Queues() *JobRef {
-	return j.report(prdomain.CheckQueued, "", -1)
 }
 
 // Starts has the job in progress, at its first step.

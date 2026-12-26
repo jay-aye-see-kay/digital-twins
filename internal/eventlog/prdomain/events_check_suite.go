@@ -53,16 +53,12 @@ var (
 // CheckSuiteCreated is an App creating its check suite for a commit, queued
 // and with no runs. Its database ID is ids.Child(sequence, 1).
 //
-// GitHub Actions' suites (card 146) are its workflow run attempts: told by
-// orgdomain.ActionsBot through the seed or the control plane, each with its
-// WorkflowRun, which no other App's suite has. A commit may have many of
-// them, one per workflow run (believed: a workflow per event that triggers
-// it), so they aren't the App's one suite for the commit that a run of
-// another App joins.
+// GitHub Actions' suites aren't made by it: each is a workflow run's
+// (WorkflowRunRequested). A commit may have many of them, one per run, so they
+// aren't the App's one suite for the commit that a run of another App joins.
 type CheckSuiteCreated struct {
-	Repo        string       `json:"repo"`
-	HeadSHA     string       `json:"head_sha"`
-	WorkflowRun *WorkflowRun `json:"workflow_run,omitempty"`
+	Repo    string `json:"repo"`
+	HeadSHA string `json:"head_sha"`
 }
 
 // EventType implements eventlog.Payload.
@@ -115,6 +111,7 @@ type checkSuite struct {
 	app          string // the App's slug, case-folded
 	sha          string // its head commit
 	workflow     string // an Actions suite's workflow file, else ""
+	plan         Plan   // an Actions suite's jobs, else nil
 	triggerActor string // the actor of the event that first created the suite, case-folded
 	// runs are the suite's runs, oldest first.
 	runs []int64
@@ -155,7 +152,8 @@ func SuiteConclusionPrecedence() []CheckConclusion {
 // else completed with the most severe of their conclusions by
 // SuiteConclusionPrecedence. A rerequested suite reads queued, with no
 // conclusion, whatever its runs say. The domain and the projection both ask
-// it, so the rule exists once.
+// it, so the rule exists once. A suite of GitHub Actions' has its workflow run's
+// state instead (Plan.State).
 func SuiteState(latest []SuiteRun, rerequested bool) (CheckStatus, CheckConclusion) {
 	if rerequested {
 		return CheckQueued, ""
@@ -201,6 +199,10 @@ func (r *checkRun) runNow(at time.Time) SuiteRun {
 // suiteStatus is a suite's status at a moment, for the rerequest rules.
 func (cs *checkState) suiteStatus(id int64, at time.Time) CheckStatus {
 	s := cs.suite[id]
+	if s.isActions() {
+		status, _ := s.plan.State(cs.jobs(s, &at))
+		return status
+	}
 	seen := map[string]bool{}
 	var latest []SuiteRun
 	for _, id := range slices.Backward(s.runs) {
@@ -223,11 +225,8 @@ func (p CheckSuiteCreated) check(d *Domain, ev eventlog.Event) error {
 	if _, ok := d.git(a.rs).Commit(p.HeadSHA); !ok {
 		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.HeadSHA, p.Repo)
 	}
-	if actions := orgdomain.IsActions(ev.Actor); actions != (p.WorkflowRun != nil) {
-		return fmt.Errorf("%w: a check suite has a workflow run exactly when GitHub Actions makes it", eventlog.ErrInvalid)
-	}
-	if p.WorkflowRun != nil {
-		return a.rs.checks().checkWorkflowRun(p.WorkflowRun)
+	if orgdomain.IsActions(ev.Actor) {
+		return fmt.Errorf("%w: a check suite of GitHub Actions' is a workflow run's (%s)", eventlog.ErrInvalid, TypeWorkflowRunRequested)
 	}
 	if id, ok := a.rs.checks().suites[suiteKey{appSlug(ev.Actor), p.HeadSHA}]; ok {
 		return fmt.Errorf("%w: suite %d", ErrCheckSuiteExists, id)
@@ -236,13 +235,7 @@ func (p CheckSuiteCreated) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p CheckSuiteCreated) apply(d *Domain, ev eventlog.Event) {
-	cs := d.state(p.Repo).checks()
-	if p.WorkflowRun == nil {
-		cs.addSuite(suiteKey{appSlug(ev.Actor), p.HeadSHA}, ids.Child(ev.Seq, 1), ev.Actor)
-		return
-	}
-	cs.suite[ids.Child(ev.Seq, 1)] = &checkSuite{app: orgdomain.ActionsApp, sha: p.HeadSHA, workflow: p.WorkflowRun.Path, triggerActor: fold(ev.Actor)}
-	cs.addWorkflowRun(p.WorkflowRun)
+	d.state(p.Repo).checks().addSuite(suiteKey{appSlug(ev.Actor), p.HeadSHA}, ids.Child(ev.Seq, 1), ev.Actor)
 }
 
 // rerequestAccess is who may rerequest a run or suite of app (believed,
@@ -420,6 +413,9 @@ type CheckSuiteInfo struct {
 	TriggerActor string
 	Runs         []int64
 	Rerequested  bool
+	// Plan and Jobs are a workflow run's, as its events left them.
+	Plan Plan
+	Jobs RunJobs
 }
 
 // CheckSuites returns what the index says of a repository's check suites,
@@ -431,7 +427,10 @@ func (d *Domain) CheckSuites(repo string) map[int64]CheckSuiteInfo {
 	}
 	out := map[int64]CheckSuiteInfo{}
 	for id, s := range rs.check.suite {
-		out[id] = CheckSuiteInfo{App: s.app, Workflow: s.workflow, HeadSHA: s.sha, TriggerActor: s.triggerActor, Runs: slices.Clone(s.runs), Rerequested: s.rerequested}
+		out[id] = CheckSuiteInfo{
+			App: s.app, Workflow: s.workflow, HeadSHA: s.sha, TriggerActor: s.triggerActor, Runs: slices.Clone(s.runs), Rerequested: s.rerequested,
+			Plan: s.plan, Jobs: rs.check.jobs(s, nil),
+		}
 	}
 	return out
 }

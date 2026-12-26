@@ -291,10 +291,16 @@ func (r *Reader) pullsAtHead(ctx context.Context, v Viewer, repoID int64, sha st
 	if err != nil {
 		return nil, err
 	}
+	return e.pullsWhere(ctx, `p.repo_id = ? AND p.head_repo_id IS p.repo_id
+		AND i.state = 'open' AND (`+shownHeadSHA+`) = ? ORDER BY p.number`, repoID, sha)
+}
+
+// pullsWhere are the pull requests the viewer can see that a condition keeps, in
+// the order it ends with.
+func (e *env) pullsWhere(ctx context.Context, cond string, args ...any) ([]Pull, error) {
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (pullRow, error) { return scanPull(rows.Scan) },
-		`SELECT `+pullColumns+` `+pullFrom+` WHERE `+orgproj.RepoVisible+` AND p.repo_id = ? AND p.head_repo_id IS p.repo_id
-		AND i.state = 'open' AND (`+shownHeadSHA+`) = ? ORDER BY p.number`,
-		orgproj.AccessKey(ctx, e.v), repoID, sha)
+		`SELECT `+pullColumns+` `+pullFrom+` WHERE `+orgproj.RepoVisible+` AND `+cond,
+		append([]any{orgproj.AccessKey(ctx, e.v)}, args...)...)
 	if err != nil {
 		return nil, err
 	}

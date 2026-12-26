@@ -29,7 +29,7 @@ Buildkite's REST API is described, and every endpoint it documents has a route t
 - `internal/buildkite/rest`: the route table, its matcher and `Unimplemented`; `gen`, `restdesc` (reads the description, validates it with ogen's parser, checks a body against a schema) and `docpages` (reads the pages).
 - `gen:buildkite` in `mise.toml`, and its lines in `scripts/gen-check.sh` (run: exit 0).
 
-**Tests.** A documented endpoint with no operation is named, which a second test proves by taking each away in turn; an operation no page has must say why. Scopes, statuses and quoted errors equal the page's. Every example answer and sent body of a described operation fits its schema, but one, broken on the page itself (`pipelines#create-a-visual-step-pipeline`; its readable steps were used by hand). Each field's page names it, and `x-believed` is there exactly when an answer's type or null has no evidence. Every `api.buildkite.com` address in the examples has a route, but two that are no endpoint. No existing assertion changed.
+**Tests.** The description is compared with the pages both ways, and broken on purpose in 66 ways, each of which is seen. What they see and what they don't is in [the design](../../docs/buildkite.md#the-description). No existing assertion of the repository changed.
 
 **Decisions**
 
@@ -42,7 +42,7 @@ Buildkite's REST API is described, and every endpoint it documents has a route t
 
 **For later cards**
 
-- K2: in a trial, ogen v1.25.0 generated the whole description and the result compiled, after [two changes](../../docs/buildkite.md#the-description) that K2's trim must make: the builds lists' `branch[]`, `commit[]` and `state[]`, and an agent's `job`. The trial isn't a test. `go-faster/yaml` is now a direct dependency.
+- K2: in a trial, ogen v1.25.0 generated the whole description and the result compiled, after [three changes](../../docs/buildkite.md#the-description) that K2's trim must make: the builds lists' `branch[]`, `commit[]` and `state[]`, an agent's `job`, and the default `{}`. The trial isn't a test. `go-faster/yaml` is now a direct dependency.
 - K3: the slug rules are a partial the pages include (`platform/_deriving_a_pipeline_slug_from_the_pipelines_name.md`), not copied. `POST pipelines` and `POST queues` are each one operation for two sections of the pages.
 - K4: `concurrency` can now be a map (`limit`, `group`, `method`, `cancel_in_progress`).
 - K5: the shape of the IDs is in the design's "IDs" and K2.
@@ -52,3 +52,13 @@ Buildkite's REST API is described, and every endpoint it documents has a route t
 **Network.** Two anonymous clones of `github.com/buildkite/docs`, and one `git fetch` of this repository. No API of GitHub's or Buildkite's.
 
 `mise run verify` exit 0. Fidelity total unmoved by this card, 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained); no recording changed. Nothing the agreement suite selects, samples or skips changed, and no mutants were run.
+
+### After the review
+
+An independent review confirmed the paths, scopes, types and router, and found that the first version of this Outcome claimed more for the tests than they did: of its 22 deliberate errors 14 passed. Second commit:
+
+- **Missing refusals**, documented in prose: queue metrics' 404, the three artifact lists' 422, the three GitHub webhook operations' 404, two bodies of a queue update's 422, and `No organization found` on every operation under an organisation.
+- **A documented body refused**: `hostedAgents` now takes a recommendation's `macosVersion`.
+- **Found by the new tests, not the review**: `queues/list-queue-recommendations` was described as a paginated list, and its page says it isn't one.
+- **Added**: no token for the catalogue, the analytics description and `/v2/meta`; the rate-limit headers; the values, defaults and maximums the pages give parameters and requests. A `minimum: 1` on `page`, which no page has, is gone. A percent-encoded literal in a path matches.
+- **Tests**: the kinds of error the review listed are all in `mistakes_test.go` (a parameter dropped, invented or retyped; `per_page`'s default and maximum; a field removed or retyped; a value replaced; `required` changed; a status added; an answer's schema removed; `Link` removed), with others. The review's own 22 weren't handed over, so these are rewritten from its list. Whether an operation is described no longer hangs on its 429: the slice's pages are listed.

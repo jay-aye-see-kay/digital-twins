@@ -5,7 +5,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -22,7 +21,7 @@ func TestActionsGraphQL(t *testing.T) {
 	f := readBase(t)
 	const q = `{ repository(owner: "acme", name: "api") { pullRequest(number: 11) { commits(last: 1) { nodes { commit {
   checkSuites(first: 1) { totalCount nodes {
-    id status conclusion
+    id status conclusion creator { login }
     app { id databaseId slug name url description createdAt updatedAt }
     workflowRun { id databaseId runNumber runAttempt event displayTitle url resourcePath createdAt updatedAt
       checkSuite { id }
@@ -42,7 +41,7 @@ func TestActionsGraphQL(t *testing.T) {
 	runID, jobID := int(num(run["databaseId"])), int(num(job["databaseId"]))
 	jobPath := fmt.Sprintf("/acme/api/actions/runs/%d/job/%d", runID, jobID)
 	r.want(t, fmt.Sprintf(`{"repository":{"pullRequest":{"commits":{"nodes":[{"commit":{"checkSuites":{"totalCount":2,"nodes":[{
-  "id":%[1]q,"status":"COMPLETED","conclusion":"SUCCESS",
+  "id":%[1]q,"status":"COMPLETED","conclusion":"SUCCESS","creator":{"login":"alice"},
   "app":{"id":"MDM6QXBwMTUzNjg=","databaseId":15368,"slug":"github-actions","name":"GitHub Actions","url":"https://help.github.com/en/actions",
     "description":"Automate your workflow from idea to production","createdAt":"2018-07-30T09:30:17Z","updatedAt":"2024-04-10T20:33:16Z"},
   "workflowRun":{"id":%[2]q,"databaseId":%[3]d,"runNumber":2,"runAttempt":1,"event":"pull_request","displayTitle":"Serve /metrics from the router",
@@ -136,9 +135,9 @@ func TestActionsPrivateNodes(t *testing.T) {
 	const ops = `repository(owner: "acme", name: "ops")`
 	ref := f.ask(world.Alice, `{ `+ops+` { ref(qualifiedName: "main") { target { oid } } } }`)
 	sha := str(lookup(ref.Data, "repository", "ref", "target", "oid"))
-	f.append(fmt.Sprintf(`{"actor":%q,"type":"check_suite_created","payload":{"repo":"acme/ops","head_sha":%q,"workflow_run":{`+
-		`"path":%q,"name":"Operations CI","event":"push","run_number":1,"run_attempt":1,"display_title":"Initialize ops"}}}`,
-		orgdomain.ActionsBot, sha, ".github/workflows/ci #100%?.yaml"))
+	f.append(fmt.Sprintf(`{"actor":%q,"type":"workflow_run_requested","payload":{"repo":"acme/ops","sha":%q,"branch":"main",`+
+		`"path":%q,"name":"Operations CI","event":"push","title":"Initialize ops","jobs":[{"key":"check","name":"check","labels":["ubuntu-latest"]}]}}`,
+		world.Alice, sha, ".github/workflows/ci #100%?.yaml"))
 	r := f.ask(world.Alice, fmt.Sprintf(`{ %s { object(oid: %q) { ... on Commit {
 		checkSuites(first: 1) { nodes { workflowRun { id workflow { id } } } }
 	} } } }`, ops, sha))

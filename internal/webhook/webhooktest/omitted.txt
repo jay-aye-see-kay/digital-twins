@@ -568,6 +568,8 @@ webhook-team-removed-from-repository.repository.role_name whose it is, the team'
 webhook-team-removed-from-repository.repository.public the schema has no word on it, and private and visibility say it (docs/webhooks.md, open question W117)
 webhook-team-removed-from-repository.repository.owner.email which of an account's addresses it is isn't documented (docs/webhooks.md, open question W57)
 webhook-team-removed-from-repository.repository.owner.deleted REST doesn't serve it: no capture has shown it
+?integration.client_id the built-in GitHub Actions App's isn't known (docs/domain-checks.md, open question C13)
+?webhook-check-suite-*.check_suite.app.client_id the built-in GitHub Actions App's isn't known (docs/domain-checks.md, open question C13)
 issue.pull_request only a pull request's issue has it (captured: issues-rest), and neither end of a link is one
 issue.draft only a pull request's issue has it (captured: issues-rest), and neither end of a link is one
 issue.body_html only for a media type that asks for it
