@@ -15,6 +15,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/apptest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -58,26 +59,14 @@ func redeliver(f *fixture, jwt string, id int64) reply {
 }
 
 // newDownApp is an App that isn't running, so that connections to its URL are
-// refused, until up starts it there. Its port is one of ::1's, if there is one,
-// where the other tests' servers don't look for theirs meanwhile.
+// refused, until up starts it there.
 func newDownApp(t *testing.T) (app *hookApp, url string, up func()) {
 	t.Helper()
-	listen := func(at string) (net.Listener, error) { return new(net.ListenConfig).Listen(t.Context(), "tcp", at) }
-	l, err := listen("[::1]:0")
-	if err != nil {
-		l, err = listen("127.0.0.1:0")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	at := l.Addr().String()
-	if err := l.Close(); err != nil {
-		t.Fatal(err)
-	}
+	at := testaddr.Free(t)
 	app = &hookApp{t: t}
 	return app, "http://" + at, func() {
 		t.Helper()
-		l, err := listen(at)
+		l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", at)
 		if err != nil {
 			t.Fatal(err)
 		}
