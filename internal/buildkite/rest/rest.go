@@ -126,6 +126,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	path := r.URL.EscapedPath()
 	op, ok := h.routes.match(r.Method, path)
+	if !ok {
+		op, ok = onNoPage(r.Method, path)
+	}
 	x := &exchange{op: op, api: origin.URL(r, h.URL), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header(), asked: r, configured: &h.configured}
 	ctx := context.WithValue(r.Context(), exchangeKey{}, x)
 	r = r.WithContext(ctx)
@@ -168,6 +171,11 @@ func (h *Handler) byHand(ctx context.Context, op operation) error {
 	return nil
 }
 
+// viewTeams is a scope that six operations' pages ask for, and that the page of scopes
+// lacks. A 403 for it would be one that nobody can do anything about, and that Buildkite
+// surely doesn't give everybody.
+const viewTeams = "view_teams"
+
 // admit is what comes before every operation, and its refusals in their order. The
 // pages have the scope before what a token reaches (docs/buildkite.md, B57); the
 // rest of the order is believed.
@@ -181,6 +189,9 @@ func (h *Handler) admit(x *exchange, r *http.Request) error {
 	if err := h.within(x); err != nil {
 		return err
 	}
+	if slices.Contains(x.op.scopes, viewTeams) {
+		return x.notImplemented("its page asks for the scope `" + viewTeams + "`, which no token can be given")
+	}
 	if !x.token.Has(x.op.scopes) {
 		return x.fail(http.StatusForbidden, msgForbidden)
 	}
@@ -188,13 +199,21 @@ func (h *Handler) admit(x *exchange, r *http.Request) error {
 		return x.fail(http.StatusNotFound, msgNoOrganization)
 	}
 	if !x.op.served {
-		return x.notImplemented("")
+		return x.notImplemented(x.op.note)
 	}
 	return x.checkQuery(r.URL.RawQuery)
 }
 
 // anyKey is a parameter such as meta_data[some-key].
 var anyKey = regexp.MustCompile(`^(\w+)\[[^\[\]]+\]$`)
+
+// unblockFields is whether a parameter is one that Buildkite's own Go client sends as it
+// unblocks a job, by a slip: the fields of the body, as Go prints a map. The body has them
+// too, so it says nothing, and Buildkite has to be ignoring it for that client to work
+// (believed; K39).
+func unblockFields(op operation, name string) bool {
+	return name == "Fields" && strings.HasPrefix(op.path, "/v2/organizations/") && strings.HasSuffix(op.path, "/jobs/{job.id}/unblock")
+}
 
 // checkQuery refuses a query that can't be read, and a parameter that no page has for
 // the operation, by name: leaving a filter out in silence would list everything. No
@@ -205,6 +224,9 @@ func (x *exchange) checkQuery(raw string) error {
 	}
 	var unknown []string
 	for _, name := range slices.Sorted(maps.Keys(x.query)) {
+		if unblockFields(x.op, name) {
+			continue
+		}
 		if !slices.Contains(x.op.query, name) && !slices.Contains(x.op.query, anyKey.ReplaceAllString(name, "$1[*]")) {
 			unknown = append(unknown, "`"+name+"`")
 		}
