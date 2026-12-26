@@ -153,14 +153,15 @@ func RepositoryInvitationNode(repoID, invitationID int64) string {
 // database ID. For example, user 1 (mojombo) is "MDQ6VXNlcjE=", "04:User1",
 // and organisation 81 is "MDEyOk9yZ2FuaXphdGlvbjgx", "012:Organization81"
 // (captured, org-users). GitHub's oldest accounts keep them, in both APIs
-// (card 086). typeName is GitHub's: "User", "Organization", "Bot" or "App".
+// (card 086). typeName is GitHub's: "User", "Organization", "Repository",
+// "Bot" or "App".
 func LegacyNode(typeName string, databaseID int64) string {
 	return base64.StdEncoding.EncodeToString(fmt.Appendf(nil, "0%d:%s%d", len(typeName), typeName, databaseID))
 }
 
-// LegacyKind is the kind of a legacy account or App type name, ok false
-// for types whose legacy IDs the twin doesn't read. Bot ("03:Bot") and App
-// ("03:App") are believed.
+// LegacyKind is the kind of a legacy account, App or repository type name, ok
+// false for types whose legacy IDs the twin doesn't read. Bot ("03:Bot") and
+// App ("03:App") are believed.
 func LegacyKind(typeName string) (Kind, bool) {
 	switch typeName {
 	case "User":
@@ -171,11 +172,15 @@ func LegacyKind(typeName string) (Kind, bool) {
 		return Bot, true
 	case "App":
 		return App, true
+	case "Repository":
+		return Repository, true
 	}
 	return "", false
 }
 
-// parseLegacy reads a legacy account or App ID, ok false if id isn't one.
+// parseLegacy reads a legacy account, App or repository ID, ok false if id
+// isn't one. A repository's must be written as LegacyNode writes it: nothing
+// shows GitHub taking another spelling (base64 with a line break in it, say).
 func parseLegacy(id string) (Kind, int64, bool) {
 	raw, err := base64.StdEncoding.DecodeString(id)
 	if err != nil {
@@ -191,12 +196,15 @@ func parseLegacy(id string) (Kind, int64, bool) {
 	if !ok || err != nil || db <= 0 || strconv.FormatInt(db, 10) != rest[n:] {
 		return "", 0, false
 	}
+	if kind == Repository && id != LegacyNode(rest[:n], db) {
+		return "", 0, false
+	}
 	return kind, db, true
 }
 
-// ParseNode is the inverse of Node, and of LegacyNode for an account or App:
-// GitHub resolves these IDs in either format (believed; the backlog's
-// graphql-legacy-node-ids has a repository's legacy ID resolving, observed).
+// ParseNode is the inverse of Node, and of LegacyNode for an account, an App
+// or a repository: GitHub resolves these IDs in either format (observed for a
+// repository, docs/domain.md "Identifiers"; believed for the others).
 func ParseNode(id string) (Kind, int64, error) {
 	if kind, n, ok := parseLegacy(id); ok {
 		return kind, n, nil
