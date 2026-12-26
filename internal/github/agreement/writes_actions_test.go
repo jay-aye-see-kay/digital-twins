@@ -74,8 +74,8 @@ func TestActionsCancelsReadBackAcrossAPIs(t *testing.T) {
 	}
 }
 
-// TestActionsDeletesReadBackAcrossAPIs (card 309): a run deleted is found by neither
-// API, alone or in its workflow's list, and a workflow turned off and on reads the same
+// TestActionsDeletesReadBackAcrossAPIs (cards 309 and 317): a run whose logs are deleted
+// reads the same in both APIs, a run deleted is found by neither, alone or in its workflow's list, and a workflow turned off and on reads the same
 // in both, in each REST version.
 func TestActionsDeletesReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()
@@ -94,6 +94,8 @@ func TestActionsDeletesReadBackAcrossAPIs(t *testing.T) {
 		}
 		w.send(http.MethodPost, fmt.Sprintf("runs/%d/force-cancel", run), version, http.StatusAccepted)
 		entityAgrees(t, w.en, w.entities["workflow's runs"], workflow, w.viewers...)
+		w.send(http.MethodDelete, fmt.Sprintf("runs/%d/logs", run), version, http.StatusNoContent)
+		w.reads(run, "completed", "cancelled")
 		w.send(http.MethodDelete, fmt.Sprintf("runs/%d", run), version, http.StatusNoContent)
 		for _, name := range []string{"workflow run", "workflow run's jobs"} {
 			gone := w.entities[name]
