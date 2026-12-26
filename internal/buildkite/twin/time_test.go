@@ -4,15 +4,19 @@ import (
 	"bytes"
 	"fmt"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -48,15 +52,15 @@ func (m mover) kept(t *testing.T) (log string, builds []buildproj.Build, of map[
 	return saved.String(), builds, of
 }
 
-// TestOneJumpAndSmallSteps: builds that random things happen to over weeks are the same
-// whether the clock jumps from one to the next, goes there in small steps with reads
-// between them, or the log is loaded again at the end.
+// TestOneJumpAndSmallSteps: builds that random things happen to over weeks, half of them run
+// by random rules, are the same whether the clock jumps from one to the next, goes there in
+// small steps with reads between them, or the log is loaded again at the end.
 func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one story
 	t.Parallel()
 	kinds := map[eventlog.Type]int{}
 	for run := range 8 {
 		w := story.New(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)).User("ann@acme.test", "Ann")
-		w.Organization("acme", "Acme", "ann@acme.test").Cluster("Linux", "small").Pipeline("P", "Linux", "git@github.com:acme/api.git", `steps:
+		w.Organization("acme", "Acme", "ann@acme.test").Cluster("Linux", "small").Agent("ci-0", "Linux").Agent("ci-1", "Linux").Pipeline("P", "Linux", "git@github.com:acme/api.git", `steps:
   - {command: a, timeout_in_minutes: 30, retry: {automatic: [{exit_status: -1}, {exit_status: 1, limit: 1}]}}
   - {command: b, soft_fail: true}
   - {block: c, blocked_state: failed}
@@ -107,6 +111,9 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
 			}
 			_, builds, of := jumps.kept(t)
 			actor, p := anything(r, builds, of)
+			if run%2 == 1 && r.IntN(4) == 0 {
+				actor, p = ruling(r)
+			}
 			answers := [2]string{}
 			for i, m := range []mover{jumps, small} {
 				m.move(d)
@@ -146,12 +153,65 @@ func TestOneJumpAndSmallSteps(t *testing.T) { //nolint:gocognit,funlen // one st
 		}
 	}
 	for _, kind := range []eventlog.Type{
+		runners.TypeScripted, runners.TypeCleared, builddomain.TypeStepsUploaded, builddomain.TypeArtifactUploaded, builddomain.TypeAgentPaused,
 		builddomain.TypeJobRetried, builddomain.TypeJobTimedOut, builddomain.TypeJobExpired, builddomain.TypeBuildLifetimeReached, builddomain.TypeJobUnblocked, builddomain.TypeJobCanceled,
 	} {
 		if kinds[kind] < 5 {
 			t.Errorf("%d of %s: %v", kinds[kind], kind, kinds)
 		}
 	}
+}
+
+// ruling is something that a harness does to the runner rules, or an administrator to what
+// they run jobs with.
+func ruling(r *rng.Source) (string, eventlog.Payload) {
+	const ann = "ann@acme.test"
+	agent := builddomain.AgentRef{Organization: "acme", Agent: "ci-" + strconv.Itoa(r.IntN(2))}
+	switch r.IntN(12) {
+	case 0:
+		return eventlog.HarnessActor, runners.Cleared{}
+	case 1:
+		return ann, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Linux", Queue: "small"}
+	case 2, 3:
+		return ann, pipedomain.QueueDispatchResumed{Organization: "acme", Cluster: "Linux", Queue: "small"}
+	case 4, 5:
+		return ann, builddomain.AgentPaused{AgentRef: agent, TimeoutInMinutes: new(1 + r.IntN(30))}
+	case 6:
+		return eventlog.HarnessActor, builddomain.AgentLost{AgentRef: agent}
+	case 7:
+		return ann, builddomain.AgentConnected{Organization: "acme", Name: agent.Agent, Cluster: "Linux"}
+	}
+	return eventlog.HarnessActor, scripted(anyRule(r))
+}
+
+func anyRule(r *rng.Source) runners.Rule[builddomain.Outcome] {
+	rule := runners.Rule[builddomain.Outcome]{StartAfter: int64(r.IntN(300))}
+	if r.IntN(3) == 0 {
+		rule.Times = new(1 + r.IntN(3))
+	}
+	if r.IntN(2) == 0 {
+		rule.Runner = "ci-*"
+	}
+	if r.IntN(5) == 0 {
+		return rule // a runner that is lost
+	}
+	log := blob.Text("ok\n")
+	rule.RunFor, rule.Outcome = new(int64(r.IntN(2000))), &builddomain.Outcome{ExitStatus: new([]int{0, 0, 1, -1}[r.IntN(4)]), Log: &log}
+	what := r.IntN(6)
+	if what < 2 { // or what is uploaded uploads more
+		rule.Times = new(1 + r.IntN(3))
+	}
+	switch what {
+	case 0: // which only one job of a build can
+		rule.Outcome.Uploads = []builddomain.OutcomeSteps{{Definition: "[{command: u, key: u}]"}}
+	case 1:
+		rule.Outcome.Uploads = []builddomain.OutcomeSteps{{Definition: "[{command: v}]", Replace: r.IntN(2) == 0}, {Definition: "[{command: w}]"}}
+	case 2, 3:
+		rule.Outcome.Artifacts = []builddomain.OutcomeFile{{Path: "a", MimeType: "text/plain", Content: &log}, {Path: "b", MimeType: "text/plain", Content: &log}}
+	case 5:
+		rule.Outcome.SignalReason = "agent_refused"
+	}
+	return rule
 }
 
 // anything is something that somebody may do to one of some builds, as they are.

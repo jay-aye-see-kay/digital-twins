@@ -5,7 +5,7 @@
 //
 // It knows no service. A twin tells it which jobs wait, are started and are over
 // (Domain.Wait, Start, Over), from its own domain's Apply, and makes its own events
-// of what is due (Domain.Dues), from its own Wake. What a job ends with, its
+// of what is due (Domain.Next), from its own Wake. What a job ends with, its
 // outcome, is a type of the twin's, O. docs/runners.md has the decisions.
 package runners
 
@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -42,6 +43,10 @@ type Rule[O any] struct {
 	// more.
 	Labels []string `json:"labels,omitempty"`
 	rules.Window
+	// Runner is the runner that takes them, by its name in the service's words, for a twin
+	// whose runners have names: a "*" in it stands for any text (Like). What a job then
+	// waits for, and what empty means, are the twin's to say.
+	Runner string `json:"runner,omitempty"`
 	// StartAfter is how many seconds after the rule and the job meet the job starts:
 	// after it began to wait, or after the rule came into force if that is later.
 	StartAfter int64 `json:"start_after,omitempty"`
@@ -53,14 +58,14 @@ type Rule[O any] struct {
 
 // Matches reports whether the rule matches the job.
 func (r Rule[O]) Matches(j Job) bool {
-	named := r.Name == "" || slices.ContainsFunc(j.Names, func(name string) bool { return like(r.Name, name) })
+	named := r.Name == "" || slices.ContainsFunc(j.Names, func(name string) bool { return Like(r.Name, name) })
 	return named && !slices.ContainsFunc(r.Labels, func(want string) bool {
 		return !slices.ContainsFunc(j.Labels, func(has string) bool { return strings.EqualFold(want, has) })
 	})
 }
 
-// like reports whether s is the pattern, whose every "*" stands for any text.
-func like(pattern, s string) bool {
+// Like reports whether s is the pattern, whose every "*" stands for any text.
+func Like(pattern, s string) bool {
 	parts := strings.Split(pattern, "*")
 	if len(parts) == 1 {
 		return pattern == s
@@ -108,6 +113,17 @@ type Scripted[O any] struct {
 
 // EventType implements eventlog.Payload.
 func (Scripted[O]) EventType() eventlog.Type { return TypeScripted }
+
+// Blobs implements blob.Namer: those of the outcome, if it names any.
+func (p Scripted[O]) Blobs() []blob.Ref {
+	if p.Outcome == nil {
+		return nil
+	}
+	if n, ok := any(*p.Outcome).(blob.Namer); ok {
+		return n.Blobs()
+	}
+	return nil
+}
 
 // Unstepped implements eventlog.Unstepped: a rule isn't a write on the service, so
 // it doesn't move a step clock.

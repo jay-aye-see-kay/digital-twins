@@ -84,6 +84,7 @@ func (p StepsUploaded) apply(d *Domain, ev eventlog.Event) {
 	b.list = p.kept(b)
 	for i, was := range b.made {
 		if was != nil && p.Replace && was.now.State.Pending() {
+			d.withdraw(b, was)
 			b.made[i] = nil
 		}
 	}
@@ -94,5 +95,6 @@ func (p StepsUploaded) apply(d *Domain, ev eventlog.Event) {
 		j.report.Turn = j.report.Turn && !j.now.State.Pending()
 	}
 	b.uploads++
+	d.did(b, j, p.JobRef, p)
 	d.derive(b)
 }

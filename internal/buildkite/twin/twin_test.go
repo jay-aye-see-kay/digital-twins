@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -115,6 +116,33 @@ func tellBuilds(w *story.World) {
 	w.Do(alice, pipedomain.PipelineDeleted{Organization: "late", Pipeline: "short"})
 	tellAgents(w, acme)
 	tellTime(w)
+	tellRules(w)
+}
+
+// tellRules has both events of runner rules, with every option given, and builds that they
+// run: one whole, and one whose job is cancelled as it runs.
+func tellRules(w *story.World) {
+	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
+	ruled := w.Organization("ruled", "Ruled", alice).Cluster("Linux", "small").Agent("ci-1", "Linux").
+		Pipeline("App", "Linux", repository, "steps: [{command: up, key: up, retry: {automatic: {limit: 1}}}]")
+	log, file := blob.Text("--- <a>\n"), blob.Content{Ref: blob.NewRef([]byte{0xff, 0})}
+	w.Do(eventlog.HarnessActor, scripted(runners.Rule[builddomain.Outcome]{
+		Name: "up", Labels: []string{"pipeline=app"}, Times: new(1), Runner: "ci-*", StartAfter: 1, RunFor: new(int64(2)),
+		Outcome: &builddomain.Outcome{ExitStatus: new(1), Signal: "SIGTERM", SignalReason: "agent_stop", Log: &log,
+			Uploads:   []builddomain.OutcomeSteps{{Definition: "[{command: b, key: b}]"}, {Definition: "[{command: c}]", Replace: true}},
+			Artifacts: []builddomain.OutcomeFile{{Path: "a/b", MimeType: "x/y", Content: &file, SHA1Sum: "da33e41954997c24ad31f6c1845e18510b384f67"}}},
+	})).Do(eventlog.HarnessActor, scripted(runners.Rule[builddomain.Outcome]{StartAfter: 1, RunFor: new(int64(60)), Outcome: &builddomain.Outcome{ExitStatus: new(0)}}))
+	ruled.Build("app", "main", "HEAD", "One")
+	w.Wait(5 * time.Second)
+	ruled.Build("app", "main", "HEAD", "Two")
+	w.Wait(5 * time.Second)
+	ruled.TheBuild("app", 2).CancelJob(0)
+	w.Do(eventlog.HarnessActor, runners.Cleared{}).Wait(5 * time.Minute)
+	ruled.Pipeline("Last", "Linux", repository, "steps: [wait]")
+}
+
+func scripted(r runners.Rule[builddomain.Outcome]) runners.Scripted[builddomain.Outcome] {
+	return runners.Scripted[builddomain.Outcome]{Rule: r}
 }
 
 // tellTime has every event of retries, unblocking and time, with every option given. Those

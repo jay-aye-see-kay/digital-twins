@@ -31,6 +31,12 @@ const ExitLost = -1
 
 // agent is one that is connected or stopping.
 type agent struct {
+	name, actor string
+	priority    *int
+	// finished and succeeded are the numbers of the last events by which a job of its ended,
+	// and ended well.
+	finished, succeeded int64
+
 	cluster     int    // its number (pipedomain), which is one organisation's alone
 	queue       string // its key
 	tags        []string
@@ -79,27 +85,33 @@ func (d *Domain) busy(a *agent) bool {
 // takes refuses a job that Buildkite wouldn't have given the agent. Whether the job was
 // the next in line isn't looked at.
 func (d *Domain) takes(a *agent, b *build, j *job, at time.Time) error {
-	why := ""
+	why := a.unsuited(b, j)
 	switch {
 	case d.busy(a):
 		why = "it has a job"
-	case a.stopping:
-		why = "it is stopping"
 	case at.Before(a.pausedUntil):
 		why = "it is paused"
-	case a.cluster != b.cluster:
-		why = "the job isn't of its cluster"
-	case a.queue != j.queue:
-		why = fmt.Sprintf("the job is for queue %q", j.queue)
-	default:
-		if rule := unmatched(a.tags, j.step.Command.Agents); rule != "" {
-			why = "it lacks " + rule
-		}
 	}
 	if why != "" {
 		return fmt.Errorf("%w: the agent can't take the job: %s", eventlog.ErrInvalid, why)
 	}
 	return nil
+}
+
+// unsuited is why a job is none that the agent could take, however long it waits, or empty.
+func (a *agent) unsuited(b *build, j *job) string {
+	switch {
+	case a.stopping:
+		return "it is stopping"
+	case a.cluster != b.cluster:
+		return "the job isn't of its cluster"
+	case a.queue != j.queue:
+		return fmt.Sprintf("the job is for queue %q", j.queue)
+	}
+	if rule := unmatched(a.tags, j.step.Command.Agents); rule != "" {
+		return "it lacks " + rule
+	}
+	return ""
 }
 
 // unmatched is the first rule that an agent's tags don't match, or empty: "agents that
@@ -180,7 +192,7 @@ func (p AgentConnected) queue(d *Domain) (cluster int, key string, err error) {
 
 func (p AgentConnected) apply(d *Domain, _ eventlog.Event) {
 	if cluster, queue, err := p.queue(d); err == nil {
-		d.agents[AgentActor(p.Organization, p.Name)] = &agent{cluster: cluster, queue: queue, tags: p.Tags, timeout: DefaultPause}
+		d.connected(&agent{name: p.Name, actor: AgentActor(p.Organization, p.Name), priority: p.Priority, cluster: cluster, queue: queue, tags: p.Tags, timeout: DefaultPause})
 	}
 }
 
@@ -206,7 +218,9 @@ func (p AgentDisconnected) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p AgentDisconnected) apply(d *Domain, _ eventlog.Event) {
-	delete(d.agents, AgentActor(p.Organization, p.Agent))
+	if a, err := d.agent(p.AgentRef); err == nil {
+		d.disconnected(a)
+	}
 }
 
 // AgentLost is Buildkite giving an agent up that it no longer hears from, which the
@@ -232,7 +246,7 @@ func (p AgentLost) apply(d *Domain, ev eventlog.Event) {
 	if d.busy(a) {
 		d.end(a.build, a.job, Ending{Exit: new(ExitLost)}, ev.At)
 	}
-	delete(d.agents, AgentActor(p.Organization, p.Agent))
+	d.disconnected(a)
 }
 
 // AgentStopping is a user telling an agent "to stop accepting new build jobs and shut

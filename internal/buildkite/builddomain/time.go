@@ -220,6 +220,7 @@ func (l *line) Pop() any {
 // derive works out again what a build and its jobs are doing, and what time brings on.
 func (d *Domain) derive(b *build) {
 	b.derive()
+	d.tell(b)
 	b.due = b.next()
 	switch waits := b.due.what != nothing; {
 	case b.place >= 0 && waits:
@@ -233,9 +234,19 @@ func (d *Domain) derive(b *build) {
 
 var _ eventlog.Waker = (*Domain)(nil)
 
-// Wake implements eventlog.Waker. Builds that went with their pipeline leave the line
-// here, as nothing else can tell them from the others.
+// Wake implements eventlog.Waker. What a runner rule has a job do at a second comes before
+// what time brings on at it: a job that ends as its timeout does has made it (twin).
 func (d *Domain) Wake() (time.Time, eventlog.Draft, bool) {
+	at, draft, ok := d.deadline()
+	if due, does, rule := d.ruled(); rule && (!ok || !due.After(at)) {
+		return due, does, true
+	}
+	return at, draft, ok
+}
+
+// deadline is what time brings on next. Builds that went with their pipeline leave the line
+// here, as nothing else can tell them from the others.
+func (d *Domain) deadline() (time.Time, eventlog.Draft, bool) {
 	for len(d.line) > 0 {
 		b := d.line[0]
 		if ref, there := d.refOf(b); there {

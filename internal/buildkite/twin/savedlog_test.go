@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -43,12 +44,15 @@ func TestASavedLogLoads(t *testing.T) {
 	}
 	tokens := 0
 	controltest.SavedLogs{
-		Runs: 15, Start: at.Add(time.Hour), Seed: seed, New: runningFrom,
+		Runs: 20, Start: at.Add(time.Hour), Seed: seed, New: runningFrom,
 		Next: func(r *rng.Source, _ []eventlog.Event) (string, eventlog.Payload) {
 			name := []string{"One", "Two"}[r.IntN(2)]
 			slug := map[string]string{"One": "one", "Two": "two"}[name]
 			build := builddomain.BuildRef{Organization: "acme", Pipeline: slug, Build: 1 + r.IntN(3)}
 			job := builddomain.JobRef{BuildRef: build, Job: new(r.IntN(5))}
+			if r.IntN(4) == 0 {
+				return someRule(r)
+			}
 			switch r.IntN(15) {
 			case 0:
 				tokens++
@@ -80,4 +84,15 @@ func TestASavedLogLoads(t *testing.T) {
 			}
 		},
 	}.Test(t)
+}
+
+// someRule is one of a harness's, the end of all of them, or an agent for them.
+func someRule(r *rng.Source) (string, eventlog.Payload) {
+	switch r.IntN(5) {
+	case 0:
+		return eventlog.HarnessActor, runners.Cleared{}
+	case 1:
+		return eventlog.HarnessActor, builddomain.AgentConnected{Organization: "acme", Name: "ci-" + strconv.Itoa(r.IntN(3)), Cluster: "Linux"}
+	}
+	return eventlog.HarnessActor, scripted(anyRule(r))
 }

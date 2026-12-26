@@ -123,15 +123,14 @@ func (p BuildCreated) apply(d *Domain, ev eventlog.Event) {
 	settings := d.settingsOf(p.Organization)
 	planned, _ := PlanSteps(b)
 	planned.Limit(b.Timeouts.Over(settings.Timeouts))
-	d.made++
 	made := &build{
 		number: len(d.builds[id]) + 1, pipeline: id, asked: p, configuration: b.Configuration, cluster: d.pipes.ClusterOf(p.Organization, p.Pipeline),
-		lifetime: MinutesAfter(ev.At, settings.Lifetime), place: -1, order: d.made,
+		created: ev.At, lifetime: MinutesAfter(ev.At, settings.Lifetime), place: -1, order: len(d.all) + 1,
 	}
 	if err := made.add(planned, nil, MinutesAfter(ev.At, settings.Expiry)); err != nil {
 		return // which check refuses
 	}
-	d.builds[id] = append(d.builds[id], made)
+	d.builds[id], d.all = append(d.builds[id], made), append(d.all, made)
 	d.derive(made)
 }
 
