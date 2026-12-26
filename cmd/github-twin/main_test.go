@@ -97,6 +97,7 @@ func TestNewClock(t *testing.T) {
 		{clockMode: "sundial"},
 		{clockMode: "step", clockStart: "yesterday"},
 		{clockMode: "step", clockStart: "2026-01-01T00:00:00.5Z"},
+		{clockMode: "step", clockStart: "9999-12-31T23:59:59-12:00"},
 		{clockMode: "step", clockStep: 1500 * time.Millisecond},
 	} {
 		if _, err := bad.newClock(from); !errors.Is(err, ErrUsage) {
