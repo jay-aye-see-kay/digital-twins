@@ -54,7 +54,7 @@ func (r *Resolver) writableRepo(ctx context.Context, id, mutation string, least 
 	kind, n, err := ids.ParseNode(id)
 	var repo orgproj.Repo
 	if err == nil && kind == ids.Repository {
-		repo, err = r.reader.RepoByID(ctx, v, n)
+		repo, err = r.repoByNode(ctx, id, n)
 	} else {
 		err = orgproj.ErrNotFound
 	}
