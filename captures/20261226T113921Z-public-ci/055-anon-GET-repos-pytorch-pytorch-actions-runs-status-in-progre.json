@@ -1,0 +1,2514 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:50:00Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs?status=in_progress&per_page=30",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:50:01 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"3f7feaf0f77cffbc33ca194313623afa33562d03bc79eec3d2bf70a6199b54a0\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "link",
+        "<https://api.github.com/repositories/65600975/actions/runs?status=in_progress&per_page=30&page=2>; rel=\"next\", <https://api.github.com/repositories/65600975/actions/runs?status=in_progress&per_page=30&page=3>; rel=\"last\""
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "12"
+      ],
+      [
+        "x-ratelimit-used",
+        "48"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F20E:1599CB:6675711:A0CD7FC:6B2FA9E8"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "total_count": 75,
+      "workflow_runs": [
+        {
+          "id": 51943482848,
+          "name": "Upload test stats",
+          "node_id": "WFR_kwLOA-j9z88AAAAMGBKl4A",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/upload-test-stats.yml",
+          "display_title": "<17 characters>",
+          "run_number": 1549438,
+          "event": "workflow_run",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 22293008,
+          "check_suite_id": 140413052920,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsUUn-A",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51943482848",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51943482848",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:49:45Z",
+          "updated_at": "2026-12-26T11:49:56Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:49:45Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51943482848/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140413052920",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51943448035,
+          "name": "Update viable/strict",
+          "node_id": "WFR_kwLOA-j9z88AAAAMGBId4w",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/update-viablestrict.yml",
+          "display_title": "<20 characters>",
+          "run_number": 74865,
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 28192003,
+          "check_suite_id": 140412951040,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsUOaAA",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51943448035",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51943448035",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:49:25Z",
+          "updated_at": "2026-12-26T11:49:31Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:49:25Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51943448035/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140412951040",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51943397142,
+          "name": "Upload test stats",
+          "node_id": "WFR_kwLOA-j9z88AAAAMGBFXFg",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/upload-test-stats.yml",
+          "display_title": "<17 characters>",
+          "run_number": 1549437,
+          "event": "workflow_run",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 22293008,
+          "check_suite_id": 140412800445,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsUFNvQ",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51943397142",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51943397142",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:48:56Z",
+          "updated_at": "2026-12-26T11:49:08Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:48:56Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51943397142/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140412800445",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51943146584,
+          "name": "Upload test stats",
+          "node_id": "WFR_kwLOA-j9z88AAAAMGA2EWA",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/upload-test-stats.yml",
+          "display_title": "<17 characters>",
+          "run_number": 1549436,
+          "event": "workflow_run",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 22293008,
+          "check_suite_id": 140412058496,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsTX7gA",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51943146584",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51943146584",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:46:31Z",
+          "updated_at": "2026-12-26T11:46:40Z",
+          "actor": {
+            "login": "<user 162>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:46:31Z",
+          "triggering_actor": {
+            "login": "<user 162>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51943146584/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140412058496",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51943086936,
+          "name": "Upload test stats",
+          "node_id": "WFR_kwLOA-j9z88AAAAMGAybWA",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/upload-test-stats.yml",
+          "display_title": "<17 characters>",
+          "run_number": 1549435,
+          "event": "workflow_run",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 22293008,
+          "check_suite_id": 140411885296,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsTNW8A",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51943086936",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51943086936",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:45:57Z",
+          "updated_at": "2026-12-26T11:46:09Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:45:57Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51943086936/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140411885296",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51942986481,
+          "name": "In Progress PR Review Run",
+          "node_id": "WFR_kwLOA-j9z88AAAAMGAsS8Q",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/hardened-pr-review-run.yml",
+          "display_title": "<25 characters>",
+          "run_number": 143153,
+          "event": "workflow_run",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 359993446,
+          "check_suite_id": 140411602827,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsS8Hiw",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51942986481",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51942986481",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:45:05Z",
+          "updated_at": "2026-12-26T11:45:59Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:45:05Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51942986481/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140411602827",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51941927958,
+          "name": "Upload test stats",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF_rsFg",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/upload-test-stats.yml",
+          "display_title": "<17 characters>",
+          "run_number": 1549433,
+          "event": "workflow_run",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 22293008,
+          "check_suite_id": 140408561663,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsQCf_w",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51941927958",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51941927958",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:35:11Z",
+          "updated_at": "2026-12-26T11:35:21Z",
+          "actor": {
+            "login": "<user 259>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:35:11Z",
+          "triggering_actor": {
+            "login": "<user 259>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51941927958/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140408561663",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51941284902,
+          "name": "Upload test stats",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF_EcJg",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/upload-test-stats.yml",
+          "display_title": "<17 characters>",
+          "run_number": 1549429,
+          "event": "workflow_run",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 22293008,
+          "check_suite_id": 140406737231,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsOTJTw",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51941284902",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51941284902",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:29:23Z",
+          "updated_at": "2026-12-26T11:29:33Z",
+          "actor": {
+            "login": "<user 259>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:29:23Z",
+          "triggering_actor": {
+            "login": "<user 259>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51941284902/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140406737231",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51940603402,
+          "name": "torchtitan-test",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF-a2Cg",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/torchtitan.yml",
+          "display_title": "<70 characters>",
+          "run_number": 72244,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 238775950,
+          "check_suite_id": 140404742640,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsMZZ8A",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603402",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51940603402",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:22:49Z",
+          "updated_at": "2026-12-26T11:25:23Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            }
+          ],
+          "run_started_at": "2026-12-26T11:22:49Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603402/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140404742640",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51940603458,
+          "name": "docs-build",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF-a2Qg",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/docs-build.yml",
+          "display_title": "<70 characters>",
+          "run_number": 133845,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 285840048,
+          "check_suite_id": 140404742783,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsMZafw",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603458",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51940603458",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:22:49Z",
+          "updated_at": "2026-12-26T11:35:19Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_docs.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            }
+          ],
+          "run_started_at": "2026-12-26T11:22:49Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603458/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140404742783",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51940603510,
+          "name": "slow",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF-a2dg",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/slow.yml",
+          "display_title": "<70 characters>",
+          "run_number": 41930,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 53162249,
+          "check_suite_id": 140404742933,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsMZbFQ",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603510",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51940603510",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:22:49Z",
+          "updated_at": "2026-12-26T11:46:40Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/llm_td_retrieval.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_rocm-test.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/target_determination.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            }
+          ],
+          "run_started_at": "2026-12-26T11:22:49Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603510/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140404742933",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51940603592,
+          "name": "pull",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF-a2yA",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/pull.yml",
+          "display_title": "<70 characters>",
+          "run_number": 589020,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 16521569,
+          "check_suite_id": 140404743173,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsMZcBQ",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603592",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51940603592",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:22:49Z",
+          "updated_at": "2026-12-26T11:43:32Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/job-filter.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/llm_td_retrieval.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/target_determination.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            }
+          ],
+          "run_started_at": "2026-12-26T11:22:49Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603592/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140404743173",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51940603546,
+          "name": "unstable",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF-a2mg",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/unstable.yml",
+          "display_title": "<70 characters>",
+          "run_number": 56206,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 45324508,
+          "check_suite_id": 140404743058,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsMZbkg",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603546",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51940603546",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:22:49Z",
+          "updated_at": "2026-12-26T11:45:58Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/target_determination.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            }
+          ],
+          "run_started_at": "2026-12-26T11:22:49Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603546/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140404743058",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51940603533,
+          "name": "inductor",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF-a2jQ",
+          "head_branch": "main",
+          "head_sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+          "path": ".github/workflows/inductor.yml",
+          "display_title": "<70 characters>",
+          "run_number": 273221,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 37481293,
+          "check_suite_id": 140404743022,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsMZbbg",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603533",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51940603533",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:22:49Z",
+          "updated_at": "2026-12-26T11:49:32Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/inductor-unittest.yml@e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "sha": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+              "ref": "refs/heads/main"
+            }
+          ],
+          "run_started_at": "2026-12-26T11:22:49Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940603533/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140404743022",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "e96e6a9e618ed8432e4f1ac8290841d2270f6e28",
+            "tree_id": "a115fe9e835b2271307ecb3cc684d6d21db244f5",
+            "timestamp": "2026-12-26T11:22:41Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51940498517,
+          "name": "Upload test stats",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF-UcVQ",
+          "head_branch": "main",
+          "head_sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+          "path": ".github/workflows/upload-test-stats.yml",
+          "display_title": "<17 characters>",
+          "run_number": 1549426,
+          "event": "workflow_run",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 22293008,
+          "check_suite_id": 140404447531,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsMHZKw",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940498517",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51940498517",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:21:52Z",
+          "updated_at": "2026-12-26T11:22:03Z",
+          "actor": {
+            "login": "<user 79>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:21:52Z",
+          "triggering_actor": {
+            "login": "<user 79>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940498517/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140404447531",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+            "tree_id": "04d70f854f4136f0c0c8b622220f9d06f444c0cd",
+            "timestamp": "2026-12-26T10:01:38Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51940323692,
+          "name": "xpu",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF-JxbA",
+          "head_branch": "<branch>",
+          "head_sha": "cdc2404c7f911c9c3b23eddf093e23501ec5f08f",
+          "path": ".github/workflows/xpu.yml",
+          "display_title": "<64 characters>",
+          "run_number": 16494,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 79954307,
+          "check_suite_id": 140403954198,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsLpSFg",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940323692",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51940323692",
+          "pull_requests": [],
+          "created_at": "2026-12-26T11:20:19Z",
+          "updated_at": "2026-12-26T11:48:11Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_xpu-test.yml@cdc2404c7f911c9c3b23eddf093e23501ec5f08f",
+              "sha": "cdc2404c7f911c9c3b23eddf093e23501ec5f08f",
+              "ref": "refs/heads/viable/strict"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@cdc2404c7f911c9c3b23eddf093e23501ec5f08f",
+              "sha": "cdc2404c7f911c9c3b23eddf093e23501ec5f08f",
+              "ref": "refs/heads/viable/strict"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_win-build.yml@cdc2404c7f911c9c3b23eddf093e23501ec5f08f",
+              "sha": "cdc2404c7f911c9c3b23eddf093e23501ec5f08f",
+              "ref": "refs/heads/viable/strict"
+            }
+          ],
+          "run_started_at": "2026-12-26T11:20:19Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51940323692/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140403954198",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "cdc2404c7f911c9c3b23eddf093e23501ec5f08f",
+            "tree_id": "da80e9aff3bf622874581860ce2ea1920f34d4af",
+            "timestamp": "2026-12-26T07:21:32Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51938656855,
+          "name": "inductor",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF8kCVw",
+          "head_branch": "<branch>",
+          "head_sha": "8b369b46c6b9861501dfda4897a3b191c392c243",
+          "path": ".github/workflows/inductor.yml",
+          "display_title": "<8 characters>",
+          "run_number": 273220,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 37481293,
+          "check_suite_id": 140399194292,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsHGwtA",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51938656855",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51938656855",
+          "pull_requests": [],
+          "created_at": "2026-12-26T11:05:06Z",
+          "updated_at": "2026-12-26T11:35:21Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@8b369b46c6b9861501dfda4897a3b191c392c243",
+              "sha": "8b369b46c6b9861501dfda4897a3b191c392c243",
+              "ref": "refs/tags/ciflow/inductor/208917"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@8b369b46c6b9861501dfda4897a3b191c392c243",
+              "sha": "8b369b46c6b9861501dfda4897a3b191c392c243",
+              "ref": "refs/tags/ciflow/inductor/208917"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/inductor-unittest.yml@8b369b46c6b9861501dfda4897a3b191c392c243",
+              "sha": "8b369b46c6b9861501dfda4897a3b191c392c243",
+              "ref": "refs/tags/ciflow/inductor/208917"
+            }
+          ],
+          "run_started_at": "2026-12-26T11:05:06Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51938656855/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140399194292",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "8b369b46c6b9861501dfda4897a3b191c392c243",
+            "tree_id": "2e53e55befb1f321d8edb6fff2aff161eecd15a1",
+            "timestamp": "2026-12-24T21:26:24Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51938654436,
+          "name": "torchtitan-test",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF8j45A",
+          "head_branch": "<branch>",
+          "head_sha": "8b369b46c6b9861501dfda4897a3b191c392c243",
+          "path": ".github/workflows/torchtitan.yml",
+          "display_title": "<15 characters>",
+          "run_number": 72243,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 238775950,
+          "check_suite_id": 140399187795,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsHGXUw",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51938654436",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51938654436",
+          "pull_requests": [],
+          "created_at": "2026-12-26T11:05:05Z",
+          "updated_at": "2026-12-26T11:48:28Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@8b369b46c6b9861501dfda4897a3b191c392c243",
+              "sha": "8b369b46c6b9861501dfda4897a3b191c392c243",
+              "ref": "refs/tags/ciflow/torchtitan/208917"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@8b369b46c6b9861501dfda4897a3b191c392c243",
+              "sha": "8b369b46c6b9861501dfda4897a3b191c392c243",
+              "ref": "refs/tags/ciflow/torchtitan/208917"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            }
+          ],
+          "run_started_at": "2026-12-26T11:05:05Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51938654436/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140399187795",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "8b369b46c6b9861501dfda4897a3b191c392c243",
+            "tree_id": "2e53e55befb1f321d8edb6fff2aff161eecd15a1",
+            "timestamp": "2026-12-24T21:26:24Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51938652928,
+          "name": "dtensor",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF8jzAA",
+          "head_branch": "<branch>",
+          "head_sha": "8b369b46c6b9861501dfda4897a3b191c392c243",
+          "path": ".github/workflows/dtensor.yml",
+          "display_title": "<29 characters>",
+          "run_number": 5126,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 245380364,
+          "check_suite_id": 140399183773,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsHGHnQ",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51938652928",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51938652928",
+          "pull_requests": [],
+          "created_at": "2026-12-26T11:05:04Z",
+          "updated_at": "2026-12-26T11:39:27Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@8b369b46c6b9861501dfda4897a3b191c392c243",
+              "sha": "8b369b46c6b9861501dfda4897a3b191c392c243",
+              "ref": "refs/tags/ciflow/dtensor/208917"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@8b369b46c6b9861501dfda4897a3b191c392c243",
+              "sha": "8b369b46c6b9861501dfda4897a3b191c392c243",
+              "ref": "refs/tags/ciflow/dtensor/208917"
+            }
+          ],
+          "run_started_at": "2026-12-26T11:05:04Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51938652928/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140399183773",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "8b369b46c6b9861501dfda4897a3b191c392c243",
+            "tree_id": "2e53e55befb1f321d8edb6fff2aff161eecd15a1",
+            "timestamp": "2026-12-24T21:26:24Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51938625720,
+          "name": "Upload test stats while running",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF8iIuA",
+          "head_branch": "main",
+          "head_sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+          "path": ".github/workflows/upload-test-stats-while-running.yml",
+          "display_title": "<31 characters>",
+          "run_number": 17703,
+          "event": "schedule",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 127632885,
+          "check_suite_id": 140399107387,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsHBdOw",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51938625720",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51938625720",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:04:49Z",
+          "updated_at": "2026-12-26T11:05:10Z",
+          "actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:04:49Z",
+          "triggering_actor": {
+            "login": "<user 82>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51938625720/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140399107387",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+            "tree_id": "04d70f854f4136f0c0c8b622220f9d06f444c0cd",
+            "timestamp": "2026-12-26T10:01:38Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51938096442,
+          "name": "Upload test stats",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF8B1Og",
+          "head_branch": "main",
+          "head_sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+          "path": ".github/workflows/upload-test-stats.yml",
+          "display_title": "<17 characters>",
+          "run_number": 1549412,
+          "event": "workflow_run",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 22293008,
+          "check_suite_id": 140397595974,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsFlNRg",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51938096442",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51938096442",
+          "pull_requests": [
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 1
+            },
+            {
+              "number": 5
+            }
+          ],
+          "created_at": "2026-12-26T11:00:11Z",
+          "updated_at": "2026-12-26T11:00:23Z",
+          "actor": {
+            "login": "<user 258>",
+            "type": "User"
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [],
+          "run_started_at": "2026-12-26T11:00:11Z",
+          "triggering_actor": {
+            "login": "<user 258>",
+            "type": "User"
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51938096442/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140397595974",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+            "tree_id": "04d70f854f4136f0c0c8b622220f9d06f444c0cd",
+            "timestamp": "2026-12-26T10:01:38Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51937862366,
+          "name": "B200 Smoke Tests",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF7zi3g",
+          "head_branch": "<branch>",
+          "head_sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+          "path": ".github/workflows/test-b200.yml",
+          "display_title": "<16 characters>",
+          "run_number": 17534,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 178107472,
+          "check_suite_id": 140396906499,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsE7IAw",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937862366",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51937862366",
+          "pull_requests": [],
+          "created_at": "2026-12-26T10:57:55Z",
+          "updated_at": "2026-12-26T11:26:36Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "ref": "refs/tags/ciflow/b200/209363"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "ref": "refs/tags/ciflow/b200/209363"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            }
+          ],
+          "run_started_at": "2026-12-26T10:57:55Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937862366/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140396906499",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+            "tree_id": "e291a7ff8d65a7afc395b670a61662448d8d0f18",
+            "timestamp": "2026-12-23T09:32:48Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51937860705,
+          "name": "torchtitan-test",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF7zcYQ",
+          "head_branch": "<branch>",
+          "head_sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+          "path": ".github/workflows/torchtitan.yml",
+          "display_title": "<15 characters>",
+          "run_number": 72242,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 238775950,
+          "check_suite_id": 140396901509,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsE60hQ",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937860705",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51937860705",
+          "pull_requests": [],
+          "created_at": "2026-12-26T10:57:54Z",
+          "updated_at": "2026-12-26T11:47:38Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "ref": "refs/tags/ciflow/torchtitan/209363"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "ref": "refs/tags/ciflow/torchtitan/209363"
+            }
+          ],
+          "run_started_at": "2026-12-26T10:57:54Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937860705/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140396901509",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+            "tree_id": "e291a7ff8d65a7afc395b670a61662448d8d0f18",
+            "timestamp": "2026-12-23T09:32:48Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51937858914,
+          "name": "inductor",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF7zVYg",
+          "head_branch": "<branch>",
+          "head_sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+          "path": ".github/workflows/inductor.yml",
+          "display_title": "<8 characters>",
+          "run_number": 273219,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 37481293,
+          "check_suite_id": 140396896068,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsE6fRA",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937858914",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51937858914",
+          "pull_requests": [],
+          "created_at": "2026-12-26T10:57:53Z",
+          "updated_at": "2026-12-26T11:28:39Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "ref": "refs/tags/ciflow/inductor/209363"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/inductor-unittest.yml@8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "ref": "refs/tags/ciflow/inductor/209363"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "ref": "refs/tags/ciflow/inductor/209363"
+            }
+          ],
+          "run_started_at": "2026-12-26T10:57:53Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937858914/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140396896068",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+            "tree_id": "e291a7ff8d65a7afc395b670a61662448d8d0f18",
+            "timestamp": "2026-12-23T09:32:48Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51937857636,
+          "name": "Limited CI on H100",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF7zQZA",
+          "head_branch": "<branch>",
+          "head_sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+          "path": ".github/workflows/test-h100.yml",
+          "display_title": "<18 characters>",
+          "run_number": 17994,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 160806277,
+          "check_suite_id": 140396892465,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsE6RMQ",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937857636",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51937857636",
+          "pull_requests": [],
+          "created_at": "2026-12-26T10:57:52Z",
+          "updated_at": "2026-12-26T11:46:18Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "ref": "refs/tags/ciflow/h100/209363"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test-stable-fa3.yml@8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "ref": "refs/tags/ciflow/h100/209363"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "sha": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+              "ref": "refs/tags/ciflow/h100/209363"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            }
+          ],
+          "run_started_at": "2026-12-26T10:57:52Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937857636/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140396892465",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "8cb8babaf58ad8c8a65b2c79d822b8134808113c",
+            "tree_id": "e291a7ff8d65a7afc395b670a61662448d8d0f18",
+            "timestamp": "2026-12-23T09:32:48Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51937129012,
+          "name": "inductor",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF7GyNA",
+          "head_branch": "<branch>",
+          "head_sha": "ed07e9cf857704bdcc6896d603a8f79ce9af6eb9",
+          "path": ".github/workflows/inductor.yml",
+          "display_title": "<8 characters>",
+          "run_number": 273218,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 37481293,
+          "check_suite_id": 140394776453,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsC5HhQ",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937129012",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51937129012",
+          "pull_requests": [],
+          "created_at": "2026-12-26T10:50:50Z",
+          "updated_at": "2026-12-26T11:07:40Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@ed07e9cf857704bdcc6896d603a8f79ce9af6eb9",
+              "sha": "ed07e9cf857704bdcc6896d603a8f79ce9af6eb9",
+              "ref": "refs/tags/ciflow/inductor/209537"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@ed07e9cf857704bdcc6896d603a8f79ce9af6eb9",
+              "sha": "ed07e9cf857704bdcc6896d603a8f79ce9af6eb9",
+              "ref": "refs/tags/ciflow/inductor/209537"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/inductor-unittest.yml@ed07e9cf857704bdcc6896d603a8f79ce9af6eb9",
+              "sha": "ed07e9cf857704bdcc6896d603a8f79ce9af6eb9",
+              "ref": "refs/tags/ciflow/inductor/209537"
+            }
+          ],
+          "run_started_at": "2026-12-26T10:50:50Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937129012/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140394776453",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "ed07e9cf857704bdcc6896d603a8f79ce9af6eb9",
+            "tree_id": "b2fbdd762577335dfa88df6a82b86fcdce774e4b",
+            "timestamp": "2026-12-14T09:12:35Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51937119222,
+          "name": "inductor",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF7GL9g",
+          "head_branch": "<branch>",
+          "head_sha": "a2a717fc5a4de8ddada379274d7c621723de792e",
+          "path": ".github/workflows/inductor.yml",
+          "display_title": "<8 characters>",
+          "run_number": 273217,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 37481293,
+          "check_suite_id": 140394747368,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsC3V6A",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937119222",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51937119222",
+          "pull_requests": [],
+          "created_at": "2026-12-26T10:50:44Z",
+          "updated_at": "2026-12-26T11:03:36Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@a2a717fc5a4de8ddada379274d7c621723de792e",
+              "sha": "a2a717fc5a4de8ddada379274d7c621723de792e",
+              "ref": "refs/tags/ciflow/inductor/209536"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@a2a717fc5a4de8ddada379274d7c621723de792e",
+              "sha": "a2a717fc5a4de8ddada379274d7c621723de792e",
+              "ref": "refs/tags/ciflow/inductor/209536"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/inductor-unittest.yml@a2a717fc5a4de8ddada379274d7c621723de792e",
+              "sha": "a2a717fc5a4de8ddada379274d7c621723de792e",
+              "ref": "refs/tags/ciflow/inductor/209536"
+            }
+          ],
+          "run_started_at": "2026-12-26T10:50:44Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51937119222/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140394747368",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "a2a717fc5a4de8ddada379274d7c621723de792e",
+            "tree_id": "1aed969f0f1bf251b5a274dc33cffe493dc0a2ef",
+            "timestamp": "2026-12-14T09:12:30Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51936407586,
+          "name": "trunk",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF6awIg",
+          "head_branch": "<branch>",
+          "head_sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+          "path": ".github/workflows/trunk.yml",
+          "display_title": "<5 characters>",
+          "run_number": 243822,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 16535519,
+          "check_suite_id": 140392701971,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgsA6gEw",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51936407586",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51936407586",
+          "pull_requests": [],
+          "created_at": "2026-12-26T10:44:02Z",
+          "updated_at": "2026-12-26T11:31:45Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/dynamo-unittest.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_mac-build.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_rocm-test.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/target_determination.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/job-filter.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_win-test.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_dynamo-unittest-python.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/llm_td_retrieval.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_mac-test.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_win-build.yml@596aa25590bf9432014977eabb84b17c1e8b2933",
+              "sha": "596aa25590bf9432014977eabb84b17c1e8b2933",
+              "ref": "refs/tags/ciflow/trunk/205766"
+            }
+          ],
+          "run_started_at": "2026-12-26T10:44:02Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51936407586/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140392701971",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "596aa25590bf9432014977eabb84b17c1e8b2933",
+            "tree_id": "0086cc2e78ef3e8883b30cc90c59b6f92c07298e",
+            "timestamp": "2026-12-04T13:37:51Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51936039811,
+          "name": "inductor",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF6ETgw",
+          "head_branch": "<branch>",
+          "head_sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+          "path": ".github/workflows/inductor.yml",
+          "display_title": "<8 characters>",
+          "run_number": 273216,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 37481293,
+          "check_suite_id": 140391635185,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgr_5Y8Q",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51936039811",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51936039811",
+          "pull_requests": [],
+          "created_at": "2026-12-26T10:40:31Z",
+          "updated_at": "2026-12-26T11:01:24Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/inductor/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/inductor/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/inductor-unittest.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/inductor/210458"
+            }
+          ],
+          "run_started_at": "2026-12-26T10:40:31Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51936039811/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140391635185",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+            "tree_id": "6e7ba2c5d4482d2423d74a26aa0433a6d052055c",
+            "timestamp": "2026-12-26T10:34:58Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        },
+        {
+          "id": 51936036044,
+          "name": "trunk",
+          "node_id": "WFR_kwLOA-j9z88AAAAMF6EEzA",
+          "head_branch": "<branch>",
+          "head_sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+          "path": ".github/workflows/trunk.yml",
+          "display_title": "<5 characters>",
+          "run_number": 243821,
+          "event": "push",
+          "status": "in_progress",
+          "conclusion": null,
+          "workflow_id": 16535519,
+          "check_suite_id": 140391624812,
+          "check_suite_node_id": "CS_kwDOA-j9z88AAAAgr_4wbA",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51936036044",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51936036044",
+          "pull_requests": [],
+          "created_at": "2026-12-26T10:40:29Z",
+          "updated_at": "2026-12-26T11:34:49Z",
+          "actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "run_attempt": 1,
+          "referenced_workflows": [
+            {
+              "path": "pytorch/pytorch/.github/workflows/_win-build.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-build.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_linux-test.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_mac-build.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/dynamo-unittest.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_dynamo-unittest-python.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_mac-test.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_win-test.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/target_determination.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_runner-determinator.yml@main",
+              "sha": "49ce6559a1a31e42acdd94e9320db4ef73dced76",
+              "ref": "refs/heads/main"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/job-filter.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/_rocm-test.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            },
+            {
+              "path": "pytorch/pytorch/.github/workflows/llm_td_retrieval.yml@43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "sha": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+              "ref": "refs/tags/ciflow/trunk/210458"
+            }
+          ],
+          "run_started_at": "2026-12-26T10:40:29Z",
+          "triggering_actor": {
+            "login": "pytorch-bot[bot]",
+            "type": "Bot",
+            "id": 54816060
+          },
+          "jobs_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51936036044/jobs",
+          "check_suite_url": "https://api.github.com/repos/pytorch/pytorch/check-suites/140391624812",
+          "previous_attempt_url": null,
+          "head_commit": {
+            "id": "43c1b23e2509f7b05a5f1fd239734fa3a4bb2e35",
+            "tree_id": "6e7ba2c5d4482d2423d74a26aa0433a6d052055c",
+            "timestamp": "2026-12-26T10:34:58Z"
+          },
+          "repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          },
+          "head_repository": {
+            "full_name": "pytorch/pytorch",
+            "fork": false,
+            "private": false
+          }
+        }
+      ]
+    }
+  }
+}

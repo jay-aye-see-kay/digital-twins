@@ -1,0 +1,668 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:41:08Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568/jobs?filter=all&per_page=100",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:41:09 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "vary",
+        "Accept,Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "etag",
+        "W/\"32aac602a739acf72bb4a466125918f5c1145b17aed9834005049b995e95483d\""
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "53"
+      ],
+      [
+        "x-ratelimit-used",
+        "7"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F1B3:21CE19:64F7E9A:9F42EF1:6B2FA7D4"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "total_count": 16,
+      "jobs": [
+        {
+          "id": 160497414194,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmQwMg",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497414194",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497414194",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:48:58Z",
+          "started_at": "2026-12-26T06:49:02Z",
+          "completed_at": "2026-12-26T06:49:14Z",
+          "name": "get-label-type / runner-determinator",
+          "steps": {
+            "passed": 10,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497414194",
+          "labels": [
+            "ubuntu-24.04"
+          ],
+          "runner_id": 1084904897,
+          "runner_name": "GitHub Actions 1084904897",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160497504448,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWQwA",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504448",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504448",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:49:23Z",
+          "completed_at": "2026-12-26T06:50:44Z",
+          "name": "pr-sanity-checks",
+          "steps": {
+            "passed": 5,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504448",
+          "labels": [
+            "linux.24_04.4x"
+          ],
+          "runner_id": 1084904930,
+          "runner_name": "linux.24_04.4x-1084904930",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160497504474,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWQ2g",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504474",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504474",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:49:18Z",
+          "completed_at": "2026-12-26T06:50:01Z",
+          "name": "Test collect_env (without_torch, ubuntu-24.04)",
+          "steps": {
+            "passed": 7,
+            "others": [
+              {
+                "name": "Get min python version",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 3,
+                "started_at": "2026-12-26T06:49:34Z",
+                "completed_at": "2026-12-26T06:49:34Z"
+              },
+              {
+                "name": "Setup Old Python version",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-26T06:49:34Z",
+                "completed_at": "2026-12-26T06:49:34Z"
+              },
+              {
+                "name": "Install torch",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-26T06:49:34Z",
+                "completed_at": "2026-12-26T06:49:34Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504474",
+          "labels": [
+            "ubuntu-24.04"
+          ],
+          "runner_id": 1084904928,
+          "runner_name": "GitHub Actions 1084904928",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160497504482,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWQ4g",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504482",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504482",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:49:18Z",
+          "completed_at": "2026-12-26T06:50:03Z",
+          "name": "Test collect_env (older_python_version, ubuntu-24.04)",
+          "steps": {
+            "passed": 8,
+            "others": [
+              {
+                "name": "Setup Min Python version",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 5,
+                "started_at": "2026-12-26T06:49:44Z",
+                "completed_at": "2026-12-26T06:49:44Z"
+              },
+              {
+                "name": "Install torch",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 6,
+                "started_at": "2026-12-26T06:49:44Z",
+                "completed_at": "2026-12-26T06:49:44Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504482",
+          "labels": [
+            "ubuntu-24.04"
+          ],
+          "runner_id": 1084904927,
+          "runner_name": "GitHub Actions 1084904927",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160497504484,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWQ5A",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504484",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504484",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:49:18Z",
+          "completed_at": "2026-12-26T06:51:29Z",
+          "name": "Test collect_env (with_torch, ubuntu-24.04)",
+          "steps": {
+            "passed": 8,
+            "others": [
+              {
+                "name": "Get min python version",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 3,
+                "started_at": "2026-12-26T06:49:34Z",
+                "completed_at": "2026-12-26T06:49:34Z"
+              },
+              {
+                "name": "Setup Old Python version",
+                "status": "completed",
+                "conclusion": "skipped",
+                "number": 4,
+                "started_at": "2026-12-26T06:49:34Z",
+                "completed_at": "2026-12-26T06:49:34Z"
+              }
+            ]
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504484",
+          "labels": [
+            "ubuntu-24.04"
+          ],
+          "runner_id": 1084904926,
+          "runner_name": "GitHub Actions 1084904926",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160497504535,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWRFw",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504535",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504535",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:49:23Z",
+          "completed_at": "2026-12-26T06:51:01Z",
+          "name": "doc-redirects-check",
+          "steps": {
+            "passed": 5,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504535",
+          "labels": [
+            "linux.24_04.4x"
+          ],
+          "runner_id": 1084904929,
+          "runner_name": "linux.24_04.4x-1084904929",
+          "runner_group_id": 1,
+          "runner_group_name": "default"
+        },
+        {
+          "id": 160497504544,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWRIA",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504544",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504544",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:53:23Z",
+          "completed_at": "2026-12-26T06:55:50Z",
+          "name": "workflow-checks / lint",
+          "steps": {
+            "passed": 8,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504544",
+          "labels": [
+            "mt-l-x86iamx-8-16"
+          ],
+          "runner_id": 74187094,
+          "runner_name": "mt-l-x86iamx-8-16-7hfvx-runner-qhv2k",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160497504591,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWRTw",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504591",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504591",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:49:18Z",
+          "completed_at": "2026-12-26T06:49:21Z",
+          "name": "Get changed files / get-changed-files",
+          "steps": {
+            "passed": 3,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504591",
+          "labels": [
+            "ubuntu-24.04"
+          ],
+          "runner_id": 1084904925,
+          "runner_name": "GitHub Actions 1084904925",
+          "runner_group_id": 0,
+          "runner_group_name": "GitHub Actions"
+        },
+        {
+          "id": 160497504594,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWRUg",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504594",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504594",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:53:02Z",
+          "completed_at": "2026-12-26T06:57:57Z",
+          "name": "Test tools / lint",
+          "steps": {
+            "passed": 8,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504594",
+          "labels": [
+            "mt-l-x86iamx-8-16"
+          ],
+          "runner_id": 74187041,
+          "runner_name": "mt-l-x86iamx-8-16-7hfvx-runner-x5n5d",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160497504627,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWRcw",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504627",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504627",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:53:25Z",
+          "completed_at": "2026-12-26T06:56:56Z",
+          "name": "toc / lint",
+          "steps": {
+            "passed": 8,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504627",
+          "labels": [
+            "mt-l-x86iamx-8-16"
+          ],
+          "runner_id": 74187093,
+          "runner_name": "mt-l-x86iamx-8-16-827n8-runner-54zqv",
+          "runner_group_id": 102,
+          "runner_group_name": "meta-prod-aws-uw2"
+        },
+        {
+          "id": 160497504668,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWRnA",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504668",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504668",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:53:25Z",
+          "completed_at": "2026-12-26T06:59:20Z",
+          "name": "quick-checks / lint",
+          "steps": {
+            "passed": 8,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504668",
+          "labels": [
+            "mt-l-x86iamx-8-16"
+          ],
+          "runner_id": 74187090,
+          "runner_name": "mt-l-x86iamx-8-16-7hfvx-runner-jjms5",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160497504804,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWSJA",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504804",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504804",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:53:27Z",
+          "completed_at": "2026-12-26T06:56:11Z",
+          "name": "Link checks / lint-xrefs / lint",
+          "steps": {
+            "passed": 8,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504804",
+          "labels": [
+            "mt-l-x86iamx-8-16"
+          ],
+          "runner_id": 74187110,
+          "runner_name": "mt-l-x86iamx-8-16-7hfvx-runner-289bz",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160497504821,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmWSNQ",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497504821",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497504821",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:14Z",
+          "started_at": "2026-12-26T06:53:24Z",
+          "completed_at": "2026-12-26T06:55:50Z",
+          "name": "Link checks / lint-urls / lint",
+          "steps": {
+            "passed": 8,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497504821",
+          "labels": [
+            "mt-l-x86iamx-8-16"
+          ],
+          "runner_id": 74187098,
+          "runner_name": "mt-l-x86iamx-8-16-7hfvx-runner-wb6hc",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160497541301,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmYgtQ",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497541301",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497541301",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:21Z",
+          "started_at": "2026-12-26T06:53:35Z",
+          "completed_at": "2026-12-26T06:56:11Z",
+          "name": "lintrunner-pyrefly-partial / lint",
+          "steps": {
+            "passed": 8,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497541301",
+          "labels": [
+            "mt-l-x86iamx-8-16"
+          ],
+          "runner_id": 74187115,
+          "runner_name": "mt-l-x86iamx-8-16-7hfvx-runner-kr2z5",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160497541309,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmYgvQ",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497541309",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497541309",
+          "status": "completed",
+          "conclusion": "success",
+          "created_at": "2026-12-26T06:49:21Z",
+          "started_at": "2026-12-26T06:53:34Z",
+          "completed_at": "2026-12-26T06:56:05Z",
+          "name": "lintrunner-noclang-partial / lint",
+          "steps": {
+            "passed": 8,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497541309",
+          "labels": [
+            "mt-l-x86iamx-8-16"
+          ],
+          "runner_id": 74187116,
+          "runner_name": "mt-l-x86iamx-8-16-7hfvx-runner-z5lsz",
+          "runner_group_id": 86,
+          "runner_group_name": "meta-prod-aws-ue1"
+        },
+        {
+          "id": 160497543382,
+          "run_id": 51886438568,
+          "workflow_name": "Lint",
+          "head_branch": "<branch>",
+          "run_url": "https://api.github.com/repos/pytorch/pytorch/actions/runs/51886438568",
+          "run_attempt": 2,
+          "node_id": "CR_kwDOA-j9z88AAAAlXmYo1g",
+          "head_sha": "7aed8dc35b3471f63d6f71bcdbb17eb2dcfb19c3",
+          "url": "https://api.github.com/repos/pytorch/pytorch/actions/jobs/160497543382",
+          "html_url": "https://github.com/pytorch/pytorch/actions/runs/51886438568/job/160497543382",
+          "status": "completed",
+          "conclusion": "skipped",
+          "created_at": "2026-12-26T06:49:21Z",
+          "started_at": "2026-12-26T06:49:21Z",
+          "completed_at": "2026-12-26T06:49:21Z",
+          "name": "lintrunner-clang-partial",
+          "steps": {
+            "passed": 0,
+            "others": []
+          },
+          "check_run_url": "https://api.github.com/repos/pytorch/pytorch/check-runs/160497543382",
+          "labels": [],
+          "runner_id": null,
+          "runner_name": null,
+          "runner_group_id": null,
+          "runner_group_name": null
+        }
+      ]
+    }
+  }
+}

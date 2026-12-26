@@ -1,0 +1,436 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public.jq",
+  "captured_at": "2026-12-26T11:48:19Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.github.com/repos/elastic/elasticsearch/pulls?state=open&sort=updated&direction=desc&per_page=20",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.github+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ],
+      [
+        "x-github-api-version",
+        "2022-11-28"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "access-control-expose-headers",
+        "ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning"
+      ],
+      [
+        "cache-control",
+        "public, max-age=60, s-maxage=60"
+      ],
+      [
+        "content-length",
+        "391339"
+      ],
+      [
+        "content-security-policy",
+        "default-src 'none'"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "date",
+        "Sat, 26 Dec 2026 11:48:19 GMT"
+      ],
+      [
+        "etag",
+        "\"54ec8a6dbc831ff66f1175172173a1d2cf7612573a086088794ae474a634a597\""
+      ],
+      [
+        "link",
+        "<https://api.github.com/repositories/507775/pulls?state=open&sort=updated&direction=desc&per_page=20&page=2>; rel=\"next\", <https://api.github.com/repositories/507775/pulls?state=open&sort=updated&direction=desc&per_page=20&page=97>; rel=\"last\""
+      ],
+      [
+        "referrer-policy",
+        "origin-when-cross-origin, strict-origin-when-cross-origin"
+      ],
+      [
+        "strict-transport-security",
+        "max-age=31536000; includeSubdomains; preload"
+      ],
+      [
+        "vary",
+        "Accept, Accept-Encoding, Accept, X-Requested-With"
+      ],
+      [
+        "x-content-type-options",
+        "nosniff"
+      ],
+      [
+        "x-frame-options",
+        "deny"
+      ],
+      [
+        "x-github-api-version-selected",
+        "2022-11-28"
+      ],
+      [
+        "x-github-media-type",
+        "github.v3; format=json"
+      ],
+      [
+        "x-xss-protection",
+        "0"
+      ],
+      [
+        "server",
+        "github.com"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "x-ratelimit-limit",
+        "60"
+      ],
+      [
+        "x-ratelimit-remaining",
+        "17"
+      ],
+      [
+        "x-ratelimit-used",
+        "43"
+      ],
+      [
+        "x-ratelimit-resource",
+        "core"
+      ],
+      [
+        "x-ratelimit-reset",
+        "1798288764"
+      ],
+      [
+        "x-github-request-id",
+        "F203:0C5F:4CFEE96:7A4B814:6B2FA983"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ]
+    ],
+    "body": [
+      {
+        "number": 170808,
+        "draft": false,
+        "created_at": "2026-12-17T13:10:02Z",
+        "updated_at": "2026-12-26T07:38:38Z",
+        "merged_at": null,
+        "head": {
+          "sha": "07abe84643e88064beff39dd4c9a1ab4207fe3ec",
+          "repo": {
+            "full_name": "<user 233>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171548,
+        "draft": false,
+        "created_at": "2026-12-23T14:10:34Z",
+        "updated_at": "2026-12-26T07:33:16Z",
+        "merged_at": null,
+        "head": {
+          "sha": "bd8840615590c712107cbac656db4de599a77a72",
+          "repo": {
+            "full_name": "<user 225>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171586,
+        "draft": false,
+        "created_at": "2026-12-23T18:43:36Z",
+        "updated_at": "2026-12-26T07:33:02Z",
+        "merged_at": null,
+        "head": {
+          "sha": "40d02364daeacc7918e2ff5dc3595ce22c2d8373",
+          "repo": {
+            "full_name": "<user 225>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 170069,
+        "draft": false,
+        "created_at": "2026-12-14T09:10:53Z",
+        "updated_at": "2026-12-26T07:32:34Z",
+        "merged_at": null,
+        "head": {
+          "sha": "bf62f44ebfc807dd2f0416e9a7b9079a0b5fc24c",
+          "repo": {
+            "full_name": "<user 233>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 166588,
+        "draft": true,
+        "created_at": "2026-11-19T05:11:48Z",
+        "updated_at": "2026-12-26T07:16:38Z",
+        "merged_at": null,
+        "head": {
+          "sha": "ef8fad49c92ce20ac6bca70020458932109886ed",
+          "repo": {
+            "full_name": "<user 223>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171690,
+        "draft": false,
+        "created_at": "2026-12-26T06:20:03Z",
+        "updated_at": "2026-12-26T06:21:07Z",
+        "merged_at": null,
+        "head": {
+          "sha": "42de67902028cb79de7f7b22d448dca9df9effb6",
+          "repo": {
+            "full_name": "elastic/elasticsearch",
+            "fork": false,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171689,
+        "draft": false,
+        "created_at": "2026-12-26T05:55:00Z",
+        "updated_at": "2026-12-26T05:58:42Z",
+        "merged_at": null,
+        "head": {
+          "sha": "ef91eb2c3ab9edb76fc4ecf1e1ad90b34813f3dd",
+          "repo": {
+            "full_name": "<user 230>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 168919,
+        "draft": false,
+        "created_at": "2026-12-05T07:39:35Z",
+        "updated_at": "2026-12-26T05:04:53Z",
+        "merged_at": null,
+        "head": {
+          "sha": "6cbfba051c44505641fb3c92dbf8fb124c08c501",
+          "repo": {
+            "full_name": "<user 234>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171688,
+        "draft": false,
+        "created_at": "2026-12-26T03:50:32Z",
+        "updated_at": "2026-12-26T03:53:05Z",
+        "merged_at": null,
+        "head": {
+          "sha": "01dc1a2a04c9938f581fd75b5ff7dabc72af1f5b",
+          "repo": {
+            "full_name": "<user 221>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171675,
+        "draft": false,
+        "created_at": "2026-12-25T14:29:06Z",
+        "updated_at": "2026-12-26T02:56:26Z",
+        "merged_at": null,
+        "head": {
+          "sha": "d6039ef669dd83dbe2f8d00e4dabea56a74d43cd",
+          "repo": {
+            "full_name": "<user 221>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171674,
+        "draft": false,
+        "created_at": "2026-12-25T14:29:04Z",
+        "updated_at": "2026-12-26T02:56:25Z",
+        "merged_at": null,
+        "head": {
+          "sha": "3d08fa4b4ae95954a8561c628b540875c9c00811",
+          "repo": {
+            "full_name": "<user 221>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171687,
+        "draft": false,
+        "created_at": "2026-12-26T02:15:43Z",
+        "updated_at": "2026-12-26T02:16:28Z",
+        "merged_at": null,
+        "head": {
+          "sha": "54f80f064762016d760311a19ac34e93afdd36a2",
+          "repo": {
+            "full_name": "<user 235>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171680,
+        "draft": false,
+        "created_at": "2026-12-25T23:34:05Z",
+        "updated_at": "2026-12-25T23:35:25Z",
+        "merged_at": null,
+        "head": {
+          "sha": "586ba12bd05209ae0c5f19908e524fc6f9dd945c",
+          "repo": {
+            "full_name": "<user 235>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171678,
+        "draft": false,
+        "created_at": "2026-12-25T23:28:57Z",
+        "updated_at": "2026-12-25T23:29:24Z",
+        "merged_at": null,
+        "head": {
+          "sha": "af579676f2bb5023aca667cd1953ef2d9dd3c37d",
+          "repo": {
+            "full_name": "<user 221>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171677,
+        "draft": false,
+        "created_at": "2026-12-25T18:11:23Z",
+        "updated_at": "2026-12-25T18:13:32Z",
+        "merged_at": null,
+        "head": {
+          "sha": "7f757ef3e24c1338572004d92b7d93b258e070cf",
+          "repo": {
+            "full_name": "<user 218>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171676,
+        "draft": true,
+        "created_at": "2026-12-25T16:25:46Z",
+        "updated_at": "2026-12-25T16:26:09Z",
+        "merged_at": null,
+        "head": {
+          "sha": "5187b449395cc82f2ede6dd46b89b3e2e21ae872",
+          "repo": {
+            "full_name": "<user 216>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171478,
+        "draft": false,
+        "created_at": "2026-12-22T17:02:13Z",
+        "updated_at": "2026-12-25T13:36:30Z",
+        "merged_at": null,
+        "head": {
+          "sha": "69b9eee575a34ad56a11eee471e560ee7a351541",
+          "repo": {
+            "full_name": "<user 229>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 162330,
+        "draft": false,
+        "created_at": "2026-10-16T11:31:44Z",
+        "updated_at": "2026-12-25T08:10:14Z",
+        "merged_at": null,
+        "head": {
+          "sha": "cbdc0fb819887dacd83112438b2d5feede527832",
+          "repo": {
+            "full_name": "<user 217>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 171669,
+        "draft": false,
+        "created_at": "2026-12-25T05:49:11Z",
+        "updated_at": "2026-12-25T07:18:42Z",
+        "merged_at": null,
+        "head": {
+          "sha": "f9da434191fd5afdff9696f9810f876d888d8b00",
+          "repo": {
+            "full_name": "<user 230>/elasticsearch",
+            "fork": true,
+            "private": false
+          }
+        }
+      },
+      {
+        "number": 170425,
+        "draft": true,
+        "created_at": "2026-12-15T19:14:55Z",
+        "updated_at": "2026-12-25T04:57:24Z",
+        "merged_at": null,
+        "head": {
+          "sha": "5f55aeaac1c320760be37a5aa758b64d666ee908",
+          "repo": {
+            "full_name": "elastic/elasticsearch",
+            "fork": false,
+            "private": false
+          }
+        }
+      }
+    ]
+  }
+}
