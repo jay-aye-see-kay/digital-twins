@@ -11,3 +11,13 @@
 actions/get-workflow-run         | repo | - | actions=read
 actions/get-job-for-workflow-run | repo | - | actions=read
 actions/get-workflow             | repo | - | actions=read
+
+# The lists (card 305). Scopes and permissions as above: each operation's page and
+# description say the same (documented, read 2026-12-26).
+actions/list-workflow-runs-for-repo | repo | - | actions=read
+actions/list-workflow-runs          | repo | - | actions=read
+actions/list-jobs-for-workflow-run  | repo | - | actions=read
+actions/list-repo-workflows         | repo | - | actions=read
+# What gh run view asks of every run. No event says that a run left an artifact, so
+# none has one (docs/actions.md#the-lists).
+actions/list-workflow-run-artifacts | repo | - | actions=read

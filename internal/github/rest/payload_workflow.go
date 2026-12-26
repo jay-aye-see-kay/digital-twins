@@ -11,6 +11,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
+// workflowRunEvent is the webhook event, and the key of the run in its payload.
+const workflowRunEvent = "workflow_run"
+
 // The payloads of GitHub Actions' runs and jobs: REST's own objects, but for what an
 // own webhook's receiver may not see (receiverSees).
 
@@ -68,7 +71,7 @@ func workflowRunPayload(ctx context.Context, s *service, x *exchange, p webhook.
 	if err != nil {
 		return nil, err
 	}
-	return newObj().set("workflow_run", run).set("workflow", workflow), nil
+	return newObj().set(workflowRunEvent, run).set("workflow", workflow), nil
 }
 
 // receiverSees reports whether who receives a payload may know of a repository that

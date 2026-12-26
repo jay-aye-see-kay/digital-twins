@@ -2148,8 +2148,8 @@ Mutation.updateCheckSuitePreferences
 UpdateCheckSuitePreferencesPayload.clientMutationId
 UpdateCheckSuitePreferencesPayload.repository
 # Card 146: GitHub Actions as a check source: an Actions suite's workflow run
-# and workflow, and a job's steps (docs/checks.md). Workflow.runs and
-# WorkflowRun's deployments and file are the Actions milestone's.
+# and workflow, and a job's steps (docs/checks.md). WorkflowRun's
+# deployments and file are the Actions milestone's. Workflow.runs is card 305's.
 CheckStep.completedAt
 CheckStep.conclusion
 CheckStep.externalId
@@ -2163,6 +2163,7 @@ Workflow.databaseId
 Workflow.id
 Workflow.name
 Workflow.resourcePath
+Workflow.runs
 Workflow.state
 Workflow.updatedAt
 Workflow.url
@@ -2178,6 +2179,12 @@ WorkflowRun.runNumber
 WorkflowRun.updatedAt
 WorkflowRun.url
 WorkflowRun.workflow
+WorkflowRunConnection.edges
+WorkflowRunConnection.nodes
+WorkflowRunConnection.pageInfo
+WorkflowRunConnection.totalCount
+WorkflowRunEdge.cursor
+WorkflowRunEdge.node
 
 # Card 176: the rest of a branch protection rule, the rules it overlaps, who
 # its lists name, and what anyone who sees a branch may read of its rule

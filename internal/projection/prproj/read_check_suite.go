@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -74,10 +76,12 @@ type checkSuiteRow struct {
 	created, updated     string
 }
 
-func scanCheckSuite(rows *sql.Rows) (checkSuiteRow, error) {
+func scanCheckSuite(rows *sql.Rows) (checkSuiteRow, error) { return scanSuiteRow(rows.Scan) }
+
+func scanSuiteRow(scan func(dest ...any) error) (checkSuiteRow, error) {
 	var x checkSuiteRow
 	s := &x.suite
-	err := rows.Scan(&s.ID, &s.RepoID, &x.appID, &s.TriggerActorID, &s.HeadSHA, &x.branch, &x.before, &x.aftr, &x.rerequested, &x.created, &x.updated)
+	err := scan(&s.ID, &s.RepoID, &x.appID, &s.TriggerActorID, &s.HeadSHA, &x.branch, &x.before, &x.aftr, &x.rerequested, &x.created, &x.updated)
 	return x, scanErr(err)
 }
 
@@ -88,10 +92,31 @@ func (e *env) checkSuites(ctx context.Context, cond string, args ...any) ([]Chec
 	if err != nil {
 		return nil, err
 	}
-	apps := map[int64]orgproj.App{}
+	return e.suitesOf(ctx, rows)
+}
+
+// suitesOf finishes suites, with what each needs of other tables read once for them
+// all: a page of a hundred takes as many queries as one suite.
+func (e *env) suitesOf(ctx context.Context, rows []checkSuiteRow) ([]CheckSuite, error) {
 	out := make([]CheckSuite, 0, len(rows))
+	if len(rows) == 0 {
+		return out, nil
+	}
+	suites := make([]int64, len(rows))
+	for i, x := range rows {
+		suites[i] = x.suite.ID
+	}
+	runs, err := suiteRuns(ctx, e.db, suites)
+	if err != nil {
+		return nil, err
+	}
+	workflowRuns, err := e.workflowRuns(ctx, suites)
+	if err != nil {
+		return nil, err
+	}
+	apps := map[int64]orgproj.App{}
 	for _, x := range rows {
-		s, err := x.finish(ctx, e, apps)
+		s, err := x.finish(ctx, e, apps, runs[x.suite.ID], workflowRuns[x.suite.ID])
 		if err != nil {
 			return nil, err
 		}
@@ -100,7 +125,65 @@ func (e *env) checkSuites(ctx context.Context, cond string, args ...any) ([]Chec
 	return out, nil
 }
 
-func (x checkSuiteRow) finish(ctx context.Context, e *env, apps map[int64]orgproj.App) (CheckSuite, error) {
+// suiteRunsNow are a suite's check runs as read now: the latest of each name, and
+// for GitHub Actions' its jobs by their place in the plan.
+type suiteRunsNow struct {
+	latest []prdomain.SuiteRun
+	jobs   prdomain.RunJobs
+	names  map[string]bool
+}
+
+// suiteRuns are the check runs of each of the suites.
+func suiteRuns(ctx context.Context, q projection.Querier, suites []int64) (map[int64]*suiteRunsNow, error) {
+	out := make(map[int64]*suiteRunsNow, len(suites))
+	for _, id := range suites {
+		out[id] = &suiteRunsNow{jobs: prdomain.RunJobs{}, names: map[string]bool{}}
+	}
+	_, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) {
+		var (
+			suite      int64
+			name       string
+			place      sql.NullInt64
+			run        prdomain.SuiteRun
+			conclusion sql.NullString
+		)
+		if err := rows.Scan(&suite, &name, &place, &run.Status, &conclusion); err != nil {
+			return struct{}{}, scanErr(err)
+		}
+		run.Conclusion = prdomain.CheckConclusion(conclusion.String)
+		s := out[suite]
+		if !s.names[name] {
+			s.names[name] = true
+			s.latest = append(s.latest, run)
+		}
+		if at := int(place.Int64); place.Valid {
+			if _, later := s.jobs[at]; !later {
+				s.jobs[at] = run
+			}
+		}
+		return struct{}{}, nil
+	}, `SELECT c.suite_id, c.name, c.job, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, CASE WHEN `+staleNow+` THEN 'stale' ELSE c.conclusion END
+		FROM check_runs c WHERE c.suite_id IN `+inList+` ORDER BY c.id DESC`, idList(suites))
+	return out, err
+}
+
+// inList is an IN list of a bound JSON array, so that the statement's text is the
+// same whatever its length (projection's statement cache).
+const inList = `(SELECT value FROM json_each(?))`
+
+// idList is a list of IDs as inList takes it.
+func idList(ids []int64) string {
+	out := []byte{'['}
+	for i, id := range ids {
+		if i > 0 {
+			out = append(out, ',')
+		}
+		out = strconv.AppendInt(out, id, 10)
+	}
+	return string(append(out, ']'))
+}
+
+func (x checkSuiteRow) finish(ctx context.Context, e *env, apps map[int64]orgproj.App, runs *suiteRunsNow, run *WorkflowRun) (CheckSuite, error) {
 	s := x.suite
 	repo, err := e.repo(ctx, s.RepoID) // already read by checkEnv
 	if err != nil {
@@ -117,27 +200,12 @@ func (x checkSuiteRow) finish(ctx context.Context, e *env, apps map[int64]orgpro
 	if s.UpdatedAt, err = parseTime(x.updated, "check suite updated_at", s.ID); err != nil {
 		return CheckSuite{}, err
 	}
-	latest, err := e.checkRuns(ctx, CheckRunFilter{}, `c.suite_id = ?`, s.ID)
-	if err != nil {
-		return CheckSuite{}, err
-	}
-	runs := make([]prdomain.SuiteRun, len(latest))
-	for i, r := range latest {
-		runs[i] = prdomain.SuiteRun{Status: r.Status, Conclusion: r.Conclusion}
-	}
-	s.LatestRunsCount = len(latest)
-	if s.WorkflowRun, err = e.workflowRun(ctx, s.ID); err != nil {
-		return CheckSuite{}, err
-	}
-	if s.WorkflowRun != nil {
-		jobs, err := runJobs(ctx, e.db, s.ID)
-		if err != nil {
-			return CheckSuite{}, err
-		}
-		s.Status, s.Conclusion = s.WorkflowRun.Plan.State(jobs)
+	s.LatestRunsCount, s.WorkflowRun = len(runs.latest), run
+	if run != nil {
+		s.Status, s.Conclusion = run.Plan.State(runs.jobs)
 		return s, nil
 	}
-	s.Status, s.Conclusion = prdomain.SuiteState(runs, x.rerequested)
+	s.Status, s.Conclusion = prdomain.SuiteState(runs.latest, x.rerequested)
 	return s, nil
 }
 

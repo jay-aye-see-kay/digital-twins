@@ -391,6 +391,263 @@ func (*Accepted) appsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) orgsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) reposRedeliverWebhookDeliveryRes() {}
 
+type ActionsListJobsForWorkflowRunOK struct {
+	TotalCount int   `json:"total_count"`
+	Jobs       []Job `json:"jobs"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListJobsForWorkflowRunOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetJobs returns the value of Jobs.
+func (s *ActionsListJobsForWorkflowRunOK) GetJobs() []Job {
+	return s.Jobs
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListJobsForWorkflowRunOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetJobs sets the value of Jobs.
+func (s *ActionsListJobsForWorkflowRunOK) SetJobs(val []Job) {
+	s.Jobs = val
+}
+
+// ActionsListJobsForWorkflowRunOKHeaders wraps ActionsListJobsForWorkflowRunOK with response headers.
+type ActionsListJobsForWorkflowRunOKHeaders struct {
+	Link     OptString
+	Response ActionsListJobsForWorkflowRunOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListJobsForWorkflowRunOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListJobsForWorkflowRunOKHeaders) GetResponse() ActionsListJobsForWorkflowRunOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListJobsForWorkflowRunOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListJobsForWorkflowRunOKHeaders) SetResponse(val ActionsListJobsForWorkflowRunOK) {
+	s.Response = val
+}
+
+type ActionsListRepoWorkflowsOK struct {
+	TotalCount int        `json:"total_count"`
+	Workflows  []Workflow `json:"workflows"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListRepoWorkflowsOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetWorkflows returns the value of Workflows.
+func (s *ActionsListRepoWorkflowsOK) GetWorkflows() []Workflow {
+	return s.Workflows
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListRepoWorkflowsOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetWorkflows sets the value of Workflows.
+func (s *ActionsListRepoWorkflowsOK) SetWorkflows(val []Workflow) {
+	s.Workflows = val
+}
+
+// ActionsListRepoWorkflowsOKHeaders wraps ActionsListRepoWorkflowsOK with response headers.
+type ActionsListRepoWorkflowsOKHeaders struct {
+	Link     OptString
+	Response ActionsListRepoWorkflowsOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListRepoWorkflowsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListRepoWorkflowsOKHeaders) GetResponse() ActionsListRepoWorkflowsOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListRepoWorkflowsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListRepoWorkflowsOKHeaders) SetResponse(val ActionsListRepoWorkflowsOK) {
+	s.Response = val
+}
+
+type ActionsListWorkflowRunArtifactsOK struct {
+	TotalCount int        `json:"total_count"`
+	Artifacts  []Artifact `json:"artifacts"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListWorkflowRunArtifactsOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetArtifacts returns the value of Artifacts.
+func (s *ActionsListWorkflowRunArtifactsOK) GetArtifacts() []Artifact {
+	return s.Artifacts
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListWorkflowRunArtifactsOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetArtifacts sets the value of Artifacts.
+func (s *ActionsListWorkflowRunArtifactsOK) SetArtifacts(val []Artifact) {
+	s.Artifacts = val
+}
+
+// ActionsListWorkflowRunArtifactsOKHeaders wraps ActionsListWorkflowRunArtifactsOK with response headers.
+type ActionsListWorkflowRunArtifactsOKHeaders struct {
+	Link     OptString
+	Response ActionsListWorkflowRunArtifactsOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListWorkflowRunArtifactsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListWorkflowRunArtifactsOKHeaders) GetResponse() ActionsListWorkflowRunArtifactsOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListWorkflowRunArtifactsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListWorkflowRunArtifactsOKHeaders) SetResponse(val ActionsListWorkflowRunArtifactsOK) {
+	s.Response = val
+}
+
+type ActionsListWorkflowRunsForRepoOK struct {
+	TotalCount   int           `json:"total_count"`
+	WorkflowRuns []WorkflowRun `json:"workflow_runs"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListWorkflowRunsForRepoOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetWorkflowRuns returns the value of WorkflowRuns.
+func (s *ActionsListWorkflowRunsForRepoOK) GetWorkflowRuns() []WorkflowRun {
+	return s.WorkflowRuns
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListWorkflowRunsForRepoOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetWorkflowRuns sets the value of WorkflowRuns.
+func (s *ActionsListWorkflowRunsForRepoOK) SetWorkflowRuns(val []WorkflowRun) {
+	s.WorkflowRuns = val
+}
+
+// ActionsListWorkflowRunsForRepoOKHeaders wraps ActionsListWorkflowRunsForRepoOK with response headers.
+type ActionsListWorkflowRunsForRepoOKHeaders struct {
+	Link     OptString
+	Response ActionsListWorkflowRunsForRepoOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListWorkflowRunsForRepoOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListWorkflowRunsForRepoOKHeaders) GetResponse() ActionsListWorkflowRunsForRepoOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListWorkflowRunsForRepoOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListWorkflowRunsForRepoOKHeaders) SetResponse(val ActionsListWorkflowRunsForRepoOK) {
+	s.Response = val
+}
+
+func (*ActionsListWorkflowRunsForRepoOKHeaders) actionsListWorkflowRunsForRepoRes() {}
+
+type ActionsListWorkflowRunsOK struct {
+	TotalCount   int           `json:"total_count"`
+	WorkflowRuns []WorkflowRun `json:"workflow_runs"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListWorkflowRunsOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetWorkflowRuns returns the value of WorkflowRuns.
+func (s *ActionsListWorkflowRunsOK) GetWorkflowRuns() []WorkflowRun {
+	return s.WorkflowRuns
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListWorkflowRunsOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetWorkflowRuns sets the value of WorkflowRuns.
+func (s *ActionsListWorkflowRunsOK) SetWorkflowRuns(val []WorkflowRun) {
+	s.WorkflowRuns = val
+}
+
+// ActionsListWorkflowRunsOKHeaders wraps ActionsListWorkflowRunsOK with response headers.
+type ActionsListWorkflowRunsOKHeaders struct {
+	Link     OptString
+	Response ActionsListWorkflowRunsOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListWorkflowRunsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListWorkflowRunsOKHeaders) GetResponse() ActionsListWorkflowRunsOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListWorkflowRunsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListWorkflowRunsOKHeaders) SetResponse(val ActionsListWorkflowRunsOK) {
+	s.Response = val
+}
+
 type ActivityCheckRepoIsStarredByAuthenticatedUserForbidden BasicError
 
 func (*ActivityCheckRepoIsStarredByAuthenticatedUserForbidden) activityCheckRepoIsStarredByAuthenticatedUserRes() {
@@ -7207,6 +7464,34 @@ func (s *AppsUpdateWebhookConfigForAppReq) SetSecret(val OptWebhookConfigSecret)
 // SetInsecureSsl sets the value of InsecureSsl.
 func (s *AppsUpdateWebhookConfigForAppReq) SetInsecureSsl(val OptWebhookConfigInsecureSsl) {
 	s.InsecureSsl = val
+}
+
+// An artifact.
+// Ref: #/components/schemas/artifact
+type Artifact struct {
+	ID int `json:"id"`
+	// The name of the artifact.
+	Name string `json:"name"`
+}
+
+// GetID returns the value of ID.
+func (s *Artifact) GetID() int {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *Artifact) GetName() string {
+	return s.Name
+}
+
+// SetID sets the value of ID.
+func (s *Artifact) SetID(val int) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *Artifact) SetName(val string) {
+	s.Name = val
 }
 
 // How the author is associated with the repository.
@@ -28457,6 +28742,7 @@ func (o NilString) Or(d string) string {
 // Ref: #/components/responses/not_modified
 type NotModified struct{}
 
+func (*NotModified) actionsListWorkflowRunsForRepoRes()                     {}
 func (*NotModified) activityCheckRepoIsStarredByAuthenticatedUserRes()      {}
 func (*NotModified) activityListPublicEventsRes()                           {}
 func (*NotModified) activityListReposStarredByAuthenticatedUserRes()        {}

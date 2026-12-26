@@ -82,3 +82,32 @@ func firstReviewComment(t *testing.T, r *prproj.Reader, v prproj.Viewer, repo st
 	t.Fatalf("no review comment in %s", repo)
 	return prproj.ReviewComment{}
 }
+
+// TestPreloadedCommitsAreAsRead: what PreloadCommits leaves for Commit is what Commit
+// reads, for the heads of every workflow run, and is another viewer's to read for
+// themselves.
+func TestPreloadedCommitsAreAsRead(t *testing.T) {
+	t.Parallel()
+	r, w := reader(t)
+	repo := repoID(t, w, world.RepoAPI)
+	runs, err := r.WorkflowRuns(t.Context(), world.Owner, repo, prproj.WorkflowRunFilter{}, false, projection.PageArgs{Size: 100})
+	if err != nil || len(runs.Items) == 0 {
+		t.Fatalf("%d runs: %v", len(runs.Items), err)
+	}
+	memo := prproj.WithMemo(t.Context())
+	if err := r.PreloadCommits(memo, world.Owner, repo, runs.Items); err != nil {
+		t.Fatal(err)
+	}
+	for _, run := range runs.Items {
+		want, err := r.Commit(t.Context(), world.Owner, repo, run.HeadSHA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := r.Commit(memo, world.Owner, repo, run.HeadSHA); err != nil || !reflect.DeepEqual(got, want) || len(got.ParentSHAs) == 0 {
+			t.Errorf("preloaded %+v, %v\n     read %+v", got, err, want)
+		}
+		if got, err := r.Commit(memo, world.Erin, repo, run.HeadSHA); err != nil || got.SHA != run.HeadSHA {
+			t.Errorf("another viewer: %+v, %v", got, err)
+		}
+	}
+}
