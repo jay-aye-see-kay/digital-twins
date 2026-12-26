@@ -86,7 +86,7 @@ const (
 // Header is one header of a call's request, spelt as it is sent.
 type Header struct{ Name, Value string }
 
-// Call is one request owed, frozen when it was caused.
+// Call is one request owed, frozen when it was caused, but for its Stamp.
 type Call struct {
 	// ID is the outbox's to give: the n'th call (from 1) that the event with
 	// sequence s causes is 1000s+n, so IDs rise in the order calls are owed. Seq is s.
@@ -98,6 +98,10 @@ type Call struct {
 	InsecureSSL bool
 	Headers     []Header
 	Body        []byte
+	// Stamp, if not nil, is the headers that say when the call is sent, such as a
+	// signature over the time: they go after Headers, and are made as it is taken to be
+	// sent, for the clock's now. It must be a pure function.
+	Stamp func(at time.Time) []Header
 	// Due is when it is to be sent. One that is reordered may wait longer (turn).
 	Due time.Time
 	// State is the outbox's.

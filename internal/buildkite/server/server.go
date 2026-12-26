@@ -33,15 +33,15 @@ func New(t *twin.Twin, apiURL string) (http.Handler, error) {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	api, err := rest.New(rest.Config{
-		Clock: t.Clock(), Read: rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines(), Builds: t.Builds()}, Limits: t.Limits(), Writer: t.Writer(),
+		Clock: t.Clock(), Read: rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines(), Builds: t.Builds(), Hooks: t.Hooks()}, Limits: t.Limits(), Writer: t.Writer(),
 		Blobs: blobs, Links: t.Links(), URL: apiURL,
 	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
-	return control.ReadBody(dated.Handler(t, route(exclusive(t, api), control.New(t.Shell, control.Routes{
-		"/_twin/limits": {http.MethodGet: control.Reads(limits(t)), http.MethodPost: control.Causes(t.Shell, wantLimits, setLimits)},
-	})))), nil
+	own := webhooks(t.Outbox())
+	own["/_twin/limits"] = map[string]http.HandlerFunc{http.MethodGet: control.Reads(limits(t)), http.MethodPost: control.Causes(t.Shell, wantLimits, setLimits)}
+	return control.ReadBody(dated.Handler(t, route(exclusive(t, api), control.New(t.Shell, own)))), nil
 }
 
 // route sends /_twin/ to the control plane and any other path to the API, as it was

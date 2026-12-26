@@ -67,14 +67,7 @@ func (s *service) JobsListJobs(ctx context.Context, params oas.JobsListJobsParam
 	for i, j := range got.Items {
 		items[i] = x.job(at, j, agents)
 	}
-	x.query.Set("per_page", strconv.Itoa(window.Size))
-	links := object{"self": x.address(x.query)}
-	if got.HasNext {
-		x.query.Del("before")
-		x.query.Set("after", got.EndCursor)
-		links["next"] = x.address(x.query)
-	}
-	return represent[oas.JobList](object{"items": items, "links": links})
+	return represent[oas.JobList](object{"items": items, "links": x.links(window.Size, got.HasNext, got.EndCursor)})
 }
 
 // address is the request's with another query.

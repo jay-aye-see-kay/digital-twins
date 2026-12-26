@@ -170,6 +170,48 @@ type Handler interface {
 	//
 	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs
 	JobsListJobs(ctx context.Context, params JobsListJobsParams) (*JobList, error)
+	// NotificationServicesCreateNotificationService implements notification-services/create-notification-service operation.
+	//
+	// Create a notification service.
+	//
+	// POST /v2/organizations/{org.slug}/services
+	NotificationServicesCreateNotificationService(ctx context.Context, params NotificationServicesCreateNotificationServiceParams) (*NotificationService, error)
+	// NotificationServicesDeleteNotificationService implements notification-services/delete-notification-service operation.
+	//
+	// Delete a notification service.
+	//
+	// DELETE /v2/organizations/{org.slug}/services/{uuid}
+	NotificationServicesDeleteNotificationService(ctx context.Context, params NotificationServicesDeleteNotificationServiceParams) error
+	// NotificationServicesDisableNotificationService implements notification-services/disable-notification-service operation.
+	//
+	// Disable a notification service.
+	//
+	// PUT /v2/organizations/{org.slug}/services/{uuid}/disable
+	NotificationServicesDisableNotificationService(ctx context.Context, params NotificationServicesDisableNotificationServiceParams) (*NotificationService, error)
+	// NotificationServicesEnableNotificationService implements notification-services/enable-notification-service operation.
+	//
+	// Enable a notification service.
+	//
+	// PUT /v2/organizations/{org.slug}/services/{uuid}/enable
+	NotificationServicesEnableNotificationService(ctx context.Context, params NotificationServicesEnableNotificationServiceParams) (*NotificationService, error)
+	// NotificationServicesGetNotificationService implements notification-services/get-notification-service operation.
+	//
+	// Get a notification service.
+	//
+	// GET /v2/organizations/{org.slug}/services/{uuid}
+	NotificationServicesGetNotificationService(ctx context.Context, params NotificationServicesGetNotificationServiceParams) (*NotificationService, error)
+	// NotificationServicesListNotificationServices implements notification-services/list-notification-services operation.
+	//
+	// List notification services.
+	//
+	// GET /v2/organizations/{org.slug}/services
+	NotificationServicesListNotificationServices(ctx context.Context, params NotificationServicesListNotificationServicesParams) (*NotificationServiceList, error)
+	// NotificationServicesUpdateNotificationService implements notification-services/update-notification-service operation.
+	//
+	// Update a notification service.
+	//
+	// PATCH /v2/organizations/{org.slug}/services/{uuid}
+	NotificationServicesUpdateNotificationService(ctx context.Context, params NotificationServicesUpdateNotificationServiceParams) (*NotificationService, error)
 	// OrganizationsGetOrganization implements organizations/get-organization operation.
 	//
 	// Get an organization.

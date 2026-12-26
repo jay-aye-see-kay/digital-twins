@@ -37,7 +37,7 @@ Flags (each also an environment variable) choose the listen address, the seed fi
 
 ## Running the Buildkite twin
 
-`buildkite-twin` is a second twin, of Buildkite Pipelines' REST API. It is younger: people, tokens, clusters, queues, pipelines, builds, jobs with their logs and artifacts, and agents as a test tells them are there, and [the list of what is served](internal/buildkite/rest/served.txt) is exact. Every other documented endpoint answers a 501 that names it. All of it is written from Buildkite's documentation, or [believed where that says nothing](docs/buildkite.md#what-is-built): **nothing has been compared with the real Buildkite yet**.
+`buildkite-twin` is a second twin, of Buildkite Pipelines' REST API. It is younger: people, tokens, clusters, queues, pipelines, builds, jobs with their logs and artifacts, agents as a test tells them, and webhooks are there, and [the list of what is served](internal/buildkite/rest/served.txt) is exact. Every other documented endpoint answers a 501 that names it. All of it is written from Buildkite's documentation, or [believed where that says nothing](docs/buildkite.md#what-is-built): **nothing has been compared with the real Buildkite yet**.
 
 It has binaries on the same [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases), from v0.0.9 on, and an image with [an example world](docs/buildkite.md#the-example-world):
 
@@ -62,6 +62,8 @@ Ask for a build, say what an agent did with its one job, and read what became of
       {"actor":"twin","type":"job_started","payload":{"organization":"acme","pipeline":"docs","build":3,"job":0}}
       {"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"docs","build":3,"job":0,"exit_status":0}}'
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8081/v2/organizations/acme/pipelines/docs/builds/3
+
+To hear of builds rather than poll, [add a webhook](docs/buildkite.md#webhooks).
 
 A token has Buildkite's 50 requests a minute, and the minute is the twin's: a consumer that polls needs [the clock moved, or a higher limit](docs/buildkite.md#rate-limits). [The Buildkite twin](docs/buildkite.md#running-it) has its flags, events and rules.
 

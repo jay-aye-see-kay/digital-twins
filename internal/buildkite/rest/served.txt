@@ -44,6 +44,13 @@ jobs/get-job-log-in-build by hand
 jobs/get-log-size-without-downloading by hand
 jobs/get-log-size-without-downloading-in-build by hand
 jobs/list-jobs
+notification-services/create-notification-service
+notification-services/delete-notification-service
+notification-services/disable-notification-service
+notification-services/enable-notification-service
+notification-services/get-notification-service
+notification-services/list-notification-services
+notification-services/update-notification-service
 organizations/get-organization
 organizations/list-organizations
 pipelines/archive-pipeline

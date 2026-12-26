@@ -49,7 +49,7 @@ type Pause struct {
 // Pipeline is a pipeline. Its emoji, color and timeouts are in its table, and not
 // here, as nothing reads them yet.
 type Pipeline struct {
-	ID                              int64
+	ID, OrganizationID              int64
 	UUID, Slug, Name                string
 	Repository, Configuration       string
 	Cluster                         *string // its UUID, or nil for none
@@ -157,6 +157,8 @@ func (r *Reader) queues(ctx context.Context, where []string, args []any, page pr
 	})
 }
 
+const ofOrganization = `p.organization_id = ?`
+
 // PipelineFilter is what a list of pipelines is narrowed by: a part of a name and of a
 // repository, in any case. An empty one asks for nothing.
 type PipelineFilter struct{ Name, Repository string }
@@ -164,7 +166,7 @@ type PipelineFilter struct{ Name, Repository string }
 // Pipelines are an organisation's, archived ones too, the newest first: what GraphQL
 // does by default (believed for REST).
 func (r *Reader) Pipelines(ctx context.Context, organization int64, f PipelineFilter, page projection.PageArgs) (projection.Paged[Pipeline], error) {
-	where, args := []string{`p.organization_id = ?`}, []any{organization}
+	where, args := []string{ofOrganization}, []any{organization}
 	for _, part := range [][2]string{{`p.name_key`, f.Name}, {`p.repository_key`, f.Repository}} {
 		if part[1] != "" {
 			where, args = append(where, `instr(`+part[0]+`, ?) > 0`), append(args, strings.ToLower(part[1]))
@@ -175,7 +177,29 @@ func (r *Reader) Pipelines(ctx context.Context, organization int64, f PipelineFi
 
 // Pipeline is the organisation's pipeline with a slug, or orgproj.ErrNotFound.
 func (r *Reader) Pipeline(ctx context.Context, organization int64, slug string) (Pipeline, error) {
-	return only(r.pipelines(ctx, []string{`p.organization_id = ?`, `p.slug = ?`}, []any{organization, slug}, projection.PageArgs{Size: 1}))
+	return only(r.pipelines(ctx, []string{ofOrganization, `p.slug = ?`}, []any{organization, slug}, projection.PageArgs{Size: 1}))
+}
+
+// PipelineByUUID is the organisation's pipeline with a UUID, or orgproj.ErrNotFound.
+func (r *Reader) PipelineByUUID(ctx context.Context, organization int64, uuid string) (Pipeline, error) {
+	return only(r.pipelines(ctx, []string{ofOrganization, `p.uuid = ?`}, []any{organization, uuid}, projection.PageArgs{Size: 1}))
+}
+
+// QueueNamed is what an event names a queue by that an organisation has, given its UUID, or
+// orgproj.ErrNotFound.
+func (r *Reader) QueueNamed(ctx context.Context, organization int64, uuid string) (cluster, key string, err error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return "", "", fmt.Errorf("a queue: %w", err)
+	}
+	err = db.QueryRowContext(ctx, `SELECT c.name, q.key FROM queues q JOIN clusters c ON c.id = q.cluster_id WHERE c.organization_id = ? AND q.uuid = ?`, organization, uuid).Scan(&cluster, &key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", orgproj.ErrNotFound
+	}
+	if err != nil {
+		return "", "", fmt.Errorf("%w: a queue: %w", projection.ErrDatabase, err)
+	}
+	return cluster, key, nil
 }
 
 // Taken is the names and slugs of the pipelines of the organisation with a slug, but
@@ -190,7 +214,7 @@ func (r *Reader) Taken(ctx context.Context, organization string, but int64) (pip
 
 func (r *Reader) pipelines(ctx context.Context, where []string, args []any, page projection.PageArgs) (projection.Paged[Pipeline], error) {
 	return list(ctx, r, projection.Spec[Pipeline]{
-		Select: `p.id, p.uuid, p.slug, p.name, p.repository, p.configuration, c.uuid, p.description, p.default_branch, p.branch_configuration, p.allow_rebuilds,
+		Select: `p.id, p.organization_id, p.uuid, p.slug, p.name, p.repository, p.configuration, c.uuid, p.description, p.default_branch, p.branch_configuration, p.allow_rebuilds,
 			p.skip_queued_branch_builds, p.skip_queued_branch_builds_filter, p.cancel_running_branch_builds, p.cancel_running_branch_builds_filter,
 			p.tags, p.provider_settings, p.created_at, p.archived_at, ` + orgproj.UserColumns,
 		From:  `FROM pipelines p JOIN users u ON u.id = p.created_by LEFT JOIN clusters c ON c.id = p.cluster_id`,
@@ -201,7 +225,7 @@ func (r *Reader) pipelines(ctx context.Context, where []string, args []any, page
 				tags, settings string
 			)
 			if err := scan(slices.Concat([]any{
-				&p.ID, &p.UUID, &p.Slug, &p.Name, &p.Repository, &p.Configuration, &p.Cluster, &p.Description, &p.DefaultBranch, &p.BranchConfiguration, &p.AllowRebuilds,
+				&p.ID, &p.OrganizationID, &p.UUID, &p.Slug, &p.Name, &p.Repository, &p.Configuration, &p.Cluster, &p.Description, &p.DefaultBranch, &p.BranchConfiguration, &p.AllowRebuilds,
 				&p.SkipQueuedBranchBuilds, &p.SkipQueuedBranchBuildsFilter, &p.CancelRunningBranchBuilds, &p.CancelRunningBranchBuildsFilter,
 				&tags, &settings, orgproj.Time(&p.CreatedAt), maybeTime{&p.ArchivedAt},
 			}, orgproj.UserScan(&p.CreatedBy))...); err != nil {
@@ -316,6 +340,26 @@ func Dispatch(ctx context.Context, q projection.Querier, cluster *int64) (pipedo
 	}, `SELECT q.key, q.paused_at IS NOT NULL, coalesce(q.id = c.default_queue_id, 0) FROM queues q JOIN clusters c ON c.id = q.cluster_id WHERE c.id = ?`, *cluster)
 	if err != nil {
 		return out, fmt.Errorf("a cluster's queues: %w", err)
+	}
+	return out, nil
+}
+
+// ClustersOf is the cluster that each of an organisation's pipelines is in, by their
+// UUIDs. One in none isn't there.
+func (r *Reader) ClustersOf(ctx context.Context, organization int64) (map[string]string, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("the pipelines' clusters: %w", err)
+	}
+	out := map[string]string{}
+	_, err = projection.QueryAll(ctx, db, func(r *sql.Rows) (string, error) {
+		var pipeline, cluster string
+		err := r.Scan(&pipeline, &cluster)
+		out[pipeline] = cluster
+		return pipeline, err //nolint:wrapcheck // QueryAll wraps it
+	}, `SELECT p.uuid, c.uuid FROM pipelines p JOIN clusters c ON c.id = p.cluster_id WHERE p.organization_id = ?`, organization)
+	if err != nil {
+		return nil, fmt.Errorf("the pipelines' clusters: %w", err)
 	}
 	return out, nil
 }

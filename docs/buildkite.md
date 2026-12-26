@@ -1,6 +1,6 @@
 # Buildkite twin
 
-> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), of which [who there is, their tokens and the REST API's frame](#what-is-built), [the reader of steps](#reading-steps), [clusters, queues and pipelines](#clusters-queues-and-pipelines), [builds and jobs](#builds-and-jobs), and [agents as told, with what they upload, their logs and artifacts](#agents-logs-and-artifacts) are built: what a twin of Buildkite Pipelines on this engine is to be. The decisions for the owner, then what is built, the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
+> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), of which [who there is, their tokens and the REST API's frame](#what-is-built), [the reader of steps](#reading-steps), [clusters, queues and pipelines](#clusters-queues-and-pipelines), [builds and jobs](#builds-and-jobs), [agents as told, with what they upload, their logs and artifacts](#agents-logs-and-artifacts), and [webhooks](#webhooks) are built: what a twin of Buildkite Pipelines on this engine is to be. The decisions for the owner, then what is built, the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
 
 It is the design [card 249](../tasks/ready/249-design-buildkite-twin.md) asked for, after the exploration in [more twins](../tasks/ideas/more-twins.md). Doing it together with [GitHub Actions](actions.md) is [the CI plan](ci-plan.md), which has both designs' decisions in one list. The cards are [Buildkite cards](../tasks/backlog/buildkite-cards.md).
 
@@ -91,7 +91,7 @@ Each was accepted as recommended on 2026-12-26.
 
 ## What is built
 
-`buildkite-twin` serves the operations of [`served.txt`](../internal/buildkite/rest/served.txt): the user, the token and its revocation, organisations, clusters, queues with their creation, pause and resumption, all of pipelines but `add-webhook` and the state of GitHub's webhooks, builds with their creation and cancellation, jobs to read, with their logs and environment, agents with their pause, resumption and stop, and artifacts with their download and deletion. Every other documented endpoint answers a 501 that names it.
+`buildkite-twin` serves the operations of [`served.txt`](../internal/buildkite/rest/served.txt): the user, the token and its revocation, organisations, clusters, queues with their creation, pause and resumption, all of pipelines but `add-webhook` and the state of GitHub's webhooks, builds with their creation and cancellation, jobs to read, with their logs and environment, agents with their pause, resumption and stop, artifacts with their download and deletion, and notification services that are webhooks. Every other documented endpoint answers a 501 that names it.
 
 ### Running it
 
@@ -115,13 +115,15 @@ A build's jobs are played by posting what an agent would report ([the events](#b
 
     curl -X POST http://127.0.0.1:8081/_twin/events -d '{"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":1,"job":0,"exit_status":0,"log":"--- Tests\nok\n"}}'
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `-addr` (default `127.0.0.1:8081`, so that both can run), `-seed-file`, `-clock`, `-clock-start`, `-clock-step`, `-api-url`, `-blob-dir` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and what was dropped. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). What a log or an artifact has over 64 KiB is in the engine's [blob store](packages.md#the-blob-store), and `/_twin/blobs` puts and lists it there. There are no fault rules, consistency settings, webhooks or runner rules yet, and their endpoints are a 404.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `-addr` (default `127.0.0.1:8081`, so that both can run), `-seed-file`, `-clock`, `-clock-start`, `-clock-step`, `-api-url`, `-blob-dir`, `-webhook-allow` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and what was dropped. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). What a log or an artifact has over 64 KiB is in the engine's [blob store](packages.md#the-blob-store), and `/_twin/blobs` puts and lists it there. [Webhooks](#webhooks) are sent, listed and waited for at `/_twin/webhooks`. There are no fault rules, consistency settings or runner rules yet, and their endpoints are a 404.
 
 | Package | Has |
 | --- | --- |
 | `internal/buildkite/orgdomain`, `orgproj` | Who there is: the events and their rules, and their tables and reads. A later domain is a pair like it, listed in `twin.Domains` and `twin.Modules` |
 | `internal/buildkite/pipedomain`, `pipeproj` | [Clusters, queues and pipelines](#clusters-queues-and-pipelines), a pair like it |
 | `internal/buildkite/builddomain`, `buildproj` | [Builds and jobs](#builds-and-jobs), and their [agents, logs and artifacts](#agents-logs-and-artifacts), another |
+| `internal/buildkite/hookdomain`, `hookproj` | [Notification services](#webhooks), and what came of each webhook, another |
+| `internal/buildkite/webhook` | Which webhooks an event owes, to whom, and the request: Buildkite's rules for the outbox. The bodies are `rest`'s (`webhook_bodies.go`) |
 | `internal/buildkite/joblog` | A job's log, read from its blobs and written in each form as it is read |
 | `internal/buildkite/links` | The signed addresses of artifacts |
 | `internal/buildkite/jobs` | The one function that says what a build and its jobs are doing |
@@ -355,6 +357,91 @@ Kept as the bytes it was told, in the pieces it was told in, and nothing is adde
 - **A download of one that is `new` or `error`** is a 501. An expired one is the page's 410, with `expired_at` [B46].
 - **Over 5,000 a job, or 10 GiB**, is refused [B6].
 
+### Webhooks
+
+An organisation's webhook notification services are told of its builds, jobs and agents, by [the engine's outbox](server.md#the-outbox): what is sent is derived in the tick of its cause and frozen, sent once, one at a time and in the log's order, with the twin free meanwhile, and what came of it is an event.
+
+| Event | Payload | Rules |
+| --- | --- | --- |
+| `notification_service_created` | `provider`, `description`, `url`, `token`, `token_mode`, `tls_verify`, `events`, `queues`, `branch_configuration`, `scope`, `pipelines`, `clusters`, `build_states` | By an administrator, never the harness, as a webhook says who made it. `provider` is `webhook`: the others are refused by name. 15 for an organisation at most [B6] |
+| `notification_service_updated` | `service`, the same but `provider` | What is left out stays. Another `scope` begins with nothing in it (twin) |
+| `notification_service_enabled`, `_disabled`, `_deleted` | `service` | By an administrator. One that is disabled is sent nothing |
+| `webhook_delivery_attempted` | `delivery`, `ended`, `status`, `headers`, `body`, `duration` | Recorded by the twin alone. `ended` is `answered`, `refused`, `unresolved`, `untrusted`, `timed_out` or `broken` (twin) |
+
+Each has the `organization` too. **A `service` is its number**: how many the organisation made before it, and one more (twin). `pipelines` are slugs, `clusters` names, and `queues` each a `cluster` and a `queue`'s key.
+
+**Over REST**, all seven operations of the page [B80]: the list, with a cursor, one, create, update, delete, enable and disable. The token is in the answers in full, as the page says. What the page's example answers for what it wasn't sent are the defaults: `version` 3, `token_mode` `token`, `tls_verify` true, no queues. An unknown field is the page's 422 here, unlike [elsewhere](#a-requests-body), in words of the twin's. Without a token or without events there is a 501, as no page says what one then has (K64).
+
+#### What is sent, and when
+
+| Webhook event | Sent when | How sure |
+| --- | --- | --- |
+| `ping` | The service is made or changed: "settings have changed" | [B81]. That it is asked for as the others are, and what enabling sends: K65 |
+| `build.scheduled` | A build is made, whatever becomes of it at once | [B19] |
+| `build.running` | It comes to run: from its first job, and again from a block that is opened, or after a retry | [B19]; from a block [B18]; after a retry, believed |
+| `build.failing` | It comes to be `failing`. One whose last job fails is `failed`, and never was (believed) | [B19] |
+| `build.finished` | It comes to a state that is over, or to a block, with `blocked: true` | [B19]. Again as one block is opened and another holds the build (believed, K60) |
+| `job.scheduled`, `job.started` | A command's job comes to be `scheduled`, or `running` | [B20] |
+| `job.finished` | A command's job is over: finished, cancelled, timed out, expired, or skipped by its step | [B20]; those that never ran, believed, as [B82] has a `broken_reason` in it (K63) |
+| `job.activated` | A block or an input is opened | [B20]; an input's, believed |
+| `agent.connected`, `agent.lost`, `agent.stopping` | The [events](#agents) of the names | [B21] |
+| `agent.disconnected`, `agent.stopped` | An agent goes: the second, and not the first, if it was told to stop (believed) | [B21] |
+| `build.skipped`, `job.promised_exit_status`, `agent.blocked`, `cluster_token.registration_blocked` | They can be asked for, and nothing the twin models causes them | [B18] |
+
+- **They come from what an event changed**, which the projection notes as it derives a build (`state_changes`, `buildproj.Changes`), and not from its type or from the build's state alone: whatever changes a job tells of it, and two blocks in a row are two events though the build is `blocked` before and after.
+- **Several of one event**: an agent's; then that a new build is scheduled; the jobs that were opened, began or ended, in the build's order; what the build has come to; and the jobs that can now run (twin). In the page's words a webhook "may represent a later version of the object than the one that triggered the event" [B18], and here every body is as the event left things.
+- **Withheld**, which [`/_twin/webhooks`](webhooks.md#driving-it) lists with the question: a wait that is over (K62), a build that goes on without having ended (K61), enabling (K65), and agents for a webhook of some pipelines (K66).
+- **A blocked build that its lifetime ends** sends nothing [B19] [B37], and one that it cancels what any cancelled one does.
+
+**Who hears**: a service that is enabled, asks for the event, and is about it.
+
+| Filter | Of builds and jobs | Of agents |
+| --- | --- | --- |
+| `scope` `some_projects` | Those pipelines [B80] | Withheld (K66) |
+| `exclude_projects`, a private preview | All but those | But for those in an excluded pipeline's cluster [B18] |
+| `some_clusters` | The pipelines in them now | The agents in them (believed) |
+| `some_teams` | Refused by name |  |
+| `branch_configuration` | As [a pipeline's](#what-a-build-is-made-of) [B70] | Not asked (believed) |
+| `cluster_queue_ids` | Jobs in those queues, and so no block; builds aren't asked [B80] | Not asked [B80] |
+
+A ping goes to its own service whatever that is narrowed to. `build_states` are kept and shown, and narrow nothing: the setting's page has none for webhooks (K64).
+
+#### The request
+
+A POST of JSON, with `X-Buildkite-Event`, and one of:
+
+- **`X-Buildkite-Token`**, the token as it is.
+- **`X-Buildkite-Signature`**, `timestamp=…,signature=…`: the hex HMAC-SHA256, with the token as its key, of the timestamp, a dot and the body, which is how the page's example checks it. The timestamp is "when the webhook HTTP request was dispatched" [B18], so it is made as the webhook is sent, off the twin's clock: **on a step or manual clock a consumer that compares it with its own will find it old**.
+
+`Content-Type: application/json` is what the pages of two other products say (believed of this one), and there is no `User-Agent`, as no page has it.
+
+**Bodies** are REST's objects, made by the same code and held against [the description](#the-description), beside `event` and `sender`, the `id` and `name` of who made the webhook:
+
+| Event | Has |
+| --- | --- |
+| `ping` | `service` (`id`, `provider`, `settings.url`), `organization` [B81] |
+| A build's | `build`, without `jobs` as the page says, and without `pipeline` (believed, K67); `pipeline` whole [B19] |
+| A job's | `job`, `build`, `pipeline` [B20] |
+| An agent's | `agent`, with the job it has [B21] |
+
+- **A pipeline's `provider.webhook_url` is empty**, as REST has it for whoever may not change the pipeline [B4]: its receiver holds no token, and the address is a secret (believed).
+- **Addresses of the API** are at `-api-url`, or at the address the twin listens on.
+
+#### What comes of it
+
+- **Any answer is the end of it**: a 500, a refused connection or no answer is recorded, and nothing is sent again (K7). The page speaks of "the last 20 webhook requests and responses" and of no retry [B18].
+- **10 seconds to answer in (twin)**, on a wall clock. No page of Buildkite's has a time; it is what [GitHub gives](webhooks.md#time-and-failure). On the other clocks a second isn't real, and only the harness ends a wait.
+- **A service is never turned off by failures**, though the page has "any previous disabled or broken state" to clear [B80], and no word of how one breaks (K7).
+- **Redirects aren't followed**, and a target that isn't loopback has to be [allowed](webhooks.md#outbound-access) with `-webhook-allow` (twin).
+
+**Driving it** is as [on GitHub's twin](webhooks.md#driving-it): on a step or manual clock `POST /_twin/webhooks/deliver` sends what is due, on a wall clock the twin does by itself, `POST /_twin/webhooks/wait` waits for quiet, and `GET /_twin/webhooks` lists each webhook with its request and what came of it. A token is shown as `********` there. What a seed tells of is `past`, and announced to nobody unless [asked for](webhooks.md#replay). There are no fault rules for them yet.
+
+```sh
+curl -H 'Authorization: Bearer fake-token-owen' http://127.0.0.1:8081/v2/organizations/acme/services \
+  -d '{"provider":"webhook","settings":{"url":"http://127.0.0.1:9000/","token":"a-secret","events":["ping","build.finished","job.finished"]}}'
+curl -X POST http://127.0.0.1:8081/_twin/webhooks/deliver
+```
+
 ### Serving an operation
 
 ```mermaid
@@ -439,7 +526,7 @@ A read doesn't move a step or a manual clock, so a consumer that polls uses up i
 | --- | --- | --- | --- |
 | REST v2 | `api.buildkite.com/v2` [B1] | Endpoint by endpoint, with examples; no description file | Slice 1; [described](#the-description), and every endpoint routed |
 | GraphQL | `graphql.buildkite.com/v1`, POST [B7] | By introspection, and `schema.graphql` [B53], [copied](#the-shape-without-a-description) | Later: a slice of its own |
-| Webhooks out | A notification service's URL [B18] | Events and headers; payloads in part | Slice 1 |
+| Webhooks out | A notification service's URL [B18] | Events and headers; payloads in part | [Built](#webhooks) |
 | Stacks API, metrics | `agent.buildkite.com/v3/stacks`, `/v3/metrics` [B12] [B13] | Fully | Later |
 | Agent API | `agent.buildkite.com/v3`, `agent-edge.buildkite.com/v3` [B11] [B14] | Not public | Later, from source |
 | Webhooks in, from GitHub | A URL for each pipeline, with its secret in it [B52] | In outline | The [link](#the-link-to-github) |
@@ -687,13 +774,14 @@ By name, before anything is recorded.
 | A public-key credential, OAuth, workload identities [B1] [B10] | Not planned |
 | Hosted queues (`hostedAgents`) [B44] [B48] | Later |
 | Streaming dispatch on `agent-edge` [B14] | With the Agent API: poll only |
-| A webhook's redelivery, and any retry of a failed one | A capture: the documentation doesn't say [B18] (K7) |
+| A webhook's redelivery, and any retry of a failed one | A capture: the documentation doesn't say [B18] (K7). There is nothing to ask for either with |
+| A notification service that isn't a webhook, one for some teams, `notify` in a pipeline | Not planned; teams with slice 2 |
 
 ## The shape, without a description
 
 - **REST**: a description of our own, [below](#the-description).
 - **GraphQL**: `specs/buildkite/schema.graphql`, copied from the documentation repository [B53] at the commit in `specs/buildkite/pins.env`. The repository is under the MIT licence, so the copy keeps its `LICENSE` beside it. Nothing is generated from it yet. An introspection query against the API gives the same and needs a token [B7].
-- **Webhooks**: the pages give the events, the headers and the outer keys, and say the `build` and `job` inside are as REST's, without jobs in a build [B19] [B20]. So payloads are REST's objects until a capture.
+- **Webhooks**: the pages give the events, the headers and the outer keys, and say the `build` and `job` inside are as REST's, without jobs in a build [B19] [B20]. So [the bodies](#the-request) are REST's objects until a capture.
 - **The agent's API and the steps' own schema**: the agent's source [B54], pinned to a release. Not a published contract [B11].
 - **Cross-checks only**: `go-buildkite` and the Terraform provider, which are clients of the same pages (believed).
 
@@ -808,7 +896,7 @@ In this order, each a slice with a design section of its own first:
 | K4 | Is a concurrency group one for the organisation [B30] or for a cluster? | P: "available to all Pipelines in that organization", but a group has a `cluster_id`, null for an "unclustered group" [B3], which suggests one for each cluster | Capture. Refused with slice 2 |
 | K5 | Before 2027-01-11, does a build live forever? | P: not said; the page speaks only of enforcement from that date | The page, again, after it. 30 days always |
 | K6 | Which of `bk`'s commands use GraphQL? | O, in part: it has five GraphQL operations in files, for builds by a user's email, `job list`, a pipeline's webhook and inviting a user. Its commands' code wasn't read | Its source. A test client first |
-| K7 | A webhook that fails: retried? In what order do two arrive? And is the signature over the body, or over the timestamp, a dot and the body? The page says both [B18] | P: still both, but the dotted form has the page's code and "the timestamp is included in the HMAC". Retries and order aren't mentioned | Capture, `hook`. No retry; the log's order; the dotted form |
+| K7 | A webhook that fails: retried? How long is there to answer? In what order do two arrive? When is a service "broken" [B80]? And is the signature over the body, or over the timestamp, a dot and the body? The page says both [B18] | P: still both, but the dotted form has the page's code and "the timestamp is included in the HMAC". The rest isn't mentioned: only that the last 20 requests and responses are kept | Capture, `hook`. No retry; 10 seconds; the log's order; never; the dotted form |
 | K8 | May `schema.graphql` be copied into this repository? | **Yes, with its notice**: `buildkite/docs` is under the MIT licence (`LICENSE.md` [B53], at the pinned commit) | Settled: copied, with `specs/buildkite/LICENSE` |
 | K9 | What the Free plan lacks that slice 1 serves | P: it has one cluster, 4 hours a job, 30 days of builds, Linux AMD64 hosted agents only [B6]. Second users and scopes aren't mentioned | The account. Nothing |
 | K10 | A status's description, target URL and author; when `pending` is first posted; what a skipped build posts | **O**: `pending` when the build is scheduled and again when it starts, then `success` or `failure`; the words, links and author are [there](public-ci.md#buildkite-on-github). A blocked build: `success`, "passed and blocked". **P: a skipped build is a failed status**, and a `neutral` check. **Open**: a cancelled build, the words for a skipped one, `error`, and a check run's whole shape, as none was seen | [Two requests](public-ci.md#what-is-left) for a cancelled one; capture, `github-link`. Refused by name where nothing says |
@@ -848,6 +936,14 @@ In this order, each a slice with a design section of its own first:
 | K44 | Which variables does `env` have beyond the page's example, and does it have an agent's before a job is taken? | P: it is the job's environment before an agent adds to it [B74], but the example has the agent's name and tags [B3] | Capture, `agent-token`. Those B74 has as Buildkite's; only once taken |
 | K45 | Does the API give an artifact that was deleted? And what does the download of one that is `new` answer? | P: both that it doesn't, and a filter and a 410 for it [B46]. GraphQL's link lasts 10 minutes and not one [B53] | Capture. Only by the filter and the 410; a 501 |
 | K46 | How does `buildkite/terminal-to-html` write colours, timestamps, redraws and program status? | Not looked at: it is open source, and no page of Buildkite's describes its output | Its source, or its package as a dependency. A 501 |
+| K60 | A block is opened and the build is still blocked, by the next one or by another that was reached before: is `build.finished` sent again? | P: only that a blocked build is told of by `build.finished` with `blocked: true` [B19] | Capture, `hook`. Yes, after `job.activated`: the build went on, and what REST shows of it may be another `blocked_state` |
+| K61 | A build that goes on: is `build.running` sent as a retry takes it from `failing` back to `running`, and `build.scheduled` as a block is opened before any job ran? | P: "from blocked (`finished`) to unblocked (`running`)" [B18] | Capture, `hook`. Withheld, both; from a state that is over, `build.running` is sent |
+| K62 | Is a wait that is over a `job.finished`? "A job has finished", where the other two are of "a command step job" | P: that, and a trigger step's is one [B20] | Capture, `hook`. Withheld |
+| K63 | Is a job that never ran a `job.finished`: skipped by its step, cancelled before it began, or left `waiting_failed`? And what is sent of a block that is cancelled? | P: EventBridge's Job Finished has a `broken_reason` that says "why the job did not run" [B82] | Capture, `hook`. The first two are; nothing for the others |
+| K64 | What do `build_states` do to a webhook, which has `events` too? What do its token and its events come to if none are given? | P: "whether that state triggers a notification" [B80], and the steps for adding a webhook have no such setting [B18]. The page's example, given one state, answers `false` for the others | Capture, `owner-token`. Kept, and nothing; a 501 |
+| K65 | Is `ping` sent to a webhook that didn't ask for it, and as one is enabled? | P: it is in the list of events to subscribe to, for "settings have changed" [B18] | Capture, `hook`. Only if it is asked for; withheld |
+| K66 | Which agents is a webhook of some pipelines told of, or of some clusters? | P: only of the pipelines excluded [B18] | Capture, `hook`. Withheld; those in the clusters |
+| K67 | Does a webhook's `build` have its `pipeline`, as REST's has, beside the one next to it? What else differs from REST's, such as the times? | P: the build is REST's, and "does not contain job data" [B19]; the examples leave out all that is inside | Capture, `hook`. It hasn't; nothing else |
 
 ## Sources
 
@@ -859,6 +955,7 @@ All under `https://buildkite.com/docs/` unless a full address is given.
 - **B22 to B24, B28, B31, B32, B34, B36 to B39, B65, B69 and B70** were read whole there on 2026-12-27, and B2, B3 and B5 in the copies, for the builds.
 - **B27, B41 and B60 to B65** were read there too, whole or for the attributes they have, on 2026-12-27.
 - **B3, B6, B15, B22, B28, B40, B41, B43, B45, B46, B60 and B71 to B75** were read there on 2026-12-27, for agents, uploads, logs and artifacts. B3's parts on logs and the environment say what the copy does.
+- **B18 to B21, B80 and B81** were read there whole on 2026-12-27, and B6, B37, B70 and B82 for the rules cited, for the webhooks. B80 says what the copy does.
 - **The others** were read on 2026-12-25, as the page's Markdown (the same path with `.md`) through a summarising fetch, so a detail may have been lost: a card reads its pages again.
 
 |  | Page |
@@ -938,14 +1035,17 @@ All under `https://buildkite.com/docs/` unless a full address is given.
 | B73 | `pipelines/configure/managing-log-output` |
 | B74 | `pipelines/configure/environment-variables` |
 | B75 | `pipelines/configure/artifact-retention` |
+| B80 | `apis/rest-api/organizations/notification-services` |
+| B81 | `apis/webhooks/pipelines/ping-events` |
+| B82 | `pipelines/integrations/observability/amazon-eventbridge`: another service's events, in shapes of their own |
 
-Also read, with nothing used: `apis/webhooks/pipelines/integrations`, and `llms.txt` for the list of pages.
+Also read, with nothing used: `apis/webhooks/pipelines/integrations`, `apis/webhooks/pipelines/agent-token-events`, and `llms.txt` for the list of pages.
 
 ### Not read
 
 So what this page says of them is believed:
 
-- The prose of REST's pages outside slice 1: members, teams, rules, templates, notification services and so on. Their endpoints are in the route table.
+- The prose of REST's pages outside slice 1: members, teams, rules, templates and so on. Their endpoints are in the route table.
 - The GraphQL cookbooks, and the schema's contents.
 - Scheduled builds, cluster rules, OIDC, signed pipelines, the hosted agents' pages for each platform.
 - The pricing page, and the catalogue at `api.buildkite.com/.well-known/api-catalog` that B1 names, which is on the API's host.

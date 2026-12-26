@@ -2,6 +2,7 @@ package outbox
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -51,7 +52,15 @@ func (o *Outbox) take(now time.Time) (c Call, ok bool) {
 		return Call{}, false
 	}
 	o.calls[next].State = InFlight
-	return o.calls[next], true
+	return stamped(o.calls[next], now), true
+}
+
+// stamped is the call as it is sent at a time.
+func stamped(c Call, at time.Time) Call {
+	if c.Stamp != nil {
+		c.Headers = append(slices.Clone(c.Headers), c.Stamp(at)...)
+	}
+	return c
 }
 
 // putBack makes the call in flight, if there is one, owed again: its sending

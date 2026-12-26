@@ -131,17 +131,17 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 
 | The outbox has | A twin gives |
 | --- | --- |
-| Each call's ID, state and attempt, and the checks of an attempt as a log is loaded | `Rules.Owes`: the calls an event causes, each a URL, headers, body and due time, or the reason it can't be made |
+| Each call's ID, state and attempt, and the checks of an attempt as a log is loaded | `Rules.Owes`: the calls an event causes, each a URL, headers, body, due time and maybe a stamp, or the reason it can't be made |
 | Sending: one at a time, on every clock, to [allowed](webhooks.md#outbound-access) targets, and an `Outcome` in no service's words | `Rules.Attempt`: the event that records an outcome, in a type and words of its own. `Config.Timeout`: how long an answer may take |
 | What each [effect](webhooks.md#faults-and-disorder) does | `Call.Fault`: which calls, by its own fault rules |
 | `/_twin/webhooks`, `deliver` and `wait` | `Routes(show)`: a call as its JSON shows it |
 
 - **It plugs in by `Around`**, as an observer after the projection, and `Loaded` gives it the lock once `engine.New` has returned.
-- **A signature is a header.** It is made with the body, as the call is derived, so a time in it is the event's.
+- **A signature is a header.** It is made with the body, as the call is derived. One over the time of sending is `Call.Stamp`'s, headers made as the call is taken to be sent, off the twin's clock: [Buildkite's](buildkite.md#the-request) are.
 - **What a failure leads to is a rule like any other.** An attempt is an event, and `Owes` is asked about it too: GitHub's owes nothing for one. There is no setting for retries.
 - **One twin has one outbox**, whatever kinds of calls it owes: `Call.About` tells them apart, and one is in flight at a time across all.
 
-`internal/engine/control/toy_outbox_test.go` has the doorbells call a chime, signed with a time, and an API, with a token.
+`internal/engine/control/toy_outbox_test.go` has the doorbells call a chime, signed with the time it is sent, and an API, with a token.
 
 ## Concurrency
 

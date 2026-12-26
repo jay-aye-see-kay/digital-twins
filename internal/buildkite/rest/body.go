@@ -28,6 +28,13 @@ const (
 	wordsBlank        = "can't be blank"
 	wordsTaken        = "has already been taken"
 	wordsNotInTheList = "is not included in the list"
+	wordsUnknown      = "is unknown" // the twin's
+)
+
+// Why the twin refuses what no page speaks of.
+const (
+	wordsNull    = "no page says what null does"
+	wordsNoField = "no page has this field"
 )
 
 // requestBody is what an operation takes.
@@ -77,6 +84,9 @@ type reading struct {
 	replaced []replacement
 	// unmodelled are those that Buildkite acts on and the twin refuses.
 	unmodelled []string
+	// closed is that the operation's page says that it refuses a field it doesn't know,
+	// so that such a refusal is Buildkite's.
+	closed bool
 }
 
 // replacement is a field that is ignored if another is sent with it, and otherwise
@@ -90,7 +100,7 @@ type replacement struct{ field, by, words string }
 //   - what isn't a JSON object is a 400. An empty body is an empty object;
 //   - a field of another type, a value outside a list, and a required field that
 //     isn't there are a 422, in the shape of the operation's page;
-//   - a field that no page has, one that the twin doesn't model, and a
+//   - a field that no page has, unless the operation's says that it refuses one, one that the twin doesn't model, and a
 //     null that no page allows are the twin's 501, by name.
 //
 // Every fault of one kind is told at once, Buildkite's before the twin's own: a body
@@ -121,6 +131,11 @@ func (x *exchange) body(v any, fields reading) error {
 		}
 	}
 	faults = append(faults, bodies[x.op.id].shape.check("", object)...)
+	for i := range faults {
+		if fields.closed && faults[i].Words == wordsNoField {
+			faults[i] = fault{Field: faults[i].Field, Words: wordsUnknown}
+		}
+	}
 	if len(faults) > 0 {
 		return x.refuse(faults)
 	}
@@ -219,7 +234,7 @@ func (s shape) check(at string, v any) []fault {
 		if s.null {
 			return nil
 		}
-		return []fault{{at, "no page says what null does", true}}
+		return []fault{{at, wordsNull, true}}
 	}
 	switch v := v.(type) {
 	case map[string]any:
@@ -269,7 +284,7 @@ func (s shape) checkObject(at string, v map[string]any) []fault {
 		case s.values != nil:
 			faults = append(faults, s.values.check(within(at, name), v[name])...)
 		default:
-			faults = append(faults, fault{within(at, name), "no page has this field", true})
+			faults = append(faults, fault{within(at, name), wordsNoField, true})
 		}
 	}
 	return faults

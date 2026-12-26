@@ -15,6 +15,9 @@ import (
 
 // deriveStates works out again the build that an event is about.
 func deriveStates(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+	if err := forgetChanges(ctx, tx); err != nil {
+		return err
+	}
 	var ref builddomain.BuildRef
 	switch p := ev.Payload.(type) {
 	case builddomain.BuildCreated:
@@ -110,6 +113,9 @@ func derive(ctx context.Context, tx *sql.Tx, id int64, now time.Time) error {
 			b.finishedAt = &at
 		}
 	}
+	if err := noteBuild(ctx, tx, id, b.was, build.State); err != nil {
+		return err
+	}
 	return exec(ctx, tx, `UPDATE builds SET state = ?, rest_state = ?, started_at = ?, failing_at = ?, finished_at = ?, scheduled_jobs = ?, running_jobs = ? WHERE id = ?`,
 		string(build.State), build.REST(), b.startedAt, b.failingAt, b.finishedAt, scheduled, running, id)
 }
@@ -147,6 +153,9 @@ func readJobs(ctx context.Context, q projection.Querier, build int64) ([]jobRow,
 func (r jobRow) update(ctx context.Context, tx *sql.Tx, now jobs.Job, at string) error {
 	if now == r.was {
 		return nil
+	}
+	if err := noteJob(ctx, tx, r.id, r.was, now); err != nil {
+		return err
 	}
 	if now.State == jobs.Scheduled && r.runnableAt == nil {
 		r.runnableAt = &at

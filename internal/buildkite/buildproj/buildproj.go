@@ -183,6 +183,7 @@ func (Module) Schema() []string { //nolint:funlen // its tables
 			UNIQUE (job_id, number)
 		) STRICT`,
 		`CREATE INDEX artifacts_by_build ON artifacts (build_id, id)`,
+		changesTable,
 	}
 }
 

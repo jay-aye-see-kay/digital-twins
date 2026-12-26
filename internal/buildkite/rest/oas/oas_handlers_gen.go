@@ -2403,6 +2403,614 @@ func (s *Server) handleJobsListJobsRequest(args [3]string, argsEscaped bool, w h
 	}
 }
 
+// handleNotificationServicesCreateNotificationServiceRequest handles notification-services/create-notification-service operation.
+//
+// Create a notification service.
+//
+// POST /v2/organizations/{org.slug}/services
+func (s *Server) handleNotificationServicesCreateNotificationServiceRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: NotificationServicesCreateNotificationServiceOperation,
+			ID:   "notification-services/create-notification-service",
+		}
+	)
+	params, err := decodeNotificationServicesCreateNotificationServiceParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *NotificationService
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    NotificationServicesCreateNotificationServiceOperation,
+			OperationSummary: "Create a notification service",
+			OperationID:      "notification-services/create-notification-service",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = NotificationServicesCreateNotificationServiceParams
+			Response = *NotificationService
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackNotificationServicesCreateNotificationServiceParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.NotificationServicesCreateNotificationService(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.NotificationServicesCreateNotificationService(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeNotificationServicesCreateNotificationServiceResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleNotificationServicesDeleteNotificationServiceRequest handles notification-services/delete-notification-service operation.
+//
+// Delete a notification service.
+//
+// DELETE /v2/organizations/{org.slug}/services/{uuid}
+func (s *Server) handleNotificationServicesDeleteNotificationServiceRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: NotificationServicesDeleteNotificationServiceOperation,
+			ID:   "notification-services/delete-notification-service",
+		}
+	)
+	params, err := decodeNotificationServicesDeleteNotificationServiceParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *NotificationServicesDeleteNotificationServiceNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    NotificationServicesDeleteNotificationServiceOperation,
+			OperationSummary: "Delete a notification service",
+			OperationID:      "notification-services/delete-notification-service",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "uuid",
+					In:   "path",
+				}: params.UUID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = NotificationServicesDeleteNotificationServiceParams
+			Response = *NotificationServicesDeleteNotificationServiceNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackNotificationServicesDeleteNotificationServiceParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.NotificationServicesDeleteNotificationService(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.NotificationServicesDeleteNotificationService(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeNotificationServicesDeleteNotificationServiceResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleNotificationServicesDisableNotificationServiceRequest handles notification-services/disable-notification-service operation.
+//
+// Disable a notification service.
+//
+// PUT /v2/organizations/{org.slug}/services/{uuid}/disable
+func (s *Server) handleNotificationServicesDisableNotificationServiceRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: NotificationServicesDisableNotificationServiceOperation,
+			ID:   "notification-services/disable-notification-service",
+		}
+	)
+	params, err := decodeNotificationServicesDisableNotificationServiceParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *NotificationService
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    NotificationServicesDisableNotificationServiceOperation,
+			OperationSummary: "Disable a notification service",
+			OperationID:      "notification-services/disable-notification-service",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "uuid",
+					In:   "path",
+				}: params.UUID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = NotificationServicesDisableNotificationServiceParams
+			Response = *NotificationService
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackNotificationServicesDisableNotificationServiceParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.NotificationServicesDisableNotificationService(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.NotificationServicesDisableNotificationService(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeNotificationServicesDisableNotificationServiceResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleNotificationServicesEnableNotificationServiceRequest handles notification-services/enable-notification-service operation.
+//
+// Enable a notification service.
+//
+// PUT /v2/organizations/{org.slug}/services/{uuid}/enable
+func (s *Server) handleNotificationServicesEnableNotificationServiceRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: NotificationServicesEnableNotificationServiceOperation,
+			ID:   "notification-services/enable-notification-service",
+		}
+	)
+	params, err := decodeNotificationServicesEnableNotificationServiceParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *NotificationService
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    NotificationServicesEnableNotificationServiceOperation,
+			OperationSummary: "Enable a notification service",
+			OperationID:      "notification-services/enable-notification-service",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "uuid",
+					In:   "path",
+				}: params.UUID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = NotificationServicesEnableNotificationServiceParams
+			Response = *NotificationService
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackNotificationServicesEnableNotificationServiceParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.NotificationServicesEnableNotificationService(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.NotificationServicesEnableNotificationService(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeNotificationServicesEnableNotificationServiceResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleNotificationServicesGetNotificationServiceRequest handles notification-services/get-notification-service operation.
+//
+// Get a notification service.
+//
+// GET /v2/organizations/{org.slug}/services/{uuid}
+func (s *Server) handleNotificationServicesGetNotificationServiceRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: NotificationServicesGetNotificationServiceOperation,
+			ID:   "notification-services/get-notification-service",
+		}
+	)
+	params, err := decodeNotificationServicesGetNotificationServiceParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *NotificationService
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    NotificationServicesGetNotificationServiceOperation,
+			OperationSummary: "Get a notification service",
+			OperationID:      "notification-services/get-notification-service",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "uuid",
+					In:   "path",
+				}: params.UUID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = NotificationServicesGetNotificationServiceParams
+			Response = *NotificationService
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackNotificationServicesGetNotificationServiceParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.NotificationServicesGetNotificationService(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.NotificationServicesGetNotificationService(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeNotificationServicesGetNotificationServiceResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleNotificationServicesListNotificationServicesRequest handles notification-services/list-notification-services operation.
+//
+// List notification services.
+//
+// GET /v2/organizations/{org.slug}/services
+func (s *Server) handleNotificationServicesListNotificationServicesRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: NotificationServicesListNotificationServicesOperation,
+			ID:   "notification-services/list-notification-services",
+		}
+	)
+	params, err := decodeNotificationServicesListNotificationServicesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *NotificationServiceList
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    NotificationServicesListNotificationServicesOperation,
+			OperationSummary: "List notification services",
+			OperationID:      "notification-services/list-notification-services",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = NotificationServicesListNotificationServicesParams
+			Response = *NotificationServiceList
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackNotificationServicesListNotificationServicesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.NotificationServicesListNotificationServices(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.NotificationServicesListNotificationServices(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeNotificationServicesListNotificationServicesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleNotificationServicesUpdateNotificationServiceRequest handles notification-services/update-notification-service operation.
+//
+// Update a notification service.
+//
+// PATCH /v2/organizations/{org.slug}/services/{uuid}
+func (s *Server) handleNotificationServicesUpdateNotificationServiceRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: NotificationServicesUpdateNotificationServiceOperation,
+			ID:   "notification-services/update-notification-service",
+		}
+	)
+	params, err := decodeNotificationServicesUpdateNotificationServiceParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *NotificationService
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    NotificationServicesUpdateNotificationServiceOperation,
+			OperationSummary: "Update a notification service",
+			OperationID:      "notification-services/update-notification-service",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "uuid",
+					In:   "path",
+				}: params.UUID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = NotificationServicesUpdateNotificationServiceParams
+			Response = *NotificationService
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackNotificationServicesUpdateNotificationServiceParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.NotificationServicesUpdateNotificationService(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.NotificationServicesUpdateNotificationService(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeNotificationServicesUpdateNotificationServiceResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleOrganizationsGetOrganizationRequest handles organizations/get-organization operation.
 //
 // Get an organization.

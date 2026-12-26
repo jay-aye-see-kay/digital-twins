@@ -23,6 +23,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/links"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
@@ -51,6 +52,7 @@ type Readers struct {
 	Who       *orgproj.Reader
 	Pipelines *pipeproj.Reader
 	Builds    *buildproj.Reader
+	Hooks     *hookproj.Reader
 }
 
 // Config is what the API is made of.
