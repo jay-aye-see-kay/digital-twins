@@ -1,6 +1,6 @@
 # Buildkite twin
 
-> A proposal, nothing built: what a twin of Buildkite Pipelines on this engine would be. The decisions for the owner, then the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
+> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), nothing built yet: what a twin of Buildkite Pipelines on this engine would be. The decisions for the owner, then the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
 
 It is the design [card 249](../tasks/ready/249-design-buildkite-twin.md) asked for, after the exploration in [more twins](../tasks/ideas/more-twins.md). Doing it together with [GitHub Actions](actions.md) is [the CI plan](ci-plan.md), which has both designs' decisions in one list. The cards are [Buildkite cards](../tasks/backlog/buildkite-cards.md).
 
@@ -17,7 +17,7 @@ How sure each rule is:
 
 ## Decisions to make
 
-Each is a proposal. The rest of the page is written as if all were accepted.
+Each was accepted as recommended on 2026-12-26.
 
 **1. The same repository and module, a binary for each twin, and one process when the two are linked.** `buildkite-twin` beside `github-twin`, Buildkite's packages under `internal/buildkite`. A third command serves both twins in one process for a story that crosses them.
 
