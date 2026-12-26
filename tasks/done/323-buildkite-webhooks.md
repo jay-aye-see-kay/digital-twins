@@ -30,10 +30,9 @@ From the review of builds (card 307): two blocks in a row show no change of `sta
 
 **A backend can be told of its builds.** A webhook notification service is made by an event or over the seven operations of REST's notification services API, which the design hadn't named, and hears `ping`, builds, jobs and agents, once each and in the log's order, with REST's own objects in the bodies and a token or a signature. The rules, and how sure each is: [webhooks](../../docs/buildkite.md#webhooks). Nothing is captured.
 
-**The first condition isn't ticked, as nothing on this branch opens a block**: that is card 322's `job_unblocked`. `TestConsumerHearsItsBuilds` and `TestTwoBlocksInARow` go as far as the block, say so in their log, and go on by themselves once the event is there. With 322's commit merged in a scratch worktree they pass to the end (below).
+**The conditions, by test**
 
-**The other conditions, by test**
-
+- `TestConsumerHearsItsBuilds`: a build of two jobs with a block between, opened by card 322's `job_unblocked`; `TestTwoBlocksInARow` beside it.
 - `TestSignature` checks one as the page's Ruby does, line by line, and refuses another body and another time. The page has no worked numbers to check against: its example signature isn't hex.
 - `TestFailures`: a 500 and a refused connection are recorded once and never sent again, and the saved log shows the same and calls nobody. `TestTimeout`: ten seconds on a wall clock, on timers that the test moves.
 - `TestConsumerHearsTheBinary` builds the command and runs it as a process, on a wall clock with the example world, with a small receiver that uses the API before it answers.
@@ -54,12 +53,8 @@ From the review of builds (card 307): two blocks in a row show no change of `sta
 
 **Assertions changed**: `TestToyOutbox`'s chime is signed at its sending, and what times it has is new; the story `everyEvent` of the twin's tests leaves out event types that can't be scheduled, as the attempt's can't; `TestBadBodies` wants a 422 for an unknown field from the two operations whose page has one; the comparison with the pages reads a required field from a row that begins "Required." and two sections that others refer to. The fixture of the server's tests gives every twin its webhooks.
 
-**Measured**, on this machine while others used it: a webhook of a job costs some 0.6 ms to derive, so loading a seed of a thousand builds takes 22 s with one webhook that hears all of it, and 3 s with none (`BenchmarkLoadWebhooks`). Noting changes costs a load without webhooks a few per cent, within the noise here.
-
 **For later cards**
 
-- **Merging with 322**: both change `derive.go` (the notes of changes and `finishes` go side by side; `b.was` needs `string()`), `TestBadBodies`, `savedlog_test.go` and generated files. A retried job's `retry_source` has `retried_by` in a webhook and not in REST, so the body needs `buildproj.Job.Source.By`. All of it is done and passes on the branch `trial/322-323`, with two tests more (retries, timeouts, the lifetime).
-- 321: `cmd/buildkite-twin` now has GitHub's `origin` and `keepDelivering` nearly word for word, and listens before it makes the twin.
 - K7, runner rules: their events are told of like any other. K10: a webhook over REST is there for it.
 - Fault rules for webhooks aren't there: on a step clock a timeout can't be had. The effects are in the engine; the rules' domain is GitHub's.
 - The link to GitHub posts through the same outbox: `Rules` would then owe two kinds of call.
@@ -67,3 +62,24 @@ From the review of builds (card 307): two blocks in a row show no change of `sta
 **Least sure**: which jobs send `job.finished` (K62, K63); that `build` lacks `pipeline` (K67); that `ping` has to be asked for (K65); that nothing is tried again (K7).
 
 `mise run verify` exit 0, `mise run gen:check` exit 0, `mise run contracts` 227 of 227. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. The race detector passed on the server, the twin, the engine and the command. Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: pages of `buildkite.com/docs` only.
+
+### After the review
+
+Cards 321 and 322 are merged in. Fixed, each with a test but for the last:
+
+- **A retry of two failed jobs at once** is `build.running`, as 322 now makes one event of it, and a build is told of from before an event to after it, however often it was derived meanwhile.
+- **A job that could be run and has to wait again** is announced the first time alone; the second is withheld (K68), as is said there of one that an upload replaces.
+- **An update that names another provider** is the page's 422, whatever its settings.
+- **A webhook whose only pipeline was deleted** can be changed without its scope, and sent back as it was read.
+- **A stop doesn't wait for a `/_twin/webhooks/wait`**: Buildkite's server has `Interrupts`. `command.Origin` and `command.KeepDelivering` are the engine's, for both twins, in place of a copy in each command.
+- **Loading**: steps are remembered by their configuration, and the body of a webhook that is past at the load is made when it is listed or sent, from what was read in its tick (`outbox.Call.Make`), the same to the byte (`TestBodiesMadeLater`). What is owed live is made at once, as before.
+
+**Measured**, side by side on this machine while others used it, a thousand builds and one webhook that hears all of it, 290 MB of bodies:
+
+|                       | Loading | Kept in memory | Listing all |
+| --------------------- | ------- | -------------- | ----------- |
+| Before                | 19.0 s  | 305 MB         | 0.8 s       |
+| Steps remembered      | 14.7 s  | 305 MB         | 0.6 s       |
+| And bodies made later | 9.1 s   | 172 MB         | 9.5 s       |
+
+Again after these: `mise run verify`, `mise run gen:check` and `mise run contracts` (235 of 235) exit 0, the fidelity total the same, and the race detector passed on Buildkite's server and twin, the engine, `internal/webhook` and both commands.

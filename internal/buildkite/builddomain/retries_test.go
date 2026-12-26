@@ -125,6 +125,44 @@ func TestAutomaticRetries(t *testing.T) {
 	}
 }
 
+// TestRulesForATimeout: "A retry rule with the cancel signal reason matches jobs that were
+// stopped through cancellation but still finished in a retryable state. In practice, these are
+// jobs that timed out." So one that says no exit status is for a timeout's -1 too, and "*" is
+// "any value between 1 and 255" (docs/buildkite.md, K53).
+func TestRulesForATimeout(t *testing.T) {
+	t.Parallel()
+	for automatic, want := range map[string][3]bool{ // the twin's -1, an agent's 143, and -1 and cancel of a job that didn't time out
+		"{signal_reason: cancel}":                                       {true, true, false},
+		"{signal_reason: [agent_stop, cancel]}":                         {true, true, false},
+		"{signal: term, signal_reason: cancel}":                         {true, true, false},
+		"{signal: kill, signal_reason: cancel}":                         {false, false, false},
+		"{signal_reason: cancel, exit_status: '*'}":                     {false, true, false},
+		"{signal_reason: cancel, exit_status: 143}":                     {false, true, false},
+		"{signal_reason: cancel, exit_status: -1}":                      {true, false, true},
+		"{signal_reason: '*'}":                                          {false, true, false},
+		"{signal_reason: none}":                                         {false, false, false},
+		"true":                                                          {false, true, false},
+		"{exit_status: -1}":                                             {true, false, true},
+		"[{signal_reason: cancel, limit: 0}, {exit_status: [-1, 143]}]": {false, false, true},
+	} {
+		for i, retried := range want {
+			w, acme := world("steps: [{command: a, timeout_in_minutes: 1, retry: {automatic: "+automatic+"}}]", pipedomain.Options{})
+			b := acme.Build("p", "main", "HEAD", "Try").Accept(0).Start(0)
+			if i < 2 {
+				w.Wait(65 * time.Second)
+			}
+			if exit := []int{0, 143, -1}[i]; i > 0 {
+				w.Do(twin, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: &exit, Signal: "SIGTERM", SignalReason: "cancel"})
+			}
+			w.Wait(time.Minute).User("late@acme.test", "Late")
+			got := strings.Contains(inWords(lines(t, w, builddomain.TypeJobStarted), time.Time{}), "job_retried")
+			if got != retried {
+				t.Errorf("%s, case %d: retried %t", automatic, i, got)
+			}
+		}
+	}
+}
+
 // TestEachRuleCountsItsOwn: "Each retry rule tracks its own count independently".
 func TestEachRuleCountsItsOwn(t *testing.T) {
 	t.Parallel()
@@ -168,6 +206,10 @@ func TestRetriesOfTheTwin(t *testing.T) {
 			w.Wait(time.Hour)
 			b.Accept(1)
 		}, "job_timed_out 0 1m0s, job_finished 0 1m3s, job_retried 0 1m3s, job_accepted 1 1h1m4s"},
+		"too long, and it says that it got the signal": {func(w *story.World, b *story.Build) {
+			w.Wait(62 * time.Second)
+			w.Do(twin, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: new(-1), SignalReason: "agent_stop"})
+		}, "job_timed_out 0 1m0s, job_finished 0 1m3s, job_retried 0 1m3s"},
 		"cancelled":                {func(_ *story.World, b *story.Build) { b.CancelJob(0).Finish(0, 143) }, "job_canceled 0 1s, job_finished 0 2s"},
 		"cancelled with its build": {func(_ *story.World, b *story.Build) { b.Cancel().Finish(0, 143) }, "build_canceled 0 1s, job_finished 0 2s"},
 	} {
@@ -234,6 +276,11 @@ func TestWhatCantBeDone(t *testing.T) { //nolint:funlen // a table
 		{refusal{"twice", ann, retry(0), invalid, "already been retried"}, func(b *story.Build, _ *story.World) { b.Run(0, 1).Retry(0) }},
 		{refusal{"in a cancelled build", ann, retry(0), invalid, "Jobs from canceled builds cannot be retried"}, func(b *story.Build, _ *story.World) { b.Run(0, 1).Cancel() }},
 		{refusal{"after the lifetime", ann, retry(0), invalid, "maximum lifetime"}, func(b *story.Build, w *story.World) { b.Run(0, 1).Run(1, 1).Run(2, 1); w.Wait(month) }},
+		{refusal{"none of several", ann, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef}, invalid, "isn't said"}, nil},
+		{refusal{"several by the harness", twin, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef, Jobs: []int{0}}, forbidden, ""}, nil},
+		{refusal{"several that aren't there", ann, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef, Jobs: []int{9}}, eventlog.ErrReference, "no job 9"}, nil},
+		{refusal{"one twice at once", ann, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef, Jobs: []int{0, 0}}, invalid, "named twice"}, func(b *story.Build, _ *story.World) { b.Run(0, 1) }},
+		{refusal{"one that can't be among them", ann, builddomain.JobsRetried{BuildRef: jobRef(0).BuildRef, Jobs: []int{0, 1}}, invalid, "job 1: "}, func(b *story.Build, _ *story.World) { b.Run(0, 1).Run(1, 0) }},
 		{refusal{"by no rule", twin, builddomain.JobRetried{JobRef: jobRef(0), Auto: true}, invalid, "no rule"}, func(b *story.Build, _ *story.World) { b.Run(0, 1) }},
 		{refusal{"by a rule, says a user", ann, builddomain.JobRetried{JobRef: jobRef(0), Auto: true}, forbidden, "own doing"}, func(b *story.Build, _ *story.World) { b.Run(0, 1) }},
 

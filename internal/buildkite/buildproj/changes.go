@@ -8,6 +8,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -27,7 +28,8 @@ const changesTable = `CREATE TABLE state_changes (
 			was_runnable INTEGER NOT NULL -- whether it was scheduled once before
 		) STRICT`
 
-func forgetChanges(ctx context.Context, tx *sql.Tx) error {
+// forgetChanges begins a tick's, before its builds are derived.
+func forgetChanges(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM state_changes`); err != nil {
 		return fmt.Errorf("%w: the last changes: %w", projection.ErrDatabase, err)
 	}

@@ -139,7 +139,7 @@ type payload interface {
 func payloads() []payload {
 	return []payload{
 		BuildCreated{}, BuildCanceled{}, BuildLifetimeReached{}, TimeoutsSet{},
-		JobUnblocked{}, JobRetried{}, JobCanceled{}, JobTimedOut{}, JobExpired{}, JobAccepted{}, JobStarted{}, JobLogWritten{}, StepsUploaded{}, JobFinished{},
+		JobUnblocked{}, JobRetried{}, JobsRetried{}, JobCanceled{}, JobTimedOut{}, JobExpired{}, JobAccepted{}, JobStarted{}, JobLogWritten{}, StepsUploaded{}, JobFinished{},
 		AgentConnected{}, AgentDisconnected{}, AgentLost{}, AgentStopping{}, AgentPaused{}, AgentResumed{},
 		ArtifactUploaded{}, ArtifactDeleted{},
 	}

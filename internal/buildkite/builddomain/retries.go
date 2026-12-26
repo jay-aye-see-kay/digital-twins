@@ -15,6 +15,7 @@ import (
 // Event types of what somebody does with a job.
 const (
 	TypeJobRetried  eventlog.Type = "job_retried"
+	TypeJobsRetried eventlog.Type = "jobs_retried"
 	TypeJobCanceled eventlog.Type = "job_canceled"
 )
 
@@ -31,6 +32,7 @@ type Retries struct {
 type Ending struct {
 	Exit           *int
 	Signal, Reason string
+	TimedOut       bool // its timeout ended it
 }
 
 // Standing is what of a job and its build decides whether an automatic retry can be made
@@ -60,7 +62,8 @@ func (r Retries) Automatic(s Standing, e Ending, at time.Time) (next Retries, ok
 
 // matches says whether a rule is for a job that ended so. A "*" for the exit status is
 // "any value between 1 and 255", so not the -1 of a lost agent; the other two match a job
-// with no signal and no reason too, and "none" those alone.
+// with no signal and no reason too, and "none" those alone. A job that timed out is one that
+// a rule for the reason cancel is about, so its status isn't asked if the rule says none.
 func (e Ending) matches(rule steps.RetryRule) bool {
 	if e.Exit == nil {
 		return false
@@ -71,7 +74,7 @@ func (e Ending) matches(rule steps.RetryRule) bool {
 		}
 		return wanted == nil || slices.Contains(wanted, got)
 	}
-	exit := slices.Contains(rule.ExitStatuses, *e.Exit) || rule.ExitStatuses == nil && *e.Exit >= 1
+	exit := slices.Contains(rule.ExitStatuses, *e.Exit) || rule.ExitStatuses == nil && *e.Exit >= 1 || rule.TimedOut && e.TimedOut
 	return exit && one(rule.Signals, strings.TrimPrefix(strings.ToLower(e.Signal), "sig")) && one(rule.SignalReasons, e.Reason)
 }
 
@@ -209,11 +212,65 @@ func (p JobRetried) apply(d *Domain, ev eventlog.Event) {
 	if p.Auto {
 		next, d.owed = d.owed.next, nil
 	}
-	again := &job{step: j.step, rule: j.rule, queue: j.queue, number: len(b.made), expires: MinutesAfter(ev.At, d.settingsOf(p.Organization).Expiry), retries: next}
+	b.retry(j, next, MinutesAfter(ev.At, d.settingsOf(p.Organization).Expiry))
+	d.derive(b)
+}
+
+// retry makes another job of a job's step.
+func (b *build) retry(j *job, next Retries, expires time.Time) {
+	again := &job{step: j.step, rule: j.rule, queue: j.queue, number: len(b.made), expires: expires, retries: next}
 	again.report.Turn = j.report.Turn // the step's
 	j.retried = true
 	b.made = append(b.made, again)
 	b.list[slices.Index(b.list, j)] = again
+}
+
+// JobsRetried is a user retrying several jobs of a build at once, as they do all that
+// failed: one change of the build, and not one for each job.
+type JobsRetried struct {
+	BuildRef
+
+	// Jobs are their numbers. The new jobs are made in the same order.
+	Jobs []int `json:"jobs"`
+}
+
+// EventType implements eventlog.Payload.
+func (JobsRetried) EventType() eventlog.Type { return TypeJobsRetried }
+
+func (p JobsRetried) check(d *Domain, ev eventlog.Event) error {
+	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
+		return err //nolint:wrapcheck // it says what it is
+	}
+	if len(p.Jobs) == 0 {
+		return fmt.Errorf("%w: which jobs of build %d isn't said", eventlog.ErrInvalid, p.Build)
+	}
+	for i, number := range p.Jobs {
+		b, j, err := d.job(JobRef{BuildRef: p.BuildRef, Job: &number})
+		if err != nil {
+			return err
+		}
+		if slices.Contains(p.Jobs[:i], number) {
+			return fmt.Errorf("%w: job %d is named twice", eventlog.ErrInvalid, number)
+		}
+		facts := b.facts(j, ev.At)
+		facts.Jobs += i
+		if err := facts.RetryRefusal().err(); err != nil {
+			return fmt.Errorf("job %d: %w", number, err)
+		}
+	}
+	return nil
+}
+
+func (p JobsRetried) apply(d *Domain, ev eventlog.Event) {
+	b, err := d.build(p.BuildRef)
+	if err != nil {
+		return
+	}
+	expires := MinutesAfter(ev.At, d.settingsOf(p.Organization).Expiry)
+	for _, number := range p.Jobs {
+		j := b.made[number]
+		b.retry(j, j.retries, expires)
+	}
 	d.derive(b)
 }
 
@@ -226,7 +283,7 @@ type owed struct {
 
 // end is a job's command ending, as it was told or as the twin has it.
 func (d *Domain) end(b *build, j *job, e Ending, at time.Time) {
-	j.report.Exit, j.report.Late = e.Exit, b.told.Canceled
+	j.report.Exit, j.report.Late, e.TimedOut = e.Exit, b.told.Canceled, j.report.TimedOut
 	standing := Standing{Canceled: b.told.Canceled || j.report.Canceled, Lifetime: b.lifetime, Jobs: len(b.made)}
 	if next, ok := j.retries.Automatic(standing, e, at); ok {
 		j.report.Retrying, d.owed = true, &owed{b, j, next}

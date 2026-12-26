@@ -15,9 +15,6 @@ import (
 
 // deriveStates works out again the build that an event is about.
 func deriveStates(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	if err := forgetChanges(ctx, tx); err != nil {
-		return err
-	}
 	c := change{at: ev.At}
 	var ref builddomain.BuildRef
 	switch p := ev.Payload.(type) {
@@ -30,6 +27,8 @@ func deriveStates(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	case builddomain.JobUnblocked:
 		ref, c.unblocked = p.BuildRef, true
 	case builddomain.JobRetried:
+		ref, c.retried = p.BuildRef, true
+	case builddomain.JobsRetried:
 		ref, c.retried = p.BuildRef, true
 	case builddomain.JobCanceled:
 		ref = p.BuildRef

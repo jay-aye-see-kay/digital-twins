@@ -286,6 +286,7 @@ A job that waits is `blocked` if a block it waits for isn't opened, or an input 
 | `job_unblocked` | `job`, `fields`, `unblocker` | By a member, of a block or an input whose turn has come. `unblocker` is the address of the member who is shown |
 | `job_canceled` | `job` | By a member, of a command that is `scheduled`, `accepted` or `running` [B3] |
 | `job_retried` | `job`, `auto` | By a member ([when](#by-hand)), or by the twin itself with `"auto": true` ([when](#by-a-rule)) |
+| `jobs_retried` | `jobs` | By a member: several of a build's jobs by their numbers, each as if alone, in one change of the build |
 | `build_created` | `rebuilt_from` | [A rebuild](#a-rebuild), which says nothing of what it copies |
 | `timeouts_set` | `default_command_step_timeout`, `maximum_command_step_timeout`, `scheduled_job_expiry`, `maximum_build_lifetime` | An organisation's, in minutes, for what is made from then on. By an administrator or the harness; the last by the harness alone, as Buildkite's support does it [B37] |
 | `job_timed_out`, `job_expired`, `build_lifetime_reached` | `job`, or none | [Time](#time), made by the twin at their second. Told before it, they are refused |
@@ -307,10 +308,11 @@ The fields given are held against the step's, as the page of the step has its fo
 
 #### By a rule
 
-`retry.automatic`, to the letter of its page [B31]. All are documented there unless marked.
+`retry.automatic`, by its page [B31]. What isn't marked is documented there; what the page leaves open is marked believed.
 
 - **All three conditions** have to match, and **the first rule that matches** is the one. If it has made its `limit` of retries, no other is asked (believed).
-- **`exit_status: "*"`** is 1 to 255. So `automatic: true` retries neither 0 nor the **-1 of a lost agent or of a timeout** that nobody reports on: a rule has to name it. A list may have 0, and then a job that passed is retried.
+- **`exit_status: "*"`** is 1 to 255. So `automatic: true` retries neither 0 nor the **-1 of a lost agent or of a timeout** that nobody reports on. A list may have 0, and then a job that passed is retried.
+- **A rule with `signal_reason: cancel` that says no `exit_status`** is for a job that timed out, whatever its status, -1 too (believed, K53). One that says `"*"` keeps to 1 to 255.
 - **`signal`** is compared without its case and `SIG`, and `none` is for a job with none. `*` for a signal or a reason matches none too.
 - **A `limit`** is 2 unless it says, 0 to 10, and each rule counts its own retries of the step, through a person's retries too (believed).
 - **Never** for a job that was cancelled, in a cancelled build or at the end of the build's lifetime; nor for an expired one, which has no exit status (believed); nor over 4,000 jobs a build, "including job retries" [B6].
@@ -320,7 +322,7 @@ The fields given are held against the step's, as the page of the step has its fo
 
 - **A job that failed, timed out or was cancelled** [B3], or that expired, as `retry_failed_jobs` has them [B2]; and one that passed, if its step says `permit_on_passed: true`. Each once: the retry is retried next.
 - **Not** in a cancelled build or one past its lifetime, in the page's words [B3]; nor if its step says `allowed: false`, for which no page has the answer: a 400 with the step's reason (believed, K47).
-- **`retry_failed_jobs`** is one event for each job, all at one second. `states` picks among them: `canceled`, `expired` and `timed_out` are the job's state, `soft_failed` a status that `soft_fail` allows, and `failed` any other that isn't 0, or a cancelled or expired job with none, as the GraphQL schema has it [B53]. What a step doesn't allow is left out (believed), and nothing to retry is a 202 with a count of 0 (believed).
+- **`retry_failed_jobs`** is one event, `jobs_retried`, so nobody sees or hears of the build with some of them retried. `states` picks among them: `canceled`, `expired` and `timed_out` are the job's state, `soft_failed` a status that `soft_fail` allows, and `failed` any other that isn't 0, or a cancelled or expired job with none, as the GraphQL schema has it [B53]. What a step doesn't allow is left out (believed), and nothing to retry is a 202 with a count of 0 (believed). An empty name, as in `failed,`, is a 400 in the twin's words: only a whole value that is empty means all [B2], and no page has the other.
 - **A build that failed goes back** to `running`, or `failing` if something else still fails it. `started_at` is then the time of the retry, as it "can be more recent than some of its jobs'" [B22] (that it is this moment is believed), and `failing_at` stays [B2]. If no job of it ever started it is `scheduled` (believed).
 
 **In REST, what each of two jobs says of the other.** No page has a job that was retried, so this is put together from the tables [B2], the examples of a retry [B2] [B3] and the GraphQL schema [B53] (believed, K47):
@@ -449,7 +451,7 @@ Kept as the bytes it was told, in the pieces it was told in, and nothing is adde
 
 ### Webhooks
 
-An organisation's webhook notification services are told of its builds, jobs and agents, by [the engine's outbox](server.md#the-outbox): what is sent is derived in the tick of its cause and frozen, sent once, one at a time and in the log's order, with the twin free meanwhile, and what came of it is an event.
+An organisation's webhook notification services are told of its builds, jobs and agents, by [the engine's outbox](server.md#the-outbox): what is sent is derived in the tick of its cause and frozen, each once, sent one at a time and in the log's order, with the twin free meanwhile, and what came of it is an event.
 
 | Event | Payload | Rules |
 | --- | --- | --- |
@@ -460,7 +462,7 @@ An organisation's webhook notification services are told of its builds, jobs and
 
 Each has the `organization` too. **A `service` is its number**: how many the organisation made before it, and one more (twin). `pipelines` are slugs, `clusters` names, and `queues` each a `cluster` and a `queue`'s key.
 
-**Over REST**, all seven operations of the page [B80]: the list, with a cursor, one, create, update, delete, enable and disable. The token is in the answers in full, as the page says. What the page's example answers for what it wasn't sent are the defaults: `version` 3, `token_mode` `token`, `tls_verify` true, no queues. An unknown field is the page's 422 here, unlike [elsewhere](#a-requests-body), in words of the twin's. Without a token or without events there is a 501, as no page says what one then has (K64).
+**Over REST**, all seven operations of the page [B80]: the list, with a cursor, one, create, update, delete, enable and disable. The token is in the answers in full, as the page says. What the page's example answers for what it wasn't sent are the defaults: `version` 3, `token_mode` `token`, `tls_verify` true, no queues. An unknown field is the page's 422 here, unlike [elsewhere](#a-requests-body), in words of the twin's. Without a token or without events there is a 501, as no page says what one then has (K64). A pipeline that is deleted goes from the services that name it, and one that is left with none hears of no build and can still be changed.
 
 #### What is sent, and when
 
@@ -471,7 +473,7 @@ Each has the `organization` too. **A `service` is its number**: how many the org
 | `build.running` | It comes to run: from its first job, and again from a block that is opened, or after a retry | [B19]; from a block [B18]; after a retry, believed |
 | `build.failing` | It comes to be `failing`. One whose last job fails is `failed`, and never was (believed) | [B19] |
 | `build.finished` | It comes to a state that is over, or to a block, with `blocked: true` | [B19]. Again as one block is opened and another holds the build (believed, K60) |
-| `job.scheduled`, `job.started` | A command's job comes to be `scheduled`, or `running` | [B20] |
+| `job.scheduled`, `job.started` | A command's job comes to be `scheduled`, the first time, or `running` | [B20]; the first time alone, K68 |
 | `job.finished` | A command's job is over: finished, cancelled, timed out, expired, or skipped by its step | [B20]; those that never ran, believed, as [B82] has a `broken_reason` in it (K63) |
 | `job.activated` | A block or an input is opened | [B20]; an input's, believed |
 | `agent.connected`, `agent.lost`, `agent.stopping` | The [events](#agents) of the names | [B21] |
@@ -480,7 +482,7 @@ Each has the `organization` too. **A `service` is its number**: how many the org
 
 - **They come from what an event changed**, which the projection notes as it derives a build (`state_changes`, `buildproj.Changes`), and not from its type or from the build's state alone: whatever changes a job tells of it, and two blocks in a row are two events though the build is `blocked` before and after.
 - **Several of one event**: an agent's; then that a new build is scheduled; the jobs that were opened, began or ended, in the build's order; what the build has come to; and the jobs that can now run (twin). In the page's words a webhook "may represent a later version of the object than the one that triggered the event" [B18], and here every body is as the event left things.
-- **Withheld**, which [`/_twin/webhooks`](webhooks.md#driving-it) lists with the question: a wait that is over (K62), a build that goes on without having ended (K61), enabling (K65), and agents for a webhook of some pipelines (K66).
+- **Withheld**, which [`/_twin/webhooks`](webhooks.md#driving-it) lists with the question: a wait that is over (K62), a build that goes on without having ended (K61), enabling (K65), agents for a webhook of some pipelines (K66), and a job that can be run once more (K68).
 - **A blocked build that its lifetime ends** sends nothing [B19] [B37], and one that it cancels what any cancelled one does.
 
 **Who hears**: a service that is enabled, asks for the event, and is about it.
@@ -515,6 +517,7 @@ A POST of JSON, with `X-Buildkite-Event`, and one of:
 | An agent's | `agent`, with the job it has [B21] |
 
 - **A pipeline's `provider.webhook_url` is empty**, as REST has it for whoever may not change the pipeline [B4]: its receiver holds no token, and the address is a secret (believed).
+- **Of what a seed tells of** the body is made as somebody lists it or has it sent, from what was read when it happened, and is the same to the byte.
 - **Addresses of the API** are at `-api-url`, or at the address the twin listens on.
 
 #### What comes of it
@@ -1029,6 +1032,7 @@ In this order, each a slice with a design section of its own first:
 | K50 | A job nobody takes for 30 days, in a build that lives for 30: is the build `failed`, or `canceled` with `maximum_lifetime_reached`? | P: both sweeps come late, one of them at five past the hour [B36] [B37] | The page, again, after 2027-01-11. `failed` |
 | K51 | Of a rebuild: the steps of the build or of the pipeline by now, and does it ask the pipeline's filters? | P: "retains the original build's configuration", of a triggered build that becomes a root one [B37] | Capture, `owner-token`. The build's; no |
 | K52 | The `cancel_reason` of a build that a forced stop of an agent cancels, and the exit status of a job that somebody cancelled | P: a list of reasons with none for it, and null for "no reason was recorded" [B38] | Capture, `agent-token`. Null; what the agent says |
+| K53 | Which rule retries a job that timed out with -1? | P: the page has both "A `"*"` matches any value between 1 and 255 (excluding `0`)", the default, and "A retry rule with the `cancel` signal reason matches jobs that were stopped through cancellation but still finished in a retryable state. In practice, these are jobs that timed out" [B31]; and a timeout's log says "Exit status -1" [B36] | Capture, `agent-token`. One that names -1, or `cancel` and no status |
 | K60 | A block is opened and the build is still blocked, by the next one or by another that was reached before: is `build.finished` sent again? | P: only that a blocked build is told of by `build.finished` with `blocked: true` [B19] | Capture, `hook`. Yes, after `job.activated`: the build went on, and what REST shows of it may be another `blocked_state` |
 | K61 | A build that goes on: is `build.running` sent as a retry takes it from `failing` back to `running`, and `build.scheduled` as a block is opened before any job ran? | P: "from blocked (`finished`) to unblocked (`running`)" [B18] | Capture, `hook`. Withheld, both; from a state that is over, `build.running` is sent |
 | K62 | Is a wait that is over a `job.finished`? "A job has finished", where the other two are of "a command step job" | P: that, and a trigger step's is one [B20] | Capture, `hook`. Withheld |
@@ -1037,6 +1041,7 @@ In this order, each a slice with a design section of its own first:
 | K65 | Is `ping` sent to a webhook that didn't ask for it, and as one is enabled? | P: it is in the list of events to subscribe to, for "settings have changed" [B18] | Capture, `hook`. Only if it is asked for; withheld |
 | K66 | Which agents is a webhook of some pipelines told of, or of some clusters? | P: only of the pipelines excluded [B18] | Capture, `hook`. Withheld; those in the clusters |
 | K67 | Does a webhook's `build` have its `pipeline`, as REST's has, beside the one next to it? What else differs from REST's, such as the times? | P: the build is REST's, and "does not contain job data" [B19]; the examples leave out all that is inside | Capture, `hook`. It hasn't; nothing else |
+| K68 | A job that could be run and has to wait again, as an upload puts a wait before it or what it waits for is retried: is `job.scheduled` sent again once it can? And what is sent of one that an upload with `replace` takes away after it was announced? | P: "in a scheduled state and is waiting to run on an agent" [B20], and nothing of either | Capture, `hook`. Withheld; nothing, so it was announced, never ends, and is a 404 over REST |
 
 ## Sources
 

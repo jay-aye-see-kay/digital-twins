@@ -46,8 +46,6 @@ type Clock interface {
 // the email address, checked and applied before it returns.
 type Writer interface {
 	Append(user string, p eventlog.Payload) (eventlog.Event, error)
-	// AppendAll appends several, all or none.
-	AppendAll(user string, all []eventlog.Payload) error
 }
 
 // Readers read the projections.

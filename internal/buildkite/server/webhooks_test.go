@@ -874,3 +874,24 @@ func TestBodiesMadeLater(t *testing.T) {
 		}
 	}
 }
+
+// TestRetryOfAllThatFailed: two failed jobs that are retried at once are one change of their
+// build, which goes from failed to running and was never failing between.
+func TestRetryOfAllThatFailed(t *testing.T) {
+	t.Parallel()
+	bot := receive(t)
+	h := built(t, func(_ *story.World, acme *story.Organization) {
+		acme.Webhook(bot.url, "t", hookdomain.Events()...).
+			Pipeline("Two", "Linux", repo, "steps: [{command: a, key: a}, {command: b, key: b}]").
+			Build("two", "main", "HEAD", "Both fail").Run(0, 1).Run(1, 1)
+	})
+	const build = pipelines + "/two/builds/1"
+	h.tell("builds/retry-failed-jobs-for-build", build+"/retry_failed_jobs", all, `{}`, http.StatusAccepted)
+	if got := h.ask("builds/get-build", build, all, http.StatusOK).object(t)["state"]; got != "running" {
+		t.Errorf("the build is %v", got)
+	}
+	done := h.deliver()
+	if got := events(bot.heard()); got != "build.running(running) job.scheduled(a) job.scheduled(b)" || len(done["withheld"].([]any)) > 0 { //nolint:forcetypeassert // or it fails
+		t.Errorf("heard %s, and %v", got, done["withheld"])
+	}
+}

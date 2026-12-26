@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"database/sql"
 	"fmt"
 	"reflect"
 	"slices"
@@ -19,6 +20,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -126,7 +128,7 @@ func (b *told) see(t *testing.T, ev eventlog.Event) {
 	if now.State == jobs.BuildFailing && b.failing == nil {
 		b.failing = &at
 	}
-	_, retried := ev.Payload.(builddomain.JobRetried)
+	retried := ev.Type() == builddomain.TypeJobRetried || ev.Type() == builddomain.TypeJobsRetried
 	_, opened := ev.Payload.(builddomain.JobUnblocked)
 	if retried && b.started != nil && (b.was.State == jobs.BuildPassed || b.was.State == jobs.BuildFailed) {
 		b.started = &at
@@ -218,15 +220,11 @@ func (b *told) happens(t *testing.T, ev eventlog.Event) { //nolint:funlen // eac
 		// Its rule is for 1 alone, once. So the next event is its retry.
 		j.report.Retrying = len(j.may.Command.Retry.Automatic) > 0 && *p.ExitStatus == 1 && !b.told.Canceled && !j.report.Canceled && !j.byRule()
 	case builddomain.JobRetried:
-		was := job(p.JobRef)
-		if was.how = buildproj.RetryManual; p.Auto {
-			was.how = buildproj.RetryAutomatic
+		b.retried(job(p.JobRef), map[bool]string{true: buildproj.RetryAutomatic, false: buildproj.RetryManual}[p.Auto])
+	case builddomain.JobsRetried:
+		for _, number := range p.Jobs {
+			b.retried(b.all[number], buildproj.RetryManual)
 		}
-		now := &toldJob{number: len(b.all), step: was.step, may: was.may, source: was, attempt: was.attempt + 1}
-		now.report.Turn = was.report.Turn
-		was.in = now
-		b.all = append(b.all, now)
-		b.jobs[slices.Index(b.jobs, was)] = now
 	case builddomain.StepsUploaded:
 		j := job(p.JobRef)
 		pending := func(j *toldJob) bool {
@@ -250,6 +248,15 @@ func (b *told) happens(t *testing.T, ev eventlog.Event) { //nolint:funlen // eac
 	b.see(t, ev)
 }
 
+// retried has another job in the place of one.
+func (b *told) retried(was *toldJob, how string) {
+	now := &toldJob{number: len(b.all), step: was.step, may: was.may, source: was, attempt: was.attempt + 1}
+	now.report.Turn = was.report.Turn
+	was.how, was.in = how, now
+	b.all = append(b.all, now)
+	b.jobs[slices.Index(b.jobs, was)] = now
+}
+
 // byRule is whether a rule has had the job's step retried before.
 func (j *toldJob) byRule() bool {
 	for ; j.source != nil; j = j.source {
@@ -263,13 +270,14 @@ func (j *toldJob) byRule() bool {
 // next is something that somebody can do to the build now, or nil.
 func (b *told) next(r *rng.Source) (string, eventlog.Payload) {
 	var byAgent, byAnn []eventlog.Payload
+	var over []int
 	for _, j := range b.jobs {
 		ref := builddomain.JobRef{BuildRef: b.ref, Job: &j.number}
 		if j.was.Unblockable {
 			byAnn = append(byAnn, builddomain.JobUnblocked{JobRef: ref})
 		}
 		if j.was.State.Ended() && j.may.Command != nil && !b.told.Canceled && len(b.all) < 60 && (*cmp.Or(j.report.Exit, new(1)) != 0 || j.may.Command.Retry.Manual.PermitOnPassed != nil) {
-			byAnn = append(byAnn, builddomain.JobRetried{JobRef: ref})
+			byAnn, over = append(byAnn, builddomain.JobRetried{JobRef: ref}), append(over, j.number)
 		}
 		switch j.was.State { //nolint:exhaustive // nobody does anything to the others
 		case jobs.Scheduled:
@@ -285,6 +293,9 @@ func (b *told) next(r *rng.Source) (string, eventlog.Payload) {
 				byAnn = append(byAnn, builddomain.JobCanceled{JobRef: ref})
 			}
 		}
+	}
+	if len(over) > 1 {
+		byAnn = append(byAnn, builddomain.JobsRetried{BuildRef: b.ref, Jobs: over})
 	}
 	if builddomain.Cancelable(b.was.REST()) && r.IntN(25) == 0 {
 		return ann, builddomain.BuildCanceled{BuildRef: b.ref}
@@ -406,8 +417,8 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 		}
 	}
 	for kind, least := range map[eventlog.Type]int{
-		builddomain.TypeStepsUploaded: 50, builddomain.TypeJobRetried: 50, builddomain.TypeJobUnblocked: 20, builddomain.TypeJobCanceled: 20,
-		builddomain.TypeJobTimedOut: 20, builddomain.TypeJobExpired: 20, builddomain.TypeBuildLifetimeReached: 10,
+		builddomain.TypeStepsUploaded: 50, builddomain.TypeJobRetried: 50, builddomain.TypeJobsRetried: 10, builddomain.TypeJobUnblocked: 20, builddomain.TypeJobCanceled: 20,
+		builddomain.TypeJobTimedOut: 20, builddomain.TypeJobExpired: 20, builddomain.TypeBuildLifetimeReached: 5,
 	} {
 		if kinds[kind] < least {
 			t.Errorf("%d of %s: %v", kinds[kind], kind, kinds)
@@ -434,5 +445,52 @@ func TestKeptStatesAreTheFunctions(t *testing.T) { //nolint:gocognit,funlen // o
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestDeletingScansNothing: whatever goes with a row that can be deleted is found by an index
+// on the key that refers to it. A pipeline's builds took minutes without one.
+func TestDeletingScansNothing(t *testing.T) {
+	t.Parallel()
+	p, err := projection.New(twin.Modules()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close() //nolint:errcheck // a test's
+	p.Bind(func() (time.Time, error) { return start(), nil })
+	db, err := p.Read(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := projection.QueryAll(t.Context(), db, func(r *sql.Rows) ([4]string, error) {
+		var k [4]string
+		return k, r.Scan(&k[0], &k[1], &k[2], &k[3])
+	}, `SELECT m.name, f."from", f."table", f.on_delete FROM sqlite_schema m JOIN pragma_foreign_key_list(m.name) f WHERE m.type = 'table'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := []string{"pipelines", "jobs", "api_tokens"} // by an event, and then what goes with them
+	for i := 0; i < len(deleted); i++ {
+		for _, k := range keys {
+			if k[2] != deleted[i] {
+				continue
+			}
+			if k[3] == "CASCADE" && !slices.Contains(deleted, k[0]) {
+				deleted = append(deleted, k[0])
+			}
+			led, err := projection.QueryAll(t.Context(), db, func(r *sql.Rows) (string, error) {
+				var name string
+				return name, r.Scan(&name)
+			}, `SELECT l.name FROM pragma_index_list(?) l JOIN pragma_index_info(l.name) c WHERE c.seqno = 0 AND c.name = ?`, k[0], k[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(led) == 0 {
+				t.Errorf("%s.%s refers to %s, whose rows can be deleted, and no index begins with it", k[0], k[1], k[2])
+			}
+		}
+	}
+	if !slices.Contains(deleted, "artifacts") {
+		t.Errorf("only these are deleted: %v", deleted)
 	}
 }

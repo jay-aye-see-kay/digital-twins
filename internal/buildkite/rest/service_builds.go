@@ -20,7 +20,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // BuildsListBuilds lists the builds of what the token reaches, which is its
@@ -481,8 +480,8 @@ func failedAs(j buildproj.Job, kind string) bool {
 	return string(j.State) == kind
 }
 
-// BuildsRetryFailedJobsForBuild retries what failed of a build, as many events as there
-// are jobs, but for those that their steps don't allow it of (believed).
+// BuildsRetryFailedJobsForBuild retries what failed of a build, all at once, but for the
+// jobs that their steps don't allow it of (believed).
 func (s *service) BuildsRetryFailedJobsForBuild(ctx context.Context, params oas.BuildsRetryFailedJobsForBuildParams) (*oas.Build, error) {
 	x := exchangeFrom(ctx)
 	p, b, err := s.build(ctx, params.PipelineSlug, params.BuildNumber)
@@ -497,6 +496,8 @@ func (s *service) BuildsRetryFailedJobsForBuild(ctx context.Context, params oas.
 	}
 	kinds, unknown := kindsOf(in.States)
 	switch {
+	case slices.Contains(unknown, ""): // no page says what becomes of "failed,"; the words are the twin's
+		return nil, x.fail(http.StatusBadRequest, "Invalid states: one of them is empty. Valid states are "+strings.Join(failures(), ", ")+".")
 	case len(unknown) > 0:
 		return nil, x.fail(http.StatusBadRequest, "Invalid states: "+strings.Join(unknown, ", ")+". Valid states are "+strings.Join(failures(), ", ")+".")
 	case s.past(b):
@@ -504,13 +505,14 @@ func (s *service) BuildsRetryFailedJobsForBuild(ctx context.Context, params oas.
 	case b.Canceled:
 		return nil, x.fail(http.StatusUnprocessableEntity, builddomain.WordsRetryCanceled)
 	}
-	events, err := s.retries(ctx, p, b, kinds)
+	failed, err := s.retriable(ctx, p, b, kinds)
 	if err != nil {
 		return nil, err
 	}
-	if len(events) > 0 {
-		if err := s.Writer.AppendAll(x.token.User.Email, events); err != nil {
-			return nil, fmt.Errorf("append: %w", err)
+	if len(failed) > 0 {
+		ref := builddomain.BuildRef{Organization: x.token.Organization.Slug, Pipeline: p.Slug, Build: b.Number}
+		if _, err := s.append(ctx, builddomain.JobsRetried{BuildRef: ref, Jobs: failed}); err != nil {
+			return nil, err
 		}
 		if b, err = s.Read.Builds.ByID(ctx, b.ID); err != nil {
 			return nil, fmt.Errorf("read it back: %w", err)
@@ -520,7 +522,7 @@ func (s *service) BuildsRetryFailedJobsForBuild(ctx context.Context, params oas.
 	if err != nil {
 		return nil, err
 	}
-	bodies[0]["retried_jobs_count"] = len(events)
+	bodies[0]["retried_jobs_count"] = len(failed)
 	return represent[oas.Build](bodies[0])
 }
 
@@ -539,29 +541,28 @@ func kindsOf(text string) (kinds, unknown []string) {
 	return kinds, unknown
 }
 
-// retries are the events that retry a build's failures of some kinds.
-func (s *service) retries(ctx context.Context, p pipeproj.Pipeline, b buildproj.Build, kinds []string) ([]eventlog.Payload, error) {
-	x := exchangeFrom(ctx)
+// retriable are the numbers of a build's jobs that failed in some of these ways and can be
+// retried.
+func (s *service) retriable(ctx context.Context, p pipeproj.Pipeline, b buildproj.Build, kinds []string) ([]int, error) {
 	all, err := s.Read.Builds.JobsOf(ctx, []int64{b.ID}, false, false)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
-	var events []eventlog.Payload
+	var out []int
 	for _, j := range all[b.ID] {
 		if !slices.ContainsFunc(kinds, func(kind string) bool { return failedAs(j, kind) }) {
 			continue
 		}
-		l := located{pipeline: p, build: b, job: j}
-		facts := s.facts(l)
-		facts.Jobs += len(events)
+		facts := s.facts(located{pipeline: p, build: b, job: j})
+		facts.Jobs += len(out)
 		if why := facts.QuotaRefusal(); why != nil {
-			return nil, x.fail(why.Status, why.Words)
+			return nil, exchangeFrom(ctx).fail(why.Status, why.Words)
 		}
 		if facts.RetryRefusal() == nil {
-			events = append(events, builddomain.JobRetried{JobRef: l.ref(x.token.Organization.Slug)})
+			out = append(out, j.Number)
 		}
 	}
-	return events, nil
+	return out, nil
 }
 
 // past is whether a build has reached its maximum lifetime, over or not.
