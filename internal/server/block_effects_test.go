@@ -338,11 +338,11 @@ func TestLogsWithABlockBefore(t *testing.T) {
 	base := strings.TrimSpace(s.saved())
 	next := strings.Count(base, "\n") + 2
 	log := func(lines ...string) string {
-		out := base
+		out := append(make([]string, 0, 1+len(lines)), base)
 		for i, l := range lines {
-			out += fmt.Sprintf("\n"+`{"seq":%d,"at":%q,%s}`, next+i, now.Format(time.RFC3339), l)
+			out = append(out, fmt.Sprintf(`{"seq":%d,"at":%q,%s}`, next+i, now.Format(time.RFC3339), l))
 		}
-		return out + "\n"
+		return strings.Join(out, "\n") + "\n"
 	}
 	load := func(jsonl string) error {
 		clk, err := clock.NewStep(now, time.Second)
@@ -356,13 +356,13 @@ func TestLogsWithABlockBefore(t *testing.T) {
 		if got, want := tw.Status().Seq, int64(strings.Count(jsonl, "\n")); got != want {
 			t.Errorf("%d events of %d lines", got, want)
 		}
-		return tw.Close() //nolint:wrapcheck // as above
+		return tw.Close()
 	}
 	const block = `"actor":"frank","type":"user_blocked","payload":{"blocker":"frank","user":"erin"}`
 	harmless := func(token string) string {
 		return fmt.Sprintf(`"actor":"twin","type":"token_issued","payload":{"token":%q,"login":"erin","scopes":[]}`, token)
 	}
-	written := []string{harmless("first")}
+	written := append(make([]string, 0, 6), harmless("first")) // the four lines and the block follow
 	for _, k := range []struct {
 		line, want string
 		done       bool // the block has done it
