@@ -121397,19 +121397,26 @@ func (s *Workflow) encodeFields(e *jx.Encoder) {
 		e.FieldStart("badge_url")
 		e.Str(s.BadgeURL)
 	}
+	{
+		if s.DeletedAt.Set {
+			e.FieldStart("deleted_at")
+			s.DeletedAt.Encode(e)
+		}
+	}
 }
 
-var jsonFieldsNameOfWorkflow = [10]string{
-	0: "id",
-	1: "node_id",
-	2: "name",
-	3: "path",
-	4: "state",
-	5: "created_at",
-	6: "updated_at",
-	7: "url",
-	8: "html_url",
-	9: "badge_url",
+var jsonFieldsNameOfWorkflow = [11]string{
+	0:  "id",
+	1:  "node_id",
+	2:  "name",
+	3:  "path",
+	4:  "state",
+	5:  "created_at",
+	6:  "updated_at",
+	7:  "url",
+	8:  "html_url",
+	9:  "badge_url",
+	10: "deleted_at",
 }
 
 // Decode decodes Workflow from json.
@@ -121538,6 +121545,16 @@ func (s *Workflow) Decode(d *jx.Decoder) error {
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"badge_url\"")
+			}
+		case "deleted_at":
+			if err := func() error {
+				s.DeletedAt.Reset()
+				if err := s.DeletedAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"deleted_at\"")
 			}
 		default:
 			return d.Skip()

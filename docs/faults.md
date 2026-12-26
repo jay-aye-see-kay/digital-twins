@@ -57,6 +57,8 @@ So the nth call is `{"after": n-1, "times": 1}`, the next N calls `{"times": N}`
 
 ## Matching and counting
 
+Which calls a window holds, and which rule wins, is `internal/engine/rules`, shared with [runner rules](runners.md).
+
 - A rule counts the calls it matches **from when it is in force** (recorded, so visible at the clock's now), in the order the twin serialises requests under its one mutex. Every API request is counted once, before the handler; control-plane requests never are.
 - **Every** matching rule counts a call, whether or not it faults it, so one rule's window doesn't depend on another. Of the rules whose window holds the call, the **oldest** (lowest ID) fires. Rules come from SQL in ID order, so nothing depends on map order.
 - A fault **replaces** the request: the handler doesn't run, so nothing it would read or do happens. The response still gets GitHub's constant headers and the next `X-GitHub-Request-Id`.

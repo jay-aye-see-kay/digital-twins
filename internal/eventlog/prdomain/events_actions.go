@@ -30,17 +30,15 @@ func actionsPayloads() []eventlog.Payload { return []eventlog.Payload{WorkflowRu
 
 // WorkflowRunRequested is a run of a workflow on a commit, whoever told of it.
 // Its actor is who triggered it. The run's check suite is ids.Child(sequence, 1),
-// the run ids.Child(sequence, 2), and the workflow ids.Child(sequence, 3) of the
-// first run that names its path.
+// the run ids.Child(sequence, 2), and the workflow, if nothing brought its path before,
+// ids.Child(sequence, 3).
 type WorkflowRunRequested struct {
 	Repo string `json:"repo"`
 	// Path is the workflow file, ".github/workflows/<file>.yml" (or .yaml).
-	// Whether the commit has that file isn't checked: the twin doesn't read
-	// workflows.
+	// Whether the commit has that file isn't checked.
 	Path string `json:"path"`
-	// Name is the workflow's name (its file's name:, else its path, as GitHub
-	// shows it). A workflow keeps the name its first run gave it: a rename
-	// is refused (ErrCheckUnmodelled).
+	// Name is the workflow's name in the file it ran (its name:, else its path, as
+	// GitHub shows it). Whether the file says so isn't checked.
 	Name string `json:"name"`
 	// Event is the webhook event that triggered the run (push, pull_request,
 	// workflow_dispatch, ...).
@@ -90,11 +88,8 @@ var workflowPath = regexp.MustCompile(`^\.github/workflows/[^/]+\.ya?ml$`)
 var eventName = regexp.MustCompile(`^[a-z][a-z_]*$`)
 
 // workflow is what the domain knows of a repository's workflow, for its
-// rules: its name, and its last run's number.
-type workflow struct {
-	name   string
-	maxRun int
-}
+// rules: its last run's number.
+type workflow struct{ maxRun int }
 
 func (cs *checkState) workflow(path string) *workflow {
 	if cs.workflows == nil {
@@ -145,13 +140,8 @@ func (p WorkflowRunRequested) check(d *Domain, ev eventlog.Event) error {
 	if !d.runsFor(a.rs, p.Branch) {
 		return fmt.Errorf("%w: %q is no branch or tag of %s, nor the head of a pull request to it", eventlog.ErrReference, p.Branch, p.Repo)
 	}
-	if wf := a.rs.checks().workflow(p.Path); wf != nil {
-		if wf.name != p.Name {
-			return unmodelled("workflow %s renamed from %q to %q", p.Path, wf.name, p.Name)
-		}
-		if p.RunNumber != 0 && p.RunNumber <= wf.maxRun {
-			return fmt.Errorf("%w: run number %d of %s, which has run %d", eventlog.ErrInvalid, p.RunNumber, p.Path, wf.maxRun)
-		}
+	if wf := a.rs.checks().workflow(p.Path); wf != nil && p.RunNumber != 0 && p.RunNumber <= wf.maxRun {
+		return fmt.Errorf("%w: run number %d of %s, which has run %d", eventlog.ErrInvalid, p.RunNumber, p.Path, wf.maxRun)
 	}
 	return p.Jobs.check()
 }
@@ -179,7 +169,7 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 	cs := rs.checks()
 	wf := cs.workflow(p.Path)
 	if wf == nil {
-		wf = &workflow{name: p.Name}
+		wf = &workflow{}
 		cs.workflows[p.Path] = wf
 	}
 	wf.maxRun = max(wf.maxRun+1, p.RunNumber)

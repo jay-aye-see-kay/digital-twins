@@ -1,0 +1,75 @@
+{
+  "Name": "Docker",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "schedule",
+      "Schedules": [
+        {
+          "Cron": "27 4 * * *"
+        },
+        {
+          "Cron": "30 5 * * MON-FRI",
+          "Timezone": "America/New_York"
+        }
+      ]
+    },
+    {
+      "Event": "push",
+      "Branches": [
+        "$default-branch"
+      ],
+      "Tags": [
+        "v*.*.*"
+      ],
+      "PathsIgnore": [
+        "docs/**"
+      ]
+    },
+    {
+      "Event": "pull_request",
+      "BranchesIgnore": [
+        "wip/**"
+      ]
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "build",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Permissions": {
+        "Scopes": [
+          {
+            "Name": "contents",
+            "Access": "read"
+          },
+          {
+            "Name": "packages",
+            "Access": "write"
+          },
+          {
+            "Name": "id-token",
+            "Access": "write"
+          }
+        ]
+      },
+      "Kept": [
+        "outputs",
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": null,
+  "Concurrency": null,
+  "Kept": [
+    "env"
+  ]
+}

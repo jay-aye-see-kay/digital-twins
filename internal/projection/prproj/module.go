@@ -75,6 +75,7 @@ func features() []feature {
 		layerFeature(),
 		mergeQueueFeature(),
 		actionsFeature(),
+		workflowFileFeature(),
 		issueLinkFeature(),
 		issueEventFeature(),
 		closingFeature(),
@@ -176,6 +177,9 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //  14. latest_push: the last event that moved a ref of each repository, and
 //     what was there before it (apply_latest_push.go, card 268). It runs for
 //     every event, a new repository's too.
+//  15. workflow_files: which workflow files each default branch has
+//     (apply_workflow_files.go, card 310), after an event that can move it or
+//     choose another.
 //
 // The subscriptions a cause makes (an issue's author, commenters, assignees
 // and mentioned users) are written with the event itself
@@ -207,6 +211,7 @@ func (m *Module) Systems() []projection.System {
 		{Name: "closing_refs", Run: ifOwn(own, runClosingRefs)},
 		{Name: "on_behalf_of", Run: ifOwn(own, runOnBehalf)},
 		{Name: "latest_push", Run: runLatestPush},
+		{Name: "workflow_files", Run: runWorkflowFiles},
 	}
 }
 

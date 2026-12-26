@@ -175,6 +175,9 @@ func (r *Resolver) actionsNode(ctx context.Context, kind ids.Kind, repoID, n int
 		if err != nil {
 			return nil, fail(err, missing)
 		}
+		if w.Idle {
+			return nil, notImplementedArg("a fork's workflow that has never run, whose state isn't known (docs/actions.md, open question A33)")
+		}
 		return workflowModel(w, repo), nil
 	}
 	s, err := r.pulls.WorkflowRunSuite(ctx, v, repoID, n)

@@ -64,6 +64,7 @@ A scenario's PR number, branch names and IDs are in its files; nothing outside t
 | `pr-metadata.sh` | Pull request, review and review comment metadata (run 2026-12-16, `20261216T141422Z-pr-metadata`): one GraphQL query as alpha for `review-extras`' `sandbox-a` #10 selecting 20 metadata fields. Refuses to run without `CAPTURE_PR_METADATA=YES`. GitHub hid the flagged admin's two reviews: 2 of the 4, no next pages | Nothing |
 | `registries.sh` | The public package registries as nobody (run 2026-12-25, `20261225T053648Z-registries`; no recording is made from it, as the lab has no such packages), for the open questions K7, K9, K10, K11, K13, K16 and part of K25 of [packages](packages.md#open-questions): `ghcr.io/homebrew/core/hello` (its token, tags, an index and a platform's manifest by four `Accept`s, its config blob and the redirect, the catalog, and the first token again after 90 s and 330 s) and one npm package's metadata, with no token and with an invalid one, and its tarball if it is served. At most 30 `GET`s and `HEAD`s | Nothing |
 | `public.sh` | What [public repositories show of CI](public-ci.md), as nobody (run 2026-12-26, `20261226T113921Z-public-ci`; no recording is made from it). Not a fixed list: it takes the paths to ask, at most 60 in a run, and saves each [reduced](#redactions-of-public-repositories) | Nothing |
+| `public-npm.sh` | What [npm's public registry shows](public-npm.md), as nobody (run 2026-12-26, `20261226T162000Z-npm-public`; no recording is made from it): `registry.npmjs.org` and `api.npmjs.org`. As `public.sh`, it takes the paths to ask, at most 80 in a run, and saves each [reduced](#redactions-of-npms-registry) | Nothing |
 
 The **probe** (`probe` in `pr.sh`) reads one PR the ways a sync does: REST `pulls/{n}`, `issues/{n}`, `issues/{n}/comments`, `pulls/{n}/comments`, `pulls/{n}/reviews`, and one GraphQL query for the PR with its reviews, comments, threads, reaction groups, `reviewDecision` and `mergeable`. Scenarios pause two seconds before each cause, so a bump shows as a change of second.
 
@@ -131,6 +132,16 @@ Everything else in such a body is redacted as above, and searched for secrets be
 - A repository, pull request, commit or account is only the members a question needs, a job's steps are those that didn't pass and a count, and most URLs are left out.
 
 The head of `public.jq` has the whole list, and `mise run t -- ./scripts/capture -run Public` checks the files.
+
+### Redactions of npm's registry
+
+`public-npm.jq` does the same for `public-npm.sh`, whose packages and people are others' too.
+
+- Whoever published, maintains, wrote, starred or approved a package is `<user N>` in every string, with no address or page. The accounts of machines and organisations in its list (`robots`) keep their names.
+- A readme, a description and any long string is its length. Homepages, repositories and bugs are left out.
+- Of a packument's versions the ends, the tagged and one deprecated one are kept, each with its members' names; of days, versions' counts and packages by access the ends, with a count and a sum; of search results three.
+
+The head of `public-npm.jq` has the whole list, and `mise run t -- ./scripts/capture -run PublicNPM` checks the files.
 
 ### A new redaction
 

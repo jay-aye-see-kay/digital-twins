@@ -1,0 +1,242 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:25:00Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/-/v1/search?text=keywords:semver&size=3",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:25:00 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "2887"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "DYNAMIC"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "max-age=300"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "vary",
+        "accept-encoding, accept"
+      ],
+      [
+        "access-control-allow-headers",
+        "X-Requested-With"
+      ]
+    ],
+    "body": {
+      "objects": [
+        {
+          "downloads": {
+            "monthly": 200177173,
+            "weekly": 43791537
+          },
+          "dependents": "531",
+          "updated": "2026-12-26T07:23:23.167Z",
+          "searchScore": 90.97315,
+          "package": {
+            "name": "at-least-node",
+            "keywords": [
+              "semver",
+              "feature"
+            ],
+            "version": "1.0.0",
+            "description": "<47 characters>",
+            "sanitized_name": "at-least-node",
+            "publisher": {
+              "email": "<email>",
+              "username": "<user 562>"
+            },
+            "maintainers": [
+              {
+                "email": "<email>",
+                "username": "<user 562>"
+              }
+            ],
+            "license": "ISC",
+            "date": "2020-02-01T22:11:36.789Z",
+            "links": {
+              "homepage": "<url>",
+              "repository": "<url>",
+              "bugs": "<url>",
+              "npm": "<url>"
+            }
+          },
+          "score": {
+            "final": 90.97315,
+            "detail": {
+              "popularity": 1,
+              "quality": 1,
+              "maintenance": 1
+            }
+          },
+          "flags": {
+            "insecure": 0
+          }
+        },
+        {
+          "downloads": {
+            "monthly": 190389360,
+            "weekly": 44749370
+          },
+          "dependents": "102",
+          "updated": "2026-12-26T07:21:34.860Z",
+          "searchScore": 88.97143,
+          "package": {
+            "name": "verkit",
+            "keywords": [
+              "semver",
+              "semantic-versioning",
+              "version",
+              "range",
+              "esm",
+              "typescript",
+              "functional",
+              "immutable"
+            ],
+            "version": "0.5.0",
+            "description": "<90 characters>",
+            "sanitized_name": "verkit",
+            "publisher": {
+              "email": "npm-oidc-no-reply@github.com",
+              "approver": {
+                "name": "<user 509>",
+                "email": "<email>"
+              },
+              "trustedPublisher": {
+                "oidcConfigId": "oidc:f3d9f7c3-71d0-4884-b7aa-ae5ace0e0283",
+                "id": "github"
+              },
+              "username": "GitHub Actions"
+            },
+            "maintainers": [
+              {
+                "email": "<email>",
+                "username": "<user 509>"
+              }
+            ],
+            "license": "MIT",
+            "date": "2026-09-18T17:52:29.936Z",
+            "links": {
+              "homepage": "<url>",
+              "repository": "<url>",
+              "bugs": "<url>",
+              "npm": "<url>"
+            }
+          },
+          "score": {
+            "final": 88.97143,
+            "detail": {
+              "popularity": 1,
+              "quality": 1,
+              "maintenance": 1
+            }
+          },
+          "flags": {
+            "insecure": 0
+          }
+        },
+        {
+          "downloads": {
+            "monthly": 123966127,
+            "weekly": 25291277
+          },
+          "dependents": "1712",
+          "updated": "2026-12-26T07:23:12.622Z",
+          "searchScore": 87.5594,
+          "package": {
+            "name": "compare-versions",
+            "keywords": [
+              "semver",
+              "version",
+              "compare",
+              "browser",
+              "node"
+            ],
+            "version": "6.1.1",
+            "description": "<64 characters>",
+            "sanitized_name": "compare-versions",
+            "publisher": {
+              "email": "<email>",
+              "username": "<user 447>"
+            },
+            "maintainers": [
+              {
+                "email": "<email>",
+                "username": "<user 447>"
+              }
+            ],
+            "license": "MIT",
+            "date": "2024-07-13T15:16:58.222Z",
+            "links": {
+              "homepage": "<url>",
+              "repository": "<url>",
+              "bugs": "<url>",
+              "npm": "<url>"
+            }
+          },
+          "score": {
+            "final": 87.5594,
+            "detail": {
+              "popularity": 1,
+              "quality": 1,
+              "maintenance": 1
+            }
+          },
+          "flags": {
+            "insecure": 0
+          }
+        }
+      ],
+      "total": 1348,
+      "time": "2026-12-26T16:25:00.538Z",
+      "count": 3
+    }
+  }
+}

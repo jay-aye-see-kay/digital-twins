@@ -72544,6 +72544,7 @@ type Workflow struct {
 	URL       string        `json:"url"`
 	HTMLURL   string        `json:"html_url"`
 	BadgeURL  string        `json:"badge_url"`
+	DeletedAt OptString     `json:"deleted_at"`
 }
 
 // GetID returns the value of ID.
@@ -72596,6 +72597,11 @@ func (s *Workflow) GetBadgeURL() string {
 	return s.BadgeURL
 }
 
+// GetDeletedAt returns the value of DeletedAt.
+func (s *Workflow) GetDeletedAt() OptString {
+	return s.DeletedAt
+}
+
 // SetID sets the value of ID.
 func (s *Workflow) SetID(val int) {
 	s.ID = val
@@ -72644,6 +72650,11 @@ func (s *Workflow) SetHTMLURL(val string) {
 // SetBadgeURL sets the value of BadgeURL.
 func (s *Workflow) SetBadgeURL(val string) {
 	s.BadgeURL = val
+}
+
+// SetDeletedAt sets the value of DeletedAt.
+func (s *Workflow) SetDeletedAt(val OptString) {
+	s.DeletedAt = val
 }
 
 // An invocation of a workflow.

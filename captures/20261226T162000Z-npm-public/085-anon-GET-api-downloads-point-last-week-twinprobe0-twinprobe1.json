@@ -1,0 +1,81 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:24:10Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.npmjs.org/downloads/point/last-week/twinprobe0,twinprobe1,twinprobe2,twinprobe3,twinprobe4,twinprobe5,twinprobe6,twinprobe7,twinprobe8,twinprobe9,twinprobe10,twinprobe11,twinprobe12,twinprobe13,twinprobe14,twinprobe15,twinprobe16,twinprobe17,twinprobe18,twinprobe19,twinprobe20,twinprobe21,twinprobe22,twinprobe23,twinprobe24,twinprobe25,twinprobe26,twinprobe27,twinprobe28,twinprobe29,twinprobe30,twinprobe31,twinprobe32,twinprobe33,twinprobe34,twinprobe35,twinprobe36,twinprobe37,twinprobe38,twinprobe39,twinprobe40,twinprobe41,twinprobe42,twinprobe43,twinprobe44,twinprobe45,twinprobe46,twinprobe47,twinprobe48,twinprobe49,twinprobe50,twinprobe51,twinprobe52,twinprobe53,twinprobe54,twinprobe55,twinprobe56,twinprobe57,twinprobe58,twinprobe59,twinprobe60,twinprobe61,twinprobe62,twinprobe63,twinprobe64,twinprobe65,twinprobe66,twinprobe67,twinprobe68,twinprobe69,twinprobe70,twinprobe71,twinprobe72,twinprobe73,twinprobe74,twinprobe75,twinprobe76,twinprobe77,twinprobe78,twinprobe79,twinprobe80,twinprobe81,twinprobe82,twinprobe83,twinprobe84,twinprobe85,twinprobe86,twinprobe87,twinprobe88,twinprobe89,twinprobe90,twinprobe91,twinprobe92,twinprobe93,twinprobe94,twinprobe95,twinprobe96,twinprobe97,twinprobe98,twinprobe99,twinprobe100,twinprobe101,twinprobe102,twinprobe103,twinprobe104,twinprobe105,twinprobe106,twinprobe107,twinprobe108,twinprobe109,twinprobe110,twinprobe111,twinprobe112,twinprobe113,twinprobe114,twinprobe115,twinprobe116,twinprobe117,twinprobe118,twinprobe119,twinprobe120,twinprobe121,twinprobe122,twinprobe123,twinprobe124,twinprobe125,twinprobe126,twinprobe127,twinprobe128",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 400,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:24:10 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "41"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "BYPASS"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "access-control-allow-headers",
+        "Authorization, Content-Type, If-None-Match"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET, HEAD, POST, PUT, DELETE, OPTIONS"
+      ],
+      [
+        "access-control-expose-headers",
+        "WWW-Authenticate, Server-Authorization"
+      ],
+      [
+        "request-id",
+        "a7016f273c8e2ea6_0a27"
+      ]
+    ],
+    "body": {
+      "error": "exceeded max bulk size of 128"
+    }
+  }
+}

@@ -37,8 +37,11 @@ func actionsFeature() feature {
 
 func actionsTables() []string {
 	return []string{
-		// A repository's workflows, by path, as Actions' runs named them.
-		// id is ids.Child(sequence, 3) of the first event that named the path.
+		// A repository's workflows, by path: those whose file the default branch has
+		// or had (workflow_files), and those a run named. id is of the first event that
+		// brought the path: ids.Child(sequence, 3) of a run, and (sequence, i) of the
+		// i'th file it put on the default branch (addWorkflow). name is what the
+		// latest run called it, the path if it has none.
 		`CREATE TABLE workflows (
 		id INTEGER PRIMARY KEY,
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
@@ -56,6 +59,8 @@ func actionsTables() []string {
 		workflow_id INTEGER NOT NULL REFERENCES workflows (id) ON DELETE CASCADE,
 		run_number INTEGER NOT NULL,
 		run_attempt INTEGER NOT NULL,
+		-- what the workflow was called then
+		workflow_name TEXT NOT NULL,
 		event TEXT NOT NULL,
 		display_title TEXT NOT NULL,
 		-- the repository its branch is in, its own or a pull request's fork
@@ -114,8 +119,10 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 	if err := insertSuite(ctx, tx, ev, newSuite{id: suite, repo: repo, app: orgdomain.ActionsAppID, sha: p.SHA, branch: p.Branch}); err != nil {
 		return err
 	}
-	if err := exec(ctx, tx, `INSERT INTO workflows (id, repo_id, path, name, created_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (repo_id, path) DO NOTHING`, ids.Child(ev.Seq, 3), repo, p.Path, p.Name, ts(ev)); err != nil {
+	if err := addWorkflow(ctx, tx, repo, p.Path, p.Name, ids.Child(ev.Seq, 3), ts(ev)); err != nil {
+		return err
+	}
+	if err := execOne(ctx, tx, `UPDATE workflows SET name = ? WHERE repo_id = ? AND path = ?`, p.Name, repo, p.Path); err != nil {
 		return err
 	}
 	workflow, err := one[int64](ctx, tx, `SELECT id FROM workflows WHERE repo_id = ? AND path = ?`, repo, p.Path)
@@ -127,9 +134,9 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 		return err
 	}
 	// A run number is one more than the workflow's last, or the greater one told.
-	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, run_attempt, event, display_title, head_repo_id)
-		SELECT ?, ?, ?, max(?, COALESCE(max(run_number), 0) + 1), 1, ?, ?, ? FROM workflow_runs WHERE workflow_id = ?`,
-		suite, ids.Child(ev.Seq, 2), workflow, p.RunNumber, p.Event, p.Title, headRepo, workflow); err != nil {
+	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, run_attempt, workflow_name, event, display_title, head_repo_id)
+		SELECT ?, ?, ?, max(?, COALESCE(max(run_number), 0) + 1), 1, ?, ?, ?, ? FROM workflow_runs WHERE workflow_id = ?`,
+		suite, ids.Child(ev.Seq, 2), workflow, p.RunNumber, p.Name, p.Event, p.Title, headRepo, workflow); err != nil {
 		return err
 	}
 	for i, j := range p.Jobs {

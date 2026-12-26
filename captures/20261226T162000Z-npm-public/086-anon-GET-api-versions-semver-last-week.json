@@ -1,0 +1,107 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:24:12Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.npmjs.org/versions/semver/last-week",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:24:13 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "1718"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "EXPIRED"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "expires",
+        "Sat, 26 Dec 2026 16:29:13 GMT"
+      ],
+      [
+        "last-modified",
+        "Sat, 26 Dec 2026 16:24:13 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "access-control-allow-headers",
+        "Authorization, Content-Type, If-None-Match"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET, HEAD, POST, PUT, DELETE, OPTIONS"
+      ],
+      [
+        "access-control-expose-headers",
+        "WWW-Authenticate, Server-Authorization"
+      ],
+      [
+        "request-id",
+        "a7016f38c9e9d853_101a"
+      ]
+    ],
+    "body": {
+      "package": "semver",
+      "downloads": {
+        "1.0.0": 167,
+        "1.0.1": 51,
+        "1.0.10": 97,
+        "7.8.4": 10782820,
+        "7.8.5": 163353619,
+        "7.8.6": 280097817
+      },
+      "count": 122,
+      "sum": 1178531071
+    }
+  }
+}

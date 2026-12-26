@@ -52,7 +52,7 @@ Each was accepted as recommended on 2026-12-26.
 | Way | Who reports | Slice |
 | --- | --- | --- |
 | The story | Events with the agent as actor, from the seed or `/_twin/events` | 1 |
-| A runner rule | `/_twin/runners`: "jobs matching this start after 5 s and exit 0 after 30 s". The twin makes the same events on the clock | 1 |
+| A runner rule | [`/_twin/runners`](runners.md), whose engine half is built: "jobs matching this start after 5 s and exit 0 after 30 s". The twin makes the same events on the clock | 1 |
 | A real `buildkite-agent` | The agent itself, over the Agent API | [later](#later), a milestone of its own |
 
 - _Why_: as [Actions' first decision](actions.md#decisions-to-make). A rule is asked for, like a fault, so it is no default; without one a job nobody reports on stays scheduled, as on Buildkite with no agent.

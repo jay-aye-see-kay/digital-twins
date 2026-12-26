@@ -1,0 +1,152 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:25:05Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/@npm/types",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.npm.install-v1+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:25:06 GMT"
+      ],
+      [
+        "content-type",
+        "application/vnd.npm.install-v1+json"
+      ],
+      [
+        "content-length",
+        "6553"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "HIT"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "etag",
+        "\"710f0b3e362741f4cb6931d7dd3eb4a7\""
+      ],
+      [
+        "last-modified",
+        "Mon, 16 Nov 2026 19:15:38 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "vary",
+        "accept-encoding, accept"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "members": [
+        "name",
+        "dist-tags",
+        "versions",
+        "modified"
+      ],
+      "name": "@npm/types",
+      "dist-tags": {
+        "latest": "2.1.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "members": [
+            "name",
+            "version",
+            "devDependencies",
+            "dist"
+          ],
+          "name": "@npm/types",
+          "version": "1.0.0",
+          "dist": {
+            "shasum": "76061776f6a92014b98ddd7c5ca20e78db2cf156",
+            "tarball": "https://registry.npmjs.org/@npm/types/-/types-1.0.0.tgz",
+            "fileCount": 9,
+            "integrity": "sha512-R0pPHAMEWqo3lMg9MbDwH3RabXV3IQ/ihfcY9hR4Zy5nG89xhaKmy2Qx/bsXq0+jSzr2KVn2L8dnJLMdXXHFPg==",
+            "signatures": [
+              {
+                "sig": "MEUCIGa9iScm8eYlY+66mnLHPY7VwVu66oOVmeVaHOYQxwSmAiEAohXJfdvaO7gA3YBM6iv0GcEeq1lV+7nFIpBpO0sg+A8=",
+                "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+              }
+            ],
+            "unpackedSize": 24532,
+            "npm-signature": "<867 characters>"
+          }
+        },
+        "2.1.0": {
+          "members": [
+            "name",
+            "version",
+            "devDependencies",
+            "dist",
+            "engines"
+          ],
+          "name": "@npm/types",
+          "version": "2.1.0",
+          "dist": {
+            "shasum": "3f9271a921e7071a0170f4433ace0abdf4c2ac51",
+            "tarball": "https://registry.npmjs.org/@npm/types/-/types-2.1.0.tgz",
+            "fileCount": 4,
+            "integrity": "sha512-humQVe2BrWR7Yum5hGDYBnIPnnZJvKSOH/I4QN1ZL2bdb4c4zQHaHupEJ3cOkSJ07G3YfN793ptbNh196BWLgA==",
+            "signatures": [
+              {
+                "sig": "MEUCIAJuBgzFgl2Q/9HjGvS5LJQ9z9RCn5qPJip/tiDUmU+/AiEA+PFZyJEuycBipmONxmfS3RmmzwN57862ewi9wu/XlcI=",
+                "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+              }
+            ],
+            "attestations": {
+              "url": "https://registry.npmjs.org/-/npm/v1/attestations/@npm%2ftypes@2.1.0",
+              "provenance": {
+                "predicateType": "https://slsa.dev/provenance/v1"
+              }
+            },
+            "unpackedSize": 9675
+          },
+          "engines": {
+            "node": ">=18.6.0"
+          }
+        }
+      },
+      "modified": "2026-11-16T19:15:36.997Z",
+      "versions_count": 5,
+      "deprecated_count": 0
+    }
+  }
+}

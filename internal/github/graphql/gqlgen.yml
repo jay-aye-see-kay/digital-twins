@@ -576,10 +576,27 @@ models:
       creator: { resolver: true }
       matchingPullRequests: { resolver: true }
       repository: { resolver: true }
-  # Card 305: a workflow's runs.
+  # Card 305: a workflow's runs. Card 310: its name is read from its file, which a
+  # query that doesn't ask for it has no need of.
   Workflow:
+    extraFields:
+      Path:
+        type: string
+        description: The path of its file.
+        overrideTags: 'json:"-"'
+      BlobSHA:
+        type: string
+        description: Its file on the default branch, or the last one there. Name is right if there was none.
+        overrideTags: 'json:"-"'
     fields:
+      name: { resolver: true }
       runs: { resolver: true }
+  WorkflowRun:
+    fields:
+      file: { resolver: true }
+  WorkflowRunFile:
+    fields:
+      viewerCanPushRepository: { resolver: true }
   StatusContext:
     fields:
       avatarUrl: { resolver: true }

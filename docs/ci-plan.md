@@ -25,7 +25,7 @@ Neither design has a capture behind it. This page adds nothing to either model: 
 
 **Seam 2: the outbox.** Built: [the engine's outbox](server.md#the-outbox), of which GitHub's [webhooks](webhooks.md#the-decision) are one use: a call owed because of an event, its bytes frozen in that event's tick, sent with the twin unlocked, each attempt recorded as an event, driven and waited for under `/_twin`. Each twin supplies which events owe which calls, the body, the headers and signature (`X-Hub-Signature-256`; `X-Buildkite-Token` or `X-Buildkite-Signature`), and what a failure leads to. Buildkite will use it for its own webhooks and for its statuses to GitHub.
 
-**Seam 3: runner rules.** A rule under `/_twin/runners`, kept as an event like a [fault](faults.md): "jobs matching this start after 5 s and end like so after 30 s", for the first match, the next N, or all. The shared part is the rule, its matching on a name and labels, and its two times as deadlines. Each twin supplies the jobs that are waiting, with their labels (`runs-on`; a queue and agent tags), and the events a start and an end are (`check_run_updated` by `github-actions[bot]`; `job_started` and `job_finished` by an agent). The outcome is the twin's own value (a conclusion; an exit status), which the rule carries without reading. It is the twin's invention on both sides, so one shape costs no fidelity. It is asked for, so it is no default.
+**Seam 3: runner rules.** Built, [for any twin](runners.md); neither uses it yet. A rule under `/_twin/runners`, kept as an event like a [fault](faults.md): "jobs matching this start after 5 s and end like so after 30 s", for the first match, the next N, or all. The shared part is the rule, its matching on a name and labels, and its two times as deadlines. Each twin supplies the jobs that are waiting, with their labels (`runs-on`; a queue and agent tags), and the events a start and an end are (`check_run_updated` by `github-actions[bot]`; `job_started` and `job_finished` by an agent). The outcome is the twin's own value (a conclusion; an exit status), which the rule carries without reading. It is the twin's invention on both sides, so one shape costs no fidelity. It is asked for, so it is no default.
 
 ### What only looks alike
 
@@ -149,7 +149,7 @@ Accepted with the plan; each is written into its card as that is numbered.
 Not settled by any page read. Each twin's own are in [Actions](actions.md#open-questions) and [Buildkite](buildkite.md#open-questions).
 
 1. ~~Is E1 as small as hoped?~~ Yes: `internal/twin` took its domains as arguments with no caller changed.
-2. **Do runner rules fit Actions' jobs?** A job is matched by its `runs-on` labels, and a matrix's jobs share a key. If a rule needs to tell them apart by more than name and labels, the shared matching grows a callback, and seam 3 is worth less.
+2. ~~Do runner rules fit Actions' jobs?~~ Yes, by names and labels alone: a job has [several names](runners.md#decisions), its own and its matrix's key.
 3. **What Buildkite sends GitHub** for a cancelled build, and as a check run. The rest was [seen](public-ci.md#buildkite-on-github) ([K10](buildkite.md#open-questions)).
 4. **Whether a webhook from Buildkite is retried**, and how it is signed: the page contradicts itself ([K7](buildkite.md#open-questions)).
 5. **What the Free plan refuses.** If a second user or a scope is missing, the evidence for who may do what needs a trial, which ends.

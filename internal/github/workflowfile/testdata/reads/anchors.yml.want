@@ -1,0 +1,77 @@
+{
+  "Name": "",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "push",
+      "Paths": [
+        "src/**",
+        ".github/workflows/anchors.yml"
+      ]
+    },
+    {
+      "Event": "pull_request",
+      "Paths": [
+        "src/**",
+        ".github/workflows/anchors.yml"
+      ]
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "test",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {
+        "Value": 30
+      },
+      "Kept": [
+        "env",
+        "steps"
+      ]
+    },
+    {
+      "ID": "alt-test",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {
+        "Value": 30
+      },
+      "Kept": [
+        "env",
+        "steps"
+      ]
+    },
+    {
+      "ID": "lint",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "env",
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": null,
+  "Concurrency": null,
+  "Kept": null
+}
