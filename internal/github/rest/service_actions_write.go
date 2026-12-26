@@ -70,29 +70,27 @@ const (
 // ActionsReRunWorkflow is POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun: 201 with
 // an empty object, and a new attempt of the run.
 func (s *service) ActionsReRunWorkflow(ctx context.Context, req oas.OptNilActionsReRunWorkflowReq, p oas.ActionsReRunWorkflowParams) error {
-	return s.rerun(ctx, p.Owner, p.Repo, debugging{logs: req.Value.EnableDebugLogging.Value}, prdomain.WorkflowRunRerequested{Run: int64(p.RunID)})
+	return s.rerun(ctx, p.Owner, p.Repo, prdomain.WorkflowRunRerequested{Debug: req.Value.EnableDebugLogging.Value, Run: int64(p.RunID)})
 }
 
 // ActionsReRunWorkflowFailedJobs is POST
 // /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs, which runs what needs them
 // again too.
 func (s *service) ActionsReRunWorkflowFailedJobs(ctx context.Context, req oas.OptNilActionsReRunWorkflowFailedJobsReq, p oas.ActionsReRunWorkflowFailedJobsParams) error {
-	return s.rerun(ctx, p.Owner, p.Repo, debugging{logs: req.Value.EnableDebugLogging.Value}, prdomain.WorkflowRunRerequested{Run: int64(p.RunID), Failed: true})
+	return s.rerun(ctx, p.Owner, p.Repo, prdomain.WorkflowRunRerequested{Debug: req.Value.EnableDebugLogging.Value, Run: int64(p.RunID), Failed: true})
 }
 
 // ActionsReRunJobForWorkflowRun is POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun:
 // the job, and what needs it.
 func (s *service) ActionsReRunJobForWorkflowRun(ctx context.Context, req oas.OptNilActionsReRunJobForWorkflowRunReq, p oas.ActionsReRunJobForWorkflowRunParams) (oas.ActionsReRunJobForWorkflowRunRes, error) {
-	return empty(s.rerun(ctx, p.Owner, p.Repo, debugging{logs: req.Value.EnableDebugLogging.Value, debugger: req.Value.EnableDebugger.Value},
-		prdomain.WorkflowRunRerequested{Job: p.JobID}))
+	if req.Value.EnableDebugger.Value {
+		return nil, exchangeFrom(ctx).notImplemented("enable_debugger, as no runner of the twin's has one")
+	}
+	return empty(s.rerun(ctx, p.Owner, p.Repo, prdomain.WorkflowRunRerequested{Debug: req.Value.EnableDebugLogging.Value, Job: p.JobID}))
 }
 
-// debugging is what a request to run a run again asks of its runner beside.
-type debugging struct{ logs, debugger bool }
-
-// rerun has p, without its repository, and for a job without its run. Debug logging is
-// refused when it is asked for: only a run's logs would show it, and there are none.
-func (s *service) rerun(ctx context.Context, owner, repo string, debug debugging, p prdomain.WorkflowRunRerequested) error {
+// rerun has p, without its repository, and for a job without its run.
+func (s *service) rerun(ctx context.Context, owner, repo string, p prdomain.WorkflowRunRerequested) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.actionsWriteRepo(ctx, x, v, owner, repo, func(orgproj.Repo) scopeCheck { return x.requireAccepted })
 	if err != nil {
@@ -105,12 +103,6 @@ func (s *service) rerun(ctx context.Context, owner, repo string, debug debugging
 			return actionsReadError(x, err)
 		}
 		p.Run = job.Run.ID
-	}
-	switch {
-	case debug.logs:
-		return x.notImplemented("enable_debug_logging, as a workflow run has no logs yet (docs/actions.md#re-running)")
-	case debug.debugger:
-		return x.notImplemented("enable_debugger, as no runner of the twin's has one")
 	}
 	return s.command(x, v, p, x.rerunRefusals())
 }

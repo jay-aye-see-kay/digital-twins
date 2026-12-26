@@ -656,6 +656,10 @@ func actionsBumpCases() []bumpCase {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
 			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_cancel_requested","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
 		}, want: nothing},
+		{name: "that run's logs deleted", typ: "workflow_run_logs_deleted", event: func(b *bumpRun) string {
+			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
+			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_logs_deleted","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
+		}, want: nothing},
 		{name: "and run again", typ: "workflow_run_rerequested", event: func(b *bumpRun) string {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
 			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_rerequested","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
