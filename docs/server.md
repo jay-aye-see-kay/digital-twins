@@ -118,7 +118,7 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md)) is 
 - **The harness is `twin` in every log** (`eventlog.HarnessActor`).
 - **An event only the twin records** (an attempt at a delivery) says so itself, as an `eventlog.SelfRecorded`: a seed may have it, `POST /_twin/events` may not.
 - **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` only the engine, and nothing else imports `internal/buildkite`.
-- **Not in the engine**: the outbox, its sender and the goroutine that works on a wall clock ([webhooks](webhooks.md#sending-and-settling)). Without them, what falls due on a wall clock is released by the next request.
+- **Not in the engine**: the outbox, its sender and the goroutine that works on a wall clock ([webhooks](webhooks.md#sending-and-settling)). Without them, what falls due on a wall clock is released by the next request. Nor **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
 
 `internal/engine/control/toy_test.go` is the smallest whole twin: doorbells, on all of the above.
 
