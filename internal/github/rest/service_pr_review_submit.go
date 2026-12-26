@@ -2,20 +2,18 @@ package rest
 
 import (
 	"context"
-	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // Submitting a pending review over REST (milestone 4,
 // docs/rest-pull-requests.md#writes): POST
 // /repos/{owner}/{repo}/pulls/{pull_number}/reviews/{review_id}/events as a
-// command handler (write.go) on the domain's review_submitted naming the
+// command handler (write.go) on the review every API shares
+// (pullwrite.Review), which appends the domain's review_submitted naming the
 // pending review (prdomain.ReviewSubmitted with Review), the event a seed
 // tells. The review keeps its ID, its node ID, its creation time and its
 // comments; it takes the verdict, the submission time and the body, if one
@@ -68,45 +66,23 @@ func (s *service) PullsSubmitReview(ctx context.Context, req *oas.PullsSubmitRev
 	if err := x.appWrite("", p.Locked); err != nil {
 		return nil, err
 	}
-	payload, err := s.submissionSent(ctx, x, v, p, r, req)
+	event := string(req.Event)
+	ask := pullwrite.ReviewAsk{Pending: &r, Event: &event}
+	if body, ok := req.Body.Get(); ok {
+		ask.Body = &body
+	}
+	out, err := s.reviewed(ctx, x, v, p, ask)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := s.commandEvent(x, v, payload, refusals{
-		cases:      []refusalCase{{err: prdomain.ErrOwnPull, answer: x.unrecorded("the author submitting a verdict on their own pull request")}},
-		notAllowed: x.unrecorded("submitting a review of a locked pull request without write"),
-		invalid:    x.unrecorded("submitting a review it refuses (a COMMENT with nothing in it)"),
-		reference:  x.unrecorded("submitting a review that isn't there"),
-		exists:     x.unrecorded("submitting a review that is already there"),
-	}); err != nil {
-		return nil, err
+	if out.Result == pullwrite.ReviewRefused {
+		return nil, x.domainRefused(refusals{
+			cases:      []refusalCase{{err: prdomain.ErrOwnPull, answer: x.unrecorded("the author submitting a verdict on their own pull request")}},
+			notAllowed: x.unrecorded("submitting a review of a locked pull request without write"),
+			invalid:    x.unrecorded("submitting a review it refuses (a COMMENT with nothing in it)"),
+			reference:  x.unrecorded("submitting a review that isn't there"),
+			exists:     x.unrecorded("submitting a review that is already there"),
+		}, out.Refusal)
 	}
-	got, err := s.pulls.ReviewByID(ctx, v, r.ID)
-	if err != nil {
-		return nil, fmt.Errorf("the submitted review: %w", err)
-	}
-	var out oas.PullRequestReview
-	if err := decodeInto(x.review(got), &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
-// submissionSent is the review_submitted a body makes of the pending review
-// r, or the operation's answer to what of it the twin doesn't model, before
-// anything is appended.
-func (s *service) submissionSent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, r prproj.Review, b *oas.PullsSubmitReviewReq) (eventlog.Payload, error) {
-	body, sent := b.Body.Get()
-	// The two operations' events are the same enum, generated twice.
-	state := reviewState(oas.PullsCreateReviewReqEvent(b.Event))
-	if err := s.appVerdict(ctx, x, v, p, state); err != nil {
-		return nil, err
-	}
-	if u := reviewwrite.Submission(p, r, state, body, sent); u != nil {
-		return nil, x.unsupported(u)
-	}
-	if err := s.teamAsked(ctx, x, v, p, false, "a review"); err != nil {
-		return nil, err
-	}
-	return prdomain.ReviewSubmitted{Repo: p.Repository.FullName(), Number: p.Number, Review: r.ID, State: state, Body: body}, nil
+	return s.reviewAnswer(ctx, x, v, out.Review)
 }

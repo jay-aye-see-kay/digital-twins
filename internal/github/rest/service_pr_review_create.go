@@ -4,11 +4,10 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -18,10 +17,11 @@ import (
 // Creating a review over REST (milestone 4,
 // docs/rest-pull-requests.md#writes): POST
 // /repos/{owner}/{repo}/pulls/{pull_number}/reviews as a command handler
-// (write.go) on the domain's review_submitted with an event, and its
-// review_started without one (a pending review, which only its author sees
-// until pulls/submit-review submits it), the events a seed tells. Who may, and what a review must say, are the domain's rules
-// (prdomain.ReviewSubmitted): anyone who can see the repository (write on a
+// (write.go) on the review every API shares (pullwrite.Review), which appends the
+// domain's review_submitted with an event, and its review_started without one (a
+// pending review, which only its author sees until pulls/submit-review submits
+// it), the events a seed tells. Who may, and what a review must say, are the
+// domain's rules (prdomain.ReviewSubmitted): anyone who can see the repository (write on a
 // locked pull request), not the author for a verdict, a body or a comment
 // unless it approves, each comment at a line or range of the pull request's
 // diff now.
@@ -41,8 +41,7 @@ import (
 // Not implemented, as the twin doesn't model them or no capture shows
 // GitHub's answer:
 //
-//   - a commit_id other than the pull request's head (GitHub places the
-//     comments on that commit's diff; the event places them on the head's);
+//   - a commit_id that isn't one of the pull request's commits;
 //   - a comment with neither line nor position, or a start_side without
 //     start_line; a comment by position that also names a line, range or
 //     side, or a position that names no line of the file's diff (positions
@@ -60,14 +59,6 @@ import (
 // msgOwnApproval is GitHub's error text for the author's approval (captured:
 // pr-bumps 319).
 const msgOwnApproval = "Review Can not approve your own pull request"
-
-// reviewState is the domain's verdict for a review's event.
-func reviewState(e oas.PullsCreateReviewReqEvent) prdomain.ReviewState {
-	if state, ok := reviewwrite.Verdict(string(e)); ok {
-		return state
-	}
-	return prdomain.Commented
-}
 
 // unsupported is a review write's answer to what the twin refuses before
 // appending (reviewwrite, shared with GraphQL): a named 501.
@@ -96,11 +87,20 @@ func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateR
 	if err := x.appWrite("", p.Locked); err != nil {
 		return nil, err
 	}
-	payload, state, err := s.reviewSent(ctx, x, v, p, req.Value)
+	out, err := s.reviewed(ctx, x, v, p, reviewSent(req.Value))
 	if err != nil {
 		return nil, err
 	}
-	ev, err := s.commandEvent(x, v, payload, refusals{
+	if out.Result == pullwrite.ReviewRefused {
+		return nil, x.domainRefused(x.createReviewRefusals(out.State), out.Refusal)
+	}
+	return s.reviewAnswer(ctx, x, v, out.Review)
+}
+
+// createReviewRefusals are pulls/create-review's answers to the domain's refusal of a
+// review with the verdict state, "" for a pending one.
+func (x *exchange) createReviewRefusals(state prdomain.ReviewState) refusals {
+	return refusals{
 		cases: []refusalCase{{err: prdomain.ErrOwnPull, answer: func() error {
 			if state != prdomain.Approved {
 				return x.unrecorded("the author requesting changes on their own pull request")()
@@ -113,13 +113,32 @@ func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateR
 		invalid:    x.unrecorded("a review it refuses (nothing in it, or a comment off the diff, without a body or with a bad side or range)"),
 		reference:  x.unrecorded("a review naming something that isn't there"),
 		exists:     x.unrecorded("a review by someone with a pending review on the pull request"),
-	})
-	if err != nil {
-		return nil, err
 	}
-	r, err := s.pulls.ReviewByID(ctx, v, ev.Seq)
+}
+
+// reviewed makes the review asked for (pullwrite.Review, as GraphQL's mutations do): it is
+// made, or refused by the domain, which each operation answers in its own words. What the
+// twin refuses before that is answered here.
+func (s *service) reviewed(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, ask pullwrite.ReviewAsk) (pullwrite.ReviewOutcome, error) {
+	out, err := pullwrite.Review(ctx, s.pulls, x.cred.Installation, v, p, ask, s.appender(x, v))
 	if err != nil {
-		return nil, fmt.Errorf("the new review: %w", err)
+		return out, fmt.Errorf("review: %w", err)
+	}
+	switch out.Result {
+	case pullwrite.ReviewMade, pullwrite.ReviewRefused:
+	case pullwrite.ReviewUnsupported:
+		return out, x.unsupported(out.Unsupported)
+	case pullwrite.ReviewEventUnknown: // the decoder refuses it first
+		return out, x.unrecorded("a review with an event that is no verdict")()
+	}
+	return out, nil
+}
+
+// reviewAnswer is the 200 of a review just written: it, as pulls/get-review shows it.
+func (s *service) reviewAnswer(ctx context.Context, x *exchange, v auth.Viewer, id int64) (*oas.PullRequestReview, error) {
+	r, err := s.pulls.ReviewByID(ctx, v, id)
+	if err != nil {
+		return nil, fmt.Errorf("the review just written: %w", err)
 	}
 	var out oas.PullRequestReview
 	if err := decodeInto(x.review(r), &out); err != nil {
@@ -128,69 +147,31 @@ func (s *service) PullsCreateReview(ctx context.Context, req oas.OptPullsCreateR
 	return &out, nil
 }
 
-// appVerdict and appDismissal are reviewwrite's refusals of an App's token. A
-// person's write passes.
-func (s *service) appVerdict(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, state prdomain.ReviewState) error {
-	u, err := reviewwrite.AppVerdict(ctx, s.pulls, x.cred.Installation, v, p, state)
-	return x.refused(u, err)
-}
-
+// appDismissal is reviewwrite's refusal of an App's token. A person's write
+// passes.
 func (x *exchange) appDismissal() error {
-	return x.refused(reviewwrite.AppDismissal(x.cred.Installation), nil)
-}
-
-// refused is the answer to a check of reviewwrite's that reads the
-// projection: nil if it refuses nothing.
-func (x *exchange) refused(u *reviewwrite.Unsupported, err error) error {
-	switch {
-	case err != nil:
-		return fmt.Errorf("an App's review: %w", err)
-	case u != nil:
+	if u := reviewwrite.AppDismissal(x.cred.Installation); u != nil {
 		return x.unsupported(u)
 	}
 	return nil
 }
 
-// reviewSent is the event a body makes, review_submitted with its verdict
-// or review_started without an event, or the operation's answer to what of
-// it the twin doesn't model, before anything is appended. state is "" for
-// a pending review.
-func (s *service) reviewSent(ctx context.Context, x *exchange, v auth.Viewer, p prproj.Pull, b oas.PullsCreateReviewReq) (eventlog.Payload, prdomain.ReviewState, error) {
-	var commit string
+// reviewSent is the review a body asks for.
+func reviewSent(b oas.PullsCreateReviewReq) pullwrite.ReviewAsk {
+	var ask pullwrite.ReviewAsk
+	if e, ok := b.Event.Get(); ok {
+		ask.Event = (*string)(&e)
+	}
+	if s, ok := b.Body.Get(); ok {
+		ask.Body = &s
+	}
 	if c, ok := b.CommitID.Get(); ok {
-		var u *reviewwrite.Unsupported
-		var err error
-		if commit, u, err = reviewwrite.Commit("a review of", &c, p.HeadSHA, s.inPull(ctx, v, p)); err != nil {
-			return nil, "", fmt.Errorf("review commit: %w", err)
-		}
-		if u != nil {
-			return nil, "", x.unsupported(u)
-		}
+		ask.Commit = &c
 	}
-	comments := slices.Grow([]prdomain.InlineComment(nil), len(b.Comments)) // nil for none, as a saved event has it
 	for _, c := range b.Comments {
-		ic, err := inlineCommentSent(x, s.positionAt(ctx, v, p, commit), c)
-		if err != nil {
-			return nil, "", err
-		}
-		comments = append(comments, ic)
+		ask.Comments = append(ask.Comments, pullwrite.ReviewComment{Place: placeSent(c)})
 	}
-	repo, body := p.Repository.FullName(), b.Body.Or("")
-	event, ok := b.Event.Get()
-	if !ok {
-		return prdomain.ReviewStarted{Repo: repo, Number: p.Number, Body: body, Commit: commit, Comments: comments}, "", nil
-	}
-	state := reviewState(event)
-	if err := s.appVerdict(ctx, x, v, p, state); err != nil {
-		return nil, "", err
-	}
-	if u := reviewwrite.ChangesWithoutBody(state, body); u != nil {
-		return nil, "", x.unsupported(u)
-	}
-	if err := s.teamAsked(ctx, x, v, p, false, "a review"); err != nil {
-		return nil, "", err
-	}
-	return prdomain.ReviewSubmitted{Repo: repo, Number: p.Number, State: state, Body: body, Commit: commit, Comments: comments}, state, nil
+	return ask
 }
 
 // teamAsked is the answer to what, a review v publishes, where what it does to
@@ -207,15 +188,20 @@ func (s *service) teamAsked(ctx context.Context, x *exchange, v auth.Viewer, p p
 	return nil
 }
 
-// inlineCommentSent is one of a review's comments as the event places it: a
-// line (or a range ending at it) on a side of the diff now, or the line a
-// position names in it (at).
-func inlineCommentSent(x *exchange, at reviewwrite.PositionAt, c oas.PullsCreateReviewReqCommentsItem) (prdomain.InlineComment, error) {
-	ic, u, err := reviewwrite.Place{
+// placeSent is where one of a review's comments goes, as sent.
+func placeSent(c oas.PullsCreateReviewReqCommentsItem) reviewwrite.Place {
+	return reviewwrite.Place{
 		Path: c.Path, Body: c.Body, Position: c.Position.Value, PositionSet: c.Position.Set,
 		Line: c.Line.Value, LineSet: c.Line.Set, StartLine: c.StartLine.Value, StartLineSet: c.StartLine.Set,
 		Side: c.Side.Or(""), StartSide: c.StartSide.Or(""),
-	}.Comment(at)
+	}
+}
+
+// inlineCommentSent is a review comment as the event places it: a
+// line (or a range ending at it) on a side of the diff now, or the line a
+// position names in it (at).
+func inlineCommentSent(x *exchange, at reviewwrite.PositionAt, c oas.PullsCreateReviewReqCommentsItem) (prdomain.InlineComment, error) {
+	ic, u, err := placeSent(c).Comment(at)
 	if err != nil {
 		return prdomain.InlineComment{}, fmt.Errorf("review comment position: %w", err)
 	}

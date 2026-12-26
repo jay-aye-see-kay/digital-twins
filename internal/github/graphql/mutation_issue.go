@@ -112,7 +112,7 @@ func (r *Resolver) repoOfNode(ctx context.Context, id string) (orgproj.Repo, err
 	if err != nil || kind != ids.Repository {
 		return orgproj.Repo{}, nodeMissing(id)
 	}
-	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), n)
+	repo, err := r.repoByNode(ctx, id, n)
 	if err != nil {
 		return orgproj.Repo{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 	}

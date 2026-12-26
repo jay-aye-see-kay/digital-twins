@@ -155,7 +155,7 @@ A repository's contents are its files at a ref, read from the commit the ref nam
 
 A branch with a protection rule takes them only from someone the rule lets commit there, and answers the rest in GitHub's words: [what a rule does to a branch](domain-branch-protection.md#what-a-rule-does-to-a-branch).
 
-A write to a directory or an empty repository's other branch is not implemented. GitHub signs the commits it makes for these writes with its web-flow key; the twin can't, so they read unsigned and their SHAs differ (declared with the web-flow causes).
+A write to a directory or an empty repository's other branch is not implemented. GitHub signs the commits it makes for these writes with its web-flow key; the twin can't, so they read unsigned and their SHAs differ (declared with the web-flow cause).
 
 Served over REST (`service_contents.go`):
 

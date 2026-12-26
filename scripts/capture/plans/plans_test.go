@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 )
 
 // plan is what a plan says of itself: list.sh json.
@@ -33,6 +35,7 @@ const maxWrites = 62
 // its environment and no way out over HTTPS.
 func command(t *testing.T, args ...string) *exec.Cmd {
 	t.Helper()
+	testinput.Files(t, ".", "..", "../config")
 	for _, tool := range []string{"bash", "curl", "git", "go", "jq", "openssl"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s is not on PATH", tool)
@@ -138,6 +141,7 @@ func TestPlansDontRunUnasked(t *testing.T) {
 // Which step settles each open question, for the log: a new question in the
 // docs isn't a failure here, only of list.sh questions.
 func TestPlansAnswerTheOpenQuestions(t *testing.T) {
+	testinput.Files(t, "../../../docs/rulesets.md", "../../../docs/merge-queue.md", "../../../docs/webhooks.md")
 	cmd := command(t, "list.sh", "questions")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
@@ -159,6 +163,9 @@ func TestPlansAnswerTheOpenQuestions(t *testing.T) {
 func TestConsumerRehearsesACapture(t *testing.T) {
 	work := t.TempDir()
 	cmd := command(t, "dry-run.sh", "10-rulesets-read")
+	const module = "github.com/jay-aye-see-kay/digital-twins/"
+	testinput.Built(t, module+"cmd/github-twin", module+"cmd/app-key")
+	testinput.Files(t, "../../../internal/world/base.jsonl")
 	cmd.Env = append(cmd.Env, "DRY_RUN_DIR="+work)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("dry-run.sh: %v\n%s", err, out)
