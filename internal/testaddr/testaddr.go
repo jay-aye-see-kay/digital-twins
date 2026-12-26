@@ -3,11 +3,14 @@
 package testaddr
 
 import (
+	"errors"
 	"net"
 	"os"
 	"strconv"
 	"sync/atomic"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // The ports given are from first up, below those that Linux (32768) and macOS
@@ -47,4 +50,26 @@ func Free(t *testing.T) string {
 	}
 	t.Fatal("no port is free")
 	return ""
+}
+
+// Listen is a listener on an address of Free's that the test may just have
+// stopped listening on. A process that another test is starting has a copy of
+// every open socket from its fork until its exec, a few milliseconds on a busy
+// machine, and the address is in use until then, so Listen tries again.
+func Listen(t *testing.T, at string) net.Listener {
+	t.Helper()
+	const every, tries = 10 * time.Millisecond, 500
+	var err error
+	for range tries {
+		var l net.Listener
+		if l, err = new(net.ListenConfig).Listen(t.Context(), "tcp", at); err == nil {
+			return l
+		}
+		if !errors.Is(err, syscall.EADDRINUSE) {
+			break
+		}
+		time.Sleep(every) //nolint:forbidigo // the machine is waited for, not the twin
+	}
+	t.Fatal(err)
+	return nil
 }

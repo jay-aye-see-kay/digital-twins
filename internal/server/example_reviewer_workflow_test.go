@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -168,10 +167,7 @@ func (h *reviewerHost) down() {
 // undone by signing whatever comes, and its memory by a new GUID each time.
 func (h *reviewerHost) up(t *testing.T, reviewer http.Handler, broken string) {
 	t.Helper()
-	l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", h.at)
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := testaddr.Listen(t, h.at)
 	h.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, err := io.ReadAll(r.Body)
 		d := heardDelivery{guid: r.Header.Get("X-Github-Delivery"), raw: raw}

@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -66,10 +65,7 @@ func newDownApp(t *testing.T) (app *hookApp, url string, up func()) {
 	app = &hookApp{t: t}
 	return app, "http://" + at, func() {
 		t.Helper()
-		l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", at)
-		if err != nil {
-			t.Fatal(err)
-		}
+		l := testaddr.Listen(t, at)
 		app.srv = httptest.NewUnstartedServer(app)
 		if err := app.srv.Listener.Close(); err != nil {
 			t.Fatal(err)

@@ -1,7 +1,6 @@
 package testaddr_test
 
 import (
-	"net"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
@@ -17,10 +16,7 @@ func TestFree(t *testing.T) {
 		}
 		seen[at] = true
 		for range 2 { // down, up, down, up
-			l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", at)
-			if err != nil {
-				t.Fatal(err)
-			}
+			l := testaddr.Listen(t, at)
 			if err := l.Close(); err != nil {
 				t.Fatal(err)
 			}
