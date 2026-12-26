@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
@@ -50,7 +51,7 @@ func (s *service) JobsListJobs(ctx context.Context, params oas.JobsListJobsParam
 	}
 	var got projection.Paged[buildproj.Job]
 	if x.query.Get("group_key") == "" { // "If the key does not match any group step … an empty list", and there are no groups
-		got, err = s.read.Builds.Jobs(ctx, b.ID, f, window)
+		got, err = s.Read.Builds.Jobs(ctx, b.ID, f, window)
 	}
 	switch {
 	case errors.Is(err, projection.ErrCursor):
@@ -58,9 +59,13 @@ func (s *service) JobsListJobs(ctx context.Context, params oas.JobsListJobsParam
 	case err != nil:
 		return nil, fmt.Errorf("list: %w", err)
 	}
+	agents, err := s.agentsOf(ctx, got.Items)
+	if err != nil {
+		return nil, err
+	}
 	at, items := x.buildAddress(p, b), make([]object, len(got.Items))
 	for i, j := range got.Items {
-		items[i] = x.job(at, j)
+		items[i] = x.job(at, j, agents)
 	}
 	x.query.Set("per_page", strconv.Itoa(window.Size))
 	links := object{"self": x.address(x.query)}
@@ -92,43 +97,97 @@ func (x *exchange) window() (projection.PageArgs, error) {
 	return w, nil
 }
 
-func (s *service) JobsGetJob(ctx context.Context, params oas.JobsGetJobParams) (*oas.Job, error) {
-	x := exchangeFrom(ctx)
-	j, err := s.read.Builds.Job(ctx, x.token.Organization.ID, params.JobID)
-	if err != nil {
-		return nil, x.found(err, msgNoJob)
-	}
-	b, err := s.read.Builds.ByID(ctx, j.BuildID)
-	if err != nil {
-		return nil, fmt.Errorf("a job's build: %w", err)
-	}
-	all, err := s.read.Pipelines.ByID(ctx, []int64{b.PipelineID})
-	if err != nil {
-		return nil, fmt.Errorf("a job's pipeline: %w", err)
-	}
-	return represent[oas.Job](x.job(x.buildAddress(all[b.PipelineID], b), j))
+func (s *service) JobsGetJob(ctx context.Context, _ oas.JobsGetJobParams) (*oas.Job, error) {
+	return s.answerJob(ctx)
 }
 
-func (s *service) JobsGetJobInBuild(ctx context.Context, params oas.JobsGetJobInBuildParams) (*oas.Job, error) {
-	x := exchangeFrom(ctx)
-	p, b, err := s.build(ctx, params.PipelineSlug, params.BuildNumber)
+func (s *service) JobsGetJobInBuild(ctx context.Context, _ oas.JobsGetJobInBuildParams) (*oas.Job, error) {
+	return s.answerJob(ctx)
+}
+
+func (s *service) answerJob(ctx context.Context) (*oas.Job, error) {
+	at, err := s.job(ctx)
 	if err != nil {
 		return nil, err
 	}
-	j, err := s.read.Builds.Job(ctx, x.token.Organization.ID, params.JobID)
-	if err == nil && j.BuildID != b.ID {
-		return nil, x.fail(http.StatusNotFound, msgNoJob)
-	}
+	agents, err := s.agentsOf(ctx, []buildproj.Job{at.job})
 	if err != nil {
-		return nil, x.found(err, msgNoJob)
+		return nil, err
 	}
-	return represent[oas.Job](x.job(x.buildAddress(p, b), j))
+	return represent[oas.Job](exchangeFrom(ctx).job(at.address, at.job, agents))
+}
+
+// located is a job with what it is of.
+type located struct {
+	address
+
+	pipeline pipeproj.Pipeline
+	build    buildproj.Build
+	job      buildproj.Job
+}
+
+// ref is how an event names the job.
+func (l located) ref(organization string) builddomain.JobRef {
+	return builddomain.JobRef{Organization: organization, Pipeline: l.pipeline.Slug, Build: l.build.Number, Job: &l.job.Number}
+}
+
+// job is the job of the path, by either of its addresses, or a 404: that of the
+// organisation, or that of a build, whose it has to be.
+func (s *service) job(ctx context.Context) (located, error) {
+	x := exchangeFrom(ctx)
+	id, _ := x.op.param("job.id", x.path)
+	var (
+		l   located
+		err error
+	)
+	slug, ofBuild := x.op.param("pipeline.slug", x.path)
+	if ofBuild {
+		number, _ := x.op.param("build.number", x.path)
+		if l.pipeline, l.build, err = s.build(ctx, slug, number); err != nil {
+			return l, err
+		}
+	}
+	if l.job, err = s.Read.Builds.Job(ctx, x.token.Organization.ID, id); err != nil {
+		return l, x.found(err, msgNoJob)
+	}
+	if ofBuild {
+		if l.job.BuildID != l.build.ID {
+			return l, x.fail(http.StatusNotFound, msgNoJob)
+		}
+	} else if l.pipeline, l.build, err = s.whole(ctx, l.job.BuildID); err != nil {
+		return l, err
+	}
+	l.address = x.buildAddress(l.pipeline, l.build)
+	return l, nil
+}
+
+// whole is a build by its ID, and its pipeline.
+func (s *service) whole(ctx context.Context, id int64) (pipeproj.Pipeline, buildproj.Build, error) {
+	b, err := s.Read.Builds.ByID(ctx, id)
+	if err != nil {
+		return pipeproj.Pipeline{}, b, fmt.Errorf("a job's build: %w", err)
+	}
+	all, err := s.Read.Pipelines.ByID(ctx, []int64{b.PipelineID})
+	if err != nil {
+		return pipeproj.Pipeline{}, b, fmt.Errorf("a job's pipeline: %w", err)
+	}
+	return all[b.PipelineID], b, nil
+}
+
+// command is the job of the path if it is a command's, which alone has a log, artifacts
+// and an environment.
+func (s *service) command(ctx context.Context) (located, error) {
+	l, err := s.job(ctx)
+	if err == nil && l.job.Kind != steps.KindCommand {
+		return l, exchangeFrom(ctx).notImplemented("a " + string(l.job.Kind) + " step's job has no such thing, and no page says what is answered")
+	}
+	return l, err
 }
 
 // job is a job as REST shows it: a command's as the page's examples of one, a block's
 // and an input's as its example of an unblocked one, and a wait's, which no page
 // shows, with what every job has.
-func (x *exchange) job(at address, j buildproj.Job) object {
+func (x *exchange) job(at address, j buildproj.Job, agents map[int64]buildproj.Agent) object {
 	page := at.web + "#" + j.UUID
 	o := object{"id": j.UUID, "graphql_id": ids.GraphQL(ids.Job, j.UUID), "step_key": j.Key, "state": j.REST, "web_url": nil}
 	switch j.Kind {
@@ -152,7 +211,9 @@ func (x *exchange) job(at address, j buildproj.Job) object {
 	if j.State == jobs.Broken {
 		o["broken_reason"] = j.SkipReason // null for one with no reason (believed; K35)
 	}
-	if !j.Taken { // there are no agents yet to show, so of one that is taken nothing is said
+	if j.Agent != nil {
+		o["agent"] = x.agentOfJob(agents[*j.Agent])
+	} else if !j.Taken { // of one that the harness took, nobody said by whom, so nothing is said
 		o["agent"] = nil
 	}
 	o["created_at"], o["scheduled_at"], o["runnable_at"] = millis(j.CreatedAt), millis(j.CreatedAt), maybeMillis(j.RunnableAt)

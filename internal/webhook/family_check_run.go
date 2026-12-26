@@ -39,12 +39,15 @@ const (
 // output, is not announced: GitHub has no action for it.
 func checkRun() Family {
 	return Family{Event: "check_run", Causes: map[eventlog.Type]Rule{
-		prdomain.TypeCheckRunCreated: after(func(ctx context.Context, t *Tick, _ prdomain.CheckRunCreated) error {
+		prdomain.TypeCheckRunCreated: after(func(ctx context.Context, t *Tick, p prdomain.CheckRunCreated) error {
 			run, err := t.checkRunState(ctx, t.Event.Seq)
 			if err != nil {
 				return err
 			}
 			to := Repository(run.RepoID)
+			if p.CopyOf != 0 {
+				return t.Owe(ctx, Notice{Action: created, To: to, Withheld: jobCopied})
+			}
 			if err := t.Owe(ctx, Notice{Action: created, To: to, About: AboutCheck{ID: run.ID}}); err != nil {
 				return err
 			}

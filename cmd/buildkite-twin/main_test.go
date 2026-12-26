@@ -102,7 +102,7 @@ func TestOptions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tw, err := o.newTwin(io.Discard)
+		tw, err := o.newTwin(io.Discard, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,5 +110,35 @@ func TestOptions(t *testing.T) {
 			t.Errorf("%s: %+v", mode, got)
 		}
 		_ = tw.Close()
+	}
+}
+
+// TestBlobDir: what is put in -blob-dir stays there when the command has stopped.
+func TestBlobDir(t *testing.T) {
+	t.Parallel()
+	const digest = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881" // of "x"
+	dir := t.TempDir()
+	env := func(name string) string { return map[string]string{"BUILDKITE_TWIN_BLOB_DIR": dir}[name] }
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	put := func(addr string) {
+		defer stop()
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, "http://"+addr+"/_twin/blobs/sha256:"+digest, strings.NewReader("x"))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = resp.Body.Close()
+	}
+	if err := run(ctx, []string{"-addr", "127.0.0.1:0"}, env, io.Discard, func(addr string) { go put(addr) }); err != nil {
+		t.Error(err)
+	}
+	if kept, err := os.Stat(filepath.Join(dir, "sha256", digest[:2], digest)); err != nil || kept.Size() != 1 {
+		t.Errorf("it is kept as %v, %v", kept, err)
 	}
 }

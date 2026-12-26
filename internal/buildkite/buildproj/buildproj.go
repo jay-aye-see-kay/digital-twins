@@ -15,8 +15,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
@@ -39,11 +41,21 @@ func (Module) Name() string { return "builds" }
 // handlers applies each event type.
 func handlers() map[eventlog.Type]projection.Handler {
 	return map[eventlog.Type]projection.Handler{
-		builddomain.TypeBuildCreated:  orgproj.On(applyBuildCreated),
-		builddomain.TypeBuildCanceled: orgproj.On(applyBuildCanceled),
-		builddomain.TypeJobAccepted:   orgproj.On(applyJobAccepted),
-		builddomain.TypeJobStarted:    orgproj.On(applyJobStarted),
-		builddomain.TypeJobFinished:   orgproj.On(applyJobFinished),
+		builddomain.TypeBuildCreated:      orgproj.On(applyBuildCreated),
+		builddomain.TypeBuildCanceled:     orgproj.On(applyBuildCanceled),
+		builddomain.TypeJobAccepted:       orgproj.On(applyJobAccepted),
+		builddomain.TypeJobStarted:        orgproj.On(applyJobStarted),
+		builddomain.TypeJobLogWritten:     orgproj.On(applyJobLogWritten),
+		builddomain.TypeStepsUploaded:     orgproj.On(applyStepsUploaded),
+		builddomain.TypeJobFinished:       orgproj.On(applyJobFinished),
+		builddomain.TypeAgentConnected:    orgproj.On(applyAgentConnected),
+		builddomain.TypeAgentDisconnected: orgproj.On(applyAgentDisconnected),
+		builddomain.TypeAgentLost:         orgproj.On(applyAgentLost),
+		builddomain.TypeAgentStopping:     orgproj.On(applyAgentStopping),
+		builddomain.TypeAgentPaused:       orgproj.On(applyAgentPaused),
+		builddomain.TypeAgentResumed:      orgproj.On(applyAgentResumed),
+		builddomain.TypeArtifactUploaded:  orgproj.On(applyArtifactUploaded),
+		builddomain.TypeArtifactDeleted:   orgproj.On(applyArtifactDeleted),
 	}
 }
 
@@ -52,13 +64,14 @@ func (Module) Types() []eventlog.Type { return slices.Sorted(maps.Keys(handlers(
 
 // Schema implements projection.Module. What is derived is marked so; the rest is what
 // the events say. A pipeline's builds go with it.
-func (Module) Schema() []string { //nolint:funlen // two tables
+func (Module) Schema() []string { //nolint:funlen // its tables
 	return []string{
 		`CREATE TABLE builds (
 			id INTEGER PRIMARY KEY,
 			uuid TEXT NOT NULL UNIQUE,
 			organization_id INTEGER NOT NULL REFERENCES organizations (id),
 			pipeline_id INTEGER NOT NULL REFERENCES pipelines (id) ON DELETE CASCADE,
+			cluster_id INTEGER REFERENCES clusters (id), -- the pipeline's as it was made
 			number INTEGER NOT NULL,
 			sha TEXT NOT NULL, -- or a ref
 			branch TEXT NOT NULL,
@@ -67,7 +80,10 @@ func (Module) Schema() []string { //nolint:funlen // two tables
 			creator_id INTEGER NOT NULL REFERENCES users (id),
 			env TEXT NOT NULL, -- a JSON object of texts
 			meta_data TEXT NOT NULL, -- as env
-			rules TEXT NOT NULL, -- what jobs.New takes, as JSON
+			pipeline_env TEXT, -- the configuration's own, as it is written
+			jobs_made INTEGER NOT NULL DEFAULT 0, -- those that an upload replaced too
+			uploads INTEGER NOT NULL DEFAULT 0,
+			uploads_env TEXT, -- the top levels' of its uploads so far, the later over the earlier, as JSON
 			cancel_reason TEXT, -- null unless it was cancelled
 			created_at TEXT NOT NULL,
 			state TEXT NOT NULL DEFAULT '', -- derived, as are all below
@@ -86,7 +102,9 @@ func (Module) Schema() []string { //nolint:funlen // two tables
 			id INTEGER PRIMARY KEY, -- in the order they were made
 			uuid TEXT NOT NULL UNIQUE,
 			build_id INTEGER NOT NULL REFERENCES builds (id) ON DELETE CASCADE,
-			number INTEGER NOT NULL, -- its place in the build, from 0
+			number INTEGER NOT NULL, -- what events name it by: how many were made before it
+			place TEXT NOT NULL, -- its step's among the build's (placed)
+			rule TEXT NOT NULL, -- its step as jobs.New takes it, as JSON
 			step_uuid TEXT NOT NULL,
 			kind TEXT NOT NULL, -- the step's
 			step_key TEXT,
@@ -96,6 +114,9 @@ func (Module) Schema() []string { //nolint:funlen // two tables
 			artifact_paths TEXT,
 			priority INTEGER NOT NULL,
 			skip_reason TEXT,
+			env TEXT, -- its step's own, as it is written
+			uploads_env TEXT, -- the build's as the job started, which it keeps
+			agent_id INTEGER REFERENCES agents (id), -- null for none, or one nobody named
 			cluster_id INTEGER REFERENCES clusters (id),
 			queue_id INTEGER REFERENCES queues (id),
 			created_at TEXT NOT NULL,
@@ -113,6 +134,56 @@ func (Module) Schema() []string { //nolint:funlen // two tables
 			finished_at TEXT,
 			UNIQUE (build_id, number)
 		) STRICT`,
+		`CREATE INDEX jobs_by_place ON jobs (build_id, place, number)`,
+		`CREATE INDEX jobs_by_agent ON jobs (agent_id, finished_at)`,
+		`CREATE TABLE log_parts (
+			id INTEGER PRIMARY KEY, -- the event's sequence number, so in order
+			job_id INTEGER NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
+			digest TEXT NOT NULL,
+			size INTEGER NOT NULL,
+			written_at TEXT NOT NULL
+		) STRICT`,
+		`CREATE INDEX log_parts_by_job ON log_parts (job_id, id)`,
+		`CREATE TABLE agents (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			organization_id INTEGER NOT NULL REFERENCES organizations (id),
+			cluster_id INTEGER NOT NULL REFERENCES clusters (id),
+			queue_id INTEGER NOT NULL REFERENCES queues (id),
+			creator_id INTEGER REFERENCES users (id), -- null if nobody is named
+			name TEXT NOT NULL,
+			tags TEXT NOT NULL, -- a JSON list
+			priority INTEGER,
+			hostname TEXT,
+			ip_address TEXT,
+			version TEXT,
+			os TEXT,
+			arch TEXT,
+			connected_at TEXT NOT NULL,
+			stopping_at TEXT, -- when it was told to
+			disconnected_at TEXT,
+			lost_at TEXT,
+			paused_until TEXT, -- a pause ends at it by itself
+			pause_note TEXT,
+			pause_timeout INTEGER NOT NULL -- in minutes, of the next
+		) STRICT`,
+		`CREATE INDEX agents_by_name ON agents (organization_id, name)`,
+		`CREATE TABLE artifacts (
+			id INTEGER PRIMARY KEY,
+			uuid TEXT NOT NULL UNIQUE,
+			job_id INTEGER NOT NULL REFERENCES jobs (id) ON DELETE CASCADE,
+			build_id INTEGER NOT NULL REFERENCES builds (id) ON DELETE CASCADE,
+			number INTEGER NOT NULL, -- among the job's
+			path TEXT NOT NULL,
+			mime_type TEXT NOT NULL,
+			size INTEGER NOT NULL,
+			sha1 TEXT NOT NULL,
+			state TEXT NOT NULL, -- but for expired, which the clock says
+			digest TEXT, -- of its bytes, if it is finished
+			uploaded_at TEXT NOT NULL,
+			UNIQUE (job_id, number)
+		) STRICT`,
+		`CREATE INDEX artifacts_by_build ON artifacts (build_id, id)`,
 	}
 }
 
@@ -155,27 +226,26 @@ func applyBuildCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p bui
 	if len(refusals) > 0 {
 		return fmt.Errorf("%w: a build that can't be planned: %+v", projection.ErrApply, refusals)
 	}
-	rules, err := json.Marshal(planned.Rules) //nolint:musttag // only the twin reads it
-	if err != nil {
-		return fmt.Errorf("%w: a build's steps: %w", projection.ErrApply, err)
-	}
 	creator := ev.Actor
 	if p.Author != "" {
 		creator = p.Author
 	}
-	if err := exec(ctx, tx, `INSERT INTO builds (id, uuid, organization_id, pipeline_id, number, sha, branch, message, source, creator_id, env, meta_data, rules, created_at)
-		SELECT ?, ?, p.organization_id, p.id, (SELECT coalesce(max(number), 0) + 1 FROM builds WHERE pipeline_id = p.id), ?, ?, ?, ?,
+	if err := exec(ctx, tx, `INSERT INTO builds (id, uuid, organization_id, pipeline_id, cluster_id, number, sha, branch, message, source, creator_id, env, meta_data, pipeline_env, created_at)
+		SELECT ?, ?, p.organization_id, p.id, p.cluster_id, (SELECT coalesce(max(number), 0) + 1 FROM builds WHERE pipeline_id = p.id), ?, ?, ?, ?,
 			(SELECT id FROM users WHERE email_key = ?), ?, ?, ?, ? FROM pipelines p WHERE p.id = ?`,
 		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Commit, p.Branch, p.Message, string(p.From()), orgdomain.Fold(creator),
-		texts(p.Env), texts(p.MetaData), string(rules), projection.FormatTime(ev.At), pipeline); err != nil {
+		texts(p.Env), texts(p.MetaData), document(planned.Env), projection.FormatTime(ev.At), pipeline); err != nil {
 		return err
 	}
-	for i, s := range planned.Steps {
-		if err := insertJob(ctx, tx, ev, pipeline, i, s, planned.Queues[i]); err != nil {
-			return err
-		}
+	return insertJobs(ctx, tx, ev, ev.Seq, planned, "", 0)
+}
+
+// document is a JSON document as a column has it, or null.
+func document(d json.RawMessage) any {
+	if d == nil {
+		return nil
 	}
-	return nil
+	return string(d)
 }
 
 func texts(m map[string]string) string {
@@ -186,9 +256,29 @@ func texts(m map[string]string) string {
 	return string(encoded)
 }
 
-// insertJob makes the job of a build's step. The build's event makes the build and
-// then, of each step, the job and the step.
-func insertJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pipeline int64, i int, s steps.Step, queue string) error {
+// placed is the place of a step in its build: a text that sorts as the build's order is
+// and never changes. Those of the configuration count up. What a step uploads comes
+// right after it, before what it uploaded earlier, so its place begins with the step's.
+func placed(uploader string, upload, i int) string {
+	if uploader == "" {
+		return fmt.Sprintf("%04d", i)
+	}
+	return fmt.Sprintf("%s%03d%03d", uploader, builddomain.MaxUploads-upload, i)
+}
+
+// insertJobs makes the jobs of planned steps, which come after the place of the step
+// that uploaded them, or are the build's first. The event makes something and then, of
+// each step, the job and the step.
+func insertJobs(ctx context.Context, tx *sql.Tx, ev eventlog.Event, build int64, planned builddomain.Planned, uploader string, upload int) error {
+	for i, s := range planned.Steps {
+		if err := insertJob(ctx, tx, ev, build, planned, i, s, placed(uploader, upload, i)); err != nil {
+			return err
+		}
+	}
+	return exec(ctx, tx, `UPDATE builds SET jobs_made = jobs_made + ? WHERE id = ?`, len(planned.Steps), build)
+}
+
+func insertJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, build int64, planned builddomain.Planned, i int, s steps.Step, place string) error {
 	command, priority, agents := &steps.Command{}, 0, "[]"
 	if s.Command != nil {
 		command = s.Command
@@ -200,12 +290,99 @@ func insertJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, pipeline int6
 		encoded, _ := json.Marshal(command.Agents) //nolint:errchkjson // texts always do
 		agents = string(encoded)
 	}
+	rule, err := json.Marshal(planned.Rules[i]) //nolint:musttag // only the twin reads it
+	if err != nil {
+		return fmt.Errorf("%w: a build's step: %w", projection.ErrApply, err)
+	}
 	// A command alone is run somewhere, so no other job has a cluster.
-	return exec(ctx, tx, `INSERT INTO jobs (uuid, build_id, number, step_uuid, kind, step_key, label, command, agents, artifact_paths, priority, skip_reason, cluster_id, queue_id, created_at)
-		SELECT ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, nullif(?, ''), ?, nullif(?, ''),
-			iif(?, p.cluster_id, NULL), (SELECT q.id FROM queues q WHERE q.cluster_id = p.cluster_id AND q.key = ?), ? FROM pipelines p WHERE p.id = ?`,
-		ids.UUID(ev.At, ev.Seq, 2*i+1), ev.Seq, i, ids.UUID(ev.At, ev.Seq, 2*i+2), string(s.Kind), s.Key, s.Label, strings.Join(command.Commands, "\n"),
-		agents, strings.Join(command.ArtifactPaths, ";"), priority, command.SkipReason, s.Kind == steps.KindCommand, queue, projection.FormatTime(ev.At), pipeline)
+	return exec(ctx, tx, `INSERT INTO jobs (uuid, build_id, number, place, rule, step_uuid, kind, step_key, label, command, agents, artifact_paths, priority, skip_reason, env, cluster_id, queue_id, created_at)
+		SELECT ?, b.id, ?, ?, ?, ?, ?, nullif(?, ''), nullif(?, ''), nullif(?, ''), ?, nullif(?, ''), ?, nullif(?, ''), ?,
+			iif(?, b.cluster_id, NULL), (SELECT q.id FROM queues q WHERE q.cluster_id = b.cluster_id AND q.key = ?), ? FROM builds b WHERE b.id = ?`,
+		ids.UUID(ev.At, ev.Seq, 2*i+1), planned.Rules[i].Number, place, string(rule), ids.UUID(ev.At, ev.Seq, 2*i+2), string(s.Kind), s.Key, s.Label, strings.Join(command.Commands, "\n"),
+		agents, strings.Join(command.ArtifactPaths, ";"), priority, command.SkipReason, document(planned.StepEnv(i)), s.Kind == steps.KindCommand, planned.Queues[i], projection.FormatTime(ev.At), build)
+}
+
+// setEnv puts the variables of an upload's top level over those of the build's uploads
+// before it: they are for every command that hasn't started, whoever uploaded it, and for
+// later uploads.
+func setEnv(ctx context.Context, tx *sql.Tx, build int64, env json.RawMessage) error {
+	if env == nil {
+		return nil
+	}
+	all, was := map[string]json.RawMessage{}, []byte(nil)
+	if err := tx.QueryRowContext(ctx, `SELECT uploads_env FROM builds WHERE id = ?`, build).Scan(&was); err != nil {
+		return fmt.Errorf("%w: a build's env: %w", projection.ErrDatabase, err)
+	}
+	for _, d := range [][]byte{was, env} {
+		if d == nil {
+			continue
+		}
+		if err := json.Unmarshal(d, &all); err != nil {
+			return fmt.Errorf("%w: an upload's env: %w", projection.ErrApply, err)
+		}
+	}
+	merged, err := json.Marshal(all)
+	if err != nil {
+		return fmt.Errorf("%w: an upload's env: %w", projection.ErrApply, err)
+	}
+	return exec(ctx, tx, `UPDATE builds SET uploads_env = ? WHERE id = ?`, string(merged), build)
+}
+
+func applyStepsUploaded(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.StepsUploaded) error {
+	var (
+		build         int64
+		cluster       *int64
+		uploads, made int
+		place, rule   string
+		by            jobs.Step
+	)
+	err := tx.QueryRowContext(ctx, `SELECT b.id, b.cluster_id, b.uploads, b.jobs_made, j.place, j.rule FROM jobs j JOIN builds b ON b.id = j.build_id
+		WHERE j.build_id = `+buildID+` AND j.number = ?`, job(p.JobRef)...).Scan(&build, &cluster, &uploads, &made, &place, &rule)
+	if err == nil {
+		err = json.Unmarshal([]byte(rule), &by) //nolint:musttag // as it was written
+	}
+	if err != nil {
+		return fmt.Errorf("%w: a job that uploads: %w", projection.ErrDatabase, err)
+	}
+	dispatch, err := pipeproj.Dispatch(ctx, tx, cluster)
+	if err != nil {
+		return err //nolint:wrapcheck // it says what it is
+	}
+	planned, refusals := builddomain.PlanUpload(dispatch, p.Definition, by.Number, made)
+	if len(refusals) > 0 {
+		return fmt.Errorf("%w: an upload that can't be planned: %+v", projection.ErrApply, refusals)
+	}
+	if p.Replace {
+		if err := removePending(ctx, tx, build); err != nil {
+			return err
+		}
+	}
+	if err := insertJobs(ctx, tx, ev, build, planned, place, uploads); err != nil {
+		return err
+	}
+	if err := setEnv(ctx, tx, build, planned.Env); err != nil {
+		return err
+	}
+	return exec(ctx, tx, `UPDATE builds SET uploads = uploads + 1 WHERE id = ?`, build)
+}
+
+// removePending takes away the jobs that an upload replaces.
+func removePending(ctx context.Context, tx *sql.Tx, build int64) error {
+	all, err := projection.QueryAll(ctx, tx, func(r *sql.Rows) (jobRow, error) {
+		var j jobRow
+		return j, r.Scan(&j.id, &j.was.State)
+	}, `SELECT id, state FROM jobs WHERE build_id = ?`, build)
+	if err != nil {
+		return fmt.Errorf("a build's jobs: %w", err)
+	}
+	for _, j := range all {
+		if j.was.State.Pending() {
+			if err := exec(ctx, tx, `DELETE FROM jobs WHERE id = ?`, j.id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func applyBuildCanceled(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p builddomain.BuildCanceled) error {
@@ -219,14 +396,31 @@ func job(r builddomain.JobRef, set ...any) []any {
 }
 
 func applyJobAccepted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.JobAccepted) error {
-	return exec(ctx, tx, `UPDATE jobs SET accepted_at = ?`+theJob, job(p.JobRef, projection.FormatTime(ev.At))...)
+	return exec(ctx, tx, `UPDATE jobs SET accepted_at = ?, agent_id = `+agentID+theJob,
+		job(p.JobRef, projection.FormatTime(ev.At), p.Organization, builddomain.AgentName(p.Organization, ev.Actor))...)
 }
 
 func applyJobStarted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.JobStarted) error {
-	return exec(ctx, tx, `UPDATE jobs SET started_at = ?`+theJob, job(p.JobRef, projection.FormatTime(ev.At))...)
+	return exec(ctx, tx, `UPDATE jobs SET started_at = ?, uploads_env = (SELECT uploads_env FROM builds WHERE id = jobs.build_id)`+theJob, job(p.JobRef, projection.FormatTime(ev.At))...)
 }
 
-func applyJobFinished(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p builddomain.JobFinished) error {
-	return exec(ctx, tx, `UPDATE jobs SET exit_status = ?, signal = nullif(?, ''), signal_reason = nullif(?, ''),
-		late = (SELECT cancel_reason IS NOT NULL FROM builds WHERE id = jobs.build_id)`+theJob, job(p.JobRef, p.ExitStatus, p.Signal, p.SignalReason)...)
+func applyJobLogWritten(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.JobLogWritten) error {
+	return addLog(ctx, tx, ev, p.JobRef, p.Log)
 }
+
+func addLog(ctx context.Context, tx *sql.Tx, ev eventlog.Event, r builddomain.JobRef, log blob.Content) error {
+	return exec(ctx, tx, `INSERT INTO log_parts (id, job_id, digest, size, written_at) SELECT ?, id, ?, ?, ? FROM jobs`+theJob,
+		job(r, ev.Seq, string(log.Digest), log.Size, projection.FormatTime(ev.At))...)
+}
+
+func applyJobFinished(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p builddomain.JobFinished) error {
+	if p.Log != nil {
+		if err := addLog(ctx, tx, ev, p.JobRef, *p.Log); err != nil {
+			return err
+		}
+	}
+	return exec(ctx, tx, `UPDATE jobs SET exit_status = ?, signal = nullif(?, ''), signal_reason = nullif(?, ''), `+late+theJob, job(p.JobRef, p.ExitStatus, p.Signal, p.SignalReason)...)
+}
+
+// late says of a job that ends whether its build was cancelled before.
+const late = `late = (SELECT cancel_reason IS NOT NULL FROM builds WHERE id = jobs.build_id)`

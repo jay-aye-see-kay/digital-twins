@@ -43,7 +43,7 @@ type Workflow struct {
 // NodeID is the workflow's node ID (ids.Workflow).
 func (w Workflow) NodeID() string { return ids.NodeInRepo(ids.Workflow, w.RepoID, w.ID) }
 
-// WorkflowRun is the workflow run a GitHub Actions suite is.
+// WorkflowRun is the workflow run a GitHub Actions suite is, in one of its attempts.
 type WorkflowRun struct {
 	// ID is the run's database ID.
 	ID, RepoID, SuiteID   int64
@@ -56,23 +56,30 @@ type WorkflowRun struct {
 	// pages.
 	Repo string
 	// Plan is its jobs, those GitHub hasn't queued or skipped yet too, and Stop
-	// whether it was asked to stop.
+	// whether the attempt was asked to stop.
 	Plan prdomain.Plan
 	Stop prdomain.Stop
+	// StartedAt is when the attempt was asked for, and TriggeringActorID who asked.
+	StartedAt         time.Time
+	TriggeringActorID int64
 	// HeadRepository is the repository its branch is in: its own, or the fork a
 	// pull request comes from. It is nil if the twin can't tell, the fork is
 	// deleted or the viewer can't see it.
 	HeadRepository *orgproj.Repo
 
 	headRepoID sql.NullInt64
+	// updatedAt is when the attempt last changed, nil for the latest: its suite's.
+	updatedAt *time.Time
 }
 
 // NodeID is the run's node ID (ids.WorkflowRun).
 func (w WorkflowRun) NodeID() string { return ids.NodeInRepo(ids.WorkflowRun, w.RepoID, w.ID) }
 
-const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wr.run_attempt, wr.stop, wr.workflow_name, wr.event, wr.display_title, wr.head_repo_id, ` + workflowColumns
+const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wa.attempt, wa.stop, wa.started_at, wa.last_updated_at, wa.actor_id, wr.workflow_name, wr.event, wr.display_title, wr.head_repo_id, ` + workflowColumns
 
-const workflowRunFrom = ` FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id` + workflowFileJoin
+// workflowRunFrom takes the number of an attempt, or latestAttempt, before what follows it.
+const workflowRunFrom = ` FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = COALESCE(NULLIF(?, 0), wr.run_attempt)
+	JOIN workflows w ON w.id = wr.workflow_id` + workflowFileJoin
 
 // workflowColumns are of a workflow w with workflowFileJoin, for workflowRow.
 const (
@@ -106,20 +113,24 @@ func (x *workflowRow) finish() (Workflow, error) {
 func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 	var x WorkflowRun
 	var w workflowRow
-	if err := rows.Scan(append([]any{&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID}, w.into()...)...); err != nil {
+	var started string
+	var updated sql.NullString
+	if err := rows.Scan(append([]any{&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &started, &updated, &x.TriggeringActorID, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID}, w.into()...)...); err != nil {
 		return x, scanErr(err)
 	}
 	x.RepoID = w.RepoID
-	var err error
-	x.Workflow, err = w.finish()
-	return x, err
+	var err [3]error
+	x.Workflow, err[0] = w.finish()
+	x.StartedAt, err[1] = parseTime(started, "workflow run attempt started_at", x.ID)
+	x.updatedAt, err[2] = parseOptionalTime(updated, "workflow run attempt updated_at", x.ID)
+	return x, errors.Join(err[:]...)
 }
 
-// workflowRuns are the workflow runs that suites are, by suite: none for a suite not
-// GitHub Actions'.
-func (e *env) workflowRuns(ctx context.Context, suites []int64) (map[int64]*WorkflowRun, error) {
+// workflowRuns are the workflow runs that suites are, in one attempt, by suite: none for a
+// suite not GitHub Actions'.
+func (e *env) workflowRuns(ctx context.Context, suites []int64, attempt int) (map[int64]*WorkflowRun, error) {
 	list := idList(suites)
-	runs, err := queryAll(ctx, e.db, scanWorkflowRun, `SELECT `+workflowRunColumns+workflowRunFrom+` WHERE wr.suite_id IN `+inList+` ORDER BY wr.suite_id`, list)
+	runs, err := queryAll(ctx, e.db, scanWorkflowRun, `SELECT `+workflowRunColumns+workflowRunFrom+` WHERE wr.suite_id IN `+inList+` ORDER BY wr.suite_id`, attempt, list)
 	if err != nil || len(runs) == 0 {
 		return nil, err
 	}
@@ -176,9 +187,10 @@ func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (m
 	return out, err
 }
 
-// runJobs are a workflow run's jobs as read now, by their place in its plan.
+// runJobs are the jobs of a workflow run's latest attempt as read now, by their place in
+// its plan.
 func runJobs(ctx context.Context, q projection.Querier, suite int64) (prdomain.RunJobs, error) {
-	runs, err := suiteRuns(ctx, q, []int64{suite})
+	runs, err := suiteRuns(ctx, q, []int64{suite}, latestAttempt)
 	if err != nil {
 		return nil, err
 	}
@@ -196,9 +208,14 @@ func unmarshalList(text string, into *[]string) error {
 type Job struct {
 	CheckRun
 
-	// Run is the workflow run it is in, and HeadBranch that run's branch or tag.
+	// Run is the workflow run it is in, in its latest attempt, and HeadBranch that run's
+	// branch or tag.
 	Run        WorkflowRun
 	HeadBranch *string
+	// Attempt is the one of its run it is of, and Copied whether that didn't run it: an
+	// earlier one did.
+	Attempt int
+	Copied  bool
 	// Labels are what it runs on, from its run's plan. They are nil if what GitHub
 	// shows isn't known (prdomain.Plan.LabelsOf), and empty if it has none.
 	Labels []string
@@ -229,7 +246,7 @@ func (r *Reader) WorkflowJob(ctx context.Context, v Viewer, repoID, runID int64)
 // workflowJobs are check runs of one suite as the jobs of the workflow run it is, or
 // ErrNotFound if it isn't one.
 func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) ([]Job, error) {
-	runs, err := e.workflowRuns(ctx, []int64{suite})
+	runs, err := e.workflowRuns(ctx, []int64{suite}, latestAttempt)
 	if err != nil {
 		return nil, err
 	}
@@ -251,12 +268,14 @@ func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) 
 			id, groupID sql.NullInt64
 			name, group sql.NullString
 			branch      sql.NullString
+			attempt     int
+			copied      bool
 		)
-		if err := rows.Scan(&check, &place, &branch, &id, &name, &groupID, &group); err != nil {
+		if err := rows.Scan(&check, &place, &attempt, &copied, &branch, &id, &name, &groupID, &group); err != nil {
 			return struct{}{}, scanErr(err)
 		}
 		j := at[check]
-		j.HeadBranch = optional(branch)
+		j.HeadBranch, j.Attempt, j.Copied = optional(branch), attempt, copied
 		if labels, ok := run.Plan.LabelsOf(place, j.Name); ok {
 			j.Labels = append([]string{}, labels...)
 		}
@@ -264,7 +283,7 @@ func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) 
 			j.Runner = &prdomain.JobRunner{ID: id.Int64, Name: name.String, GroupID: groupID.Int64, GroupName: group.String}
 		}
 		return struct{}{}, nil
-	}, `SELECT c.id, c.job, s.head_branch, r.id, r.name, r.group_id, r.group_name
+	}, `SELECT c.id, c.job, c.attempt, c.copy_of IS NOT NULL, s.head_branch, r.id, r.name, r.group_id, r.group_name
 		FROM check_runs c JOIN check_suites s ON s.id = c.suite_id
 		LEFT JOIN job_runners r ON r.run_id = c.id WHERE c.id IN `+inList+` ORDER BY c.id`, idList(list)); err != nil {
 		return nil, err
@@ -294,6 +313,39 @@ func (r *Reader) WorkflowRunSuite(ctx context.Context, v Viewer, repoID, runID i
 		return CheckSuite{}, err
 	}
 	return r.CheckSuite(ctx, v, repoID, suite)
+}
+
+// WorkflowRunAttempt is WorkflowRunSuite as one attempt of the run was, or is: its status,
+// its conclusion and when it changed, and the run in that attempt. What else a suite has is
+// the latest's. ErrNotFound for an attempt there wasn't.
+func (r *Reader) WorkflowRunAttempt(ctx context.Context, v Viewer, repoID, runID int64, attempt int) (CheckSuite, error) {
+	s, err := r.WorkflowRunSuite(ctx, v, repoID, runID)
+	if err != nil || attempt == s.WorkflowRun.RunAttempt {
+		return s, err
+	}
+	if attempt < 1 || attempt > s.WorkflowRun.RunAttempt {
+		return CheckSuite{}, fmt.Errorf("%w: attempt %d of workflow run %d", ErrNotFound, attempt, runID)
+	}
+	e, err := r.checkEnv(ctx, v, repoID)
+	if err != nil {
+		return CheckSuite{}, err
+	}
+	of := []int64{s.ID}
+	was, err := e.workflowRuns(ctx, of, attempt)
+	if err != nil {
+		return CheckSuite{}, err
+	}
+	jobs, err := suiteRuns(ctx, e.db, of, attempt)
+	if err != nil {
+		return CheckSuite{}, err
+	}
+	s.WorkflowRun = was[s.ID]
+	if s.WorkflowRun == nil || s.WorkflowRun.updatedAt == nil {
+		return CheckSuite{}, fmt.Errorf("%w: attempt %d of workflow run %d has no end", ErrInconsistent, attempt, runID)
+	}
+	s.Status, s.Conclusion = s.WorkflowRun.Plan.State(jobs[s.ID].jobs, s.WorkflowRun.Stop)
+	s.UpdatedAt = *s.WorkflowRun.updatedAt
+	return s, nil
 }
 
 // Workflow is the repository's workflow with the database ID, or

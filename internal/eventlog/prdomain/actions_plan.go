@@ -8,11 +8,11 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// What GitHub decides of a workflow run (cards 296 and 308, docs/actions.md
-// "Derived state" and "Cancelling"), as pure functions of the run's plan, its jobs
-// and whether it was asked to stop: which job is queued, skipped or cancelled next
-// (Plan.Next), which are to stop (Plan.Stops), and the run's and so its check
-// suite's status and conclusion (Plan.State). The domain and the projection
+// What GitHub decides of a workflow run's attempt (cards 296, 308 and 313, docs/actions.md
+// "Derived state", "Cancelling" and "Re-running"), as pure functions of the run's plan, the
+// attempt's jobs and whether it was asked to stop: which job is queued, skipped or cancelled
+// next (Plan.Next), which are to stop (Plan.Stops), which a re-run runs again (Plan.Rerun),
+// and the run's and so its check suite's status and conclusion (Plan.State). The domain and the projection
 // both ask them, so each rule exists once. How sure each is stands in the
 // design doc; to correct one, change it here:
 //
@@ -21,6 +21,7 @@ import (
 //   - which jobs a stop or a failure in their matrix ends: planJobs.stops
 //   - a run's status before it is over: Plan.State
 //   - its conclusion: Plan.State and runConclusions
+//   - which jobs a new attempt runs again: Plan.reruns and Plan.failed
 //
 // What time does to a run is beside them (actions_limits.go).
 
@@ -76,8 +77,9 @@ const MatrixLimit = 256
 // Plan is a workflow run's jobs, in the file's order.
 type Plan []PlannedJob
 
-// RunJobs are the jobs of a run that exist, as read at some moment, by their
-// place in the plan, from 1: two jobs of a run can have one name (A10).
+// RunJobs are the jobs of an attempt of a run that exist, as read at some moment, by
+// their place in the plan, from 1: two jobs of a run can have one name (A10). One that a
+// re-run left as it was is among them (SuiteRun.Copied).
 type RunJobs map[int]SuiteRun
 
 // Stop is whether a workflow run was asked to stop, and how.
@@ -129,12 +131,13 @@ func (p Plan) with(made RunJobs, stop Stop) *planJobs {
 // continue_on_error counts as a success, for its run (documented) and for the
 // jobs that need it (believed). A job that timed out failed (believed, A2). A
 // matrix that ended before it was expanded, skipped or cancelled, is one job, at the
-// place of its first, and the places of the others count as it does: an expanded
-// one's jobs are all made before any can end.
+// place of its first, and the places of the others count as it does.
 func (pj *planJobs) resultOf(i int) jobResult {
 	run, ok := pj.made[i+1]
 	if !ok {
-		run = pj.made[pj.places[pj.Plan[i].Key][0]+1]
+		if first := pj.made[pj.places[pj.Plan[i].Key][0]+1]; first.Unexpanded {
+			run = first
+		}
 	}
 	if run.Status != CheckCompleted {
 		return jobUnfinished
@@ -275,13 +278,14 @@ func (p Plan) Next(made RunJobs, stop Stop) (place int, conclusion CheckConclusi
 // Stops are the places, in order, of the jobs that are queued or running and have to
 // stop: in a run asked to, those the stop ends (Stop.ends); and the jobs of a matrix that
 // fails fast, once one of them failed, in progress or queued (documented; that it is so
-// whatever the matrix's if: says is believed). A queued one ends at once, a running one when its runner says so, or
-// CancelTimeout later.
+// whatever the matrix's if: says is believed), in this attempt: a job that is run again
+// alone runs beside the failures of the last. A queued one ends at once, a running one when
+// its runner says so, or CancelTimeout later.
 func (p Plan) Stops(made RunJobs, stop Stop) []int {
 	pj := p.with(made, stop)
 	failed := map[string]bool{}
 	for i, j := range p {
-		if j.failsFast() && pj.resultOf(i) == jobFailed {
+		if j.failsFast() && !made[i+1].Copied && pj.resultOf(i) == jobFailed {
 			failed[j.Key] = true
 		}
 	}
@@ -373,8 +377,8 @@ func (pj *planJobs) follow(first int, needed keyResult) keyResult {
 
 // State is the run's status and conclusion, and its check suite's. It is completed
 // once each job of the plan is over, and so never between two jobs. Until then it is
-// queued while a job is, else in progress if a job is or has ended, and queued if
-// none has. One asked to stop before it was over is cancelled, though a job that ran
+// queued while a job is, else in progress if a job of this attempt is or has ended, and
+// queued if none has. One asked to stop before it was over is cancelled, though a job that ran
 // always() failed after that (observed).
 //
 // That a queued job counts before a running one is believed, inferred from one run
@@ -390,7 +394,7 @@ func (p Plan) State(made RunJobs, stop Stop) (CheckStatus, CheckConclusion) {
 		over = over && results[i] != jobUnfinished
 		if run, ok := made[i+1]; ok {
 			queued = queued || run.Status == CheckQueued
-			started = started || run.Status != CheckQueued && results[i] != jobSkipped
+			started = started || !run.Copied && run.Status != CheckQueued && results[i] != jobSkipped
 		}
 	}
 	switch {
@@ -411,6 +415,60 @@ func (p Plan) State(made RunJobs, stop Stop) (CheckStatus, CheckConclusion) {
 		return CheckCompleted, ConclusionSkipped
 	}
 	return CheckCompleted, ConclusionSuccess
+}
+
+// reruns are the places, in order, of the jobs that a new attempt of a run that is over
+// runs again: those asked for, and all that need one of them, directly or not (documented:
+// "GitHub also re-runs the jobs that depend on them"). Of a matrix, the job asked for alone;
+// one that ended before it was expanded is at the place of its first, and without that it
+// can be expanded. The rest are copied.
+func (p Plan) reruns(asked []int) []int {
+	again, keys := make([]bool, len(p)), map[string]bool{}
+	for _, place := range asked {
+		again[place-1], keys[p[place-1].Key] = true, true
+	}
+	for more := true; more; {
+		more = false
+		for i, j := range p {
+			if !again[i] && slices.ContainsFunc(j.Needs, func(need string) bool { return keys[need] }) {
+				again[i], keys[j.Key], more = true, true, true
+			}
+		}
+	}
+	var out []int
+	for i, runs := range again {
+		if runs {
+			out = append(out, i+1)
+		}
+	}
+	return out
+}
+
+// failed are the places of the jobs that re-running a run's failed jobs asks for: those
+// that failed, though the run may have passed without them (continue_on_error), or timed
+// out, and those that were cancelled (believed: a matrix that failed fast could never pass
+// without them).
+func (p Plan) failed(made RunJobs) []int {
+	var out []int
+	for i := range p {
+		switch made[i+1].Conclusion { //nolint:exhaustive // the rest didn't fail
+		case ConclusionFailure, ConclusionTimedOut, ConclusionCancelled:
+			out = append(out, i+1)
+		}
+	}
+	return out
+}
+
+// without are the jobs a new attempt starts with: those that aren't run again.
+func (made RunJobs) without(again []int) RunJobs {
+	out := RunJobs{}
+	for place, run := range made {
+		if !slices.Contains(again, place) {
+			run.Copied = true
+			out[place] = run
+		}
+	}
+	return out
 }
 
 // jobKey is the shape of a job's key ("must start with a letter or _ and contain

@@ -15,7 +15,7 @@ import (
 func (s *service) ClustersListClusters(ctx context.Context, _ oas.ClustersListClustersParams) ([]oas.Cluster, error) {
 	x := exchangeFrom(ctx)
 	p := x.page()
-	got, err := s.read.Pipelines.Clusters(ctx, x.token.Organization.ID, p.args())
+	got, err := s.Read.Pipelines.Clusters(ctx, x.token.Organization.ID, p.args())
 	if err != nil {
 		return nil, fmt.Errorf("list: %w", err)
 	}
@@ -51,7 +51,7 @@ func (s *service) QueuesListQueues(ctx context.Context, params oas.QueuesListQue
 		return nil, err
 	}
 	p := x.page()
-	got, err := s.read.Pipelines.Queues(ctx, c.ID, p.args())
+	got, err := s.Read.Pipelines.Queues(ctx, c.ID, p.args())
 	if err != nil {
 		return nil, fmt.Errorf("list: %w", err)
 	}
@@ -86,7 +86,7 @@ func (s *service) QueuesCreateQueue(ctx context.Context, params oas.QueuesCreate
 	if err := x.body(&in, reading{unmodelled: []string{"hostedAgents"}}); err != nil {
 		return nil, err
 	}
-	taken, err := s.read.Pipelines.HasQueue(ctx, c.ID, in.Key)
+	taken, err := s.Read.Pipelines.HasQueue(ctx, c.ID, in.Key)
 	if err != nil {
 		return nil, fmt.Errorf("a queue's key: %w", err)
 	}
@@ -153,7 +153,7 @@ func (s *service) QueuesResumeQueue(ctx context.Context, params oas.QueuesResume
 
 // append appends an event by the token's user.
 func (s *service) append(ctx context.Context, p eventlog.Payload) (eventlog.Event, error) {
-	ev, err := s.writer.Append(exchangeFrom(ctx).token.User.Email, p)
+	ev, err := s.Writer.Append(exchangeFrom(ctx).token.User.Email, p)
 	if err != nil {
 		return ev, fmt.Errorf("append: %w", err)
 	}
@@ -163,7 +163,7 @@ func (s *service) append(ctx context.Context, p eventlog.Payload) (eventlog.Even
 // cluster is the token's organisation's cluster with an ID, or the 404.
 func (s *service) cluster(ctx context.Context, uuid string) (pipeproj.Cluster, error) {
 	x := exchangeFrom(ctx)
-	c, err := s.read.Pipelines.Cluster(ctx, x.token.Organization.ID, uuid)
+	c, err := s.Read.Pipelines.Cluster(ctx, x.token.Organization.ID, uuid)
 	return c, x.found(err, msgNoCluster)
 }
 
@@ -172,12 +172,12 @@ func (s *service) queue(ctx context.Context, cluster, uuid string) (pipeproj.Clu
 	if err != nil {
 		return c, pipeproj.Queue{}, err
 	}
-	q, err := s.read.Pipelines.Queue(ctx, c.ID, uuid)
+	q, err := s.Read.Pipelines.Queue(ctx, c.ID, uuid)
 	return c, q, exchangeFrom(ctx).found(err, msgNoQueue)
 }
 
 func (s *service) answerQueue(ctx context.Context, c pipeproj.Cluster, uuid string) (*oas.Queue, error) {
-	q, err := s.read.Pipelines.Queue(ctx, c.ID, uuid)
+	q, err := s.Read.Pipelines.Queue(ctx, c.ID, uuid)
 	if err != nil {
 		return nil, fmt.Errorf("read it back: %w", err)
 	}

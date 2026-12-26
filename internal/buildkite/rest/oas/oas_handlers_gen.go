@@ -158,6 +158,1294 @@ func (s *Server) handleAccessTokenRevokeCurrentTokenRequest(args [0]string, args
 	}
 }
 
+// handleAgentsGetAgentRequest handles agents/get-agent operation.
+//
+// Get an agent.
+//
+// GET /v2/organizations/{org.slug}/agents/{id}
+func (s *Server) handleAgentsGetAgentRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AgentsGetAgentOperation,
+			ID:   "agents/get-agent",
+		}
+	)
+	params, err := decodeAgentsGetAgentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Agent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AgentsGetAgentOperation,
+			OperationSummary: "Get an agent",
+			OperationID:      "agents/get-agent",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = AgentsGetAgentParams
+			Response = *Agent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAgentsGetAgentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AgentsGetAgent(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AgentsGetAgent(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAgentsGetAgentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleAgentsListAgentsRequest handles agents/list-agents operation.
+//
+// List agents.
+//
+// GET /v2/organizations/{org.slug}/agents
+func (s *Server) handleAgentsListAgentsRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AgentsListAgentsOperation,
+			ID:   "agents/list-agents",
+		}
+	)
+	params, err := decodeAgentsListAgentsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response []Agent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AgentsListAgentsOperation,
+			OperationSummary: "List agents",
+			OperationID:      "agents/list-agents",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = AgentsListAgentsParams
+			Response = []Agent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAgentsListAgentsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.AgentsListAgents(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.AgentsListAgents(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAgentsListAgentsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleAgentsPauseAgentRequest handles agents/pause-agent operation.
+//
+// Pause an agent.
+//
+// PUT /v2/organizations/{org.slug}/agents/{id}/pause
+func (s *Server) handleAgentsPauseAgentRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AgentsPauseAgentOperation,
+			ID:   "agents/pause-agent",
+		}
+	)
+	params, err := decodeAgentsPauseAgentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *AgentsPauseAgentNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AgentsPauseAgentOperation,
+			OperationSummary: "Pause an agent",
+			OperationID:      "agents/pause-agent",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = AgentsPauseAgentParams
+			Response = *AgentsPauseAgentNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAgentsPauseAgentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.AgentsPauseAgent(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.AgentsPauseAgent(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAgentsPauseAgentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleAgentsResumeAgentRequest handles agents/resume-agent operation.
+//
+// Resume an agent.
+//
+// PUT /v2/organizations/{org.slug}/agents/{id}/resume
+func (s *Server) handleAgentsResumeAgentRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AgentsResumeAgentOperation,
+			ID:   "agents/resume-agent",
+		}
+	)
+	params, err := decodeAgentsResumeAgentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *AgentsResumeAgentNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AgentsResumeAgentOperation,
+			OperationSummary: "Resume an agent",
+			OperationID:      "agents/resume-agent",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = AgentsResumeAgentParams
+			Response = *AgentsResumeAgentNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAgentsResumeAgentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.AgentsResumeAgent(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.AgentsResumeAgent(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAgentsResumeAgentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleAgentsStopAgentRequest handles agents/stop-agent operation.
+//
+// Stop an agent.
+//
+// PUT /v2/organizations/{org.slug}/agents/{id}/stop
+func (s *Server) handleAgentsStopAgentRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: AgentsStopAgentOperation,
+			ID:   "agents/stop-agent",
+		}
+	)
+	params, err := decodeAgentsStopAgentParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *AgentsStopAgentNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    AgentsStopAgentOperation,
+			OperationSummary: "Stop an agent",
+			OperationID:      "agents/stop-agent",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = AgentsStopAgentParams
+			Response = *AgentsStopAgentNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackAgentsStopAgentParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.AgentsStopAgent(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.AgentsStopAgent(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeAgentsStopAgentResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleArtifactsDeleteArtifactRequest handles artifacts/delete-artifact operation.
+//
+// Delete an artifact.
+//
+// DELETE /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}
+func (s *Server) handleArtifactsDeleteArtifactRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ArtifactsDeleteArtifactOperation,
+			ID:   "artifacts/delete-artifact",
+		}
+	)
+	params, err := decodeArtifactsDeleteArtifactParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ArtifactsDeleteArtifactNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ArtifactsDeleteArtifactOperation,
+			OperationSummary: "Delete an artifact",
+			OperationID:      "artifacts/delete-artifact",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ArtifactsDeleteArtifactParams
+			Response = *ArtifactsDeleteArtifactNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackArtifactsDeleteArtifactParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ArtifactsDeleteArtifact(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ArtifactsDeleteArtifact(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeArtifactsDeleteArtifactResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleArtifactsDeleteArtifactInBuildRequest handles artifacts/delete-artifact-in-build operation.
+//
+// Delete an artifact.
+//
+// DELETE /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}
+func (s *Server) handleArtifactsDeleteArtifactInBuildRequest(args [5]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ArtifactsDeleteArtifactInBuildOperation,
+			ID:   "artifacts/delete-artifact-in-build",
+		}
+	)
+	params, err := decodeArtifactsDeleteArtifactInBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ArtifactsDeleteArtifactInBuildNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ArtifactsDeleteArtifactInBuildOperation,
+			OperationSummary: "Delete an artifact",
+			OperationID:      "artifacts/delete-artifact-in-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ArtifactsDeleteArtifactInBuildParams
+			Response = *ArtifactsDeleteArtifactInBuildNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackArtifactsDeleteArtifactInBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ArtifactsDeleteArtifactInBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ArtifactsDeleteArtifactInBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeArtifactsDeleteArtifactInBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleArtifactsDownloadArtifactRequest handles artifacts/download-artifact operation.
+//
+// Download an artifact.
+//
+// GET /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}/download
+func (s *Server) handleArtifactsDownloadArtifactRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ArtifactsDownloadArtifactOperation,
+			ID:   "artifacts/download-artifact",
+		}
+	)
+	params, err := decodeArtifactsDownloadArtifactParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ArtifactDownload
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ArtifactsDownloadArtifactOperation,
+			OperationSummary: "Download an artifact",
+			OperationID:      "artifacts/download-artifact",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ArtifactsDownloadArtifactParams
+			Response = *ArtifactDownload
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackArtifactsDownloadArtifactParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ArtifactsDownloadArtifact(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ArtifactsDownloadArtifact(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeArtifactsDownloadArtifactResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleArtifactsDownloadArtifactInBuildRequest handles artifacts/download-artifact-in-build operation.
+//
+// Download an artifact.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}/download
+func (s *Server) handleArtifactsDownloadArtifactInBuildRequest(args [5]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ArtifactsDownloadArtifactInBuildOperation,
+			ID:   "artifacts/download-artifact-in-build",
+		}
+	)
+	params, err := decodeArtifactsDownloadArtifactInBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ArtifactDownload
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ArtifactsDownloadArtifactInBuildOperation,
+			OperationSummary: "Download an artifact",
+			OperationID:      "artifacts/download-artifact-in-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ArtifactsDownloadArtifactInBuildParams
+			Response = *ArtifactDownload
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackArtifactsDownloadArtifactInBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ArtifactsDownloadArtifactInBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ArtifactsDownloadArtifactInBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeArtifactsDownloadArtifactInBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleArtifactsGetArtifactRequest handles artifacts/get-artifact operation.
+//
+// Get an artifact.
+//
+// GET /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}
+func (s *Server) handleArtifactsGetArtifactRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ArtifactsGetArtifactOperation,
+			ID:   "artifacts/get-artifact",
+		}
+	)
+	params, err := decodeArtifactsGetArtifactParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Artifact
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ArtifactsGetArtifactOperation,
+			OperationSummary: "Get an artifact",
+			OperationID:      "artifacts/get-artifact",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ArtifactsGetArtifactParams
+			Response = *Artifact
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackArtifactsGetArtifactParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ArtifactsGetArtifact(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ArtifactsGetArtifact(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeArtifactsGetArtifactResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleArtifactsGetArtifactInBuildRequest handles artifacts/get-artifact-in-build operation.
+//
+// Get an artifact.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}
+func (s *Server) handleArtifactsGetArtifactInBuildRequest(args [5]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ArtifactsGetArtifactInBuildOperation,
+			ID:   "artifacts/get-artifact-in-build",
+		}
+	)
+	params, err := decodeArtifactsGetArtifactInBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Artifact
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ArtifactsGetArtifactInBuildOperation,
+			OperationSummary: "Get an artifact",
+			OperationID:      "artifacts/get-artifact-in-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+				{
+					Name: "id",
+					In:   "path",
+				}: params.ID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ArtifactsGetArtifactInBuildParams
+			Response = *Artifact
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackArtifactsGetArtifactInBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ArtifactsGetArtifactInBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ArtifactsGetArtifactInBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeArtifactsGetArtifactInBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleArtifactsListArtifactsForBuildRequest handles artifacts/list-artifacts-for-build operation.
+//
+// List artifacts for a build.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/artifacts
+func (s *Server) handleArtifactsListArtifactsForBuildRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ArtifactsListArtifactsForBuildOperation,
+			ID:   "artifacts/list-artifacts-for-build",
+		}
+	)
+	params, err := decodeArtifactsListArtifactsForBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response []Artifact
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ArtifactsListArtifactsForBuildOperation,
+			OperationSummary: "List artifacts for a build",
+			OperationID:      "artifacts/list-artifacts-for-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ArtifactsListArtifactsForBuildParams
+			Response = []Artifact
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackArtifactsListArtifactsForBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ArtifactsListArtifactsForBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ArtifactsListArtifactsForBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeArtifactsListArtifactsForBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleArtifactsListArtifactsForJobRequest handles artifacts/list-artifacts-for-job operation.
+//
+// List artifacts for a job.
+//
+// GET /v2/organizations/{org.slug}/jobs/{job.id}/artifacts
+func (s *Server) handleArtifactsListArtifactsForJobRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ArtifactsListArtifactsForJobOperation,
+			ID:   "artifacts/list-artifacts-for-job",
+		}
+	)
+	params, err := decodeArtifactsListArtifactsForJobParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response []Artifact
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ArtifactsListArtifactsForJobOperation,
+			OperationSummary: "List artifacts for a job",
+			OperationID:      "artifacts/list-artifacts-for-job",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ArtifactsListArtifactsForJobParams
+			Response = []Artifact
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackArtifactsListArtifactsForJobParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ArtifactsListArtifactsForJob(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ArtifactsListArtifactsForJob(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeArtifactsListArtifactsForJobResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleArtifactsListArtifactsForJobInBuildRequest handles artifacts/list-artifacts-for-job-in-build operation.
+//
+// List artifacts for a job.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts
+func (s *Server) handleArtifactsListArtifactsForJobInBuildRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ArtifactsListArtifactsForJobInBuildOperation,
+			ID:   "artifacts/list-artifacts-for-job-in-build",
+		}
+	)
+	params, err := decodeArtifactsListArtifactsForJobInBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response []Artifact
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ArtifactsListArtifactsForJobInBuildOperation,
+			OperationSummary: "List artifacts for a job",
+			OperationID:      "artifacts/list-artifacts-for-job-in-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ArtifactsListArtifactsForJobInBuildParams
+			Response = []Artifact
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackArtifactsListArtifactsForJobInBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ArtifactsListArtifactsForJobInBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ArtifactsListArtifactsForJobInBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeArtifactsListArtifactsForJobInBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleBuildsCancelBuildRequest handles builds/cancel-build operation.
 //
 // Cancel a build.

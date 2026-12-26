@@ -21,17 +21,24 @@ const (
 // only job it is, that one report starts and ends.
 const startNotTold = "one report started the job and ended it, so it was never in progress here: report its start first"
 
+// jobCopied is why the twin sends nothing of a job that a re-run didn't run again: it is
+// queued, started and completed by nobody, though it has an ID of its own.
+const jobCopied = "whether a job that a re-run copies into its new attempt is announced isn't known (docs/actions.md, open question A35)"
+
 // workflowJob is the workflow_job event: queued as GitHub Actions makes a job,
 // in_progress as a runner's report starts it and completed as one ends it, each once,
 // as a finished job takes no more reports. A job that is skipped is made completed,
 // and is announced as that alone (docs/actions.md, open question A6). A report of
 // steps sends nothing: GitHub has no action for it. waiting is for an environment's
-// approval, which isn't modelled. Its sender is who triggered the run (A7).
+// approval, which isn't modelled. Its sender is who triggered the attempt (A7).
 func workflowJob() Family {
 	return Family{Event: "workflow_job", Causes: map[eventlog.Type]Rule{
 		prdomain.TypeCheckRunCreated: after(func(ctx context.Context, t *Tick, p prdomain.CheckRunCreated) error {
 			if p.Job == 0 {
 				return nil // another App's
+			}
+			if p.CopyOf != 0 {
+				return t.oweJob(ctx, t.Event.Seq, p.CheckSuite, completed, jobCopied)
 			}
 			action := queued
 			if p.Conclusion != "" {

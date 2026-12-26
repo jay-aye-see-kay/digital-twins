@@ -97,6 +97,115 @@
         }
       ]
     },
+    "/v2/organizations/{org.slug}/agents": {
+      "get": {
+        "summary": "List agents",
+        "operationId": "agents/list-agents",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Agent"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/agents/{id}": {
+      "get": {
+        "summary": "Get an agent",
+        "operationId": "agents/get-agent",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agent"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/agents/{id}/pause": {
+      "put": {
+        "summary": "Pause an agent",
+        "operationId": "agents/pause-agent",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/agents/{id}/resume": {
+      "put": {
+        "summary": "Resume an agent",
+        "operationId": "agents/resume-agent",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/agents/{id}/stop": {
+      "put": {
+        "summary": "Stop an agent",
+        "operationId": "agents/stop-agent",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ]
+    },
     "/v2/organizations/{org.slug}/builds": {
       "get": {
         "summary": "List builds for an organization",
@@ -333,6 +442,102 @@
         }
       ]
     },
+    "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts": {
+      "get": {
+        "summary": "List artifacts for a job",
+        "operationId": "artifacts/list-artifacts-for-job",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}": {
+      "get": {
+        "summary": "Get an artifact",
+        "operationId": "artifacts/get-artifact",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Artifact"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an artifact",
+        "operationId": "artifacts/delete-artifact",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        },
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}/download": {
+      "get": {
+        "summary": "Download an artifact",
+        "operationId": "artifacts/download-artifact",
+        "responses": {
+          "302": {
+            "description": "Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDownload"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        },
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ]
+    },
     "/v2/organizations/{org.slug}/pipelines": {
       "get": {
         "summary": "List pipelines",
@@ -526,6 +731,38 @@
         }
       ]
     },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/artifacts": {
+      "get": {
+        "summary": "List artifacts for a build",
+        "operationId": "artifacts/list-artifacts-for-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        }
+      ]
+    },
     "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/cancel": {
       "put": {
         "summary": "Cancel a build",
@@ -613,6 +850,120 @@
         },
         {
           "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts": {
+      "get": {
+        "summary": "List artifacts for a job",
+        "operationId": "artifacts/list-artifacts-for-job-in-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Artifact"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}": {
+      "get": {
+        "summary": "Get an artifact",
+        "operationId": "artifacts/get-artifact-in-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Artifact"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete an artifact",
+        "operationId": "artifacts/delete-artifact-in-build",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        },
+        {
+          "$ref": "#/components/parameters/id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}/download": {
+      "get": {
+        "summary": "Download an artifact",
+        "operationId": "artifacts/download-artifact-in-build",
+        "responses": {
+          "302": {
+            "description": "Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactDownload"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        },
+        {
+          "$ref": "#/components/parameters/id"
         }
       ]
     },
@@ -802,7 +1153,12 @@
             "nullable": true
           },
           "job": {
-            "$ref": "#/components/schemas/Job"
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentJob"
+              }
+            ]
           },
           "last_job_finished_at": {
             "type": "string",
@@ -823,6 +1179,277 @@
           "id",
           "url",
           "name"
+        ]
+      },
+      "AgentJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "graphql_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "script",
+              "waiter",
+              "manual",
+              "trigger"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "step_key": {
+            "type": "string",
+            "nullable": true
+          },
+          "group_key": {
+            "type": "string"
+          },
+          "step": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobStep"
+              }
+            ]
+          },
+          "priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobPriority"
+              }
+            ]
+          },
+          "agent_query_rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "waiting",
+              "waiting_failed",
+              "blocked",
+              "blocked_failed",
+              "unblocked",
+              "unblocked_failed",
+              "scheduled",
+              "assigned",
+              "accepted",
+              "running",
+              "passed",
+              "failed",
+              "timed_out",
+              "timing_out",
+              "canceled",
+              "canceling",
+              "skipped",
+              "broken",
+              "expired",
+              "limited"
+            ]
+          },
+          "async": {
+            "type": "boolean"
+          },
+          "build_url": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "unblocked_by": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "unblocked_at": {
+            "type": "string"
+          },
+          "unblockable": {
+            "type": "boolean"
+          },
+          "unblock_url": {
+            "type": "string"
+          },
+          "log_url": {
+            "type": "string"
+          },
+          "raw_log_url": {
+            "type": "string"
+          },
+          "artifact_url": {
+            "type": "string"
+          },
+          "artifacts_url": {
+            "type": "string"
+          },
+          "script_path": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string",
+            "nullable": true
+          },
+          "soft_failed": {
+            "type": "boolean"
+          },
+          "exit_status": {
+            "type": "integer",
+            "nullable": true
+          },
+          "signal": {
+            "type": "string",
+            "nullable": true
+          },
+          "signal_reason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "agent_stop",
+              "cancel",
+              "process_run_error",
+              "agent_refused",
+              "signature_rejected",
+              "stack_error",
+              "agent_incompatible"
+            ]
+          },
+          "broken_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "promised_exit_status": {
+            "type": "integer"
+          },
+          "promised_exit_status_at": {
+            "type": "string"
+          },
+          "artifact_paths": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "scheduled_at": {
+            "type": "string"
+          },
+          "runnable_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "concurrency_wait_time_ms": {
+            "type": "integer",
+            "nullable": true
+          },
+          "started_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "finished_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "triggered_build": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BuildReference"
+              }
+            ]
+          },
+          "trigger_failed_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "expired_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "retried": {
+            "type": "boolean"
+          },
+          "retried_in_job_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "retries_count": {
+            "type": "integer",
+            "nullable": true
+          },
+          "retry_source": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RetrySource"
+              }
+            ]
+          },
+          "retry_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "parallel_group_index": {
+            "type": "integer",
+            "nullable": true
+          },
+          "parallel_group_total": {
+            "type": "integer",
+            "nullable": true
+          },
+          "matrix": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "agent": {
+            "type": "string",
+            "nullable": true
+          },
+          "retried_by": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "cluster_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "cluster_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "cluster_queue_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "cluster_queue_url": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "state",
+          "web_url"
         ]
       },
       "AgentRegistration": {
@@ -853,6 +1480,85 @@
         },
         "required": [
           "type"
+        ]
+      },
+      "Artifact": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "job_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "download_url": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "new",
+              "error",
+              "finished",
+              "deleted",
+              "expired"
+            ]
+          },
+          "path": {
+            "type": "string"
+          },
+          "dirname": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "file_size": {
+            "type": "integer"
+          },
+          "glob_path": {
+            "type": "string",
+            "nullable": true
+          },
+          "original_path": {
+            "type": "string",
+            "nullable": true
+          },
+          "sha1sum": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "job_id",
+          "url",
+          "download_url",
+          "state",
+          "path",
+          "dirname",
+          "filename",
+          "mime_type",
+          "file_size",
+          "glob_path",
+          "original_path",
+          "sha1sum"
+        ]
+      },
+      "ArtifactDownload": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
         ]
       },
       "Build": {
@@ -2325,6 +3031,14 @@
       },
       "cluster.id": {
         "name": "cluster.id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "id": {
+        "name": "id",
         "in": "path",
         "required": true,
         "schema": {

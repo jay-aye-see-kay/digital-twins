@@ -178,26 +178,14 @@ func (o options) repositories() (dir string, cleanup func(), err error) {
 	return dir, func() { _ = os.RemoveAll(dir) }, nil
 }
 
-// openBlobs opens the blob store at -blob-dir, made if need be and kept, or at a
-// temporary directory removed by cleanup. Either way cleanup removes what was
-// still being uploaded.
+// openBlobs opens the blob store at -blob-dir, or at a temporary directory that cleanup
+// removes.
 func (o options) openBlobs() (store *blob.Store, cleanup func(), err error) {
-	dir, remove := o.blobDir, func() {}
-	if dir == "" {
-		if dir, err = os.MkdirTemp("", "github-twin-blobs-"); err != nil {
-			return nil, nil, fmt.Errorf("blob directory: %w", err)
-		}
-		remove = func() { _ = os.RemoveAll(dir) }
-	}
-	store, err = blob.New(dir)
+	store, cleanup, err = blob.OpenDir(o.blobDir, "github-twin-blobs-")
 	if err != nil {
-		remove()
 		return nil, nil, fmt.Errorf("blob directory: %w", err)
 	}
-	return store, func() {
-		_ = store.Close() // shutting down; nothing to do about a failure
-		remove()
-	}, nil
+	return store, cleanup, nil
 }
 
 // logStartup says what is running: the version, the git found, where it listens

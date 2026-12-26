@@ -22,27 +22,33 @@ var (
 	ErrRef = errors.New("unsupported $ref")
 )
 
-// readServed reads the names of the operations the twin serves (served.txt).
-func readServed(file string, ops []restdesc.Operation) ([]string, error) {
+// byHand is what follows the name of an operation that isn't generated.
+const byHand = " by hand"
+
+// readServed reads the names of the operations the twin serves (served.txt), and which
+// of them are served by hand.
+func readServed(file string, ops []restdesc.Operation) (ids, hand []string, err error) {
 	data, err := os.ReadFile(file) //nolint:gosec // G304: the path is the generator's flag
 	if err != nil {
-		return nil, fmt.Errorf("read: %w", err)
+		return nil, nil, fmt.Errorf("read: %w", err)
 	}
-	var ids []string
 	for line := range strings.Lines(string(data)) {
-		id := strings.TrimSpace(line)
+		id, own := strings.CutSuffix(strings.TrimSpace(line), byHand)
 		if id == "" || strings.HasPrefix(id, "#") {
 			continue
 		}
 		if slices.Contains(ids, id) {
-			return nil, fmt.Errorf("%w: %s: %s is listed twice", ErrServed, file, id)
+			return nil, nil, fmt.Errorf("%w: %s: %s is listed twice", ErrServed, file, id)
 		}
 		if !slices.ContainsFunc(ops, func(op restdesc.Operation) bool { return op.ID == id }) {
-			return nil, fmt.Errorf("%w: %s: no operation %s", ErrServed, file, id)
+			return nil, nil, fmt.Errorf("%w: %s: no operation %s", ErrServed, file, id)
 		}
 		ids = append(ids, id)
+		if own {
+			hand = append(hand, id)
+		}
 	}
-	return ids, nil
+	return ids, hand, nil
 }
 
 // trim is the description ogen generates the server from: the served operations
@@ -59,7 +65,7 @@ func readServed(file string, ops []restdesc.Operation) ([]string, error) {
 //   - defaults. The decoder would fill them in, so the check of an
 //     answer (rep.go) couldn't tell what was left out of one.
 //
-// Two schemas change: an agent's job is never null (agentJob), and a number in a path is
+// Two schemas change: an agent's job has one of its own (agentJob), and a number in a path is
 // a text (pathText).
 func trim(data []byte, served []string) ([]byte, error) {
 	spec, err := ogen.Parse(data)
@@ -102,16 +108,24 @@ func trim(data []byte, served []string) ([]byte, error) {
 	return append(trimmed, '\n'), nil
 }
 
-// agentJob makes an agent's job a plain reference. A job has an agent and an
-// agent a job, and ogen loses the null in that loop: its code wouldn't compile. An
-// agent with no job, which the description believes has a null one, is for the
-// operation that serves one to write.
+// agentJob gives an agent's job a schema of its own, which is a job's with an agent that
+// is null, as the pages' example has it. A job has an agent and an agent a job, and
+// ogen's code of that loop, with a null in it, wouldn't compile.
 func agentJob(spec *ogen.Spec) {
-	for i, p := range spec.Components.Schemas["Agent"].Properties {
-		if p.Name == "job" && len(p.Schema.AllOf) == 1 {
-			spec.Components.Schemas["Agent"].Properties[i].Schema = p.Schema.AllOf[0]
+	const name = "AgentJob"
+	job := *spec.Components.Schemas["Job"]
+	job.Properties = slices.Clone(job.Properties)
+	for i, p := range job.Properties {
+		if p.Name == "agent" {
+			job.Properties[i].Schema = &ogen.Schema{Type: "string", Nullable: true}
 		}
 	}
+	for i, p := range spec.Components.Schemas["Agent"].Properties {
+		if p.Name == "job" {
+			spec.Components.Schemas["Agent"].Properties[i].Schema = &ogen.Schema{AllOf: []*ogen.Schema{{Ref: "#/components/schemas/" + name}}, Nullable: true}
+		}
+	}
+	spec.Components.Schemas[name] = &job
 }
 
 // pathText makes a parameter of a path the text that was asked for. ogen would answer

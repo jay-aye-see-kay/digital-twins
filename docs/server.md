@@ -61,7 +61,8 @@ What works, from `cmd/github-twin/gh_test.go`, which runs the flake's gh (`ghPin
 | `gh pr diff`, `--patch` | works |
 | `gh pr status` | works with user tokens, including pending review requests and check summaries; the base reader App cannot resolve the current user |
 | `gh issue list` | works |
-| `gh run list` with its filters, `gh run view`, `--verbose`, `--json`, `gh workflow list` | works with user tokens; `--log` isn't implemented, and `--commit` takes a whole SHA. The base reader App lacks the Actions permission |
+| `gh run view --log`, `--log-failed`, with `--job` too | works with user tokens, for a run whose runner [told its logs](actions.md#logs). gh keeps the archive of a run it has read, and doesn't ask again |
+| `gh run list` with its filters, `gh run view`, `--verbose`, `--json`, `gh workflow list` | works with user tokens; `--commit` takes a whole SHA. The base reader App lacks the Actions permission |
 
 `scripts/gh-queries.sh` keeps every GraphQL query gh sends in `internal/github/graphql/testdata/gh-queries.json`, and `scripts/gh-differential.sh` runs the same commands against the test org and the twin's lab world (below).
 
@@ -136,8 +137,9 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 |  | For | Holding the twin | Once it is let go |
 | --- | --- | --- | --- |
 | `Run(w, r, decide)` | What is long, or takes the client's bytes: a blob, an upload | `Decide(r) (Answer, error)` reads and writes the twin and may open a blob. It has no `ResponseWriter`, and reading the request's body is an error | The `Answer(w, r)` reads the body and writes, for as long as the client takes. It may call `Run` again |
-| `Holding(handler)` | An API whose answers fit in memory, such as a generated server's | The handler runs as any does, its body read before (`control.ReadBody`), and writes to a `Buffer` | The `Buffer` is sent |
+| `Holding(handler)` | An API whose answers fit in memory, such as a generated server's | The handler runs as any does, its body read before (`control.ReadBody`), and writes to a `Buffer` | The `Buffer` is sent. What is too long for one, such as a job's log, the handler leaves with `origin.Later`: an `Answer` that is written then, behind the headers so far |
 
+- **The bytes of a log or a file in an event** are a `blob.Content`, told as a text or as a blob's digest.
 - **An error is the twin's own**, a 500 that begins with `twin error:` or `twin broken:`. A refusal of the service's is an answer.
 - **`origin.Blob(store, digest, header)`** opens a blob and is the `Answer` that streams it, or the `Range` asked for; `Whole` gives all of it and speaks of no ranges. The file is open from the decision on, so what happens to its events meanwhile doesn't end the stream.
 - **GitHub's API has a wrapper of its own** (`exclusive`), around the same `Buffer`: its headers, faults and shared cache are worked out holding the twin.
@@ -180,6 +182,7 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 - **One goroutine, on a wall clock only.** `Twin.KeepDelivering` sends the deliveries as they fall due, by the same steps as `deliver`, and is one more writer that takes the mutex. The command starts it once the twin is made and waits for its end before it closes the twin, so nothing outlives the server; the `twin` package starts nothing itself, so a test runs and stops it as the command does. While nothing is due it sleeps until an event is recorded or scheduled, a delivery is blocked or the twin breaks (`Held.Changes`, closed under the mutex by whoever made the change), or until the next due time, by a timer from `internal/clock`. That also releases a scheduled event, or a [deadline](event-log.md#a-deadline), on time when nobody is asking for anything. What it does depends on real time and the App, as anything on a wall clock does: the saved log is what replays.
 - **A wait holds nothing.** `POST /_twin/webhooks/wait` (`Twin.Wait`) takes the mutex to look, and sleeps on the same `Changes` between looks. It doesn't poll.
 - **Blobs are streamed without it.** `GET` and `PUT /_twin/blobs/{digest}` use the [blob store](packages.md#the-blob-store), which is files and no state of the twin's, and take the mutex only to read the clock for `Date`: a blob can be 10 GB.
+- **A log's download is sent without it.** `/_logs/` takes the mutex to find what a [link](actions.md#logs) leads to, and lets go before it reads and sends that.
 - **A registry request takes two steps** ([packages](packages.md#origins)). It is decided inside `Exclusive`, and what was decided then streams either way without the mutex, so a client half way through a 10 GB layer holds nothing up. A long upload takes the mutex again at its end. The decision can't reach the client: it has no `ResponseWriter`, and the body is an error to read. It mustn't start a second one inside itself, which would wait for ever.
 - **`Date` is the simulated clock's now** on every answer of every origin, read as the answer is sent (`internal/engine/dated`), so after a write has stepped the clock. An answer from the [shared cache](consistency.md#the-shared-cache) keeps its first. net/http answers `OPTIONS *` itself, with the machine's.
 - **A request's body is read whole before the lock is taken** (`control.ReadBody`, up to 32 MiB; a blob's isn't, as above), so a client that sends one slowly holds only itself up.

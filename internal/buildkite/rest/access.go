@@ -23,7 +23,7 @@ func (h *Handler) authenticate(x *exchange, r *http.Request) error {
 	if !strings.EqualFold(scheme, "Bearer") { // in any case, as HTTP has it (believed)
 		return x.fail(http.StatusUnauthorized, msgUnauthorized)
 	}
-	token, err := h.read.Who.Token(r.Context(), value)
+	token, err := h.Read.Who.Token(r.Context(), value)
 	switch {
 	case errors.Is(err, orgproj.ErrNotFound) && jwtPattern.MatchString(value):
 		return x.notImplemented("a public-key credential")
@@ -31,7 +31,7 @@ func (h *Handler) authenticate(x *exchange, r *http.Request) error {
 		return x.fail(http.StatusUnauthorized, msgUnauthorized)
 	case err != nil:
 		return fmt.Errorf("authenticate: %w", err)
-	case token.ExpiresAt != nil && !h.clock.Now().Before(*token.ExpiresAt):
+	case token.ExpiresAt != nil && !h.Clock.Now().Before(*token.ExpiresAt):
 		return x.fail(http.StatusUnauthorized, msgUnauthorized)
 	}
 	x.token = token
@@ -60,13 +60,13 @@ const msgLimited = "You have exceeded your API rate limit."
 // says how the limits stand (believed).
 func (h *Handler) within(x *exchange) error {
 	o := x.token.Organization
-	rest, user := h.limits.Request(h.clock.Now(), o.ID, x.token.User.ID, o.RESTLimit, o.RESTUserLimit, !x.op.uncounted)
+	rest, user := h.Limits.Request(h.Clock.Now(), o.ID, x.token.User.ID, o.RESTLimit, o.RESTUserLimit, !x.op.uncounted)
 	over := limitHeaders(x.header, "RateLimit-User-", "rest_user", user)
 	if whole := limitHeaders(x.header, "RateLimit-", "rest", rest); whole != nil {
 		over = whole
 	}
 	if p := x.page(); x.op.id == "builds/list-builds-for-organization" && p.number > deepBuilds/p.size {
-		if deep := limitHeaders(x.header, "RateLimit-DeepBuildsList-", "rest_deep_builds_list", h.limits.Deep(h.clock.Now(), o.ID)); over == nil {
+		if deep := limitHeaders(x.header, "RateLimit-DeepBuildsList-", "rest_deep_builds_list", h.Limits.Deep(h.Clock.Now(), o.ID)); over == nil {
 			over = deep
 		}
 	}

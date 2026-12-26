@@ -8,6 +8,7 @@ import (
 	"net/url"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 )
 
 // Buildkite's messages. How sure each is: docs/buildkite.md, "Refusals of the API".
@@ -19,6 +20,8 @@ const (
 	msgNoPipeline     = "No pipeline found"
 	msgNoBuild        = "No build found"
 	msgNoJob          = "No job found"
+	msgNoAgent        = "No agent found"
+	msgNoArtifact     = "No artifact found"
 	msgForbidden      = "Forbidden"
 	msgUnauthorized   = "Authentication required. Please supply a valid API Access Token: https://buildkite.com/docs/apis/rest-api#authentication"
 )
@@ -43,8 +46,12 @@ type exchange struct {
 	sent io.Reader
 	// header is the answer's, for what isn't its body: Link.
 	header http.Header
+	// asked is the request itself, for its headers.
+	asked *http.Request
 	// problem is the refusal, once there is one.
 	problem problem
+	// after, if it isn't nil, writes the answer once the twin is let go.
+	after origin.Answer
 }
 
 type problem struct {
@@ -103,7 +110,9 @@ type refusal struct {
 	// Errors are a 422's, by field, where the operation's page lists them.
 	Errors []fieldError `json:"errors,omitempty"`
 	// Code is why a build wasn't made.
-	Code      string `json:"code,omitempty"`
+	Code string `json:"code,omitempty"`
+	// ExpiredAt is when an artifact's retention ran out.
+	ExpiredAt string `json:"expired_at,omitempty"`
 	Operation string `json:"operation,omitempty"`
 	Docs      string `json:"documentation_url,omitempty"`
 }

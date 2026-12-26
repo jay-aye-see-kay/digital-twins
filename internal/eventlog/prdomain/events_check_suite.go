@@ -118,15 +118,20 @@ type checkSuite struct {
 	// suite is created or updated.
 	rerequested bool
 
-	// The workflow run an Actions suite is, in its latest attempt: its jobs, its ID, when
-	// it was requested, whether it was asked to stop, and what comes next of it by
-	// itself (checkState.runChanged), nil for nothing.
-	plan      Plan
-	run       int64
+	// The workflow run an Actions suite is: its jobs, its ID and when it was requested.
+	plan    Plan
+	run     int64
+	created time.Time
+	// Its latest attempt: its number, from 1, when it was asked for, whether it was asked
+	// to stop, and its jobs that exist, by place: until one that isn't run again has been
+	// copied (checkSuite.copying), the last attempt's.
+	attempt   int
 	requested time.Time
 	stop      Stop
-	next      runStep
-	due       runDeadline
+	jobs      map[int]int64
+	// What comes next of it by itself (checkState.runChanged), nil for nothing.
+	next runStep
+	due  runDeadline
 }
 
 // addSuite records a new suite of an App for a commit.
@@ -141,6 +146,10 @@ func (cs *checkState) addSuite(k suiteKey, id int64, actor string) int64 {
 type SuiteRun struct {
 	Status     CheckStatus
 	Conclusion CheckConclusion
+	// Copied is of a GitHub Actions job that the attempt of its run it is read in didn't
+	// run: an earlier one did. Unexpanded is of one that stands for its whole matrix,
+	// skipped or cancelled before that was expanded.
+	Copied, Unexpanded bool
 }
 
 // SuiteConclusionPrecedence orders the conclusions a completed suite may
@@ -287,8 +296,8 @@ func (p CheckSuiteRerequested) check(d *Domain, ev eventlog.Event) error {
 	if d.org.IsBot(ev.Actor) && s.app != appSlug(ev.Actor) {
 		return fmt.Errorf("%w: suite %d", ErrCheckRerequestApp, p.Suite)
 	}
-	if err := refuseActionsRerequest(s, "check suite", p.Suite); err != nil {
-		return err
+	if s.isActions() {
+		return fmt.Errorf("%w: rerequesting a check suite of GitHub Actions' re-runs its workflow run (%s)", eventlog.ErrInvalid, TypeWorkflowRunRerequested)
 	}
 	return rerequestable(cs.suiteStatus(p.Suite, ev.At), "suite", p.Suite)
 }
@@ -310,8 +319,8 @@ func (p CheckRunRerequested) check(d *Domain, ev eventlog.Event) error {
 	if d.org.IsBot(ev.Actor) && run.app != appSlug(ev.Actor) {
 		return fmt.Errorf("%w: run %d", ErrCheckRerequestApp, p.Run)
 	}
-	if err := refuseActionsRerequest(cs.suite[run.suite], "check run", p.Run); err != nil {
-		return err
+	if cs.suite[run.suite].isActions() {
+		return unmodelled("rerequesting check run %d, a job of GitHub Actions': its suite says runs_rerequestable is false, and with which answer GitHub refuses isn't known (A4). Re-run the job", p.Run)
 	}
 	if err := rerequestable(run.runNow(ev.At).Status, "run", p.Run); err != nil {
 		return err
@@ -428,11 +437,12 @@ type CheckSuiteInfo struct {
 	TriggerActor string
 	Runs         []int64
 	Rerequested  bool
-	// Plan and Jobs are a workflow run's, as its events left them.
-	Plan Plan
-	Jobs RunJobs
-	// Stop is whether the run was asked to stop.
-	Stop Stop
+	// Plan and Jobs are a workflow run's, as its events left them, Attempt its latest and
+	// Stop whether that was asked to stop.
+	Plan    Plan
+	Jobs    RunJobs
+	Attempt int
+	Stop    Stop
 }
 
 // CheckSuites returns what the index says of a repository's check suites,
@@ -446,7 +456,7 @@ func (d *Domain) CheckSuites(repo string) map[int64]CheckSuiteInfo {
 	for id, s := range rs.check.suite {
 		out[id] = CheckSuiteInfo{
 			App: s.app, Workflow: s.workflow, HeadSHA: s.sha, TriggerActor: s.triggerActor, Runs: slices.Clone(s.runs), Rerequested: s.rerequested,
-			Plan: s.plan, Jobs: rs.check.jobs(s), Stop: s.stop,
+			Plan: s.plan, Jobs: rs.check.jobs(s), Attempt: s.attempt, Stop: s.stop,
 		}
 	}
 	return out

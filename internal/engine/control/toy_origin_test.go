@@ -5,7 +5,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -88,7 +87,7 @@ func newFilmingToy(t *testing.T) *filmingToy {
 		t.Fatal(err)
 	}
 	random := rng.New(7)
-	tw := &filmingToy{key: signed.NewKey(random, "films")}
+	tw := &filmingToy{key: signed.NewKey(random, "films", base64.URLEncoding)}
 	tw.Shell, tw.held, err = engine.New(engine.Config{
 		Clock: stepFrom(t, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)), Rand: random, Blobs: store,
 		Domains: func() []eventlog.Domain {
@@ -135,7 +134,7 @@ func (tw *filmingToy) sendOn(r *http.Request, door string) (origin.Answer, error
 			continue
 		}
 		film := all.last[door].String()
-		at := origin.URL(r, "") + "/films/" + film + "?" + url.Values{"key": {hex.EncodeToString(tw.key.Sign(film))}}.Encode()
+		at := origin.URL(r, "") + "/films/" + film + "?" + url.Values{"key": {tw.key.Sign(film)}}.Encode()
 		return func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Location", at)
 			w.WriteHeader(http.StatusFound)
@@ -147,9 +146,8 @@ func (tw *filmingToy) sendOn(r *http.Request, door string) (origin.Answer, error
 // film streams what a signed address leads to.
 func (tw *filmingToy) film(r *http.Request) (origin.Answer, error) {
 	film := strings.TrimPrefix(r.URL.Path, "/films/")
-	key, err := hex.DecodeString(r.URL.Query().Get("key"))
-	if err != nil || !tw.key.Good(film, key) {
-		return gone, nil //nolint:nilerr // a refusal is an answer
+	if !tw.key.Good(film, r.URL.Query().Get("key")) {
+		return gone, nil
 	}
 	store, err := tw.Blobs()
 	if err != nil {

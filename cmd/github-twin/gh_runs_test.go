@@ -23,7 +23,7 @@ type ghRun struct {
 
 // runCases: run list, run view and workflow list of acme/api's two workflow runs, on
 // #11's head, against REST (card 305).
-func runCases(g *ghViewer) []ghCase {
+func runCases(g *ghViewer) []ghCase { //nolint:funlen // a table
 	in := func(args ...string) []string { return append(args, "-R", world.RepoAPI) }
 	if g.login == world.AppBot { // it has no actions:read
 		return []ghCase{{args: in("run", "list"), fails: byIntegration}, {args: in("workflow", "list"), fails: byIntegration}}
@@ -73,6 +73,9 @@ func runCases(g *ghViewer) []ghCase {
 			wantGhOutput(g, out, latest.HeadBranch, world.RepoAPI+"#11", "build in", "lint in", latest.HTMLURL)
 		}},
 		{args: in("run", "view", id, "--verbose"), check: func(g *ghViewer, out string) { wantGhOutput(g, out, "Run go test ./...", "Run golangci-lint") }},
+		{args: in("run", "view", id, "--log"), check: func(g *ghViewer, out string) {
+			wantGhOutput(g, out, "build\tSet up job\t", "build\tRun go test ./...\t", "Z ok", "lint\tRun golangci-lint\t", "Z ##[group]Run golangci-lint run")
+		}},
 		{args: in("run", "view", id, "--json", "databaseId,jobs"), check: func(g *ghViewer, out string) {
 			got := decode[ghRun](g, out)
 			names := make([]string, 0, len(got.Jobs))

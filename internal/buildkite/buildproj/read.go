@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/opencontainers/go-digest"
+
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
@@ -41,6 +43,7 @@ type Build struct {
 // Job is a job of a build.
 type Job struct {
 	ID, BuildID    int64
+	Number         int // what events name it by
 	UUID, StepUUID string
 	Kind           steps.Kind
 	// Key, Label, Command, ArtifactPaths and SkipReason are nil where the step has
@@ -55,8 +58,10 @@ type Job struct {
 	SoftFailed  bool
 	Unblockable bool
 
-	// Taken is that an agent has or had it.
+	// Taken is that an agent has or had it, and Agent its ID, or nil if nobody said
+	// which.
 	Taken                bool
+	Agent                *int64
 	ExitStatus           *int
 	Signal, SignalReason *string
 
@@ -187,8 +192,9 @@ func (r *Reader) builds(ctx context.Context, c conditions, page projection.PageA
 }
 
 const (
-	jobColumns = `j.id, j.uuid, j.build_id, j.step_uuid, j.kind, j.step_key, j.label, j.command, j.agents, j.artifact_paths, j.priority, j.skip_reason,
-		c.uuid, q.uuid, j.state, j.rest_state, j.soft_failed, j.unblockable, j.accepted_at IS NOT NULL, j.exit_status, j.signal, j.signal_reason,
+	jobKey     = `j.id`
+	jobColumns = `j.id, j.uuid, j.build_id, j.number, j.step_uuid, j.kind, j.step_key, j.label, j.command, j.agents, j.artifact_paths, j.priority, j.skip_reason,
+		c.uuid, q.uuid, j.state, j.rest_state, j.soft_failed, j.unblockable, j.accepted_at IS NOT NULL, j.agent_id, j.exit_status, j.signal, j.signal_reason,
 		j.created_at, j.runnable_at, j.started_at, j.finished_at`
 	fromJobs = `FROM jobs j LEFT JOIN clusters c ON c.id = j.cluster_id LEFT JOIN queues q ON q.id = j.queue_id`
 )
@@ -198,8 +204,8 @@ func scanJob(scan func(dest ...any) error) (Job, error) {
 		j      Job
 		agents string
 	)
-	if err := scan(&j.ID, &j.UUID, &j.BuildID, &j.StepUUID, &j.Kind, &j.Key, &j.Label, &j.Command, &agents, &j.ArtifactPaths, &j.Priority, &j.SkipReason,
-		&j.Cluster, &j.Queue, &j.State, &j.REST, &j.SoftFailed, &j.Unblockable, &j.Taken, &j.ExitStatus, &j.Signal, &j.SignalReason,
+	if err := scan(&j.ID, &j.UUID, &j.BuildID, &j.Number, &j.StepUUID, &j.Kind, &j.Key, &j.Label, &j.Command, &agents, &j.ArtifactPaths, &j.Priority, &j.SkipReason,
+		&j.Cluster, &j.Queue, &j.State, &j.REST, &j.SoftFailed, &j.Unblockable, &j.Taken, &j.Agent, &j.ExitStatus, &j.Signal, &j.SignalReason,
 		orgproj.Time(&j.CreatedAt), pipeproj.MaybeTime(&j.RunnableAt), pipeproj.MaybeTime(&j.StartedAt), pipeproj.MaybeTime(&j.FinishedAt)); err != nil {
 		return j, err
 	}
@@ -221,7 +227,7 @@ func (r *Reader) JobsOf(ctx context.Context, builds []int64, atWork bool) (map[i
 		paused = ` AND q.paused_at IS NULL`
 	}
 	all, err := projection.QueryAll(ctx, db, func(r *sql.Rows) (Job, error) { return scanJob(r.Scan) },
-		`SELECT `+jobColumns+` `+fromJobs+` WHERE j.build_id IN (SELECT value FROM json_each(?))`+paused+` ORDER BY j.build_id, j.number`, pipeproj.IDs(builds))
+		`SELECT `+jobColumns+` `+fromJobs+` WHERE j.build_id IN (SELECT value FROM json_each(?))`+paused+` ORDER BY j.build_id, j.place, j.number`, pipeproj.IDs(builds))
 	if err != nil {
 		return nil, fmt.Errorf("jobs: %w", err)
 	}
@@ -245,14 +251,60 @@ func (r *Reader) Jobs(ctx context.Context, build int64, f JobFilter, page projec
 	if f.Key != "" {
 		c.and(`j.step_key = ?`, f.Key)
 	}
-	return list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: c.where, Args: c.args, ID: `j.id`, Page: page, Scan: scanJob})
+	return list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: c.where, Args: c.args, Key: `j.place`, ID: jobKey, Page: page, Scan: scanJob})
+}
+
+// JobByID is the job with an ID, or orgproj.ErrNotFound.
+func (r *Reader) JobByID(ctx context.Context, id int64) (Job, error) {
+	return only(list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: []string{`j.id = ?`}, Args: []any{id}, ID: jobKey, Page: projection.PageArgs{Size: 1}, Scan: scanJob}))
+}
+
+// LogPart is a piece of a job's log, as one event told it.
+type LogPart struct {
+	Digest    digest.Digest
+	Size      int64
+	WrittenAt time.Time
+}
+
+// Log is the pieces of a job's log so far, in order: none for one that is empty.
+func (r *Reader) Log(ctx context.Context, job int64) ([]LogPart, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("a log: %w", err)
+	}
+	out, err := projection.QueryAll(ctx, db, func(r *sql.Rows) (LogPart, error) {
+		var p LogPart
+		return p, r.Scan(&p.Digest, &p.Size, orgproj.Time(&p.WrittenAt))
+	}, `SELECT digest, size, written_at FROM log_parts WHERE job_id = ? ORDER BY id`, job)
+	if err != nil {
+		return nil, fmt.Errorf("a log: %w", err)
+	}
+	return out, nil
+}
+
+// Env is the variables of a job that somebody wrote, as JSON objects and each over those
+// before it: its pipeline's configuration's, its build's, its build's uploads' and its
+// step's. One that there is none of is nil.
+func (r *Reader) Env(ctx context.Context, job int64) ([]json.RawMessage, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("an environment: %w", err)
+	}
+	out := make([]json.RawMessage, 4)
+	_, err = projection.QueryAll(ctx, db, func(r *sql.Rows) (any, error) {
+		return nil, r.Scan((*[]byte)(&out[0]), (*[]byte)(&out[1]), (*[]byte)(&out[2]), (*[]byte)(&out[3]))
+	}, `SELECT b.pipeline_env, b.env, iif(j.started_at IS NULL, b.uploads_env, j.uploads_env), j.env FROM jobs j JOIN builds b ON b.id = j.build_id WHERE j.id = ?`, job)
+	if err != nil {
+		return nil, fmt.Errorf("an environment: %w", err)
+	}
+	return out, nil
 }
 
 // Job is an organisation's job with a UUID, or orgproj.ErrNotFound.
 func (r *Reader) Job(ctx context.Context, organization int64, uuid string) (Job, error) {
 	return only(list(ctx, r, projection.Spec[Job]{
 		Select: jobColumns, From: fromJobs + ` JOIN builds b ON b.id = j.build_id`, Where: []string{`b.organization_id = ?`, `j.uuid = ?`}, Args: []any{organization, uuid},
-		ID: `j.id`, Page: projection.PageArgs{Size: 1}, Scan: scanJob,
+		ID: jobKey, Page: projection.PageArgs{Size: 1}, Scan: scanJob,
 	}))
 }
 

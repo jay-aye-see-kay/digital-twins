@@ -8,12 +8,14 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
@@ -23,7 +25,14 @@ import (
 // New returns the twin's HTTP handler. apiURL, if not empty, is the origin that the
 // API's own addresses are rooted at, in place of the one each request reached.
 func New(t *twin.Twin, apiURL string) (http.Handler, error) {
-	api, err := rest.New(t.Clock(), rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines(), Builds: t.Builds()}, t.Limits(), t.Writer(), apiURL)
+	blobs, err := t.Blobs()
+	if err != nil && !errors.Is(err, engine.ErrNoBlobs) {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	api, err := rest.New(rest.Config{
+		Clock: t.Clock(), Read: rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines(), Builds: t.Builds()}, Limits: t.Limits(), Writer: t.Writer(),
+		Blobs: blobs, Links: t.Links(), URL: apiURL,
+	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}

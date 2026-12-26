@@ -18,6 +18,7 @@ type operation struct {
 	public    bool // needs no token
 	uncounted bool // counts against no rate limit
 	served    bool // listed in served.txt
+	byHand    bool // as one that isn't generated (hands)
 	// query is the parameters that a served one takes; name[*] is for any key.
 	query []string
 }

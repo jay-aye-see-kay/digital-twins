@@ -21,16 +21,15 @@ type Tickets struct{ key signed.Key }
 
 // NewTickets are a registry's, whose name keeps them from another's.
 func NewTickets(random *rng.Source, name string) Tickets {
-	return Tickets{signed.NewKey(random, name+" blob tickets")}
+	return Tickets{signed.NewKey(random, name+" blob tickets", base64.RawURLEncoding)}
 }
 
 // Path is a blob's path and query, below the origin's root.
 func (t Tickets) Path(d digest.Digest) string {
-	return BlobsPath + d.String() + "?" + url.Values{"ticket": {base64.RawURLEncoding.EncodeToString(t.key.Sign(d.String()))}}.Encode()
+	return BlobsPath + d.String() + "?" + url.Values{"ticket": {t.key.Sign(d.String())}}.Encode()
 }
 
 // Good is whether the ticket is the digest's.
 func (t Tickets) Good(d digest.Digest, ticket string) bool {
-	mac, err := base64.RawURLEncoding.DecodeString(ticket)
-	return err == nil && t.key.Good(d.String(), mac)
+	return t.key.Good(d.String(), ticket)
 }

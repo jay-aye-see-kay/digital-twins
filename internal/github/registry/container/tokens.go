@@ -34,7 +34,7 @@ type scope struct {
 
 // newTokens draws a key of its own from the seed.
 func newTokens(random *rng.Source) *tokens {
-	return &tokens{key: signed.NewKey(random, "container registry tokens"), grants: map[string]grant{}}
+	return &tokens{key: signed.NewKey(random, "container registry tokens", base64.RawURLEncoding), grants: map[string]grant{}}
 }
 
 // issue is the token for a grant: an HMAC of it, so the same seed and the same
@@ -45,7 +45,7 @@ func (t *tokens) issue(g grant) string {
 	for _, s := range g.scopes {
 		_, _ = fmt.Fprintf(&text, " %q %t %t", s.name, s.pull, s.push)
 	}
-	token := base64.RawURLEncoding.EncodeToString(t.key.Sign(text.String()))
+	token := t.key.Sign(text.String())
 	t.grants[token] = g
 	return token
 }

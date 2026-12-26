@@ -64,7 +64,7 @@ func (o Origin) Run(w http.ResponseWriter, r *http.Request, decide Decide) {
 }
 
 // Holding is next, run holding the twin: what it writes is kept in a Buffer, and sent
-// when the twin is let go. It may read the request's body, so that has to be in memory
+// when the twin is let go, or what it left for Later. It may read the request's body, so that has to be in memory
 // already (control.ReadBody).
 func (o Origin) Holding(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -74,7 +74,7 @@ func (o Origin) Holding(next http.Handler) http.Handler {
 			if r.Method == http.MethodHead {
 				b.DropBody()
 			}
-			return func(w http.ResponseWriter, _ *http.Request) { b.Send(w) }, nil
+			return b.Send, nil
 		})
 	})
 }

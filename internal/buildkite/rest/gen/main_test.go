@@ -59,8 +59,8 @@ func TestTrimEveryOperation(t *testing.T) {
 		}
 	}
 	for _, p := range spec.Components.Schemas["Agent"].Properties {
-		if p.Name == "job" && p.Schema.Ref == "" {
-			t.Errorf("an agent's job is %+v, and ogen's code of it doesn't compile", p.Schema)
+		if p.Name == "job" && (!p.Schema.Nullable || p.Schema.AllOf[0].Ref != "#/components/schemas/AgentJob") {
+			t.Errorf("an agent's job is %+v, which can't be null or holds an agent again", p.Schema)
 		}
 	}
 }
@@ -85,21 +85,22 @@ func TestServedList(t *testing.T) {
 	t.Parallel()
 	_, desc := description(t)
 	for _, c := range []struct {
-		text string
-		ids  int
-		err  error
+		text      string
+		ids, hand int
+		err       error
 	}{
-		{"# a comment\n\nuser/get-current-user\n", 1, nil},
-		{"user/get-current-user\n# again\nuser/get-current-user\n", 0, ErrServed},
-		{"user/get-somebody\n", 0, ErrServed},
+		{"# a comment\n\nuser/get-current-user\n", 1, 0, nil},
+		{"user/get-current-user\njobs/get-job-log by hand\n", 2, 1, nil},
+		{"user/get-current-user\n# again\nuser/get-current-user\n", 0, 0, ErrServed},
+		{"user/get-somebody\n", 0, 0, ErrServed},
 	} {
 		file := filepath.Join(t.TempDir(), "served.txt")
 		if err := os.WriteFile(file, []byte(c.text), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		ids, err := readServed(file, desc.Operations)
-		if len(ids) != c.ids || !errors.Is(err, c.err) {
-			t.Errorf("%q: %v, %v", c.text, ids, err)
+		ids, hand, err := readServed(file, desc.Operations)
+		if len(ids) != c.ids || len(hand) != c.hand || !errors.Is(err, c.err) {
+			t.Errorf("%q: %v, %v, %v", c.text, ids, hand, err)
 		}
 	}
 }

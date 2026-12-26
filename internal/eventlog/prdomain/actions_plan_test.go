@@ -123,7 +123,7 @@ func playPlan(t *testing.T, p prdomain.Plan, ends map[string]prdomain.CheckConcl
 		}
 		switch {
 		case ok && born != "":
-			jobs[next] = prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSkipped}
+			jobs[next] = prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSkipped, Unexpanded: true}
 			names = append(names, "["+cmp.Or(p[next-1].MatrixName, p[next-1].Name)+"]")
 		case ok:
 			jobs[next] = prdomain.SuiteRun{Status: prdomain.CheckQueued}
@@ -202,7 +202,7 @@ func TestPlanMatrixCancelledUnexpanded(t *testing.T) {
 	p := plan("a", "m/1: a", "m/2: a", "z: m")
 	made := prdomain.RunJobs{
 		1: {Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess},
-		2: {Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionCancelled},
+		2: {Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionCancelled, Unexpanded: true},
 	}
 	if place, born, ok := p.Next(made, prdomain.StopNone); place != 4 || born != prdomain.ConclusionSkipped || !ok {
 		t.Errorf("next: %d, %q, %v, want z skipped", place, born, ok)
@@ -275,6 +275,7 @@ func TestPlanStatus(t *testing.T) {
 	const queued, running = prdomain.CheckQueued, prdomain.CheckInProgress
 	is := func(s prdomain.CheckStatus) prdomain.SuiteRun { return prdomain.SuiteRun{Status: s} }
 	ended := prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess}
+	copied := prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess, Copied: true}
 	skip := prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSkipped}
 	for _, c := range []struct {
 		name string
@@ -289,6 +290,8 @@ func TestPlanStatus(t *testing.T) {
 		{"one ended, one queued", prdomain.RunJobs{1: ended, 2: is(queued)}, queued},
 		{"one ended, the next not made", prdomain.RunJobs{1: ended, 2: ended}, running},
 		{"one skipped, the next not made", prdomain.RunJobs{1: skip}, queued},
+		{"run again, one copied", prdomain.RunJobs{1: copied}, queued},
+		{"run again, one copied and one ended", prdomain.RunJobs{1: copied, 2: ended}, running},
 	} {
 		if s, k := plan("a", "b", "c: a b").State(c.made, prdomain.StopNone); s != c.want || k != "" {
 			t.Errorf("%s: %s %q, want %s", c.name, s, k, c.want)

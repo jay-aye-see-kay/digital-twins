@@ -74,7 +74,8 @@ type CheckRunFilter struct {
 	// All keeps every run (filter=all). Otherwise (latest, the default)
 	// only the newest run of each name in each suite is kept, before the
 	// other filters (believed: "latest returns the most recent check runs";
-	// a rerun hides the run it replaced).
+	// a rerun hides the run it replaced), and of a workflow run only its latest
+	// attempt's jobs.
 	All bool
 	// AppID keeps the runs of that App (app_id); 0 keeps all.
 	AppID int64
@@ -129,6 +130,9 @@ func (e *env) app(ctx context.Context, id int64, apps map[int64]orgproj.App) (or
 // checkRuns reads the runs a condition on c keeps, newest first, applying
 // the filter.
 func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args ...any) ([]CheckRun, error) {
+	if !f.All {
+		cond = `c.superseded = 0 AND ` + cond
+	}
 	rows, err := queryAll(ctx, e.db, scanCheckRun, `SELECT `+checkRunColumns+` FROM check_runs c WHERE `+cond+` ORDER BY c.id DESC`, args...)
 	if err != nil {
 		return nil, err

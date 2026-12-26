@@ -45,8 +45,8 @@ type CheckSuite struct {
 	LatestRunsCount int
 	// UpdatedAt moves with its runs and rerequests (believed).
 	CreatedAt, UpdatedAt time.Time
-	// WorkflowRun is the workflow run attempt a GitHub Actions suite is
-	// (card 146), nil for another App's suite.
+	// WorkflowRun is the workflow run a GitHub Actions suite is, in its latest
+	// attempt (but in WorkflowRunAttempt's), nil for another App's suite.
 	WorkflowRun *WorkflowRun
 }
 
@@ -106,11 +106,11 @@ func (e *env) suitesOf(ctx context.Context, rows []checkSuiteRow) ([]CheckSuite,
 	for i, x := range rows {
 		suites[i] = x.suite.ID
 	}
-	runs, err := suiteRuns(ctx, e.db, suites)
+	runs, err := suiteRuns(ctx, e.db, suites, latestAttempt)
 	if err != nil {
 		return nil, err
 	}
-	workflowRuns, err := e.workflowRuns(ctx, suites)
+	workflowRuns, err := e.workflowRuns(ctx, suites, latestAttempt)
 	if err != nil {
 		return nil, err
 	}
@@ -133,8 +133,16 @@ type suiteRunsNow struct {
 	names  map[string]bool
 }
 
-// suiteRuns are the check runs of each of the suites.
-func suiteRuns(ctx context.Context, q projection.Querier, suites []int64) (map[int64]*suiteRunsNow, error) {
+// latestAttempt asks for the latest attempt of each workflow run, whatever its number.
+const latestAttempt = 0
+
+// suiteRuns are the check runs of each of the suites, of a workflow run those of one
+// attempt.
+func suiteRuns(ctx context.Context, q projection.Querier, suites []int64, attempt int) (map[int64]*suiteRunsNow, error) {
+	of := `c.superseded = 0 AND ?1 = 0`
+	if attempt != latestAttempt {
+		of = `c.attempt = ?1`
+	}
 	out := make(map[int64]*suiteRunsNow, len(suites))
 	for _, id := range suites {
 		out[id] = &suiteRunsNow{jobs: prdomain.RunJobs{}, names: map[string]bool{}}
@@ -147,7 +155,7 @@ func suiteRuns(ctx context.Context, q projection.Querier, suites []int64) (map[i
 			run        prdomain.SuiteRun
 			conclusion sql.NullString
 		)
-		if err := rows.Scan(&suite, &name, &place, &run.Status, &conclusion); err != nil {
+		if err := rows.Scan(&suite, &name, &place, &run.Status, &conclusion, &run.Copied, &run.Unexpanded); err != nil {
 			return struct{}{}, scanErr(err)
 		}
 		run.Conclusion = prdomain.CheckConclusion(conclusion.String)
@@ -162,8 +170,9 @@ func suiteRuns(ctx context.Context, q projection.Querier, suites []int64) (map[i
 			}
 		}
 		return struct{}{}, nil
-	}, `SELECT c.suite_id, c.name, c.job, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, CASE WHEN `+staleNow+` THEN 'stale' ELSE c.conclusion END
-		FROM check_runs c WHERE c.suite_id IN `+inList+` ORDER BY c.id DESC`, idList(suites))
+	}, `SELECT c.suite_id, c.name, c.job, CASE WHEN `+staleNow+` THEN 'completed' ELSE c.status END, CASE WHEN `+staleNow+` THEN 'stale' ELSE c.conclusion END,
+			c.copy_of IS NOT NULL OR COALESCE(c.attempt < (SELECT wr.run_attempt FROM workflow_runs wr WHERE wr.suite_id = c.suite_id), 0) AND ?1 = 0, c.unexpanded
+		FROM check_runs c WHERE `+of+` AND c.suite_id IN (SELECT value FROM json_each(?2)) ORDER BY c.id DESC`, attempt, idList(suites))
 	return out, err
 }
 

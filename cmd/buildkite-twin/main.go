@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
@@ -40,16 +41,16 @@ var version = "dev"
 // ErrUsage means a flag or an environment variable has a bad value.
 var ErrUsage = command.ErrUsage
 
-// randomSeed is the engine's: nothing of this twin draws from it yet, so there is no
-// flag for it.
+// randomSeed is the engine's. Only the key of the artifacts' links is drawn from it,
+// which nobody has to choose, so there is no flag for it.
 const randomSeed = 1
 
 // options is everything the command line decides.
 type options struct {
 	command.Seeded
 
-	addr, apiURL string
-	version      bool
+	addr, apiURL, blobDir string
+	version               bool
 }
 
 // parseOptions reads flags, each defaulting to its environment variable
@@ -61,6 +62,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8081"), "address to listen on (env BUILDKITE_TWIN_ADDR)")
 	fs.StringVar(&o.apiURL, "api-url", env.Or("API_URL", ""), "origin the API's addresses in bodies and Link headers are rooted at; default the origin each request reached (env BUILDKITE_TWIN_API_URL)")
+	fs.StringVar(&o.blobDir, "blob-dir", env.Or("BLOB_DIR", ""), "directory the logs and artifacts too large for the event log are kept in; default a temporary directory removed on exit (env BUILDKITE_TWIN_BLOB_DIR)")
 	fs.BoolVar(&o.version, "version", false, "print the version and exit")
 	if err := o.Parse(fs, args, env); err != nil {
 		return options{}, err //nolint:wrapcheck // ErrUsage, which says what
@@ -68,8 +70,8 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	return o, nil
 }
 
-func (o options) newTwin(stderr io.Writer) (*twin.Twin, error) {
-	cfg := twin.Config{Rand: rng.New(randomSeed), Logger: command.Logger(stderr)}
+func (o options) newTwin(stderr io.Writer, blobs *blob.Store) (*twin.Twin, error) {
+	cfg := twin.Config{Blobs: blobs, Rand: rng.New(randomSeed), Logger: command.Logger(stderr)}
 	var seed []byte
 	var err error
 	if o.SeedFile != "" {
@@ -100,7 +102,12 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 		_, _ = fmt.Fprintf(stderr, "buildkite-twin %s\n", version)
 		return nil
 	}
-	t, err := o.newTwin(stderr)
+	blobs, cleanup, err := blob.OpenDir(o.blobDir, "buildkite-twin-blobs-")
+	if err != nil {
+		return fmt.Errorf("blob directory: %w", err)
+	}
+	defer cleanup()
+	t, err := o.newTwin(stderr, blobs)
 	if err != nil {
 		return err
 	}

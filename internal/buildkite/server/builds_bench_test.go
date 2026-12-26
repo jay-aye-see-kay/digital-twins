@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -43,7 +44,7 @@ func big(b *testing.B, seed []byte) http.Handler {
 	if err != nil {
 		b.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store(b)})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -68,10 +69,15 @@ func BenchmarkLoadBuilds(b *testing.B) {
 func BenchmarkListBuilds(b *testing.B) {
 	h := big(b, thousand(b))
 	const list = "/v2/organizations/acme/builds?per_page=100"
-	for name, path := range map[string]string{
+	benchmarkReads(b, h, map[string]string{
 		"whole": list, "last page": list + "&page=10", "no jobs": list + "&exclude_jobs=true", "neither": list + "&exclude_jobs=true&exclude_pipeline=true",
 		"filtered": list + "&state=failed&branch=m*&created_from=" + newYear().Format(time.RFC3339), "one": pipelines + "/api/builds/500",
-	} {
+	})
+}
+
+func benchmarkReads(b *testing.B, h http.Handler, paths map[string]string) {
+	b.Helper()
+	for name, path := range paths {
 		b.Run(name, func(b *testing.B) {
 			for b.Loop() {
 				w := httptest.NewRecorder()
@@ -88,4 +94,40 @@ func BenchmarkListBuilds(b *testing.B) {
 			}
 		})
 	}
+}
+
+// BenchmarkArtifacts reads pages of the 5,000 artifacts that a job can have.
+func BenchmarkArtifacts(b *testing.B) {
+	w := story.New(newYear()).User(alice, "Alice")
+	o := w.Organization("acme", "Acme", alice).Token(alice, all, orgdomain.Scopes()...).Cluster("Linux", "small").Agent("ci-1", "Linux").
+		Pipeline("API", "Linux", repo, "steps: [{command: make}]")
+	w.Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(1 << 30), RESTUser: new(1 << 30)}).Step(0)
+	build := o.Build("api", "main", "HEAD", "Try").By("ci-1").Accept(0).Start(0)
+	for n := range 5000 {
+		build.Artifact(0, fmt.Sprintf("log/%d/%d.txt", n%10, n), "text/plain", "fine")
+	}
+	seed, err := w.JSONL()
+	if err != nil {
+		b.Fatal(err)
+	}
+	const list = pipelines + "/api/builds/1/artifacts?per_page=100"
+	benchmarkReads(b, big(b, seed), map[string]string{"first": list, "last": list + "&page=50", "filtered": list + "&state=expired&path=log/7/*&page=5"})
+}
+
+// BenchmarkLargeBuild tells the progress of a build of 4,000 jobs, the most there can be.
+func BenchmarkLargeBuild(b *testing.B) {
+	w := story.New(newYear()).User(alice, "Alice")
+	o := w.Organization("acme", "Acme", alice).Cluster("Linux", "small").Pipeline("API", "Linux", repo, "steps:\n"+strings.Repeat("  - {command: make test, agents: {queue: small}}\n", 4000))
+	build := o.Build("api", "main", "HEAD", "Try")
+	for job := range 100 {
+		build.Run(job, 0)
+	}
+	seed, err := w.JSONL()
+	if err != nil {
+		b.Fatal(err)
+	}
+	for b.Loop() {
+		big(b, seed)
+	}
+	b.ReportMetric(float64(b.Elapsed().Milliseconds())/float64(b.N)/300, "ms/event")
 }

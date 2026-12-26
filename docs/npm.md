@@ -360,14 +360,14 @@ Built: `internal/npmdoc`, which both twins may import, and which a lint rule let
 
 ### What a third twin shares
 
-Built, and used by both twins: what npm's stands on is in [the engine](server.md#the-engine).
+Built. Both twins stand on each but for `control.Beside` and `internal/restdesc`, which are Buildkite's alone so far, and `Holding`: GitHub's API has [a wrapper of its own](server.md#answering) around the same `Buffer`.
 
 | Piece | Where | For npm's twin |
 | --- | --- | --- |
 | Deciding while holding the twin, and streaming without it; a stored blob as an answer | `origin.Origin.Run`, `Blob`, `Whole` ([answering](server.md#answering)) | A tarball, which npm serves itself (O078), and a publish's body. GitHub's count of requests, request ID and faults (`registry.Origin.Front`) stay GitHub's |
 | An answer held in memory | `origin.Origin.Holding`, `origin.Buffer` | Everything small, on both origins |
 | `/_twin` beside an API | `control.Beside` | The registry's origin. `control.ReadBody` holds 32 MB at most and reads all of it first, so it can't be around a publish |
-| Signed addresses | `signed.Key` | None planned |
+| Signed addresses | `signed.Key` | None planned: a tarball needs no redirect |
 | Flags of the seed and the clock, and the stop | `command.Seeded`, `command.Serve` ([a twin's command](server.md#a-twins-command)) | Two `Server`s, one for each origin |
 | A story's log and cursor | `storyline.Line` | Under its builder |
 | A description, and bodies held against it | `internal/restdesc` | Both files: npm's, and [ours](#the-description) |

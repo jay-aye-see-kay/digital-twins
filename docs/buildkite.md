@@ -1,6 +1,6 @@
 # Buildkite twin
 
-> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), of which [who there is, their tokens and the REST API's frame](#what-is-built), [the reader of steps](#reading-steps), [clusters, queues and pipelines](#clusters-queues-and-pipelines), and [builds and jobs](#builds-and-jobs) are built: what a twin of Buildkite Pipelines on this engine is to be. The decisions for the owner, then what is built, the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
+> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), of which [who there is, their tokens and the REST API's frame](#what-is-built), [the reader of steps](#reading-steps), [clusters, queues and pipelines](#clusters-queues-and-pipelines), [builds and jobs](#builds-and-jobs), and [agents as told, with what they upload, their logs and artifacts](#agents-logs-and-artifacts) are built: what a twin of Buildkite Pipelines on this engine is to be. The decisions for the owner, then what is built, the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
 
 It is the design [card 249](../tasks/ready/249-design-buildkite-twin.md) asked for, after the exploration in [more twins](../tasks/ideas/more-twins.md). Doing it together with [GitHub Actions](actions.md) is [the CI plan](ci-plan.md), which has both designs' decisions in one list. The cards are [Buildkite cards](../tasks/backlog/buildkite-cards.md).
 
@@ -91,7 +91,7 @@ Each was accepted as recommended on 2026-12-26.
 
 ## What is built
 
-`buildkite-twin` serves the operations of [`served.txt`](../internal/buildkite/rest/served.txt): the user, the token and its revocation, organisations, clusters, queues with their creation, pause and resumption, all of pipelines but `add-webhook` and the state of GitHub's webhooks, builds with their creation and cancellation, and jobs, to read. Every other documented endpoint answers a 501 that names it.
+`buildkite-twin` serves the operations of [`served.txt`](../internal/buildkite/rest/served.txt): the user, the token and its revocation, organisations, clusters, queues with their creation, pause and resumption, all of pipelines but `add-webhook` and the state of GitHub's webhooks, builds with their creation and cancellation, jobs to read, with their logs and environment, agents with their pause, resumption and stop, and artifacts with their download and deletion. Every other documented endpoint answers a 501 that names it.
 
 ### Running it
 
@@ -111,17 +111,23 @@ A build's jobs are played by posting what an agent would report ([the events](#b
 
     curl -X POST http://127.0.0.1:8081/_twin/events -d '{"actor":"twin","type":"job_accepted","payload":{"organization":"acme","pipeline":"api","build":1,"job":0}}'
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `-addr` (default `127.0.0.1:8081`, so that both can run), `-seed-file`, `-clock`, `-clock-start`, `-clock-step`, `-api-url` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and what was dropped. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). There are no fault rules, consistency settings, webhooks or blob store yet, and their endpoints are a 404, or a 501 for a blob's bytes.
+[Its log](#a-jobs-log) can come with its end:
+
+    curl -X POST http://127.0.0.1:8081/_twin/events -d '{"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":1,"job":0,"exit_status":0,"log":"--- Tests\nok\n"}}'
+
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `-addr` (default `127.0.0.1:8081`, so that both can run), `-seed-file`, `-clock`, `-clock-start`, `-clock-step`, `-api-url`, `-blob-dir` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and what was dropped. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). What a log or an artifact has over 64 KiB is in the engine's [blob store](packages.md#the-blob-store), and `/_twin/blobs` puts and lists it there. There are no fault rules, consistency settings, webhooks or runner rules yet, and their endpoints are a 404.
 
 | Package | Has |
 | --- | --- |
 | `internal/buildkite/orgdomain`, `orgproj` | Who there is: the events and their rules, and their tables and reads. A later domain is a pair like it, listed in `twin.Domains` and `twin.Modules` |
 | `internal/buildkite/pipedomain`, `pipeproj` | [Clusters, queues and pipelines](#clusters-queues-and-pipelines), a pair like it |
-| `internal/buildkite/builddomain`, `buildproj` | [Builds and jobs](#builds-and-jobs), another |
+| `internal/buildkite/builddomain`, `buildproj` | [Builds and jobs](#builds-and-jobs), and their [agents, logs and artifacts](#agents-logs-and-artifacts), another |
+| `internal/buildkite/joblog` | A job's log, read from its blobs and written in each form as it is read |
+| `internal/buildkite/links` | The signed addresses of artifacts |
 | `internal/buildkite/jobs` | The one function that says what a build and its jobs are doing |
 | `internal/buildkite/twin` | The engine with the domains, the readers and the counts of requests |
 | `internal/buildkite/rest` | The API ([serving an operation](#serving-an-operation)) |
-| `internal/buildkite/steps` | [Reading steps](#reading-steps), of a pipeline's configuration so far |
+| `internal/buildkite/steps` | [Reading steps](#reading-steps), of a pipeline's configuration and of an upload |
 | `internal/buildkite/ids`, `ratelimit` | [IDs](#derived-state), [rate limits](#rate-limits) |
 | `internal/buildkite/server`, `cmd/buildkite-twin` | HTTP, flags |
 | `internal/buildkite/story` | The story builder, for tests and seeds |
@@ -158,7 +164,7 @@ To add to it, write a chapter and put it last in `Base`, on a later day: an ID i
 | `api_token_revoked` | `token` | By the token's user alone [B10], or the harness. For good |
 | `rate_limits_set` | `organization`, `rest`, `rest_user` | By the harness alone |
 
-- **An actor is an email address** (twin). Buildkite's users have no login, and what REST shows of who did something is a name and an address. The harness is `twin`, which is no address. An agent's name will need a form of its own.
+- **An actor is an email address** (twin). Buildkite's users have no login, and what REST shows of who did something is a name and an address. The harness is `twin`, which is no address, and an agent `agent:acme/ci-1`: its organisation and [its name](#agents). No user's address may begin so.
 - **A token is kept as it is written**: any word, not only one that begins `bkua_` as Buildkite's do [B59]. They are fixtures, never real.
 - **What a user loses with their membership** isn't there, as nothing removes a member yet. Nor is an organisation without an active plan, which the API leaves out [B1].
 
@@ -211,10 +217,10 @@ Each has the `organization` too, and names a pipeline by its slug at that point 
 | --- | --- | --- |
 | `build_created` | `commit`, `branch`, `message`, `source`, `author`, `env`, `meta_data`, `clean_checkout`, `ignore_pipeline_branch_filters` | By a member, never the harness, as a build's creator is a user with an ID. `source` is `api` unless it says `ui`, `webhook` or `schedule`, so a build made over REST and a told one are the same event. `author` is a member's address, shown as the creator |
 | `build_canceled` | `reason` | By a member, while REST shows the build as `scheduled`, `running` or `failing` [B2]. `user_canceled_via_api`, or `user_canceled_via_ui` [B38] |
-| `job_accepted`, `job_started` | `job` | By the harness, until there are agents. In that order, of a job that is `scheduled` in a queue that isn't paused. Whether the job was the next in line isn't checked |
-| `job_finished` | `job`, `exit_status`, `signal`, `signal_reason` | As above. A status from -1 to 255 [B31]. One that the step's `retry.automatic` would retry is refused by name |
+| `job_accepted`, `job_started` | `job` | By the [agent](#agents) that takes the job or by the harness, which then says of no agent that it did. In that order, of a job that is `scheduled` in a queue that isn't paused. Whether the job was the next in line isn't checked |
+| `job_finished` | `job`, `exit_status`, `signal`, `signal_reason`, `log` | By the agent that has the job or by the harness. A status from -1 to 255 [B31]. `log` is what [the log](#a-jobs-log) had that wasn't told before. One that the step's `retry.automatic` would retry is refused by name |
 
-Each has the `organization`, the `pipeline`'s slug at that point of the log and, but for the first, the `build`'s number. A `job` is its place in the build, from 0, in the order the jobs were made (twin), and has to be said. Its queue stays that of the cluster the pipeline was in when the build was made, and paused or not as that one is. A build's steps are its pipeline's configuration when it is made, and a later change leaves them alone.
+Each has the `organization`, the `pipeline`'s slug at that point of the log and, but for the first, the `build`'s number. **A `job` is its number** in the build, from 0, in the order the jobs were made (twin), and has to be said. It says nothing of where the job is listed, which an [upload](#uploads-of-steps) decides, and no other job ever has it. A build keeps the cluster that its pipeline was in when it was made, for its queues, its uploads and its agents. A build's steps are its pipeline's configuration when it is made, and a later change leaves them alone.
 
 **One function**, `jobs.Plan.Derive` (`internal/buildkite/jobs`), takes the steps and what was reported of each job, and gives each job's state, the build's and its `blocked_state`. It remembers nothing. A test takes random builds from beginning to end beside a second, slower telling of the same rules. The projection keeps what it says in the rows of the build and its jobs, and derives a build again only when an event is about it, so no list works anything out; another test compares the rows with the function after every event. When a state was reached is the time of the event that brought it about.
 
@@ -227,6 +233,8 @@ Each has the `organization`, the `pipeline`'s slug at that point of the log and,
 - **A named dependency that failed or can never run** stops the step, unless `allow_failure`, or else `allow_dependency_failure`, lets it by [B28]. A wait's `continue_on_failure` does as well (believed). On a step with no `depends_on`, `allow_dependency_failure` does nothing (believed): it can be added "to any step that has dependencies" [B28], which may mean those on a wait or a block too.
 - **What satisfies**: a job that passed, one that failed softly [B32], a skipped step [B28] and an opened block.
 - **`skip`** makes a job `broken`, as the cause is inside the build, with the text as its `broken_reason` [B2]. For `skip: true` that is null (believed, K35).
+- **An uploaded step** waits for the step that uploaded it too, unless it has `depends_on`: "they will not run until the uploading step is finished" [B22]. That the step failed stops none of them (believed), as the pages have a hook of a job that fails upload another try, which runs [B40].
+- **What names a step that uploads** waits for all that it uploaded too, however far down [B28], under the same `allow_failure` (believed). A step that it uploaded itself, and that names it, doesn't wait for its siblings (believed): two such would wait for each other.
 - **A step that isn't there** "will fail" the build without running the one that waits [B28], whatever is allowed. When is believed: once every step that doesn't wait for it is over, as until then one could upload it (K38).
 - **Steps that wait for each other** are the twin's refusal: no page has them.
 
@@ -258,13 +266,94 @@ A job that waits is `blocked` if a block it waits for isn't opened, or an input 
 
 **In REST**
 
-- **A command's job** has every field of the pages' examples that isn't about retries, parallel jobs or a matrix, and those as null or false. `agent` is null until a job is taken, and then left out, as there is none to show. The log, the artifacts and the environment answer a 501.
+- **A command's job** has every field of the pages' examples that isn't about retries, parallel jobs or a matrix, and those as null or false. `agent` is null until a job is taken. Then it is the agent, in the fields of the page's example, or left out if the harness took the job and named none.
 - **A block's or an input's** has the fields of the example of an unblocked one [B3], and **a wait's**, which no page shows, its ID, key, type and state. Both have no `web_url`.
 - **The pipeline in a build** has the fields of the list's example, without its steps.
 - **The lists of builds** are the newest first. `branch` takes `*`, `branch`, `commit` and `state` take `[]`, a part of a second in a time counts, and `state` asks for the build's own state: one that is blocked is `blocked`, not what is shown of it (believed, K36). A state, a time or a flag that can't be is a 501, as no page says. How deep is too deep for the page's 400 isn't given, so it isn't answered.
-- **A build's jobs** have a cursor, in the build's order (believed). A state, a `per_page` or a cursor that can't be is a 400, in the twin's words.
+- **A build's jobs** have a cursor, in the build's order (believed). Steps that are uploaded between two pages show up in the pages after them, and nothing is shown twice. A state, a `per_page` or a cursor that can't be is a 400, in the twin's words.
 - **A build or a job that isn't there** is `No build found` (believed) or `No job found` [B3], a number that isn't one too.
 - **A pipeline's counts**: builds that are `scheduled`, and `running` or `failing`; jobs that are `scheduled`, and `running`. "Jobs waiting for agents" are the scheduled ones again (K34).
+
+### Agents, logs and artifacts
+
+An agent is told, never run: the story, or `/_twin/events`, says what it did, with the agent or the harness as the actor.
+
+```mermaid
+flowchart LR
+    c["agent_connected"] --> a["job_accepted, job_started"]
+    a --> w["job_log_written"]
+    a --> u["steps_uploaded"]
+    a --> f["artifact_uploaded"]
+    w & u & f --> e["job_finished, with a log"]
+    w & e -.->|"text, or a digest"| b[(blob store)]
+    f -.-> b
+```
+
+| Event | Payload | Rules |
+| --- | --- | --- |
+| `agent_connected` | `name`, `cluster`, `tags`, `priority`, `hostname`, `ip_address`, `version`, `os`, `arch` | By a member, who is shown as its `creator`, or by the harness, and then there is none. [Below](#agents) |
+| `agent_disconnected` | `agent` | By the agent or the harness. Not with a job, which it finishes first [B15] |
+| `agent_lost` | `agent` | By the harness, as a told agent has no heartbeat. A job it has ends with the exit status -1 [B15] |
+| `agent_stopping` | `agent`, `force` | By an administrator. With `force`, an agent that has a job is refused by name, as that cancels the job and its build [B45] |
+| `agent_paused`, `agent_resumed` | `agent`, `note`, `timeout_in_minutes` | By an administrator. 5 minutes at first, then what the last pause had, 10,080 at most [B45] [B72]. It ends by itself, off the clock |
+| `job_log_written` | `job`, `log` | What a job that runs wrote since the last time |
+| `steps_uploaded` | `job`, `definition`, `replace` | By a job that runs, in a build that isn't cancelled. [Below](#uploads-of-steps) |
+| `artifact_uploaded` | `job`, `path`, `mime_type`, `content`, or `state`, `file_size` and `sha1sum` | By a job that runs. [Below](#artifacts) |
+| `artifact_deleted` | `job`, `artifact` | By an administrator. The artifact is its number among the job's, from 0 (twin) |
+
+**A `log` and a `content`** are the text itself, or `{"digest", "size", "data"}` as [any blob](packages.md#the-blob-store) is told. A saved log has a text as a text if it is UTF-8 and at most 64 KiB, so a seed can be written and read by hand. Anything larger is put at `/_twin/blobs/{digest}` first, and named: an event whose bytes aren't there is refused, naming them, and so is a load, naming all of them.
+
+#### Agents
+
+- **A name is one agent's at a time** in an organisation (twin; Buildkite's needn't differ). One that has gone leaves its name to the next, which is another agent with its own ID.
+- **Tags are `key=value`** [B45], one of each key (twin). The `queue` one is the queue it is in, by its key, and without one the cluster's default queue. With neither it "will fail to connect" [B43].
+- **What an agent can take**: a job of its own organisation, cluster and queue, all of whose other rules its tags match, `*` and no value being any [B71], while it has no other, isn't paused and isn't stopping. Whether the job was the next in line isn't checked.
+- **`connection_state`**: `connected`; `stopping` once it is told to; then `disconnected`, or `stopped` if it was told to; or `lost`. `stopped_at` is when it was told to, as GraphQL's says [B53].
+- **In REST**, what wasn't said of an agent is left out: its host, address, version, system. `user_agent` is written as the page's example is, once the version, the system and the architecture are known (believed). `registration` is null, as agent tokens aren't modelled: "null if it can't be determined" [B45]. A pause isn't shown, as no field of the page has it. `job` is the job it has, whose own `agent` is null, as in the example.
+- **The list** has the connected and the stopping ones [B45], the newest first (believed, K40), with the page's four filters, each exact.
+- **Refusals** are the page's words [B45], and `No agent found`. Stopping one that is stopping is the 400 for one that isn't connected (believed).
+
+#### Uploads of steps
+
+- **`definition` is a text**, YAML or the JSON an agent sends (K3), read by [the reader](#reading-steps) at every load. One that can't be read or added is refused, and no event: Buildkite would answer `rejected`, and the step uploads' endpoints, which list those too, aren't served.
+- **The steps go in right after the step that uploads**, so those of a second upload come before the first's [B41].
+- **Its top level's `agents` and `priority`** are of the uploaded steps alone, and the configuration's `agents` aren't put into them (believed, K41).
+- **Its top level's `env`** is set "on each of the command steps in the pipeline that have not already started running", and on those of later uploads [B74]. So it reaches the configuration's steps, earlier uploads' and those that an agent has taken and not begun. Of two uploads that set one variable the later counts (believed, from the same page's warning). A job keeps what it had as it started.
+- **`replace`** "removes all pending steps from the build" [B40], wherever they stand: jobs that wait, are blocked, are scheduled or can never run. Those that an agent has taken, that are over, opened or skipped stay (believed but for the running and the completed ones). What is removed is gone from REST too (believed), and its key is free.
+- **Refused as Buildkite does**: a key that a step of the build has, and a build that isn't running, both with the page's words [B41]; over 500 jobs an upload, 500 uploads or 4,000 jobs a build, those removed included (believed) [B6].
+- **Refused by the twin**: steps that then wait for each other.
+
+#### A job's log
+
+Kept as the bytes it was told, in the pieces it was told in, and nothing is added or taken out: colours, the agent's timestamps (`ESC _bk;t=<ms> BEL`), a pseudo-terminal's `\r\r\n` and the marks of groups [B73].
+
+| Form | Asked for by | What it is |
+| --- | --- | --- |
+| JSON | default | `url` (the build's address of it), `content`, `size` in bytes and `header_times` [B3] |
+| Text | `.txt`, `Accept: text/plain` | The bytes as they are, with their length [B3]. Whether Buildkite makes them valid UTF-8 first, as a sentence about ranges suggests, is K42 |
+| HTML | `.html`, `Accept: text/html` | "As rendered by Terminal" [B3], whose output no page describes. So a log with no code for a terminal is its text, escaped, with line ends as `\n` (believed), and any other is a 501 that names what it has. The agent's timestamps are such codes, so most real logs are |
+
+- **`header_times`** has a time for each line that begins, after any timestamps, with `---`, `+++` or `~~~` and a space. `^^^ +++` opens the group before it and has none (believed). The time is the last timestamp before the mark, in nanoseconds as in the example; without one, when the twin was told that piece (twin).
+- **In JSON, a byte that isn't UTF-8** is `U+FFFD` (believed).
+- **A job that hasn't started, or wrote nothing**, has an empty log: `""`, 0 and no times (believed, K43). One that runs has what was told so far.
+- **`HEAD`** has the size of the stored bytes and `Accept-Ranges`, whatever the form [B3].
+- **A tail** is `Accept: text/plain` with `Range: bytes=-N`: a 206, all of it if `N` is more, however large (believed). Another form of range, or no such `Accept`, is a 400, on `log.txt` too, and an empty log a 416 [B3]. Their words are the twin's.
+- **Sent without holding the twin**, and never whole in memory: the request finds the pieces under the lock, and they are read and written after it. A piece never changes, so a log that grows meanwhile is sent as it was. One that can't be read to its end cuts the connection off, so nobody takes it for whole.
+- **Over 1,024 MiB** Buildkite cancels the job [B6], which the twin refuses by name.
+- **A wait's and a block's job** has no log, artifacts or environment: a 501, as no page says. Deleting a log isn't served: no page says what is there then.
+
+**Its environment** is "the one returned by the REST and GraphQL APIs" [B74]: the configuration's `env`, the build's, the step's and Buildkite's own, each over those before. That of the [uploads'](#uploads-of-steps) top levels "is equivalent to setting the `env` attribute on every step", so it is over the build's, and the step's own is over it (believed, K41). Buildkite's are those of the page's example, and those that B74 has as set by Buildkite and the twin knows (believed, K44); `BUILDKITE_TIMEOUT` and `BUILDKITE_PLUGINS` aren't there yet. An agent's name, ID and tags are there once one that is named has the job. A null in an `env` is a 501. As text it is sorted `KEY=value`, in double quotes where a tool such as dotenv needs them (believed).
+
+#### Artifacts
+
+- **States** [B46] [B53]: `finished` with its bytes; `new`, begun and not yet stored, and `error`, which have none and say their size and sum; `deleted`; and `expired`, 30 days after the upload [B6] [B75], off the clock. Told again of a path that is `new`, the event says how that one ended.
+- **A `path`** is from the job's directory, and has no empty segment, `.` or `..`, which a client folds away in the address of a download (twin).
+- **`sha1sum`** is worked out from bytes that are in the event, and has to be told with a digest. `mime_type` is as told. `dirname` of a file in no directory is `.` (believed).
+- **Lists** are in the order of the uploads (believed, K40), a page at a time. `state` is one of the five or a 422; `path` is exact, or has `*` for any text, a slash too (believed).
+- **Deleted**: "it will not be returned by the artifact APIs" [B46], so it is a 404 and in no list; but the same page has a filter for `state=deleted`, which finds it, and a 410 for its download (K45).
+- **A download** is a 302 whose `Location` and `url` lead to the twin itself, at `/_artifacts/…?Expires=…&Signature=…`, which needs no token and counts against no limit. It is good for 60 seconds of the clock [B46], and for that artifact alone. After that, or changed, it is a 403 in Amazon S3's XML, and of an artifact that has gone since a 404 (believed: the page's example is an address of S3's). It gives the bytes as `mime_type`, `Range` included, and to a range that isn't there S3's 416.
+- **A download of one that is `new` or `error`** is a 501. An expired one is the page's 410, with `expired_at` [B46].
+- **Over 5,000 a job, or 10 GiB**, is refused [B6].
 
 ### Serving an operation
 
@@ -283,6 +372,7 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 
 - **A body is built as an `object` and decoded into the generated type** (`represent`, `rep.go`). A field the description lacks, or a required one left out, is the twin's own 500 and never sent, so a mistake can't reach a consumer as a plausible value. It is done once for a whole body: what builds a part, such as `x.organization`, gives an `object` to put in another.
 - **A refusal is `x.fail`**, for every status, and what the twin doesn't model `x.notImplemented`.
+- **An answer that isn't one JSON body** is served by hand: ` by hand` after its name in `served.txt`, and its function in `rest.go`'s `hands`. It decides holding the twin, and leaves in `x.after` what writes the answer once the twin is let go, for as long as the client takes ([`origin.Later`](server.md#answering)).
 - **A query is read as sent** (`x.query`), once it is known to be one: what can't be read, such as `branch=100%`, and a name that no page has for the operation are a 501 before a method runs (twin, K39). The names are the description's, and `x.page` and `x.link` do the lists that have pages.
 - **A path is taken as asked**: an empty segment is a 404, not a redirect to the path without it (believed).
 - **A write reads its body with `x.body`** ([below](#a-requests-body)), asks the event for its refusals (`Resolve`, `Refusals`), which are the ones a seed is held to, and answers them with `x.refuse`. Then it appends one event as the token's user, through `Writer`, as on [the GitHub twin](event-log.md#writes).
@@ -290,7 +380,7 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 - **Dates** have milliseconds, always `.000`, but in the access token's body, whose example has none (P).
 - **CORS**: the two headers the overview gives are on every answer. It writes the first as `Access-Controller-Allow-Origin`, taken as a slip for `Access-Control-` (believed).
 
-**What generates it.** `gen` trims the description to the operations of `served.txt` (`openapi.json`) and ogen makes a server of that. The trim takes out what is done by hand: the refusals, the query parameters (ogen takes `branch` and `branch[]` for one), a path's numbers (a build number that isn't one is a 404, not ogen's error), request bodies, the headers, and every default, which the decoder would fill in. What a served operation takes in its body goes in a table of its own (`bodies_gen.go`). An agent's `job` becomes a plain reference, never null: a job has an agent and an agent a job, and ogen's code of that loop with a null in it doesn't compile. The rest of slice 1 generates and compiles this way too, though no test compiles it. ogen writes the keys of an object that takes any key, such as `env`, in a random order, so [the step that sorts them](rest-codegen.md#regenerating) runs here as it does for GitHub's server.
+**What generates it.** `gen` trims the description to the operations of `served.txt` (`openapi.json`) and ogen makes a server of that. The trim takes out what is done by hand: the refusals, the query parameters (ogen takes `branch` and `branch[]` for one), a path's numbers (a build number that isn't one is a 404, not ogen's error), request bodies, the headers, and every default, which the decoder would fill in. What a served operation takes in its body goes in a table of its own (`bodies_gen.go`). An agent's `job` gets a schema of its own, whose `agent` is always null: a job has an agent and an agent a job, and ogen's code of that loop doesn't compile. The rest of slice 1 generates and compiles this way too, though no test compiles it. ogen writes the keys of an object that takes any key, such as `env`, in a random order, so [the step that sorts them](rest-codegen.md#regenerating) runs here as it does for GitHub's server.
 
 ### A request's body
 
@@ -317,7 +407,7 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 | 401: no token, another scheme (Basic isn't supported [B1]), or a token unknown, revoked or expired | `Authentication required. Please supply a valid API Access Token: https://buildkite.com/docs/apis/rest-api#authentication` | The status after a revocation: [B58]. The rest and the words: believed, from memory |
 | 403: the token lacks the operation's scope | `Forbidden` | The status: [B57] and many REST pages. The words are what three operations on pipelines quote for a refusal [B4]; for a scope, believed |
 | 404 for an organisation that isn't the token's, or isn't | `No organization found` | The page quotes it for one with no active plan [B1]; for these, believed |
-| 404 for a cluster, a queue or a pipeline that isn't there | `No cluster found`, `No queue found`, `No pipeline found` | Believed, after `No job found` [B3] and `No agent found` [B45] |
+| 404 for a cluster, a queue, a pipeline or an artifact that isn't there | `No cluster found`, `No queue found`, `No pipeline found`, `No artifact found` | Believed, after `No job found` [B3] and `No agent found` [B45] |
 | 400, 422 for a body | [above](#a-requests-body) |  |
 | 404 for a path nobody documents | `Not Found` | Believed |
 | 429 | [below](#rate-limits) | [B5] |
@@ -386,22 +476,23 @@ flowchart LR
 | `agent_token_issued` | An admin or a maintainer | What an agent connects with [B16] |
 | `pipeline_created`, `pipeline_updated`, `pipeline_archived`, `pipeline_unarchived`, `pipeline_deleted` | [Built](#clusters-queues-and-pipelines). An admin | A pipeline: its repository, cluster, `configuration` as text, and settings [B4] |
 | `build_created` | [Built](#builds-and-jobs). Who asked: a user, or the creator of a triggering build. Who it is for a webhook's author who is no user is the link's to settle | A build of a commit on a branch, with its message, `env`, `meta_data`, pull request and source [B2] |
-| `agent_connected`, `agent_disconnected`, `agent_lost`, `agent_stopped`, `agent_paused`, `agent_resumed` | The agent; a user for the last three | An agent, its queue, tags and priority [B45] [B21] |
-| `job_accepted`, `job_started`, `job_finished` (`exit_status`, `signal`, `signal_reason`) | [Built](#builds-and-jobs), but told by the harness. The agent | Its job's progress. The log is named by digest |
-| `steps_uploaded` (`steps`, `replace`) | The agent, for its job | A dynamic upload [B40] |
-| `artifact_uploaded`, `meta_data_set`, `annotation_created`, `annotation_removed` | The agent, or a user | What a job leaves behind [B46] [B47] |
+| `agent_connected`, `agent_disconnected`, `agent_lost`, `agent_stopping`, `agent_paused`, `agent_resumed` | [Built](#agents). Who starts it, the agent, the harness; a user for the last three | An agent, its queue, tags and priority [B45] [B21] |
+| `job_accepted`, `job_started`, `job_finished` (`exit_status`, `signal`, `signal_reason`) | [Built](#builds-and-jobs). The agent, or the harness | Its job's progress |
+| `job_log_written` | [Built](#a-jobs-log). As above | More of its log |
+| `steps_uploaded` (`definition`, `replace`) | [Built](#uploads-of-steps). The agent, for its job | A dynamic upload [B40] |
+| `artifact_uploaded`, `artifact_deleted`, `meta_data_set`, `annotation_created`, `annotation_removed` | The first two are [built](#artifacts). The agent, or a user | What a job leaves behind [B46] [B47] |
 | `job_unblocked` (`fields`), `job_retried`, `job_canceled`, `job_reprioritized`, `build_canceled` | The last is [built](#builds-and-jobs). A user with `write_builds` [B3] | As named |
 | `job_timed_out`, `job_expired`, `build_lifetime_reached` | Buildkite, made by the twin | [Time](#time) |
 | `job_retried` with `"auto": true`; `build_created` from a trigger step | The job's own build's creator, made by the twin | [Follow-ups](#what-the-twin-does-by-itself) |
 
 - **A pipeline's steps are text, read when it is made or changed and again when a build is.** The control plane parses and validates steps [B40]. A `build_created` carries no steps: they are the pipeline's `configuration` at that point of the log, which [a strict reader](#reading-steps) turns into steps or a refusal by name. Usually that is one step that runs `buildkite-agent pipeline upload` (believed), so most of a build's steps arrive in `steps_uploaded`.
-- **An upload carries steps as data**, after the agent has interpolated environment variables [B40] [B41]. Whether the agent sends YAML or JSON is [K3](#open-questions); the event holds the parsed steps either way. They go in after the step that uploaded them, and `replace` removes the steps not yet started [B40].
+- **An upload carries steps as data**, after the agent has interpolated environment variables [B40] [B41]. The agent sends JSON (K3), and the event holds the document, which is read again at each load. They go in after the step that uploaded them, and `replace` removes the steps not yet started [B40].
 - **A rebuild** is a `build_created` naming the build it copies, and a retry of all failed jobs is one `job_retried` for each [B2].
 - **Logs and artifacts are [blobs](packages.md#the-blob-store)**, named by digest in the event that reports them, as a package's layers are.
 
 ### Derived state
 
-What is built of this, more exactly, is in [builds and jobs](#builds-and-jobs).
+What is built of this, more exactly, is in [builds and jobs](#builds-and-jobs) and [agents, logs and artifacts](#agents-logs-and-artifacts).
 
 **Jobs.** A step makes jobs: a command step one, or one for each of `parallelism` or a matrix's combinations; a wait, a block, an input and a trigger step one each, of types `waiter`, `manual` and `trigger` [B2] [B4]. A job's state, from [B22] unless said:
 
@@ -750,6 +841,13 @@ In this order, each a slice with a design section of its own first:
 | K37 | What becomes of a number, a flag, a null or an object in a new build's `env` and `meta_data`? | P: the example sends `true` as meta-data, and its answer shows none [B2] | Capture. The first two as texts, the others refused |
 | K38 | What is a build with a failure beside an open block? Which `blocked_state` counts of several? When does a dependency that isn't there fail the build? | P: the diagram goes from `failing` to `failed`, `running` or `canceling` alone [B22]; but "Input steps block your build from completing" [B65] | Capture, `agent-token`. `failed`; the first; once nothing could still upload it |
 | K39 | What does the API do with a query parameter that nobody knows, and with a query that can't be read? | P: no page says | Capture. A 501, by name |
+| K40 | The orders of REST's lists of agents and artifacts | P: no page says, and GraphQL gives neither a default | Capture. Agents by the newest, artifacts by the oldest |
+| K41 | Do the `agents` of a pipeline's configuration apply to steps that are uploaded? And does an upload's top-level `env` go over a step's own? | P: defaults are "applied to every command step in a pipeline", of a document's own [B22]; such an `env` is "equivalent to setting the `env` attribute on every step" that hasn't started, and which of the two counts isn't said [B74] | Capture, `agent-token`. No; the step's own counts |
+| K42 | Is a log as text sent as it is stored, or made valid UTF-8? | P: "the job's raw log content", but a range has "the raw stored bytes without UTF-8 normalization" [B3] | Capture. As it is stored |
+| K43 | What does the log of a job that hasn't started answer: an empty one or a 404? And one that was deleted? | P: only that a log can be empty, by the 416 [B3] | Capture, `agent-token`. An empty one; not served |
+| K44 | Which variables does `env` have beyond the page's example, and does it have an agent's before a job is taken? | P: it is the job's environment before an agent adds to it [B74], but the example has the agent's name and tags [B3] | Capture, `agent-token`. Those B74 has as Buildkite's; only once taken |
+| K45 | Does the API give an artifact that was deleted? And what does the download of one that is `new` answer? | P: both that it doesn't, and a filter and a 410 for it [B46]. GraphQL's link lasts 10 minutes and not one [B53] | Capture. Only by the filter and the 410; a 501 |
+| K46 | How does `buildkite/terminal-to-html` write colours, timestamps, redraws and program status? | Not looked at: it is open source, and no page of Buildkite's describes its output | Its source, or its package as a dependency. A 501 |
 
 ## Sources
 
@@ -760,6 +858,7 @@ All under `https://buildkite.com/docs/` unless a full address is given.
 - **B4, B42, B43 and B66 to B69** were read whole on 2026-12-27, from `buildkite.com/docs`. B4 there has the rules of a slug, which the copy only includes by name.
 - **B22 to B24, B28, B31, B32, B34, B36 to B39, B65, B69 and B70** were read whole there on 2026-12-27, and B2, B3 and B5 in the copies, for the builds.
 - **B27, B41 and B60 to B65** were read there too, whole or for the attributes they have, on 2026-12-27.
+- **B3, B6, B15, B22, B28, B40, B41, B43, B45, B46, B60 and B71 to B75** were read there on 2026-12-27, for agents, uploads, logs and artifacts. B3's parts on logs and the environment say what the copy does.
 - **The others** were read on 2026-12-25, as the page's Markdown (the same path with `.md`) through a summarising fetch, so a detail may have been lost: a card reads its pages again.
 
 |  | Page |
@@ -834,6 +933,11 @@ All under `https://buildkite.com/docs/` unless a full address is given.
 | B68 | `pipelines/configure/tags`: 10 tags of 128 characters |
 | B69 | `pipelines/configure/workflows/archiving-and-deleting-pipelines` |
 | B70 | `pipelines/configure/workflows/branch-configuration` |
+| B71 | `agent/cli/reference/start` |
+| B72 | `agent/self-hosted/pausing-and-resuming` |
+| B73 | `pipelines/configure/managing-log-output` |
+| B74 | `pipelines/configure/environment-variables` |
+| B75 | `pipelines/configure/artifact-retention` |
 
 Also read, with nothing used: `apis/webhooks/pipelines/integrations`, and `llms.txt` for the list of pages.
 

@@ -142,6 +142,35 @@ func TestHoldingSendsWhenTheTwinIsLetGo(t *testing.T) {
 	}
 }
 
+// What a handler leaves for later is written when the twin is let go, behind the headers
+// it had set, and sees the request as it was: a HEAD's length is its own to say.
+func TestLater(t *testing.T) {
+	t.Parallel()
+	tw := &holder{}
+	long := func(w http.ResponseWriter, r *http.Request) {
+		if tw.held {
+			t.Error("written holding the twin")
+		}
+		w.Header().Set("Content-Length", "4")
+		w.WriteHeader(http.StatusAccepted)
+		if r.Method != http.MethodHead {
+			_, _ = io.WriteString(w, "long")
+		}
+	}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Its", "own")
+		origin.Later(w, r, long)
+	})
+	for method, body := range map[string]string{http.MethodGet: "long", http.MethodHead: ""} {
+		for how, h := range map[string]http.Handler{"held": origin.Origin{Twin: tw, Fail: fail}.Holding(handler), "by itself": handler} {
+			got := ask(t, h, method, "")
+			if got.Code != http.StatusAccepted || got.Body.String() != body || got.Header().Get("Content-Length") != "4" || got.Header().Get("X-Its") != "own" {
+				t.Errorf("%s, %s: %d %q %v", method, how, got.Code, got.Body, got.Header())
+			}
+		}
+	}
+}
+
 func TestURL(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ asked, proto, told, want string }{

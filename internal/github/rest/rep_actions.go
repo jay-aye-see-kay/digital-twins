@@ -22,7 +22,21 @@ func (x *exchange) workflowRunURL(repo string, id int64) string {
 	return x.repoAPI(repo) + "/actions/runs/" + strconv.FormatInt(id, 10)
 }
 
-// workflowRunObj is the workflow run a check suite is, in its latest attempt.
+// attemptPath is what an attempt has under its run's address.
+func attemptPath(attempt int) string { return "/attempts/" + strconv.Itoa(attempt) }
+
+// workflowAttemptObj is workflowRunObj for an attempt asked for by its number, whose own
+// jobs its jobs_url names (observed), and whose own logs its logs_url (believed).
+func (s *service) workflowAttemptObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, suite prproj.CheckSuite, pulls []prproj.Pull) (*obj, error) {
+	o, err := s.workflowRunObj(ctx, x, v, r, suite, pulls)
+	if err != nil {
+		return nil, err
+	}
+	api := x.workflowRunURL(r.FullName(), suite.WorkflowRun.ID) + attemptPath(suite.WorkflowRun.RunAttempt)
+	return o.set("jobs_url", api+"/jobs").set("logs_url", api+"/logs"), nil
+}
+
+// workflowRunObj is the workflow run a check suite is, in the attempt it was read in.
 // pulls are its pull_requests (prproj.Reader.WorkflowRunPulls), none for
 // exclude_pull_requests.
 func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, suite prproj.CheckSuite, pulls []prproj.Pull) (*obj, error) {
@@ -38,6 +52,12 @@ func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer
 	if err != nil {
 		return nil, fmt.Errorf("workflow run actor: %w", err)
 	}
+	asked := actor
+	if run.TriggeringActorID != suite.TriggerActorID {
+		if asked, err = s.reader.AccountByID(ctx, run.TriggeringActorID, orgproj.KindUser, orgproj.KindBot); err != nil {
+			return nil, fmt.Errorf("workflow run triggering actor: %w", err)
+		}
+	}
 	prs := make([]*obj, 0, len(pulls))
 	for _, p := range pulls {
 		prs = append(prs, x.checkPullObj(p, r))
@@ -48,6 +68,10 @@ func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer
 	}
 	id, repo := strconv.FormatInt(run.ID, 10), x.repoAPI(r.FullName())
 	api := x.workflowRunURL(r.FullName(), run.ID)
+	var previous any
+	if run.RunAttempt > 1 {
+		previous = api + attemptPath(run.RunAttempt-1)
+	}
 	return newObj().set("id", run.ID).set("name", run.Name).set("node_id", run.NodeID()).
 		set("head_branch", optString(suite.HeadBranch)).set("head_sha", suite.HeadSHA).set("path", run.Workflow.Path).
 		set("display_title", run.DisplayTitle).set("run_number", run.RunNumber).set("event", run.Event).
@@ -55,16 +79,14 @@ func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer
 		set("check_suite_id", suite.ID).set("check_suite_node_id", suite.NodeID()).
 		set("url", api).set("html_url", webURL+r.FullName()+"/actions/runs/"+id).set("pull_requests", prs).
 		set("created_at", timestamp(suite.CreatedAt)).set("updated_at", timestamp(suite.UpdatedAt)).
-		// Until there are re-runs, the one attempt started as the run was made, and
-		// whoever triggered the run asked for it.
 		set("actor", x.simpleUser(actor.Actor)).set("run_attempt", run.RunAttempt).
 		// A plan can't say that a job came from a reusable workflow.
 		set("referenced_workflows", []*obj{}).
-		set("run_started_at", timestamp(suite.CreatedAt)).set("triggering_actor", x.simpleUser(actor.Actor)).
+		set("run_started_at", timestamp(run.StartedAt)).set("triggering_actor", x.simpleUser(asked.Actor)).
 		set("jobs_url", api+"/jobs").set("logs_url", api+"/logs").
 		set("check_suite_url", repo+"/check-suites/"+strconv.FormatInt(suite.ID, 10)).
 		set("artifacts_url", api+"/artifacts").set("cancel_url", api+"/cancel").set("rerun_url", api+"/rerun").
-		set("previous_attempt_url", nil).set("workflow_url", x.workflowURL(r.FullName(), run.Workflow.ID)).
+		set("previous_attempt_url", previous).set("workflow_url", x.workflowURL(r.FullName(), run.Workflow.ID)).
 		set("head_commit", suiteCommit(c)).
 		set("repository", x.simpleRepoObj(r)).set("head_repository", x.simpleRepoObj(*run.HeadRepository)), nil
 }
@@ -89,7 +111,7 @@ func (x *exchange) workflowJobObj(r orgproj.Repo, j prproj.Job) (*obj, error) {
 	}
 	id, run := strconv.FormatInt(j.ID, 10), x.workflowRunURL(r.FullName(), j.Run.ID)
 	o := newObj().set("id", j.ID).set("run_id", j.Run.ID).set("workflow_name", j.Run.Name).
-		set("head_branch", optString(j.HeadBranch)).set("run_url", run).set("run_attempt", j.Run.RunAttempt).
+		set("head_branch", optString(j.HeadBranch)).set("run_url", run).set("run_attempt", j.Attempt).
 		set("node_id", j.NodeID()).set("head_sha", j.HeadSHA).set("url", x.repoAPI(r.FullName())+"/actions/jobs/"+id).
 		set("html_url", jobPage(r.FullName(), j.Run.ID, j.ID)).
 		set("status", string(j.Status)).set("conclusion", conclusion).set("created_at", timestamp(j.CreatedAt)).
@@ -100,6 +122,9 @@ func (x *exchange) workflowJobObj(r orgproj.Repo, j prproj.Job) (*obj, error) {
 	if j.Runner != nil {
 		o.set("runner_id", j.Runner.ID).set("runner_name", j.Runner.Name).
 			set("runner_group_id", j.Runner.GroupID).set("runner_group_name", j.Runner.GroupName)
+		if j.Copied && j.Runner.GroupID == 0 { // GitHub's own (observed, docs/public-ci.md)
+			o.set("runner_group_id", nil)
+		}
 	}
 	return o, nil
 }

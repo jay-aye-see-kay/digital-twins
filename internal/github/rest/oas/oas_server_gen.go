@@ -29,6 +29,14 @@ type Handler interface {
 	//
 	// DELETE /repos/{owner}/{repo}/actions/runs/{run_id}
 	ActionsDeleteWorkflowRun(ctx context.Context, params ActionsDeleteWorkflowRunParams) error
+	// ActionsDeleteWorkflowRunLogs implements actions/delete-workflow-run-logs operation.
+	//
+	// Deletes all logs for a workflow run.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// DELETE /repos/{owner}/{repo}/actions/runs/{run_id}/logs
+	ActionsDeleteWorkflowRunLogs(ctx context.Context, params ActionsDeleteWorkflowRunLogsParams) (ActionsDeleteWorkflowRunLogsRes, error)
 	// ActionsDisableWorkflow implements actions/disable-workflow operation.
 	//
 	// Disables a workflow and sets the `state` of the workflow to `disabled_manually`. You can replace
@@ -38,6 +46,61 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable
 	ActionsDisableWorkflow(ctx context.Context, params ActionsDisableWorkflowParams) error
+	// ActionsDownloadJobLogsForWorkflowRun implements actions/download-job-logs-for-workflow-run operation.
+	//
+	// Gets a redirect URL to download a plain text file of logs for a workflow job. This link expires
+	// after 1 minute. Look for `Location:` in the response header to find the URL for the download.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+	// scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/jobs/{job_id}/logs
+	ActionsDownloadJobLogsForWorkflowRun(ctx context.Context, params ActionsDownloadJobLogsForWorkflowRunParams) (*ActionsDownloadJobLogsForWorkflowRunFound, error)
+	// ActionsDownloadStepLogsForWorkflowRunJob implements actions/download-step-logs-for-workflow-run-job operation.
+	//
+	// Gets a redirect URL to download a plain text file of logs for a specific step of a workflow job.
+	// This link expires after 1 minute. Look for `Location:` in the response header to find the URL for
+	// the download.
+	//
+	// This endpoint is intended for selective retrieval of one step. To download complete job logs, use
+	// the [job logs endpoint].
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+	// scope to use this endpoint.
+	//
+	// [job logs endpoint]: https://docs.github.com/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run
+	//
+	// GET /repos/{owner}/{repo}/actions/jobs/{job_id}/steps/{step_number}/logs
+	ActionsDownloadStepLogsForWorkflowRunJob(ctx context.Context, params ActionsDownloadStepLogsForWorkflowRunJobParams) (*ActionsDownloadStepLogsForWorkflowRunJobFound, error)
+	// ActionsDownloadWorkflowRunAttemptLogs implements actions/download-workflow-run-attempt-logs operation.
+	//
+	// Gets a redirect URL to download an archive of log files for a specific workflow run attempt. This
+	// link expires after 1 minute. Look for `Location:` in the response header to find the URL for the
+	// download.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+	// scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/logs
+	ActionsDownloadWorkflowRunAttemptLogs(ctx context.Context, params ActionsDownloadWorkflowRunAttemptLogsParams) (*ActionsDownloadWorkflowRunAttemptLogsFound, error)
+	// ActionsDownloadWorkflowRunLogs implements actions/download-workflow-run-logs operation.
+	//
+	// Gets a redirect URL to download an archive of log files for a workflow run. This link expires after
+	// 1 minute. Look for `Location:` in the response header to find the URL for the download.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+	// scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/logs
+	ActionsDownloadWorkflowRunLogs(ctx context.Context, params ActionsDownloadWorkflowRunLogsParams) (*ActionsDownloadWorkflowRunLogsFound, error)
 	// ActionsEnableWorkflow implements actions/enable-workflow operation.
 	//
 	// Enables a workflow and sets the `state` of the workflow to `active`. You can replace `workflow_id`
@@ -94,6 +157,17 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs/{run_id}
 	ActionsGetWorkflowRun(ctx context.Context, params ActionsGetWorkflowRunParams) (*WorkflowRun, error)
+	// ActionsGetWorkflowRunAttempt implements actions/get-workflow-run-attempt operation.
+	//
+	// Gets a specific workflow run attempt.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}
+	ActionsGetWorkflowRunAttempt(ctx context.Context, params ActionsGetWorkflowRunAttemptParams) (*WorkflowRun, error)
 	// ActionsListJobsForWorkflowRun implements actions/list-jobs-for-workflow-run operation.
 	//
 	// Lists jobs for a workflow run. You can use parameters to narrow the list of results. For more
@@ -108,6 +182,20 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs
 	ActionsListJobsForWorkflowRun(ctx context.Context, params ActionsListJobsForWorkflowRunParams) (*ActionsListJobsForWorkflowRunOKHeaders, error)
+	// ActionsListJobsForWorkflowRunAttempt implements actions/list-jobs-for-workflow-run-attempt operation.
+	//
+	// Lists jobs for a specific workflow run attempt. You can use parameters to narrow the list of
+	// results. For more information about using parameters, see [Parameters].
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// [Parameters]: https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs
+	ActionsListJobsForWorkflowRunAttempt(ctx context.Context, params ActionsListJobsForWorkflowRunAttemptParams) (ActionsListJobsForWorkflowRunAttemptRes, error)
 	// ActionsListRepoWorkflows implements actions/list-repo-workflows operation.
 	//
 	// Lists the workflows in a repository.
@@ -165,6 +253,31 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs
 	ActionsListWorkflowRunsForRepo(ctx context.Context, params ActionsListWorkflowRunsForRepoParams) (ActionsListWorkflowRunsForRepoRes, error)
+	// ActionsReRunJobForWorkflowRun implements actions/re-run-job-for-workflow-run operation.
+	//
+	// Re-run a job and its dependent jobs in a workflow run.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun
+	ActionsReRunJobForWorkflowRun(ctx context.Context, req OptNilActionsReRunJobForWorkflowRunReq, params ActionsReRunJobForWorkflowRunParams) (ActionsReRunJobForWorkflowRunRes, error)
+	// ActionsReRunWorkflow implements actions/re-run-workflow operation.
+	//
+	// Re-runs your workflow run using its `id`.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun
+	ActionsReRunWorkflow(ctx context.Context, req OptNilActionsReRunWorkflowReq, params ActionsReRunWorkflowParams) error
+	// ActionsReRunWorkflowFailedJobs implements actions/re-run-workflow-failed-jobs operation.
+	//
+	// Re-run all of the failed jobs and their dependent jobs in a workflow run using the `id` of the
+	// workflow run.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs
+	ActionsReRunWorkflowFailedJobs(ctx context.Context, req OptNilActionsReRunWorkflowFailedJobsReq, params ActionsReRunWorkflowFailedJobsParams) error
 	// ActivityCheckRepoIsStarredByAuthenticatedUser implements activity/check-repo-is-starred-by-authenticated-user operation.
 	//
 	// Whether the authenticated user has starred the repository.

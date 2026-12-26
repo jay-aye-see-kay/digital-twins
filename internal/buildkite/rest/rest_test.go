@@ -57,7 +57,7 @@ func everything(t *testing.T) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tw.Close() })
-	h, err := New(tw.Clock(), Readers{tw.Reader(), tw.Pipelines(), tw.Builds()}, tw.Limits(), tw.Writer(), "")
+	h, err := New(Config{Clock: tw.Clock(), Read: Readers{tw.Reader(), tw.Pipelines(), tw.Builds()}, Limits: tw.Limits(), Writer: tw.Writer(), Links: tw.Links()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,8 @@ func TestEveryDocumentedEndpointHasARoute(t *testing.T) {
 			t.Errorf("%s %s is answered as %s %s", e.Method, e.Path, op.method, op.path)
 		}
 	}
-	if want := len(slices.DeleteFunc(slices.Clone(operations), func(op operation) bool { return !op.served })); len(served) != want {
+	// The forms with an extension have no address on the pages.
+	if want := len(slices.DeleteFunc(slices.Clone(operations), func(op operation) bool { return !op.served || strings.Contains(op.id, "-as-") })); len(served) != want {
 		t.Errorf("%d served endpoints on the pages, and %d in the table", len(served), want)
 	}
 }

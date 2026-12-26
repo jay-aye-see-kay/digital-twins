@@ -41,6 +41,9 @@ Written before the first request. At most 60 `GET`s of `api.github.com`, with no
 | Two repositories have no run whose conclusion is `timed_out` | 021, 029 | A2, A14 |
 | A run of `astral-sh/ruff` is `failure` with no job at all, three hours after it was made. It has its workflow's name, `Release`, and names 19 workflows it calls, so its file was read. Why it failed isn't known | 022, 027 | Runs without a job |
 | In the second attempt, the jobs that weren't run again are there with **new IDs**, `run_attempt` 2 and the re-run's `created_at`, and keep their `started_at`, `completed_at` and runner. A skipped one has the new time as `started_at` and the old one as `completed_at`. The first attempt's jobs keep theirs. One page of three wasn't read: GitHub answered 502 twice | 014 to 017 | A3 |
+| A copy differs from its job in its ID, node ID, addresses, `run_attempt` and `created_at`; a skipped one in `started_at` too; and the two copies of jobs on GitHub's own runners have a null `runner_group_id`, where their jobs have 0. The copies were made 3 to 12 seconds after `run_started_at`, neither in the order of their jobs nor what is needed first | 005, 014, 016 | A3 |
+| `triggering_actor` of the second attempt is another account than the first's, and `actor` the same | 005, 013 | Re-running |
+| A finished suite of Actions' says `rerequestable: true` and `runs_rerequestable: false` | 010 | A4 |
 | A job that needs another has the `created_at` of that one's end, to the second or one later, and isn't in the list before it. A skipped one is made then too | 009, 014, 019, 020, 056 | A6 |
 | In a run that was stopped, the jobs still waiting were made not at one moment but each as others ended: running jobs ended from 12:48:13 to 12:48:27, and the eight came at :17 (three), :18 (three), :19 and :28, the last a second after the last to end. Four are `cancelled`, each with its labels, three `skipped`, all without labels, and one ran | 019 | A6, [cancelling](actions.md#cancelling) |
 | In a matrix that fails fast, a job passed 61 seconds after the first failure, and the other running ones ended 3 to 88 seconds after it | 030 | `fail-fast` |
@@ -69,13 +72,12 @@ Written before the first request. At most 60 `GET`s of `api.github.com`, with no
 | Here | The twin | Why |
 | --- | --- | --- |
 | A lone skipped job's run has an `updated_at` a second after its `created_at` | The same second | It skips in the tick of the request |
-| Two jobs on GitHub's own runners have a null `runner_group_id` beside `GitHub Actions` (014) | 0, as the other 91 | What makes it null isn't known |
 | Six runs still `queued` in their first attempt have a `run_started_at` hours after `created_at` | Always `created_at` | What moved it isn't known |
 | A skipped job's `completed_at` is sometimes a second before its `started_at` | The same second | [Chosen](actions.md#derived-state) |
 | `referenced_workflows` has up to 15 | Empty | A plan has no reusable workflows |
 | Each cancelled job with no runner was made after its run was stopped, and ends then | The same, and one that was queued for a while keeps its times | One queued and then stopped wasn't seen |
 
-What the reduction took out isn't compared: the people, titles, messages, repositories' fields and the addresses for logs, artifacts, cancelling, re-running and the workflow. A re-run's times aren't either, as there are no attempts yet.
+What the reduction took out isn't compared: the people, titles, messages, repositories' fields and the addresses for logs, artifacts, cancelling, re-running and the workflow. `TestActionsRerunsMatchPublic` compares a re-run: the run in its second attempt, its first asked for as one, the jobs that ran again, the copies, and what differs between the two.
 
 ## Buildkite, on GitHub
 

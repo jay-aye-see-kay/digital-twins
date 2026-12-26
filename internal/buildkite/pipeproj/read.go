@@ -267,29 +267,55 @@ func (r *Reader) Buildable(ctx context.Context, id int64) (pipedomain.Buildable,
 
 // Buildable is the reader's, for a projection that applies an event.
 func Buildable(ctx context.Context, q projection.Querier, id int64) (pipedomain.Buildable, error) {
-	var b pipedomain.Buildable
+	var (
+		b       pipedomain.Buildable
+		cluster *int64
+	)
 	found, err := projection.QueryAll(ctx, q, func(row *sql.Rows) (any, error) {
-		var settings, queues string
+		var settings string
 		if err := row.Scan(&b.Configuration, &b.Archived, &b.Branches, &b.SkipQueued.On, &b.SkipQueued.Branches, &b.CancelRunning.On, &b.CancelRunning.Branches,
-			&settings, &b.Clustered, &b.DefaultQueue, &queues); err != nil {
+			&settings, &cluster); err != nil {
 			return nil, err //nolint:wrapcheck // QueryAll wraps it
 		}
 		var given pipedomain.Settings
-		if err := errors.Join(json.Unmarshal([]byte(settings), &given), json.Unmarshal([]byte(queues), &b.Queues)); err != nil {
-			return nil, err
+		if err := json.Unmarshal([]byte(settings), &given); err != nil {
+			return nil, err //nolint:wrapcheck // as above
 		}
 		b.BuildBranches, b.Filtered = given.Builds()
 		return nil, nil //nolint:nilnil // the row is in b
 	}, `SELECT p.configuration, p.archived_at IS NOT NULL, p.branch_configuration, p.skip_queued_branch_builds, p.skip_queued_branch_builds_filter,
-			p.cancel_running_branch_builds, p.cancel_running_branch_builds_filter, p.provider_settings, p.cluster_id IS NOT NULL,
-			coalesce((SELECT key FROM queues WHERE id = c.default_queue_id), ''),
-			(SELECT json_group_object(key, json(iif(paused_at IS NULL, 'false', 'true'))) FROM queues WHERE cluster_id = p.cluster_id)
-		FROM pipelines p LEFT JOIN clusters c ON c.id = p.cluster_id WHERE p.id = ?`, id)
+			p.cancel_running_branch_builds, p.cancel_running_branch_builds_filter, p.provider_settings, p.cluster_id
+		FROM pipelines p WHERE p.id = ?`, id)
 	if err != nil {
 		return b, fmt.Errorf("a pipeline to build: %w", err)
 	}
 	if len(found) == 0 {
 		return b, orgproj.ErrNotFound
 	}
-	return b, nil
+	b.Dispatch, err = Dispatch(ctx, q, cluster)
+	return b, err
+}
+
+// Dispatch is where jobs go in a cluster, by its ID, or in none, by nil.
+func Dispatch(ctx context.Context, q projection.Querier, cluster *int64) (pipedomain.Dispatch, error) {
+	if cluster == nil {
+		return pipedomain.Dispatch{}, nil
+	}
+	out := pipedomain.Dispatch{Clustered: true, Queues: map[string]bool{}}
+	_, err := projection.QueryAll(ctx, q, func(row *sql.Rows) (any, error) {
+		var (
+			key               string
+			paused, isDefault bool
+		)
+		err := row.Scan(&key, &paused, &isDefault)
+		out.Queues[key] = paused
+		if isDefault {
+			out.DefaultQueue = key
+		}
+		return nil, err //nolint:wrapcheck // QueryAll wraps it
+	}, `SELECT q.key, q.paused_at IS NOT NULL, coalesce(q.id = c.default_queue_id, 0) FROM queues q JOIN clusters c ON c.id = q.cluster_id WHERE c.id = ?`, *cluster)
+	if err != nil {
+		return out, fmt.Errorf("a cluster's queues: %w", err)
+	}
+	return out, nil
 }

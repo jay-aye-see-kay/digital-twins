@@ -53,6 +53,13 @@ func checkTables() []string {
 		name TEXT NOT NULL,
 		-- a GitHub Actions job's place in its run's plan (workflow_plan_jobs)
 		job INTEGER,
+		-- and the attempt it is of; whether a later attempt has it no more, as it is run
+		-- again there or was copied into it, from copy_of; and whether it stands for its
+		-- whole matrix, ended before that was expanded (prdomain.SuiteRun)
+		attempt INTEGER,
+		superseded INTEGER NOT NULL DEFAULT 0 CHECK (superseded IN (0, 1)),
+		copy_of INTEGER,
+		unexpanded INTEGER NOT NULL DEFAULT 0 CHECK (unexpanded IN (0, 1)),
 		-- as the events left it; completed exactly when it has a conclusion
 		status TEXT NOT NULL CHECK (status IN ('queued', 'in_progress', 'completed')),
 		conclusion TEXT CHECK (conclusion IN ('action_required', 'cancelled', 'failure', 'neutral', 'success', 'skipped', 'timed_out')),
@@ -71,8 +78,16 @@ func checkTables() []string {
 		stale_at TEXT,
 		CHECK ((status = 'completed') = (conclusion IS NOT NULL))
 	) STRICT`,
+	}
+}
+
+func checkRunIndexes() []string {
+	return []string{
 		`CREATE INDEX check_runs_by_commit ON check_runs (repo_id, head_sha, id)`,
 		`CREATE INDEX check_runs_by_suite ON check_runs (suite_id, id)`,
+		// Those that a later attempt hasn't replaced, which every event of a check's reads.
+		`CREATE INDEX check_runs_current_by_commit ON check_runs (repo_id, head_sha, id) WHERE superseded = 0`,
+		`CREATE INDEX check_runs_current_by_suite ON check_runs (suite_id, id) WHERE superseded = 0`,
 	}
 }
 
@@ -119,6 +134,9 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	if err != nil {
 		return err
 	}
+	if p.CopyOf != 0 {
+		return copyJob(ctx, tx, ev, p.CopyOf)
+	}
 	status, conclusion := p.Status, p.Conclusion
 	if status == "" {
 		status = prdomain.CheckQueued
@@ -143,10 +161,10 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	if p.Job != 0 {
 		job, stale = p.Job, nil
 	}
-	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, status, conclusion,
+	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, unexpanded, status, conclusion,
 		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, string(status), null(string(conclusion)),
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)`,
+		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, b2i(p.Job != 0 && conclusion != ""), string(status), null(string(conclusion)),
 		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale); err != nil {
 		return err
 	}
@@ -169,7 +187,9 @@ func suiteFor(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, app int6
 	return id, insertSuite(ctx, tx, ev, newSuite{id: id, repo: repo, app: app, sha: sha})
 }
 
-// annotate appends an output's annotations to a run's.
+// annotate appends an output's annotations to a run's. The ID of each is a child of the
+// event, or the next one free after a job copied with more than an event has children for
+// (copyJob): so IDs always rise.
 func annotate(ctx context.Context, tx *sql.Tx, seq, run int64, out *prdomain.CheckOutput) error {
 	if out == nil || len(out.Annotations) == 0 {
 		return nil
@@ -180,7 +200,7 @@ func annotate(ctx context.Context, tx *sql.Tx, seq, run int64, out *prdomain.Che
 	}
 	for i, a := range out.Annotations {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO check_annotations (id, run_id, pos, path, start_line, end_line, start_column, end_column,
-			level, message, title, raw_details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			level, message, title, raw_details) VALUES (max(?, (SELECT COALESCE(max(id), 0) + 1 FROM check_annotations)), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			ids.Child(seq, i+1), run, n+i+1, a.Path, a.StartLine, a.EndLine, a.StartColumn, a.EndColumn, string(a.Level), a.Message, a.Title, a.RawDetails); err != nil {
 			return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
 		}
@@ -263,7 +283,7 @@ func applyCheckRunActionRequested(context.Context, *sql.Tx, eventlog.Event, prdo
 func checkFeature() feature {
 	return feature{
 		Name:   "check runs",
-		Tables: slices.Concat(checkTables(), checkAnnotationTables()),
+		Tables: slices.Concat(checkTables(), checkRunIndexes(), checkAnnotationTables()),
 		Handlers: map[eventlog.Type]handler{
 			prdomain.TypeCheckRunCreated:         handle(applyCheckRunCreated),
 			prdomain.TypeCheckRunUpdated:         handle(applyCheckRunUpdated),

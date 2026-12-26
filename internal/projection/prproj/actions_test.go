@@ -93,10 +93,10 @@ func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by 
 		"queued" + blocked,      // ship queued
 		"in_progress" + blocked, // ship starts
 		"completed success, rollup success, " + prproj.MergeStateClean,    // ship succeeds
-		"queued, rollup success, " + prproj.MergeStateClean,               // requested again
-		"queued, rollup pending, " + prproj.MergeStateUnstable,            // docs queued
-		"queued, rollup pending, " + prproj.MergeStateUnstable,            // build queued
-		"queued, rollup failure, " + prproj.MergeStateUnstable,            // build fails
+		"queued, rollup success, " + prproj.MergeStateBlocked,             // requested again: the last run's ship counts no more
+		"queued, rollup pending, " + prproj.MergeStateBlocked,             // docs queued
+		"queued, rollup pending, " + prproj.MergeStateBlocked,             // build queued
+		"queued, rollup failure, " + prproj.MergeStateBlocked,             // build fails
 		"queued, rollup failure, " + prproj.MergeStateUnstable,            // ship skipped
 		"completed failure, rollup failure, " + prproj.MergeStateUnstable, // docs fails, which it may
 	}

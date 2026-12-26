@@ -166,8 +166,13 @@ workflow_run_requested                    | safe | family
 # Card 309: GitHub documents no webhook for any of the three. A run deleted takes its
 # checks with it, which can move a merge queue.
 workflow_run_deleted                      | safe | family
+# Card 313: a new attempt's jobs, copies too, are check run events of their own. A check it
+# has waiting again can move a merge queue.
+workflow_run_rerequested                  | safe | family
 workflow_disabled                         | safe | silent: GitHub documents no webhook for it
 workflow_enabled                          | safe | silent: GitHub documents no webhook for it
 # Card 308: the jobs a request to stop ends are check run events of their own, and the
 # last of them ends the run.
 workflow_run_cancel_requested             | safe | silent: no action of workflow_run's says that a run was asked to stop. The jobs it ends, and so the run, are announced by the check run events the twin makes next (docs/actions.md#cancelling)
+# Card 317: GitHub documents no webhook for a run's logs being deleted.
+workflow_run_logs_deleted                 | safe | silent: GitHub documents no webhook for it

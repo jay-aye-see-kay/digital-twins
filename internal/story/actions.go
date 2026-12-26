@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"slices"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -15,7 +16,7 @@ import (
 //	ci := w.Repo("acme/api").Workflow(".github/workflows/ci.yml", "CI").Plans("build", "lint")
 //	run := ci.Run(sha, "pull_request")
 //	run.Job("build").Steps("compile").Starts().Succeeds()
-//	run.Job("lint").Fails()
+//	run.Job("lint").Log("2 issues\n").Fails()
 //
 // A run is a workflow run (an Actions check suite), and each of its jobs a check
 // run in it, with steps.
@@ -147,9 +148,37 @@ func (r *WorkflowRunRef) stop(by string, force bool) *WorkflowRunRef {
 	return r
 }
 
+// Rerun has someone run the run again, all its jobs; RerunFailed those that failed and what
+// needs them; and RerunJob one, by its name, and what needs it. Job is then of the new
+// attempt.
+func (r *WorkflowRunRef) Rerun(by string) *WorkflowRunRef {
+	return r.rerun(by, prdomain.WorkflowRunRerequested{})
+}
+
+// RerunFailed is Rerun of the jobs that failed.
+func (r *WorkflowRunRef) RerunFailed(by string) *WorkflowRunRef {
+	return r.rerun(by, prdomain.WorkflowRunRerequested{Failed: true})
+}
+
+// RerunJob is Rerun of one job.
+func (r *WorkflowRunRef) RerunJob(by, name string) *WorkflowRunRef {
+	return r.rerun(by, prdomain.WorkflowRunRerequested{Job: r.Job(name).ID()})
+}
+
+func (r *WorkflowRunRef) rerun(by string, p prdomain.WorkflowRunRerequested) *WorkflowRunRef {
+	p.Repo, p.Run = r.wf.repo.name, r.ID()
+	r.wf.repo.w.emit(by, p)
+	return r
+}
+
 // Delete has someone delete the run, which is over.
 func (r *WorkflowRunRef) Delete(by string) {
 	r.wf.repo.w.emit(by, prdomain.WorkflowRunDeleted{Repo: r.wf.repo.name, Run: r.ID()})
+}
+
+// DeleteLogs has someone delete the logs of the run, which is over.
+func (r *WorkflowRunRef) DeleteLogs(by string) {
+	r.wf.repo.w.emit(by, prdomain.WorkflowRunLogsDeleted{Repo: r.wf.repo.name, Run: r.ID()})
 }
 
 // Disable has someone turn the workflow off, so that nothing triggers it, and Enable on.
@@ -174,12 +203,16 @@ type JobRef struct {
 	name    string
 	steps   []string
 	started bool
+	// logs are what each step wrote, and log the whole job, for a runner that tells
+	// one of them as the job ends. Neither is told if it is nil.
+	logs []string
+	log  *string
 	// last is the steps as last reported, whose start times later reports
 	// keep.
 	last []prdomain.CheckStep
 }
 
-// Job is a job of the run, by its name.
+// Job is a job of the run's latest attempt, by its name.
 func (r *WorkflowRunRef) Job(name string) *JobRef { return &JobRef{run: r, name: name} }
 
 // Steps names the job's steps.
@@ -189,6 +222,24 @@ func (j *JobRef) Steps(names ...string) *JobRef {
 		return j
 	}
 	j.steps = names
+	return j
+}
+
+// Logs says what each of the job's steps wrote, in their order, told as the job ends. A
+// line without the runner's time in front gets its step's as it is read
+// (docs/actions.md#logs).
+func (j *JobRef) Logs(texts ...string) *JobRef {
+	if len(texts) != len(j.steps) {
+		j.run.wf.repo.w.failf("Job.Logs has %d texts, for a job of %d steps", len(texts), len(j.steps))
+		return j
+	}
+	j.logs = texts
+	return j
+}
+
+// Log says what the job wrote, for a runner that doesn't tell its steps apart.
+func (j *JobRef) Log(text string) *JobRef {
+	j.log = &text
 	return j
 }
 
@@ -249,6 +300,17 @@ func (j *JobRef) report(status prdomain.CheckStatus, conclusion prdomain.CheckCo
 	if !j.started {
 		up.Runner = &prdomain.JobRunner{ID: 1, Name: runnerGroup + " 1", GroupName: runnerGroup}
 		j.started = true
+	}
+	if conclusion != "" {
+		if j.log != nil {
+			text := blob.Text(*j.log)
+			up.Log = &text
+		}
+		up.Steps = slices.Clone(up.Steps) // not those that a later report starts from
+		for i, log := range j.logs {
+			text := blob.Text(log)
+			up.Steps[i].Log = &text
+		}
 	}
 	w.emit(orgdomain.ActionsBot, up)
 	return j

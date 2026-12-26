@@ -30,7 +30,7 @@ func (s *service) PipelinesListPipelines(ctx context.Context, _ oas.PipelinesLis
 	x := exchangeFrom(ctx)
 	p := x.page()
 	filter := pipeproj.PipelineFilter{Name: x.query.Get("name"), Repository: x.query.Get("repository")}
-	got, err := s.read.Pipelines.Pipelines(ctx, x.token.Organization.ID, filter, p.args())
+	got, err := s.Read.Pipelines.Pipelines(ctx, x.token.Organization.ID, filter, p.args())
 	if err != nil {
 		return nil, fmt.Errorf("list: %w", err)
 	}
@@ -39,7 +39,7 @@ func (s *service) PipelinesListPipelines(ctx context.Context, _ oas.PipelinesLis
 	for i, one := range got.Items {
 		pipelines[i] = one.ID
 	}
-	counts, err := s.read.Builds.Counts(ctx, pipelines)
+	counts, err := s.Read.Builds.Counts(ctx, pipelines)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
@@ -85,7 +85,7 @@ func (s *service) faults(ctx context.Context, in pipelineRequest) (faults []faul
 	if in.ClusterID.Value == nil {
 		return faults, cluster, nil
 	}
-	c, err := s.read.Pipelines.Cluster(ctx, exchangeFrom(ctx).token.Organization.ID, *in.ClusterID.Value)
+	c, err := s.Read.Pipelines.Cluster(ctx, exchangeFrom(ctx).token.Organization.ID, *in.ClusterID.Value)
 	switch {
 	case errors.Is(err, orgproj.ErrNotFound):
 		return append(faults, fault{Field: "cluster_id", Words: "is not a cluster of this organization"}), cluster, nil
@@ -132,7 +132,7 @@ func (s *service) PipelinesCreatePipeline(ctx context.Context, _ oas.PipelinesCr
 	if cluster.Value != nil {
 		made.Cluster = *cluster.Value
 	}
-	taken, err := s.read.Pipelines.Taken(ctx, made.Organization, 0)
+	taken, err := s.Read.Pipelines.Taken(ctx, made.Organization, 0)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
@@ -177,7 +177,7 @@ func (s *service) PipelinesUpdatePipeline(ctx context.Context, params oas.Pipeli
 		return nil, err
 	}
 	change.Cluster = cluster
-	taken, err := s.read.Pipelines.Taken(ctx, change.Organization, was.ID)
+	taken, err := s.Read.Pipelines.Taken(ctx, change.Organization, was.ID)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
@@ -235,7 +235,7 @@ func (s *service) PipelinesDeletePipeline(ctx context.Context, params oas.Pipeli
 // pipeline is the token's organisation's pipeline with a slug, or the 404.
 func (s *service) pipeline(ctx context.Context, slug string) (pipeproj.Pipeline, error) {
 	x := exchangeFrom(ctx)
-	p, err := s.read.Pipelines.Pipeline(ctx, x.token.Organization.ID, slug)
+	p, err := s.Read.Pipelines.Pipeline(ctx, x.token.Organization.ID, slug)
 	return p, x.found(err, msgNoPipeline)
 }
 
@@ -244,7 +244,7 @@ func (s *service) answerPipeline(ctx context.Context, slug string) (*oas.Pipelin
 	if err != nil {
 		return nil, err
 	}
-	counts, err := s.read.Builds.Counts(ctx, []int64{p.ID})
+	counts, err := s.Read.Builds.Counts(ctx, []int64{p.ID})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}

@@ -19,8 +19,9 @@ type AboutWorkflowRun struct{ Suite int64 }
 // requested; in_progress as the first of its jobs starts on a runner, and not as its
 // status changes, which can go back to queued (docs/actions.md, open question A22);
 // and completed as its last job is over, after which none has an event. A run none
-// of whose jobs a runner took is never in progress. Its sender is who triggered it
-// (A7).
+// of whose jobs a runner took is never in progress. A re-run isn't requested: "The requested
+// activity type does not occur when a workflow is re-run" (documented). Its sender is who
+// triggered the attempt (A7).
 func workflowRun() Family {
 	return Family{Event: "workflow_run", Causes: map[eventlog.Type]Rule{
 		prdomain.TypeWorkflowRunRequested: after(func(ctx context.Context, t *Tick, _ prdomain.WorkflowRunRequested) error {

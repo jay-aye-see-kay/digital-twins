@@ -5,12 +5,24 @@ type ActionsCancelWorkflowRunRes interface {
 	actionsCancelWorkflowRunRes()
 }
 
+type ActionsDeleteWorkflowRunLogsRes interface {
+	actionsDeleteWorkflowRunLogsRes()
+}
+
 type ActionsForceCancelWorkflowRunRes interface {
 	actionsForceCancelWorkflowRunRes()
 }
 
+type ActionsListJobsForWorkflowRunAttemptRes interface {
+	actionsListJobsForWorkflowRunAttemptRes()
+}
+
 type ActionsListWorkflowRunsForRepoRes interface {
 	actionsListWorkflowRunsForRepoRes()
+}
+
+type ActionsReRunJobForWorkflowRunRes interface {
+	actionsReRunJobForWorkflowRunRes()
 }
 
 type ActivityCheckRepoIsStarredByAuthenticatedUserRes interface {

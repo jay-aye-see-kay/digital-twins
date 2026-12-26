@@ -125,6 +125,8 @@ Done when: a job nobody takes expires when the clock passes 30 days and not befo
 
 From the review of builds (card 307): a retry moves a finished wait back (`scheduled waiting finished`) and clears its `finished_at`, which history mustn't; unblocking the first of two blocks in a row goes from `blocked` to `blocked`, so the kept state doesn't change and `finished_at` stays the first block's.
 
+From the review of agents and uploads (card 316): a retry is a row of `jobs` with its step's `place` and `rule` and a number of its own, and the function takes the latest row of a place. An upload with `replace` deletes the row of a job that is pending. If that is a retry, `readJobs` would then take the earlier, failed attempt for the step's, where the domain (`StepsUploaded.kept`) has dropped the step. The two have to say the same. Which is right isn't documented: that the step is gone, with its earlier attempts left as history, needs a mark on their rows.
+
 ### K9. Webhooks
 
 Depends on: K6, E2.
