@@ -192,7 +192,7 @@ func (r *RepoRef) setRule(pattern string, there bool, rule prdomain.ProtectionRu
 // rule is the rule for a pattern after every event so far, and whether there
 // is one; ok is false once the story has failed.
 func (r *RepoRef) rule(pattern string) (rule prdomain.ProtectionRule, there, ok bool) {
-	pd, ok := r.w.replayed("find the rules of " + r.name + " in")
+	pd, ok := r.w.domain("find the rules of " + r.name + " in")
 	if !ok {
 		return prdomain.ProtectionRule{}, false, false
 	}
@@ -392,24 +392,20 @@ func (p *PR) create() {
 // nextNumber is the number the repository's next issue or pull request
 // takes: they share one counter.
 func (w *World) nextNumber(repo string) int {
-	n := 1
-	for _, ev := range w.line.Events() {
-		switch o := ev.Payload.(type) {
-		case prdomain.PROpened:
-			if sameRepo(o.Repo, repo) {
-				n++
-			}
-		case prdomain.IssueOpened:
-			if sameRepo(o.Repo, repo) {
-				n++
-			}
-		case prdomain.IssueTransferred: // card 092: it takes the target's next
-			if sameRepo(o.To, repo) {
-				n++
+	if log, err := w.line.Log(); err == nil { // the events since it was last asked
+		for _, ev := range log.After(w.counted) {
+			w.counted = ev.Seq
+			switch o := ev.Payload.(type) {
+			case prdomain.PROpened:
+				w.numbered[orgdomain.Fold(o.Repo)]++
+			case prdomain.IssueOpened:
+				w.numbered[orgdomain.Fold(o.Repo)]++
+			case prdomain.IssueTransferred: // card 092: it takes the target's next
+				w.numbered[orgdomain.Fold(o.To)]++
 			}
 		}
 	}
-	return n
+	return w.numbered[orgdomain.Fold(repo)] + 1
 }
 
 // Number is the pull request's number in its repository. For one just opened
