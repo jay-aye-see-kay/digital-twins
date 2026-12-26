@@ -1,6 +1,6 @@
 # GitHub Actions domain
 
-> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, over REST and in webhooks, and cancelling them](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
+> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, over REST and in webhooks, cancelling and deleting them, and turning a workflow off](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
 
 It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the log's [follow-ups and deadlines](event-log.md#an-event-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
 
@@ -28,6 +28,8 @@ Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by i
 [The lists](#the-lists) of them, over REST, and `Workflow.runs` over GraphQL.
 
 [Cancelling a run](#cancelling), over REST, and [what the clock does](#what-the-clock-does) to one that nobody reports on. A harness that leaves a job alone should read the second: its job is cancelled after a day, or its run after 35.
+
+[Deleting a run, and turning a workflow off and on](#deleting-a-run-turning-a-workflow-off), over REST.
 
 Not yet: re-runs, workflow files, and everything after them ([the cards](../tasks/backlog/actions-cards.md)). GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
 
@@ -115,7 +117,7 @@ flowchart LR
 | the same | `github-actions[bot]`, made by the twin | A job is cancelled that no runner has |
 | `workflow_run_rerequested` (`jobs`: all, failed, or one) | A user with write, or an App with `actions:write` | A new attempt |
 | `workflow_run_cancel_requested` (`run`, `force`) | the same, or `github-actions[bot]`, made by the twin when the run is out of time | Stop it |
-| `workflow_run_deleted`, `workflow_disabled`, `workflow_enabled` | the same | As named |
+| `workflow_run_deleted` (`run`), `workflow_disabled`, `workflow_enabled` (`path`) | the same | As named |
 | `workflow_dispatched` (`ref`, `inputs`) | the same | A manual trigger; the run follows |
 
 ```json
@@ -237,6 +239,24 @@ Each is a [deadline](event-log.md#a-deadline): an event of the twin's at its own
 - **A test that doesn't want this** reports on its jobs, or doesn't move the clock past them. `next_due` in `GET /_twin/status` says when the next deadline is. A seed's clock starts at its last event, so loading one ends nothing.
 - **An archived repository's** runs stand still, and what was due comes once it isn't archived (twin).
 
+### Deleting a run, turning a workflow off
+
+Built. For who can write (P for a deletion, believed for the switch, whose page doesn't say), and an App with `actions` at write (P); refused as [cancelling](#cancelling) is. Each answers 204 (D). **None sends a webhook**: no event has such an action (D).
+
+**A deleted run**
+
+- **Can be deleted** once it is over, or more than two weeks old (P). Another is refused by name (A11). One that wasn't over has no more jobs, and the clock leaves it alone.
+- **Its jobs go with it**, their check runs and annotations, and its check suite (believed, A11): each is a 404, `node(id:)` finds none, and no list or count has them. So its commit's checks are as if it had never run: a required check it passed is missing again, one it failed no longer holds a merge, which [auto-merge](event-log.md#an-event-the-twin-makes) or a [merge queue](merge-queue.md) then acts on.
+- **Its workflow stays**, without a run too, and its number isn't given again (believed).
+- **What was sent** of it stands, and can be sent again.
+
+**A disabled workflow** (P but for what a line says)
+
+- **Nothing triggers it.** A run told of is refused, so a harness hears that GitHub would have made none (twin). The runs it has go on, and can be cancelled and deleted (I for the two). It can't be re-run, once there are re-runs.
+- **It reads `disabled_manually`** (D), by its ID, its file, in the list and as `Workflow.state`, and `active` once enabled. `updated_at` moves with each (believed). `disabled_inactivity`, `disabled_fork` and `deleted` need schedules, forks' workflows and files: nothing brings them about.
+- **Turning it off twice** answers as the first time and records nothing (believed).
+- A file on the default branch that no run has named can't be turned off yet: "not implemented", [as it is read](#a-run-a-job-and-a-workflow).
+
 ### Re-running
 
 A finished run only. The attempt goes up by one, and the jobs asked for are queued again as new check runs, with those that need them (D: "and their dependent jobs"). The rollup then shows the latest of each name, as it does already.
@@ -278,7 +298,7 @@ Built, over REST in both versions, for anyone who can read the repository. [`rep
 - **Compared with public repositories** field by field: which fields there are, their types and nulls in each state, addresses, how the times stand to each other, runner and group names, node IDs (`TestActionsBodiesMatchPublic`, `TestActionsIDsMatchPublic`; [what differs](public-ci.md#beside-the-twins-bodies)). So a run and a job are O, but for what the next points say. **No workflow was seen**: its body is the description's.
 - **A queued job** starts when it was made, until it does (believed, A8). A skipped or cancelled one that no runner took has nulls for its runner and an empty list of steps (O).
 - **A matrix skipped or cancelled before it was expanded** has the labels its jobs have in common (O). If they run on different ones, the labels name the matrix, and the job is refused by name (A21).
-- **A workflow** is found by its ID or its file's name (D), in the case it has (believed); by a whole path it is refused. A file on the default branch that no run has named is "not implemented", not a 404. Its `html_url` is the file on the default branch and its `badge_url` has its name, after the description's examples, with their slips corrected (believed). Its times have milliseconds and the reader's time zone, as those examples and as [an invitation's](rest-organisation.md) (believed), and are its first run's.
+- **A workflow** is found by its ID or its file's name (D), in the case it has (believed); by a whole path it is refused. A file on the default branch that no run has named is "not implemented", not a 404. Its `html_url` is the file on the default branch and its `badge_url` has its name, after the description's examples, with their slips corrected (believed). Its times have milliseconds and the reader's time zone, as those examples and as [an invitation's](rest-organisation.md) (believed), and are its first run's, until it is [turned off or on](#deleting-a-run-turning-a-workflow-off).
 - **Who**: a classic token needs `repo` for a private repository, else a 404 (D, P). An App needs `actions` at read (P). Each page adds that no permission is needed "if only public resources are requested", which the twin doesn't follow for any operation: its 403 to such an App on a public repository is probably not GitHub's ([backlog](../tasks/backlog/apps-public-reads.md)).
 - Another App's check run is no job, a 404 (I).
 
@@ -307,7 +327,7 @@ Built, over REST in both versions ([`service_actions_lists.go`](../internal/gith
 - **A list with a filter has 1,000 runs at most** (P), of a `total_count` that stops at 2,500 (O, of six lists). GitHub's `Link` goes on to the last page of that count (O: 25 of 100), so the pages after the 1,000th run are there and empty (believed, A26). To read more, narrow `created`. A list without a filter has and counts every run (I).
 - **A value whose reading isn't known is refused by name**: an empty one, a status the description doesn't list, a short SHA, a date in another form, such as one whose `+` wasn't escaped as `%2B`.
 - **A page with a run or a job that the twin can't represent is refused** by name, with the cause and its ID, as one [read alone](#a-run-a-job-and-a-workflow) is: a gap in a list would be seen by nobody. The other pages answer, as does a filter that leaves it out. A run is refused only when its fork is deleted or unseen or can't be told; a job only when it is a matrix over different labels that was never expanded, and the list of runs isn't touched by either.
-- **The list of workflows** is refused, whichever page is asked, while the default branch has a `.yml` or `.yaml` file in `.github/workflows/` that no run has named, and names it. A workflow whose file isn't there any more is still listed as `active` (believed).
+- **The list of workflows** is refused, whichever page is asked, while the default branch has a `.yml` or `.yaml` file in `.github/workflows/` that no run has named, and names it. A workflow whose file isn't there any more is still listed as it was (believed).
 - **Cost**: a page takes the same number of queries whatever its size, but for the open pull requests its runs are for, at two each, and none with `exclude_pull_requests`. `status` works out the state of every run that the other filters keep.
 - **GraphQL** has only `Workflow.runs`: by `CREATED_AT`, newest first unless told (D), ties by ID (twin), without a cap (I). It has no list of a repository's runs or workflows, so a client goes there from a run it knows, or by `node(id:)`. With files it adds `WorkflowRun.file`. The rest of a run is its suite's.
 
@@ -351,7 +371,8 @@ By name, before anything is recorded, as elsewhere.
 | A new name for a workflow, while runs are told | files are read |
 | A second report of a finished job; a report for an attempt that isn't the latest | (twin) |
 | Re-running a run over 30 days old (M: GitHub refuses it, words unknown), or one still going | A capture |
-| Deleting a run that isn't over | A capture (A11) |
+| Deleting a run that isn't over, nor more than two weeks old | A capture (A11) |
+| A run of a workflow that is [turned off](#deleting-a-run-turning-a-workflow-off) | (twin): GitHub makes none |
 | `workflows` and `required_deployments` in a [ruleset](rulesets.md#rules) | later |
 
 **A file the twin can't read whole starts no run, and says so.** The push itself goes through, as on GitHub. The run it should have made is kept with the reason in `GET /_twin/actions`, as [a withheld delivery](webhooks.md#driving-it) is, and the lists that would have it answer "not implemented" naming the file. An empty list there would be a lie.
@@ -387,7 +408,7 @@ By name, before anything is recorded, as elsewhere.
 | A8 | `started_at` of a queued job, and of a skipped one | **O: a skipped one's is its `created_at`**, and `completed_at` that second or the one before. **Open**: a queued one's | [Two requests](public-ci.md#what-is-left). Its `created_at` |
 | A9 | Whose file does `pull_request_target` use? GitHub has changed this | **P: the default branch's**, whichever branch the pull request targets; `GITHUB_SHA` is its last commit | Settled |
 | A10 | Two jobs of one name in a run: what do the rollup and a required check see? | O: it happens, and the jobs list has both, each a check run. The rest is open | Capture. Refused by name |
-| A11 | Which runs can be deleted, and do their check runs go too? | **P: one that is completed, or over two weeks old**, by who can write. The check runs aren't mentioned | Capture. They go |
+| A11 | Which runs can be deleted, and do their check runs go too? | **P: one that is completed, or over two weeks old**, by who can write. The check runs aren't mentioned, nor what the API answers for another run | Capture. They go, and another run is refused by name |
 | A12 | Is the status in `requested`'s payload `queued` or `requested`? The schema allows both | Open: a delivery isn't public | Capture. `queued` |
 | A13 | Does `path` end in `@main`? The description's example does | **O: it doesn't**, in 718 runs | Settled, but for a reusable or required workflow |
 | A14 | What ends a job that no runner takes, or that runs too long, and with which conclusion? Does the [14-day rule](domain-checks.md#derived-state) for check runs hold for jobs? | P: [the limits](#what-the-clock-does), but the pages disagree on whether such a job is cancelled or fails. O: no run of two large repositories is `timed_out`; runs two months old still read `queued`, so not everything is ended | A capture, of a short `timeout-minutes`. `cancelled`, and no job goes stale |
@@ -411,5 +432,5 @@ By name, before anything is recorded, as elsewhere.
 - **spec, schema**: `specs/github/`, both REST versions with their webhook schemas, and the GraphQL schema.
 - **P**, read 2026-12-26 for what is built, beside [the pages](public-ci.md#sources) the questions were answered from, under `docs.github.com/en/actions/reference/workflows-and-actions`: `workflow-syntax` (`jobs.<job_id>`, `needs`, `if`, `continue-on-error`, `fail-fast`), `expressions` (the status check functions), `contexts` (`run_number`), `workflow-cancellation`; and "About status checks" and "Troubleshooting required status checks" (a skipped job passes a required check). Under `docs.github.com/en/rest`: `actions/workflow-runs`, `actions/workflow-jobs` and `actions/workflows` (each "Get a …" and "List …", its token and its permission, and the limit on filtered runs), `search-github/…/understanding-the-search-syntax` (dates), and `authentication/permissions-required-for-github-apps`.
 - **P**, read 2026-12-27 for the [webhooks](#webhooks): "Webhook events and payloads" (`workflow_job`, `workflow_run`: the permission, who can subscribe, and the words for `completed`; those for the other actions are the description's), and "Events that trigger workflows" (`workflow_run`).
-- **P**, read 2026-12-27 for [cancelling](#cancelling) and [the clock](#what-the-clock-does): `workflow-cancellation`, `workflow-syntax` (`timeout-minutes`, `strategy.matrix`, `strategy.fail-fast`), `expressions` (the status check functions) and `reference/limits`; "Self-hosted runners reference" (routing); "Canceling a workflow run"; "Using the REST API to interact with checks" (stale); `rest/actions/workflow-runs` ("Cancel …", "Force cancel …").
+- **P**, read 2026-12-27 for [cancelling](#cancelling), [the clock](#what-the-clock-does) and [deleting](#deleting-a-run-turning-a-workflow-off): `workflow-cancellation`, `workflow-syntax` (`timeout-minutes`, `strategy.matrix`, `strategy.fail-fast`), `expressions` (the status check functions) and `reference/limits`; "Self-hosted runners reference" (routing); "Canceling a workflow run", "Deleting a workflow run" and "Disabling and enabling a workflow"; "Using the REST API to interact with checks" (stale); `rest/actions/workflow-runs` ("Cancel …", "Force cancel …", "Delete …") and `rest/actions/workflows` ("Disable …", "Enable …").
 - **From memory (M)**, to be read before the cards that use them, all under `docs.github.com/en/actions`: the other events that trigger workflows, and re-running a run.

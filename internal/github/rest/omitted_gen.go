@@ -7,6 +7,9 @@ package rest
 var omittedFieldsTable = map[Version]map[string][]string{
 	"2022-11-28": {
 		"actions/cancel-workflow-run":                            {},
+		"actions/delete-workflow-run":                            {},
+		"actions/disable-workflow":                               {},
+		"actions/enable-workflow":                                {},
 		"actions/force-cancel-workflow-run":                      {},
 		"actions/get-job-for-workflow-run":                       {},
 		"actions/get-workflow":                                   {"deleted_at"},
@@ -408,6 +411,9 @@ var omittedFieldsTable = map[Version]map[string][]string{
 	},
 	"2026-03-10": {
 		"actions/cancel-workflow-run":                            {},
+		"actions/delete-workflow-run":                            {},
+		"actions/disable-workflow":                               {},
+		"actions/enable-workflow":                                {},
 		"actions/force-cancel-workflow-run":                      {},
 		"actions/get-job-for-workflow-run":                       {},
 		"actions/get-workflow":                                   {"deleted_at"},

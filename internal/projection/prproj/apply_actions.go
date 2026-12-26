@@ -16,7 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// GitHub Actions (cards 146, 296 and 308). A workflow run is a check suite of the
+// GitHub Actions (cards 146, 296, 308 and 309). A workflow run is a check suite of the
 // built-in App with a workflow_runs row and its plan's jobs; a job that exists is
 // a check run in it, with check_steps and the runner it was given. Which job
 // comes next is the domain's to say (prdomain.Plan), and comes as an event; the
@@ -27,14 +27,24 @@ import (
 func actionsFeature() feature {
 	return feature{
 		Name:   "Actions",
-		Tables: actionsTables(),
+		Tables: slices.Concat(actionsTables(), actionsJobTables()),
 		Handlers: map[eventlog.Type]handler{
 			prdomain.TypeWorkflowRunRequested:       handle(applyWorkflowRunRequested),
 			prdomain.TypeWorkflowRunCancelRequested: handle(applyWorkflowRunCancelRequested),
+			prdomain.TypeWorkflowRunDeleted:         handle(applyWorkflowRunDeleted),
+			prdomain.TypeWorkflowDisabled: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.WorkflowDisabled) error {
+				return switchWorkflow(ctx, tx, ev, p.Repo, p.Path, prdomain.WorkflowDisabledManually)
+			}),
+			prdomain.TypeWorkflowEnabled: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.WorkflowEnabled) error {
+				return switchWorkflow(ctx, tx, ev, p.Repo, p.Path, prdomain.WorkflowActive)
+			}),
 		},
 		Bumps: map[eventlog.Type]rule{
 			prdomain.TypeWorkflowRunRequested:       none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowRunCancelRequested: none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
+			prdomain.TypeWorkflowRunDeleted:         none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
+			prdomain.TypeWorkflowDisabled:           none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
+			prdomain.TypeWorkflowEnabled:            none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
 		},
 	}
 }
@@ -48,7 +58,10 @@ func actionsTables() []string {
 		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
 		path TEXT NOT NULL,
 		name TEXT NOT NULL,
+		state TEXT NOT NULL DEFAULT 'active' CHECK (state IN ('active', 'disabled_manually')),
+		last_run_number INTEGER NOT NULL DEFAULT 0, -- of a run deleted since, too
 		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
 		UNIQUE (repo_id, path)
 	) STRICT`,
 		// The workflow run each Actions suite is: run_id is
@@ -87,6 +100,12 @@ func actionsTables() []string {
 		PRIMARY KEY (suite_id, pos),
 		UNIQUE (suite_id, name)
 	) STRICT, WITHOUT ROWID`,
+	}
+}
+
+// actionsJobTables are what a job has that no other App's check run does.
+func actionsJobTables() []string {
+	return []string{
 		// The runner an Actions job was given as it started: no row before that.
 		`CREATE TABLE job_runners (
 		run_id INTEGER PRIMARY KEY REFERENCES check_runs (id) ON DELETE CASCADE,
@@ -122,7 +141,7 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 	if err := insertSuite(ctx, tx, ev, newSuite{id: suite, repo: repo, app: orgdomain.ActionsAppID, sha: p.SHA, branch: p.Branch}); err != nil {
 		return err
 	}
-	if err := exec(ctx, tx, `INSERT INTO workflows (id, repo_id, path, name, created_at) VALUES (?, ?, ?, ?, ?)
+	if err := exec(ctx, tx, `INSERT INTO workflows (id, repo_id, path, name, created_at, updated_at) VALUES (?, ?, ?, ?, ?5, ?5)
 		ON CONFLICT (repo_id, path) DO NOTHING`, ids.Child(ev.Seq, 3), repo, p.Path, p.Name, ts(ev)); err != nil {
 		return err
 	}
@@ -135,9 +154,12 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 		return err
 	}
 	// A run number is one more than the workflow's last, or the greater one told.
+	if err := execOne(ctx, tx, `UPDATE workflows SET last_run_number = max(?, last_run_number + 1) WHERE id = ?`, p.RunNumber, workflow); err != nil {
+		return err
+	}
 	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, run_attempt, event, display_title, head_repo_id)
-		SELECT ?, ?, ?, max(?, COALESCE(max(run_number), 0) + 1), 1, ?, ?, ? FROM workflow_runs WHERE workflow_id = ?`,
-		suite, ids.Child(ev.Seq, 2), workflow, p.RunNumber, p.Event, p.Title, headRepo, workflow); err != nil {
+		SELECT ?, ?, id, last_run_number, 1, ?, ?, ? FROM workflows WHERE id = ?`,
+		suite, ids.Child(ev.Seq, 2), p.Event, p.Title, headRepo, workflow); err != nil {
 		return err
 	}
 	for i, j := range p.Jobs {
@@ -175,6 +197,25 @@ func applyWorkflowRunCancelRequested(ctx context.Context, tx *sql.Tx, ev eventlo
 		return err
 	}
 	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ? WHERE id = (SELECT suite_id FROM workflow_runs WHERE run_id = ?)`, ts(ev), p.Run)
+}
+
+// applyWorkflowRunDeleted deletes the suite the run is, and with it the run, its plan and
+// its jobs with all they have.
+func applyWorkflowRunDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.WorkflowRunDeleted) error {
+	repo, err := repoIDOf(ctx, tx, p.Repo)
+	if err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `DELETE FROM check_suites WHERE repo_id = ? AND id = (SELECT suite_id FROM workflow_runs WHERE run_id = ?)`, repo, p.Run)
+}
+
+// switchWorkflow turns a workflow off or on, which updates it (believed).
+func switchWorkflow(ctx context.Context, tx *sql.Tx, ev eventlog.Event, name, path string, to prdomain.WorkflowState) error {
+	repo, err := repoIDOf(ctx, tx, name)
+	if err != nil {
+		return err
+	}
+	return execOne(ctx, tx, `UPDATE workflows SET state = ?, updated_at = ? WHERE repo_id = ? AND path = ?`, string(to), ts(ev), repo, path)
 }
 
 // headRepoOfRun is the repository a run's branch is in: its own, or for a pull

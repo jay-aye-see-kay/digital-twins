@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -11,7 +12,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
-// Writes of GitHub Actions (card 308, docs/actions.md#cancelling), for who can write to
+// Writes of GitHub Actions (cards 308 and 309, docs/actions.md#cancelling and
+// #deleting-a-run-turning-a-workflow-off), for who can write to
 // the repository and an App with actions at write (documented). No write was seen
 // answered, so every refusal's words are believed (A16).
 
@@ -41,7 +43,7 @@ func empty(err error) (*oas.EmptyObject, error) {
 
 func (s *service) cancelRun(ctx context.Context, owner, repo string, run int, force bool) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	r, err := s.actionsWriteRepo(ctx, x, v, owner, repo)
+	r, err := s.actionsWriteRepo(ctx, x, v, owner, repo, func(orgproj.Repo) scopeCheck { return x.requireAccepted })
 	if err != nil {
 		return err
 	}
@@ -54,10 +56,58 @@ func (s *service) cancelRun(ctx context.Context, owner, repo string, run int, fo
 	})
 }
 
+// ActionsDeleteWorkflowRun is DELETE /repos/{owner}/{repo}/actions/runs/{run_id}: 204.
+// A classic token needs repo only "if the repository is private".
+func (s *service) ActionsDeleteWorkflowRun(ctx context.Context, p oas.ActionsDeleteWorkflowRunParams) error {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	r, err := s.actionsWriteRepo(ctx, x, v, p.Owner, p.Repo, func(r orgproj.Repo) scopeCheck { return x.scoped(repoScopes(r)...) })
+	if err != nil {
+		return err
+	}
+	return s.command(x, v, prdomain.WorkflowRunDeleted{Repo: r.FullName(), Run: int64(p.RunID)}, refusals{
+		notAllowed: x.needRepoAdmin,
+		reference:  x.notFound,
+		cases: []refusalCase{
+			{err: prdomain.ErrWorkflowRunYoung, answer: x.unrecorded("deleting a workflow run that isn't over, nor more than two weeks old (docs/actions.md, open question A11)")},
+		},
+	})
+}
+
+// ActionsDisableWorkflow is PUT
+// /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable, by ID or file: 204.
+func (s *service) ActionsDisableWorkflow(ctx context.Context, p oas.ActionsDisableWorkflowParams) error {
+	return s.switchWorkflow(ctx, p.Owner, p.Repo, p.WorkflowID, prdomain.WorkflowDisabledManually)
+}
+
+// ActionsEnableWorkflow is PUT
+// /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable.
+func (s *service) ActionsEnableWorkflow(ctx context.Context, p oas.ActionsEnableWorkflowParams) error {
+	return s.switchWorkflow(ctx, p.Owner, p.Repo, p.WorkflowID, prdomain.WorkflowActive)
+}
+
+// switchWorkflow turns a workflow off or on. One that is so already is left as it is
+// and answered the same (believed).
+func (s *service) switchWorkflow(ctx context.Context, owner, repo, name string, to prdomain.WorkflowState) error {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	r, err := s.actionsWriteRepo(ctx, x, v, owner, repo, func(orgproj.Repo) scopeCheck { return x.requireAccepted })
+	if err != nil {
+		return err
+	}
+	w, err := s.workflow(ctx, x, v, r, name)
+	if err != nil || w.State == to {
+		return err
+	}
+	var p eventlog.Payload = prdomain.WorkflowDisabled{Repo: r.FullName(), Path: w.Path}
+	if to == prdomain.WorkflowActive {
+		p = prdomain.WorkflowEnabled{Repo: r.FullName(), Path: w.Path}
+	}
+	return s.command(x, v, p, refusals{notAllowed: x.needRepoAdmin, reference: x.notFound})
+}
+
 // actionsWriteRepo is the repository a write of Actions' is in: a 404 for who can't see
 // it, and for who can but may not write to it, or whose token lacks the scope, the 403
 // that a reader's other writes were captured to have (labelTarget).
-func (s *service) actionsWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string) (orgproj.Repo, error) {
+func (s *service) actionsWriteRepo(ctx context.Context, x *exchange, v auth.Viewer, owner, name string, scopes func(orgproj.Repo) scopeCheck) (orgproj.Repo, error) {
 	if err := s.writeGate(x, v); err != nil {
 		return orgproj.Repo{}, err
 	}
@@ -69,7 +119,7 @@ func (s *service) actionsWriteRepo(ctx context.Context, x *exchange, v auth.View
 		if !r.Permission.AtLeast(orgdomain.Write) {
 			return r, x.needRepoAdmin()
 		}
-		if err := x.requireAccepted(x.needRepoAdmin); err != nil {
+		if err := scopes(r)(x.needRepoAdmin); err != nil {
 			return r, err
 		}
 	}

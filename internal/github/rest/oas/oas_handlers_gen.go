@@ -123,6 +123,293 @@ func (s *Server) handleActionsCancelWorkflowRunRequest(args [3]string, argsEscap
 	}
 }
 
+// handleActionsDeleteWorkflowRunRequest handles actions/delete-workflow-run operation.
+//
+// Deletes a specific workflow run.
+//
+// Anyone with write access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/actions/runs/{run_id}
+func (s *Server) handleActionsDeleteWorkflowRunRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDeleteWorkflowRunOperation,
+			ID:   "actions/delete-workflow-run",
+		}
+	)
+	params, err := decodeActionsDeleteWorkflowRunParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDeleteWorkflowRunNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDeleteWorkflowRunOperation,
+			OperationSummary: "Delete a workflow run",
+			OperationID:      "actions/delete-workflow-run",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "run_id",
+					In:   "path",
+				}: params.RunID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDeleteWorkflowRunParams
+			Response = *ActionsDeleteWorkflowRunNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDeleteWorkflowRunParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsDeleteWorkflowRun(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsDeleteWorkflowRun(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDeleteWorkflowRunResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsDisableWorkflowRequest handles actions/disable-workflow operation.
+//
+// Disables a workflow and sets the `state` of the workflow to `disabled_manually`. You can replace
+// `workflow_id` with the workflow file name. For example, you could use `main.yaml`.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable
+func (s *Server) handleActionsDisableWorkflowRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDisableWorkflowOperation,
+			ID:   "actions/disable-workflow",
+		}
+	)
+	params, err := decodeActionsDisableWorkflowParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDisableWorkflowNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDisableWorkflowOperation,
+			OperationSummary: "Disable a workflow",
+			OperationID:      "actions/disable-workflow",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "workflow_id",
+					In:   "path",
+				}: params.WorkflowID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDisableWorkflowParams
+			Response = *ActionsDisableWorkflowNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDisableWorkflowParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsDisableWorkflow(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsDisableWorkflow(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDisableWorkflowResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsEnableWorkflowRequest handles actions/enable-workflow operation.
+//
+// Enables a workflow and sets the `state` of the workflow to `active`. You can replace `workflow_id`
+// with the workflow file name. For example, you could use `main.yaml`.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable
+func (s *Server) handleActionsEnableWorkflowRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsEnableWorkflowOperation,
+			ID:   "actions/enable-workflow",
+		}
+	)
+	params, err := decodeActionsEnableWorkflowParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsEnableWorkflowNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsEnableWorkflowOperation,
+			OperationSummary: "Enable a workflow",
+			OperationID:      "actions/enable-workflow",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "workflow_id",
+					In:   "path",
+				}: params.WorkflowID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsEnableWorkflowParams
+			Response = *ActionsEnableWorkflowNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsEnableWorkflowParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsEnableWorkflow(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsEnableWorkflow(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsEnableWorkflowResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsForceCancelWorkflowRunRequest handles actions/force-cancel-workflow-run operation.
 //
 // Cancels a workflow run and bypasses conditions that would otherwise cause a workflow execution to

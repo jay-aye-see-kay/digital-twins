@@ -114,16 +114,15 @@ func (x *exchange) workflowURL(repo string, id int64) string {
 
 // workflowObj is a workflow, all of it believed: no answer with one was seen. Its
 // times are written as the description's examples are, with milliseconds in the
-// reader's time zone. It is active, as nothing turns one off.
+// reader's time zone.
 func (s *service) workflowObj(ctx context.Context, x *exchange, r orgproj.Repo, w prproj.Workflow) (*obj, error) {
 	zone, err := s.zoneOf(ctx, x.viewer)
 	if err != nil {
 		return nil, err
 	}
 	page := webURL + r.FullName()
-	at := localTimestamp(w.CreatedAt, zone)
 	return newObj().set("id", w.ID).set("node_id", w.NodeID()).set("name", w.Name).set("path", w.Path).
-		set("state", "active").set("created_at", at).set("updated_at", at).
+		set("state", string(w.State)).set("created_at", localTimestamp(w.CreatedAt, zone)).set("updated_at", localTimestamp(w.UpdatedAt, zone)).
 		set("url", x.workflowURL(r.FullName(), w.ID)).
 		set("html_url", page+"/blob/"+escapedPath(r.DefaultBranch)+"/"+escapedPath(w.Path)).
 		set("badge_url", page+"/workflows/"+url.PathEscape(w.Name)+"/badge.svg"), nil

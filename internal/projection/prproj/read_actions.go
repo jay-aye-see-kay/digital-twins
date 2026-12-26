@@ -21,10 +21,11 @@ import (
 type Workflow struct {
 	ID, RepoID int64
 	Path, Name string
+	State      prdomain.WorkflowState
 	// CreatedAt is when a run first named it (believed: the twin doesn't
-	// read workflow files, so it knows a workflow only from its runs). A
-	// workflow never changes, so it is also its updated_at.
-	CreatedAt time.Time
+	// read workflow files, so it knows a workflow only from its runs), and
+	// UpdatedAt when it was last turned off or on, if it was (believed).
+	CreatedAt, UpdatedAt time.Time
 }
 
 // NodeID is the workflow's node ID (ids.Workflow).
@@ -56,21 +57,29 @@ type WorkflowRun struct {
 func (w WorkflowRun) NodeID() string { return ids.NodeInRepo(ids.WorkflowRun, w.RepoID, w.ID) }
 
 const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wr.run_attempt, wr.stop, wr.event, wr.display_title, wr.head_repo_id,
-	w.id, w.repo_id, w.path, w.name, w.created_at`
+	w.id, w.repo_id, w.path, w.name, w.state, w.created_at, w.updated_at`
 
 const workflowRunFrom = ` FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id`
 
 func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 	var x WorkflowRun
-	var created string
+	var created, updated string
 	if err := rows.Scan(&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Event, &x.DisplayTitle, &x.headRepoID,
-		&x.Workflow.ID, &x.Workflow.RepoID, &x.Workflow.Path, &x.Workflow.Name, &created); err != nil {
+		&x.Workflow.ID, &x.Workflow.RepoID, &x.Workflow.Path, &x.Workflow.Name, &x.Workflow.State, &created, &updated); err != nil {
 		return x, scanErr(err)
 	}
 	x.RepoID = x.Workflow.RepoID
 	var err error
-	x.Workflow.CreatedAt, err = parseTime(created, "workflow created_at", x.Workflow.ID)
+	x.Workflow.CreatedAt, x.Workflow.UpdatedAt, err = workflowTimes(x.Workflow.ID, created, updated)
 	return x, err
+}
+
+func workflowTimes(id int64, created, updated string) (c, u time.Time, err error) {
+	if c, err = parseTime(created, "workflow created_at", id); err != nil {
+		return c, u, err
+	}
+	u, err = parseTime(updated, "workflow updated_at", id)
+	return c, u, err
 }
 
 // workflowRuns are the workflow runs that suites are, by suite: none for a suite not
@@ -271,7 +280,7 @@ func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, 
 	if err != nil {
 		return Workflow{}, err
 	}
-	out, err := queryAll(ctx, e.db, scanWorkflow, `SELECT id, repo_id, path, name, created_at FROM workflows WHERE repo_id = ? AND `+cond, repoID, arg)
+	out, err := queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows WHERE repo_id = ? AND `+cond, repoID, arg)
 	if err != nil {
 		return Workflow{}, err
 	}
@@ -281,14 +290,16 @@ func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, 
 	return out[0], nil
 }
 
+const workflowColumns = `id, repo_id, path, name, state, created_at, updated_at`
+
 func scanWorkflow(rows *sql.Rows) (Workflow, error) {
 	var w Workflow
-	var created string
-	if err := rows.Scan(&w.ID, &w.RepoID, &w.Path, &w.Name, &created); err != nil {
+	var created, updated string
+	if err := rows.Scan(&w.ID, &w.RepoID, &w.Path, &w.Name, &w.State, &created, &updated); err != nil {
 		return w, scanErr(err)
 	}
 	var err error
-	w.CreatedAt, err = parseTime(created, "workflow created_at", w.ID)
+	w.CreatedAt, w.UpdatedAt, err = workflowTimes(w.ID, created, updated)
 	return w, err
 }
 

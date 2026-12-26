@@ -25,6 +25,44 @@ func (UnimplementedHandler) ActionsCancelWorkflowRun(ctx context.Context, params
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsDeleteWorkflowRun implements actions/delete-workflow-run operation.
+//
+// Deletes a specific workflow run.
+//
+// Anyone with write access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/actions/runs/{run_id}
+func (UnimplementedHandler) ActionsDeleteWorkflowRun(ctx context.Context, params ActionsDeleteWorkflowRunParams) error {
+	return ht.ErrNotImplemented
+}
+
+// ActionsDisableWorkflow implements actions/disable-workflow operation.
+//
+// Disables a workflow and sets the `state` of the workflow to `disabled_manually`. You can replace
+// `workflow_id` with the workflow file name. For example, you could use `main.yaml`.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable
+func (UnimplementedHandler) ActionsDisableWorkflow(ctx context.Context, params ActionsDisableWorkflowParams) error {
+	return ht.ErrNotImplemented
+}
+
+// ActionsEnableWorkflow implements actions/enable-workflow operation.
+//
+// Enables a workflow and sets the `state` of the workflow to `active`. You can replace `workflow_id`
+// with the workflow file name. For example, you could use `main.yaml`.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable
+func (UnimplementedHandler) ActionsEnableWorkflow(ctx context.Context, params ActionsEnableWorkflowParams) error {
+	return ht.ErrNotImplemented
+}
+
 // ActionsForceCancelWorkflowRun implements actions/force-cancel-workflow-run operation.
 //
 // Cancels a workflow run and bypasses conditions that would otherwise cause a workflow execution to

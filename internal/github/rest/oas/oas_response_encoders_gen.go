@@ -43,6 +43,24 @@ func encodeActionsCancelWorkflowRunResponse(response ActionsCancelWorkflowRunRes
 	}
 }
 
+func encodeActionsDeleteWorkflowRunResponse(response *ActionsDeleteWorkflowRunNoContent, w http.ResponseWriter) error {
+	w.WriteHeader(204)
+
+	return nil
+}
+
+func encodeActionsDisableWorkflowResponse(response *ActionsDisableWorkflowNoContent, w http.ResponseWriter) error {
+	w.WriteHeader(204)
+
+	return nil
+}
+
+func encodeActionsEnableWorkflowResponse(response *ActionsEnableWorkflowNoContent, w http.ResponseWriter) error {
+	w.WriteHeader(204)
+
+	return nil
+}
+
 func encodeActionsForceCancelWorkflowRunResponse(response ActionsForceCancelWorkflowRunRes, w http.ResponseWriter) error {
 	switch response := response.(type) {
 	case *EmptyObject:

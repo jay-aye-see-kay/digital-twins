@@ -6,6 +6,9 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
 // cancelApps are Apps on acme/api and acme/vault: writer may cancel, watcher may only
@@ -95,4 +98,136 @@ func TestActionsCancelledMatchPublic(t *testing.T) {
 		t.Errorf("the cancelled jobs: %v", ended)
 	}
 	compareFacts(t, "job", jobs, ended, jobFacts, 2)
+}
+
+// actionsRefused sends a write as each viewer that may not make it, on acme/api, which
+// anyone reads, and acme/vault, which is private. The words are believed.
+func (f actionsWorld) actionsRefused(t *testing.T, method, version, path string) {
+	t.Helper()
+	const reader, noGrant = "Must have admin rights to Repository.", "Resource not accessible by integration"
+	for _, c := range []struct {
+		viewer, repo string
+		status       int
+		message      string
+	}{
+		{"", "api", http.StatusUnauthorized, "Requires authentication"},
+		{"token:erin-token", "api", http.StatusForbidden, reader},
+		{"token:rita-token", "vault", http.StatusForbidden, reader},
+		{"token:erin-token", "vault", http.StatusNotFound, "Not Found"},
+		{"token:watcher-token", "api", http.StatusForbidden, noGrant},
+		{"token:alice-token", "none", http.StatusNotFound, "Not Found"},
+	} {
+		wantStatus(t, f.send(method, c.viewer, "/repos/acme/"+c.repo+"/actions/"+path, "", "X-GitHub-Api-Version", version), c.status, c.message)
+	}
+}
+
+// TestActionsDelete: a run deleted is gone, with its jobs and their checks, from every
+// read and count, in both versions; its workflow stays. The status is documented:
+// https://docs.github.com/en/rest/actions/workflow-runs#delete-a-workflow-run
+func TestActionsDelete(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			f := newActionsWorld(t)
+			f.append(actionsApps)
+			f.run["release"] = ids.Child(f.event("alice", prdomain.WorkflowRunRequested{
+				Repo: "acme/api", Path: ".github/workflows/release.yml", Name: "Release", Event: "workflow_dispatch", SHA: str(t, f.read(t, f.runPath("main")), "head_sha"),
+				Branch: "main", Title: "Release", Jobs: prdomain.Plan{{Key: "a", Name: "a", Labels: []string{"x"}}},
+			}), 2)
+			head := str(t, f.read(t, f.runPath("failed")), "head_sha")
+			count := func(path string) int { return num(t, f.read(t, path), "total_count") }
+			lists := map[string]int{ // what each loses with the run and its three jobs
+				runsPath: 1, workflowPath + "/runs": 1, "/repos/acme/api/commits/" + head + "/check-suites": 1, "/repos/acme/api/commits/" + head + "/check-runs?filter=all": 3,
+			}
+			was := map[string]int{}
+			for path := range lists {
+				was[path] = count(path)
+			}
+			run, job := f.runPath("failed"), f.jobPath("failed/build")
+			gone := []string{run, run + "/jobs", run + "/artifacts", job, f.jobPath("failed/" + rawMatrix),
+				strings.Replace(job, "actions/jobs", "check-runs", 1), strings.Replace(job, "actions/jobs", "check-runs", 1) + "/annotations", fmt.Sprintf("/repos/acme/api/check-suites/%d", f.run["failed"]-1)}
+			for _, path := range gone {
+				f.read(t, strings.TrimSuffix(path, "/annotations"))
+			}
+
+			remove := func(viewer, name string) reply {
+				return f.send(http.MethodDelete, viewer, f.runPath(name), "", "X-GitHub-Api-Version", version)
+			}
+			f.actionsRefused(t, http.MethodDelete, version, fmt.Sprintf("runs/%d", f.run["failed"]))
+			if r := remove("token:alice-token", "running"); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "(docs/actions.md, open question A11)") {
+				t.Errorf("a run that isn't over: %d %s", r.Status, r.Raw)
+			}
+			r := remove("token:writer-token", "failed")
+			if wantStatus(t, r, http.StatusNoContent, ""); r.Raw != "" {
+				t.Errorf("answered %s", r.Raw)
+			}
+			for _, path := range gone {
+				wantStatus(t, f.get("token:alice-token", path, "X-GitHub-Api-Version", version), http.StatusNotFound, "Not Found")
+			}
+			for path, lost := range lists {
+				if n := count(path); n != was[path]-lost {
+					t.Errorf("%s counts %d, and %d before", path, n, was[path])
+				}
+			}
+			wantStatus(t, remove("token:alice-token", "failed"), http.StatusNotFound, "Not Found")
+			wantStatus(t, remove("token:alice-public", "passed"), http.StatusNoContent, "") // a public repository's
+
+			// A workflow outlives its only run.
+			wantStatus(t, remove("token:alice-token", "release"), http.StatusNotImplemented, "") // queued still
+			wantStatus(t, f.send(http.MethodPost, "token:alice-token", f.runPath("release")+"/force-cancel", ""), http.StatusAccepted, "")
+			wantStatus(t, remove("token:alice-token", "release"), http.StatusNoContent, "")
+			release := f.read(t, "/repos/acme/api/actions/workflows/release.yml")
+			if n := count(checkPath(t, release, "url") + "/runs"); n != 0 || release["state"] != "active" {
+				t.Errorf("%d runs left of %v", n, release)
+			}
+		})
+	}
+}
+
+// TestActionsSwitch: a workflow turned off, by its file, and on, by its ID, in both
+// versions. Documented:
+// https://docs.github.com/en/rest/actions/workflows#disable-a-workflow
+func TestActionsSwitch(t *testing.T) {
+	t.Parallel()
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			f := newActionsWorld(t)
+			f.append(actionsApps)
+			before := f.read(t, workflowPath)
+			byID := checkPath(t, before, "url")
+			put := func(viewer, path string) reply {
+				return f.send(http.MethodPut, viewer, path, "", "X-GitHub-Api-Version", version)
+			}
+			f.actionsRefused(t, http.MethodPut, version, "workflows/ci.yml/disable")
+			f.actionsRefused(t, http.MethodPut, version, "workflows/ci.yml/enable")
+			wantStatus(t, put("token:alice-public", workflowPath+"/disable"), http.StatusForbidden, "Must have admin rights to Repository.")
+			for _, name := range []string{"nothing.yml", "1"} {
+				wantStatus(t, put("token:alice-token", "/repos/acme/api/actions/workflows/"+name+"/disable"), http.StatusNotFound, "Not Found")
+			}
+			for _, step := range []struct{ viewer, path, state string }{
+				{"token:alice-token", workflowPath + "/disable", "disabled_manually"},
+				{"token:writer-token", byID + "/enable", "active"},
+			} {
+				f.append(`{"actor":"twin","type":"token_issued","payload":{"token":"` + step.state + `","login":"erin","scopes":[]}}`) // a second goes by
+				wantStatus(t, put(step.viewer, step.path), http.StatusNoContent, "")
+				now := f.read(t, byID)
+				if now["state"] != step.state || now["created_at"] != before["created_at"] || str(t, now, "updated_at") <= str(t, before, "updated_at") {
+					t.Errorf("after %s: %v", step.path, now)
+				}
+				for _, w := range subs(t, f.get("token:alice-token", "/repos/acme/vault/actions/workflows").object(t), "workflows") {
+					if w, ok := w.(map[string]any); ok && w["state"] != "active" {
+						t.Errorf("another repository's ci.yml: %v", w)
+					}
+				}
+				seq := f.tw.Status().Seq
+				wantStatus(t, put(step.viewer, step.path), http.StatusNoContent, "")
+				if again := f.read(t, byID); f.tw.Status().Seq != seq || again["updated_at"] != now["updated_at"] {
+					t.Errorf("the same again: %v", again)
+				}
+				before = now
+			}
+		})
+	}
 }

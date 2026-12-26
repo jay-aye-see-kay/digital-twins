@@ -391,6 +391,15 @@ func (*Accepted) appsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) orgsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) reposRedeliverWebhookDeliveryRes() {}
 
+// ActionsDeleteWorkflowRunNoContent is response for ActionsDeleteWorkflowRun operation.
+type ActionsDeleteWorkflowRunNoContent struct{}
+
+// ActionsDisableWorkflowNoContent is response for ActionsDisableWorkflow operation.
+type ActionsDisableWorkflowNoContent struct{}
+
+// ActionsEnableWorkflowNoContent is response for ActionsEnableWorkflow operation.
+type ActionsEnableWorkflowNoContent struct{}
+
 type ActionsListJobsForWorkflowRunOK struct {
 	TotalCount int   `json:"total_count"`
 	Jobs       []Job `json:"jobs"`

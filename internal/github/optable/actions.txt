@@ -27,3 +27,9 @@ actions/list-workflow-run-artifacts | repo | - | actions=read
 # are events the twin makes of the one a request appends.
 actions/cancel-workflow-run       | repo | - | actions=write | allowed | workflow_run_cancel_requested
 actions/force-cancel-workflow-run | repo | - | actions=write | allowed | workflow_run_cancel_requested
+
+# Deleting a run, and turning a workflow off and on (card 309). As above; a run's
+# deletion asks a classic token for repo only "if the repository is private".
+actions/delete-workflow-run | repo | - | actions=write | allowed | workflow_run_deleted
+actions/disable-workflow    | repo | - | actions=write | allowed | workflow_disabled
+actions/enable-workflow     | repo | - | actions=write | allowed | workflow_enabled

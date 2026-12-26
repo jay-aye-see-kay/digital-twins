@@ -48,6 +48,9 @@ func writesScopedByHand() []scopeException {
 			"repos/add-app-access-restrictions", "repos/set-app-access-restrictions", "repos/remove-app-access-restrictions",
 			"repos/create-repo-ruleset", "repos/update-repo-ruleset", "repos/delete-repo-ruleset",
 		}},
+		{"its page asks for repo only if the repository is private, so public_repo does for a public one, which the row can't say (documented)", []string{
+			"actions/delete-workflow-run",
+		}},
 		{"GitHub sends no header at all (captured), and the twin asks for what setting a subscription accepts (believed)", []string{
 			"activity/delete-repo-subscription",
 		}},

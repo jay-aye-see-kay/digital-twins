@@ -147,6 +147,23 @@ func (r *WorkflowRunRef) stop(by string, force bool) *WorkflowRunRef {
 	return r
 }
 
+// Delete has someone delete the run, which is over.
+func (r *WorkflowRunRef) Delete(by string) {
+	r.wf.repo.w.emit(by, prdomain.WorkflowRunDeleted{Repo: r.wf.repo.name, Run: r.ID()})
+}
+
+// Disable has someone turn the workflow off, so that nothing triggers it, and Enable on.
+func (wf *WorkflowRef) Disable(by string) *WorkflowRef {
+	wf.repo.w.emit(by, prdomain.WorkflowDisabled{Repo: wf.repo.name, Path: wf.path})
+	return wf
+}
+
+// Enable is Disable undone.
+func (wf *WorkflowRef) Enable(by string) *WorkflowRef {
+	wf.repo.w.emit(by, prdomain.WorkflowEnabled{Repo: wf.repo.name, Path: wf.path})
+	return wf
+}
+
 // JobRef is a job of a workflow run, GitHub Actions' check run, and the runner
 // it is on.
 // Its steps, if any, are named before the first lifecycle step; Starts

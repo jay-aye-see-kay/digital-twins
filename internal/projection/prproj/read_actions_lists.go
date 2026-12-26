@@ -151,7 +151,7 @@ func (r *Reader) Workflows(ctx context.Context, v Viewer, repoID int64) ([]Workf
 	if err != nil {
 		return nil, err
 	}
-	return queryAll(ctx, e.db, scanWorkflow, `SELECT id, repo_id, path, name, created_at FROM workflows WHERE repo_id = ? ORDER BY id`, repoID)
+	return queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows WHERE repo_id = ? ORDER BY id`, repoID)
 }
 
 // PreloadCommits reads the head commits of a repository's suites at once and leaves

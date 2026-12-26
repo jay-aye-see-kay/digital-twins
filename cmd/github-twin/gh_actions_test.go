@@ -12,9 +12,12 @@ import (
 
 // TestConsumerRunsActionsWithGh drives the real CLI against a local twin: `gh run
 // cancel` stops a run nobody has reported on, after which `gh run list` has it cancelled
-// and a second cancel is refused; `--force` stops the job that runs always() too.
+// and a second cancel is refused; `--force` stops the job that runs always() too; `gh
+// run delete` takes the runs out of the list; and `gh workflow disable` and `enable` turn
+// their workflow off, by its name, and on, by its file.
 //
-// Source: https://cli.github.com/manual/gh_run_cancel. Nothing is captured.
+// Source: https://cli.github.com/manual/gh_run_cancel, gh_run_delete and
+// gh_workflow_disable beside it. Nothing is captured.
 func TestConsumerRunsActionsWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
@@ -58,4 +61,20 @@ func TestConsumerRunsActionsWithGh(t *testing.T) {
 	latest("queued")
 	ghCase{args: in("run", "cancel", id, "--force")}.verify(g)
 	latest("completed cancelled")
+
+	ghCase{args: in("run", "delete", id)}.verify(g)
+	ghCase{args: in("run", "delete", id), fails: "could not find any workflow run with ID"}.verify(g)
+	ghCase{args: in("run", "list", "--json", "databaseId"), check: func(g *ghViewer, out string) {
+		if strings.Contains(out, id) {
+			g.t.Errorf("run %s, deleted, is listed: %s", id, out)
+		}
+	}}.verify(g)
+
+	state := func(want string) ghCase {
+		return ghCase{args: in("workflow", "list", "--all"), check: func(g *ghViewer, out string) { wantGhOutput(g, out, "CI", want) }}
+	}
+	ghCase{args: in("workflow", "disable", "CI")}.verify(g)
+	state("disabled_manually").verify(g)
+	ghCase{args: in("workflow", "enable", "ci.yml")}.verify(g)
+	state("active").verify(g)
 }

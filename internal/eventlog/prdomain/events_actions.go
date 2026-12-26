@@ -15,7 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
-// GitHub Actions (cards 146, 296 and 308, docs/actions.md). The twin plays GitHub's
+// GitHub Actions (cards 146, 296, 308 and 309, docs/actions.md). The twin plays GitHub's
 // half and never a runner's: a workflow run is requested, with its jobs planned
 // in it (WorkflowRunRequested), and the twin queues or skips each job as those it
 // needs finish (followRuns), as a check run in the run's suite made by GitHub
@@ -31,14 +31,45 @@ const (
 	TypeWorkflowRunRequested eventlog.Type = "workflow_run_requested"
 	// TypeWorkflowRunCancelRequested is someone, or a run's time, asking it to stop.
 	TypeWorkflowRunCancelRequested eventlog.Type = "workflow_run_cancel_requested"
+	// TypeWorkflowRunDeleted is a run deleted, with its jobs.
+	TypeWorkflowRunDeleted eventlog.Type = "workflow_run_deleted"
+	// TypeWorkflowDisabled and TypeWorkflowEnabled turn a workflow off and on.
+	TypeWorkflowDisabled eventlog.Type = "workflow_disabled"
+	TypeWorkflowEnabled  eventlog.Type = "workflow_enabled"
 )
 
 func actionsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}}
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}}
 }
 
-// ErrWorkflowRunOver means a workflow run has completed, so it can't be cancelled.
-var ErrWorkflowRunOver = errors.New("the workflow run has completed")
+// Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
+// kind.
+var (
+	// ErrWorkflowRunOver means a run has completed, so it can't be cancelled.
+	ErrWorkflowRunOver = errors.New("the workflow run has completed")
+	// ErrWorkflowRunYoung means a run isn't over nor WorkflowRunDeletable old, so it
+	// can't be deleted. What GitHub answers isn't known (A11).
+	ErrWorkflowRunYoung = errors.New("the workflow run isn't over, nor more than two weeks old")
+	// ErrWorkflowDisabled means a workflow is turned off, so nothing triggers it.
+	ErrWorkflowDisabled = errors.New("the workflow is disabled")
+	// ErrWorkflowAsIs means a workflow is turned off, or on, already: a command handler
+	// appends nothing.
+	ErrWorkflowAsIs = errors.New("the workflow is so already")
+)
+
+// WorkflowRunDeletable is how old a run has to be to be deleted before it is over:
+// "completed, or is more than two weeks old".
+const WorkflowRunDeletable = 14 * 24 * time.Hour
+
+// WorkflowState is whether a workflow can be triggered, in REST's words. A deleted file,
+// a fork and inactivity have states of their own, which nothing brings about here.
+type WorkflowState string
+
+// The states a workflow of the twin's has.
+const (
+	WorkflowActive           WorkflowState = "active"
+	WorkflowDisabledManually WorkflowState = "disabled_manually"
+)
 
 // WorkflowRunRequested is a run of a workflow on a commit, whoever told of it.
 // Its actor is who triggered it. The run's check suite is ids.Child(sequence, 1),
@@ -90,6 +121,36 @@ type WorkflowRunCancelRequested struct {
 // EventType implements eventlog.Payload.
 func (WorkflowRunCancelRequested) EventType() eventlog.Type { return TypeWorkflowRunCancelRequested }
 
+// WorkflowRunDeleted is someone with write, or an App with actions at write, deleting a
+// workflow run by its database ID. Its jobs go with it, and their check runs and suite
+// (believed, A11), so whatever the commit's checks held or let through is asked again.
+type WorkflowRunDeleted struct {
+	Repo string `json:"repo"`
+	Run  int64  `json:"run"`
+}
+
+// EventType implements eventlog.Payload.
+func (WorkflowRunDeleted) EventType() eventlog.Type { return TypeWorkflowRunDeleted }
+
+// WorkflowDisabled is someone with write, or an App with actions at write, turning a
+// workflow off, by its file's path: nothing triggers it any more. Its runs go on.
+type WorkflowDisabled struct {
+	Repo string `json:"repo"`
+	Path string `json:"path"`
+}
+
+// EventType implements eventlog.Payload.
+func (WorkflowDisabled) EventType() eventlog.Type { return TypeWorkflowDisabled }
+
+// WorkflowEnabled is the same turning it on again.
+type WorkflowEnabled struct {
+	Repo string `json:"repo"`
+	Path string `json:"path"`
+}
+
+// EventType implements eventlog.Payload.
+func (WorkflowEnabled) EventType() eventlog.Type { return TypeWorkflowEnabled }
+
 // JobRunner is the runner a job was assigned to.
 type JobRunner struct {
 	ID        int64  `json:"id"`
@@ -118,10 +179,11 @@ var workflowPath = regexp.MustCompile(`^\.github/workflows/[^/]+\.ya?ml$`)
 var eventName = regexp.MustCompile(`^[a-z][a-z_]*$`)
 
 // workflow is what the domain knows of a repository's workflow, for its
-// rules: its name, and its last run's number.
+// rules: its name, its last run's number, deleted or not, and whether it is off.
 type workflow struct {
-	name   string
-	maxRun int
+	name     string
+	maxRun   int
+	disabled bool
 }
 
 func (cs *checkState) workflow(path string) *workflow {
@@ -177,6 +239,9 @@ func (p WorkflowRunRequested) check(d *Domain, ev eventlog.Event) error {
 		if wf.name != p.Name {
 			return unmodelled("workflow %s renamed from %q to %q", p.Path, wf.name, p.Name)
 		}
+		if wf.disabled {
+			return fmt.Errorf("%w: %w: %s in %s", eventlog.ErrNotAllowed, ErrWorkflowDisabled, p.Path, p.Repo)
+		}
 		if p.RunNumber != 0 && p.RunNumber <= wf.maxRun {
 			return fmt.Errorf("%w: run number %d of %s, which has run %d", eventlog.ErrInvalid, p.RunNumber, p.Path, wf.maxRun)
 		}
@@ -220,39 +285,57 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 	d.runChanged(rs, suite, ev.At)
 }
 
-func (p WorkflowRunCancelRequested) check(d *Domain, ev eventlog.Event) error {
-	var (
-		a   access
-		err error
-	)
-	need, bot := orgdomain.Write, d.org.IsBot(ev.Actor)
-	if bot {
-		need = orgdomain.Read
+// actionsWriter is who may change a repository's runs and workflows: who can write to
+// it, and an App with actions at write (documented), and not where it is archived.
+func (d *Domain) actionsWriter(ev eventlog.Event, repo string) (access, error) {
+	if !d.org.IsBot(ev.Actor) {
+		return d.repoAccess(ev, repo, orgdomain.Write)
 	}
+	a, err := d.repoAccess(ev, repo, orgdomain.Read)
+	if err == nil && orgdomain.LevelRank(d.org.BotGrant(ev, repo, "actions")) < orgdomain.LevelRank("write") {
+		err = fmt.Errorf("%w: %q needs actions at write on %s", eventlog.ErrNotAllowed, ev.Actor, repo)
+	}
+	return a, err
+}
+
+// workflowRun is the suite a workflow run of the repository is, by the run's ID.
+func (rs *repoState) workflowRun(id int64) (*checkSuite, error) {
+	cs := rs.checks()
+	suite, ok := cs.workflowRuns[id]
+	if !ok {
+		return nil, fmt.Errorf("%w: workflow run %d in %s", eventlog.ErrReference, id, rs.fullName)
+	}
+	return cs.suite[suite], nil
+}
+
+// runOver says a workflow run has completed.
+func (cs *checkState) runOver(s *checkSuite) bool {
+	status, _ := s.plan.State(cs.jobs(s), s.stop)
+	return status == CheckCompleted
+}
+
+func (p WorkflowRunCancelRequested) check(d *Domain, ev eventlog.Event) error {
+	var a access
+	var err error
 	if orgdomain.IsActions(ev.Actor) {
 		a, err = d.actionsAccess(p.Repo)
 	} else {
-		a, err = d.repoAccess(ev, p.Repo, need)
+		a, err = d.actionsWriter(ev, p.Repo)
 	}
 	if err != nil {
 		return err
 	}
-	cs := a.rs.checks()
-	suite, ok := cs.workflowRuns[p.Run]
-	if !ok {
-		return fmt.Errorf("%w: workflow run %d in %s", eventlog.ErrReference, p.Run, p.Repo)
+	s, err := a.rs.workflowRun(p.Run)
+	if err != nil {
+		return err
 	}
-	s := cs.suite[suite]
 	if orgdomain.IsActions(ev.Actor) {
 		if !s.theTwins(a.rs.fullName, ev.At, func(next eventlog.Payload) bool { return next == eventlog.Payload(p) }) {
 			return fmt.Errorf("%w: GitHub Actions cancels workflow run %d once it is out of time, and it isn't", eventlog.ErrInvalid, p.Run)
 		}
 		return nil
 	}
-	if bot && orgdomain.LevelRank(d.org.BotGrant(ev, p.Repo, "actions")) < orgdomain.LevelRank("write") {
-		return fmt.Errorf("%w: %q needs actions at write on %s", eventlog.ErrNotAllowed, ev.Actor, p.Repo)
-	}
-	if status, _ := s.plan.State(cs.jobs(s), s.stop); status == CheckCompleted {
+	if a.rs.check.runOver(s) {
 		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, ErrWorkflowRunOver, p.Run)
 	}
 	return nil
@@ -271,6 +354,65 @@ func (p WorkflowRunCancelRequested) apply(d *Domain, ev eventlog.Event) {
 		s.stop = StopAsked
 	}
 	d.runChanged(rs, suite, ev.At)
+}
+
+func (p WorkflowRunDeleted) check(d *Domain, ev eventlog.Event) error {
+	a, err := d.actionsWriter(ev, p.Repo)
+	if err != nil {
+		return err
+	}
+	s, err := a.rs.workflowRun(p.Run)
+	if err != nil {
+		return err
+	}
+	if !a.rs.check.runOver(s) && ev.At.Sub(s.requested) <= WorkflowRunDeletable {
+		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, ErrWorkflowRunYoung, p.Run)
+	}
+	return nil
+}
+
+func (p WorkflowRunDeleted) apply(d *Domain, _ eventlog.Event) {
+	rs := d.state(p.Repo)
+	cs := rs.checks()
+	suite := cs.workflowRuns[p.Run]
+	for _, id := range cs.suite[suite].runs {
+		delete(cs.names, nameKey{suite, cs.runs[id].name})
+		delete(cs.runs, id)
+	}
+	delete(cs.suite, suite)
+	delete(cs.workflowRuns, p.Run)
+	d.forgetRun(rs, suite)
+}
+
+func (p WorkflowDisabled) check(d *Domain, ev eventlog.Event) error {
+	return d.checkSwitch(ev, p.Repo, p.Path, true)
+}
+
+func (p WorkflowEnabled) check(d *Domain, ev eventlog.Event) error {
+	return d.checkSwitch(ev, p.Repo, p.Path, false)
+}
+
+// checkSwitch checks turning a workflow off or on.
+func (d *Domain) checkSwitch(ev eventlog.Event, repo, path string, off bool) error {
+	a, err := d.actionsWriter(ev, repo)
+	if err != nil {
+		return err
+	}
+	switch wf := a.rs.checks().workflow(path); {
+	case wf == nil:
+		return fmt.Errorf("%w: workflow %q in %s, which no run has named", eventlog.ErrReference, path, repo)
+	case wf.disabled == off:
+		return fmt.Errorf("%w: %w: %s in %s", eventlog.ErrInvalid, ErrWorkflowAsIs, path, repo)
+	}
+	return nil
+}
+
+func (p WorkflowDisabled) apply(d *Domain, _ eventlog.Event) {
+	d.state(p.Repo).checks().workflow(p.Path).disabled = true
+}
+
+func (p WorkflowEnabled) apply(d *Domain, _ eventlog.Event) {
+	d.state(p.Repo).checks().workflow(p.Path).disabled = false
 }
 
 // runningRun is a workflow run that isn't over.
@@ -311,6 +453,10 @@ func (d *Domain) runChanged(rs *repoState, suite int64, at time.Time) {
 	if !rs.check.suite[suite].isActions() || !rs.check.runChanged(suite, at) {
 		return
 	}
+	d.forgetRun(rs, suite)
+}
+
+func (d *Domain) forgetRun(rs *repoState, suite int64) {
 	d.running = slices.DeleteFunc(d.running, func(r runningRun) bool { return r.rs == rs && r.suite == suite })
 }
 

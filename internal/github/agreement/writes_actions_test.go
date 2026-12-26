@@ -73,3 +73,33 @@ func TestActionsCancelsReadBackAcrossAPIs(t *testing.T) {
 		w.reads(run, "completed", "cancelled")
 	}
 }
+
+// TestActionsDeletesReadBackAcrossAPIs (card 309): a run deleted is found by neither
+// API, alone or in its workflow's list, and a workflow turned off and on reads the same
+// in both, in each REST version.
+func TestActionsDeletesReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newActionsWriter(t)
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		run := w.run()
+		at := fmt.Sprintf("%s#%d", world.RepoAPI, run)
+		id := num(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/workflows/w.yml").body)["id"])
+		workflow := fmt.Sprintf("%s#%.0f", world.RepoAPI, id)
+		for _, step := range [][2]string{{"disable", "disabled_manually"}, {"enable", "active"}} {
+			w.send(http.MethodPut, "workflows/w.yml/"+step[0], version, http.StatusNoContent)
+			if got := obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/workflows/w.yml").body)["state"]; got != step[1] {
+				t.Errorf("%s: %v", step[0], got)
+			}
+			entityAgrees(t, w.en, w.entities["workflow"], workflow, w.viewers...)
+		}
+		w.send(http.MethodPost, fmt.Sprintf("runs/%d/force-cancel", run), version, http.StatusAccepted)
+		entityAgrees(t, w.en, w.entities["workflow's runs"], workflow, w.viewers...)
+		w.send(http.MethodDelete, fmt.Sprintf("runs/%d", run), version, http.StatusNoContent)
+		for _, name := range []string{"workflow run", "workflow run's jobs"} {
+			gone := w.entities[name]
+			gone.restWant = func(*client, world.Viewer, string) outcome { return notFound }
+			entityAgrees(t, w.en, gone, at, w.viewers...)
+		}
+		entityAgrees(t, w.en, w.entities["workflow's runs"], workflow, w.viewers...)
+	}
+}

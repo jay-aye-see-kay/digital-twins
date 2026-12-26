@@ -33,14 +33,13 @@ func workflowRunPath(repo string, runID int64) string {
 }
 
 // workflowModel is a workflow as GraphQL shows it. Its page is its file's
-// name under the repository's actions (believed). Its state is ACTIVE: no
-// event disables a workflow (enabling and disabling are the Actions API's,
-// a later milestone), so every workflow the twin has is active.
+// name under the repository's actions (believed). Its state is REST's word,
+// in the enum's case.
 func workflowModel(w prproj.Workflow, repo string) *model.Workflow {
 	p := "/" + repo + "/actions/workflows/" + url.PathEscape(path.Base(w.Path))
 	return &model.Workflow{
-		ID: w.NodeID(), DatabaseID: intp(w.ID), Name: w.Name, State: model.WorkflowStateActive,
-		CreatedAt: timestamp(w.CreatedAt), UpdatedAt: timestamp(w.CreatedAt),
+		ID: w.NodeID(), DatabaseID: intp(w.ID), Name: w.Name, State: model.WorkflowState(strings.ToUpper(string(w.State))),
+		CreatedAt: timestamp(w.CreatedAt), UpdatedAt: timestamp(w.UpdatedAt),
 		ResourcePath: p, URL: webURL + strings.TrimPrefix(p, "/"),
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
@@ -324,4 +326,81 @@ func TestWorkflowRunHeadRepository(t *testing.T) {
 			t.Errorf("%s: %d pull requests, %v", c.name, len(pulls), err)
 		}
 	}
+}
+
+// TestDeletedRunUnreports: a run deleted is as one that never was for the rollup, the
+// merge gate and the numbers of the runs that follow; the projection and the domain
+// read the same after each step.
+func TestDeletedRunUnreports(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	ci := api.Workflow(".github/workflows/ci.yml", "CI").By("bob").Plans("ci")
+	var passed, failed *story.WorkflowRunRef
+	run := func() *story.WorkflowRunRef { return ci.Run(api.RefSHA("feature"), "push") }
+	checkGateSteps(t, w, []gateStep{
+		{"required, and no run", func(*story.World) {
+			api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: "ci"})
+		}, prproj.MergeStateBlocked},
+		{"passed", func(*story.World) { passed = run(); passed.Job("ci").Succeeds() }, prproj.MergeStateClean},
+		{"failed beside it", func(*story.World) { failed = run(); failed.Job("ci").Fails() }, prproj.MergeStateBlocked},
+		{"the failure deleted", func(*story.World) { failed.Delete("bob") }, prproj.MergeStateClean},
+		{"both deleted", func(*story.World) { passed.Delete("alice") }, prproj.MergeStateBlocked},
+	})
+	third := run()
+	tw := newTwin(t)
+	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	id := repoID(t, tw, "acme/api")
+	if n := mustSuite(t, r, "bob", id, third.SuiteID()).WorkflowRun.RunNumber; n != 3 {
+		t.Errorf("the run after two deleted ones is number %d", n)
+	}
+	runs, err := r.WorkflowRuns(t.Context(), "bob", id, prproj.WorkflowRunFilter{}, false, projection.PageArgs{Size: 10})
+	if err != nil || runs.Total != 1 {
+		t.Errorf("%d runs listed (%v)", runs.Total, err)
+	}
+	for _, table := range []string{"workflow_runs", "workflow_plan_jobs", "check_runs", "job_runners"} {
+		if got := tw.strings(`SELECT count(*) FROM ` + table); got[0] != map[string]string{"job_runners": "0"}[table] && got[0] != "1" {
+			t.Errorf("%s has %s rows", table, got[0])
+		}
+	}
+}
+
+// TestQueueLosesADeletedRun: a merge queue's group whose check a workflow run passed
+// waits for it again once that run is deleted, in the domain and the projection.
+func TestQueueLosesADeletedRun(t *testing.T) {
+	t.Parallel()
+	w, r := queueWorld()
+	r.By("alice").Ruleset("queue", queueRuleset(gitmodel.Squash, 2))
+	r.Queue("main").Enqueue(1)
+	group := w.Repo(queueRepo).By("bob")
+	entry := domainQueue(t, w)[0]
+	run := group.Workflow(".github/workflows/ci.yml", "CI").Plans("ci").On(prdomain.QueueBranch("main", 1, entry.Group.Parent)).RunTitled(entry.Group.Commit, "merge_group", "Merge #1")
+	run.Job("ci").Succeeds()
+	before := len(mustEvents(t, w))
+	run.Delete("alice")
+
+	tw := newTwin(t)
+	moved := tw.movesQueues()
+	tw.replay(mustEvents(t, w), func(i int, ev eventlog.Event) {
+		moved(ev)
+		switch i + 1 {
+		case before:
+			if got := tw.checkQueue("passed"); got != "#1 on main MERGEABLE" {
+				t.Errorf("passed: %s", got)
+			}
+		case before + 1:
+			if got := tw.checkQueue("deleted"); got != "#1 on main AWAITING_CHECKS" {
+				t.Errorf("deleted: %s", got)
+			}
+		}
+	})
+}
+
+// domainQueue is main's queue as the domain has it at the end of a story.
+func domainQueue(t *testing.T, w *story.World) []prdomain.QueuedInfo {
+	t.Helper()
+	tw := newTwin(t)
+	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	return tw.pr.MergeQueue(queueRepo, "main")
 }
