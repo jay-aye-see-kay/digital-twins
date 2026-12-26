@@ -72,6 +72,7 @@ type gitAnswer struct {
 	mergeAnswer
 	kinds   []string
 	written string // the tree git wrote, a conflict's too
+	aborted bool   // git failed an assertion of its own, and answered nothing
 }
 
 // oracleEpoch is when a history starts.
@@ -188,6 +189,15 @@ type verdict struct {
 // other conflict. Any other difference is named from the conflicts git reports.
 const classMarkers = "markers in a clean file"
 
+// classAborts is the class of a merge that git aborts on, where the twin
+// conflicts, or that is of a criss-cross (git may have aborted on its base).
+const classAborts = "git aborts"
+
+// classUnlisted is the class of a merge where a file a directory rename moves
+// belongs in a directory of the name of another file: git's tree loses one of
+// the two, and it lists only the moved one. The twin names both.
+const classUnlisted = "a file in the way that git doesn't list"
+
 // crissCrosses counts the merges of two commits with several best common
 // ancestors.
 const crissCrosses = "criss-cross"
@@ -236,9 +246,13 @@ func (g gitMerger) judgeIn(t *testing.T, dir string, cases []mergeCase) []verdic
 		v := &out[i]
 		v.git, v.renamed = withRenames[i], !withRenames[i].equal(without[i].mergeAnswer)
 		switch {
+		case v.git.aborted && (v.crissCross || len(v.twin.Conflicts) > 0):
+			v.class = classAborts
 		case v.twin.equal(v.git.mergeAnswer):
 		case onlyMarkers(t, dir, v.twin, v.git):
 			v.class = classMarkers
+		case unlisted(t, dir, v.twin, v.git):
+			v.class = classUnlisted
 		default:
 			v.class = ruleClass(v.twin, v.git)
 		}
@@ -267,10 +281,37 @@ func onlyMarkers(t *testing.T, dir string, twin mergeAnswer, git gitAnswer) bool
 	return !slices.ContainsFunc(more, func(p string) bool { return !slices.Contains(marked, git.written+":"+p) })
 }
 
+// unlisted says whether the twin and git differ only in files the twin says
+// conflict, as each is in the way of one a directory rename moved, and git
+// doesn't: its tree has only one of the two.
+func unlisted(t *testing.T, dir string, twin mergeAnswer, git gitAnswer) bool {
+	t.Helper()
+	more := slices.DeleteFunc(slices.Clone(twin.Conflicts), func(p string) bool { return slices.Contains(git.Conflicts, p) })
+	if len(more) == 0 || len(twin.Conflicts) != len(more)+len(git.Conflicts) || !slices.Contains(git.kinds, "CONFLICT (directory rename suggested)") {
+		return false
+	}
+	cmd := exec.CommandContext(t.Context(), "git", "--git-dir="+dir, "ls-tree", "-r", "-z", "--name-only", git.written) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd.Env = gitEnv(dir)
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("git ls-tree: %v", err)
+	}
+	has := strings.Split(string(out), "\x00")
+	return !slices.ContainsFunc(more, func(p string) bool {
+		oneLost := func(moved string) bool {
+			return strings.HasPrefix(moved, p+"/") && slices.Contains(has, p) != slices.Contains(has, moved)
+		}
+		return !slices.ContainsFunc(git.Conflicts, oneLost)
+	})
+}
+
 // ruleClass names a difference in the tree rules: what git reports, and
 // whether the twin merged.
 func ruleClass(twin mergeAnswer, git gitAnswer) string {
 	gitSays, twinSays := "clean", "clean"
+	if git.aborted {
+		gitSays = "aborted"
+	}
 	if len(git.Conflicts) > 0 {
 		gitSays = strings.Join(git.kinds, " + ")
 	}
@@ -289,49 +330,73 @@ func gitEnv(home string) []string {
 	return []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null", "GIT_CONFIG_NOSYSTEM=1"}
 }
 
-// mergeTrees is `git merge-tree --write-tree` of each pair, theirs into
-// ours, in the bare repository at dir. options are git's own.
-func (g gitMerger) mergeTrees(t *testing.T, dir string, pairs [][2]string, options ...string) []gitAnswer {
+// gitAborted is runMergeTree's code for a git that failed an assertion.
+const gitAborted = -1
+
+// runMergeTree runs `git merge-tree` in the bare repository at dir: its
+// output, and its exit status, 1 for a conflict, or gitAborted.
+func runMergeTree(t *testing.T, dir, stdin string, options []string, extra ...string) ([]byte, int) {
 	t.Helper()
 	args := append([]string{"--git-dir=" + dir}, options...)
 	// Histories that share nothing merge against an empty tree, as the
 	// twin's do (TestMerge).
 	args = append(args, "merge-tree", "--write-tree", "--name-only", "--allow-unrelated-histories")
-	run := func(stdin string, extra ...string) ([]byte, int) {
-		cmd := exec.CommandContext(t.Context(), "git", append(slices.Clone(args), extra...)...) //nolint:gosec // G204: a test running git with arguments it chose
-		cmd.Env = gitEnv(dir)
-		cmd.Stdin = strings.NewReader(stdin)
-		var errb bytes.Buffer
-		cmd.Stderr = &errb
-		out, err := cmd.Output()
-		var exit *exec.ExitError
-		switch {
-		case err == nil:
-			return out, 0
-		case errors.As(err, &exit) && exit.ExitCode() == 1:
-			return out, 1
-		}
-		t.Fatalf("git merge-tree: %v\n%s", err, errb.String())
-		return nil, 0
+	cmd := exec.CommandContext(t.Context(), "git", append(args, extra...)...) //nolint:gosec // G204: a test running git with arguments it chose
+	cmd.Env = gitEnv(dir)
+	cmd.Stdin = strings.NewReader(stdin)
+	var errb bytes.Buffer
+	cmd.Stderr = &errb
+	out, err := cmd.Output()
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return out, 0
+	case errors.As(err, &exit) && exit.ExitCode() == 1:
+		return out, 1
+	case strings.Contains(errb.String(), "handle_content_merge: Assertion"):
+		return nil, gitAborted
 	}
-	var tokens []string
-	if g.stdin {
-		var in strings.Builder
+	t.Fatalf("git merge-tree: %v\n%s", err, errb.String())
+	return nil, 0
+}
+
+// mergeTrees is `git merge-tree --write-tree` of each pair, theirs into
+// ours, in the bare repository at dir. options are git's own. A merge git
+// aborts on takes its process with it, so the pairs are then halved until it
+// is alone.
+func (g gitMerger) mergeTrees(t *testing.T, dir string, pairs [][2]string, options ...string) []gitAnswer {
+	t.Helper()
+	var in strings.Builder
+	extra, status := []string{"--stdin"}, ""
+	switch {
+	case g.stdin:
 		for _, p := range pairs {
 			in.WriteString(p[0] + " " + p[1] + "\n")
 		}
-		out, _ := run(in.String(), "--stdin")
-		tokens = strings.Split(string(out), "\x00")
-	} else {
-		// One merge a process: the same output but for the status, which
-		// is the exit code, and the empty field that ends a merge.
-		for _, p := range pairs {
-			out, code := run("", "-z", p[0], p[1])
-			tokens = append(tokens, strconv.Itoa(1-code))
-			tokens = append(tokens, strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")...)
-			tokens = append(tokens, "")
+	case len(pairs) == 1:
+		extra = []string{"-z", pairs[0][0], pairs[0][1]}
+	default: // one merge a process
+		answers := make([]gitAnswer, 0, len(pairs))
+		for i := range pairs {
+			answers = append(answers, g.mergeTrees(t, dir, pairs[i:i+1], options...)...)
 		}
+		return answers
 	}
+	out, code := runMergeTree(t, dir, in.String(), options, extra...)
+	if code == gitAborted {
+		if len(pairs) == 1 {
+			return []gitAnswer{{aborted: true}}
+		}
+		half := len(pairs) / 2
+		return append(g.mergeTrees(t, dir, pairs[:half], options...), g.mergeTrees(t, dir, pairs[half:], options...)...)
+	}
+	if !g.stdin {
+		// The same output but for the status, which is the exit code, and the
+		// empty field that ends a merge.
+		status = strconv.Itoa(1-code) + "\x00"
+		out = append(out, 0)
+	}
+	tokens := strings.Split(status+string(out), "\x00")
 	answers := make([]gitAnswer, 0, len(pairs))
 	next := func() string {
 		if len(tokens) == 0 {
@@ -348,8 +413,9 @@ func (g gitMerger) mergeTrees(t *testing.T, dir string, pairs [][2]string, optio
 }
 
 // sideSuffix is what git adds to a path it moves out of the way of a
-// directory: "~" and the side's name, here a commit's SHA.
-var sideSuffix = regexp.MustCompile(`~[0-9a-f]{40}$`)
+// directory, or of another kind of file: "~" and the side's name, here a
+// commit's SHA. One in the way of both gets it twice.
+var sideSuffix = regexp.MustCompile(`(~[0-9a-f]{40})+$`)
 
 // unplacedKinds are the conflicts of a directory rename that can't put a
 // file where it should go, or can't tell where that is.
@@ -477,7 +543,7 @@ func editTree(r *rng.Source, hc *histCommit) {
 		from := existing[r.IntN(len(existing))]
 		moved, mode := hc.Files[from], hc.Modes[from]
 		for range r.IntN(3) {
-			moved = editFile(r, moved)
+			moved = edited(r, moved, mode)
 		}
 		remove(hc, from)
 		put(hc, path, moved, mode)
@@ -491,7 +557,7 @@ func editTree(r *rng.Source, hc *histCommit) {
 		}
 	case k == 12: // a symbolic link
 		put(hc, path, randomPath(r), gitmodel.ModeSymlink)
-	case has && !gitmodel.IsBinary(content) && hc.Modes[path] != gitmodel.ModeSymlink:
+	case has && !gitmodel.IsBinary(content) && hc.Modes[path] != gitmodel.ModeSymlink && hc.Modes[path] != gitmodel.ModeGitlink:
 		hc.Files[path] = editFile(r, content)
 	default:
 		put(hc, path, randomFile(r), "")
@@ -522,11 +588,37 @@ func moveDirectory(r *rng.Source, hc *histCommit, existing []string) {
 	}
 }
 
-// historyMaker grows a random history.
+// historyMaker grows a random history, with submodules in it if pins is set.
 type historyMaker struct {
-	r  *rng.Source
-	h  []histCommit
-	at int
+	r    *rng.Source
+	pins bool
+	h    []histCommit
+	at   int
+}
+
+// edit makes one change to a commit's tree with change, or, in a history with
+// submodules, sometimes one to a submodule, at one of path's paths.
+func (m *historyMaker) edit(hc *histCommit, change func(*rng.Source, *histCommit), path func(*rng.Source) string) {
+	if m.pins && m.r.IntN(5) < 2 {
+		editSubmodule(m.r, hc, path)
+		return
+	}
+	change(m.r, hc)
+}
+
+// root is a first tree of n files at path's paths, and in a history with
+// submodules one or two of those.
+func (m *historyMaker) root(n int, path func(*rng.Source) string) histCommit {
+	var root histCommit
+	for range n {
+		put(&root, path(m.r), randomFile(m.r), "")
+	}
+	if m.pins {
+		for range 1 + m.r.IntN(2) {
+			put(&root, path(m.r), randomPin(m.r), gitmodel.ModeGitlink)
+		}
+	}
+	return root
 }
 
 // add appends a commit on parents with a tree and some random edits to it.
@@ -548,7 +640,7 @@ func (m *historyMaker) add(parents []int, files map[string]string, modes map[str
 		hc.Modes = map[string]gitmodel.Mode{}
 	}
 	for range edits {
-		editTree(m.r, &hc)
+		m.edit(&hc, editTree, randomPath)
 	}
 	m.h = append(m.h, hc)
 }
@@ -573,6 +665,9 @@ func (m *historyMaker) merge(p, q int) bool {
 		if _, ok := m.h[p].Files[path]; ok {
 			mode = m.h[p].Modes[path]
 		}
+		if mode == gitmodel.ModeGitlink && !gitmodel.ValidSHA(files[path]) {
+			mode = "" // the merge took the other side's file
+		}
 		put(&merged, path, files[path], mode)
 	}
 	m.add([]int{p, q}, merged.Files, merged.Modes, m.r.IntN(2))
@@ -583,13 +678,9 @@ func (m *historyMaker) merge(p, q int) bool {
 // tree, or merges two, or starts again from nothing, and some pairs are
 // merged both ways round, which makes a criss-cross of whatever is built on
 // the two merges.
-func randomMergeHistory(r *rng.Source) []histCommit {
-	m := &historyMaker{r: r}
-	var root histCommit
-	for range 2 + r.IntN(4) {
-		put(&root, randomPath(r), randomFile(r), "")
-	}
-	m.h = []histCommit{root}
+func randomMergeHistory(r *rng.Source, pins bool) []histCommit {
+	m := &historyMaker{r: r, pins: pins}
+	m.h = []histCommit{m.root(2+r.IntN(4), randomPath)}
 	for len(m.h) < 4+r.IntN(6) {
 		recent := func() int { return len(m.h) - 1 - min(r.IntN(len(m.h)), r.IntN(len(m.h))) }
 		p, q := recent(), recent()
@@ -614,10 +705,10 @@ func randomMergeHistory(r *rng.Source) []histCommit {
 // randomMergeCases are random histories, and from each the merges of its
 // last four commits with each other, where a criss-cross is, and of two
 // pairs from anywhere: a merge costs little beside its history's objects.
-func randomMergeCases(r *rng.Source, histories int) []mergeCase {
+func randomMergeCases(r *rng.Source, histories int, pins bool) []mergeCase {
 	var cases []mergeCase
 	for range histories {
-		h := randomMergeHistory(r)
+		h := randomMergeHistory(r, pins)
 		var pairs [][2]int
 		for i := max(0, len(h)-4); i < len(h); i++ {
 			for j := i + 1; j < len(h); j++ {
@@ -685,6 +776,9 @@ func smaller(c mergeCase) []mergeCase {
 	for _, hc := range c.Commits {
 		for p, content := range hc.Files {
 			paths[p] = true
+			if hc.Modes[p] == gitmodel.ModeGitlink {
+				continue // a commit's ID has no lines to drop
+			}
 			for _, l := range gitmodel.Lines(content) {
 				lines[p+"\x00"+l] = true
 			}
@@ -734,7 +828,7 @@ func (s *shrinker) withoutLine(key string) {
 	p, line, _ := strings.Cut(key, "\x00")
 	s.try(func(n *mergeCase) bool {
 		for i := range n.Commits {
-			if content, ok := n.Commits[i].Files[p]; ok {
+			if content, ok := n.Commits[i].Files[p]; ok && n.Commits[i].Modes[p] != gitmodel.ModeGitlink {
 				n.Commits[i].Files[p] = strings.Join(slices.DeleteFunc(gitmodel.Lines(content), func(l string) bool { return l == line }), "")
 			}
 		}
@@ -863,7 +957,9 @@ func dropCommits(n *mergeCase, keep []bool) bool {
 // "Decisions"): the oracle counts them and lets them pass.
 func declaredClasses() map[string]string {
 	return map[string]string{
-		classMarkers: "one side renamed a file, the two files then at its new name merge cleanly, and the rename's own merge conflicts: git leaves the markers and calls it clean, the twin a conflict",
+		classAborts:   "one side renamed a submodule or a symbolic link, the other made one of the other kind at its old name and has something at the new one: an assertion fails in git, which answers nothing; the twin a conflict",
+		classUnlisted: "git lists the file a directory rename moved, not the file in its way; both conflict",
+		classMarkers:  "one side renamed a file, the two files then at its new name merge cleanly, and the rename's own merge conflicts: git leaves the markers and calls it clean, the twin a conflict",
 	}
 }
 
@@ -939,7 +1035,7 @@ func fixedMergeCases() []fixedMergeCase {
 func TestFixedMergesMatchGit(t *testing.T) {
 	t.Parallel()
 	g := requireMergeTree(t)
-	fixed := slices.Concat(fixedMergeCases(), fixedRenameCases(), fixedDirRenameCases(), fixedCrissCrosses())
+	fixed := slices.Concat(fixedMergeCases(), fixedRenameCases(), fixedDirRenameCases(), fixedCrissCrosses(), fixedSubmoduleCases())
 	cases := make([]mergeCase, len(fixed))
 	for i, f := range fixed {
 		cases[i] = f.c
@@ -952,13 +1048,17 @@ func TestFixedMergesMatchGit(t *testing.T) {
 }
 
 func (v verdict) String() string {
+	if v.git.aborted {
+		return "twin: " + v.twin.String() + "\ngit: aborted"
+	}
 	return fmt.Sprintf("twin: %s\ngit: %s %q", v.twin, v.git.mergeAnswer, v.git.kinds)
 }
 
 // oracleHistories is how many random histories, and as many cases of files
-// moved about and half as many criss-crosses, the normal checks run: about two seconds of CPU, most of it
-// writing loose objects. TWIN_MERGE_ORACLE sets another number for a longer
-// hunt (8000 take over ten minutes), and TWIN_MERGE_ORACLE_SEED another seed.
+// moved about, and half as many criss-crosses and of each with submodules, the
+// normal checks run: about two seconds of CPU, most of it writing loose
+// objects. TWIN_MERGE_ORACLE sets another number for a longer
+// hunt (8000 take over ten minutes, and gigabytes in TMPDIR), and TWIN_MERGE_ORACLE_SEED another seed.
 const oracleHistories = 22
 
 // envNumber is the number, at least 1, in an environment variable that makes a
@@ -981,21 +1081,32 @@ func TestMergesMatchGit(t *testing.T) {
 	g := requireMergeTree(t)
 	histories := envNumber(t, "TWIN_MERGE_ORACLE", oracleHistories)
 	seed := uint64(envNumber(t, "TWIN_MERGE_ORACLE_SEED", 20261224)) //nolint:gosec // G115: envNumber is never negative
-	cases := randomMergeCases(rng.New(seed), histories)
+	cases := randomMergeCases(rng.New(seed), histories, false)
 	// A stream of its own, so that one kind of case doesn't change the other.
 	moves := rng.New(seed)
 	for range histories {
-		cases = append(cases, randomMoveCase(moves))
+		cases = append(cases, randomMoveCase(moves, false))
 	}
 	crossed := rng.New(seed)
 	for range (histories + 1) / 2 {
-		cases = append(cases, randomCrissCross(crossed)...)
+		cases = append(cases, randomCrissCross(crossed, false)...)
+	}
+	// These say nothing of the cases before them, which are of files alone.
+	files, pinned := len(cases), rng.New(seed)
+	for range (histories + 1) / 2 {
+		cases = append(cases, randomMergeCases(pinned, 1, true)...)
+		cases = append(cases, randomMoveCase(pinned, true))
+		cases = append(cases, randomCrissCross(pinned, true)...)
 	}
 	verdicts := g.judge(t, cases)
 
 	declared := declaredClasses()
-	seen, classes := map[string]int{}, map[string]int{}
+	ofFiles, ofSubmodules, classes := map[string]int{}, map[string]int{}, map[string]int{}
 	for i, v := range verdicts {
+		seen := ofFiles
+		if i >= files {
+			seen = ofSubmodules
+		}
 		seen[v.outcome()]++
 		if v.renamed {
 			seen[renamesMatter]++
@@ -1013,9 +1124,10 @@ func TestMergesMatchGit(t *testing.T) {
 		small := g.shrink(t, cases[i], v.class)
 		t.Errorf("case %d, an undeclared difference %q, at its smallest:\n%s\n%s", i, v.class, small.literal(), g.judge(t, []mergeCase{small})[0])
 	}
-	t.Logf("%d histories, %d merges: %v; differences by class: %v", histories, len(cases), seen, classes)
+	t.Logf("%d histories, %d merges: %v; with submodules: %v; differences by class: %v", histories, len(cases), ofFiles, ofSubmodules, classes)
 	if histories >= oracleHistories {
-		checkOracleCoverage(t, seen)
+		checkOracleCoverage(t, ofFiles)
+		checkSubmoduleCoverage(t, ofSubmodules)
 	}
 }
 
@@ -1030,16 +1142,22 @@ func (v verdict) outcome() string {
 	return "clean"
 }
 
-// checkOracleCoverage fails if the random cases don't cover what they claim
-// to: each kind of merge.
+// checkOracleCoverage fails if the random cases of files don't cover what they
+// claim to: each kind of merge.
 func checkOracleCoverage(t *testing.T, seen map[string]int) {
 	t.Helper()
-	for what, atLeast := range map[string]int{
+	checkFloors(t, seen, map[string]int{
 		"clean": 100, "conflict": 30, crissCrosses: 40,
 		"CONFLICT (contents)": 20, "CONFLICT (binary)": 10, "CONFLICT (modify/delete)": 8, "CONFLICT (file/directory)": 10,
 		"CONFLICT (distinct modes)": 3, "CONFLICT (rename/delete)": 5,
 		"CONFLICT (rename/rename)": 8, "CONFLICT (directory rename suggested)": 4, renamesMatter: 25,
-	} {
+	})
+}
+
+// checkFloors fails where fewer merges than a floor were seen.
+func checkFloors(t *testing.T, seen, floors map[string]int) {
+	t.Helper()
+	for what, atLeast := range floors {
 		if seen[what] < atLeast {
 			t.Errorf("too few merges with %q: %d, want %d", what, seen[what], atLeast)
 		}

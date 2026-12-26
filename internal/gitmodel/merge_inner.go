@@ -250,9 +250,9 @@ func (m *merger) mergeInner(e [3]entry, names [3]string, longer int) entry {
 		base = b.content
 	}
 	switch {
-	case o.content == t.content, b.mode != "" && b.content == o.content:
+	case o.holds(t), b.holds(o):
 		merged.content = t.content
-	case b.mode != "" && b.content == t.content:
+	case b.holds(t):
 	case fileType(o.mode) != ModeFile:
 		return b
 	case IsBinary(o.content) || IsBinary(t.content) || IsBinary(base):

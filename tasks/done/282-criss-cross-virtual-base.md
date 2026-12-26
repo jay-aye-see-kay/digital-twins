@@ -58,7 +58,7 @@ A merge of two commits with several best common ancestors now starts from git's 
 
 **Still declared**: only `markers in a clean file` (was `markers in a clean merge`), from card 246. The first big run found it in a merge that conflicts elsewhere too, which the oracle's test for the class didn't see, as it asked for a clean merge; git's virtual base was right there. The test for it now names the files: the twin and git may differ only in files that git calls clean with its markers in them. The twin's merge did not change for it.
 
-**Believed**: that GitHub's merge uses git's virtual base. To capture: [capture-criss-cross-merge](../backlog/capture-criss-cross-merge.md). Submodules in an inner merge are believed too ([merge-oracle-submodules](../backlog/merge-oracle-submodules.md)).
+**Believed**: that GitHub's merge uses git's virtual base. To capture: [capture-criss-cross-merge](../backlog/capture-criss-cross-merge.md). Submodules in an inner merge are believed too ([merge-oracle-submodules](291-submodules-merge-oracle.md)).
 
 **Cost.** The oracle, the fixed cases and the conflict texts take about 6 s of CPU in the normal checks, half of it writing loose objects.
 
