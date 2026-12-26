@@ -1,15 +1,16 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
-	"fmt"
-	"net/http"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 )
 
-// A consistency setting is an event (docs/server.md), so POST only builds a
-// consistency_set line and appends it as POST /_twin/events would.
+// A consistency setting is an event (docs/server.md): control.Causes.
+
+const wantConsistency = `consistency settings, such as {"updated_at_delay": 10, "mergeable_delay": 2}`
 
 // setConsistencyRequest is the settings to change, and optionally when: a
 // time after the clock's now schedules the change.
@@ -18,22 +19,12 @@ type setConsistencyRequest struct {
 	consistdomain.ConsistencySet
 }
 
-func (c *control) setConsistency(w http.ResponseWriter, r *http.Request) {
+func setConsistency(body *json.Decoder) (*string, eventlog.Payload, error) {
 	var req setConsistencyRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		fail(w, fmt.Errorf("%w: want consistency settings, such as {\"updated_at_delay\": 10, \"mergeable_delay\": 2}: %w", errBadRequest, err))
-		return
-	}
-	c.appendLine(w, req.At, req.ConsistencySet)
+	err := body.Decode(&req)
+	return req.At, req.ConsistencySet, err //nolint:wrapcheck // control.Causes says what it is
 }
 
-func (c *control) consistency(w http.ResponseWriter, r *http.Request) {
-	s, err := c.twin.Consistency(r.Context())
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, s)
+func (c *ownControl) consistency(ctx context.Context) (any, error) {
+	return c.twin.Consistency(ctx) //nolint:wrapcheck // the twin's error says what it was doing
 }

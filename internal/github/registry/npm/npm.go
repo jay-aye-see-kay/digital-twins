@@ -82,7 +82,7 @@ func (h *handler) routeWrite(w http.ResponseWriter, r *http.Request) {
 		if put {
 			h.setTag(w, r, asked{m[1], m[2]}, m[3])
 		} else {
-			h.removeTag(w, r, asked{m[1], m[2]}, m[3]) //nolint:contextcheck // appending an event isn't the request's to cancel
+			h.removeTag(w, r, asked{m[1], m[2]}, m[3])
 		}
 		return
 	}

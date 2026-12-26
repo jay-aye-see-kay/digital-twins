@@ -1,4 +1,4 @@
-package twin
+package engine
 
 import (
 	"errors"
@@ -9,7 +9,6 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 )
 
 // pushed is a payload that names blobs, which no domain has checked. The list of
@@ -20,6 +19,11 @@ func (pushed) EventType() eventlog.Type { return "pushed" }
 
 func (p pushed) Blobs() []blob.Ref { return p }
 
+// told is a payload that names none.
+type told struct{}
+
+func (told) EventType() eventlog.Type { return "told" }
+
 func TestKeeperStoresInlineBlobs(t *testing.T) {
 	t.Parallel()
 	s, err := blob.New(t.TempDir())
@@ -28,7 +32,7 @@ func TestKeeperStoresInlineBlobs(t *testing.T) {
 	}
 	k := keeper{s}
 	small := blob.NewRef([]byte("config"))
-	for _, p := range []eventlog.Payload{pushed{small}, orgdomain.UserCreated{Login: "alice"}} {
+	for _, p := range []eventlog.Payload{pushed{small}, told{}} {
 		if err := k.Observe(eventlog.Event{Payload: p}); err != nil {
 			t.Error(err)
 		}

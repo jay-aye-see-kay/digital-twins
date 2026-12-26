@@ -82,8 +82,8 @@ func (o WaitOptions) missed() error {
 // for, and what is closed at the next change. It moves After past what it looked
 // at.
 func (t *Twin) look(opts *WaitOptions) (got Waited, holds bool, changed <-chan struct{}, err error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.held.Lock()
+	defer t.held.Unlock()
 	if t.outbox == nil {
 		return Waited{}, false, nil, ErrNoWebhooks
 	}
@@ -95,41 +95,14 @@ func (t *Twin) look(opts *WaitOptions) (got Waited, holds bool, changed <-chan s
 		if len(got.Blocked) > 0 {
 			return Waited{}, false, nil, fmt.Errorf("%w: %d blocked, the first (%d) because of this: %s", ErrNeverSettles, len(got.Blocked), got.Blocked[0].ID, got.Blocked[0].Reason)
 		}
-		return got, got.Settled, t.changes(), nil
+		return got, got.Settled, t.held.Changes(), nil
 	}
-	for _, ev := range t.log.After(opts.After) {
+	for _, ev := range t.held.After(opts.After) {
 		if ev.Type() == opts.Until {
 			got.Event = &ev
 			return got, true, nil, nil
 		}
 	}
 	opts.After = max(opts.After, got.Seq)
-	return got, false, t.changes(), nil
-}
-
-// changes is closed at the next change that something may be waiting for: an
-// event recorded or scheduled, a delivery blocked, or the twin broken. Ask for it
-// in the same hold of the twin as what was looked at. The caller holds the twin.
-func (t *Twin) changes() <-chan struct{} {
-	if t.changed == nil {
-		t.changed = make(chan struct{})
-	}
-	return t.changed
-}
-
-// wake says there was a change. The caller holds the twin.
-func (t *Twin) wake() {
-	if t.changed != nil {
-		close(t.changed)
-		t.changed = nil
-	}
-}
-
-// waker wakes who waits at every event, and is the last of the log's observers.
-type waker struct{ t *Twin }
-
-// Observe implements eventlog.Observer.
-func (w waker) Observe(eventlog.Event) error {
-	w.t.wake()
-	return nil
+	return got, false, t.held.Changes(), nil
 }

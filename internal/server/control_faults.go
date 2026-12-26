@@ -1,21 +1,18 @@
 package server
 
 import (
-	"bytes"
+	"context"
 	"encoding/json"
-	"fmt"
-	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// A fault rule is an event (docs/faults.md), so these endpoints only build the
-// event's line and append it the way POST /_twin/events does: the same
-// validation, statuses and answer. POST /_twin/events with a fault_scripted
-// line is the same thing.
+// A fault rule is an event (docs/faults.md), so POST /_twin/events with a
+// fault_scripted line is the same thing as these endpoints: control.Causes.
+
+const wantFault = `a fault rule, such as {"method": "GET", "path": "/repos/{owner}/{repo}/pulls", "after": 1, "times": 1, "effect": "secondary_rate_limit"}`
 
 // scriptFaultRequest is a rule, and optionally when it starts: a time after
 // the clock's now schedules it.
@@ -24,43 +21,10 @@ type scriptFaultRequest struct {
 	faultdomain.Rule
 }
 
-func (c *control) scriptFault(w http.ResponseWriter, r *http.Request) {
+func scriptFault(body *json.Decoder) (*string, eventlog.Payload, error) {
 	var req scriptFaultRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		fail(w, fmt.Errorf("%w: want a fault rule, such as {\"method\": \"GET\", \"path\": \"/repos/{owner}/{repo}/pulls\", \"after\": 1, \"times\": 1, \"effect\": \"secondary_rate_limit\"}: %w", errBadRequest, err))
-		return
-	}
-	c.appendLine(w, req.At, faultdomain.FaultScripted{Rule: req.Rule})
-}
-
-func (c *control) clearFaults(w http.ResponseWriter, _ *http.Request) {
-	c.appendLine(w, nil, faultdomain.FaultsCleared{})
-}
-
-// appendLine appends one harness event through twin.Append, as a JSONL line.
-func (c *control) appendLine(w http.ResponseWriter, at *string, p eventlog.Payload) {
-	line := struct {
-		At      *string          `json:"at,omitempty"`
-		Actor   string           `json:"actor"`
-		Type    eventlog.Type    `json:"type"`
-		Payload eventlog.Payload `json:"payload"`
-	}{at, orgdomain.HarnessActor, p.EventType(), p}
-	raw, err := json.Marshal(line)
-	if err != nil {
-		fail(w, fmt.Errorf("encode event: %w", err))
-		return
-	}
-	appended, _, err := c.twin.Append(bytes.NewReader(raw))
-	if appended == nil {
-		appended = []eventlog.Event{}
-	}
-	if err != nil {
-		writeJSON(w, statusFor(err), appendJSON{Message: err.Error(), Appended: appended})
-		return
-	}
-	writeJSON(w, http.StatusOK, appendJSON{Appended: appended})
+	err := body.Decode(&req)
+	return req.At, faultdomain.FaultScripted{Rule: req.Rule}, err //nolint:wrapcheck // control.Causes says what it is
 }
 
 type faultRuleJSON struct {
@@ -71,11 +35,10 @@ type faultRuleJSON struct {
 	Fired   int64 `json:"fired"`
 }
 
-func (c *control) faults(w http.ResponseWriter, r *http.Request) {
-	rules, err := c.twin.Faults(r.Context())
+func (c *ownControl) faults(ctx context.Context) (any, error) {
+	rules, err := c.twin.Faults(ctx)
 	if err != nil {
-		fail(w, err)
-		return
+		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
 	}
 	out := make([]faultRuleJSON, 0, len(rules))
 	for _, fr := range rules {
@@ -84,7 +47,7 @@ func (c *control) faults(w http.ResponseWriter, r *http.Request) {
 			Matched: fr.Matched, Fired: fr.Fired,
 		})
 	}
-	writeJSON(w, http.StatusOK, struct {
+	return struct {
 		Rules []faultRuleJSON `json:"rules"`
-	}{out})
+	}{out}, nil
 }

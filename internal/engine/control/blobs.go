@@ -1,4 +1,4 @@
-package server
+package control
 
 import (
 	"net/http"
@@ -8,9 +8,9 @@ import (
 	"github.com/opencontainers/go-digest"
 )
 
-// blobPath is where one blob is, its digest following
+// BlobPath is where one blob is, its digest following
 // (docs/packages.md#the-blob-store).
-const blobPath = "/_twin/blobs/"
+const BlobPath = "/_twin/blobs/"
 
 type blobJSON struct {
 	Digest digest.Digest `json:"digest"`
@@ -22,33 +22,33 @@ type blobJSON struct {
 func (c *control) blobs(w http.ResponseWriter, _ *http.Request) {
 	refs, err := c.twin.NamedBlobs()
 	if err != nil {
-		fail(w, err)
+		Fail(w, err)
 		return
 	}
 	out := make([]blobJSON, 0, len(refs))
 	for _, r := range refs {
 		out = append(out, blobJSON{Digest: r.Digest, Size: r.Size, Inline: r.Inline()})
 	}
-	writeJSON(w, http.StatusOK, struct {
+	WriteJSON(w, http.StatusOK, struct {
 		Blobs []blobJSON `json:"blobs"`
 	}{out})
 }
 
 func requestDigest(r *http.Request) digest.Digest {
-	return digest.Digest(strings.TrimPrefix(r.URL.Path, blobPath))
+	return digest.Digest(strings.TrimPrefix(r.URL.Path, BlobPath))
 }
 
 // getBlob streams a blob out, or a Range of it. The twin isn't locked.
 func (c *control) getBlob(w http.ResponseWriter, r *http.Request) {
 	store, err := c.twin.Blobs()
 	if err != nil {
-		fail(w, err)
+		Fail(w, err)
 		return
 	}
 	d := requestDigest(r)
 	f, err := store.Open(d)
 	if err != nil {
-		fail(w, err)
+		Fail(w, err)
 		return
 	}
 	defer f.Close() //nolint:errcheck // a read-only file
@@ -61,20 +61,20 @@ func (c *control) getBlob(w http.ResponseWriter, r *http.Request) {
 func (c *control) putBlob(w http.ResponseWriter, r *http.Request) {
 	store, err := c.twin.Blobs()
 	if err != nil {
-		fail(w, err)
+		Fail(w, err)
 		return
 	}
 	d := requestDigest(r)
 	if err := store.Put(d, r.ContentLength, r.Body); err != nil {
-		fail(w, err)
+		Fail(w, err)
 		return
 	}
 	size, err := store.Stat(d)
 	if err != nil {
-		fail(w, err)
+		Fail(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, struct {
+	WriteJSON(w, http.StatusCreated, struct {
 		Digest digest.Digest `json:"digest"`
 		Size   int64         `json:"size"`
 	}{d, size})

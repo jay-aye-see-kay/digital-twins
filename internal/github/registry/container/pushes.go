@@ -64,7 +64,6 @@ func (h *handler) push(r *http.Request, on target) (registry.Answer, error) {
 		case want != "" && digest.FromBytes(m.data) != want:
 			digestInvalid(w, r)
 		default:
-			//nolint:contextcheck // appending an event isn't the request's to cancel
 			h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) { return h.record(r, on, m) })
 		}
 	}, nil

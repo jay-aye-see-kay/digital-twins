@@ -72,6 +72,19 @@ type Unscheduled interface {
 	Unscheduled()
 }
 
+// SelfRecorded is a Payload that only the twin records, as it does what the event
+// says (it calls a webhook): nobody can append one from outside a running twin
+// (engine.Shell.Append). A seed can have one, since a saved log does.
+type SelfRecorded interface {
+	Payload
+	SelfRecorded()
+}
+
+// HarnessActor is the actor of what no person of the service caused: the
+// harness's instructions to the twin (a fault rule), and the service's own doings.
+// It is the same in every twin's log, and a twin lets nobody else have the name.
+const HarnessActor = "twin"
+
 // Event is the envelope around one cause.
 type Event struct {
 	// Seq is the sequence number, assigned by the log. It starts at 1 and rises

@@ -244,16 +244,16 @@ func TestHandlerSeesViewerAndReader(t *testing.T) {
 		if !ok {
 			return
 		}
-		r = r.WithContext(auth.WithCredential(r.Context(), cred))
-		viewer := auth.ViewerFrom(r.Context())
-		repo, err := f.twin.Reader().Repo(r.Context(), viewer, r.URL.Query().Get("repo"))
+		ctx := auth.WithCredential(r.Context(), cred)
+		viewer := auth.ViewerFrom(ctx)
+		repo, err := f.twin.Reader().Repo(ctx, viewer, r.URL.Query().Get("repo"))
 		switch {
 		case errors.Is(err, orgproj.ErrNotFound):
 			w.WriteHeader(http.StatusNotFound)
 		case err != nil:
 			w.WriteHeader(http.StatusInternalServerError)
 		default:
-			_, _ = fmt.Fprintf(w, "%s sees %s with %s", viewer, repo.FullName(), repo.Permission)
+			_, _ = fmt.Fprintf(w, "%s sees %s with %s", viewer, repo.FullName(), repo.Permission) //nolint:gosec // no browser reads it
 		}
 	}), false, new(int64), nil, nil)
 	srv := httptest.NewServer(h)

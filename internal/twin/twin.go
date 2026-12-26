@@ -1,19 +1,11 @@
-// Package twin assembles the GitHub twin: the event log, the clock, the
-// projection and the seeded random source, and owns the rule that keeps them
-// consistent: one writer at a time.
+// Package twin assembles the GitHub twin: the engine (internal/engine: the event
+// log, the clock, the projection and the one lock) with GitHub's domains, their
+// projection, the webhooks and the events feed they cause, the fault rules'
+// counts, the rate-limit budgets and the seeded random source.
 //
-// # Concurrency
+// The engine's lock is the twin's ("Concurrency" there): an API request runs
+// inside Exclusive, so a handler may use Reader, Clock and Rand freely.
 //
-// The log, the clock, the projection and the random source are each
-// single-writer (and a wall clock or a release changes state on a read), but
-// net/http runs handlers on many goroutines. The twin is guarded by ONE mutex,
-// held for the whole of every operation that touches any of them:
-//
-//   - each control-plane method here (Append, SetClock, AdvanceClock, Status,
-//     Save, Dropped) takes it itself;
-//   - an API request runs inside Exclusive, so a handler may use Reader,
-//     Clock and Rand freely and sees one consistent state for the whole
-//     request: no event or clock move can land between two reads of it;
 //   - Deliver and KeepDelivering, which call an App's webhook, take it before
 //     and after each call and never hold it during one (deliver.go): the App may
 //     use the twin before it answers, and would wait for ever otherwise;
@@ -21,46 +13,23 @@
 //
 // The twin starts no goroutine. On a wall clock its caller runs one,
 // KeepDelivering, which calls the Apps by itself and is a writer like any other:
-// it takes the mutex. It is woken by what it might send (wake), not by a
-// ticker, so an idle twin does nothing.
-//
-// A single goroutine that owns the twin and takes requests over a channel
-// would be the other way to do this. A mutex is chosen because handlers are
-// plain request-in, response-out functions that want to read the twin
-// directly, and the cost, requests running one at a time, is the point of a
-// deterministic simulation at test scale. The server buffers a response
-// before it leaves the lock, so a slow client can't hold the twin.
-//
-// The blob store (Blobs) is the exception: it has files, not state, and is used
-// without the mutex, since a blob can take minutes to stream.
+// it takes the lock. It is woken by what it might send (engine.Held.Changes), not
+// by a ticker, so an idle twin does nothing.
 //
 // Reader, Clock and Rand are only valid inside Exclusive (or a method of
 // Twin). Don't keep them past it or use them from another goroutine.
-//
-// # Faults in the twin
-//
-// If the projection fails on an event (an observer failure), the log is
-// broken for good (eventlog.ErrBroken). The twin then refuses every API
-// request and every write with ErrBroken, saying why, rather than serving
-// state that no longer follows the log. Status still reports it. The cure is
-// to restart from the seed and the saved events.
 package twin
 
 import (
-	"bufio"
-	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
-	"slices"
-	"sync"
-	"sync/atomic"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -71,17 +40,29 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
-	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
-// ErrBroken means the twin can no longer follow its log (see the package
-// comment). It wraps the cause.
-var ErrBroken = errors.New("the twin is broken")
+// The engine's own, by the names the twin's callers know them by.
+var (
+	ErrBroken  = engine.ErrBroken
+	ErrConfig  = engine.ErrConfig
+	ErrImage   = engine.ErrImage
+	ErrNoBlobs = engine.ErrNoBlobs
+)
 
-// ErrConfig means a Config is missing something.
-var ErrConfig = errors.New("invalid twin config")
+// The engine's own, as above.
+type (
+	// Clock is the clock as API handlers read it.
+	Clock = engine.Clock
+	// ClockState is a clock's mode and step.
+	ClockState = engine.ClockState
+	// Image is a twin's world as it stood.
+	Image = engine.Image
+	// Status is a snapshot of the twin.
+	Status = engine.Status
+)
 
 // ErrNoWebhooks means the twin was made without a payload renderer
 // (Config.Webhooks), so it derives no deliveries.
@@ -123,10 +104,14 @@ type Config struct {
 	// background sender's sleep, on a wall clock, and Wait's timeout, on any. Nil
 	// is the machine's (clock.RealTimers); a test gives its own.
 	Timers clock.Timers
-	// From is a world built already (Image, image.go), or nil: the twin starts
-	// from its projection, and loads its log when there is no Seed. With a Seed,
-	// the seed's first events must be the image's. It is for tests, and no flag
-	// of the command sets it.
+	// From is a world built already (engine.Config.From), or nil. A twin with
+	// webhooks or the events feed starts from one only if its events leave both
+	// empty. It is for tests, and no flag of the command sets it.
+	//
+	// One difference from a load is left: a seed that New refuses because a rule of
+	// the webhook catalogue fails on one of the image's events, which the events
+	// feed runs for every event, loads from the image. An image is of a world that
+	// loads.
 	From *Image
 	// Logger gets the twin's own diagnostics (a dropped scheduled event, the
 	// twin breaking). Nil discards them.
@@ -139,12 +124,14 @@ type Config struct {
 
 // Twin is the assembled twin. Create one with New.
 type Twin struct {
-	mu    sync.Mutex
+	*engine.Shell
+
+	// held is the engine's inside, for this package alone.
+	held  engine.Held
 	clock *clock.Clock
 	rand  *rng.Source
 	// draws is rand's fork for the API's random answers (Draws).
 	draws  *rng.Source
-	log    *eventlog.Log
 	proj   *projection.Projection
 	reader *orgproj.Reader
 	pulls  *prproj.Reader
@@ -153,9 +140,6 @@ type Twin struct {
 	faults   *faultproj.Reader
 	// consistency reads the consistency settings (card 023).
 	consistency *consistproj.Reader
-	logger      *slog.Logger
-	// blobs is used without the lock, and nil without a store (blobs.go).
-	blobs *blob.Store
 	// outbox holds the webhook deliveries, nil without a renderer.
 	outbox *webhook.Outbox
 	// feed holds the events feed's items, nil without a renderer.
@@ -165,9 +149,6 @@ type Twin struct {
 	sender     *webhook.Sender
 	delivering bool
 	timers     clock.Timers
-	// changed is closed at the next change, for who waits for one (wait.go). Nil
-	// while nobody does.
-	changed chan struct{}
 
 	// hits counts what each fault rule has matched and faulted, by rule ID.
 	// It depends on requests, not events, so it isn't in the log (faults.go).
@@ -176,25 +157,14 @@ type Twin struct {
 	// limits are the rate-limit budgets, which requests spend; like hits,
 	// they aren't in the log (internal/ratelimit).
 	limits *ratelimit.Limiter
-	// trace is the read trace of the API request being served, if it has
-	// one (Traced, trace.go).
-	trace atomic.Pointer[readtrace.Trace]
-
-	reportedBroken bool
 }
 
-// New builds a twin: it loads the seed (all or nothing, failing with the line
-// that is wrong), builds the projection from what was admitted, and wires it
-// to the log so every later event reaches it.
+// New builds a twin: GitHub's domains and projection on the engine
+// (engine.New), and what follows the log beside them.
 func New(cfg Config) (*Twin, error) {
 	if cfg.Clock == nil || cfg.Rand == nil {
 		return nil, fmt.Errorf("%w: a clock and a random source are required", ErrConfig)
 	}
-	logger := cfg.Logger
-	if logger == nil {
-		logger = slog.New(slog.DiscardHandler)
-	}
-
 	var blobs blob.Source = blob.InlineOnly{}
 	if cfg.Blobs != nil {
 		blobs = cfg.Blobs
@@ -203,110 +173,72 @@ func New(cfg Config) (*Twin, error) {
 	if build == nil {
 		build = domains.With(blobs)
 	}
-	if err := cfg.From.fits(cfg); err != nil {
-		return nil, err
-	}
-	l, err := load(cfg, build)
-	if err != nil {
-		return nil, err
-	}
-
-	modules := []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs)}
-	var p *projection.Projection
-	if cfg.From != nil {
-		p, err = cfg.From.projection(l, modules, cfg)
-	} else {
-		p, err = projection.New(modules...)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("projection: %w", err)
-	}
-	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), log: l, proj: p, logger: logger, hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow), timers: cfg.Timers, blobs: cfg.Blobs}
+	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow), timers: cfg.Timers}
 	if t.timers == nil {
 		t.timers = clock.RealTimers
 	}
+	var err error
+	t.Shell, t.held, err = engine.New(engine.Config{
+		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, From: cfg.From, Blobs: cfg.Blobs, Logger: cfg.Logger,
+		Domains: build,
+		Modules: []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs)},
+		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
+			return t.around(p, cfg)
+		},
+		Admit: t.redeliverable,
+	})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	if t.outbox != nil {
+		t.outbox.Loaded()
+	}
+	return t, nil
+}
+
+// around makes the readers of the projection, and what follows the log on each
+// side of the projection's tick, where it reads the world as an event finds it and
+// as it leaves it: the outbox (internal/webhook), and inside it the events feed
+// (internal/feed).
+func (t *Twin) around(p *projection.Projection, cfg Config) (before, after []eventlog.Observer, err error) {
+	t.proj = p
 	t.reader = orgproj.NewReader(p)
 	t.pulls = prproj.NewReader(p, t.reader)
 	t.packages = pkgproj.NewReader(p)
 	t.faults = faultproj.NewReader(p)
 	t.consistency = consistproj.NewReader(p)
-	if err := t.follow(cfg.Webhooks, cfg.Feed); err != nil {
-		return nil, errors.Join(err, p.Close())
+	if err := cfg.quiet(); err != nil {
+		return nil, nil, err
 	}
-	// Every read goes through Projection.Read, which releases what the clock
-	// has reached first, so a read can't see a projection that is behind a
-	// wall clock. There is no way around it.
-	p.Bind(func() (time.Time, error) {
-		if err := t.release(); err != nil {
-			return time.Time{}, err
-		}
-		return t.clock.Now(), nil
-	})
-	return t, nil
-}
-
-// load is the log of cfg: its seed's, else its image's, else an empty one.
-func load(cfg Config, build eventlog.Factory) (*eventlog.Log, error) {
-	switch {
-	case cfg.Seed != nil:
-		l, err := eventlog.Load(cfg.Seed, cfg.Clock, build)
-		if err != nil {
-			return nil, fmt.Errorf("seed: %w", err)
-		}
-		return l, nil
-	case cfg.From != nil:
-		l, err := eventlog.Load(bytes.NewReader(cfg.From.log), cfg.Clock, build)
-		if err != nil {
-			return nil, fmt.Errorf("image: %w", err)
-		}
-		return l, nil
-	}
-	l, err := eventlog.New(cfg.Clock, build)
-	if err != nil {
-		return nil, fmt.Errorf("event log: %w", err)
-	}
-	return l, nil
-}
-
-// follow feeds the log's events so far to what follows it, one by one, and
-// subscribes the same observers to the later ones, in the same order: the
-// outbox and the events feed read the world on each side of the projection's tick
-// (internal/webhook, internal/feed). A projection made from an image has the
-// first of them already, and they are the ones nothing else makes anything of
-// (Image.projection).
-func (t *Twin) follow(webhooks webhook.Renderer, items feed.Renderer) error {
-	observers := []eventlog.Observer{t.proj}
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
-	if items != nil {
-		var err error
-		if t.feed, err = feed.New(t.proj, world, items, t.clock.Now()); err != nil {
-			return err //nolint:wrapcheck // it says what it is
+	if cfg.Webhooks != nil {
+		if t.outbox, err = webhook.New(p, world, cfg.Webhooks); err != nil {
+			return nil, nil, fmt.Errorf("webhooks: %w", err)
 		}
-		observers = []eventlog.Observer{t.feed.Before(), t.proj, t.feed.After()}
+		before, after = append(before, t.outbox.Before()), append(after, t.outbox.After())
 	}
-	if webhooks != nil {
-		var err error
-		if t.outbox, err = webhook.New(t.proj, world, webhooks); err != nil {
-			return fmt.Errorf("webhooks: %w", err)
+	if cfg.Feed != nil {
+		if t.feed, err = feed.New(p, world, cfg.Feed, t.clock.Now()); err != nil {
+			return nil, nil, err //nolint:wrapcheck // it says what it is
 		}
-		observers = slices.Concat([]eventlog.Observer{t.outbox.Before()}, observers, []eventlog.Observer{t.outbox.After()})
+		before, after = append(before, t.feed.Before()), append([]eventlog.Observer{t.feed.After()}, after...)
 	}
-	if t.blobs != nil {
-		observers = slices.Insert(observers, 0, eventlog.Observer(keeper{t.blobs}))
+	return before, after, nil
+}
+
+// quiet refuses an image whose events the outbox or the events feed would make
+// something of: a twin made from it isn't told of them, so both start empty. So
+// none may give anyone a webhook or be about a delivery, or be within the feed's
+// window.
+func (cfg Config) quiet() error {
+	if cfg.From == nil {
+		return nil
 	}
-	for _, ev := range t.log.After(t.proj.Applied()) {
-		for _, o := range observers {
-			if err := o.Observe(ev); err != nil {
-				return fmt.Errorf("projection of the seed: %w", err)
-			}
-		}
+	if cfg.Webhooks != nil && !webhook.Quiet(cfg.From.Events()) {
+		return fmt.Errorf("%w: an image carries no webhook deliveries, and its events may cause some", ErrConfig)
 	}
-	for _, o := range observers {
-		t.log.Subscribe(o)
-	}
-	t.log.Subscribe(waker{t})
-	if t.outbox != nil {
-		t.outbox.Loaded()
+	if cfg.Feed != nil && !feed.Outside(cfg.From.Events(), cfg.Clock.Now()) {
+		return fmt.Errorf("%w: an image carries no events feed, and its events are within the feed's window", ErrConfig)
 	}
 	return nil
 }
@@ -314,8 +246,8 @@ func (t *Twin) follow(webhooks webhook.Renderer, items feed.Renderer) error {
 // Webhooks lists the deliveries the log has caused, oldest first
 // (internal/webhook), or ErrNoWebhooks if the twin was made without a renderer.
 func (t *Twin) Webhooks() ([]webhook.Delivery, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
+	t.held.Lock()
+	defer t.held.Unlock()
 	if t.outbox == nil {
 		return nil, ErrNoWebhooks
 	}
@@ -323,16 +255,6 @@ func (t *Twin) Webhooks() ([]webhook.Delivery, error) {
 		return nil, err
 	}
 	return t.outbox.Deliveries(), nil
-}
-
-// Close releases the projection's database.
-func (t *Twin) Close() error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if err := t.proj.Close(); err != nil {
-		return fmt.Errorf("close twin: %w", err)
-	}
-	return nil
 }
 
 // Reader reads the organisation projection. Only use it inside Exclusive.
@@ -344,11 +266,6 @@ func (t *Twin) Pulls() *prproj.Reader { return t.pulls }
 // Packages reads the package projection. Only use it inside Exclusive.
 func (t *Twin) Packages() *pkgproj.Reader { return t.packages }
 
-// Clock is the simulated clock as API handlers read it, each read recorded in
-// the request's read trace (trace.go). Only read it inside Exclusive:
-// reading a wall clock changes it. Move it with SetClock or AdvanceClock.
-func (t *Twin) Clock() Clock { return Clock{t: t} }
-
 // Rand is the seeded random source. Only draw from it inside Exclusive.
 func (t *Twin) Rand() *rng.Source { return t.rand }
 
@@ -357,230 +274,5 @@ func (t *Twin) Rand() *rng.Source { return t.rand }
 // Exclusive: requests spend them in the order the twin serialises them.
 func (t *Twin) Limits() Limits { return Limits{t: t} }
 
-// Exclusive runs fn holding the twin, so nothing else reads or writes it
-// meanwhile. It first makes the twin current (releasing what the clock has
-// reached) and refuses with ErrBroken if the twin is broken, without running
-// fn. The API handlers run inside it, one request each.
-func (t *Twin) Exclusive(fn func() error) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if err := t.healthy(); err != nil {
-		return err
-	}
-	return fn()
-}
-
-// healthy releases what is due and reports whether the log is still sound.
-// The caller holds the lock.
-func (t *Twin) healthy() error {
-	if err := t.release(); err != nil {
-		return t.broken(err)
-	}
-	return nil
-}
-
-// release is the projection's freshness function, and what healthy runs. It
-// logs events dropped when they came due. The caller holds the lock.
-func (t *Twin) release() error {
-	dropped, err := t.log.Release()
-	t.reportDropped(dropped)
-	if err != nil {
-		t.wake()
-		return fmt.Errorf("release: %w", err)
-	}
-	return nil
-}
-
-func (t *Twin) reportDropped(dropped []eventlog.Dropped) {
-	for _, d := range dropped {
-		t.logger.Warn("scheduled event dropped when due",
-			slog.String("type", string(d.Event.Type())),
-			slog.String("at", projection.FormatTime(d.Event.At)),
-			slog.String("actor", d.Event.Actor),
-			slog.String("reason", d.Err.Error()))
-	}
-}
-
-// broken wraps a log failure as ErrBroken and says so, once, in the log.
-func (t *Twin) broken(err error) error {
-	t.wake()
-	if !t.reportedBroken {
-		t.reportedBroken = true
-		t.logger.Error("the twin is broken and will refuse requests until restarted", slog.String("cause", err.Error()))
-	}
-	return fmt.Errorf("%w: %w", ErrBroken, err)
-}
-
-// failure classifies an error from the log: one that means the log is
-// broken becomes ErrBroken.
-func (t *Twin) failure(err error) error {
-	if errors.Is(err, eventlog.ErrBroken) || errors.Is(err, eventlog.ErrObserver) {
-		return t.broken(err)
-	}
-	return err
-}
-
-// ClockState is a clock's mode and step.
-type ClockState struct {
-	Now  time.Time
-	Mode clock.Mode
-	// Step is the fixed step of a step clock, and 0 for the other modes.
-	Step time.Duration
-}
-
-func (t *Twin) clockState() ClockState {
-	return ClockState{Now: t.clock.Now(), Mode: t.clock.Mode(), Step: t.clock.StepSize()}
-}
-
-// Status is a snapshot of the twin, for /_twin/status.
-type Status struct {
-	// Seq is the sequence number of the last event recorded, 0 for none.
-	Seq   int64
-	Clock ClockState
-	// Pending is the number of scheduled events. NextDue is when the first of
-	// them is due, or a deadline (eventlog.Waker) before it: nil if there is
-	// neither.
-	Pending int
-	NextDue *time.Time
-	// Dropped is how many scheduled events were refused when due.
-	Dropped int
-	// Broken is why the twin is broken, or nil.
-	Broken     error
-	RandomSeed uint64
-}
-
-// Status reports the twin's state. It works on a broken twin: that is when
-// it is wanted.
-func (t *Twin) Status() Status {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	s := Status{RandomSeed: t.rand.Seed()}
-	if err := t.healthy(); err != nil {
-		s.Broken = err
-	}
-	s.Seq = int64(t.log.Len())
-	s.Clock = t.clockState()
-	s.Pending = len(t.log.Pending())
-	if due, ok := t.log.NextDue(); ok {
-		s.NextDue = &due
-	}
-	s.Dropped = len(t.log.Dropped())
-	return s
-}
-
-// Append appends events given as JSONL, one per line (blank lines are
-// skipped), each through the one append function. A line is a saved-log line
-// (eventlog.Log.DecodeDraft): "at" is optional, so the clock stamps the event,
-// and "seq" must be absent.
-//
-// The batch is atomic: every line is decoded and the whole batch is rehearsed
-// first (eventlog.Log.AppendBatch), and if any line is bad nothing is
-// appended. The result is then the failing line's number (1-based, counting
-// blank lines) and the error. A scheduled event is returned with Seq 0.
-func (t *Twin) Append(r io.Reader) (appended []eventlog.Event, failedLine int, err error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if err := t.healthy(); err != nil {
-		return nil, 0, err
-	}
-	var (
-		drafts []eventlog.Draft
-		lines  []int
-	)
-	br := bufio.NewReader(r)
-	for line := 1; ; line++ {
-		raw, rerr := br.ReadBytes('\n')
-		if rerr != nil && !errors.Is(rerr, io.EOF) {
-			return nil, line, fmt.Errorf("read: %w", rerr)
-		}
-		if len(bytes.TrimSpace(raw)) > 0 {
-			draft, derr := t.log.DecodeDraft(raw)
-			if derr == nil {
-				derr = recordedOnly(draft)
-			}
-			if derr != nil {
-				return nil, line, derr
-			}
-			drafts = append(drafts, draft)
-			lines = append(lines, line)
-		}
-		if rerr != nil {
-			break
-		}
-	}
-	if i, err := t.redeliverable(drafts...); err != nil {
-		return nil, lines[i], err
-	}
-	appended, idx, err := t.log.AppendBatch(drafts)
-	if err != nil {
-		if idx >= 0 {
-			failedLine = lines[idx]
-		}
-		return appended, failedLine, t.failure(err)
-	}
-	t.wake() // for what was scheduled: a sleeping sender has a new time to wake at
-	return appended, 0, nil
-}
-
-// SetClock moves the clock to at, releasing the scheduled events that became
-// due. It returns the clock after the move and the events dropped on the way
-// (the clock stays moved when events drop). A manual or step clock can only
-// move forward, and a wall clock can't be moved (clock.ErrBackwards,
-// clock.ErrWallClock, clock.ErrPrecision).
-func (t *Twin) SetClock(at time.Time) (ClockState, []eventlog.Dropped, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if err := t.healthy(); err != nil {
-		return ClockState{}, nil, err
-	}
-	dropped, err := t.log.SetClock(at)
-	t.reportDropped(dropped)
-	if err != nil {
-		return ClockState{}, nil, t.failure(err)
-	}
-	return t.clockState(), dropped, nil
-}
-
-// AdvanceClock moves the clock forward by d. See SetClock.
-func (t *Twin) AdvanceClock(d time.Duration) (ClockState, []eventlog.Dropped, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if err := t.healthy(); err != nil {
-		return ClockState{}, nil, err
-	}
-	dropped, err := t.log.AdvanceClock(d)
-	t.reportDropped(dropped)
-	if err != nil {
-		return ClockState{}, nil, t.failure(err)
-	}
-	return t.clockState(), dropped, nil
-}
-
-// ReadClock reports the clock without moving it, for /_twin/clock.
-func (t *Twin) ReadClock() ClockState {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.clockState()
-}
-
-// Save writes every event, recorded and scheduled, as JSONL: a seed that
-// rebuilds this twin's state.
-func (t *Twin) Save(w io.Writer) error {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if err := t.healthy(); err != nil {
-		return err
-	}
-	if err := t.log.Save(w); err != nil {
-		return fmt.Errorf("save events: %w", err)
-	}
-	return nil
-}
-
-// Dropped lists the scheduled events that were refused when their time came,
-// oldest first.
-func (t *Twin) Dropped() []eventlog.Dropped {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.log.Dropped()
-}
+// healthy is engine.Held.Healthy. The caller holds the twin.
+func (t *Twin) healthy() error { return t.held.Healthy() } //nolint:wrapcheck // it says what broke

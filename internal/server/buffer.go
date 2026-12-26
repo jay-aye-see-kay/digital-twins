@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"maps"
 	"net/http"
 	"strconv"
@@ -57,15 +56,4 @@ func (b *buffer) writeTo(w http.ResponseWriter) {
 type errorBody struct {
 	Message string `json:"message"`
 	Status  string `json:"status,omitempty"`
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	data, err := json.Marshal(v)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	_, _ = w.Write(data)
 }
