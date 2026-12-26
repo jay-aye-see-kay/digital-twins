@@ -11,13 +11,17 @@ import (
 )
 
 // TestASlowBodyHoldsNothing: a client that sends its body slowly holds nobody else
-// up. No operation that takes a body is served yet, and one that isn't has its body
-// read all the same.
+// up, whether or not anything asks for the body.
 func TestASlowBodyHoldsNothing(t *testing.T) {
 	t.Parallel()
 	f := at(t)
 	const event = `{"actor":"z@x","type":"user_created","payload":{"email":"z@x","name":"Z"}}`
 	if status, answer := controltest.SlowBody(t, f.url, http.MethodPost, "/_twin/events", "", event); status != http.StatusOK || !strings.Contains(answer, `"email":"z@x"`) {
+		t.Errorf("%d %s", status, answer)
+	}
+	const queue = `{"key":"slow"}`
+	h := piped(t)
+	if status, answer := controltest.SlowBody(t, h.url, http.MethodPost, h.linux+"/queues", "Bearer "+all, queue); status != http.StatusCreated || !strings.Contains(answer, `"key":"slow"`) {
 		t.Errorf("%d %s", status, answer)
 	}
 	if status, answer := controltest.SlowBody(t, f.url, http.MethodDelete, "/v2/access-token", "Bearer alice-token", "nothing asks for this"); status != http.StatusNoContent {

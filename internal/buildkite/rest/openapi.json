@@ -76,6 +76,335 @@
         }
       ]
     },
+    "/v2/organizations/{org.slug}/clusters": {
+      "get": {
+        "summary": "List clusters",
+        "operationId": "clusters/list-clusters",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Cluster"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/clusters/{cluster.id}": {
+      "get": {
+        "summary": "Get a cluster",
+        "operationId": "clusters/get-cluster",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Cluster"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/cluster.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/clusters/{cluster.id}/queues": {
+      "get": {
+        "summary": "List queues",
+        "operationId": "queues/list-queues",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Queue"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a self-hosted queue",
+        "operationId": "queues/create-queue",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/cluster.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}": {
+      "get": {
+        "summary": "Get a queue",
+        "operationId": "queues/get-queue",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/cluster.id"
+        },
+        {
+          "$ref": "#/components/parameters/queue.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}/pause_dispatch": {
+      "post": {
+        "summary": "Pause a queue",
+        "operationId": "queues/pause-queue",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/cluster.id"
+        },
+        {
+          "$ref": "#/components/parameters/queue.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}/resume_dispatch": {
+      "post": {
+        "summary": "Resume a paused queue",
+        "operationId": "queues/resume-queue",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/cluster.id"
+        },
+        {
+          "$ref": "#/components/parameters/queue.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines": {
+      "get": {
+        "summary": "List pipelines",
+        "operationId": "pipelines/list-pipelines",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Pipeline"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a YAML pipeline",
+        "operationId": "pipelines/create-pipeline",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pipeline"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}": {
+      "get": {
+        "summary": "Get a pipeline",
+        "operationId": "pipelines/get-pipeline",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pipeline"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Delete a pipeline",
+        "operationId": "pipelines/delete-pipeline",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "patch": {
+        "summary": "Update a pipeline",
+        "operationId": "pipelines/update-pipeline",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pipeline"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/archive": {
+      "post": {
+        "summary": "Archive a pipeline",
+        "operationId": "pipelines/archive-pipeline",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pipeline"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/unarchive": {
+      "post": {
+        "summary": "Unarchive a pipeline",
+        "operationId": "pipelines/unarchive-pipeline",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Pipeline"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        }
+      ]
+    },
     "/v2/user": {
       "get": {
         "summary": "Get the current user",
@@ -151,6 +480,244 @@
           "name"
         ]
       },
+      "Cluster": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "graphql_id": {
+            "type": "string"
+          },
+          "default_queue_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "emoji": {
+            "type": "string",
+            "nullable": true
+          },
+          "color": {
+            "type": "string",
+            "nullable": true
+          },
+          "restrict_job_reprioritization": {
+            "type": "boolean"
+          },
+          "maintainers": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClusterMaintainers"
+              }
+            ]
+          },
+          "url": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          },
+          "default_queue_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "queues_url": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "hosted_git_mirror_enabled": {
+            "type": "boolean"
+          },
+          "hosted_container_cache_enabled": {
+            "type": "boolean"
+          },
+          "agent_tracing_service_uuid": {
+            "type": "string",
+            "nullable": true
+          },
+          "default_cache_registry_uuid": {
+            "type": "string"
+          },
+          "default_cache_registry_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "graphql_id",
+          "default_queue_id",
+          "name",
+          "description",
+          "emoji",
+          "color",
+          "restrict_job_reprioritization",
+          "maintainers",
+          "url",
+          "web_url",
+          "default_queue_url",
+          "queues_url",
+          "created_at",
+          "created_by"
+        ]
+      },
+      "ClusterMaintainer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "actor": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ClusterMaintainerActor"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "actor"
+        ]
+      },
+      "ClusterMaintainerActor": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "graphql_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "graphql_id",
+          "name"
+        ]
+      },
+      "ClusterMaintainers": {
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterMaintainer"
+            }
+          },
+          "teams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ClusterMaintainer"
+            }
+          }
+        },
+        "required": [
+          "users",
+          "teams"
+        ]
+      },
+      "HostedAgents": {
+        "type": "object",
+        "properties": {
+          "instance_shape": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InstanceShape"
+              }
+            ]
+          },
+          "platform_settings": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HostedPlatformSettings"
+              }
+            ]
+          }
+        },
+        "required": [
+          "instance_shape",
+          "platform_settings"
+        ]
+      },
+      "HostedLinuxSettings": {
+        "type": "object",
+        "properties": {
+          "agent_image_ref": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "agent_image_ref"
+        ]
+      },
+      "HostedPlatformSettings": {
+        "type": "object",
+        "properties": {
+          "linux": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HostedLinuxSettings"
+              }
+            ]
+          }
+        }
+      },
+      "InstanceShape": {
+        "type": "object",
+        "properties": {
+          "machine_type": {
+            "type": "string"
+          },
+          "architecture": {
+            "type": "string"
+          },
+          "cpu": {
+            "type": "integer"
+          },
+          "memory": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "machine_type",
+          "architecture",
+          "cpu",
+          "memory",
+          "name"
+        ]
+      },
       "Organization": {
         "type": "object",
         "properties": {
@@ -198,6 +765,554 @@
           "created_at"
         ]
       },
+      "Pipeline": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "graphql_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "slug": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "cluster_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "pipeline_template_uuid": {
+            "type": "string",
+            "nullable": true
+          },
+          "branch_configuration": {
+            "type": "string",
+            "nullable": true
+          },
+          "clone_mirror_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "default_branch": {
+            "type": "string"
+          },
+          "skip_queued_branch_builds": {
+            "type": "boolean"
+          },
+          "skip_queued_branch_builds_filter": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancel_running_branch_builds": {
+            "type": "boolean"
+          },
+          "cancel_running_branch_builds_filter": {
+            "type": "string",
+            "nullable": true
+          },
+          "allow_rebuilds": {
+            "type": "boolean"
+          },
+          "provider": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Provider"
+              }
+            ]
+          },
+          "builds_url": {
+            "type": "string"
+          },
+          "badge_url": {
+            "type": "string"
+          },
+          "created_by": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "archived_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "scheduled_builds_count": {
+            "type": "integer"
+          },
+          "running_builds_count": {
+            "type": "integer"
+          },
+          "scheduled_jobs_count": {
+            "type": "integer"
+          },
+          "running_jobs_count": {
+            "type": "integer"
+          },
+          "waiting_jobs_count": {
+            "type": "integer"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "private",
+              "public"
+            ]
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "configuration": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PipelineStep"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "graphql_id",
+          "url",
+          "name",
+          "slug",
+          "repository",
+          "skip_queued_branch_builds",
+          "skip_queued_branch_builds_filter",
+          "cancel_running_branch_builds",
+          "cancel_running_branch_builds_filter",
+          "provider",
+          "builds_url",
+          "badge_url",
+          "created_at",
+          "scheduled_builds_count",
+          "running_builds_count",
+          "scheduled_jobs_count",
+          "running_jobs_count",
+          "waiting_jobs_count"
+        ]
+      },
+      "PipelineStep": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "pipeline": {
+            "type": "string"
+          },
+          "build": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TriggerStepBuild"
+              }
+            ]
+          },
+          "async": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "command": {
+            "type": "string"
+          },
+          "artifact_paths": {
+            "type": "string",
+            "nullable": true
+          },
+          "branch_configuration": {
+            "type": "string",
+            "nullable": true
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "timeout_in_minutes": {
+            "type": "integer",
+            "nullable": true
+          },
+          "agent_query_rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "concurrency": {
+            "type": "integer",
+            "nullable": true
+          },
+          "parallelism": {
+            "type": "integer",
+            "nullable": true
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "Provider": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "settings": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProviderSettings"
+              }
+            ]
+          },
+          "webhook_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "webhook_url"
+        ]
+      },
+      "ProviderSettings": {
+        "type": "object",
+        "properties": {
+          "trigger_mode": {
+            "type": "string",
+            "enum": [
+              "code",
+              "deployment",
+              "fork",
+              "none"
+            ]
+          },
+          "build_pull_requests": {
+            "type": "boolean"
+          },
+          "pull_request_branch_filter_enabled": {
+            "type": "boolean"
+          },
+          "skip_builds_for_existing_commits": {
+            "type": "boolean"
+          },
+          "skip_pull_request_builds_for_existing_commits": {
+            "type": "boolean"
+          },
+          "build_pull_request_ready_for_review": {
+            "type": "boolean"
+          },
+          "build_pull_request_labels_changed": {
+            "type": "boolean"
+          },
+          "build_pull_request_forks": {
+            "type": "boolean"
+          },
+          "prefix_pull_request_fork_branch_names": {
+            "type": "boolean"
+          },
+          "build_branches": {
+            "type": "boolean"
+          },
+          "build_tags": {
+            "type": "boolean"
+          },
+          "cancel_deleted_branch_builds": {
+            "type": "boolean"
+          },
+          "publish_commit_status": {
+            "type": "boolean"
+          },
+          "publish_commit_status_per_step": {
+            "type": "boolean"
+          },
+          "separate_pull_request_statuses": {
+            "type": "boolean"
+          },
+          "publish_blocked_as_pending": {
+            "type": "boolean"
+          },
+          "use_step_key_as_commit_status": {
+            "type": "boolean"
+          },
+          "filter_enabled": {
+            "type": "boolean"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "filter_condition": {
+            "type": "string"
+          },
+          "ignore_default_branch_pull_requests": {
+            "type": "boolean"
+          },
+          "pull_request_branch_filter_configuration": {
+            "type": "string"
+          },
+          "build_pull_request_merge": {
+            "type": "boolean"
+          },
+          "build_pull_request_base_branch_changed": {
+            "type": "boolean"
+          },
+          "build_pull_request_reopened": {
+            "type": "boolean"
+          },
+          "build_pull_request_edited": {
+            "type": "boolean"
+          },
+          "build_pull_request_review_submitted": {
+            "type": "boolean"
+          },
+          "publish_git_notes": {
+            "type": "boolean"
+          },
+          "build_pull_request_stacks": {
+            "type": "boolean"
+          },
+          "build_pull_request_converted_to_draft": {
+            "type": "boolean"
+          },
+          "build_pull_request_review_requested": {
+            "type": "boolean"
+          },
+          "build_check_run_completed": {
+            "type": "boolean"
+          },
+          "build_pull_request_review_dismissed": {
+            "type": "boolean"
+          },
+          "build_release_published": {
+            "type": "boolean"
+          },
+          "build_release_created": {
+            "type": "boolean"
+          },
+          "build_release_released": {
+            "type": "boolean"
+          },
+          "build_issue_comment_created": {
+            "type": "boolean"
+          },
+          "issue_comment_command_word": {
+            "type": "string",
+            "nullable": true
+          },
+          "build_deployment_status_created": {
+            "type": "boolean"
+          },
+          "build_pull_request_review_comment_created": {
+            "type": "boolean"
+          },
+          "review_comment_command_word": {
+            "type": "string",
+            "nullable": true
+          },
+          "review_comment_match_mode": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "contains"
+            ]
+          },
+          "issue_comment_match_mode": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "contains"
+            ]
+          },
+          "build_pull_request_dequeued": {
+            "type": "boolean"
+          },
+          "build_create_event": {
+            "type": "boolean"
+          },
+          "build_merge_group_checks_requested": {
+            "type": "boolean"
+          },
+          "cancel_when_merge_group_destroyed": {
+            "type": "boolean"
+          },
+          "use_merge_group_base_commit_for_git_diff_base": {
+            "type": "boolean"
+          },
+          "build_pull_request_merge_commits": {
+            "type": "boolean"
+          },
+          "skip_builds_for_closed_pull_requests": {
+            "type": "boolean"
+          },
+          "prevent_custom_statuses_from_using_buildkite_prefix": {
+            "type": "boolean"
+          },
+          "commit_status_paused": {
+            "type": "boolean"
+          },
+          "commit_status_error": {
+            "type": "string"
+          },
+          "commit_status_error_at": {
+            "type": "string"
+          },
+          "github_workflow_access_tokens_enabled": {
+            "type": "boolean"
+          },
+          "build_issues": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Queue": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "graphql_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          },
+          "cluster_url": {
+            "type": "string"
+          },
+          "retry_agent_affinity": {
+            "type": "string",
+            "enum": [
+              "prefer-warmest",
+              "prefer-different"
+            ]
+          },
+          "dispatch_paused": {
+            "type": "boolean"
+          },
+          "dispatch_paused_by": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "dispatch_paused_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatch_paused_note": {
+            "type": "string",
+            "nullable": true
+          },
+          "use_github_app_token": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "created_by": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "hosted": {
+            "type": "boolean"
+          },
+          "hosted_agents": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HostedAgents"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "graphql_id",
+          "key",
+          "description",
+          "url",
+          "web_url",
+          "cluster_url",
+          "dispatch_paused",
+          "dispatch_paused_by",
+          "dispatch_paused_at",
+          "dispatch_paused_note",
+          "created_at",
+          "created_by"
+        ]
+      },
+      "TriggerStepBuild": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "branch": {
+            "type": "string"
+          },
+          "commit": {
+            "type": "string"
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true
+          }
+        },
+        "required": [
+          "message",
+          "branch",
+          "commit",
+          "env"
+        ]
+      },
       "User": {
         "type": "object",
         "properties": {
@@ -230,8 +1345,32 @@
       }
     },
     "parameters": {
+      "cluster.id": {
+        "name": "cluster.id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
       "org.slug": {
         "name": "org.slug",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "pipeline.slug": {
+        "name": "pipeline.slug",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "queue.id": {
+        "name": "queue.id",
         "in": "path",
         "required": true,
         "schema": {

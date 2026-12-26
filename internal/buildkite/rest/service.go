@@ -18,7 +18,7 @@ import (
 // known, has the scopes the description asks for, and reaches the organisation of
 // the path.
 type service struct {
-	reader *orgproj.Reader
+	read   Readers
 	writer Writer
 }
 
@@ -29,11 +29,14 @@ var _ oas.Handler = (*service)(nil)
 const web = "https://buildkite.com/"
 
 func (*service) UserGetCurrentUser(ctx context.Context) (*oas.User, error) {
-	u := exchangeFrom(ctx).token.User
-	return represent[oas.User](object{
+	return represent[oas.User](user(exchangeFrom(ctx).token.User))
+}
+
+func user(u orgproj.User) object {
+	return object{
 		"id": u.UUID, "graphql_id": ids.GraphQL(ids.User, u.UUID), "name": u.Name, "email": u.Email,
 		"avatar_url": avatar(u.Email), "created_at": millis(u.CreatedAt),
-	})
+	}
 }
 
 // avatar is Gravatar's address for an email address: the MD5 of it in lower case, as
@@ -68,7 +71,7 @@ func (s *service) AccessTokenRevokeCurrentToken(ctx context.Context) error {
 func (s *service) OrganizationsListOrganizations(ctx context.Context) ([]oas.Organization, error) {
 	x := exchangeFrom(ctx)
 	p := x.page()
-	got, err := s.reader.TokenOrganizations(ctx, x.token, p.args())
+	got, err := s.read.Who.TokenOrganizations(ctx, x.token, p.args())
 	if err != nil {
 		return nil, fmt.Errorf("list: %w", err)
 	}

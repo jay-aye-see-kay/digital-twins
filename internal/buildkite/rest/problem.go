@@ -3,6 +3,7 @@ package rest
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 
@@ -13,6 +14,9 @@ import (
 const (
 	msgNotFound       = "Not Found"
 	msgNoOrganization = "No organization found"
+	msgNoCluster      = "No cluster found"
+	msgNoQueue        = "No queue found"
+	msgNoPipeline     = "No pipeline found"
 	msgForbidden      = "Forbidden"
 	msgUnauthorized   = "Authentication required. Please supply a valid API Access Token: https://buildkite.com/docs/apis/rest-api#authentication"
 )
@@ -33,6 +37,8 @@ type exchange struct {
 	// not by the generated server, which would refuse what Buildkite may not.
 	path  string
 	query url.Values
+	// sent is the request's body, which an operation reads with body.
+	sent io.Reader
 	// header is the answer's, for what isn't its body: Link.
 	header http.Header
 	// problem is the refusal, once there is one.
@@ -62,6 +68,14 @@ func (x *exchange) notImplemented(what string) error {
 	return ErrProblem
 }
 
+// found is err, or a 404 in words if it says that there is no such thing.
+func (x *exchange) found(err error, message string) error {
+	if errors.Is(err, orgproj.ErrNotFound) {
+		return x.fail(http.StatusNotFound, message)
+	}
+	return err
+}
+
 type exchangeKey struct{}
 
 // exchangeFrom is the exchange of the operation being served.
@@ -76,7 +90,14 @@ func exchangeFrom(ctx context.Context) *exchange {
 // refusal is the body of an error: Buildkite's has a message. The twin's own says
 // also which operation, and where it is documented.
 type refusal struct {
-	Message   string `json:"message"`
-	Operation string `json:"operation,omitempty"`
-	Docs      string `json:"documentation_url,omitempty"`
+	Message string `json:"message"`
+	// Errors are a 422's, by field, where the operation's page lists them.
+	Errors    []fieldError `json:"errors,omitempty"`
+	Operation string       `json:"operation,omitempty"`
+	Docs      string       `json:"documentation_url,omitempty"`
+}
+
+type fieldError struct {
+	Field string `json:"field"`
+	Code  string `json:"code"`
 }

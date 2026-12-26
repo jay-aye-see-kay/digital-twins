@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -27,7 +27,12 @@ func TestEveryEventTypeIsApplied(t *testing.T) {
 			known[p.EventType()] = true
 		}
 	}
-	if got, want := orgproj.New().Types(), slices.Sorted(maps.Keys(known)); !slices.Equal(got, want) {
+	var got []eventlog.Type
+	for _, m := range twin.Modules() {
+		got = append(got, m.Types()...)
+	}
+	slices.Sort(got)
+	if want := slices.Sorted(maps.Keys(known)); !slices.Equal(got, want) {
 		t.Errorf("the projection applies %v, and the domains have %v", got, want)
 	}
 }
@@ -44,6 +49,7 @@ func everyEvent(t *testing.T) []byte {
 		Do("alice@acme.test", orgdomain.APITokenIssued{
 			Token: "week", User: "alice@acme.test", Organization: "acme", Description: "A week", Scopes: []string{}, ExpiresAt: new(at.AddDate(0, 0, 7)),
 		})
+	tellPipelines(w)
 	seed, err := w.JSONL()
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +62,27 @@ func everyEvent(t *testing.T) []byte {
 		}
 	}
 	return seed
+}
+
+// tellPipelines has every event of clusters, queues and pipelines, with every option
+// given, a null among them.
+func tellPipelines(w *story.World) {
+	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
+	null, pattern := pipedomain.Nullable[string]{Given: true}, pipedomain.Nullable[string]{Given: true, Value: new("main rel/*")}
+	w.Do(alice, pipedomain.ClusterCreated{Organization: "acme", Name: "Linux", Description: new("d"), Emoji: new(":penguin:"), Color: new("#FFE0F1")}).
+		Do(alice, pipedomain.QueueCreated{Organization: "acme", Cluster: "Linux", Key: "small", Description: new("d"), RetryAgentAffinity: pipedomain.PreferDifferent}).
+		Do(alice, pipedomain.ClusterUpdated{Organization: "acme", Cluster: "Linux", DefaultQueue: "small"}).
+		Do(alice, pipedomain.QueueDispatchPaused{Organization: "acme", Cluster: "Linux", Queue: "small", Note: new("why")}).
+		Do("bob@acme.test", pipedomain.QueueDispatchResumed{Organization: "acme", Cluster: "Linux", Queue: "small"}).
+		Do(alice, pipedomain.PipelineCreated{Organization: "acme", Name: "API", Slug: new("the-api"), Cluster: "Linux", Repository: repository, Configuration: "steps:\n  - command: make\n"}).
+		Do(alice, pipedomain.PipelineCreated{Organization: "acme", Name: "Gone", Cluster: "Linux", Repository: repository, Configuration: "steps: []"}).
+		Do(alice, pipedomain.PipelineUpdated{Organization: "acme", Pipeline: "the-api", Name: new("The API"), Cluster: null,
+			Description: new("d"), Emoji: new(":x:"), Color: new("#000000"), DefaultBranch: new("trunk"), BranchConfiguration: pattern, AllowRebuilds: new(false),
+			SkipQueuedBranchBuilds: new(true), SkipQueuedBranchBuildsFilter: null, CancelRunningBranchBuilds: new(true), CancelRunningBranchBuildsFilter: pattern,
+			DefaultCommandStepTimeout: new(5), MaximumCommandStepTimeout: new(9), Tags: []string{}, ProviderSettings: pipedomain.Settings{"build_tags": true}}).
+		Do(alice, pipedomain.PipelineArchived{Organization: "acme", Pipeline: "the-api"}).
+		Do(alice, pipedomain.PipelineUnarchived{Organization: "acme", Pipeline: "the-api"}).
+		Do(alice, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "gone"})
 }
 
 // TestSeedSavesToTheSameBytes: whether all of it is past or most is scheduled, and
@@ -102,7 +129,7 @@ func TestRebuildIsTheSame(t *testing.T) {
 	}
 	dump := func(rebuild bool) string {
 		t.Helper()
-		p, err := projection.New(orgproj.New())
+		p, err := projection.New(twin.Modules()...)
 		if err != nil {
 			t.Fatal(err)
 		}

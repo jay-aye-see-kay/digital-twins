@@ -9,6 +9,8 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
@@ -35,12 +37,19 @@ type Twin struct {
 
 	held   engine.Held
 	reader *orgproj.Reader
+	pipes  *pipeproj.Reader
 	limits *ratelimit.Limiter
 }
 
 // Domains builds the domains of Buildkite's log: the one list, for the twin and the
 // story builder.
-func Domains() []eventlog.Domain { return []eventlog.Domain{orgdomain.New()} }
+func Domains() []eventlog.Domain {
+	org := orgdomain.New()
+	return []eventlog.Domain{org, pipedomain.New(org)}
+}
+
+// Modules are the projection's: each domain's, in the same order.
+func Modules() []projection.Module { return []projection.Module{orgproj.New(), pipeproj.New()} }
 
 // New builds a twin.
 func New(cfg Config) (*Twin, error) {
@@ -49,9 +58,9 @@ func New(cfg Config) (*Twin, error) {
 	t.Shell, t.held, err = engine.New(engine.Config{
 		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, Logger: cfg.Logger,
 		Domains: Domains,
-		Modules: []projection.Module{orgproj.New()},
+		Modules: Modules(),
 		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
-			t.reader = orgproj.NewReader(p)
+			t.reader, t.pipes = orgproj.NewReader(p), pipeproj.NewReader(p)
 			return nil, nil, nil
 		},
 	})
@@ -63,6 +72,9 @@ func New(cfg Config) (*Twin, error) {
 
 // Reader reads who there is. Only use it inside Exclusive.
 func (t *Twin) Reader() *orgproj.Reader { return t.reader }
+
+// Pipelines reads clusters, queues and pipelines. Only use it inside Exclusive.
+func (t *Twin) Pipelines() *pipeproj.Reader { return t.pipes }
 
 // Limits counts requests. Only use it inside Exclusive.
 func (t *Twin) Limits() *ratelimit.Limiter { return t.limits }

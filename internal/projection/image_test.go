@@ -111,9 +111,42 @@ func TestAnImageIsItsModules(t *testing.T) {
 	}
 }
 
-// TestEveryRebuildStartsEmpty: a rebuild starts from the tables as New makes
-// them, the first time and, from their image, every time after: each leaves the
-// rows a new projection has of the same events, and none of the rebuild before.
+// TestEveryNewStartsEmpty: the first projection of a set of modules and the
+// ones after, which copy its tables, start with the same rows and none of what
+// was written to one before. Modules whose schema fails fail every time.
+func TestEveryNewStartsEmpty(t *testing.T) {
+	t.Parallel()
+	m := userModule{name: "blank"} // no other test's, so the first here is the first
+	var want string
+	for i := range 3 {
+		p := newProjection(t, m)
+		got := dump(t, p)
+		if i == 0 {
+			want = got
+		}
+		if got != want || p.Applied() != 0 {
+			t.Errorf("projection %d starts at event %d with:\n%s\nwant:\n%s", i+1, p.Applied(), got, want)
+		}
+		if err := p.Observe(userEvent(1, "alice")); err != nil {
+			t.Fatal(err)
+		}
+		if n := count(t, p, "blank_users"); n != 1 {
+			t.Errorf("projection %d has %d users, want 1", i+1, n)
+		}
+		if err := p.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+	for range 2 {
+		if _, err := projection.New(userModule{name: "not a name"}); !errors.Is(err, projection.ErrDatabase) {
+			t.Errorf("a schema that doesn't parse: %v", err)
+		}
+	}
+}
+
+// TestEveryRebuildStartsEmpty: a rebuild starts from the empty tables every
+// time: each leaves the rows a new projection has of the same events, and none
+// of the rebuild before.
 func TestEveryRebuildStartsEmpty(t *testing.T) {
 	t.Parallel()
 	p := newProjection(t, userModule{name: "a"})

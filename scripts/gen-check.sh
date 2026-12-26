@@ -97,9 +97,11 @@ expect internal/buildkite/rest/served.txt buildkite
 expect internal/buildkite/rest/ogen.yml buildkite
 expect internal/buildkite/rest/openapi.json buildkite
 expect internal/buildkite/rest/routes_gen.go buildkite
+expect internal/buildkite/rest/bodies_gen.go buildkite
 expect internal/buildkite/rest/oas/oas_router_gen.go buildkite
 expect go.mod "rest graphql webhooks buildkite"
 expect internal/genfile/genfile.go "rest graphql webhooks buildkite"
+expect internal/genfile/sortmaps/main.go "rest buildkite"
 # Read by the tests, not by the generator.
 expect internal/webhook/webhooktest/omitted.txt ""
 # Read by the field gate at run time, not by gqlgen.

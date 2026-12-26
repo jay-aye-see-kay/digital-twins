@@ -5,6 +5,8 @@
 //	w.User("alice@acme.test", "Alice")
 //	acme := w.Organization("acme", "Acme", "alice@acme.test")
 //	acme.Token("alice@acme.test", "alice-token", "read_user", "read_builds")
+//	acme.Cluster("Default cluster", "default", "deploy")
+//	acme.Pipeline("API", "Default cluster", "git@github.com:acme/api.git", "steps: [{command: make}]")
 //	seed, err := w.JSONL()
 //
 // It has no rules of its own. Every step appends an event to a real log with the
@@ -26,6 +28,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -119,5 +122,25 @@ func (o *Organization) Admin(email string) *Organization {
 // expires, described by its own text. One that differs is told with Do.
 func (o *Organization) Token(email, token string, scopes ...string) *Organization {
 	o.w.Do(email, orgdomain.APITokenIssued{Token: token, User: email, Organization: o.slug, Description: token, Scopes: append([]string{}, scopes...)})
+	return o
+}
+
+// Cluster makes a cluster and self-hosted queues in it. The first of them is its
+// default, as it is of a cluster made in Buildkite's interface.
+func (o *Organization) Cluster(name string, queues ...string) *Organization {
+	o.w.Do(o.admin, pipedomain.ClusterCreated{Organization: o.slug, Name: name})
+	for i, key := range queues {
+		o.w.Do(o.admin, pipedomain.QueueCreated{Organization: o.slug, Cluster: name, Key: key})
+		if i == 0 {
+			o.w.Do(o.admin, pipedomain.ClusterUpdated{Organization: o.slug, Cluster: name, DefaultQueue: key})
+		}
+	}
+	return o
+}
+
+// Pipeline makes a pipeline, with Buildkite's defaults and the slug of its name. One
+// that differs is told with Do.
+func (o *Organization) Pipeline(name, cluster, repository, configuration string) *Organization {
+	o.w.Do(o.admin, pipedomain.PipelineCreated{Organization: o.slug, Name: name, Cluster: cluster, Repository: repository, Configuration: configuration})
 	return o
 }

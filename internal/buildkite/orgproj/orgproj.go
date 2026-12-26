@@ -35,12 +35,12 @@ func (Module) Name() string { return "organizations" }
 // handlers applies each event type.
 func handlers() map[eventlog.Type]projection.Handler {
 	return map[eventlog.Type]projection.Handler{
-		orgdomain.TypeUserCreated:         on(applyUserCreated),
-		orgdomain.TypeOrganizationCreated: on(applyOrganizationCreated),
-		orgdomain.TypeMemberAdded:         on(applyMemberAdded),
-		orgdomain.TypeAPITokenIssued:      on(applyAPITokenIssued),
-		orgdomain.TypeAPITokenRevoked:     on(applyAPITokenRevoked),
-		orgdomain.TypeRateLimitsSet:       on(applyRateLimitsSet),
+		orgdomain.TypeUserCreated:         On(applyUserCreated),
+		orgdomain.TypeOrganizationCreated: On(applyOrganizationCreated),
+		orgdomain.TypeMemberAdded:         On(applyMemberAdded),
+		orgdomain.TypeAPITokenIssued:      On(applyAPITokenIssued),
+		orgdomain.TypeAPITokenRevoked:     On(applyAPITokenRevoked),
+		orgdomain.TypeRateLimitsSet:       On(applyRateLimitsSet),
 	}
 }
 
@@ -100,8 +100,8 @@ func (Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	return h(ctx, tx, ev)
 }
 
-// on is a handler of one payload type.
-func on[P eventlog.Payload](apply func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error) projection.Handler {
+// On is a handler of one payload type, for each of the twin's projections.
+func On[P eventlog.Payload](apply func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error) projection.Handler {
 	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		p, ok := ev.Payload.(P)
 		if !ok {
@@ -111,9 +111,9 @@ func on[P eventlog.Payload](apply func(ctx context.Context, tx *sql.Tx, ev event
 	}
 }
 
-// exec runs a statement that has to change one row: an event names what there is,
+// Exec runs a statement that has to change one row: an event names what there is,
 // so anything else is the twin's fault.
-func exec(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
+func Exec(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
@@ -129,12 +129,12 @@ func exec(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
 }
 
 func applyUserCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.UserCreated) error {
-	return exec(ctx, tx, `INSERT INTO users (id, uuid, email, email_key, name, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
+	return Exec(ctx, tx, `INSERT INTO users (id, uuid, email, email_key, name, created_at) VALUES (?, ?, ?, ?, ?, ?)`,
 		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Email, orgdomain.Fold(p.Email), p.Name, projection.FormatTime(ev.At))
 }
 
 func applyOrganizationCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.OrganizationCreated) error {
-	if err := exec(ctx, tx, `INSERT INTO organizations (id, uuid, slug, name, created_at) VALUES (?, ?, ?, ?, ?)`,
+	if err := Exec(ctx, tx, `INSERT INTO organizations (id, uuid, slug, name, created_at) VALUES (?, ?, ?, ?, ?)`,
 		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Slug, p.Name, projection.FormatTime(ev.At)); err != nil {
 		return err
 	}
@@ -149,7 +149,7 @@ func applyMemberAdded(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdo
 }
 
 func addMember(ctx context.Context, tx *sql.Tx, slug, email string, role orgdomain.Role) error {
-	return exec(ctx, tx, `INSERT INTO members (organization_id, user_id, role)
+	return Exec(ctx, tx, `INSERT INTO members (organization_id, user_id, role)
 		SELECT o.id, u.id, ? FROM organizations o, users u WHERE o.slug = ? AND u.email_key = ?`, string(role), slug, orgdomain.Fold(email))
 }
 
@@ -162,17 +162,17 @@ func applyAPITokenIssued(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p o
 	if p.ExpiresAt != nil {
 		expires = projection.FormatTime(*p.ExpiresAt)
 	}
-	return exec(ctx, tx, `INSERT INTO api_tokens (id, uuid, token, user_id, organization_id, description, scopes, created_at, expires_at)
+	return Exec(ctx, tx, `INSERT INTO api_tokens (id, uuid, token, user_id, organization_id, description, scopes, created_at, expires_at)
 		SELECT ?, ?, ?, u.id, o.id, ?, ?, ?, ? FROM organizations o, users u WHERE o.slug = ? AND u.email_key = ?`,
 		ev.Seq, ids.UUID(ev.At, ev.Seq, 0), p.Token, p.Description, string(scopes), projection.FormatTime(ev.At), expires,
 		p.Organization, orgdomain.Fold(p.User))
 }
 
 func applyAPITokenRevoked(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.APITokenRevoked) error {
-	return exec(ctx, tx, `DELETE FROM api_tokens WHERE token = ?`, p.Token)
+	return Exec(ctx, tx, `DELETE FROM api_tokens WHERE token = ?`, p.Token)
 }
 
 func applyRateLimitsSet(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p orgdomain.RateLimitsSet) error {
-	return exec(ctx, tx, `UPDATE organizations SET rest_limit = coalesce(?, rest_limit), rest_user_limit = coalesce(?, rest_user_limit) WHERE slug = ?`,
+	return Exec(ctx, tx, `UPDATE organizations SET rest_limit = coalesce(?, rest_limit), rest_user_limit = coalesce(?, rest_user_limit) WHERE slug = ?`,
 		p.REST, p.RESTUser, p.Organization)
 }

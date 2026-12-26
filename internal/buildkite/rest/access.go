@@ -23,7 +23,7 @@ func (h *Handler) authenticate(x *exchange, r *http.Request) error {
 	if !strings.EqualFold(scheme, "Bearer") { // in any case, as HTTP has it (believed)
 		return x.fail(http.StatusUnauthorized, msgUnauthorized)
 	}
-	token, err := h.reader.Token(r.Context(), value)
+	token, err := h.read.Who.Token(r.Context(), value)
 	switch {
 	case errors.Is(err, orgproj.ErrNotFound) && jwtPattern.MatchString(value):
 		return x.notImplemented("a public-key credential")

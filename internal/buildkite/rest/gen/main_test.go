@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -43,7 +44,7 @@ func TestTrimEveryOperation(t *testing.T) {
 	if _, err := restdesc.Parse(trimmed); err != nil {
 		t.Fatal(err)
 	}
-	for _, gone := range []string{`"default"`, `"in": "query"`, `"429"`, `"404"`, `"headers"`, `"security`} {
+	for _, gone := range []string{`"default"`, `"in": "query"`, `"429"`, `"404"`, `"headers"`, `"security`, `"requestBody"`} {
 		if strings.Contains(string(trimmed), gone) {
 			t.Errorf("the trimmed description has %s", gone)
 		}
@@ -52,7 +53,7 @@ func TestTrimEveryOperation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"Agent", "BuildCreate", "Job", "ProviderSettings"} {
+	for _, name := range []string{"Agent", "Build", "Job", "ProviderSettings"} {
 		if spec.Components.Schemas[name] == nil {
 			t.Errorf("the trimmed description lacks %s", name)
 		}
@@ -99,6 +100,40 @@ func TestServedList(t *testing.T) {
 		ids, err := readServed(file, desc.Operations)
 		if len(ids) != c.ids || !errors.Is(err, c.err) {
 			t.Errorf("%q: %v, %v", c.text, ids, err)
+		}
+	}
+}
+
+// TestBodyTable: every body of the description can be told, and one that the table
+// has no form for isn't told wrong.
+func TestBodyTable(t *testing.T) {
+	t.Parallel()
+	_, desc := description(t)
+	all := make([]string, 0, len(desc.Operations))
+	bodies := 0
+	for _, op := range desc.Operations {
+		all = append(all, op.ID)
+		if op.Body() != nil {
+			bodies++
+		}
+	}
+	table, err := bodyTable(desc, all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(table), "listed: "); got != bodies || bodies < 10 {
+		t.Errorf("%d bodies in the table, and %d in the description", got, bodies)
+	}
+	if !strings.Contains(string(table), `"builds/create-build": {listed: true, shape: shape{kind: "object", required: []string{"commit", "branch"}`) {
+		t.Errorf("a build's body isn't told as its page has it:\n%s", table)
+	}
+	for name, schema := range map[string]restdesc.Node{
+		"no type":    {"properties": restdesc.Node{}},
+		"in a loop":  {"$ref": "#/components/schemas/Job"},
+		"nested bad": {"type": "array", "items": restdesc.Node{}},
+	} {
+		if err := writeShape(&bytes.Buffer{}, desc, schema, nil); !errors.Is(err, ErrBody) {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

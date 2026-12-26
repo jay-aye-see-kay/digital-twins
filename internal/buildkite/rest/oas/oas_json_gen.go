@@ -3,7 +3,9 @@
 package oas
 
 import (
+	"maps"
 	"math/bits"
+	"slices"
 	"strconv"
 
 	"github.com/go-faster/errors"
@@ -313,6 +315,1268 @@ func (s *AccessTokenUser) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode implements json.Marshaler.
+func (s *Cluster) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *Cluster) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("id")
+		e.Str(s.ID)
+	}
+	{
+		e.FieldStart("graphql_id")
+		e.Str(s.GraphqlID)
+	}
+	{
+		e.FieldStart("default_queue_id")
+		s.DefaultQueueID.Encode(e)
+	}
+	{
+		e.FieldStart("name")
+		e.Str(s.Name)
+	}
+	{
+		e.FieldStart("description")
+		s.Description.Encode(e)
+	}
+	{
+		e.FieldStart("emoji")
+		s.Emoji.Encode(e)
+	}
+	{
+		e.FieldStart("color")
+		s.Color.Encode(e)
+	}
+	{
+		e.FieldStart("restrict_job_reprioritization")
+		e.Bool(s.RestrictJobReprioritization)
+	}
+	{
+		e.FieldStart("maintainers")
+		s.Maintainers.Encode(e)
+	}
+	{
+		e.FieldStart("url")
+		e.Str(s.URL)
+	}
+	{
+		e.FieldStart("web_url")
+		e.Str(s.WebURL)
+	}
+	{
+		e.FieldStart("default_queue_url")
+		s.DefaultQueueURL.Encode(e)
+	}
+	{
+		e.FieldStart("queues_url")
+		e.Str(s.QueuesURL)
+	}
+	{
+		e.FieldStart("created_at")
+		e.Str(s.CreatedAt)
+	}
+	{
+		e.FieldStart("created_by")
+		s.CreatedBy.Encode(e)
+	}
+	{
+		if s.HostedGitMirrorEnabled.Set {
+			e.FieldStart("hosted_git_mirror_enabled")
+			s.HostedGitMirrorEnabled.Encode(e)
+		}
+	}
+	{
+		if s.HostedContainerCacheEnabled.Set {
+			e.FieldStart("hosted_container_cache_enabled")
+			s.HostedContainerCacheEnabled.Encode(e)
+		}
+	}
+	{
+		if s.AgentTracingServiceUUID.Set {
+			e.FieldStart("agent_tracing_service_uuid")
+			s.AgentTracingServiceUUID.Encode(e)
+		}
+	}
+	{
+		if s.DefaultCacheRegistryUUID.Set {
+			e.FieldStart("default_cache_registry_uuid")
+			s.DefaultCacheRegistryUUID.Encode(e)
+		}
+	}
+	{
+		if s.DefaultCacheRegistryURL.Set {
+			e.FieldStart("default_cache_registry_url")
+			s.DefaultCacheRegistryURL.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfCluster = [20]string{
+	0:  "id",
+	1:  "graphql_id",
+	2:  "default_queue_id",
+	3:  "name",
+	4:  "description",
+	5:  "emoji",
+	6:  "color",
+	7:  "restrict_job_reprioritization",
+	8:  "maintainers",
+	9:  "url",
+	10: "web_url",
+	11: "default_queue_url",
+	12: "queues_url",
+	13: "created_at",
+	14: "created_by",
+	15: "hosted_git_mirror_enabled",
+	16: "hosted_container_cache_enabled",
+	17: "agent_tracing_service_uuid",
+	18: "default_cache_registry_uuid",
+	19: "default_cache_registry_url",
+}
+
+// Decode decodes Cluster from json.
+func (s *Cluster) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode Cluster to nil")
+	}
+	var requiredBitSet [3]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.ID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"id\"")
+			}
+		case "graphql_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.GraphqlID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"graphql_id\"")
+			}
+		case "default_queue_id":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.DefaultQueueID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"default_queue_id\"")
+			}
+		case "name":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.Name = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"name\"")
+			}
+		case "description":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				if err := s.Description.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"description\"")
+			}
+		case "emoji":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				if err := s.Emoji.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"emoji\"")
+			}
+		case "color":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				if err := s.Color.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"color\"")
+			}
+		case "restrict_job_reprioritization":
+			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Bool()
+				s.RestrictJobReprioritization = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"restrict_job_reprioritization\"")
+			}
+		case "maintainers":
+			requiredBitSet[1] |= 1 << 0
+			if err := func() error {
+				if err := s.Maintainers.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"maintainers\"")
+			}
+		case "url":
+			requiredBitSet[1] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.URL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"url\"")
+			}
+		case "web_url":
+			requiredBitSet[1] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.WebURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"web_url\"")
+			}
+		case "default_queue_url":
+			requiredBitSet[1] |= 1 << 3
+			if err := func() error {
+				if err := s.DefaultQueueURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"default_queue_url\"")
+			}
+		case "queues_url":
+			requiredBitSet[1] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.QueuesURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"queues_url\"")
+			}
+		case "created_at":
+			requiredBitSet[1] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.CreatedAt = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_at\"")
+			}
+		case "created_by":
+			requiredBitSet[1] |= 1 << 6
+			if err := func() error {
+				if err := s.CreatedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_by\"")
+			}
+		case "hosted_git_mirror_enabled":
+			if err := func() error {
+				s.HostedGitMirrorEnabled.Reset()
+				if err := s.HostedGitMirrorEnabled.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"hosted_git_mirror_enabled\"")
+			}
+		case "hosted_container_cache_enabled":
+			if err := func() error {
+				s.HostedContainerCacheEnabled.Reset()
+				if err := s.HostedContainerCacheEnabled.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"hosted_container_cache_enabled\"")
+			}
+		case "agent_tracing_service_uuid":
+			if err := func() error {
+				s.AgentTracingServiceUUID.Reset()
+				if err := s.AgentTracingServiceUUID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"agent_tracing_service_uuid\"")
+			}
+		case "default_cache_registry_uuid":
+			if err := func() error {
+				s.DefaultCacheRegistryUUID.Reset()
+				if err := s.DefaultCacheRegistryUUID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"default_cache_registry_uuid\"")
+			}
+		case "default_cache_registry_url":
+			if err := func() error {
+				s.DefaultCacheRegistryURL.Reset()
+				if err := s.DefaultCacheRegistryURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"default_cache_registry_url\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode Cluster")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [3]uint8{
+		0b11111111,
+		0b01111111,
+		0b00000000,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfCluster) {
+					name = jsonFieldsNameOfCluster[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *Cluster) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *Cluster) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ClusterMaintainer) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ClusterMaintainer) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("id")
+		e.Str(s.ID)
+	}
+	{
+		e.FieldStart("actor")
+		s.Actor.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfClusterMaintainer = [2]string{
+	0: "id",
+	1: "actor",
+}
+
+// Decode decodes ClusterMaintainer from json.
+func (s *ClusterMaintainer) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ClusterMaintainer to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.ID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"id\"")
+			}
+		case "actor":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.Actor.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"actor\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ClusterMaintainer")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfClusterMaintainer) {
+					name = jsonFieldsNameOfClusterMaintainer[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ClusterMaintainer) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ClusterMaintainer) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ClusterMaintainerActor) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ClusterMaintainerActor) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("id")
+		e.Str(s.ID)
+	}
+	{
+		e.FieldStart("graphql_id")
+		e.Str(s.GraphqlID)
+	}
+	{
+		e.FieldStart("name")
+		e.Str(s.Name)
+	}
+	{
+		if s.Slug.Set {
+			e.FieldStart("slug")
+			s.Slug.Encode(e)
+		}
+	}
+	{
+		if s.Email.Set {
+			e.FieldStart("email")
+			s.Email.Encode(e)
+		}
+	}
+	{
+		if s.Type.Set {
+			e.FieldStart("type")
+			s.Type.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfClusterMaintainerActor = [6]string{
+	0: "id",
+	1: "graphql_id",
+	2: "name",
+	3: "slug",
+	4: "email",
+	5: "type",
+}
+
+// Decode decodes ClusterMaintainerActor from json.
+func (s *ClusterMaintainerActor) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ClusterMaintainerActor to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.ID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"id\"")
+			}
+		case "graphql_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.GraphqlID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"graphql_id\"")
+			}
+		case "name":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.Name = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"name\"")
+			}
+		case "slug":
+			if err := func() error {
+				s.Slug.Reset()
+				if err := s.Slug.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"slug\"")
+			}
+		case "email":
+			if err := func() error {
+				s.Email.Reset()
+				if err := s.Email.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"email\"")
+			}
+		case "type":
+			if err := func() error {
+				s.Type.Reset()
+				if err := s.Type.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"type\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ClusterMaintainerActor")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfClusterMaintainerActor) {
+					name = jsonFieldsNameOfClusterMaintainerActor[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ClusterMaintainerActor) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ClusterMaintainerActor) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ClusterMaintainers) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ClusterMaintainers) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("users")
+		e.ArrStart()
+		for _, elem := range s.Users {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+	{
+		e.FieldStart("teams")
+		e.ArrStart()
+		for _, elem := range s.Teams {
+			elem.Encode(e)
+		}
+		e.ArrEnd()
+	}
+}
+
+var jsonFieldsNameOfClusterMaintainers = [2]string{
+	0: "users",
+	1: "teams",
+}
+
+// Decode decodes ClusterMaintainers from json.
+func (s *ClusterMaintainers) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ClusterMaintainers to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "users":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				s.Users = make([]ClusterMaintainer, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ClusterMaintainer
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Users = append(s.Users, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"users\"")
+			}
+		case "teams":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				s.Teams = make([]ClusterMaintainer, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem ClusterMaintainer
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Teams = append(s.Teams, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"teams\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ClusterMaintainers")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfClusterMaintainers) {
+					name = jsonFieldsNameOfClusterMaintainers[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ClusterMaintainers) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ClusterMaintainers) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *HostedAgents) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *HostedAgents) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("instance_shape")
+		s.InstanceShape.Encode(e)
+	}
+	{
+		e.FieldStart("platform_settings")
+		s.PlatformSettings.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfHostedAgents = [2]string{
+	0: "instance_shape",
+	1: "platform_settings",
+}
+
+// Decode decodes HostedAgents from json.
+func (s *HostedAgents) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode HostedAgents to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "instance_shape":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.InstanceShape.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"instance_shape\"")
+			}
+		case "platform_settings":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.PlatformSettings.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"platform_settings\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode HostedAgents")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfHostedAgents) {
+					name = jsonFieldsNameOfHostedAgents[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *HostedAgents) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *HostedAgents) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *HostedLinuxSettings) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *HostedLinuxSettings) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("agent_image_ref")
+		s.AgentImageRef.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfHostedLinuxSettings = [1]string{
+	0: "agent_image_ref",
+}
+
+// Decode decodes HostedLinuxSettings from json.
+func (s *HostedLinuxSettings) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode HostedLinuxSettings to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "agent_image_ref":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.AgentImageRef.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"agent_image_ref\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode HostedLinuxSettings")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfHostedLinuxSettings) {
+					name = jsonFieldsNameOfHostedLinuxSettings[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *HostedLinuxSettings) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *HostedLinuxSettings) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *HostedPlatformSettings) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *HostedPlatformSettings) encodeFields(e *jx.Encoder) {
+	{
+		if s.Linux.Set {
+			e.FieldStart("linux")
+			s.Linux.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfHostedPlatformSettings = [1]string{
+	0: "linux",
+}
+
+// Decode decodes HostedPlatformSettings from json.
+func (s *HostedPlatformSettings) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode HostedPlatformSettings to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "linux":
+			if err := func() error {
+				s.Linux.Reset()
+				if err := s.Linux.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"linux\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode HostedPlatformSettings")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *HostedPlatformSettings) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *HostedPlatformSettings) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *InstanceShape) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *InstanceShape) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("machine_type")
+		e.Str(s.MachineType)
+	}
+	{
+		e.FieldStart("architecture")
+		e.Str(s.Architecture)
+	}
+	{
+		e.FieldStart("cpu")
+		e.Int(s.CPU)
+	}
+	{
+		e.FieldStart("memory")
+		e.Int(s.Memory)
+	}
+	{
+		e.FieldStart("name")
+		e.Str(s.Name)
+	}
+}
+
+var jsonFieldsNameOfInstanceShape = [5]string{
+	0: "machine_type",
+	1: "architecture",
+	2: "cpu",
+	3: "memory",
+	4: "name",
+}
+
+// Decode decodes InstanceShape from json.
+func (s *InstanceShape) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode InstanceShape to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "machine_type":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.MachineType = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"machine_type\"")
+			}
+		case "architecture":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.Architecture = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"architecture\"")
+			}
+		case "cpu":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.CPU = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cpu\"")
+			}
+		case "memory":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.Memory = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"memory\"")
+			}
+		case "name":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.Name = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"name\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode InstanceShape")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00011111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfInstanceShape) {
+					name = jsonFieldsNameOfInstanceShape[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *InstanceShape) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *InstanceShape) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes string as json.
 func (o NilString) Encode(e *jx.Encoder) {
 	if o.Null {
@@ -359,6 +1623,627 @@ func (s *NilString) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes TriggerStepBuildEnv as json.
+func (o NilTriggerStepBuildEnv) Encode(e *jx.Encoder) {
+	if o.Null {
+		e.Null()
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes TriggerStepBuildEnv from json.
+func (o *NilTriggerStepBuildEnv) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode NilTriggerStepBuildEnv to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v TriggerStepBuildEnv
+		o.Value = v
+		o.Null = true
+		return nil
+	}
+	o.Null = false
+	o.Value = make(TriggerStepBuildEnv)
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s NilTriggerStepBuildEnv) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *NilTriggerStepBuildEnv) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes User as json.
+func (o NilUser) Encode(e *jx.Encoder) {
+	if o.Null {
+		e.Null()
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes User from json.
+func (o *NilUser) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode NilUser to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v User
+		o.Value = v
+		o.Null = true
+		return nil
+	}
+	o.Null = false
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s NilUser) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *NilUser) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes bool as json.
+func (o OptBool) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Bool(bool(o.Value))
+}
+
+// Decode decodes bool from json.
+func (o *OptBool) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptBool to nil")
+	}
+	o.Set = true
+	v, err := d.Bool()
+	if err != nil {
+		return err
+	}
+	o.Value = bool(v)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptBool) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptBool) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes HostedAgents as json.
+func (o OptHostedAgents) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes HostedAgents from json.
+func (o *OptHostedAgents) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptHostedAgents to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptHostedAgents) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptHostedAgents) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes HostedLinuxSettings as json.
+func (o OptHostedLinuxSettings) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes HostedLinuxSettings from json.
+func (o *OptHostedLinuxSettings) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptHostedLinuxSettings to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptHostedLinuxSettings) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptHostedLinuxSettings) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes int as json.
+func (o OptNilInt) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	if o.Null {
+		e.Null()
+		return
+	}
+	e.Int(int(o.Value))
+}
+
+// Decode decodes int from json.
+func (o *OptNilInt) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptNilInt to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v int
+		o.Value = v
+		o.Set = true
+		o.Null = true
+		return nil
+	}
+	o.Set = true
+	o.Null = false
+	v, err := d.Int()
+	if err != nil {
+		return err
+	}
+	o.Value = int(v)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptNilInt) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptNilInt) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes string as json.
+func (o OptNilString) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	if o.Null {
+		e.Null()
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes string from json.
+func (o *OptNilString) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptNilString to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v string
+		o.Value = v
+		o.Set = true
+		o.Null = true
+		return nil
+	}
+	o.Set = true
+	o.Null = false
+	v, err := d.Str()
+	if err != nil {
+		return err
+	}
+	o.Value = string(v)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptNilString) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptNilString) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes []string as json.
+func (o OptNilStringArray) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	if o.Null {
+		e.Null()
+		return
+	}
+	e.ArrStart()
+	for _, elem := range o.Value {
+		e.Str(elem)
+	}
+	e.ArrEnd()
+}
+
+// Decode decodes []string from json.
+func (o *OptNilStringArray) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptNilStringArray to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v []string
+		o.Value = v
+		o.Set = true
+		o.Null = true
+		return nil
+	}
+	o.Set = true
+	o.Null = false
+	o.Value = make([]string, 0)
+	if err := d.Arr(func(d *jx.Decoder) error {
+		var elem string
+		v, err := d.Str()
+		elem = string(v)
+		if err != nil {
+			return err
+		}
+		o.Value = append(o.Value, elem)
+		return nil
+	}); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptNilStringArray) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptNilStringArray) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PipelineEnv as json.
+func (o OptPipelineEnv) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes PipelineEnv from json.
+func (o *OptPipelineEnv) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptPipelineEnv to nil")
+	}
+	o.Set = true
+	o.Value = make(PipelineEnv)
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptPipelineEnv) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptPipelineEnv) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PipelineStepEnv as json.
+func (o OptPipelineStepEnv) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes PipelineStepEnv from json.
+func (o *OptPipelineStepEnv) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptPipelineStepEnv to nil")
+	}
+	o.Set = true
+	o.Value = make(PipelineStepEnv)
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptPipelineStepEnv) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptPipelineStepEnv) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PipelineVisibility as json.
+func (o OptPipelineVisibility) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes PipelineVisibility from json.
+func (o *OptPipelineVisibility) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptPipelineVisibility to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptPipelineVisibility) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptPipelineVisibility) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ProviderSettings as json.
+func (o OptProviderSettings) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ProviderSettings from json.
+func (o *OptProviderSettings) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptProviderSettings to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptProviderSettings) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptProviderSettings) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ProviderSettingsIssueCommentMatchMode as json.
+func (o OptProviderSettingsIssueCommentMatchMode) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes ProviderSettingsIssueCommentMatchMode from json.
+func (o *OptProviderSettingsIssueCommentMatchMode) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptProviderSettingsIssueCommentMatchMode to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptProviderSettingsIssueCommentMatchMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptProviderSettingsIssueCommentMatchMode) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ProviderSettingsReviewCommentMatchMode as json.
+func (o OptProviderSettingsReviewCommentMatchMode) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes ProviderSettingsReviewCommentMatchMode from json.
+func (o *OptProviderSettingsReviewCommentMatchMode) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptProviderSettingsReviewCommentMatchMode to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptProviderSettingsReviewCommentMatchMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptProviderSettingsReviewCommentMatchMode) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ProviderSettingsTriggerMode as json.
+func (o OptProviderSettingsTriggerMode) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes ProviderSettingsTriggerMode from json.
+func (o *OptProviderSettingsTriggerMode) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptProviderSettingsTriggerMode to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptProviderSettingsTriggerMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptProviderSettingsTriggerMode) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes QueueRetryAgentAffinity as json.
+func (o OptQueueRetryAgentAffinity) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes QueueRetryAgentAffinity from json.
+func (o *OptQueueRetryAgentAffinity) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptQueueRetryAgentAffinity to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptQueueRetryAgentAffinity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptQueueRetryAgentAffinity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes string as json.
 func (o OptString) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -390,6 +2275,72 @@ func (s OptString) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptString) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes TriggerStepBuild as json.
+func (o OptTriggerStepBuild) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes TriggerStepBuild from json.
+func (o *OptTriggerStepBuild) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptTriggerStepBuild to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptTriggerStepBuild) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptTriggerStepBuild) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes User as json.
+func (o OptUser) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes User from json.
+func (o *OptUser) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptUser to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptUser) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptUser) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -640,6 +2591,3015 @@ func (s *Organization) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *Organization) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *Pipeline) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *Pipeline) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("id")
+		e.Str(s.ID)
+	}
+	{
+		e.FieldStart("graphql_id")
+		e.Str(s.GraphqlID)
+	}
+	{
+		e.FieldStart("url")
+		e.Str(s.URL)
+	}
+	{
+		if s.WebURL.Set {
+			e.FieldStart("web_url")
+			s.WebURL.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("name")
+		e.Str(s.Name)
+	}
+	{
+		if s.Description.Set {
+			e.FieldStart("description")
+			s.Description.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("slug")
+		e.Str(s.Slug)
+	}
+	{
+		e.FieldStart("repository")
+		e.Str(s.Repository)
+	}
+	{
+		if s.ClusterID.Set {
+			e.FieldStart("cluster_id")
+			s.ClusterID.Encode(e)
+		}
+	}
+	{
+		if s.PipelineTemplateUUID.Set {
+			e.FieldStart("pipeline_template_uuid")
+			s.PipelineTemplateUUID.Encode(e)
+		}
+	}
+	{
+		if s.BranchConfiguration.Set {
+			e.FieldStart("branch_configuration")
+			s.BranchConfiguration.Encode(e)
+		}
+	}
+	{
+		if s.CloneMirrorURL.Set {
+			e.FieldStart("clone_mirror_url")
+			s.CloneMirrorURL.Encode(e)
+		}
+	}
+	{
+		if s.DefaultBranch.Set {
+			e.FieldStart("default_branch")
+			s.DefaultBranch.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("skip_queued_branch_builds")
+		e.Bool(s.SkipQueuedBranchBuilds)
+	}
+	{
+		e.FieldStart("skip_queued_branch_builds_filter")
+		s.SkipQueuedBranchBuildsFilter.Encode(e)
+	}
+	{
+		e.FieldStart("cancel_running_branch_builds")
+		e.Bool(s.CancelRunningBranchBuilds)
+	}
+	{
+		e.FieldStart("cancel_running_branch_builds_filter")
+		s.CancelRunningBranchBuildsFilter.Encode(e)
+	}
+	{
+		if s.AllowRebuilds.Set {
+			e.FieldStart("allow_rebuilds")
+			s.AllowRebuilds.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("provider")
+		s.Provider.Encode(e)
+	}
+	{
+		e.FieldStart("builds_url")
+		e.Str(s.BuildsURL)
+	}
+	{
+		e.FieldStart("badge_url")
+		e.Str(s.BadgeURL)
+	}
+	{
+		if s.CreatedBy.Set {
+			e.FieldStart("created_by")
+			s.CreatedBy.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("created_at")
+		e.Str(s.CreatedAt)
+	}
+	{
+		if s.ArchivedAt.Set {
+			e.FieldStart("archived_at")
+			s.ArchivedAt.Encode(e)
+		}
+	}
+	{
+		if s.Env.Set {
+			e.FieldStart("env")
+			s.Env.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("scheduled_builds_count")
+		e.Int(s.ScheduledBuildsCount)
+	}
+	{
+		e.FieldStart("running_builds_count")
+		e.Int(s.RunningBuildsCount)
+	}
+	{
+		e.FieldStart("scheduled_jobs_count")
+		e.Int(s.ScheduledJobsCount)
+	}
+	{
+		e.FieldStart("running_jobs_count")
+		e.Int(s.RunningJobsCount)
+	}
+	{
+		e.FieldStart("waiting_jobs_count")
+		e.Int(s.WaitingJobsCount)
+	}
+	{
+		if s.Visibility.Set {
+			e.FieldStart("visibility")
+			s.Visibility.Encode(e)
+		}
+	}
+	{
+		if s.Tags.Set {
+			e.FieldStart("tags")
+			s.Tags.Encode(e)
+		}
+	}
+	{
+		if s.Configuration.Set {
+			e.FieldStart("configuration")
+			s.Configuration.Encode(e)
+		}
+	}
+	{
+		if s.Steps != nil {
+			e.FieldStart("steps")
+			e.ArrStart()
+			for _, elem := range s.Steps {
+				elem.Encode(e)
+			}
+			e.ArrEnd()
+		}
+	}
+}
+
+var jsonFieldsNameOfPipeline = [34]string{
+	0:  "id",
+	1:  "graphql_id",
+	2:  "url",
+	3:  "web_url",
+	4:  "name",
+	5:  "description",
+	6:  "slug",
+	7:  "repository",
+	8:  "cluster_id",
+	9:  "pipeline_template_uuid",
+	10: "branch_configuration",
+	11: "clone_mirror_url",
+	12: "default_branch",
+	13: "skip_queued_branch_builds",
+	14: "skip_queued_branch_builds_filter",
+	15: "cancel_running_branch_builds",
+	16: "cancel_running_branch_builds_filter",
+	17: "allow_rebuilds",
+	18: "provider",
+	19: "builds_url",
+	20: "badge_url",
+	21: "created_by",
+	22: "created_at",
+	23: "archived_at",
+	24: "env",
+	25: "scheduled_builds_count",
+	26: "running_builds_count",
+	27: "scheduled_jobs_count",
+	28: "running_jobs_count",
+	29: "waiting_jobs_count",
+	30: "visibility",
+	31: "tags",
+	32: "configuration",
+	33: "steps",
+}
+
+// Decode decodes Pipeline from json.
+func (s *Pipeline) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode Pipeline to nil")
+	}
+	var requiredBitSet [5]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.ID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"id\"")
+			}
+		case "graphql_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.GraphqlID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"graphql_id\"")
+			}
+		case "url":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.URL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"url\"")
+			}
+		case "web_url":
+			if err := func() error {
+				s.WebURL.Reset()
+				if err := s.WebURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"web_url\"")
+			}
+		case "name":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.Name = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"name\"")
+			}
+		case "description":
+			if err := func() error {
+				s.Description.Reset()
+				if err := s.Description.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"description\"")
+			}
+		case "slug":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Str()
+				s.Slug = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"slug\"")
+			}
+		case "repository":
+			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.Repository = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"repository\"")
+			}
+		case "cluster_id":
+			if err := func() error {
+				s.ClusterID.Reset()
+				if err := s.ClusterID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cluster_id\"")
+			}
+		case "pipeline_template_uuid":
+			if err := func() error {
+				s.PipelineTemplateUUID.Reset()
+				if err := s.PipelineTemplateUUID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"pipeline_template_uuid\"")
+			}
+		case "branch_configuration":
+			if err := func() error {
+				s.BranchConfiguration.Reset()
+				if err := s.BranchConfiguration.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"branch_configuration\"")
+			}
+		case "clone_mirror_url":
+			if err := func() error {
+				s.CloneMirrorURL.Reset()
+				if err := s.CloneMirrorURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"clone_mirror_url\"")
+			}
+		case "default_branch":
+			if err := func() error {
+				s.DefaultBranch.Reset()
+				if err := s.DefaultBranch.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"default_branch\"")
+			}
+		case "skip_queued_branch_builds":
+			requiredBitSet[1] |= 1 << 5
+			if err := func() error {
+				v, err := d.Bool()
+				s.SkipQueuedBranchBuilds = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"skip_queued_branch_builds\"")
+			}
+		case "skip_queued_branch_builds_filter":
+			requiredBitSet[1] |= 1 << 6
+			if err := func() error {
+				if err := s.SkipQueuedBranchBuildsFilter.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"skip_queued_branch_builds_filter\"")
+			}
+		case "cancel_running_branch_builds":
+			requiredBitSet[1] |= 1 << 7
+			if err := func() error {
+				v, err := d.Bool()
+				s.CancelRunningBranchBuilds = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cancel_running_branch_builds\"")
+			}
+		case "cancel_running_branch_builds_filter":
+			requiredBitSet[2] |= 1 << 0
+			if err := func() error {
+				if err := s.CancelRunningBranchBuildsFilter.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cancel_running_branch_builds_filter\"")
+			}
+		case "allow_rebuilds":
+			if err := func() error {
+				s.AllowRebuilds.Reset()
+				if err := s.AllowRebuilds.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"allow_rebuilds\"")
+			}
+		case "provider":
+			requiredBitSet[2] |= 1 << 2
+			if err := func() error {
+				if err := s.Provider.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"provider\"")
+			}
+		case "builds_url":
+			requiredBitSet[2] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.BuildsURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"builds_url\"")
+			}
+		case "badge_url":
+			requiredBitSet[2] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.BadgeURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"badge_url\"")
+			}
+		case "created_by":
+			if err := func() error {
+				s.CreatedBy.Reset()
+				if err := s.CreatedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_by\"")
+			}
+		case "created_at":
+			requiredBitSet[2] |= 1 << 6
+			if err := func() error {
+				v, err := d.Str()
+				s.CreatedAt = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_at\"")
+			}
+		case "archived_at":
+			if err := func() error {
+				s.ArchivedAt.Reset()
+				if err := s.ArchivedAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"archived_at\"")
+			}
+		case "env":
+			if err := func() error {
+				s.Env.Reset()
+				if err := s.Env.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"env\"")
+			}
+		case "scheduled_builds_count":
+			requiredBitSet[3] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int()
+				s.ScheduledBuildsCount = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"scheduled_builds_count\"")
+			}
+		case "running_builds_count":
+			requiredBitSet[3] |= 1 << 2
+			if err := func() error {
+				v, err := d.Int()
+				s.RunningBuildsCount = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"running_builds_count\"")
+			}
+		case "scheduled_jobs_count":
+			requiredBitSet[3] |= 1 << 3
+			if err := func() error {
+				v, err := d.Int()
+				s.ScheduledJobsCount = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"scheduled_jobs_count\"")
+			}
+		case "running_jobs_count":
+			requiredBitSet[3] |= 1 << 4
+			if err := func() error {
+				v, err := d.Int()
+				s.RunningJobsCount = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"running_jobs_count\"")
+			}
+		case "waiting_jobs_count":
+			requiredBitSet[3] |= 1 << 5
+			if err := func() error {
+				v, err := d.Int()
+				s.WaitingJobsCount = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"waiting_jobs_count\"")
+			}
+		case "visibility":
+			if err := func() error {
+				s.Visibility.Reset()
+				if err := s.Visibility.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"visibility\"")
+			}
+		case "tags":
+			if err := func() error {
+				s.Tags.Reset()
+				if err := s.Tags.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"tags\"")
+			}
+		case "configuration":
+			if err := func() error {
+				s.Configuration.Reset()
+				if err := s.Configuration.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"configuration\"")
+			}
+		case "steps":
+			if err := func() error {
+				s.Steps = make([]PipelineStep, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem PipelineStep
+					if err := elem.Decode(d); err != nil {
+						return err
+					}
+					s.Steps = append(s.Steps, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"steps\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode Pipeline")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [5]uint8{
+		0b11010111,
+		0b11100000,
+		0b01011101,
+		0b00111110,
+		0b00000000,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfPipeline) {
+					name = jsonFieldsNameOfPipeline[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *Pipeline) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *Pipeline) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s PipelineEnv) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields implements json.Marshaler.
+func (s PipelineEnv) encodeFields(e *jx.Encoder) {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
+}
+
+// Decode decodes PipelineEnv from json.
+func (s *PipelineEnv) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PipelineEnv to nil")
+	}
+	m := s.init()
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		var elem jx.Raw
+		if err := func() error {
+			v, err := d.RawAppend(nil)
+			elem = jx.Raw(v)
+			if err != nil {
+				return err
+			}
+			return nil
+		}(); err != nil {
+			return errors.Wrapf(err, "decode field %q", k)
+		}
+		m[string(k)] = elem
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode PipelineEnv")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s PipelineEnv) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PipelineEnv) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *PipelineStep) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *PipelineStep) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("type")
+		e.Str(s.Type)
+	}
+	{
+		if s.Label.Set {
+			e.FieldStart("label")
+			s.Label.Encode(e)
+		}
+	}
+	{
+		if s.Pipeline.Set {
+			e.FieldStart("pipeline")
+			s.Pipeline.Encode(e)
+		}
+	}
+	{
+		if s.Build.Set {
+			e.FieldStart("build")
+			s.Build.Encode(e)
+		}
+	}
+	{
+		if s.Async.Set {
+			e.FieldStart("async")
+			s.Async.Encode(e)
+		}
+	}
+	{
+		if s.Name.Set {
+			e.FieldStart("name")
+			s.Name.Encode(e)
+		}
+	}
+	{
+		if s.Command.Set {
+			e.FieldStart("command")
+			s.Command.Encode(e)
+		}
+	}
+	{
+		if s.ArtifactPaths.Set {
+			e.FieldStart("artifact_paths")
+			s.ArtifactPaths.Encode(e)
+		}
+	}
+	{
+		if s.BranchConfiguration.Set {
+			e.FieldStart("branch_configuration")
+			s.BranchConfiguration.Encode(e)
+		}
+	}
+	{
+		if s.Env.Set {
+			e.FieldStart("env")
+			s.Env.Encode(e)
+		}
+	}
+	{
+		if s.TimeoutInMinutes.Set {
+			e.FieldStart("timeout_in_minutes")
+			s.TimeoutInMinutes.Encode(e)
+		}
+	}
+	{
+		if s.AgentQueryRules != nil {
+			e.FieldStart("agent_query_rules")
+			e.ArrStart()
+			for _, elem := range s.AgentQueryRules {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		if s.Concurrency.Set {
+			e.FieldStart("concurrency")
+			s.Concurrency.Encode(e)
+		}
+	}
+	{
+		if s.Parallelism.Set {
+			e.FieldStart("parallelism")
+			s.Parallelism.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfPipelineStep = [14]string{
+	0:  "type",
+	1:  "label",
+	2:  "pipeline",
+	3:  "build",
+	4:  "async",
+	5:  "name",
+	6:  "command",
+	7:  "artifact_paths",
+	8:  "branch_configuration",
+	9:  "env",
+	10: "timeout_in_minutes",
+	11: "agent_query_rules",
+	12: "concurrency",
+	13: "parallelism",
+}
+
+// Decode decodes PipelineStep from json.
+func (s *PipelineStep) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PipelineStep to nil")
+	}
+	var requiredBitSet [2]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "type":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.Type = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"type\"")
+			}
+		case "label":
+			if err := func() error {
+				s.Label.Reset()
+				if err := s.Label.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"label\"")
+			}
+		case "pipeline":
+			if err := func() error {
+				s.Pipeline.Reset()
+				if err := s.Pipeline.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"pipeline\"")
+			}
+		case "build":
+			if err := func() error {
+				s.Build.Reset()
+				if err := s.Build.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build\"")
+			}
+		case "async":
+			if err := func() error {
+				s.Async.Reset()
+				if err := s.Async.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"async\"")
+			}
+		case "name":
+			if err := func() error {
+				s.Name.Reset()
+				if err := s.Name.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"name\"")
+			}
+		case "command":
+			if err := func() error {
+				s.Command.Reset()
+				if err := s.Command.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"command\"")
+			}
+		case "artifact_paths":
+			if err := func() error {
+				s.ArtifactPaths.Reset()
+				if err := s.ArtifactPaths.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"artifact_paths\"")
+			}
+		case "branch_configuration":
+			if err := func() error {
+				s.BranchConfiguration.Reset()
+				if err := s.BranchConfiguration.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"branch_configuration\"")
+			}
+		case "env":
+			if err := func() error {
+				s.Env.Reset()
+				if err := s.Env.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"env\"")
+			}
+		case "timeout_in_minutes":
+			if err := func() error {
+				s.TimeoutInMinutes.Reset()
+				if err := s.TimeoutInMinutes.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"timeout_in_minutes\"")
+			}
+		case "agent_query_rules":
+			if err := func() error {
+				s.AgentQueryRules = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.AgentQueryRules = append(s.AgentQueryRules, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"agent_query_rules\"")
+			}
+		case "concurrency":
+			if err := func() error {
+				s.Concurrency.Reset()
+				if err := s.Concurrency.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"concurrency\"")
+			}
+		case "parallelism":
+			if err := func() error {
+				s.Parallelism.Reset()
+				if err := s.Parallelism.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"parallelism\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode PipelineStep")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [2]uint8{
+		0b00000001,
+		0b00000000,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfPipelineStep) {
+					name = jsonFieldsNameOfPipelineStep[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *PipelineStep) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PipelineStep) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s PipelineStepEnv) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields implements json.Marshaler.
+func (s PipelineStepEnv) encodeFields(e *jx.Encoder) {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
+}
+
+// Decode decodes PipelineStepEnv from json.
+func (s *PipelineStepEnv) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PipelineStepEnv to nil")
+	}
+	m := s.init()
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		var elem jx.Raw
+		if err := func() error {
+			v, err := d.RawAppend(nil)
+			elem = jx.Raw(v)
+			if err != nil {
+				return err
+			}
+			return nil
+		}(); err != nil {
+			return errors.Wrapf(err, "decode field %q", k)
+		}
+		m[string(k)] = elem
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode PipelineStepEnv")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s PipelineStepEnv) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PipelineStepEnv) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes PipelineVisibility as json.
+func (s PipelineVisibility) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes PipelineVisibility from json.
+func (s *PipelineVisibility) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode PipelineVisibility to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch PipelineVisibility(v) {
+	case PipelineVisibilityPrivate:
+		*s = PipelineVisibilityPrivate
+	case PipelineVisibilityPublic:
+		*s = PipelineVisibilityPublic
+	default:
+		*s = PipelineVisibility(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s PipelineVisibility) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *PipelineVisibility) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *Provider) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *Provider) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("id")
+		e.Str(s.ID)
+	}
+	{
+		if s.Settings.Set {
+			e.FieldStart("settings")
+			s.Settings.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("webhook_url")
+		e.Str(s.WebhookURL)
+	}
+}
+
+var jsonFieldsNameOfProvider = [3]string{
+	0: "id",
+	1: "settings",
+	2: "webhook_url",
+}
+
+// Decode decodes Provider from json.
+func (s *Provider) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode Provider to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.ID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"id\"")
+			}
+		case "settings":
+			if err := func() error {
+				s.Settings.Reset()
+				if err := s.Settings.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"settings\"")
+			}
+		case "webhook_url":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.WebhookURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"webhook_url\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode Provider")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000101,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfProvider) {
+					name = jsonFieldsNameOfProvider[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *Provider) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *Provider) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ProviderSettings) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ProviderSettings) encodeFields(e *jx.Encoder) {
+	{
+		if s.TriggerMode.Set {
+			e.FieldStart("trigger_mode")
+			s.TriggerMode.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequests.Set {
+			e.FieldStart("build_pull_requests")
+			s.BuildPullRequests.Encode(e)
+		}
+	}
+	{
+		if s.PullRequestBranchFilterEnabled.Set {
+			e.FieldStart("pull_request_branch_filter_enabled")
+			s.PullRequestBranchFilterEnabled.Encode(e)
+		}
+	}
+	{
+		if s.SkipBuildsForExistingCommits.Set {
+			e.FieldStart("skip_builds_for_existing_commits")
+			s.SkipBuildsForExistingCommits.Encode(e)
+		}
+	}
+	{
+		if s.SkipPullRequestBuildsForExistingCommits.Set {
+			e.FieldStart("skip_pull_request_builds_for_existing_commits")
+			s.SkipPullRequestBuildsForExistingCommits.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestReadyForReview.Set {
+			e.FieldStart("build_pull_request_ready_for_review")
+			s.BuildPullRequestReadyForReview.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestLabelsChanged.Set {
+			e.FieldStart("build_pull_request_labels_changed")
+			s.BuildPullRequestLabelsChanged.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestForks.Set {
+			e.FieldStart("build_pull_request_forks")
+			s.BuildPullRequestForks.Encode(e)
+		}
+	}
+	{
+		if s.PrefixPullRequestForkBranchNames.Set {
+			e.FieldStart("prefix_pull_request_fork_branch_names")
+			s.PrefixPullRequestForkBranchNames.Encode(e)
+		}
+	}
+	{
+		if s.BuildBranches.Set {
+			e.FieldStart("build_branches")
+			s.BuildBranches.Encode(e)
+		}
+	}
+	{
+		if s.BuildTags.Set {
+			e.FieldStart("build_tags")
+			s.BuildTags.Encode(e)
+		}
+	}
+	{
+		if s.CancelDeletedBranchBuilds.Set {
+			e.FieldStart("cancel_deleted_branch_builds")
+			s.CancelDeletedBranchBuilds.Encode(e)
+		}
+	}
+	{
+		if s.PublishCommitStatus.Set {
+			e.FieldStart("publish_commit_status")
+			s.PublishCommitStatus.Encode(e)
+		}
+	}
+	{
+		if s.PublishCommitStatusPerStep.Set {
+			e.FieldStart("publish_commit_status_per_step")
+			s.PublishCommitStatusPerStep.Encode(e)
+		}
+	}
+	{
+		if s.SeparatePullRequestStatuses.Set {
+			e.FieldStart("separate_pull_request_statuses")
+			s.SeparatePullRequestStatuses.Encode(e)
+		}
+	}
+	{
+		if s.PublishBlockedAsPending.Set {
+			e.FieldStart("publish_blocked_as_pending")
+			s.PublishBlockedAsPending.Encode(e)
+		}
+	}
+	{
+		if s.UseStepKeyAsCommitStatus.Set {
+			e.FieldStart("use_step_key_as_commit_status")
+			s.UseStepKeyAsCommitStatus.Encode(e)
+		}
+	}
+	{
+		if s.FilterEnabled.Set {
+			e.FieldStart("filter_enabled")
+			s.FilterEnabled.Encode(e)
+		}
+	}
+	{
+		if s.Repository.Set {
+			e.FieldStart("repository")
+			s.Repository.Encode(e)
+		}
+	}
+	{
+		if s.FilterCondition.Set {
+			e.FieldStart("filter_condition")
+			s.FilterCondition.Encode(e)
+		}
+	}
+	{
+		if s.IgnoreDefaultBranchPullRequests.Set {
+			e.FieldStart("ignore_default_branch_pull_requests")
+			s.IgnoreDefaultBranchPullRequests.Encode(e)
+		}
+	}
+	{
+		if s.PullRequestBranchFilterConfiguration.Set {
+			e.FieldStart("pull_request_branch_filter_configuration")
+			s.PullRequestBranchFilterConfiguration.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestMerge.Set {
+			e.FieldStart("build_pull_request_merge")
+			s.BuildPullRequestMerge.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestBaseBranchChanged.Set {
+			e.FieldStart("build_pull_request_base_branch_changed")
+			s.BuildPullRequestBaseBranchChanged.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestReopened.Set {
+			e.FieldStart("build_pull_request_reopened")
+			s.BuildPullRequestReopened.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestEdited.Set {
+			e.FieldStart("build_pull_request_edited")
+			s.BuildPullRequestEdited.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestReviewSubmitted.Set {
+			e.FieldStart("build_pull_request_review_submitted")
+			s.BuildPullRequestReviewSubmitted.Encode(e)
+		}
+	}
+	{
+		if s.PublishGitNotes.Set {
+			e.FieldStart("publish_git_notes")
+			s.PublishGitNotes.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestStacks.Set {
+			e.FieldStart("build_pull_request_stacks")
+			s.BuildPullRequestStacks.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestConvertedToDraft.Set {
+			e.FieldStart("build_pull_request_converted_to_draft")
+			s.BuildPullRequestConvertedToDraft.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestReviewRequested.Set {
+			e.FieldStart("build_pull_request_review_requested")
+			s.BuildPullRequestReviewRequested.Encode(e)
+		}
+	}
+	{
+		if s.BuildCheckRunCompleted.Set {
+			e.FieldStart("build_check_run_completed")
+			s.BuildCheckRunCompleted.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestReviewDismissed.Set {
+			e.FieldStart("build_pull_request_review_dismissed")
+			s.BuildPullRequestReviewDismissed.Encode(e)
+		}
+	}
+	{
+		if s.BuildReleasePublished.Set {
+			e.FieldStart("build_release_published")
+			s.BuildReleasePublished.Encode(e)
+		}
+	}
+	{
+		if s.BuildReleaseCreated.Set {
+			e.FieldStart("build_release_created")
+			s.BuildReleaseCreated.Encode(e)
+		}
+	}
+	{
+		if s.BuildReleaseReleased.Set {
+			e.FieldStart("build_release_released")
+			s.BuildReleaseReleased.Encode(e)
+		}
+	}
+	{
+		if s.BuildIssueCommentCreated.Set {
+			e.FieldStart("build_issue_comment_created")
+			s.BuildIssueCommentCreated.Encode(e)
+		}
+	}
+	{
+		if s.IssueCommentCommandWord.Set {
+			e.FieldStart("issue_comment_command_word")
+			s.IssueCommentCommandWord.Encode(e)
+		}
+	}
+	{
+		if s.BuildDeploymentStatusCreated.Set {
+			e.FieldStart("build_deployment_status_created")
+			s.BuildDeploymentStatusCreated.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestReviewCommentCreated.Set {
+			e.FieldStart("build_pull_request_review_comment_created")
+			s.BuildPullRequestReviewCommentCreated.Encode(e)
+		}
+	}
+	{
+		if s.ReviewCommentCommandWord.Set {
+			e.FieldStart("review_comment_command_word")
+			s.ReviewCommentCommandWord.Encode(e)
+		}
+	}
+	{
+		if s.ReviewCommentMatchMode.Set {
+			e.FieldStart("review_comment_match_mode")
+			s.ReviewCommentMatchMode.Encode(e)
+		}
+	}
+	{
+		if s.IssueCommentMatchMode.Set {
+			e.FieldStart("issue_comment_match_mode")
+			s.IssueCommentMatchMode.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestDequeued.Set {
+			e.FieldStart("build_pull_request_dequeued")
+			s.BuildPullRequestDequeued.Encode(e)
+		}
+	}
+	{
+		if s.BuildCreateEvent.Set {
+			e.FieldStart("build_create_event")
+			s.BuildCreateEvent.Encode(e)
+		}
+	}
+	{
+		if s.BuildMergeGroupChecksRequested.Set {
+			e.FieldStart("build_merge_group_checks_requested")
+			s.BuildMergeGroupChecksRequested.Encode(e)
+		}
+	}
+	{
+		if s.CancelWhenMergeGroupDestroyed.Set {
+			e.FieldStart("cancel_when_merge_group_destroyed")
+			s.CancelWhenMergeGroupDestroyed.Encode(e)
+		}
+	}
+	{
+		if s.UseMergeGroupBaseCommitForGitDiffBase.Set {
+			e.FieldStart("use_merge_group_base_commit_for_git_diff_base")
+			s.UseMergeGroupBaseCommitForGitDiffBase.Encode(e)
+		}
+	}
+	{
+		if s.BuildPullRequestMergeCommits.Set {
+			e.FieldStart("build_pull_request_merge_commits")
+			s.BuildPullRequestMergeCommits.Encode(e)
+		}
+	}
+	{
+		if s.SkipBuildsForClosedPullRequests.Set {
+			e.FieldStart("skip_builds_for_closed_pull_requests")
+			s.SkipBuildsForClosedPullRequests.Encode(e)
+		}
+	}
+	{
+		if s.PreventCustomStatusesFromUsingBuildkitePrefix.Set {
+			e.FieldStart("prevent_custom_statuses_from_using_buildkite_prefix")
+			s.PreventCustomStatusesFromUsingBuildkitePrefix.Encode(e)
+		}
+	}
+	{
+		if s.CommitStatusPaused.Set {
+			e.FieldStart("commit_status_paused")
+			s.CommitStatusPaused.Encode(e)
+		}
+	}
+	{
+		if s.CommitStatusError.Set {
+			e.FieldStart("commit_status_error")
+			s.CommitStatusError.Encode(e)
+		}
+	}
+	{
+		if s.CommitStatusErrorAt.Set {
+			e.FieldStart("commit_status_error_at")
+			s.CommitStatusErrorAt.Encode(e)
+		}
+	}
+	{
+		if s.GithubWorkflowAccessTokensEnabled.Set {
+			e.FieldStart("github_workflow_access_tokens_enabled")
+			s.GithubWorkflowAccessTokensEnabled.Encode(e)
+		}
+	}
+	{
+		if s.BuildIssues.Set {
+			e.FieldStart("build_issues")
+			s.BuildIssues.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfProviderSettings = [56]string{
+	0:  "trigger_mode",
+	1:  "build_pull_requests",
+	2:  "pull_request_branch_filter_enabled",
+	3:  "skip_builds_for_existing_commits",
+	4:  "skip_pull_request_builds_for_existing_commits",
+	5:  "build_pull_request_ready_for_review",
+	6:  "build_pull_request_labels_changed",
+	7:  "build_pull_request_forks",
+	8:  "prefix_pull_request_fork_branch_names",
+	9:  "build_branches",
+	10: "build_tags",
+	11: "cancel_deleted_branch_builds",
+	12: "publish_commit_status",
+	13: "publish_commit_status_per_step",
+	14: "separate_pull_request_statuses",
+	15: "publish_blocked_as_pending",
+	16: "use_step_key_as_commit_status",
+	17: "filter_enabled",
+	18: "repository",
+	19: "filter_condition",
+	20: "ignore_default_branch_pull_requests",
+	21: "pull_request_branch_filter_configuration",
+	22: "build_pull_request_merge",
+	23: "build_pull_request_base_branch_changed",
+	24: "build_pull_request_reopened",
+	25: "build_pull_request_edited",
+	26: "build_pull_request_review_submitted",
+	27: "publish_git_notes",
+	28: "build_pull_request_stacks",
+	29: "build_pull_request_converted_to_draft",
+	30: "build_pull_request_review_requested",
+	31: "build_check_run_completed",
+	32: "build_pull_request_review_dismissed",
+	33: "build_release_published",
+	34: "build_release_created",
+	35: "build_release_released",
+	36: "build_issue_comment_created",
+	37: "issue_comment_command_word",
+	38: "build_deployment_status_created",
+	39: "build_pull_request_review_comment_created",
+	40: "review_comment_command_word",
+	41: "review_comment_match_mode",
+	42: "issue_comment_match_mode",
+	43: "build_pull_request_dequeued",
+	44: "build_create_event",
+	45: "build_merge_group_checks_requested",
+	46: "cancel_when_merge_group_destroyed",
+	47: "use_merge_group_base_commit_for_git_diff_base",
+	48: "build_pull_request_merge_commits",
+	49: "skip_builds_for_closed_pull_requests",
+	50: "prevent_custom_statuses_from_using_buildkite_prefix",
+	51: "commit_status_paused",
+	52: "commit_status_error",
+	53: "commit_status_error_at",
+	54: "github_workflow_access_tokens_enabled",
+	55: "build_issues",
+}
+
+// Decode decodes ProviderSettings from json.
+func (s *ProviderSettings) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ProviderSettings to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "trigger_mode":
+			if err := func() error {
+				s.TriggerMode.Reset()
+				if err := s.TriggerMode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"trigger_mode\"")
+			}
+		case "build_pull_requests":
+			if err := func() error {
+				s.BuildPullRequests.Reset()
+				if err := s.BuildPullRequests.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_requests\"")
+			}
+		case "pull_request_branch_filter_enabled":
+			if err := func() error {
+				s.PullRequestBranchFilterEnabled.Reset()
+				if err := s.PullRequestBranchFilterEnabled.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"pull_request_branch_filter_enabled\"")
+			}
+		case "skip_builds_for_existing_commits":
+			if err := func() error {
+				s.SkipBuildsForExistingCommits.Reset()
+				if err := s.SkipBuildsForExistingCommits.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"skip_builds_for_existing_commits\"")
+			}
+		case "skip_pull_request_builds_for_existing_commits":
+			if err := func() error {
+				s.SkipPullRequestBuildsForExistingCommits.Reset()
+				if err := s.SkipPullRequestBuildsForExistingCommits.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"skip_pull_request_builds_for_existing_commits\"")
+			}
+		case "build_pull_request_ready_for_review":
+			if err := func() error {
+				s.BuildPullRequestReadyForReview.Reset()
+				if err := s.BuildPullRequestReadyForReview.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_ready_for_review\"")
+			}
+		case "build_pull_request_labels_changed":
+			if err := func() error {
+				s.BuildPullRequestLabelsChanged.Reset()
+				if err := s.BuildPullRequestLabelsChanged.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_labels_changed\"")
+			}
+		case "build_pull_request_forks":
+			if err := func() error {
+				s.BuildPullRequestForks.Reset()
+				if err := s.BuildPullRequestForks.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_forks\"")
+			}
+		case "prefix_pull_request_fork_branch_names":
+			if err := func() error {
+				s.PrefixPullRequestForkBranchNames.Reset()
+				if err := s.PrefixPullRequestForkBranchNames.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"prefix_pull_request_fork_branch_names\"")
+			}
+		case "build_branches":
+			if err := func() error {
+				s.BuildBranches.Reset()
+				if err := s.BuildBranches.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_branches\"")
+			}
+		case "build_tags":
+			if err := func() error {
+				s.BuildTags.Reset()
+				if err := s.BuildTags.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_tags\"")
+			}
+		case "cancel_deleted_branch_builds":
+			if err := func() error {
+				s.CancelDeletedBranchBuilds.Reset()
+				if err := s.CancelDeletedBranchBuilds.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cancel_deleted_branch_builds\"")
+			}
+		case "publish_commit_status":
+			if err := func() error {
+				s.PublishCommitStatus.Reset()
+				if err := s.PublishCommitStatus.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"publish_commit_status\"")
+			}
+		case "publish_commit_status_per_step":
+			if err := func() error {
+				s.PublishCommitStatusPerStep.Reset()
+				if err := s.PublishCommitStatusPerStep.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"publish_commit_status_per_step\"")
+			}
+		case "separate_pull_request_statuses":
+			if err := func() error {
+				s.SeparatePullRequestStatuses.Reset()
+				if err := s.SeparatePullRequestStatuses.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"separate_pull_request_statuses\"")
+			}
+		case "publish_blocked_as_pending":
+			if err := func() error {
+				s.PublishBlockedAsPending.Reset()
+				if err := s.PublishBlockedAsPending.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"publish_blocked_as_pending\"")
+			}
+		case "use_step_key_as_commit_status":
+			if err := func() error {
+				s.UseStepKeyAsCommitStatus.Reset()
+				if err := s.UseStepKeyAsCommitStatus.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"use_step_key_as_commit_status\"")
+			}
+		case "filter_enabled":
+			if err := func() error {
+				s.FilterEnabled.Reset()
+				if err := s.FilterEnabled.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"filter_enabled\"")
+			}
+		case "repository":
+			if err := func() error {
+				s.Repository.Reset()
+				if err := s.Repository.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"repository\"")
+			}
+		case "filter_condition":
+			if err := func() error {
+				s.FilterCondition.Reset()
+				if err := s.FilterCondition.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"filter_condition\"")
+			}
+		case "ignore_default_branch_pull_requests":
+			if err := func() error {
+				s.IgnoreDefaultBranchPullRequests.Reset()
+				if err := s.IgnoreDefaultBranchPullRequests.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"ignore_default_branch_pull_requests\"")
+			}
+		case "pull_request_branch_filter_configuration":
+			if err := func() error {
+				s.PullRequestBranchFilterConfiguration.Reset()
+				if err := s.PullRequestBranchFilterConfiguration.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"pull_request_branch_filter_configuration\"")
+			}
+		case "build_pull_request_merge":
+			if err := func() error {
+				s.BuildPullRequestMerge.Reset()
+				if err := s.BuildPullRequestMerge.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_merge\"")
+			}
+		case "build_pull_request_base_branch_changed":
+			if err := func() error {
+				s.BuildPullRequestBaseBranchChanged.Reset()
+				if err := s.BuildPullRequestBaseBranchChanged.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_base_branch_changed\"")
+			}
+		case "build_pull_request_reopened":
+			if err := func() error {
+				s.BuildPullRequestReopened.Reset()
+				if err := s.BuildPullRequestReopened.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_reopened\"")
+			}
+		case "build_pull_request_edited":
+			if err := func() error {
+				s.BuildPullRequestEdited.Reset()
+				if err := s.BuildPullRequestEdited.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_edited\"")
+			}
+		case "build_pull_request_review_submitted":
+			if err := func() error {
+				s.BuildPullRequestReviewSubmitted.Reset()
+				if err := s.BuildPullRequestReviewSubmitted.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_review_submitted\"")
+			}
+		case "publish_git_notes":
+			if err := func() error {
+				s.PublishGitNotes.Reset()
+				if err := s.PublishGitNotes.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"publish_git_notes\"")
+			}
+		case "build_pull_request_stacks":
+			if err := func() error {
+				s.BuildPullRequestStacks.Reset()
+				if err := s.BuildPullRequestStacks.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_stacks\"")
+			}
+		case "build_pull_request_converted_to_draft":
+			if err := func() error {
+				s.BuildPullRequestConvertedToDraft.Reset()
+				if err := s.BuildPullRequestConvertedToDraft.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_converted_to_draft\"")
+			}
+		case "build_pull_request_review_requested":
+			if err := func() error {
+				s.BuildPullRequestReviewRequested.Reset()
+				if err := s.BuildPullRequestReviewRequested.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_review_requested\"")
+			}
+		case "build_check_run_completed":
+			if err := func() error {
+				s.BuildCheckRunCompleted.Reset()
+				if err := s.BuildCheckRunCompleted.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_check_run_completed\"")
+			}
+		case "build_pull_request_review_dismissed":
+			if err := func() error {
+				s.BuildPullRequestReviewDismissed.Reset()
+				if err := s.BuildPullRequestReviewDismissed.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_review_dismissed\"")
+			}
+		case "build_release_published":
+			if err := func() error {
+				s.BuildReleasePublished.Reset()
+				if err := s.BuildReleasePublished.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_release_published\"")
+			}
+		case "build_release_created":
+			if err := func() error {
+				s.BuildReleaseCreated.Reset()
+				if err := s.BuildReleaseCreated.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_release_created\"")
+			}
+		case "build_release_released":
+			if err := func() error {
+				s.BuildReleaseReleased.Reset()
+				if err := s.BuildReleaseReleased.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_release_released\"")
+			}
+		case "build_issue_comment_created":
+			if err := func() error {
+				s.BuildIssueCommentCreated.Reset()
+				if err := s.BuildIssueCommentCreated.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_issue_comment_created\"")
+			}
+		case "issue_comment_command_word":
+			if err := func() error {
+				s.IssueCommentCommandWord.Reset()
+				if err := s.IssueCommentCommandWord.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"issue_comment_command_word\"")
+			}
+		case "build_deployment_status_created":
+			if err := func() error {
+				s.BuildDeploymentStatusCreated.Reset()
+				if err := s.BuildDeploymentStatusCreated.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_deployment_status_created\"")
+			}
+		case "build_pull_request_review_comment_created":
+			if err := func() error {
+				s.BuildPullRequestReviewCommentCreated.Reset()
+				if err := s.BuildPullRequestReviewCommentCreated.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_review_comment_created\"")
+			}
+		case "review_comment_command_word":
+			if err := func() error {
+				s.ReviewCommentCommandWord.Reset()
+				if err := s.ReviewCommentCommandWord.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"review_comment_command_word\"")
+			}
+		case "review_comment_match_mode":
+			if err := func() error {
+				s.ReviewCommentMatchMode.Reset()
+				if err := s.ReviewCommentMatchMode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"review_comment_match_mode\"")
+			}
+		case "issue_comment_match_mode":
+			if err := func() error {
+				s.IssueCommentMatchMode.Reset()
+				if err := s.IssueCommentMatchMode.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"issue_comment_match_mode\"")
+			}
+		case "build_pull_request_dequeued":
+			if err := func() error {
+				s.BuildPullRequestDequeued.Reset()
+				if err := s.BuildPullRequestDequeued.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_dequeued\"")
+			}
+		case "build_create_event":
+			if err := func() error {
+				s.BuildCreateEvent.Reset()
+				if err := s.BuildCreateEvent.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_create_event\"")
+			}
+		case "build_merge_group_checks_requested":
+			if err := func() error {
+				s.BuildMergeGroupChecksRequested.Reset()
+				if err := s.BuildMergeGroupChecksRequested.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_merge_group_checks_requested\"")
+			}
+		case "cancel_when_merge_group_destroyed":
+			if err := func() error {
+				s.CancelWhenMergeGroupDestroyed.Reset()
+				if err := s.CancelWhenMergeGroupDestroyed.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cancel_when_merge_group_destroyed\"")
+			}
+		case "use_merge_group_base_commit_for_git_diff_base":
+			if err := func() error {
+				s.UseMergeGroupBaseCommitForGitDiffBase.Reset()
+				if err := s.UseMergeGroupBaseCommitForGitDiffBase.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"use_merge_group_base_commit_for_git_diff_base\"")
+			}
+		case "build_pull_request_merge_commits":
+			if err := func() error {
+				s.BuildPullRequestMergeCommits.Reset()
+				if err := s.BuildPullRequestMergeCommits.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_pull_request_merge_commits\"")
+			}
+		case "skip_builds_for_closed_pull_requests":
+			if err := func() error {
+				s.SkipBuildsForClosedPullRequests.Reset()
+				if err := s.SkipBuildsForClosedPullRequests.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"skip_builds_for_closed_pull_requests\"")
+			}
+		case "prevent_custom_statuses_from_using_buildkite_prefix":
+			if err := func() error {
+				s.PreventCustomStatusesFromUsingBuildkitePrefix.Reset()
+				if err := s.PreventCustomStatusesFromUsingBuildkitePrefix.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"prevent_custom_statuses_from_using_buildkite_prefix\"")
+			}
+		case "commit_status_paused":
+			if err := func() error {
+				s.CommitStatusPaused.Reset()
+				if err := s.CommitStatusPaused.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"commit_status_paused\"")
+			}
+		case "commit_status_error":
+			if err := func() error {
+				s.CommitStatusError.Reset()
+				if err := s.CommitStatusError.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"commit_status_error\"")
+			}
+		case "commit_status_error_at":
+			if err := func() error {
+				s.CommitStatusErrorAt.Reset()
+				if err := s.CommitStatusErrorAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"commit_status_error_at\"")
+			}
+		case "github_workflow_access_tokens_enabled":
+			if err := func() error {
+				s.GithubWorkflowAccessTokensEnabled.Reset()
+				if err := s.GithubWorkflowAccessTokensEnabled.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"github_workflow_access_tokens_enabled\"")
+			}
+		case "build_issues":
+			if err := func() error {
+				s.BuildIssues.Reset()
+				if err := s.BuildIssues.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_issues\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ProviderSettings")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ProviderSettings) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ProviderSettings) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ProviderSettingsIssueCommentMatchMode as json.
+func (s ProviderSettingsIssueCommentMatchMode) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ProviderSettingsIssueCommentMatchMode from json.
+func (s *ProviderSettingsIssueCommentMatchMode) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ProviderSettingsIssueCommentMatchMode to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ProviderSettingsIssueCommentMatchMode(v) {
+	case ProviderSettingsIssueCommentMatchModeExact:
+		*s = ProviderSettingsIssueCommentMatchModeExact
+	case ProviderSettingsIssueCommentMatchModeContains:
+		*s = ProviderSettingsIssueCommentMatchModeContains
+	default:
+		*s = ProviderSettingsIssueCommentMatchMode(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ProviderSettingsIssueCommentMatchMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ProviderSettingsIssueCommentMatchMode) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ProviderSettingsReviewCommentMatchMode as json.
+func (s ProviderSettingsReviewCommentMatchMode) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ProviderSettingsReviewCommentMatchMode from json.
+func (s *ProviderSettingsReviewCommentMatchMode) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ProviderSettingsReviewCommentMatchMode to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ProviderSettingsReviewCommentMatchMode(v) {
+	case ProviderSettingsReviewCommentMatchModeExact:
+		*s = ProviderSettingsReviewCommentMatchModeExact
+	case ProviderSettingsReviewCommentMatchModeContains:
+		*s = ProviderSettingsReviewCommentMatchModeContains
+	default:
+		*s = ProviderSettingsReviewCommentMatchMode(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ProviderSettingsReviewCommentMatchMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ProviderSettingsReviewCommentMatchMode) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ProviderSettingsTriggerMode as json.
+func (s ProviderSettingsTriggerMode) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ProviderSettingsTriggerMode from json.
+func (s *ProviderSettingsTriggerMode) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ProviderSettingsTriggerMode to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ProviderSettingsTriggerMode(v) {
+	case ProviderSettingsTriggerModeCode:
+		*s = ProviderSettingsTriggerModeCode
+	case ProviderSettingsTriggerModeDeployment:
+		*s = ProviderSettingsTriggerModeDeployment
+	case ProviderSettingsTriggerModeFork:
+		*s = ProviderSettingsTriggerModeFork
+	case ProviderSettingsTriggerModeNone:
+		*s = ProviderSettingsTriggerModeNone
+	default:
+		*s = ProviderSettingsTriggerMode(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ProviderSettingsTriggerMode) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ProviderSettingsTriggerMode) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *Queue) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *Queue) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("id")
+		e.Str(s.ID)
+	}
+	{
+		e.FieldStart("graphql_id")
+		e.Str(s.GraphqlID)
+	}
+	{
+		e.FieldStart("key")
+		e.Str(s.Key)
+	}
+	{
+		e.FieldStart("description")
+		s.Description.Encode(e)
+	}
+	{
+		e.FieldStart("url")
+		e.Str(s.URL)
+	}
+	{
+		e.FieldStart("web_url")
+		e.Str(s.WebURL)
+	}
+	{
+		e.FieldStart("cluster_url")
+		e.Str(s.ClusterURL)
+	}
+	{
+		if s.RetryAgentAffinity.Set {
+			e.FieldStart("retry_agent_affinity")
+			s.RetryAgentAffinity.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("dispatch_paused")
+		e.Bool(s.DispatchPaused)
+	}
+	{
+		e.FieldStart("dispatch_paused_by")
+		s.DispatchPausedBy.Encode(e)
+	}
+	{
+		e.FieldStart("dispatch_paused_at")
+		s.DispatchPausedAt.Encode(e)
+	}
+	{
+		e.FieldStart("dispatch_paused_note")
+		s.DispatchPausedNote.Encode(e)
+	}
+	{
+		if s.UseGithubAppToken.Set {
+			e.FieldStart("use_github_app_token")
+			s.UseGithubAppToken.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("created_at")
+		e.Str(s.CreatedAt)
+	}
+	{
+		e.FieldStart("created_by")
+		s.CreatedBy.Encode(e)
+	}
+	{
+		if s.Hosted.Set {
+			e.FieldStart("hosted")
+			s.Hosted.Encode(e)
+		}
+	}
+	{
+		if s.HostedAgents.Set {
+			e.FieldStart("hosted_agents")
+			s.HostedAgents.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfQueue = [17]string{
+	0:  "id",
+	1:  "graphql_id",
+	2:  "key",
+	3:  "description",
+	4:  "url",
+	5:  "web_url",
+	6:  "cluster_url",
+	7:  "retry_agent_affinity",
+	8:  "dispatch_paused",
+	9:  "dispatch_paused_by",
+	10: "dispatch_paused_at",
+	11: "dispatch_paused_note",
+	12: "use_github_app_token",
+	13: "created_at",
+	14: "created_by",
+	15: "hosted",
+	16: "hosted_agents",
+}
+
+// Decode decodes Queue from json.
+func (s *Queue) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode Queue to nil")
+	}
+	var requiredBitSet [3]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.ID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"id\"")
+			}
+		case "graphql_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.GraphqlID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"graphql_id\"")
+			}
+		case "key":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.Key = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"key\"")
+			}
+		case "description":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				if err := s.Description.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"description\"")
+			}
+		case "url":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.URL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"url\"")
+			}
+		case "web_url":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.WebURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"web_url\"")
+			}
+		case "cluster_url":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Str()
+				s.ClusterURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cluster_url\"")
+			}
+		case "retry_agent_affinity":
+			if err := func() error {
+				s.RetryAgentAffinity.Reset()
+				if err := s.RetryAgentAffinity.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"retry_agent_affinity\"")
+			}
+		case "dispatch_paused":
+			requiredBitSet[1] |= 1 << 0
+			if err := func() error {
+				v, err := d.Bool()
+				s.DispatchPaused = bool(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dispatch_paused\"")
+			}
+		case "dispatch_paused_by":
+			requiredBitSet[1] |= 1 << 1
+			if err := func() error {
+				if err := s.DispatchPausedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dispatch_paused_by\"")
+			}
+		case "dispatch_paused_at":
+			requiredBitSet[1] |= 1 << 2
+			if err := func() error {
+				if err := s.DispatchPausedAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dispatch_paused_at\"")
+			}
+		case "dispatch_paused_note":
+			requiredBitSet[1] |= 1 << 3
+			if err := func() error {
+				if err := s.DispatchPausedNote.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dispatch_paused_note\"")
+			}
+		case "use_github_app_token":
+			if err := func() error {
+				s.UseGithubAppToken.Reset()
+				if err := s.UseGithubAppToken.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"use_github_app_token\"")
+			}
+		case "created_at":
+			requiredBitSet[1] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.CreatedAt = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_at\"")
+			}
+		case "created_by":
+			requiredBitSet[1] |= 1 << 6
+			if err := func() error {
+				if err := s.CreatedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_by\"")
+			}
+		case "hosted":
+			if err := func() error {
+				s.Hosted.Reset()
+				if err := s.Hosted.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"hosted\"")
+			}
+		case "hosted_agents":
+			if err := func() error {
+				s.HostedAgents.Reset()
+				if err := s.HostedAgents.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"hosted_agents\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode Queue")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [3]uint8{
+		0b01111111,
+		0b01101111,
+		0b00000000,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfQueue) {
+					name = jsonFieldsNameOfQueue[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *Queue) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *Queue) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes QueueRetryAgentAffinity as json.
+func (s QueueRetryAgentAffinity) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes QueueRetryAgentAffinity from json.
+func (s *QueueRetryAgentAffinity) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode QueueRetryAgentAffinity to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch QueueRetryAgentAffinity(v) {
+	case QueueRetryAgentAffinityPreferWarmest:
+		*s = QueueRetryAgentAffinityPreferWarmest
+	case QueueRetryAgentAffinityPreferDifferent:
+		*s = QueueRetryAgentAffinityPreferDifferent
+	default:
+		*s = QueueRetryAgentAffinity(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s QueueRetryAgentAffinity) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *QueueRetryAgentAffinity) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *TriggerStepBuild) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *TriggerStepBuild) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("message")
+		s.Message.Encode(e)
+	}
+	{
+		e.FieldStart("branch")
+		e.Str(s.Branch)
+	}
+	{
+		e.FieldStart("commit")
+		e.Str(s.Commit)
+	}
+	{
+		e.FieldStart("env")
+		s.Env.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfTriggerStepBuild = [4]string{
+	0: "message",
+	1: "branch",
+	2: "commit",
+	3: "env",
+}
+
+// Decode decodes TriggerStepBuild from json.
+func (s *TriggerStepBuild) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode TriggerStepBuild to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "message":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.Message.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"message\"")
+			}
+		case "branch":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.Branch = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"branch\"")
+			}
+		case "commit":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.Commit = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"commit\"")
+			}
+		case "env":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				if err := s.Env.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"env\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode TriggerStepBuild")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00001111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfTriggerStepBuild) {
+					name = jsonFieldsNameOfTriggerStepBuild[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *TriggerStepBuild) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *TriggerStepBuild) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s TriggerStepBuildEnv) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields implements json.Marshaler.
+func (s TriggerStepBuildEnv) encodeFields(e *jx.Encoder) {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
+}
+
+// Decode decodes TriggerStepBuildEnv from json.
+func (s *TriggerStepBuildEnv) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode TriggerStepBuildEnv to nil")
+	}
+	m := s.init()
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		var elem jx.Raw
+		if err := func() error {
+			v, err := d.RawAppend(nil)
+			elem = jx.Raw(v)
+			if err != nil {
+				return err
+			}
+			return nil
+		}(); err != nil {
+			return errors.Wrapf(err, "decode field %q", k)
+		}
+		m[string(k)] = elem
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode TriggerStepBuildEnv")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s TriggerStepBuildEnv) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *TriggerStepBuildEnv) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

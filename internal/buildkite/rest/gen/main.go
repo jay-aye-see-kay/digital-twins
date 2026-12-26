@@ -1,8 +1,9 @@
-// Command gen makes two files from the description in specs/buildkite/rest.yaml,
+// Command gen makes three files from the description in specs/buildkite/rest.yaml,
 // once it has checked that it is valid: the route table of Buildkite's REST API
-// (routes_gen.go), and the description trimmed to the operations of served.txt
-// (openapi.json), which ogen generates the server from. Run it through `go generate ./internal/buildkite/rest/...` (or `mise
-// run gen`), not directly.
+// (routes_gen.go), what the operations of served.txt take in their bodies
+// (bodies_gen.go), and the description trimmed to those operations (openapi.json),
+// which ogen generates the server from. Run it through
+// `go generate ./internal/buildkite/rest/...` (or `mise run gen`), not directly.
 package main
 
 import (
@@ -30,6 +31,7 @@ func run() error {
 	routes := flag.String("routes", "routes_gen.go", "route table to write")
 	servedFile := flag.String("served", "served.txt", "the operations the twin serves")
 	trimmedFile := flag.String("trimmed", "openapi.json", "trimmed description to write")
+	bodiesFile := flag.String("bodies", "bodies_gen.go", "table of request bodies to write")
 	flag.Parse()
 
 	data, err := os.ReadFile(*spec)
@@ -49,6 +51,13 @@ func run() error {
 		return err
 	}
 	if _, err := genfile.Write(*trimmedFile, trimmed, 0o600); err != nil {
+		return err //nolint:wrapcheck // genfile names the file
+	}
+	bodies, err := bodyTable(desc, served)
+	if err != nil {
+		return err
+	}
+	if _, err := genfile.Write(*bodiesFile, bodies, 0o600); err != nil {
 		return err //nolint:wrapcheck // genfile names the file
 	}
 	table, err := routeTable(desc.Operations, served)

@@ -14,6 +14,189 @@ import (
 	"github.com/ogen-go/ogen/validate"
 )
 
+// ClustersGetClusterParams is parameters of clusters/get-cluster operation.
+type ClustersGetClusterParams struct {
+	OrgSlug   string
+	ClusterID string
+}
+
+func unpackClustersGetClusterParams(packed middleware.Parameters) (params ClustersGetClusterParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "cluster.id",
+			In:   "path",
+		}
+		params.ClusterID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeClustersGetClusterParams(args [2]string, argsEscaped bool, r *http.Request) (params ClustersGetClusterParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: cluster.id.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "cluster.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.ClusterID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "cluster.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// ClustersListClustersParams is parameters of clusters/list-clusters operation.
+type ClustersListClustersParams struct {
+	OrgSlug string
+}
+
+func unpackClustersListClustersParams(packed middleware.Parameters) (params ClustersListClustersParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	return params
+}
+
+func decodeClustersListClustersParams(args [1]string, argsEscaped bool, r *http.Request) (params ClustersListClustersParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
 // OrganizationsGetOrganizationParams is parameters of organizations/get-organization operation.
 type OrganizationsGetOrganizationParams struct {
 	OrgSlug string
@@ -72,6 +255,1475 @@ func decodeOrganizationsGetOrganizationParams(args [1]string, argsEscaped bool, 
 	}(); err != nil {
 		return params, &ogenerrors.DecodeParamError{
 			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PipelinesArchivePipelineParams is parameters of pipelines/archive-pipeline operation.
+type PipelinesArchivePipelineParams struct {
+	OrgSlug      string
+	PipelineSlug string
+}
+
+func unpackPipelinesArchivePipelineParams(packed middleware.Parameters) (params PipelinesArchivePipelineParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "pipeline.slug",
+			In:   "path",
+		}
+		params.PipelineSlug = packed[key].(string)
+	}
+	return params
+}
+
+func decodePipelinesArchivePipelineParams(args [2]string, argsEscaped bool, r *http.Request) (params PipelinesArchivePipelineParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: pipeline.slug.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "pipeline.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PipelineSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "pipeline.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PipelinesCreatePipelineParams is parameters of pipelines/create-pipeline operation.
+type PipelinesCreatePipelineParams struct {
+	OrgSlug string
+}
+
+func unpackPipelinesCreatePipelineParams(packed middleware.Parameters) (params PipelinesCreatePipelineParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	return params
+}
+
+func decodePipelinesCreatePipelineParams(args [1]string, argsEscaped bool, r *http.Request) (params PipelinesCreatePipelineParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PipelinesDeletePipelineParams is parameters of pipelines/delete-pipeline operation.
+type PipelinesDeletePipelineParams struct {
+	OrgSlug      string
+	PipelineSlug string
+}
+
+func unpackPipelinesDeletePipelineParams(packed middleware.Parameters) (params PipelinesDeletePipelineParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "pipeline.slug",
+			In:   "path",
+		}
+		params.PipelineSlug = packed[key].(string)
+	}
+	return params
+}
+
+func decodePipelinesDeletePipelineParams(args [2]string, argsEscaped bool, r *http.Request) (params PipelinesDeletePipelineParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: pipeline.slug.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "pipeline.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PipelineSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "pipeline.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PipelinesGetPipelineParams is parameters of pipelines/get-pipeline operation.
+type PipelinesGetPipelineParams struct {
+	OrgSlug      string
+	PipelineSlug string
+}
+
+func unpackPipelinesGetPipelineParams(packed middleware.Parameters) (params PipelinesGetPipelineParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "pipeline.slug",
+			In:   "path",
+		}
+		params.PipelineSlug = packed[key].(string)
+	}
+	return params
+}
+
+func decodePipelinesGetPipelineParams(args [2]string, argsEscaped bool, r *http.Request) (params PipelinesGetPipelineParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: pipeline.slug.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "pipeline.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PipelineSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "pipeline.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PipelinesListPipelinesParams is parameters of pipelines/list-pipelines operation.
+type PipelinesListPipelinesParams struct {
+	OrgSlug string
+}
+
+func unpackPipelinesListPipelinesParams(packed middleware.Parameters) (params PipelinesListPipelinesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	return params
+}
+
+func decodePipelinesListPipelinesParams(args [1]string, argsEscaped bool, r *http.Request) (params PipelinesListPipelinesParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PipelinesUnarchivePipelineParams is parameters of pipelines/unarchive-pipeline operation.
+type PipelinesUnarchivePipelineParams struct {
+	OrgSlug      string
+	PipelineSlug string
+}
+
+func unpackPipelinesUnarchivePipelineParams(packed middleware.Parameters) (params PipelinesUnarchivePipelineParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "pipeline.slug",
+			In:   "path",
+		}
+		params.PipelineSlug = packed[key].(string)
+	}
+	return params
+}
+
+func decodePipelinesUnarchivePipelineParams(args [2]string, argsEscaped bool, r *http.Request) (params PipelinesUnarchivePipelineParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: pipeline.slug.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "pipeline.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PipelineSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "pipeline.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// PipelinesUpdatePipelineParams is parameters of pipelines/update-pipeline operation.
+type PipelinesUpdatePipelineParams struct {
+	OrgSlug      string
+	PipelineSlug string
+}
+
+func unpackPipelinesUpdatePipelineParams(packed middleware.Parameters) (params PipelinesUpdatePipelineParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "pipeline.slug",
+			In:   "path",
+		}
+		params.PipelineSlug = packed[key].(string)
+	}
+	return params
+}
+
+func decodePipelinesUpdatePipelineParams(args [2]string, argsEscaped bool, r *http.Request) (params PipelinesUpdatePipelineParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: pipeline.slug.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "pipeline.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.PipelineSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "pipeline.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// QueuesCreateQueueParams is parameters of queues/create-queue operation.
+type QueuesCreateQueueParams struct {
+	OrgSlug   string
+	ClusterID string
+}
+
+func unpackQueuesCreateQueueParams(packed middleware.Parameters) (params QueuesCreateQueueParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "cluster.id",
+			In:   "path",
+		}
+		params.ClusterID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeQueuesCreateQueueParams(args [2]string, argsEscaped bool, r *http.Request) (params QueuesCreateQueueParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: cluster.id.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "cluster.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.ClusterID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "cluster.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// QueuesGetQueueParams is parameters of queues/get-queue operation.
+type QueuesGetQueueParams struct {
+	OrgSlug   string
+	ClusterID string
+	QueueID   string
+}
+
+func unpackQueuesGetQueueParams(packed middleware.Parameters) (params QueuesGetQueueParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "cluster.id",
+			In:   "path",
+		}
+		params.ClusterID = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "queue.id",
+			In:   "path",
+		}
+		params.QueueID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeQueuesGetQueueParams(args [3]string, argsEscaped bool, r *http.Request) (params QueuesGetQueueParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: cluster.id.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "cluster.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.ClusterID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "cluster.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: queue.id.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "queue.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.QueueID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "queue.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// QueuesListQueuesParams is parameters of queues/list-queues operation.
+type QueuesListQueuesParams struct {
+	OrgSlug   string
+	ClusterID string
+}
+
+func unpackQueuesListQueuesParams(packed middleware.Parameters) (params QueuesListQueuesParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "cluster.id",
+			In:   "path",
+		}
+		params.ClusterID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeQueuesListQueuesParams(args [2]string, argsEscaped bool, r *http.Request) (params QueuesListQueuesParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: cluster.id.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "cluster.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.ClusterID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "cluster.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// QueuesPauseQueueParams is parameters of queues/pause-queue operation.
+type QueuesPauseQueueParams struct {
+	OrgSlug   string
+	ClusterID string
+	QueueID   string
+}
+
+func unpackQueuesPauseQueueParams(packed middleware.Parameters) (params QueuesPauseQueueParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "cluster.id",
+			In:   "path",
+		}
+		params.ClusterID = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "queue.id",
+			In:   "path",
+		}
+		params.QueueID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeQueuesPauseQueueParams(args [3]string, argsEscaped bool, r *http.Request) (params QueuesPauseQueueParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: cluster.id.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "cluster.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.ClusterID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "cluster.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: queue.id.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "queue.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.QueueID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "queue.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	return params, nil
+}
+
+// QueuesResumeQueueParams is parameters of queues/resume-queue operation.
+type QueuesResumeQueueParams struct {
+	OrgSlug   string
+	ClusterID string
+	QueueID   string
+}
+
+func unpackQueuesResumeQueueParams(packed middleware.Parameters) (params QueuesResumeQueueParams) {
+	{
+		key := middleware.ParameterKey{
+			Name: "org.slug",
+			In:   "path",
+		}
+		params.OrgSlug = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "cluster.id",
+			In:   "path",
+		}
+		params.ClusterID = packed[key].(string)
+	}
+	{
+		key := middleware.ParameterKey{
+			Name: "queue.id",
+			In:   "path",
+		}
+		params.QueueID = packed[key].(string)
+	}
+	return params
+}
+
+func decodeQueuesResumeQueueParams(args [3]string, argsEscaped bool, r *http.Request) (params QueuesResumeQueueParams, _ error) {
+	// Decode path: org.slug.
+	if err := func() error {
+		param := args[0]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[0])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "org.slug",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.OrgSlug = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "org.slug",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: cluster.id.
+	if err := func() error {
+		param := args[1]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[1])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "cluster.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.ClusterID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "cluster.id",
+			In:   "path",
+			Err:  err,
+		}
+	}
+	// Decode path: queue.id.
+	if err := func() error {
+		param := args[2]
+		if argsEscaped {
+			unescaped, err := url.PathUnescape(args[2])
+			if err != nil {
+				return errors.Wrap(err, "unescape path")
+			}
+			param = unescaped
+		}
+		if len(param) > 0 {
+			d := uri.NewPathDecoder(uri.PathDecoderConfig{
+				Param:   "queue.id",
+				Value:   param,
+				Style:   uri.PathStyleSimple,
+				Explode: false,
+			})
+
+			if err := func() error {
+				val, err := d.DecodeValue()
+				if err != nil {
+					return err
+				}
+
+				c, err := conv.ToString(val)
+				if err != nil {
+					return err
+				}
+
+				params.QueueID = c
+				return nil
+			}(); err != nil {
+				return err
+			}
+		} else {
+			return validate.ErrFieldRequired
+		}
+		return nil
+	}(); err != nil {
+		return params, &ogenerrors.DecodeParamError{
+			Name: "queue.id",
 			In:   "path",
 			Err:  err,
 		}

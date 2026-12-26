@@ -3,12 +3,9 @@ package orgproj
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // runOrgCounts recomputes every organisation's repository counts, by
@@ -76,9 +73,10 @@ type (
 // stores the ones that are at least read. Each live installation token has
 // rows of its own too (tokenAccess), which a read made with the token joins
 // instead of its bot's (AccessKey): the bot is one actor across its App's
-// installations, but a token reaches one installation's repositories. Brute force: it rebuilds the whole
-// table from the rows each tick, which is fine at test scale and means no
-// event type can forget to update it.
+// installations, but a token reaches one installation's repositories. Brute
+// force: it computes every row from the tables each tick, which is fine at
+// test scale and means no event type can forget to update it. It writes only
+// the ones that changed.
 func runPermissions(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
 	repos, err := queryAll(ctx, tx, func(r *sql.Rows) (repoRow, error) {
 		var x repoRow
@@ -104,43 +102,73 @@ func runPermissions(ctx context.Context, tx *sql.Tx, _ eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if err := exec(ctx, tx, `DELETE FROM repo_permissions`); err != nil {
-		return err
-	}
-	return insertPermissions(ctx, tx, g, repos, acting)
+	return storePermissions(ctx, tx, g.permissions(repos, acting))
 }
 
-func insertPermissions(ctx context.Context, tx *sql.Tx, g *grants, repos []repoRow, acting []actingRow) (err error) {
-	stmt, err := tx.PrepareContext(ctx, `INSERT INTO repo_permissions (actor_id, repo_id, permission, rank, granted) VALUES (?, ?, ?, ?, ?)`)
-	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
-	}
-	defer func() {
-		if cerr := stmt.Close(); cerr != nil {
-			err = errors.Join(err, fmt.Errorf("%w: close statement: %w", projection.ErrDatabase, cerr))
-		}
-	}()
+// permissionRow is a row of repo_permissions.
+type permissionRow struct {
+	actor, repo         int64
+	permission, granted string
+	rank                int
+}
+
+// permissions are the rows repo_permissions is to have.
+func (g *grants) permissions(repos []repoRow, acting []actingRow) []permissionRow {
+	var out []permissionRow
 	for _, r := range repos {
 		for _, a := range acting {
 			acc := g.access(r, a)
-			p := acc.Permission()
-			if !p.AtLeast(orgdomain.Read) {
-				continue
-			}
-			if _, err := stmt.ExecContext(ctx, a.id, r.id, string(p), p.Rank(), string(acc.Granted())); err != nil {
-				return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+			if p := acc.Permission(); p.AtLeast(orgdomain.Read) {
+				out = append(out, permissionRow{actor: a.id, repo: r.id, permission: string(p), granted: string(acc.Granted()), rank: p.Rank()})
 			}
 		}
 		// An installation token's own rows, and a hooked App's installation's,
 		// under minus its ID (viewer_ids).
 		for _, t := range g.tokens {
-			p := g.tokenAccess(r, t)
-			if !p.AtLeast(orgdomain.Read) {
-				continue
+			if p := g.tokenAccess(r, t); p.AtLeast(orgdomain.Read) {
+				out = append(out, permissionRow{actor: -t.id, repo: r.id, permission: string(p), granted: string(p), rank: p.Rank()})
 			}
-			if _, err := stmt.ExecContext(ctx, -t.id, r.id, string(p), p.Rank(), string(p)); err != nil {
-				return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
-			}
+		}
+	}
+	return out
+}
+
+// storePermissions makes repo_permissions hold exactly the rows of want,
+// writing only the ones that differ: few events change any. The table has no
+// rowid, so its rows lie in the order of their key however they came there. A
+// row wanted twice fails on the key.
+func storePermissions(ctx context.Context, tx *sql.Tx, want []permissionRow) error {
+	have, err := queryAll(ctx, tx, func(r *sql.Rows) (permissionRow, error) {
+		var x permissionRow
+		return x, scanErr(r.Scan(&x.actor, &x.repo, &x.permission, &x.rank, &x.granted))
+	}, `SELECT actor_id, repo_id, permission, rank, granted FROM repo_permissions ORDER BY actor_id, repo_id`)
+	if err != nil {
+		return err
+	}
+	stale := make(map[permissionRow]bool, len(have))
+	for _, x := range have {
+		stale[x] = true
+	}
+	var missing []permissionRow
+	for _, x := range want {
+		if !stale[x] {
+			missing = append(missing, x)
+			continue
+		}
+		delete(stale, x)
+	}
+	for _, x := range have {
+		if !stale[x] {
+			continue
+		}
+		if err := execOne(ctx, tx, `DELETE FROM repo_permissions WHERE actor_id = ? AND repo_id = ?`, x.actor, x.repo); err != nil {
+			return err
+		}
+	}
+	for _, x := range missing {
+		if err := execOne(ctx, tx, `INSERT INTO repo_permissions (actor_id, repo_id, permission, rank, granted) VALUES (?, ?, ?, ?, ?)`,
+			x.actor, x.repo, x.permission, x.rank, x.granted); err != nil {
+			return err
 		}
 	}
 	return nil

@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -39,11 +40,17 @@ type Writer interface {
 	Append(user string, p eventlog.Payload) (eventlog.Event, error)
 }
 
+// Readers read the projections.
+type Readers struct {
+	Who       *orgproj.Reader
+	Pipelines *pipeproj.Reader
+}
+
 // Handler is the REST API. It must run holding the twin (engine.Shell.Exclusive),
 // one request at a time.
 type Handler struct {
 	clock  Clock
-	reader *orgproj.Reader
+	read   Readers
 	limits *ratelimit.Limiter
 	routes *router
 	api    *oas.Server
@@ -54,13 +61,13 @@ type Handler struct {
 
 // New returns the REST handler. apiURL, if not empty, is the origin that the
 // addresses in bodies and Link headers are rooted at.
-func New(clock Clock, reader *orgproj.Reader, limits *ratelimit.Limiter, writer Writer, apiURL string) (*Handler, error) {
-	h := &Handler{clock: clock, reader: reader, limits: limits, routes: newRouter(operations), apiURL: strings.TrimRight(apiURL, "/")}
+func New(clock Clock, read Readers, limits *ratelimit.Limiter, writer Writer, apiURL string) (*Handler, error) {
+	h := &Handler{clock: clock, read: read, limits: limits, routes: newRouter(operations), apiURL: strings.TrimRight(apiURL, "/")}
 	disagree := func(w http.ResponseWriter, r *http.Request) {
 		failed(r.Context(), w, r, fmt.Errorf("%w: %s %s", ErrRouting, r.Method, r.URL.EscapedPath()))
 	}
 	var err error
-	h.api, err = oas.NewServer(&service{reader: reader, writer: writer},
+	h.api, err = oas.NewServer(&service{read: read, writer: writer},
 		oas.WithErrorHandler(failed),
 		oas.WithNotFound(disagree),
 		oas.WithMethodNotAllowed(func(w http.ResponseWriter, r *http.Request, _ string) { disagree(w, r) }),
@@ -80,12 +87,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	path := r.URL.EscapedPath()
 	op, ok := h.routes.match(r.Method, path)
-	x := &exchange{op: op, api: h.origin(r), path: op.plain(path), query: r.URL.Query(), header: w.Header()}
+	x := &exchange{op: op, api: h.origin(r), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header()}
 	ctx := context.WithValue(r.Context(), exchangeKey{}, x)
 	r = r.WithContext(ctx)
 	err := x.fail(http.StatusNotFound, msgNotFound)
-	if ok {
+	switch {
+	case ok:
 		err = h.admit(x, r)
+	case strings.HasPrefix(path, deliveries):
+		err = x.notImplemented("a webhook from a source provider")
 	}
 	if err != nil {
 		failed(ctx, w, r, err)
