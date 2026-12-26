@@ -1,0 +1,100 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:22:23Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.npmjs.org/downloads/point/last-day/semver",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:22:24 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "82"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "MISS"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "expires",
+        "Sat, 26 Dec 2026 16:27:24 GMT"
+      ],
+      [
+        "last-modified",
+        "Sat, 26 Dec 2026 16:22:24 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "access-control-allow-headers",
+        "Authorization, Content-Type, If-None-Match"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET, HEAD, POST, PUT, DELETE, OPTIONS"
+      ],
+      [
+        "access-control-expose-headers",
+        "WWW-Authenticate, Server-Authorization"
+      ],
+      [
+        "request-id",
+        "a7016c8f5b0d2275_2fdb"
+      ]
+    ],
+    "body": {
+      "downloads": 135077014,
+      "start": "2026-12-25",
+      "end": "2026-12-25",
+      "package": "semver"
+    }
+  }
+}

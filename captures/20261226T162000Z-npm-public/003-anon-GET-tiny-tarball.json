@@ -1,0 +1,115 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:19:19Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/tiny-tarball",
+    "headers": [
+      [
+        "accept",
+        "application/vnd.npm.install-v1+json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:19:19 GMT"
+      ],
+      [
+        "content-type",
+        "application/vnd.npm.install-v1+json"
+      ],
+      [
+        "content-length",
+        "586"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "HIT"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "etag",
+        "\"9cce9f64ae8724ea3544171f7ef935cb\""
+      ],
+      [
+        "last-modified",
+        "Mon, 27 Jun 2022 07:01:32 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "vary",
+        "accept-encoding, accept"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "members": [
+        "name",
+        "dist-tags",
+        "versions",
+        "modified"
+      ],
+      "name": "tiny-tarball",
+      "dist-tags": {
+        "latest": "1.0.0"
+      },
+      "versions": {
+        "1.0.0": {
+          "members": [
+            "name",
+            "version",
+            "dist"
+          ],
+          "name": "tiny-tarball",
+          "version": "1.0.0",
+          "dist": {
+            "shasum": "bbf102d5ae73afe2c553295e0fb02230216f65b1",
+            "tarball": "https://registry.npmjs.org/tiny-tarball/-/tiny-tarball-1.0.0.tgz",
+            "integrity": "sha512-SxmEuEiq4d9L2UjUCyP7g3KHND65MJnsFbEwCbaoMp9NYjHjufAzIUCRaRHB+FNTwzZ1e2xjBoYobBB8pqB5IQ==",
+            "signatures": [
+              {
+                "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+                "sig": "MEUCICguG74eMv+l6RBT6cDoOhWysqtjms2zSXyWwg6LC5XnAiEAq1VSNbCx+D4LT6lgzYx0JGs0PPWKgP9XuQn8tniow2c="
+              }
+            ]
+          }
+        }
+      },
+      "modified": "2022-06-27T07:01:30.945Z",
+      "versions_count": 1,
+      "deprecated_count": 0
+    }
+  }
+}

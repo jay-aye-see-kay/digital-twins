@@ -1,0 +1,75 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:23:17Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/tiny-tarball/-/tiny-tarball-1.0.0.tgz",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:23:18 GMT"
+      ],
+      [
+        "content-type",
+        "application/octet-stream"
+      ],
+      [
+        "content-length",
+        "451"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "HIT"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, immutable, max-age=31557600"
+      ],
+      [
+        "etag",
+        "\"4bde097644bb18d2346c3447f50c69a9\""
+      ],
+      [
+        "last-modified",
+        "Sun, 27 May 2018 19:33:31 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": "<420 characters>"
+  }
+}

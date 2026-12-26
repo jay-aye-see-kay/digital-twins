@@ -1,0 +1,484 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:20:16Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/semver",
+    "headers": [
+      [
+        "accept",
+        "application/json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:20:16 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "227320"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "HIT"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "age",
+        "231"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "etag",
+        "\"6f58c27ff96f0ae86100fe5d1560cf56\""
+      ],
+      [
+        "last-modified",
+        "Mon, 02 Nov 2026 19:47:46 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "vary",
+        "accept-encoding, accept"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "members": [
+        "_id",
+        "_rev",
+        "name",
+        "dist-tags",
+        "versions",
+        "time",
+        "bugs",
+        "author",
+        "license",
+        "homepage",
+        "repository",
+        "description",
+        "maintainers",
+        "readme",
+        "readmeFilename",
+        "users"
+      ],
+      "_id": "semver",
+      "_rev": "457-50a32ac0171aeb3f5757f0795eac5835",
+      "name": "semver",
+      "dist-tags": {
+        "legacy": "5.7.3",
+        "latest": "7.8.6",
+        "latest-6": "6.3.2"
+      },
+      "versions": {
+        "1.0.0": {
+          "members": [
+            "name",
+            "version",
+            "_id",
+            "bin",
+            "dist",
+            "main",
+            "files",
+            "engines",
+            "scripts",
+            "_npmVersion",
+            "description",
+            "directories",
+            "_nodeVersion",
+            "_defaultsLoaded",
+            "_engineSupported"
+          ],
+          "name": "semver",
+          "version": "1.0.0",
+          "_id": "semver@1.0.0",
+          "bin": {
+            "semver": "./bin/semver"
+          },
+          "dist": {
+            "shasum": "11f18a0c08ed21c988fc2b0257f1951969816615",
+            "tarball": "https://registry.npmjs.org/semver/-/semver-1.0.0.tgz",
+            "integrity": "sha512-3l/lKKm8i8qr6QUjadwmuzJa56Jzo4qfKxBcDi38YZdrHdDl0dmcJnHM9tozk45jTGN3wLWvTE570ywWiKTyTw==",
+            "signatures": [
+              {
+                "sig": "MEUCIQCvpsAf8+xghdm1wUtdahwz2W9a+ynAizf2jyrn0WJlqQIgCupAQTwREapD5ILhR74svN7w/DbWDwXZpzpBkfsnrIg=",
+                "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA"
+              }
+            ]
+          },
+          "engines": {
+            "node": "*"
+          },
+          "_npmVersion": "0.3.0-beta",
+          "directories": {
+            "bin": "./bin"
+          },
+          "_nodeVersion": "v0.4.0"
+        },
+        "7.8.6": {
+          "members": [
+            "name",
+            "version",
+            "author",
+            "license",
+            "_id",
+            "maintainers",
+            "homepage",
+            "bugs",
+            "bin",
+            "tap",
+            "dist",
+            "main",
+            "engines",
+            "gitHead",
+            "scripts",
+            "_npmUser",
+            "repository",
+            "_npmVersion",
+            "description",
+            "directories",
+            "templateOSS",
+            "_nodeVersion",
+            "_hasShrinkwrap",
+            "devDependencies",
+            "_npmOperationalInternal"
+          ],
+          "name": "semver",
+          "version": "7.8.6",
+          "author": {
+            "name": "<user 5>"
+          },
+          "license": "ISC",
+          "_id": "semver@7.8.6",
+          "maintainers": [
+            {
+              "name": "<user 154>",
+              "email": "<email>"
+            },
+            {
+              "name": "npm-cli-ops",
+              "email": "<email>"
+            },
+            {
+              "name": "<user 149>",
+              "email": "<email>"
+            },
+            {
+              "name": "<user 114>",
+              "email": "<email>"
+            }
+          ],
+          "bin": {
+            "semver": "bin/semver.js"
+          },
+          "dist": {
+            "shasum": "67c0cda133a3ceb6f70b803e67625bf969000424",
+            "tarball": "https://registry.npmjs.org/semver/-/semver-7.8.6.tgz",
+            "fileCount": 54,
+            "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+            "signatures": [
+              {
+                "sig": "MEUCIGCIEBQTOAHBGarcrR//HGrwyNdIKLr4la5Fts0JEBOSAiEAllrBW96kdyqyOM/3g91ioIfqjV2r8ltsu6PmJEQONyU=",
+                "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+              },
+              {
+                "sig": "MEUCIQDAZnwgrj2Cx+pBC8yjYa0y/eIiGt5/twWLxMQrn/O7RgIgCFZLY4w2Hk5rxj8hyQ/FdvdOil5FuNV9UFaMzx9TPQY=",
+                "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+              }
+            ],
+            "attestations": {
+              "url": "https://registry.npmjs.org/-/npm/v1/attestations/semver@7.8.6",
+              "provenance": {
+                "predicateType": "https://slsa.dev/provenance/v1"
+              }
+            },
+            "unpackedSize": 118657
+          },
+          "engines": {
+            "node": ">=10"
+          },
+          "_npmUser": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "7a0c479c-0252-4ccd-81e5-c43546a76551"
+            }
+          },
+          "_npmVersion": "12.2.1",
+          "directories": {},
+          "_nodeVersion": "26.13.0",
+          "_hasShrinkwrap": false,
+          "_npmOperationalInternal": {
+            "tmp": "tmp/semver_7.8.6_1793639143225_0.21865816512038405",
+            "host": "s3://npm-registry-packages-npm-production"
+          }
+        },
+        "6.3.2": {
+          "members": [
+            "name",
+            "version",
+            "author",
+            "license",
+            "_id",
+            "maintainers",
+            "homepage",
+            "bugs",
+            "bin",
+            "dist",
+            "main",
+            "gitHead",
+            "scripts",
+            "_npmUser",
+            "repository",
+            "_npmVersion",
+            "description",
+            "directories",
+            "templateOSS",
+            "_nodeVersion",
+            "_hasShrinkwrap",
+            "readmeFilename",
+            "devDependencies",
+            "_npmOperationalInternal"
+          ],
+          "name": "semver",
+          "version": "6.3.2",
+          "author": {
+            "name": "<user 5>"
+          },
+          "license": "ISC",
+          "_id": "semver@6.3.2",
+          "maintainers": [
+            {
+              "name": "<user 154>",
+              "email": "<email>"
+            },
+            {
+              "name": "npm-cli-ops",
+              "email": "<email>"
+            },
+            {
+              "name": "<user 149>",
+              "email": "<email>"
+            },
+            {
+              "name": "<user 114>",
+              "email": "<email>"
+            }
+          ],
+          "bin": {
+            "semver": "bin/semver.js"
+          },
+          "dist": {
+            "shasum": "f50413fbe5a686c6379385b2e8789b61c124a3c7",
+            "tarball": "https://registry.npmjs.org/semver/-/semver-6.3.2.tgz",
+            "fileCount": 6,
+            "integrity": "sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==",
+            "signatures": [
+              {
+                "sig": "MEYCIQDdQoEQFyvUVihTCMmdA+SKm7qubkj2umXRSwaGA6zAOwIhAN911p30pVNcHUSNylLU2067IJRAYoODfd7J4w2NHnlT",
+                "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+              },
+              {
+                "sig": "MEQCIBXmjbabk5uDGRw1rysDTd+GEwRuNsa9h94S4VRC9CURAiA0Kd4Yf99MUJOF99poreflyo8lAAu7W9tY9wNyWKxjNQ==",
+                "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+              }
+            ],
+            "attestations": {
+              "url": "https://registry.npmjs.org/-/npm/v1/attestations/semver@6.3.2",
+              "provenance": {
+                "predicateType": "https://slsa.dev/provenance/v1"
+              }
+            },
+            "unpackedSize": 74173
+          },
+          "_npmUser": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "2b7b70d0-9043-418d-ade1-9757f3b18629"
+            }
+          },
+          "_npmVersion": "12.2.1",
+          "directories": {},
+          "_nodeVersion": "26.13.0",
+          "_hasShrinkwrap": false,
+          "readmeFilename": "README.md",
+          "_npmOperationalInternal": {
+            "tmp": "tmp/semver_6.3.2_1793648856449_0.578493777774175",
+            "host": "s3://npm-registry-packages-npm-production"
+          }
+        },
+        "5.7.3": {
+          "members": [
+            "_id",
+            "bin",
+            "bugs",
+            "dist",
+            "main",
+            "name",
+            "author",
+            "gitHead",
+            "license",
+            "scripts",
+            "version",
+            "_npmUser",
+            "homepage",
+            "repository",
+            "_npmVersion",
+            "description",
+            "directories",
+            "maintainers",
+            "templateOSS",
+            "_nodeVersion",
+            "_hasShrinkwrap",
+            "readmeFilename",
+            "devDependencies",
+            "_npmOperationalInternal"
+          ],
+          "_id": "semver@5.7.3",
+          "bin": {
+            "semver": "bin/semver"
+          },
+          "dist": {
+            "shasum": "cfc74be3a9b2c95aa6e62aa0b2fbaa325f3ed329",
+            "tarball": "https://registry.npmjs.org/semver/-/semver-5.7.3.tgz",
+            "fileCount": 6,
+            "integrity": "sha512-kM18BPOqTi0+TB68703/GJRpAML5Me+IDQsR1J26YB3EFKKNEyHIVZuWDX7+WKQB3tHwDwgk24BfhdpWUbytvQ==",
+            "signatures": [
+              {
+                "sig": "MEQCIApbItvWa9q6iLGpb13D5ZciHrGT9gogU1rqtkDttI72AiASUFrzyP4yxqF6c9d3bvk61+1GqMmWyVs57iFvapqP4A==",
+                "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+              },
+              {
+                "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U",
+                "sig": "MEQCICxQ6TdfABJsKyF+OPh/XFQojCBR/vlzbEsXK6VTljnCAiAw4tJRKY8I186a7XBt3k1aESNL52QJm3Qe8OZ1P2rnNA=="
+              }
+            ],
+            "attestations": {
+              "url": "https://registry.npmjs.org/-/npm/v1/attestations/semver@5.7.3",
+              "provenance": {
+                "predicateType": "https://slsa.dev/provenance/v1"
+              }
+            },
+            "unpackedSize": 69149
+          },
+          "name": "semver",
+          "author": {
+            "name": "<user 5>"
+          },
+          "license": "ISC",
+          "version": "5.7.3",
+          "_npmUser": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "2b7b70d0-9043-418d-ade1-9757f3b18629"
+            }
+          },
+          "_npmVersion": "12.2.1",
+          "directories": {},
+          "maintainers": [
+            {
+              "name": "<user 154>",
+              "email": "<email>"
+            },
+            {
+              "name": "npm-cli-ops",
+              "email": "<email>"
+            },
+            {
+              "name": "<user 149>",
+              "email": "<email>"
+            },
+            {
+              "name": "<user 114>",
+              "email": "<email>"
+            }
+          ],
+          "_nodeVersion": "26.13.0",
+          "_hasShrinkwrap": false,
+          "readmeFilename": "README.md",
+          "_npmOperationalInternal": {
+            "host": "s3://npm-registry-packages-npm-production",
+            "tmp": "tmp/semver_5.7.3_1793648864039_0.5924745874594377"
+          }
+        }
+      },
+      "time": {
+        "created": "2011-02-12T00:20:25.690Z",
+        "modified": "2026-11-02T19:47:44.481Z",
+        "1.0.0": "2011-02-12T00:20:26.037Z",
+        "7.8.6": "2026-11-02T17:05:43.359Z",
+        "6.3.2": "2026-11-02T19:47:36.521Z",
+        "5.7.3": "2026-11-02T19:47:44.122Z"
+      },
+      "author": {
+        "name": "<user 5>"
+      },
+      "license": "ISC",
+      "maintainers": [
+        {
+          "name": "<user 154>",
+          "email": "<email>"
+        },
+        {
+          "name": "npm-cli-ops",
+          "email": "<email>"
+        },
+        {
+          "name": "<user 149>",
+          "email": "<email>"
+        },
+        {
+          "name": "<user 114>",
+          "email": "<email>"
+        }
+      ],
+      "readmeFilename": "",
+      "users": {
+        "count": 173
+      },
+      "versions_count": 122,
+      "deprecated_count": 0,
+      "time_count": 124
+    }
+  }
+}
