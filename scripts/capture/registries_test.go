@@ -36,6 +36,14 @@ type github struct {
 	cdn      string // the host blobs redirect to
 	limitAt  int    // the request answered 429
 	noTokens bool
+	pushed   map[string]pushed // by path, before anything else
+}
+
+// pushed is an answer told whole.
+type pushed struct {
+	status  int
+	headers map[string]string
+	body    string
 }
 
 const (
@@ -102,6 +110,14 @@ func (g *github) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Github-Edge-Region", "syd")
 	if g.limitAt == len(g.asked) {
 		w.WriteHeader(http.StatusTooManyRequests)
+		return
+	}
+	if p, ok := g.pushed[r.URL.Path]; ok {
+		for name, value := range p.headers {
+			w.Header().Set(name, value)
+		}
+		w.WriteHeader(p.status)
+		_, _ = fmt.Fprint(w, p.body)
 		return
 	}
 	switch r.Host {
@@ -430,6 +446,93 @@ func TestRegistriesProbeCopes(t *testing.T) {
 				t.Errorf("the normaliser: %v", err)
 			}
 		})
+	}
+}
+
+// What somebody pushed keeps what looks like an address, if its exact bytes
+// have the digest it was asked for by or that its answer names, and nothing
+// else does. Secrets are redacted in it all the same.
+func TestRegistryKeepsPushedContent(t *testing.T) {
+	const address = "203.0.113.7"
+	// Spaced as no JSON writer would, and ended by a newline: the digest is of
+	// these bytes, not of what is saved.
+	content := `{ "clt":"26.3.0.0.1.1771626560",  "version":"10.0.190.41", "dns":["8.8.8.8"],
+ "echo":"` + invented(1) + ` ` + invented(2) + ` ` + jwt + `", "source":"https://example.com/1.2.3.4?sig=` + sig + `" }` + "\n"
+	const echo = `"echo":"<redacted> <redacted token> <redacted token>","source":"https://example.com/%s?sig=<redacted>"}`
+	kept := `{"clt":"26.3.0.0.1.1771626560","version":"10.0.190.41","dns":["8.8.8.8"],` + fmt.Sprintf(echo, "1.2.3.4")
+	lost := `{"clt":"<client ip>.1.1771626560","version":"<client ip>","dns":["<client ip>"],` + fmt.Sprintf(echo, "<client ip>")
+	refusal := `{"errors":[{"code":"DENIED","message":"` + address + ` may not"}]}`
+	refused := `{"errors":[{"code":"DENIED","message":"<client ip> may not"}]}`
+	names := func(body string) map[string]string {
+		return map[string]string{"Docker-Content-Digest": digest.FromString(body).String(), "X-Caller": address}
+	}
+	byDigest := "manifests/" + digest.FromString(content).String()
+	for name, tc := range map[string]struct {
+		at     string
+		answer pushed
+		want   string
+	}{
+		"its answer names its digest":     {"manifests/1.0", pushed{200, names(content), content}, kept},
+		"asked for by digest":             {byDigest, pushed{200, map[string]string{"X-Caller": address}, content}, kept},
+		"text, not JSON":                  {"manifests/1.0", pushed{200, names("v 1.2.3.4.5\n"), "v 1.2.3.4.5\n"}, `"v 1.2.3.4.5\n"`},
+		"its digest header is false":      {"manifests/1.0", pushed{200, names(content + " "), content}, lost},
+		"no digest":                       {"manifests/1.0", pushed{200, map[string]string{"X-Caller": address}, content}, lost},
+		"other bytes than were asked for": {byDigest, pushed{200, map[string]string{"X-Caller": address}, content + " "}, lost},
+		"an error":                        {byDigest, pushed{403, map[string]string{"X-Caller": address}, refusal}, refused},
+		"an error with a false digest":    {byDigest, pushed{403, names(content), refusal}, refused},
+		"an error with its own digest":    {"manifests/1.0", pushed{403, names(refusal), refusal}, refused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := "/v2/" + image + "/" + tc.at
+			r := newRig(t, &github{pushed: map[string]pushed{path: tc.answer}})
+			out, code := r.run(nil, "-c", ". ./lib.sh; capture_start pushed; registry anon GET container '/token?service=ghcr.io&scope=repository:"+image+":pull'; TOKEN_OF=$CAPTURE_N registry anon GET container "+path)
+			if code != 0 {
+				t.Fatalf("exit %d\n%s", code, out)
+			}
+			got := exchanges(r.clean(out))[1].Response
+			var body bytes.Buffer
+			if err := json.Compact(&body, got.Body); err != nil {
+				t.Fatal(err)
+			}
+			if body.String() != tc.want {
+				t.Errorf("saved\n%s\nwant\n%s", body.String(), tc.want)
+			}
+			if caller := got.Header("x-caller"); caller != "<client ip>" {
+				t.Errorf("a header says %q", caller)
+			}
+		})
+	}
+}
+
+// The bytes a redirect leads to are asked for by the digest in its URL.
+func TestRegistryKeepsRedirectedContent(t *testing.T) {
+	const blob = `{"os.version":"10.0.190.41"}`
+	at := "/ghcr1/blobs/" + digest.FromString(blob).String()
+	r := newRig(t, &github{pushed: map[string]pushed{
+		"/v2/a/b/blobs/x": {307, map[string]string{"Location": "https://pkg-containers.githubusercontent.com" + at + signed}, ""},
+		at:                {200, nil, blob},
+	}})
+	out, code := r.run(nil, "-c", ". ./lib.sh; capture_start pushed; registry anon GET container /v2/a/b/blobs/x; follow GET $CAPTURE_N")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	if got := string(exchanges(r.clean(out))[1].Response.Body); !strings.Contains(got, "10.0.190.41") {
+		t.Errorf("saved %s", got)
+	}
+}
+
+// Content with its digest is searched for secrets like anything else. A
+// member's name isn't redacted, so a token there has to stop the script.
+func TestRegistryPushedContentIsSearched(t *testing.T) {
+	body := `{"` + invented(1) + `":"1.2.3.4"}`
+	path := "/v2/a/b/manifests/" + digest.FromString(body).String()
+	r := newRig(t, &github{pushed: map[string]pushed{path: {200, nil, body}}})
+	out, code := r.run(nil, "-c", ". ./lib.sh; capture_start pushed; registry anon GET container '/token?service=ghcr.io&scope=repository:a/b:pull'; registry anon GET container "+path)
+	if code != 1 || !strings.Contains(out, "a token or a signature is still in what 002 would save") {
+		t.Errorf("exit %d\n%s", code, out)
+	}
+	if got := exchanges(r.clean(out)); len(got) != 1 {
+		t.Errorf("%d exchanges are saved", len(got))
 	}
 }
 
