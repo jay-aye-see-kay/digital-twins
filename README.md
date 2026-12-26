@@ -37,7 +37,7 @@ Flags (each also an environment variable) choose the listen address, the seed fi
 
 ## Running the Buildkite twin
 
-`buildkite-twin` is a second twin, of Buildkite Pipelines' REST API. It is younger: people, tokens, clusters, queues, pipelines, builds and jobs that can be retried, unblocked and cancelled and that time out, their logs and artifacts, agents as a test tells them, and rules that run jobs are there, and [the list of what is served](internal/buildkite/rest/served.txt) is exact. Every other documented endpoint answers a 501 that names it. All of it is written from Buildkite's documentation, or [believed where that says nothing](docs/buildkite.md#what-is-built): **nothing has been compared with the real Buildkite yet**.
+`buildkite-twin` is a second twin, of Buildkite Pipelines' REST API. It is younger: people, tokens, clusters, queues, pipelines, builds and jobs that can be retried, unblocked and cancelled and that time out, their logs and artifacts, agents as a test tells them, rules that run jobs, and webhooks are there, and [the list of what is served](internal/buildkite/rest/served.txt) is exact. Every other documented endpoint answers a 501 that names it. All of it is written from Buildkite's documentation, or [believed where that says nothing](docs/buildkite.md#what-is-built): **nothing has been compared with the real Buildkite yet**.
 
 It has binaries on the same [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases), from v0.0.9 on, and an image with [an example world](docs/buildkite.md#the-example-world):
 
@@ -61,6 +61,8 @@ Say that every job runs for a second and passes, ask for a build, and read what 
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8081/v2/organizations/acme/pipelines/docs/builds/3
 
 Such [a rule](docs/buildkite.md#rules-that-run-jobs) can also fail the first try, upload the rest of a pipeline or leave artifacts, and without one a job waits, or [a test says what became of it](docs/buildkite.md#running-it).
+
+To hear of builds rather than poll, [add a webhook](docs/buildkite.md#webhooks).
 
 A token has Buildkite's 50 requests a minute, and the minute is the twin's: a consumer that polls needs [the clock moved, or a higher limit](docs/buildkite.md#rate-limits). [The Buildkite twin](docs/buildkite.md#running-it) has its flags, events and rules.
 

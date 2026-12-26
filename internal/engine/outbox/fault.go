@@ -53,6 +53,8 @@ func (o *Outbox) put(to []Call, c Call) ([]Call, error) {
 	c.State = Owed
 	if o.loading {
 		c.State = Past
+	} else if err := complete(&c); err != nil {
+		return nil, err
 	}
 	if c.Reason != "" {
 		if c.Fault = nil; !o.loading {

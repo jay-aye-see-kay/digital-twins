@@ -30,7 +30,7 @@ func New(t *twin.Twin, apiURL string) (http.Handler, error) {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	api, err := rest.New(rest.Config{
-		Clock: t.Clock(), Read: rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines(), Builds: t.Builds()}, Limits: t.Limits(), Writer: t.Writer(),
+		Clock: t.Clock(), Read: rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines(), Builds: t.Builds(), Hooks: t.Hooks()}, Limits: t.Limits(), Writer: t.Writer(),
 		Blobs: blobs, Links: t.Links(), URL: apiURL,
 	})
 	if err != nil {
@@ -46,10 +46,10 @@ func New(t *twin.Twin, apiURL string) (http.Handler, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
-	return control.ReadBody(dated.Handler(t, control.Beside(held.Holding(answers), control.New(t.Shell, control.Routes{
-		control.RunnersPath: rules,
-		"/_twin/limits":     {http.MethodGet: control.Reads(limits(t)), http.MethodPost: control.Causes(t.Shell, wantLimits, setLimits)},
-	})))), nil
+	own := webhooks(t.Outbox())
+	own["/_twin/limits"] = map[string]http.HandlerFunc{http.MethodGet: control.Reads(limits(t)), http.MethodPost: control.Causes(t.Shell, wantLimits, setLimits)}
+	own[control.RunnersPath] = rules
+	return control.ReadBody(dated.Handler(t, control.Beside(held.Holding(answers), control.New(t.Shell, own)))), nil
 }
 
 // organizationLimits is an organisation's limits, for GET /_twin/limits.

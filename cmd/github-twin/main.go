@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
@@ -121,7 +120,7 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*t
 	if err != nil {
 		return nil, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
 	}
-	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), Webhooks: rest.NewPayloads(o.origin(addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow, Blobs: blobs}
+	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow, Blobs: blobs}
 	start := command.StartWithNoSeed()
 	if o.SeedFile != "" {
 		// A seed that extends another (a story's file, over the base world's)
@@ -144,22 +143,6 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*t
 		return nil, fmt.Errorf("start the twin: %w", err)
 	}
 	return t, nil
-}
-
-// origin is where a consumer reaches the twin with no request to tell: -api-url,
-// or the address it listens on, over loopback when that is every address.
-func (o options) origin(addr net.Addr) string {
-	if o.apiURL != "" {
-		return o.apiURL
-	}
-	host, port, err := net.SplitHostPort(addr.String())
-	if err != nil {
-		return "http://" + addr.String()
-	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
-		host = "127.0.0.1"
-	}
-	return "http://" + net.JoinHostPort(host, port)
 }
 
 // repositories is the directory git clones are written to: -git-dir, made if
@@ -254,32 +237,10 @@ func run(ctx context.Context, args []string, getenv func(string) string, stderr 
 
 	o.logStartup(ctx, stderr, ls.addresses(), t)
 	errc := make(chan error, 1) // the sender's
-	stopWebhooks := keepDelivering(ctx, t, errc)
+	stopWebhooks := command.KeepDelivering(ctx, t, errc)
 	defer stopWebhooks() // before the twin is closed
 	if ready != nil {
 		ready(ls.addresses())
 	}
 	return command.Serve(ctx, "github-twin", o.origins(ls, handler, t, cert), stderr, errc) //nolint:wrapcheck // it says what it did
-}
-
-// keepDelivering has a twin on a wall clock call Apps' webhooks by itself, as
-// GitHub does, until ctx ends or stop is called, which waits for the end. On
-// another clock the harness asks for each round, and nothing is started. A twin
-// that breaks ends it and is still served, to say so.
-func keepDelivering(ctx context.Context, t *twin.Twin, errc chan<- error) (stop func()) {
-	if t.ReadClock().Mode != clock.Wall {
-		return func() {}
-	}
-	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		if err := t.KeepDelivering(ctx); err != nil && !errors.Is(err, twin.ErrBroken) {
-			errc <- fmt.Errorf("send webhooks: %w", err)
-		}
-	}()
-	return func() {
-		cancel()
-		<-done
-	}
 }

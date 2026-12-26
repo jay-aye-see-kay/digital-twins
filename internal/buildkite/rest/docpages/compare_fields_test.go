@@ -203,6 +203,7 @@ func documentedParameter(want map[string]Node, row docpages.Row) {
 func unshown() map[string]string {
 	return map[string]string{
 		"provider_settings": "object", "teams": "object", "author": "object", "steps": "array", "timeout_in_minutes": "integer",
+		"provider": "string", "scope": "string", "description": "string", "branch_configuration": "string", "scope_uuids": "array", "build_states": "object", "settings": "object",
 		"note": "string", "unblocker": "string", "dispatch_paused_note": "string", "states": "string",
 	}
 }
@@ -256,7 +257,7 @@ func (c *comparison) documentedBody(op Operation) (map[string]string, []string) 
 				if fields[row.Names[0]] == "" {
 					fields[row.Names[0]] = row.Text
 				}
-				if strings.Contains(lead, "required [request body") {
+				if strings.Contains(lead, "required [request body") || strings.HasPrefix(row.Text, "Required.") {
 					here = append(here, row.Names[0])
 				}
 			}
@@ -315,7 +316,7 @@ func models() map[string][]string {
 		"Pipeline": {"pipelines#pipeline-data-model"}, "Build": {"builds#build-data-model"}, "Job": {"builds#job-data-model"},
 		"Artifact": {"artifacts#artifact-data-model"}, "Agent": {"agents#agent-data-model"},
 		"GitHubWebhooks":   {"pipelines#github-webhook-processing-github-webhook-processing-data-model"},
-		"ProviderSettings": {"pipelines#provider-settings-properties"},
+		"ProviderSettings": {"pipelines#provider-settings-properties"}, "NotificationService": {"organizations/notification-services#notification-service-data-model"},
 	}
 }
 
@@ -382,8 +383,8 @@ func (c *comparison) schemas() {
 // open: only these objects take any key, with values of any type or of the one
 // their example has. Every other schema is closed.
 func (c *comparison) open() {
-	anything := []string{"Build.env", "Build.meta_data", "Build.pull_request", "BuildCreate.env", "BuildCreate.meta_data", "Job.matrix", "JobUnblock.fields", "Pipeline.env", "PipelineCreate.env", "PipelineStep.env", "PipelineStepInput.env", "PipelineUpdate.env", "TriggerStepBuild.env"}
-	typed := map[string]string{"JobEnvironment.env": "string", "JobStateCounts.states": "integer", "PipelineCreate.teams": "string", "PipelineUpdate.teams": "string"}
+	anything := []string{"Build.env", "Build.meta_data", "Build.pull_request", "BuildCreate.env", "BuildCreate.meta_data", "Job.matrix", "JobUnblock.fields", "NotificationService.settings", "NotificationServiceCreate.settings", "NotificationServiceUpdate.settings", "Pipeline.env", "PipelineCreate.env", "PipelineStep.env", "PipelineStepInput.env", "PipelineUpdate.env", "TriggerStepBuild.env"}
+	typed := map[string]string{"NotificationService.build_states": "boolean", "NotificationServiceCreate.build_states": "boolean", "NotificationServiceUpdate.build_states": "boolean", "JobEnvironment.env": "string", "JobStateCounts.states": "integer", "PipelineCreate.teams": "string", "PipelineUpdate.teams": "string"}
 	var got []string
 	for name, s := range c.desc.Schemas() {
 		schema, _ := s.(Node)
@@ -545,6 +546,9 @@ func enumerations() map[string]listed {
 		"Job.type":                                   {page: "builds#job-data-model", row: "type"},
 		"JobAhead.concurrency_method":                {page: concurrency, row: "concurrency_method", not: []string{"null"}},
 		"JobConcurrency.concurrency_method":          {page: concurrency, row: "concurrency_method", not: []string{"null"}},
+		"NotificationService.scope":                  {page: serviceModel, row: "scope", not: []string{"scope_uuids"}},
+		"NotificationServiceCreate.scope":            {page: serviceCreate, row: "scope", not: []string{"scope_uuids"}},
+		"NotificationServiceUpdate.scope":            {page: serviceCreate, row: "scope", not: []string{"scope_uuids"}},
 		"Pipeline.visibility":                        {page: "pipelines#pipeline-data-model", row: "visibility"},
 		"PipelineCreate.teams":                       {page: "pipelines#create-a-yaml-pipeline", row: "teams", not: teams},
 		"PipelineCreate.visibility":                  {page: "pipelines#create-a-yaml-pipeline", row: "visibility"},

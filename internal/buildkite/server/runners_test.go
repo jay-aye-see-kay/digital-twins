@@ -547,3 +547,52 @@ func TestRulesOnOtherClocks(t *testing.T) {
 		})
 	})
 }
+
+// TestRulesAreHeardOf: a webhook hears of jobs that a rule runs as of any, once each and in
+// the log's order, and on a wall clock with nobody asking for anything.
+func TestRulesAreHeardOf(t *testing.T) {
+	t.Parallel()
+	const rule = `{"start_after":1,"run_for":1,"outcome":{"exit_status":0,"log":"ok\n"}}`
+	t.Run("manual", func(t *testing.T) {
+		t.Parallel()
+		h, bot := hearing(t), receive(t)
+		h.hook(allEvents(bot.url), "")
+		h.rule(rule)
+		h.tell("builds/create-build", pipelines+"/gated/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+		h.advance(time.Hour)
+		h.deliver()
+		if got := events(bot.heard()); got != "ping build.scheduled(scheduled) job.scheduled(test) job.started(test) build.running(running) job.finished(test) build.finished(passed, blocked)" {
+			t.Errorf("heard %s", got)
+		}
+		h.unblocks("gated", 1)
+		h.advance(time.Hour)
+		h.deliver()
+		if got := events(bot.heard()); got != "job.activated(gate) build.running(running) job.scheduled(deploy) job.started(deploy) job.finished(deploy) build.finished(passed)" {
+			t.Errorf("heard then %s", got)
+		}
+		h.sameAgain(time.Hour)
+	})
+	t.Run("wall", func(t *testing.T) {
+		t.Parallel()
+		w := base().Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()})
+		w.TheOrganization("acme", alice).Cluster("Linux", "small").Pipeline("Bare", "Linux", repo, "steps: [{command: a, key: a}]")
+		h := pipedFixture{fixture: serve(t, w, clock.NewWall())}
+		bot, over := receive(t), make(chan struct{})
+		bot.answer = func(_ http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("X-Buildkite-Event") == "build.finished" {
+				close(over)
+			}
+		}
+		go func() { _ = h.twin.KeepDelivering(t.Context()) }()
+		h.hook(allEvents(bot.url), "")
+		h.rule(rule)
+		h.tell("builds/create-build", pipelines+"/bare/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+		select {
+		case <-over: // in two seconds, and nobody has asked for anything since
+		case <-t.Context().Done():
+		}
+		if got := events(bot.heard()); got != "ping build.scheduled(scheduled) job.scheduled(a) job.started(a) build.running(running) job.finished(a) build.finished(passed)" {
+			t.Errorf("heard %s", got)
+		}
+	})
+}

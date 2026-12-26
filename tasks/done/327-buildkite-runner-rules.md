@@ -46,7 +46,7 @@ Card K7 of [Buildkite cards](../backlog/buildkite-cards.md); the design is [the 
 
 **In the engine**: `Runner` and `Order`; `Take`, for a job that is accepted and not started; `Next` and `Of` in place of `Dues`; an outcome's blobs, by `blob.Namer` and `blob.Missing`; and a sorted line, as `Dues` sorted every job at every event.
 
-**Assertions changed**: none of what a rule does. `runners_test.go` reads the line where it read `Dues`, and wants an empty list for a nil one; the toy's `Wake` asks `Next`; the README's build is run by a rule. `TestASavedLogLoads` has 20 runs for 15, as its mix has more in it.
+**Assertions changed**: none of what a rule does. `runners_test.go` reads the line where it read `Dues`, and wants an empty list for a nil one; the toy's `Wake` asks `Next`; the README's build is run by a rule.
 
 **Measured**, on a busy machine: a thousand builds of ten jobs run by one rule in one move of the clock, 31,000 events from the seed on, take 5.6 s made at once and 6.5 s made a second apart, and 9.3 s with a hundred agents, each job then waiting for one. All but a sixth of it is the projection and reading steps. `BenchmarkRuledBuilds` repeats it.
 

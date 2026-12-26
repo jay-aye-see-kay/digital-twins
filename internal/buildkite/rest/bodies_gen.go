@@ -250,4 +250,22 @@ var bodies = map[string]requestBody{
 	"builds/retry-failed-jobs-for-build": {listed: false, shape: shape{kind: "object", fields: map[string]shape{
 		"states": {kind: "string"},
 	}}},
+	"notification-services/create-notification-service": {listed: false, shape: shape{kind: "object", required: []string{"provider"}, fields: map[string]shape{
+		"branch_configuration": {kind: "string"},
+		"build_states":         {kind: "object", values: &shape{kind: "boolean"}},
+		"description":          {kind: "string"},
+		"provider":             {kind: "string"},
+		"scope":                {kind: "string", enum: []string{"all", "some_projects", "exclude_projects", "some_teams", "some_clusters"}},
+		"scope_uuids":          {kind: "array", items: &shape{kind: "string"}},
+		"settings":             {kind: "object", values: &shape{}},
+	}}},
+	"notification-services/update-notification-service": {listed: false, shape: shape{kind: "object", fields: map[string]shape{
+		"branch_configuration": {kind: "string"},
+		"build_states":         {kind: "object", values: &shape{kind: "boolean"}},
+		"description":          {kind: "string"},
+		"provider":             {kind: "string"},
+		"scope":                {kind: "string", enum: []string{"all", "some_projects", "exclude_projects", "some_teams", "some_clusters"}},
+		"scope_uuids":          {kind: "array", items: &shape{kind: "string"}},
+		"settings":             {kind: "object", values: &shape{}},
+	}}},
 }

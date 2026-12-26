@@ -48,6 +48,8 @@ type exchange struct {
 	header http.Header
 	// asked is the request itself, for its headers.
 	asked *http.Request
+	// configured remembers configurations that were read.
+	configured *configurations
 	// problem is the refusal, once there is one.
 	problem problem
 	// after, if it isn't nil, writes the answer once the twin is let go.
