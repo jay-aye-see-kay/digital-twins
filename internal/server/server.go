@@ -4,6 +4,7 @@
 //	/graphql   GraphQL (internal/github/graphql)
 //	/_twin/    the control plane (internal/engine/control, and control.go for GitHub's own)
 //	/_logs/    the links that REST gives to jobs' logs (logs.go)
+//	/_artifacts/  and those to artifacts (artifacts.go)
 //	/o/r.git/  git's smart HTTP endpoints (internal/github/gitserve), at github.com's paths
 //	/          everything else is REST (internal/github/rest)
 //
@@ -25,6 +26,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
@@ -61,10 +63,10 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 		return nil, fmt.Errorf("graphql: %w", err)
 	}
 	options := []rest.Option{rest.WithDeliveries(t.Deliveries()), rest.WithPackages(t.Packages()), rest.WithFeed(t.Feed())}
-	links := joblog.NewLinks(t.Rand())
+	links, artifacts := joblog.NewLinks(t.Rand()), artifact.NewLinks(t.Rand())
 	blobs, err := t.Blobs()
 	if err == nil {
-		options = append(options, rest.WithLogs(links))
+		options = append(options, rest.WithLogs(links), rest.WithArtifacts(artifacts))
 	}
 	api, err := rest.New(t.Clock(), t.Draws(), authn, meters, t.Reader(), t.Pulls(), t.Writer(), cfg.apiURL, options...)
 	if err != nil {
@@ -78,7 +80,10 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 	mux.Handle("/graphql", exclusive(t, gql, true, requests, in, nil))
 	mux.Handle("/_twin/", control.New(t.Shell, c.routes()))
 	if blobs != nil {
-		mux.Handle(joblog.Path, &logDownloads{twin: t, links: links, store: blobs, in: in, requests: requests})
+		logs := &logDownloads{twin: t, links: links, store: blobs}
+		mux.Handle(joblog.Path, &linkServer{twin: t, in: in, requests: requests, what: "a log", answer: logs.answer})
+		files := &artifactDownloads{twin: t, links: artifacts, store: blobs}
+		mux.Handle(artifact.Path, &linkServer{twin: t, in: in, requests: requests, what: "an artifact", answer: files.answer})
 	}
 	mux.Handle("/", gitOr(cfg.gitDir, gitserve.New(t, t.Writer(), authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t))))
 	return control.ReadBody(dated.Handler(t, mux)), nil

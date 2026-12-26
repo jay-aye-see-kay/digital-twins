@@ -231,15 +231,14 @@
 8 later op:packages/list-docker-migration-conflicting-packages-* | the legacy Docker registry (docker.pkg.github.com), which the container registry replaced: what its migration couldn't move (docs/packages.md)
 
 # ---------------------------------------------------------------- milestone 9
-# Actions (card 296, docs/actions.md): workflow runs, their jobs and workflows. The
-# rest of Actions (settings, secrets, runners, caches, artifacts and concurrency
-# groups) is in no milestone yet, but for a run's artifacts, which gh run view asks
-# of every run (card 305).
+# Actions (card 296, docs/actions.md): workflow runs, their jobs, artifacts and
+# workflows. The rest of Actions (settings, secrets, runners, caches and concurrency
+# groups) is in no milestone yet.
 
 9 in    actions/workflows
 9 in    actions/workflow-runs
 9 in    actions/workflow-jobs
-9 in    op:actions/list-workflow-run-artifacts
+9 in    actions/artifacts
 9 in    op:actions/*-github-actions-default-workflow-permissions-repository
 9 in    op:actions/*-github-actions-default-workflow-permissions-organization
 9 out   op:actions/get-workflow-usage     | billable time: GitHub is closing it down (docs/actions.md#size)

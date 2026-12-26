@@ -14,6 +14,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
@@ -84,7 +85,7 @@ func seeded(limits *ratelimit.Limiter, seed []byte) (*twin.Twin, *Handler, error
 	if limits != nil {
 		spend = limits.On(tw.Clock())
 	}
-	h, err := New(tw.Clock(), tw.Draws(), auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), spend, tw.Clock()), tw.Reader(), tw.Pulls(), tw.Writer(), "", WithPackages(tw.Packages()), WithLogs(joblog.NewLinks(rng.New(1))))
+	h, err := New(tw.Clock(), tw.Draws(), auth.New(tw.Reader(), tw.Clock()), budget.New(tw.Reader(), spend, tw.Clock()), tw.Reader(), tw.Pulls(), tw.Writer(), "", WithPackages(tw.Packages()), WithLogs(joblog.NewLinks(rng.New(1))), WithArtifacts(artifact.NewLinks(rng.New(1))))
 	if err != nil {
 		return nil, nil, errors.Join(fmt.Errorf("handler: %w", err), tw.Close())
 	}

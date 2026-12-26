@@ -12,9 +12,11 @@
 package blob
 
 import (
+	"bytes"
 	_ "crypto/sha256" // go-digest hashes with what is linked in
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/opencontainers/go-digest"
 )
@@ -98,7 +100,23 @@ type Source interface {
 	// meaning is in: a manifest, or a config. It holds them in memory, so look at
 	// the ref's size first.
 	Bytes(r Ref) ([]byte, error)
+	// File is a blob that passed Check, to read parts of without holding it: what an
+	// archive has in it, say. The caller closes it.
+	File(r Ref) (File, error)
 }
+
+// File is a blob's bytes, read where one likes.
+type File interface {
+	io.ReaderAt
+	io.Closer
+}
+
+// memory is a File of bytes in memory.
+type memory struct{ *bytes.Reader }
+
+func (memory) Close() error { return nil }
+
+func inMemory(data []byte) File { return memory{bytes.NewReader(data)} }
 
 // InlineOnly is a Source with no store, so no blob over InlineMax is there.
 type InlineOnly struct{}
@@ -115,6 +133,14 @@ func (InlineOnly) Check(r Ref) error {
 func (InlineOnly) Bytes(r Ref) ([]byte, error) {
 	if r.Inline() {
 		return r.Data, nil
+	}
+	return nil, noStore(r)
+}
+
+// File implements Source.
+func (InlineOnly) File(r Ref) (File, error) {
+	if r.Inline() {
+		return inMemory(r.Data), nil
 	}
 	return nil, noStore(r)
 }

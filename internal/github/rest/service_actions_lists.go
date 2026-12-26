@@ -272,22 +272,3 @@ func (s *service) ActionsListRepoWorkflows(ctx context.Context, p oas.ActionsLis
 		TotalCount: len(all), Workflows: workflows,
 	}}, nil
 }
-
-// ActionsListWorkflowRunArtifacts is GET
-// /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts, which gh run view asks of
-// every run. No event the log takes says that a run left an artifact, so none has any:
-// the list is empty for a run there is, whatever its name and direction ask.
-func (s *service) ActionsListWorkflowRunArtifacts(ctx context.Context, p oas.ActionsListWorkflowRunArtifactsParams) (*oas.ActionsListWorkflowRunArtifactsOKHeaders, error) {
-	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	r, err := s.checkReadRepo(ctx, x, v, p.Owner, p.Repo)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := x.paginate(p.PerPage.Value, p.Page.Value); err != nil {
-		return nil, err
-	}
-	if _, err := s.pulls.WorkflowRunSuite(ctx, v, r.ID, int64(p.RunID)); err != nil {
-		return nil, actionsReadError(x, err)
-	}
-	return &oas.ActionsListWorkflowRunArtifactsOKHeaders{Response: oas.ActionsListWorkflowRunArtifactsOK{Artifacts: []oas.Artifact{}}}, nil
-}
