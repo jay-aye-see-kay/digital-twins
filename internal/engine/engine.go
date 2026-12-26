@@ -173,6 +173,7 @@ func New(cfg Config) (*Shell, Held, error) {
 	if err := s.follow(cfg.Around); err != nil {
 		return nil, Held{}, errors.Join(err, p.Close())
 	}
+	s.reportDropped(l.Dropped())
 	// Every read goes through Projection.Read, which releases what the clock
 	// has reached first, so a read can't see a projection that is behind a
 	// wall clock. There is no way around it.

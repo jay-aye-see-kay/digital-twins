@@ -1,0 +1,184 @@
+package twin_test
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
+)
+
+const pulls = 3 // in each repository
+
+// savedWorld is a repository that merges by itself once a pull request is approved,
+// with a webhook at the URL, one with a merge queue, and one whose queue waits for a
+// check.
+func savedWorld(t *testing.T, start time.Time, hook string) (seed []byte, sha string) {
+	t.Helper()
+	w := story.New(start)
+	for _, u := range []string{"alice", "bob"} {
+		w.User(u)
+	}
+	acme := w.Org("acme", "alice")
+	acme.Member("bob")
+	for _, name := range []string{"api", "queued", "checked"} {
+		acme.Repo(name).AutoInit().Collaborator("bob", orgdomain.Write)
+		repo := w.Repo("acme/" + name).By("alice")
+		for i := range pulls {
+			branch := "b" + strconv.Itoa(i)
+			repo.Branch(branch).From("main").By("bob").Push(story.Commit("Add").File(branch+".txt", "x\n"))
+			repo.OpenPR("bob", "Add").Head(branch).Number()
+			repo.Status(repo.RefSHA(branch), "ci").By("bob").Success()
+		}
+	}
+	w.Do("alice", orgdomain.RepoSettingsChanged{Repo: "acme/api", AllowAutoMerge: new(true)})
+	w.Repo("acme/api").By("alice").RequireReviews("main", 1, false)
+	w.Do("alice", orgdomain.RepoWebhookCreated{Repo: "acme/api", Webhook: orgdomain.Webhook{URL: hook, ContentType: "json"}, Events: []string{"*"}})
+	queue := prdomain.MergeQueueRule{Method: gitmodel.Squash, Grouping: prdomain.AllGreen, MaxBuild: 5, MinMerge: 2, MinMergeWait: 5, MaxMerge: 5, CheckTimeout: 10}
+	set := prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{"refs/heads/main"}, Rules: prdomain.RulesetRules{MergeQueue: &queue}}
+	w.Repo("acme/queued").By("alice").Ruleset("queue", set)
+	set.Rules.Checks = &prdomain.RulesetChecks{Required: []prdomain.RequiredCheck{{Context: "ci"}}}
+	w.Repo("acme/checked").By("alice").Ruleset("queue", set)
+	sha = w.Repo("acme/api").RefSHA("b0")
+	seed, err := w.JSONL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return seed, sha
+}
+
+func imageAt(t *testing.T, now time.Time, seed []byte) *twin.Image {
+	t.Helper()
+	clk, err := clock.NewManual(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	image, err := tw.Image()
+	if err := errors.Join(err, tw.Close()); err != nil {
+		t.Fatal(err)
+	}
+	return image.Reusing()
+}
+
+// happenings are what may happen in the saved world, and which types of event did.
+type happenings struct {
+	sha    string // of a commit of acme/api's
+	tokens int
+	made   map[eventlog.Type]bool
+}
+
+func (*happenings) plan() prdomain.Plan {
+	return prdomain.Plan{
+		{Key: "build", Name: "build", Labels: []string{"ubuntu-latest"}, TimeoutMinutes: 5},
+		{Key: "test", Name: "test", Labels: []string{"ubuntu-latest"}, Needs: []string{"build"}},
+	}
+}
+
+func (h *happenings) next(r *rng.Source, recorded []eventlog.Event) (string, eventlog.Payload) {
+	var run int64
+	for _, ev := range recorded {
+		h.made[ev.Type()] = true
+		if ev.Type() == prdomain.TypeWorkflowRunRequested {
+			run = ev.Seq
+		}
+	}
+	number := 1 + r.IntN(pulls)
+	switch r.IntN(14) {
+	case 0:
+		h.tokens++
+		return "alice", orgdomain.TokenIssued{Token: "t" + strconv.Itoa(h.tokens-r.IntN(2)), Login: "alice", Scopes: []string{}}
+	case 1:
+		return eventlog.HarnessActor, orgdomain.TokenRevoked{Token: "t" + strconv.Itoa(max(1, h.tokens-r.IntN(2)))}
+	case 2:
+		return "bob", prdomain.AutoMergeEnabled{Repo: "acme/api", Number: number, Method: gitmodel.Squash}
+	case 3:
+		return "alice", prdomain.ReviewSubmitted{Repo: "acme/api", Number: number, State: prdomain.Approved}
+	case 4:
+		return "bob", prdomain.PREnqueued{Repo: "acme/queued", Number: number}
+	case 5, 6:
+		return "bob", prdomain.PREnqueued{Repo: "acme/checked", Number: number}
+	case 7:
+		return "bob", prdomain.PRDequeued{Repo: []string{"acme/queued", "acme/checked"}[r.IntN(2)], Number: number}
+	case 8, 9:
+		return "bob", prdomain.WorkflowRunRequested{Repo: "acme/api", Path: ".github/workflows/ci.yml", Name: "CI", Event: "push", SHA: h.sha, Branch: "b0", Title: "CI", Jobs: h.plan()}
+	case 10, 11:
+		job := prdomain.CheckRunUpdated{Repo: "acme/api", Run: ids.Child(run+1, 1), Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r"}}
+		if r.IntN(2) == 0 {
+			job.Status, job.Conclusion = prdomain.CheckCompleted, prdomain.ConclusionSuccess
+		}
+		return orgdomain.ActionsBot, job
+	case 12:
+		return "bob", prdomain.WorkflowRunCancelRequested{Repo: "acme/api", Run: ids.Child(run, 2)}
+	default:
+		return "alice", prdomain.PRClosed{Repo: "acme/" + []string{"api", "queued"}[r.IntN(2)], Number: number}
+	}
+}
+
+// TestASavedLogLoads is the property over what GitHub's twin makes itself too: merges
+// (auto-merge), the queueing of jobs, the landing and timing out of merge groups, the
+// limits of a workflow run, and, in a run more, attempts at webhook deliveries.
+func TestASavedLogLoads(t *testing.T) {
+	t.Parallel()
+	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(app.Close)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	seed, sha := savedWorld(t, start, app.URL)
+	image := imageAt(t, start.Add(time.Hour), seed) // spares each twin the seed's ticks
+	h := &happenings{sha: sha, made: map[eventlog.Type]bool{}}
+	property := controltest.SavedLogs{
+		Runs: 10, Start: start.Add(time.Hour), Seed: seed,
+		New: func(clk *clock.Clock, seed io.Reader) (controltest.Running, error) {
+			tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed, From: image})
+			if err != nil {
+				return controltest.Running{}, fmt.Errorf("new: %w", err)
+			}
+			return controltest.Running{Shell: tw.Shell}, nil
+		},
+		Next: h.next,
+	}
+	property.Test(t)
+
+	property.Runs = 1
+	property.New = func(clk *clock.Clock, seed io.Reader) (controltest.Running, error) {
+		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed, Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))})
+		if err != nil {
+			return controltest.Running{}, fmt.Errorf("new: %w", err)
+		}
+		return controltest.Running{Shell: tw.Shell, Work: func() error {
+			_, err := tw.Deliver(t.Context(), twin.DeliverOptions{})
+			return err //nolint:wrapcheck // for the test to see
+		}}, nil
+	}
+	property.Test(t)
+	for _, typ := range []eventlog.Type{
+		prdomain.TypePRMerged, prdomain.TypeMergeGroupMerged, prdomain.TypeMergeGroupTimedOut, prdomain.TypeCheckRunCreated, "webhook_delivery_attempted",
+	} {
+		if !h.made[typ] {
+			t.Errorf("no run made a %s", typ)
+		}
+	}
+}

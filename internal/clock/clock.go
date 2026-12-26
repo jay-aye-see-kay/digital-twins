@@ -35,6 +35,9 @@ var (
 	// ErrPrecision means a time or duration isn't a whole number of seconds
 	// (or a time is the zero time).
 	ErrPrecision = errors.New("must be a whole number of seconds")
+	// ErrRange means a time JSON can't hold: its year in UTC isn't one of 0 to 9999.
+	// An event recorded then couldn't be read back.
+	ErrRange = errors.New("must be in the years 0 to 9999, in UTC")
 	// ErrWallClock means a wall clock was asked to be set or advanced.
 	ErrWallClock = errors.New("a wall clock cannot be set or advanced")
 )
@@ -130,10 +133,16 @@ func (c *Clock) Now() time.Time {
 }
 
 // Advance moves a Step clock on by its step. It is what the event log calls
-// after a stamped event was recorded, and does nothing in the other modes.
+// after a stamped event was recorded, and does nothing in the other modes. The last
+// second of the year 9999 is as far as it goes: the events after are all then.
 func (c *Clock) Advance() {
-	if c.mode == Step {
-		c.now = c.now.Add(c.step)
+	if c.mode != Step {
+		return
+	}
+	if next := c.now.Add(c.step); eventlog.Holds(next) {
+		c.now = next
+	} else {
+		c.now = time.Date(9999, time.December, 31, 23, 59, 59, 0, time.UTC)
 	}
 }
 
@@ -168,16 +177,23 @@ func (c *Clock) AdvanceBy(d time.Duration) error {
 	if d%time.Second != 0 {
 		return fmt.Errorf("advance by %s: %w", d, ErrPrecision)
 	}
-	c.now = c.now.Add(d)
+	next := c.now.Add(d)
+	if !eventlog.Holds(next) {
+		return fmt.Errorf("advance by %s: %w", d, ErrRange)
+	}
+	c.now = next
 	return nil
 }
 
-// wholeSeconds checks t is a real time with no sub-second part, and returns it
-// in UTC. Rejecting a fraction, rather than truncating it, means a typo in a
+// wholeSeconds checks t is a real time that JSON holds, with no sub-second part, and
+// returns it in UTC. Rejecting a fraction, rather than truncating it, means a typo in a
 // fixture or request fails instead of silently moving the clock.
 func wholeSeconds(t time.Time) (time.Time, error) {
 	if t.IsZero() || t.Nanosecond() != 0 {
 		return time.Time{}, fmt.Errorf("%w: %s", ErrPrecision, t.Format(time.RFC3339Nano))
+	}
+	if !eventlog.Holds(t) {
+		return time.Time{}, fmt.Errorf("%w: %s", ErrRange, t.Format(time.RFC3339))
 	}
 	return t.UTC(), nil
 }
