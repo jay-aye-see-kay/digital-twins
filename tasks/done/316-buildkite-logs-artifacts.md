@@ -57,3 +57,5 @@ Card K6 of [Buildkite cards](../backlog/buildkite-cards.md); the design is [the 
 - 317, Actions' logs: `joblog.Reader` reads a log kept in pieces without holding it, and would have to move to the engine to be shared.
 
 **Least sure**: what a log answers before its job starts (K43); which lines make `header_times`; which variables `env` has beyond the example (K44); that a pipeline's own `agents` don't reach uploaded steps (K41).
+
+`mise run verify` exit 0, `mise run gen:check` exit 0, `mise run contracts` 221 of 221. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. The race detector passed on the server, `joblog` and the command. Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: pages of `buildkite.com/docs` only.
