@@ -47,11 +47,17 @@ type entry struct {
 // enter is a request whose caller may do the action to the package, or the answer
 // if they may not. Call it in every Decide: nothing is kept from the one before.
 func (h *handler) enter(r *http.Request, a asked, action pkgproj.Action) (entry, registry.Answer, error) {
+	n, bad := a.parse()
 	cred, refused, err := h.bearer(r)
+	if errors.Is(err, auth.ErrBadCredentials) {
+		refused, err = badToken, nil
+		if bad == nil && action == pkgproj.Pull {
+			refused, err = h.badTokenOn(r.Context(), n)
+		}
+	}
 	if err != nil || refused != nil {
 		return entry{}, refused, err
 	}
-	n, bad := a.parse()
 	if bad == nil {
 		err = h.twin.Packages().Authorise(r.Context(), cred, pkgproj.ViaRegistry, action, n)
 	} else if err = pkgproj.Allows(cred, pkgproj.ViaRegistry, action); err == nil { // a token is looked at first
@@ -78,7 +84,29 @@ func (h *handler) read(w http.ResponseWriter, r *http.Request, a asked, decide f
 	})
 }
 
-// bearer is whose token the request has: nobody's if it has no Authorization.
+// badToken is the twin's own refusal of a token that nobody issued, or that has
+// ended, where GitHub's isn't known.
+func badToken(w http.ResponseWriter, r *http.Request) {
+	unbuilt("a token that nobody issued, or that has ended (K16)")(w, r)
+}
+
+// badTokenOn is the answer to a read of a package with such a token. For one that
+// anybody may read it is GitHub's (captured, for a packument and a token nobody
+// issued: registries 035 to 037). Any other gets the one refusal, there or not: a
+// bad token learns nothing of what is private.
+func (h *handler) badTokenOn(ctx context.Context, n pkgdomain.Name) (registry.Answer, error) {
+	err := h.twin.Packages().Authorise(ctx, auth.Credential{}, pkgproj.ViaRegistry, pkgproj.Pull, n)
+	switch {
+	case err == nil, errors.Is(err, pkgproj.ErrAnonymous): // it is public
+		return failure(http.StatusUnauthorized, "unauthenticated: User cannot be authenticated with the token provided."), nil
+	case errors.Is(err, pkgproj.ErrNotFound):
+		return badToken, nil
+	}
+	return nil, err //nolint:wrapcheck // it says it was reading a package's access
+}
+
+// bearer is whose token the request has: nobody's if it has no Authorization. The
+// error is auth.ErrBadCredentials for one that nobody issued or that has ended.
 func (h *handler) bearer(r *http.Request) (auth.Credential, registry.Answer, error) {
 	header := r.Header.Get("Authorization")
 	if header == "" {
@@ -90,8 +118,6 @@ func (h *handler) bearer(r *http.Request) (auth.Credential, registry.Answer, err
 	}
 	c, err := h.authn.Credential(r.Context(), strings.TrimSpace(token))
 	switch {
-	case errors.Is(err, auth.ErrBadCredentials):
-		return auth.Credential{}, unbuilt("a token that nobody issued, or that has ended (K16)"), nil
 	case errors.Is(err, auth.ErrSuspended):
 		return auth.Credential{}, failure(http.StatusNotImplemented, auth.SuspendedMessage()), nil
 	case err != nil:
@@ -111,7 +137,9 @@ func refusal(err error, a asked) (registry.Answer, error) {
 		// Remembered, with no source read (K14).
 		return failure(http.StatusForbidden, "Permission permission_denied: The token provided does not match expected scopes."), nil
 	case errors.Is(err, pkgproj.ErrAnonymous):
-		// Remembered too. That a write needs a token is GitHub's guide's.
+		// Captured for a public package's packument (registries 031 to 033), and
+		// believed for its tarball and dist-tags, and for a write, which GitHub's
+		// guide says needs a token.
 		return failure(http.StatusUnauthorized, "authentication token not provided"), nil
 	case errors.Is(err, pkgproj.ErrRole):
 		return mayNotWrite, nil

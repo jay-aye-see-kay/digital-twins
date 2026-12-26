@@ -155,6 +155,31 @@ func (heldBody) Close() error             { return nil }
 // then on, so what happens to the package meanwhile doesn't end the stream, and
 // only the Answer closes it. The error is blob's, ErrMissing among them.
 func Blob(store *blob.Store, d digest.Digest, header http.Header) (Answer, error) {
+	return stored(store, d, header, http.ServeContent)
+}
+
+// Whole is Blob for what isn't given in parts: it says nothing of ranges, and one
+// that is asked for gets all of it, as HTTP lets a server do.
+func Whole(store *blob.Store, d digest.Digest, header http.Header) (Answer, error) {
+	return stored(store, d, header, func(w http.ResponseWriter, r *http.Request, name string, modified time.Time, content io.ReadSeeker) {
+		r = r.Clone(r.Context())
+		r.Header.Del("Range")
+		http.ServeContent(unranged{w}, r, name, modified, content)
+	})
+}
+
+// unranged is an answer without the Accept-Ranges that http.ServeContent sets.
+type unranged struct{ http.ResponseWriter }
+
+func (w unranged) WriteHeader(status int) {
+	w.Header().Del("Accept-Ranges")
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func stored(
+	store *blob.Store, d digest.Digest, header http.Header,
+	serve func(http.ResponseWriter, *http.Request, string, time.Time, io.ReadSeeker),
+) (Answer, error) {
 	f, err := store.Open(d)
 	if err != nil {
 		return nil, fmt.Errorf("open a blob: %w", err)
@@ -162,6 +187,6 @@ func Blob(store *blob.Store, d digest.Digest, header http.Header) (Answer, error
 	return func(w http.ResponseWriter, r *http.Request) {
 		defer f.Close() //nolint:errcheck // a read-only file
 		maps.Copy(w.Header(), header)
-		http.ServeContent(w, r, "", time.Time{}, f)
+		serve(w, r, "", time.Time{}, f)
 	}, nil
 }

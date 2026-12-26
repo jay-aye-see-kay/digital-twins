@@ -25,8 +25,8 @@ import (
 
 const (
 	fresh        = "acme/new" // which isn't there yet
-	saysRange    = `{"errors":[{"code":"RANGE_INVALID","message":"invalid content range"}]}`
-	saysSize     = `{"errors":[{"code":"SIZE_INVALID","message":"provided length did not match content length"}]}`
+	saysRange    = `{"errors":[{"code":"RANGE_INVALID","message":"invalid content range"}]}` + "\n"
+	saysSize     = `{"errors":[{"code":"SIZE_INVALID","message":"provided length did not match content length"}]}` + "\n"
 	notByTheTwin = "not implemented by the twin"
 )
 

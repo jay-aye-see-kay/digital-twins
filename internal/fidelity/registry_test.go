@@ -213,26 +213,27 @@ func takePull(k *taker) (sender, string) {
 	alpha(http.MethodGet, githubContainer+"/v2/", nil)
 
 	k.note("reads: pulling")
+	image := [2]string{"accept", ociManifest}
 	alpha(http.MethodGet, repo+"/manifests/1.0", nil, [2]string{"accept", "application/vnd.oci.image.index.v1+json"})
-	alpha(http.MethodHead, repo+"/manifests/1.1", nil)
+	alpha(http.MethodHead, repo+"/manifests/1.1", nil, image)
 	alpha(http.MethodGet, repo+"/manifests/nothing", nil)
-	alpha(http.MethodGet, repo+"/manifests/1.1", nil)
-	var image struct {
+	alpha(http.MethodGet, repo+"/manifests/1.1", nil, image)
+	var pulled struct {
 		Layers []struct {
 			Digest string `json:"digest"`
 		} `json:"layers"`
 	}
-	if err := json.Unmarshal(k.last.Body.Bytes(), &image); err != nil || len(image.Layers) == 0 {
+	if err := json.Unmarshal(k.last.Body.Bytes(), &pulled); err != nil || len(pulled.Layers) == 0 {
 		k.t.Fatalf("no image: %v %d %s", err, k.last.Code, k.last.Body)
 	}
-	layer := repo + "/blobs/" + image.Layers[0].Digest
+	layer := repo + "/blobs/" + pulled.Layers[0].Digest
 	alpha(http.MethodHead, layer, nil)
 	alpha(http.MethodGet, layer, nil)
 	k.send("anon", "", "", http.MethodGet, k.location(), nil)
 	alpha(http.MethodGet, repo+"/tags/list?n=1", nil)
-	alpha(http.MethodGet, repo+"/referrers/"+image.Layers[0].Digest, nil)
+	alpha(http.MethodGet, repo+"/referrers/"+pulled.Layers[0].Digest, nil)
 	alpha(http.MethodGet, githubContainer+"/v2/_catalog", nil) // refused by name (K11)
-	return alpha, image.Layers[0].Digest
+	return alpha, pulled.Layers[0].Digest
 }
 
 // takePush pushes an image to the package takePull pulled from.
@@ -255,7 +256,7 @@ func takePush(k *taker, alpha sender, mounted string) {
 		"  \"config\": {\"mediaType\": \"application/vnd.oci.image.config.v1+json\", \"digest\": %q, \"size\": %d}\n}\n",
 		ociManifest, len(bytesOf), digestOf(bytesOf), digestOf(config), len(config))
 	alpha(http.MethodPut, repo+"/manifests/2.0", manifest, [2]string{"content-type", ociManifest})
-	alpha(http.MethodGet, repo+"/manifests/"+digestOf(manifest), nil)
+	alpha(http.MethodGet, repo+"/manifests/"+digestOf(manifest), nil, [2]string{"accept", ociManifest})
 	alpha(http.MethodGet, repo+"/blobs/"+digestOf(config), nil)
 	k.send("anon", "", "", http.MethodGet, k.location(), nil)
 	alpha(http.MethodDelete, repo+"/manifests/2.0", nil)

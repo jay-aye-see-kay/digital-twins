@@ -19,10 +19,11 @@ import (
 )
 
 const (
-	saysWrite    = `{"error":"Permission permission_denied: write_package"}`
-	saysExists   = `{"error":"Cannot publish over existing version"}`
-	saysNoToken  = `{"error":"authentication token not provided"}`
-	saysTooLarge = `{"error":"an npm package's tarball must be smaller than 256 MB"}`
+	saysWrite    = `{"error":"Permission permission_denied: write_package"}` + "\n"
+	saysExists   = `{"error":"Cannot publish over existing version"}` + "\n"
+	saysNoToken  = `{"error":"authentication token not provided"}` + "\n"
+	saysBadToken = `{"error":"unauthenticated: User cannot be authenticated with the token provided."}` + "\n"
+	saysTooLarge = `{"error":"an npm package's tarball must be smaller than 256 MB"}` + "\n"
 )
 
 // publishFixture is the body that npm 11.19.1 (node 24.22.3) sent for `npm publish`
@@ -110,7 +111,7 @@ func TestConsumerPublishesToNPM(t *testing.T) {
 	}
 
 	before = f.twin.Status().Seq
-	if a := f.put(at(world.NPMLabel), "alice-publishes", sent); a.status != http.StatusConflict || a.body != saysExists || a.header.Get("Content-Type") != "text/plain" {
+	if a := f.put(at(world.NPMLabel), "alice-publishes", sent); a.status != http.StatusConflict || a.body != saysExists || a.header.Get("Content-Type") != "text/plain; charset=utf-8" {
 		t.Errorf("the same version again: %s", a)
 	}
 	if after := f.twin.Status().Seq; after != before {

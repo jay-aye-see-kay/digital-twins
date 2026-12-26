@@ -43,12 +43,12 @@ const (
 
 const (
 	mediaJSON  = "application/json"
-	mediaText  = "text/plain"
-	mediaBytes = "application/octet-stream" // a blob's, whatever it is (believed)
+	mediaText  = "text/plain; charset=utf-8"
+	mediaBytes = "application/octet-stream" // a blob's, whatever it is, and its redirect's (captured: registries 018, 019, 021)
 )
 
 // Two of the constant headers, which a repository's 401 and the 403 of a bearer
-// nobody issued don't have (observed).
+// nobody issued don't have (observed), nor the catalog's 401 with no token.
 const (
 	apiVersionHeader = "Docker-Distribution-Api-Version"
 	strictHeader     = "Strict-Transport-Security"
@@ -74,9 +74,8 @@ func New(t *twin.Twin, url string) http.Handler {
 			Header: http.Header{
 				"Server":         {"github.com"},
 				apiVersionHeader: {"registry/2.0"},
-				// The API's value. ghcr's is another (captured: registries 002),
-				// to change: tasks/backlog/registry-probe-behaviour.md.
-				strictHeader: {"max-age=31536000; includeSubdomains; preload"},
+				// Not the API's value (captured: registries 002).
+				strictHeader: {"max-age=63072000; includeSubDomains; preload"},
 			},
 			Fail: func(w http.ResponseWriter, message string) {
 				writeError(w, http.StatusInternalServerError, codeUnknown, message)
@@ -135,6 +134,8 @@ func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 		h.tokenRoute(w, r)
 	case r.URL.Path == "/v2/" && reads:
 		h.origin.Run(w, r, h.base)
+	case r.URL.Path == "/v2/_catalog" && r.Method == http.MethodGet:
+		h.origin.Run(w, r, h.catalog)
 	case strings.HasPrefix(r.URL.Path, registry.BlobsPath) && reads:
 		h.origin.Run(w, r, h.ticketed)
 	case noDigestPath.MatchString(r.URL.Path) && reads:
@@ -159,7 +160,8 @@ func (h *handler) route(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// notFoundPage is ghcr's answer to a path its router doesn't have (observed).
+// notFoundPage is ghcr's answer to a path its router doesn't have (observed; its
+// charset believed). Whether it ends in a newline wasn't noted.
 func notFoundPage(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", mediaText)
 	w.WriteHeader(http.StatusNotFound)
@@ -200,6 +202,8 @@ func writeErrorAs(w http.ResponseWriter, media string, status int, code, message
 	}{[]item{{code, message}}})
 }
 
+// write answers with a body and the newline that ends ghcr's: each is a byte longer
+// than its JSON (captured: registries 002, 005, 007), which is believed to be that.
 func write(w http.ResponseWriter, media string, status int, body any) {
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -207,5 +211,5 @@ func write(w http.ResponseWriter, media string, status int, body any) {
 	}
 	w.Header().Set("Content-Type", media)
 	w.WriteHeader(status)
-	_, _ = w.Write(data) // the client is gone
+	_, _ = w.Write(append(data, '\n')) // the client is gone
 }

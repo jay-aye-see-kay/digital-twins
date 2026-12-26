@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/opencontainers/go-digest"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/container"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
@@ -152,11 +153,20 @@ func signIn(t *testing.T, registry *httptest.Server, token, repository, actions 
 
 func pullManifest(t *testing.T, registry *httptest.Server, bearer, repository, reference string) reply {
 	t.Helper()
-	r := fromRegistry(t, registry, fmt.Sprintf("/v2/%s/manifests/%s", repository, reference), func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+bearer) })
+	r := fromRegistry(t, registry, fmt.Sprintf("/v2/%s/manifests/%s", repository, reference), pulls(bearer))
 	if r.status != http.StatusOK {
 		t.Fatalf("%s: %d %s", reference, r.status, r.body)
 	}
 	return r
+}
+
+// pulls signs a pull of an image's manifest, whose type the registry has to be
+// asked for.
+func pulls(bearer string) func(*http.Request) {
+	return func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		r.Header.Set("Accept", ocispec.MediaTypeImageManifest)
+	}
 }
 
 func fromRegistry(t *testing.T, registry *httptest.Server, path string, sign func(*http.Request)) reply {
