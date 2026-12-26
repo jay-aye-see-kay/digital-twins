@@ -585,8 +585,11 @@ _registry_send() { # <persona> <method> <url> <label> <signed, or nothing>
   _REGISTRY_LOCATIONS[$CAPTURE_N]=$location
   CAPTURE_STATUS=$(_of "$doc" .status)
   [ "$2" = HEAD ] || CAPTURE_SHA256=$(printf '%s' "$raw" | base64 -d | tail -c "+$(($(_of "$doc" .head_bytes) + 1))" | openssl dgst -sha256 -r | cut -d' ' -f1)
-  local saved
-  saved=$(_of "$doc" .saved | jq -f "$_CAPTURE_LIB/redact.jq") || exit 1
+  # What has the digest it goes by was fixed when it was pushed, so no address in
+  # it is the caller's. The hash is the one made here, of the exact bytes.
+  local saved pushed
+  pushed=$(_of "$doc" --arg digest "sha256:$CAPTURE_SHA256" '.digests | any(. == $digest)') || exit 1
+  saved=$(_of "$doc" .saved | jq --argjson pushed "$pushed" -f "$_CAPTURE_LIB/redact.jq") || exit 1
   _registry_clean "$saved"
   printf '%s\n' "$saved" >"$CAPTURE_FILE"
   jq .response.body "$CAPTURE_FILE" >"$CAPTURE_LAST"

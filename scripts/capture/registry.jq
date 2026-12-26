@@ -82,8 +82,19 @@ def answer($skipped):
     else {status: $status, body: $rest, head_bytes: ($skipped + $i + 4),
           headers: ($lines[1:] | map(capture("^(?<n>[^:]+):[ ]?(?<v>.*)$") | [(.n | ascii_downcase), .v]))} end;
 
+# content_digests($url): of an answer, the digests that what was pushed would
+# have: the one its URL asks for, and the one it says it has. They are claims,
+# for lib.sh to hold against the body's bytes. An error was never pushed, so it
+# has none, whatever it says.
+def content_digests($url):
+  if .status != 200 then [] else
+    [($url | (try url_parts catch null) | .path // "" | split("/") | last // "" | gsub("%3[Aa]"; ":")),
+     (.headers[] | select(.[0] == "docker-content-digest") | .[1])]
+    | map(select(test("^sha256:[0-9a-f]{64}$"))) | unique end;
+
 # exchange: from {meta, url, raw (base64), secrets} to {saved, status, location,
-# token, secrets, head_bytes}. saved is the file's; the rest stays in memory.
+# token, secrets, head_bytes, digests}. saved is the file's; the rest stays in
+# memory.
 def exchange:
   .meta as $m | .url as $url
   | (.raw | @base64d | answer(0)) as $a
@@ -96,6 +107,7 @@ def exchange:
       + (if $m.signed then $url | url_secrets else [] end)
       + (if $redirects and $location then $location | url_secrets else [] end)) | unique) as $secrets
   | {status: $a.status, head_bytes: $a.head_bytes, token: $token, secrets: $secrets,
+     digests: ($a | content_digests($url)),
      location: (if $redirects then $location else null end),
      saved: {
        kind: "exchange", captured_at: $m.at, persona: $m.persona,
