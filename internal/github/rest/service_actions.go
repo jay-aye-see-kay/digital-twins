@@ -33,7 +33,13 @@ func (s *service) ActionsGetWorkflowRun(ctx context.Context, params oas.ActionsG
 	if err != nil {
 		return nil, actionsReadError(x, err)
 	}
-	return represented[oas.WorkflowRun](s.workflowRunObj(ctx, x, v, r, suite, exclude == nil || !*exclude))
+	var pulls []prproj.Pull
+	if exclude == nil || !*exclude {
+		if pulls, err = s.pulls.WorkflowRunPulls(ctx, v, suite); err != nil {
+			return nil, fmt.Errorf("workflow run pull requests: %w", err)
+		}
+	}
+	return represented[oas.WorkflowRun](s.workflowRunObj(ctx, x, v, r, suite, pulls))
 }
 
 // ActionsGetJobForWorkflowRun is GET /repos/{owner}/{repo}/actions/jobs/{job_id}.

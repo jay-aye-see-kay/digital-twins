@@ -5540,6 +5540,99 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/actions/runs": {
+      "get": {
+        "summary": "List workflow runs for a repository",
+        "description": "Lists all workflow runs for a repository. You can use parameters to narrow the list of results. For more information about using parameters, see [Parameters](https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters).\n\nAnyone with read access to the repository can use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.\n\nThis endpoint will return up to 1,000 results for each search when using the following parameters: `actor`, `branch`, `check_suite_id`, `created`, `event`, `head_sha`, `status`.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/list-workflow-runs-for-repo",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/workflow-runs#list-workflow-runs-for-a-repository"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/actor"
+          },
+          {
+            "$ref": "#/components/parameters/workflow-run-branch"
+          },
+          {
+            "$ref": "#/components/parameters/event"
+          },
+          {
+            "$ref": "#/components/parameters/workflow-run-status"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/created"
+          },
+          {
+            "$ref": "#/components/parameters/exclude-pull-requests"
+          },
+          {
+            "$ref": "#/components/parameters/workflow-run-check-suite-id"
+          },
+          {
+            "$ref": "#/components/parameters/workflow-run-head-sha"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total_count",
+                    "workflow_runs"
+                  ],
+                  "properties": {
+                    "total_count": {
+                      "type": "integer"
+                    },
+                    "workflow_runs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/workflow-run"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "304": {
+            "$ref": "#/components/responses/not_modified"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "workflow-runs"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/actions/runs/{run_id}": {
       "get": {
         "summary": "Get a workflow run",
@@ -5586,6 +5679,224 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/actions/runs/{run_id}/artifacts": {
+      "get": {
+        "summary": "List workflow run artifacts",
+        "description": "Lists artifacts for a workflow run.\n\nAnyone with read access to the repository can use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/list-workflow-run-artifacts",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/artifacts#list-workflow-run-artifacts"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/run-id"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/artifact-name"
+          },
+          {
+            "$ref": "#/components/parameters/direction"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total_count",
+                    "artifacts"
+                  ],
+                  "properties": {
+                    "total_count": {
+                      "type": "integer"
+                    },
+                    "artifacts": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/artifact"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "artifacts"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/runs/{run_id}/jobs": {
+      "get": {
+        "summary": "List jobs for a workflow run",
+        "description": "Lists jobs for a workflow run. You can use parameters to narrow the list of results. For more information\nabout using parameters, see [Parameters](https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters).\n\nAnyone with read access to the repository can use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/list-jobs-for-workflow-run",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/run-id"
+          },
+          {
+            "name": "filter",
+            "description": "Filters jobs by their `completed_at` timestamp. `latest` returns jobs from the most recent execution of the workflow run. `all` returns all jobs for a workflow run, including from old executions of the workflow run.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total_count",
+                    "jobs"
+                  ],
+                  "properties": {
+                    "total_count": {
+                      "type": "integer"
+                    },
+                    "jobs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/job"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "workflow-jobs"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/workflows": {
+      "get": {
+        "summary": "List repository workflows",
+        "description": "Lists the workflows in a repository.\n\nAnyone with read access to the repository can use this endpoint.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/list-repo-workflows",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/workflows#list-repository-workflows"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total_count",
+                    "workflows"
+                  ],
+                  "properties": {
+                    "total_count": {
+                      "type": "integer"
+                    },
+                    "workflows": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/workflow"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "workflows"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/actions/workflows/{workflow_id}": {
       "get": {
         "summary": "Get a workflow",
@@ -5626,6 +5937,99 @@
           "enabledForGitHubApps": true,
           "category": "actions",
           "subcategory": "workflows"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs": {
+      "get": {
+        "summary": "List workflow runs for a workflow",
+        "description": "List all workflow runs for a workflow. You can replace `workflow_id` with the workflow file name. For example, you could use `main.yaml`. You can use parameters to narrow the list of results. For more information about using parameters, see [Parameters](https://docs.github.com/rest/guides/getting-started-with-the-rest-api#parameters).\n\nAnyone with read access to the repository can use this endpoint\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.\n\nThis endpoint will return up to 1,000 results for each search when using the following parameters: `actor`, `branch`, `check_suite_id`, `created`, `event`, `head_sha`, `status`.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/list-workflow-runs",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/workflow-id"
+          },
+          {
+            "$ref": "#/components/parameters/actor"
+          },
+          {
+            "$ref": "#/components/parameters/workflow-run-branch"
+          },
+          {
+            "$ref": "#/components/parameters/event"
+          },
+          {
+            "$ref": "#/components/parameters/workflow-run-status"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/page"
+          },
+          {
+            "$ref": "#/components/parameters/created"
+          },
+          {
+            "$ref": "#/components/parameters/exclude-pull-requests"
+          },
+          {
+            "$ref": "#/components/parameters/workflow-run-check-suite-id"
+          },
+          {
+            "$ref": "#/components/parameters/workflow-run-head-sha"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "total_count",
+                    "workflow_runs"
+                  ],
+                  "properties": {
+                    "total_count": {
+                      "type": "integer"
+                    },
+                    "workflow_runs": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/workflow-run"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "workflow-runs"
         }
       }
     },
@@ -25037,10 +25441,26 @@
           "type": "integer"
         }
       },
+      "actor": {
+        "name": "actor",
+        "description": "Returns someone's workflow runs. Use the login for the user who created the `push` associated with the check suite or workflow run.",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
       "app-slug": {
         "name": "app_slug",
         "in": "path",
         "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "artifact-name": {
+        "name": "name",
+        "description": "The name field of an artifact. When specified, only artifacts with this name will be returned.",
+        "in": "query",
         "schema": {
           "type": "string"
         }
@@ -25120,6 +25540,14 @@
         },
         "x-multi-segment": true
       },
+      "created": {
+        "name": "created",
+        "description": "Returns workflow runs created within the given date-time range. For more information on the syntax, see \"[Understanding the search syntax](https://docs.github.com/search-github/getting-started-with-searching-on-github/understanding-the-search-syntax#query-for-dates).\"",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
       "cursor": {
         "name": "cursor",
         "description": "Used for pagination: the starting delivery from which the page of deliveries is fetched. Refer to the `link` header for the next and previous page cursors.",
@@ -25139,6 +25567,14 @@
       "direction": {
         "name": "direction",
         "description": "The direction to sort the results by.",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "event": {
+        "name": "event",
+        "description": "Returns workflow run triggered by the event you specify. For example, `push`, `pull_request` or `issue`. For more information, see \"[Events that trigger workflows](https://docs.github.com/actions/automating-your-workflow-with-github-actions/events-that-trigger-workflows).\"",
         "in": "query",
         "schema": {
           "type": "string"
@@ -25527,6 +25963,38 @@
         "in": "path",
         "description": "The ID of the workflow. You can also pass the workflow file name as a string.",
         "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "workflow-run-branch": {
+        "name": "branch",
+        "description": "Returns workflow runs associated with a branch. Use the name of the branch of the `push`.",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "workflow-run-check-suite-id": {
+        "name": "check_suite_id",
+        "description": "Returns workflow runs with the `check_suite_id` that you specify.",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "workflow-run-head-sha": {
+        "name": "head_sha",
+        "description": "Only returns workflow runs that are associated with the specified `head_sha`.",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "workflow-run-status": {
+        "name": "status",
+        "description": "Returns workflow runs with the check run `status` or `conclusion` that you specify. For example, a conclusion can be `success` or a status can be `in_progress`. Only GitHub Actions can set a status of `waiting`, `pending`, or `requested`.",
+        "in": "query",
         "schema": {
           "type": "string"
         }
@@ -26742,6 +27210,26 @@
           "deployments": "write",
           "single_file": "read"
         }
+      },
+      "artifact": {
+        "title": "Artifact",
+        "description": "An artifact",
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 5
+          },
+          "name": {
+            "description": "The name of the artifact.",
+            "type": "string",
+            "example": "AdventureWorks.Framework"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ]
       },
       "author-association": {
         "title": "author_association",

@@ -233,11 +233,13 @@
 # ---------------------------------------------------------------- milestone 9
 # Actions (card 296, docs/actions.md): workflow runs, their jobs and workflows. The
 # rest of Actions (settings, secrets, runners, caches, artifacts and concurrency
-# groups) is in no milestone yet.
+# groups) is in no milestone yet, but for a run's artifacts, which gh run view asks
+# of every run (card 305).
 
 9 in    actions/workflows
 9 in    actions/workflow-runs
 9 in    actions/workflow-jobs
+9 in    op:actions/list-workflow-run-artifacts
 9 out   op:actions/get-workflow-usage     | billable time: GitHub is closing it down (docs/actions.md#size)
 9 out   op:actions/get-workflow-run-usage | billable time: GitHub is closing it down (docs/actions.md#size)
 9 later op:actions/get-reviews-for-run    | environments and deployments, a design of their own (docs/actions.md#later)

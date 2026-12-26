@@ -363,7 +363,7 @@ func TestActionsWorkflow(t *testing.T) {
 
 // TestActionsViewers: a private repository's are a 404 to who can't see it or whose
 // token lacks repo, and an App needs actions at read everywhere.
-func TestActionsViewers(t *testing.T) {
+func TestActionsViewers(t *testing.T) { //nolint:funlen // a table of viewers
 	t.Parallel()
 	f := newActionsWorld(t)
 	const app = `{"actor":"alice","type":"app_registered","payload":{"slug":%[1]q,"name":%[1]q,"owner":"acme","url":"https://acme.test/","permissions":%[2]s}}
@@ -380,6 +380,8 @@ func TestActionsViewers(t *testing.T) {
 	const noGrant = "Resource not accessible by integration"
 	for _, id := range []string{
 		fmt.Sprintf("actions/runs/%d", f.run["vault"]), fmt.Sprintf("actions/jobs/%d", f.job["vault/build"]), "actions/workflows/ci.yml",
+		"actions/runs", "actions/workflows/ci.yml/runs", "actions/workflows",
+		fmt.Sprintf("actions/runs/%d/jobs", f.run["vault"]), fmt.Sprintf("actions/runs/%d/artifacts", f.run["vault"]),
 	} {
 		for viewer, want := range map[string]struct {
 			status  int
@@ -405,7 +407,8 @@ func TestActionsViewers(t *testing.T) {
 			t.Errorf("%s accepts the permissions %q", id, got)
 		}
 	}
-	for _, path := range []string{f.runPath("queued"), f.jobPath("queued/build"), workflowPath} {
+	for _, path := range []string{f.runPath("queued"), f.jobPath("queued/build"), workflowPath,
+		"/repos/acme/api/actions/runs?status=queued", workflowPath + "/runs", f.runPath("queued") + "/jobs", f.runPath("queued") + "/artifacts"} {
 		for viewer, status := range map[string]int{
 			"": http.StatusOK, "token:erin-token": http.StatusOK, "token:rita-public": http.StatusOK,
 			"token:reader-token": http.StatusOK, "token:checker-token": http.StatusForbidden,

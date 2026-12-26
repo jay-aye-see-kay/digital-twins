@@ -329,7 +329,7 @@ func equal[T comparable](g *ghViewer, what string, got, want T) {
 // ghCases are card 041's table: the everyday read commands, and what each
 // must do for viewer g.
 func ghCases(g *ghViewer) []ghCase {
-	return slices.Concat(authAndRepoCases(g), cloneCases(g), pullCases(g), checkCases(g), notImplementedCases())
+	return slices.Concat(authAndRepoCases(g), cloneCases(g), pullCases(g), checkCases(g), runCases(g), notImplementedCases())
 }
 
 const (

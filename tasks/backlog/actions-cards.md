@@ -1,6 +1,6 @@
 # Actions cards
 
-[GitHub Actions](../../docs/actions.md) is the design each of these builds and updates, and its [decisions](../../docs/actions.md#decisions-to-make) are the owner's to accept first. In order, for the main session to number. Card 271 made the list. Card 1 is done, as [296](../done/296-actions-run-plans.md), and card 2, as [300](../done/300-read-actions-runs.md).
+[GitHub Actions](../../docs/actions.md) is the design each of these builds and updates, and its [decisions](../../docs/actions.md#decisions-to-make) are the owner's to accept first. In order, for the main session to number. Card 271 made the list. Card 1 is done, as [296](../done/296-actions-run-plans.md), card 2, as [300](../done/300-read-actions-runs.md), and card 4, as [305](../done/305-list-actions-runs.md).
 
 Every card also: reads again the pages its rules marked M come from, and corrects the label; takes its refusals from the design's open questions by number; registers a [contract](../../docs/contracts.md) for the workflow it serves; and ends with `mise run verify`. Card 1 moves the scope.
 

@@ -2,21 +2,24 @@ package graphql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"path"
 	"strconv"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // GitHub Actions' workflow runs, workflows and job steps (card 146,
 // docs/checks.md), from Actions' check suites and runs. Believed from the
-// pinned schema's docs: no capture has one yet (card 147). Workflow.runs
-// and WorkflowRun's deployment and file fields are the Actions milestone's.
+// pinned schema's docs: no capture has one yet (card 147). WorkflowRun's
+// deployment and file fields are the Actions milestone's.
 
 // actionsJobPath is an Actions job's page: GitHub's check run of a job is
 // the job, under its workflow run (believed).
@@ -53,6 +56,38 @@ func workflowRunModel(w prproj.WorkflowRun, suite *model.CheckSuite) *model.Work
 		CreatedAt: suite.CreatedAt, UpdatedAt: suite.UpdatedAt,
 		ResourcePath: p, URL: webURL + strings.TrimPrefix(p, "/"),
 	}
+}
+
+func (r *Resolver) Workflow() exec.WorkflowResolver { return workflowResolver{r: r} }
+
+type workflowResolver struct {
+	UnimplementedWorkflow
+	r *Resolver
+}
+
+// Runs are the workflow's runs, by when they were created, newest first unless
+// asked otherwise (the schema's default), ties by ID (docs/actions.md#the-lists).
+func (wr workflowResolver) Runs(ctx context.Context, obj *model.Workflow, after, before *string, first, last *int, orderBy *model.WorkflowRunOrder) (*model.WorkflowRunConnection, error) {
+	kind, repoID, id, err := ids.ParseRepoNode(obj.ID)
+	if err != nil || kind != ids.Workflow {
+		return nil, fmt.Errorf("%w: %q is not a workflow's node ID", ErrUnexpected, obj.ID)
+	}
+	oldest := orderBy != nil && orderBy.Direction == model.OrderDirectionAsc
+	return serveConn(ctx, prArgs(first, last, after, before, "runs"), false,
+		func(p projection.PageArgs) (projection.Paged[prproj.CheckSuite], error) {
+			runs, err := wr.r.pulls.WorkflowRuns(ctx, viewerOf(ctx), repoID, prproj.WorkflowRunFilter{WorkflowID: id}, oldest, p)
+			if errors.Is(err, prproj.ErrNotFound) {
+				err = fail(err, "Could not resolve to a Workflow.")
+			}
+			return runs, err
+		},
+		plainConn[model.WorkflowRunEdge, model.WorkflowRunConnection](func(s prproj.CheckSuite) (*model.WorkflowRun, error) {
+			m, err := checkSuiteModel(s)
+			if err != nil {
+				return nil, err
+			}
+			return m.WorkflowRun, nil
+		}))
 }
 
 // Steps are an Actions job's steps by number, with positional cursors;
