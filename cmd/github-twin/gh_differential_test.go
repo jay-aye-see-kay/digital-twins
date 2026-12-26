@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 )
 
 // gh against the lab, GitHub's side and the twin's (card 045).
@@ -96,6 +98,9 @@ func TestGhDifferential(t *testing.T) {
 			t.Skipf("%s is not on PATH", tool)
 		}
 	}
+	const module = "github.com/jay-aye-see-kay/digital-twins/"
+	testinput.Files(t, "../../scripts/gh-differential.sh")
+	testinput.Built(t, module+"cmd/fidelity", module+"cmd/github-twin")
 	recorded, err := filepath.Abs("testdata/gh-differential")
 	if err != nil {
 		t.Fatal(err)

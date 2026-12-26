@@ -45,7 +45,7 @@ A body whose own bytes have the digest it was asked for by, or that its answer n
 
 **Left for 219**: a body is still saved as parsed JSON, without its spacing, and a URL's query, a token and (if asked) an email are still redacted in it. Content that has one of those can't be checked against its digest from the file; the note of `CAPTURE_SHA256` can say it matched.
 
-**Found**: [the capture tests can pass from Go's cache](../backlog/capture-tests-cached.md) when only a script changed. The runs above were with `-count=1`.
+**Found**: the capture tests can pass from Go's cache when only a script changed ([card 289](289-evidence-tidy-ups.md)). The runs above were with `-count=1`.
 
 The card doesn't change what the agreement suite selects, samples or skips.
 

@@ -1,0 +1,63 @@
+// Package testinput tells go test what a test's child processes read, so that a
+// change to it runs the test again. go test reuses a result while what the test
+// binary itself opened is unchanged, and sees nothing of what a script it ran
+// opened (docs/tools-and-shipping.md#how-the-checks-run).
+package testinput
+
+import (
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// Files are files a script reads, the script included. A directory stands for
+// every file directly in it, one added later too.
+func Files(tb testing.TB, paths ...string) {
+	tb.Helper()
+	for _, path := range paths {
+		// Opening is what go test notes: it looks at a file's size and time, or
+		// at those of all a directory has, by itself.
+		f, err := os.Open(path) //nolint:gosec // G304: a path the test names
+		if err != nil {
+			tb.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			tb.Fatal(err)
+		}
+	}
+}
+
+// built has a line for each file or directory of this module that the packages
+// named are built from: each package's directory, what it embeds, and the
+// module's requirements.
+const built = `{{if .Module}}{{if .Module.Main}}{{$dir := .Dir}}{{$dir}}/
+{{range .EmbedFiles}}{{$dir}}/{{.}}
+{{end}}{{.Module.GoMod}}
+{{end}}{{end}}`
+
+// Built are packages of this module that a script builds or runs with go, by
+// import path: the Go code they are built from, and what it embeds.
+func Built(tb testing.TB, packages ...string) {
+	tb.Helper()
+	cmd := exec.CommandContext(tb.Context(), "go", append([]string{"list", "-deps", "-f", built}, packages...)...) //nolint:gosec // G204: packages the test names
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		tb.Fatalf("go list: %v\n%s", err, stderr.String())
+	}
+	dirs := map[string]bool{}
+	for line := range strings.Lines(string(out)) {
+		if line = strings.TrimSuffix(line, "\n"); line != "" {
+			dirs[filepath.Dir(line)] = true
+		}
+	}
+	if len(dirs) == 0 {
+		tb.Fatalf("%v are built from nothing of this module", packages)
+	}
+	Files(tb, slices.Sorted(maps.Keys(dirs))...)
+}
