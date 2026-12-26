@@ -367,7 +367,9 @@ func (pj *planJobs) unexpanded(place int) bool {
 }
 
 // Unexpanded is that of the jobs as they are when the one at the place is made.
-func (p Plan) Unexpanded(made RunJobs, place int) bool { return p.with(made, StopNone).unexpanded(place) }
+func (p Plan) Unexpanded(made RunJobs, place int) bool {
+	return p.with(made, StopNone).unexpanded(place)
+}
 
 // State is the run's status and conclusion, and its check suite's. It is completed
 // once each job of the plan is over, and so never between two jobs. Until then it is
@@ -501,14 +503,11 @@ func (p Plan) check() error {
 		default:
 			return fmt.Errorf("%w: job %q runs when %q", eventlog.ErrInvalid, j.Name, j.When)
 		}
-		if j.When != "" && j.If != "" {
-			return fmt.Errorf("%w: job %q has a when and an if: say one", eventlog.ErrInvalid, j.Name)
-		}
 		if f, matrix := first[j.Key]; matrix && (f.When != j.When || f.If != j.If || f.MatrixName != j.MatrixName || f.failsFast() != j.failsFast() || !slices.Equal(f.Needs, j.Needs)) {
 			return fmt.Errorf("%w: the jobs of %q differ in needs, when, if, matrix_name or fail_fast: they are one matrix", eventlog.ErrInvalid, j.Key)
 		} else if !matrix {
-			if why := j.condition().Check(j.Needs); len(why) > 0 {
-				return fmt.Errorf("%w: the if of job %q: %s", eventlog.ErrInvalid, j.Name, why[0])
+			if err := j.checkIf(); err != nil {
+				return err
 			}
 			first[j.Key] = j
 		}

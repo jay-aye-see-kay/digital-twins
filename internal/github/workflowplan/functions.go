@@ -90,8 +90,8 @@ func (e *evaluator) contains(in, item Value) Value {
 		if !v.known() {
 			if doubt.kind == "" {
 				doubt = Value{kind: kindLater, later: &later{}}
+				doubt.later.add(v)
 			}
-			doubt.later.add(v)
 			continue
 		}
 		if !e.spend(v.size() + item.size()) {

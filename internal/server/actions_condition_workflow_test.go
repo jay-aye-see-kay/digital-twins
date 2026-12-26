@@ -21,7 +21,7 @@ import (
 // public repositories.
 // https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idoutputs
 // https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions
-func TestChangedPathsGateAMerge(t *testing.T) {
+func TestChangedPathsGateAMerge(t *testing.T) { //nolint:funlen // one pull request, step by step
 	t.Parallel()
 	alice := newLifecycleClient(t)
 	bob, owen := alice, alice

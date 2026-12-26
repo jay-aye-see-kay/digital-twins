@@ -252,7 +252,7 @@ type CheckRunUpdated struct {
 	Log *blob.Content `json:"log,omitempty"`
 	// Outputs are what a GitHub Actions job set for the jobs that need it, in the report
 	// that ends it: {} says that it set none, and left out that nobody told, which is
-	// refused if the if: of one reads them (docs/actions.md#outputs).
+	// refused if the if: of one reads them (docs/actions.md#outputs-of-a-job).
 	Outputs map[string]string `json:"outputs,omitzero"`
 }
 

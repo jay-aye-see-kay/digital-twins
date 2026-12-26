@@ -220,6 +220,7 @@ func TestUntold(t *testing.T) {
 		{"always() && needs.lint.result == 'failure' && needs.build.outputs.x", "untold/untold/-/-"},
 		{"success() || needs.build.outputs.x", "untold/untold/untold/untold"}, // as a stop may come
 		{"!cancelled() && needs.build.outputs.x", "untold/untold/untold/-"},
+		{"!failure() && needs.build.outputs.x", "untold/-/untold/untold"},
 		{"always() && contains(needs.*.outputs.x, 'y')", "untold/untold/untold/untold"},
 		{"always() && contains(toJSON(needs), 'y')", "untold/untold/untold/untold"},
 		{"always() && fromJSON(needs.lint.result)", "-/-/-/-"},

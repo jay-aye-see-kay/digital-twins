@@ -252,8 +252,8 @@ func (a *actionsLog) checkModel(m *modelRun, attempt int, did []string) {
 	}
 	got += gotSb230.String()
 	want += wantSb230.String()
-	if got != want {
-		a.t.Fatalf("%+v\nafter %s\n the domain has %s\nthe model has  %s", s.Plan, strings.Join(did, ", "), got, want)
+	if got != want || m.err != "" {
+		a.t.Fatalf("%+v\nafter %s\n the domain has %s\nthe model has  %s\n%s", s.Plan, strings.Join(did, ", "), got, want, m.err)
 	}
 }
 
@@ -266,19 +266,7 @@ func TestRunsBesideAModel(t *testing.T) {
 	for seed := range uint64(800) {
 		r := rng.New(seed)
 		p := randomPlan(r)
-		conds := map[string]*cond{}
-		for i := range p {
-			switch first := slices.IndexFunc(p, func(j prdomain.PlannedJob) bool { return j.Key == p[i].Key }); {
-			case first < i:
-				p[i].When, p[i].If = p[first].When, p[first].If
-			case r.IntN(2) == 0:
-				c := randomCond(r, p[i].Needs, 3)
-				if p[i].When, p[i].If = "", c.text; !c.status {
-					c = &cond{text: c.text, ask: andAlso((*view).success, c.ask)}
-				}
-				conds[p[i].If] = c
-			}
-		}
+		conds := randomConds(r, p)
 		a, m := playRun(t, p), newModelRun(p, conds)
 		m.settle()
 		attempt, did := 1, []string{"requested"}
@@ -307,9 +295,7 @@ func TestRunsBesideAModel(t *testing.T) {
 			m.settle()
 			a.checkModel(m, attempt, did)
 		}
-		if m.err != "" {
-			t.Fatalf("%+v\nafter %s\n%s", p, strings.Join(did, ", "), m.err)
-		}
+
 		for id, was := range past {
 			if now, _ := a.domain.CheckRun("acme/api", id); now != was {
 				t.Fatalf("check run %d of a past attempt was %+v, and is %+v", id, was, now)
@@ -346,22 +332,7 @@ func (a *actionsLog) stepBeside(m *modelRun, r *rng.Source, p prdomain.Plan) str
 	switch op := r.IntN(20); {
 	case op < 9 && running >= 0:
 		end := []string{"success", "success", "success", "failure", "failure", "cancelled", "timed_out"}[r.IntN(7)]
-		output, said := []string{"", "true", "no"}[r.IntN(3)], r.IntN(3) > 0
-		id, _ := a.domain.WorkflowJob("acme/api", a.suite, p[running].Name)
-		up := prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.CheckConclusion(end)}
-		if said {
-			up.Outputs = map[string]string{"y": output, "other": "x"}
-		}
-		before := len(a.Events())
-		if _, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up}); err != nil {
-			wantErr(a.t, "a report that says no outputs", err, prdomain.ErrCheckUnmodelled)
-			if said || len(a.Events()) != before || !m.readsY(p[running].Key) {
-				a.t.Fatalf("%+v\n%+v is refused: %v", p, up, err)
-			}
-			return "untold"
-		}
-		m.end(m.jobs[running], end, output, said)
-		return p[running].Name + " " + end
+		return a.endBeside(m, r, running, p[running].Name, end)
 	case op < 17 && queued >= 0:
 		a.report(p[queued].Name, "in_progress")
 		m.jobs[queued].phase = "in_progress"
@@ -386,6 +357,28 @@ func (a *actionsLog) stepBeside(m *modelRun, r *rng.Source, p prdomain.Plan) str
 		return "wait"
 	}
 	return ""
+}
+
+// endBeside has a runner end the job at a place, with outputs or without. "untold" is for a
+// report that is refused, as a job reads those it left out.
+func (a *actionsLog) endBeside(m *modelRun, r *rng.Source, place int, name, end string) string {
+	a.t.Helper()
+	output, said := []string{"", "true", "no"}[r.IntN(3)], r.IntN(3) > 0
+	id, _ := a.domain.WorkflowJob("acme/api", a.suite, name)
+	up := prdomain.CheckRunUpdated{Repo: "acme/api", Run: id, Conclusion: prdomain.CheckConclusion(end)}
+	if said {
+		up.Outputs = map[string]string{"y": output, "other": "x"}
+	}
+	before := len(a.Events())
+	if _, err := a.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up}); err != nil {
+		wantErr(a.t, "a report that says no outputs", err, prdomain.ErrCheckUnmodelled)
+		if said || len(a.Events()) != before || !m.readsY(m.jobs[place].key) {
+			a.t.Fatalf("%+v is refused: %v", up, err)
+		}
+		return "untold"
+	}
+	m.end(m.jobs[place], end, output, said)
+	return name + " " + end
 }
 
 // rerunBeside runs a finished run again, in the domain and the model, and keeps the jobs it

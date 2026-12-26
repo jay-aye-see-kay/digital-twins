@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -133,6 +134,25 @@ func (m *modelRun) readsY(key string) bool {
 	return slices.ContainsFunc(m.jobs, func(j *modelJob) bool {
 		return j.cond != nil && strings.Contains(j.cond.text, "needs."+key+".outputs")
 	})
+}
+
+// randomConds gives every other key of the plan, about, an if: in place of its when, and says
+// what each asks, by its text.
+func randomConds(r *rng.Source, p prdomain.Plan) map[string]*cond {
+	conds := map[string]*cond{}
+	for i := range p {
+		switch first := slices.IndexFunc(p, func(j prdomain.PlannedJob) bool { return j.Key == p[i].Key }); {
+		case first < i:
+			p[i].When, p[i].If = p[first].When, p[first].If
+		case r.IntN(2) == 0:
+			c := randomCond(r, p[i].Needs, 3)
+			if p[i].When, p[i].If = "", c.text; !c.status {
+				c = &cond{text: c.text, ask: andAlso((*view).success, c.ask)}
+			}
+			conds[p[i].If] = c
+		}
+	}
+	return conds
 }
 
 // randomCond is an if: of a job that needs those, nested so deep at most.

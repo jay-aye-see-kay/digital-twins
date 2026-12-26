@@ -14,7 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
-// A job's if: (card 320, docs/actions.md#when-a-job-runs). Documented, where a rule isn't said
+// A job's if: (card 320, docs/actions.md#conditions-a-plan-has-no-word-for). Documented, where a rule isn't said
 // to be believed:
 // https://docs.github.com/en/actions/reference/workflows-and-actions/expressions#status-check-functions
 // https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#needs-context
@@ -73,7 +73,7 @@ jobs:
 
 // TestCommonConditions plans the conditions that real files have (card 314's list) and plays
 // each through what can become of the two jobs before it.
-func TestCommonConditions(t *testing.T) {
+func TestCommonConditions(t *testing.T) { //nolint:funlen // two tables
 	t.Parallel()
 	const (
 		q, s, c = "queued", "skipped", "cancelled"
@@ -186,7 +186,7 @@ func TestNeededResults(t *testing.T) {
 		{"cancelled", []string{"x"}, "cancelled", "cancelled"},
 		{"skipped", []string{"x: ?never"}, "", "skipped"},
 		{"allowed to fail", []string{"x: !"}, "failure", "success"},
-		{"a matrix, all passed", []string{"x/1", "x/2"}, "success success", "success"},
+		{"a matrix, all passed", []string{"x/1", "x/2"}, "success success", "success"}, //nolint:dupword // one of each job
 		{"a matrix, one failed", []string{"x/1", "x/2"}, "success failure", "failure"},
 		{"a matrix that failed fast", []string{"x/1", "x/2"}, "failure", "failure"},
 		{"a matrix, one cancelled", []string{"x/1", "x/2"}, "cancelled success", "cancelled"},
@@ -307,26 +307,26 @@ func TestConditionsOnTheClock(t *testing.T) {
 // one has it, unless it is empty: also when a re-run ends one again, and copies the rest.
 func TestMatrixOutputs(t *testing.T) {
 	t.Parallel()
-	p := plan("m/1", "m/2", "m/3", "same: m", "both: m")
-	p[3].If, p[4].If = "needs.m.outputs.which == 'two'", "needs.m.outputs.one && needs.m.outputs.two"
+	p := plan("m/1", "m/2", "m/3", "same: m", "both: m", "kept: m")
+	p[3].If, p[4].If, p[5].If = "needs.m.outputs.which == 'two'", "needs.m.outputs.one && needs.m.outputs.two", "needs.m.outputs.last == '1'"
 	a := playRun(t, p)
 	for _, name := range []string{"m/1", "m/2", "m/3"} {
 		a.report(name, "in_progress")
 	}
 	a.must(a.ends("m/3", "success", map[string]string{"which": "three"}))
-	a.must(a.ends("m/2", "success", map[string]string{"which": "two", "two": "2", "one": ""}))
+	a.must(a.ends("m/2", "success", map[string]string{"which": "two", "two": "2", "one": "", "last": "2"}))
 	if err := a.ends("m/1", "success", nil); err == nil {
 		t.Error("a matrix's job that says no outputs is taken")
 	}
-	a.must(a.ends("m/1", "success", map[string]string{"Which": "", "one": "1", "two": ""}))
-	a.wantLatest("the last to set it is the second", "1 queued: m/1=success m/2=success m/3=success same=queued both=queued")
-	for _, name := range []string{"same", "both"} {
+	a.must(a.ends("m/1", "success", map[string]string{"Which": "", "one": "1", "two": "", "last": "1"}))
+	a.wantLatest("the last to set it is the second", "1 queued: m/1=success m/2=success m/3=success same=queued both=queued kept=queued")
+	for _, name := range []string{"same", "both", "kept"} {
 		a.runs(name, "success")
 	}
 	a.must(a.rerun(prdomain.WorkflowRunRerequested{Job: a.jobAt(3)}))
 	a.report("m/3", "in_progress")
 	a.must(a.ends("m/3", "success", map[string]string{"WHICH": "three"}))
-	a.wantLatest("and then the third", "2 queued: [m/1=success] [m/2=success] m/3=success same=skipped both=queued")
+	a.wantLatest("and then the third", "2 queued: [m/1=success] [m/2=success] m/3=success same=skipped both=queued kept=queued")
 	a.checkReload()
 }
 
@@ -395,6 +395,7 @@ func TestConditionsRefused(t *testing.T) {
 	}{
 		{"one", nil, ""},
 		{"the words of when", func(p prdomain.Plan) { p[1].When = prdomain.WhenAlways }, "a when and an if"},
+		{"jobs whose names differ in their case", func(p prdomain.Plan) { p[0].Key, p[1].Needs, p[2].Needs = "B", []string{"b", "B"}, []string{"b", "B"} }, "differ only in their case"},
 		{"a job it doesn't need", func(p prdomain.Plan) { p[1].If = "always() && needs.a.result == 'success'" }, "doesn't need `a`"},
 		{"another context", func(p prdomain.Plan) { p[1].If = "github.ref == 'x'" }, "context-unavailable"},
 		{"no expression", func(p prdomain.Plan) { p[1].If = "always() &&" }, "expression-malformed"},
@@ -437,11 +438,10 @@ func TestConditionsSaved(t *testing.T) {
 	var told []string
 	for line := range strings.Lines(string(saved)) {
 		var ev struct {
-			Type string
+			Type    string `json:"type"`
 			Payload struct {
-				Conclusion string
-				Outputs    *json.RawMessage
-			}
+				Outputs *json.RawMessage `json:"outputs"`
+			} `json:"payload"`
 		}
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
 			t.Fatal(err)

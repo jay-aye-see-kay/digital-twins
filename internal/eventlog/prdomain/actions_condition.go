@@ -11,7 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
 )
 
-// When a job runs (card 320, docs/actions.md#when-a-job-runs): what a planned job's when or
+// When a job runs (card 320, docs/actions.md#conditions-a-plan-has-no-word-for): what a planned job's when or
 // if comes to, asked of what the jobs it needs came to. The conditions themselves, and
 // GitHub's expressions, are workflowplan's.
 
@@ -29,6 +29,25 @@ func (j PlannedJob) condition() workflowplan.Condition {
 		return workflowplan.Condition{If: j.If}
 	}
 	return workflowplan.Condition{When: workflowplan.When(cmp.Or(j.When, WhenSuccess))}
+}
+
+// checkIf refuses an if: that a plan can't have.
+func (j PlannedJob) checkIf() error {
+	if j.If == "" {
+		return nil
+	}
+	if j.When != "" {
+		return fmt.Errorf("%w: job %q has a when and an if: say one", eventlog.ErrInvalid, j.Name)
+	}
+	if why := j.condition().Check(j.Needs); len(why) > 0 {
+		return fmt.Errorf("%w: the if of job %q: %s", eventlog.ErrInvalid, j.Name, why[0])
+	}
+	for i, need := range j.Needs {
+		if slices.ContainsFunc(j.Needs[:i], func(other string) bool { return other != need && fold(other) == fold(need) }) {
+			return unmodelled("job %q with an if, needing jobs that differ only in their case: an expression can't tell them apart", j.Name)
+		}
+	}
+	return nil
 }
 
 // neededResult is what needs.<job_id>.result is of a job, or of a matrix by the result that
@@ -51,7 +70,7 @@ func (r jobResult) neededResult() string {
 // ownResult is what the jobs of a key came to together: the worst of them (believed, A41),
 // and skipped only if every one was.
 func (pj *planJobs) ownResult(key string) jobResult {
-	var all []jobResult
+	all := make([]jobResult, 0, len(pj.places[key]))
 	for _, i := range pj.places[key] {
 		all = append(all, pj.resultOf(i))
 	}
