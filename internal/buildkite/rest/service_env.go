@@ -90,7 +90,17 @@ func (s *service) standardEnv(ctx context.Context, l located) (map[string]string
 		"BUILDKITE_TAG": "", "BUILDKITE_PULL_REQUEST": "false", "BUILDKITE_PULL_REQUEST_BASE_BRANCH": "", "BUILDKITE_PULL_REQUEST_REPO": "",
 		"BUILDKITE_REBUILT_FROM_BUILD_ID": "", "BUILDKITE_REBUILT_FROM_BUILD_NUMBER": "",
 		"BUILDKITE_TRIGGERED_FROM_BUILD_ID": "", "BUILDKITE_TRIGGERED_FROM_BUILD_NUMBER": "", "BUILDKITE_TRIGGERED_FROM_BUILD_PIPELINE_SLUG": "",
-		"BUILDKITE_RETRY_COUNT": "0",
+		"BUILDKITE_RETRY_COUNT": strconv.Itoa(j.Attempt), "BUILDKITE_TIMEOUT": "false",
+	}
+	if j.Timeout > 0 {
+		env["BUILDKITE_TIMEOUT"] = strconv.Itoa(j.Timeout)
+	}
+	if b.RebuiltFrom != nil {
+		env["BUILDKITE_REBUILT_FROM_BUILD_ID"], env["BUILDKITE_REBUILT_FROM_BUILD_NUMBER"] = b.RebuiltFrom.UUID, strconv.Itoa(b.RebuiltFrom.Number)
+	}
+	// Its teams' variable isn't there, as teams aren't modelled.
+	if j.Unblocker != nil {
+		env["BUILDKITE_UNBLOCKER"], env["BUILDKITE_UNBLOCKER_EMAIL"], env["BUILDKITE_UNBLOCKER_ID"] = j.Unblocker.Name, j.Unblocker.Email, j.Unblocker.UUID
 	}
 	if j.Key != nil {
 		env["BUILDKITE_STEP_KEY"] = *j.Key

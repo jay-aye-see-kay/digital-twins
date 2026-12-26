@@ -113,6 +113,14 @@ func (d *Domain) requireMember(slug, email string) error {
 // RequireMember refuses somebody who isn't in the organisation.
 func (d *Domain) RequireMember(slug, email string) error { return d.requireMember(slug, email) }
 
+// RequireOrganization refuses an organisation there isn't.
+func (d *Domain) RequireOrganization(slug string) error {
+	if _, ok := d.orgs[slug]; !ok {
+		return fmt.Errorf("%w: organization %q", eventlog.ErrReference, slug)
+	}
+	return nil
+}
+
 // requireSelf refuses an actor who is neither the user nor the harness.
 func requireSelf(ev eventlog.Event, email, what string) error {
 	if ev.Actor != eventlog.HarnessActor && Fold(ev.Actor) != Fold(email) {

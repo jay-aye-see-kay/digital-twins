@@ -14,8 +14,8 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -132,7 +132,7 @@ func (s *session) take(ctx context.Context) bool {
 func (s *session) release() { <-s.turn }
 
 // begin answers a POST: a mount if it asks for one that can be, or a new session.
-func (h *handler) begin(r *http.Request, on target) (registry.Answer, error) {
+func (h *handler) begin(r *http.Request, on target) (origin.Answer, error) {
 	p, refused, err := h.enter(r, on.repository, pkgproj.Publish)
 	if err != nil || refused != nil {
 		return refused, err
@@ -157,7 +157,7 @@ func (h *handler) begin(r *http.Request, on target) (registry.Answer, error) {
 // mount answers a POST that names a blob of another package. It is nil, for a
 // session to begin instead, if the caller can't pull from there or it has no such
 // blob, and doesn't say which.
-func (h *handler) mount(r *http.Request, p entry) (registry.Answer, error) {
+func (h *handler) mount(r *http.Request, p entry) (origin.Answer, error) {
 	q := r.URL.Query()
 	from, ok := packageName(q.Get("from"))
 	d := digest.Digest(q.Get("mount"))
@@ -201,7 +201,7 @@ func (h *handler) session(w http.ResponseWriter, r *http.Request, on target) {
 		notImplemented(w, r)
 		return
 	}
-	h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 		p, refused, err := h.enter(r, on.repository, pkgproj.Publish)
 		if err != nil || refused != nil {
 			return refused, err
@@ -256,7 +256,7 @@ func (h *handler) finish(w http.ResponseWriter, r *http.Request, on target, s *s
 		refused(w, r)
 		return
 	}
-	h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 		defer h.uploads.end(s)
 		p, refused, err := h.enter(r, on.repository, pkgproj.Publish)
 		if err != nil || refused != nil {
@@ -279,7 +279,7 @@ var contentRange = regexp.MustCompile(`^([0-9]+)-([0-9]+)$`)
 // is a refusal, or nil. What a client that is cut off had sent is kept, for it to
 // go on from; a body that isn't as long as it says ends the session, as its bytes
 // can't be taken out again.
-func (h *handler) receive(r *http.Request, s *session) registry.Answer {
+func (h *handler) receive(r *http.Request, s *session) origin.Answer {
 	length := r.ContentLength // -1 if it isn't said
 	if said := r.Header.Get("Content-Range"); said != "" {
 		m := contentRange.FindStringSubmatch(said)
@@ -332,7 +332,7 @@ func (h *handler) progress(w http.ResponseWriter, r *http.Request, repository, i
 }
 
 // created is the answer to a blob or a manifest that is there now.
-func (h *handler) created(r *http.Request, repository, kind string, d digest.Digest) registry.Answer {
+func (h *handler) created(r *http.Request, repository, kind string, d digest.Digest) origin.Answer {
 	location := h.at(r, repository, kind, d.String())
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Location", location)

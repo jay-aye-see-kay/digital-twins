@@ -622,67 +622,36 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 								return
 							}
 							switch elem[0] {
-							case '/': // Prefix: "/artifacts"
+							case '/': // Prefix: "/"
 
-								if l := len("/artifacts"); len(elem) >= l && elem[0:l] == "/artifacts" {
+								if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 									elem = elem[l:]
 								} else {
 									break
 								}
 
 								if len(elem) == 0 {
-									switch r.Method {
-									case "GET":
-										s.handleArtifactsListArtifactsForJobRequest([2]string{
-											args[0],
-											args[1],
-										}, elemIsEscaped, w, r)
-									default:
-										s.notAllowed(w, r, notAllowedParams{
-											allowedMethods: "GET",
-											allowedHeaders: nil,
-											acceptPost:     "",
-											acceptPatch:    "",
-										})
-									}
-
-									return
+									break
 								}
 								switch elem[0] {
-								case '/': // Prefix: "/"
+								case 'a': // Prefix: "artifacts"
 
-									if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+									if l := len("artifacts"); len(elem) >= l && elem[0:l] == "artifacts" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
-									// Param: "id"
-									// Match until "/"
-									idx := strings.IndexByte(elem, '/')
-									if idx < 0 {
-										idx = len(elem)
-									}
-									args[2] = elem[:idx]
-									elem = elem[idx:]
-
 									if len(elem) == 0 {
 										switch r.Method {
-										case "DELETE":
-											s.handleArtifactsDeleteArtifactRequest([3]string{
-												args[0],
-												args[1],
-												args[2],
-											}, elemIsEscaped, w, r)
 										case "GET":
-											s.handleArtifactsGetArtifactRequest([3]string{
+											s.handleArtifactsListArtifactsForJobRequest([2]string{
 												args[0],
 												args[1],
-												args[2],
 											}, elemIsEscaped, w, r)
 										default:
 											s.notAllowed(w, r, notAllowedParams{
-												allowedMethods: "DELETE,GET",
+												allowedMethods: "GET",
 												allowedHeaders: nil,
 												acceptPost:     "",
 												acceptPatch:    "",
@@ -692,26 +661,40 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 										return
 									}
 									switch elem[0] {
-									case '/': // Prefix: "/download"
+									case '/': // Prefix: "/"
 
-										if l := len("/download"); len(elem) >= l && elem[0:l] == "/download" {
+										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
+										// Param: "id"
+										// Match until "/"
+										idx := strings.IndexByte(elem, '/')
+										if idx < 0 {
+											idx = len(elem)
+										}
+										args[2] = elem[:idx]
+										elem = elem[idx:]
+
 										if len(elem) == 0 {
-											// Leaf node.
 											switch r.Method {
+											case "DELETE":
+												s.handleArtifactsDeleteArtifactRequest([3]string{
+													args[0],
+													args[1],
+													args[2],
+												}, elemIsEscaped, w, r)
 											case "GET":
-												s.handleArtifactsDownloadArtifactRequest([3]string{
+												s.handleArtifactsGetArtifactRequest([3]string{
 													args[0],
 													args[1],
 													args[2],
 												}, elemIsEscaped, w, r)
 											default:
 												s.notAllowed(w, r, notAllowedParams{
-													allowedMethods: "GET",
+													allowedMethods: "DELETE,GET",
 													allowedHeaders: nil,
 													acceptPost:     "",
 													acceptPatch:    "",
@@ -720,7 +703,122 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 											return
 										}
+										switch elem[0] {
+										case '/': // Prefix: "/download"
 
+											if l := len("/download"); len(elem) >= l && elem[0:l] == "/download" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch r.Method {
+												case "GET":
+													s.handleArtifactsDownloadArtifactRequest([3]string{
+														args[0],
+														args[1],
+														args[2],
+													}, elemIsEscaped, w, r)
+												default:
+													s.notAllowed(w, r, notAllowedParams{
+														allowedMethods: "GET",
+														allowedHeaders: nil,
+														acceptPost:     "",
+														acceptPatch:    "",
+													})
+												}
+
+												return
+											}
+
+										}
+
+									}
+
+								case 'c': // Prefix: "cancel"
+
+									if l := len("cancel"); len(elem) >= l && elem[0:l] == "cancel" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch r.Method {
+										case "PUT":
+											s.handleJobsCancelJobRequest([2]string{
+												args[0],
+												args[1],
+											}, elemIsEscaped, w, r)
+										default:
+											s.notAllowed(w, r, notAllowedParams{
+												allowedMethods: "PUT",
+												allowedHeaders: nil,
+												acceptPost:     "",
+												acceptPatch:    "",
+											})
+										}
+
+										return
+									}
+
+								case 'r': // Prefix: "retry"
+
+									if l := len("retry"); len(elem) >= l && elem[0:l] == "retry" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch r.Method {
+										case "PUT":
+											s.handleJobsRetryJobRequest([2]string{
+												args[0],
+												args[1],
+											}, elemIsEscaped, w, r)
+										default:
+											s.notAllowed(w, r, notAllowedParams{
+												allowedMethods: "PUT",
+												allowedHeaders: nil,
+												acceptPost:     "",
+												acceptPatch:    "",
+											})
+										}
+
+										return
+									}
+
+								case 'u': // Prefix: "unblock"
+
+									if l := len("unblock"); len(elem) >= l && elem[0:l] == "unblock" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch r.Method {
+										case "PUT":
+											s.handleJobsUnblockJobRequest([2]string{
+												args[0],
+												args[1],
+											}, elemIsEscaped, w, r)
+										default:
+											s.notAllowed(w, r, notAllowedParams{
+												allowedMethods: "PUT",
+												allowedHeaders: nil,
+												acceptPost:     "",
+												acceptPatch:    "",
+											})
+										}
+
+										return
 									}
 
 								}
@@ -1048,73 +1146,38 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 															return
 														}
 														switch elem[0] {
-														case '/': // Prefix: "/artifacts"
+														case '/': // Prefix: "/"
 
-															if l := len("/artifacts"); len(elem) >= l && elem[0:l] == "/artifacts" {
+															if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 																elem = elem[l:]
 															} else {
 																break
 															}
 
 															if len(elem) == 0 {
-																switch r.Method {
-																case "GET":
-																	s.handleArtifactsListArtifactsForJobInBuildRequest([4]string{
-																		args[0],
-																		args[1],
-																		args[2],
-																		args[3],
-																	}, elemIsEscaped, w, r)
-																default:
-																	s.notAllowed(w, r, notAllowedParams{
-																		allowedMethods: "GET",
-																		allowedHeaders: nil,
-																		acceptPost:     "",
-																		acceptPatch:    "",
-																	})
-																}
-
-																return
+																break
 															}
 															switch elem[0] {
-															case '/': // Prefix: "/"
+															case 'a': // Prefix: "artifacts"
 
-																if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+																if l := len("artifacts"); len(elem) >= l && elem[0:l] == "artifacts" {
 																	elem = elem[l:]
 																} else {
 																	break
 																}
 
-																// Param: "id"
-																// Match until "/"
-																idx := strings.IndexByte(elem, '/')
-																if idx < 0 {
-																	idx = len(elem)
-																}
-																args[4] = elem[:idx]
-																elem = elem[idx:]
-
 																if len(elem) == 0 {
 																	switch r.Method {
-																	case "DELETE":
-																		s.handleArtifactsDeleteArtifactInBuildRequest([5]string{
-																			args[0],
-																			args[1],
-																			args[2],
-																			args[3],
-																			args[4],
-																		}, elemIsEscaped, w, r)
 																	case "GET":
-																		s.handleArtifactsGetArtifactInBuildRequest([5]string{
+																		s.handleArtifactsListArtifactsForJobInBuildRequest([4]string{
 																			args[0],
 																			args[1],
 																			args[2],
 																			args[3],
-																			args[4],
 																		}, elemIsEscaped, w, r)
 																	default:
 																		s.notAllowed(w, r, notAllowedParams{
-																			allowedMethods: "DELETE,GET",
+																			allowedMethods: "GET",
 																			allowedHeaders: nil,
 																			acceptPost:     "",
 																			acceptPatch:    "",
@@ -1124,19 +1187,35 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 																	return
 																}
 																switch elem[0] {
-																case '/': // Prefix: "/download"
+																case '/': // Prefix: "/"
 
-																	if l := len("/download"); len(elem) >= l && elem[0:l] == "/download" {
+																	if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 																		elem = elem[l:]
 																	} else {
 																		break
 																	}
 
+																	// Param: "id"
+																	// Match until "/"
+																	idx := strings.IndexByte(elem, '/')
+																	if idx < 0 {
+																		idx = len(elem)
+																	}
+																	args[4] = elem[:idx]
+																	elem = elem[idx:]
+
 																	if len(elem) == 0 {
-																		// Leaf node.
 																		switch r.Method {
+																		case "DELETE":
+																			s.handleArtifactsDeleteArtifactInBuildRequest([5]string{
+																				args[0],
+																				args[1],
+																				args[2],
+																				args[3],
+																				args[4],
+																			}, elemIsEscaped, w, r)
 																		case "GET":
-																			s.handleArtifactsDownloadArtifactInBuildRequest([5]string{
+																			s.handleArtifactsGetArtifactInBuildRequest([5]string{
 																				args[0],
 																				args[1],
 																				args[2],
@@ -1145,7 +1224,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 																			}, elemIsEscaped, w, r)
 																		default:
 																			s.notAllowed(w, r, notAllowedParams{
-																				allowedMethods: "GET",
+																				allowedMethods: "DELETE,GET",
 																				allowedHeaders: nil,
 																				acceptPost:     "",
 																				acceptPatch:    "",
@@ -1154,11 +1233,206 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 																		return
 																	}
+																	switch elem[0] {
+																	case '/': // Prefix: "/download"
 
+																		if l := len("/download"); len(elem) >= l && elem[0:l] == "/download" {
+																			elem = elem[l:]
+																		} else {
+																			break
+																		}
+
+																		if len(elem) == 0 {
+																			// Leaf node.
+																			switch r.Method {
+																			case "GET":
+																				s.handleArtifactsDownloadArtifactInBuildRequest([5]string{
+																					args[0],
+																					args[1],
+																					args[2],
+																					args[3],
+																					args[4],
+																				}, elemIsEscaped, w, r)
+																			default:
+																				s.notAllowed(w, r, notAllowedParams{
+																					allowedMethods: "GET",
+																					allowedHeaders: nil,
+																					acceptPost:     "",
+																					acceptPatch:    "",
+																				})
+																			}
+
+																			return
+																		}
+
+																	}
+
+																}
+
+															case 'c': // Prefix: "cancel"
+
+																if l := len("cancel"); len(elem) >= l && elem[0:l] == "cancel" {
+																	elem = elem[l:]
+																} else {
+																	break
+																}
+
+																if len(elem) == 0 {
+																	// Leaf node.
+																	switch r.Method {
+																	case "PUT":
+																		s.handleJobsCancelJobInBuildRequest([4]string{
+																			args[0],
+																			args[1],
+																			args[2],
+																			args[3],
+																		}, elemIsEscaped, w, r)
+																	default:
+																		s.notAllowed(w, r, notAllowedParams{
+																			allowedMethods: "PUT",
+																			allowedHeaders: nil,
+																			acceptPost:     "",
+																			acceptPatch:    "",
+																		})
+																	}
+
+																	return
+																}
+
+															case 'r': // Prefix: "retry"
+
+																if l := len("retry"); len(elem) >= l && elem[0:l] == "retry" {
+																	elem = elem[l:]
+																} else {
+																	break
+																}
+
+																if len(elem) == 0 {
+																	// Leaf node.
+																	switch r.Method {
+																	case "PUT":
+																		s.handleJobsRetryJobInBuildRequest([4]string{
+																			args[0],
+																			args[1],
+																			args[2],
+																			args[3],
+																		}, elemIsEscaped, w, r)
+																	default:
+																		s.notAllowed(w, r, notAllowedParams{
+																			allowedMethods: "PUT",
+																			allowedHeaders: nil,
+																			acceptPost:     "",
+																			acceptPatch:    "",
+																		})
+																	}
+
+																	return
+																}
+
+															case 'u': // Prefix: "unblock"
+
+																if l := len("unblock"); len(elem) >= l && elem[0:l] == "unblock" {
+																	elem = elem[l:]
+																} else {
+																	break
+																}
+
+																if len(elem) == 0 {
+																	// Leaf node.
+																	switch r.Method {
+																	case "PUT":
+																		s.handleJobsUnblockJobInBuildRequest([4]string{
+																			args[0],
+																			args[1],
+																			args[2],
+																			args[3],
+																		}, elemIsEscaped, w, r)
+																	default:
+																		s.notAllowed(w, r, notAllowedParams{
+																			allowedMethods: "PUT",
+																			allowedHeaders: nil,
+																			acceptPost:     "",
+																			acceptPatch:    "",
+																		})
+																	}
+
+																	return
 																}
 
 															}
 
+														}
+
+													}
+
+												case 'r': // Prefix: "re"
+
+													if l := len("re"); len(elem) >= l && elem[0:l] == "re" {
+														elem = elem[l:]
+													} else {
+														break
+													}
+
+													if len(elem) == 0 {
+														break
+													}
+													switch elem[0] {
+													case 'b': // Prefix: "build"
+
+														if l := len("build"); len(elem) >= l && elem[0:l] == "build" {
+															elem = elem[l:]
+														} else {
+															break
+														}
+
+														if len(elem) == 0 {
+															// Leaf node.
+															switch r.Method {
+															case "PUT":
+																s.handleBuildsRebuildBuildRequest([3]string{
+																	args[0],
+																	args[1],
+																	args[2],
+																}, elemIsEscaped, w, r)
+															default:
+																s.notAllowed(w, r, notAllowedParams{
+																	allowedMethods: "PUT",
+																	allowedHeaders: nil,
+																	acceptPost:     "",
+																	acceptPatch:    "",
+																})
+															}
+
+															return
+														}
+
+													case 't': // Prefix: "try_failed_jobs"
+
+														if l := len("try_failed_jobs"); len(elem) >= l && elem[0:l] == "try_failed_jobs" {
+															elem = elem[l:]
+														} else {
+															break
+														}
+
+														if len(elem) == 0 {
+															// Leaf node.
+															switch r.Method {
+															case "PUT":
+																s.handleBuildsRetryFailedJobsForBuildRequest([3]string{
+																	args[0],
+																	args[1],
+																	args[2],
+																}, elemIsEscaped, w, r)
+															default:
+																s.notAllowed(w, r, notAllowedParams{
+																	allowedMethods: "PUT",
+																	allowedHeaders: nil,
+																	acceptPost:     "",
+																	acceptPatch:    "",
+																})
+															}
+
+															return
 														}
 
 													}
@@ -1865,89 +2139,76 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 								}
 							}
 							switch elem[0] {
-							case '/': // Prefix: "/artifacts"
+							case '/': // Prefix: "/"
 
-								if l := len("/artifacts"); len(elem) >= l && elem[0:l] == "/artifacts" {
+								if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 									elem = elem[l:]
 								} else {
 									break
 								}
 
 								if len(elem) == 0 {
-									switch method {
-									case "GET":
-										r.name = ArtifactsListArtifactsForJobOperation
-										r.summary = "List artifacts for a job"
-										r.operationID = "artifacts/list-artifacts-for-job"
-										r.operationGroup = ""
-										r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts"
-										r.args = args
-										r.count = 2
-										return r, true
-									default:
-										return
-									}
+									break
 								}
 								switch elem[0] {
-								case '/': // Prefix: "/"
+								case 'a': // Prefix: "artifacts"
 
-									if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+									if l := len("artifacts"); len(elem) >= l && elem[0:l] == "artifacts" {
 										elem = elem[l:]
 									} else {
 										break
 									}
 
-									// Param: "id"
-									// Match until "/"
-									idx := strings.IndexByte(elem, '/')
-									if idx < 0 {
-										idx = len(elem)
-									}
-									args[2] = elem[:idx]
-									elem = elem[idx:]
-
 									if len(elem) == 0 {
 										switch method {
-										case "DELETE":
-											r.name = ArtifactsDeleteArtifactOperation
-											r.summary = "Delete an artifact"
-											r.operationID = "artifacts/delete-artifact"
-											r.operationGroup = ""
-											r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}"
-											r.args = args
-											r.count = 3
-											return r, true
 										case "GET":
-											r.name = ArtifactsGetArtifactOperation
-											r.summary = "Get an artifact"
-											r.operationID = "artifacts/get-artifact"
+											r.name = ArtifactsListArtifactsForJobOperation
+											r.summary = "List artifacts for a job"
+											r.operationID = "artifacts/list-artifacts-for-job"
 											r.operationGroup = ""
-											r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}"
+											r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts"
 											r.args = args
-											r.count = 3
+											r.count = 2
 											return r, true
 										default:
 											return
 										}
 									}
 									switch elem[0] {
-									case '/': // Prefix: "/download"
+									case '/': // Prefix: "/"
 
-										if l := len("/download"); len(elem) >= l && elem[0:l] == "/download" {
+										if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 											elem = elem[l:]
 										} else {
 											break
 										}
 
+										// Param: "id"
+										// Match until "/"
+										idx := strings.IndexByte(elem, '/')
+										if idx < 0 {
+											idx = len(elem)
+										}
+										args[2] = elem[:idx]
+										elem = elem[idx:]
+
 										if len(elem) == 0 {
-											// Leaf node.
 											switch method {
-											case "GET":
-												r.name = ArtifactsDownloadArtifactOperation
-												r.summary = "Download an artifact"
-												r.operationID = "artifacts/download-artifact"
+											case "DELETE":
+												r.name = ArtifactsDeleteArtifactOperation
+												r.summary = "Delete an artifact"
+												r.operationID = "artifacts/delete-artifact"
 												r.operationGroup = ""
-												r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}/download"
+												r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}"
+												r.args = args
+												r.count = 3
+												return r, true
+											case "GET":
+												r.name = ArtifactsGetArtifactOperation
+												r.summary = "Get an artifact"
+												r.operationID = "artifacts/get-artifact"
+												r.operationGroup = ""
+												r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}"
 												r.args = args
 												r.count = 3
 												return r, true
@@ -1955,7 +2216,109 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 												return
 											}
 										}
+										switch elem[0] {
+										case '/': // Prefix: "/download"
 
+											if l := len("/download"); len(elem) >= l && elem[0:l] == "/download" {
+												elem = elem[l:]
+											} else {
+												break
+											}
+
+											if len(elem) == 0 {
+												// Leaf node.
+												switch method {
+												case "GET":
+													r.name = ArtifactsDownloadArtifactOperation
+													r.summary = "Download an artifact"
+													r.operationID = "artifacts/download-artifact"
+													r.operationGroup = ""
+													r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}/download"
+													r.args = args
+													r.count = 3
+													return r, true
+												default:
+													return
+												}
+											}
+
+										}
+
+									}
+
+								case 'c': // Prefix: "cancel"
+
+									if l := len("cancel"); len(elem) >= l && elem[0:l] == "cancel" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch method {
+										case "PUT":
+											r.name = JobsCancelJobOperation
+											r.summary = "Cancel a job"
+											r.operationID = "jobs/cancel-job"
+											r.operationGroup = ""
+											r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/cancel"
+											r.args = args
+											r.count = 2
+											return r, true
+										default:
+											return
+										}
+									}
+
+								case 'r': // Prefix: "retry"
+
+									if l := len("retry"); len(elem) >= l && elem[0:l] == "retry" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch method {
+										case "PUT":
+											r.name = JobsRetryJobOperation
+											r.summary = "Retry a job"
+											r.operationID = "jobs/retry-job"
+											r.operationGroup = ""
+											r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/retry"
+											r.args = args
+											r.count = 2
+											return r, true
+										default:
+											return
+										}
+									}
+
+								case 'u': // Prefix: "unblock"
+
+									if l := len("unblock"); len(elem) >= l && elem[0:l] == "unblock" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										// Leaf node.
+										switch method {
+										case "PUT":
+											r.name = JobsUnblockJobOperation
+											r.summary = "Unblock a job"
+											r.operationID = "jobs/unblock-job"
+											r.operationGroup = ""
+											r.pathPattern = "/v2/organizations/{org.slug}/jobs/{job.id}/unblock"
+											r.args = args
+											r.count = 2
+											return r, true
+										default:
+											return
+										}
 									}
 
 								}
@@ -2268,89 +2631,76 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 															}
 														}
 														switch elem[0] {
-														case '/': // Prefix: "/artifacts"
+														case '/': // Prefix: "/"
 
-															if l := len("/artifacts"); len(elem) >= l && elem[0:l] == "/artifacts" {
+															if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 																elem = elem[l:]
 															} else {
 																break
 															}
 
 															if len(elem) == 0 {
-																switch method {
-																case "GET":
-																	r.name = ArtifactsListArtifactsForJobInBuildOperation
-																	r.summary = "List artifacts for a job"
-																	r.operationID = "artifacts/list-artifacts-for-job-in-build"
-																	r.operationGroup = ""
-																	r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts"
-																	r.args = args
-																	r.count = 4
-																	return r, true
-																default:
-																	return
-																}
+																break
 															}
 															switch elem[0] {
-															case '/': // Prefix: "/"
+															case 'a': // Prefix: "artifacts"
 
-																if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+																if l := len("artifacts"); len(elem) >= l && elem[0:l] == "artifacts" {
 																	elem = elem[l:]
 																} else {
 																	break
 																}
 
-																// Param: "id"
-																// Match until "/"
-																idx := strings.IndexByte(elem, '/')
-																if idx < 0 {
-																	idx = len(elem)
-																}
-																args[4] = elem[:idx]
-																elem = elem[idx:]
-
 																if len(elem) == 0 {
 																	switch method {
-																	case "DELETE":
-																		r.name = ArtifactsDeleteArtifactInBuildOperation
-																		r.summary = "Delete an artifact"
-																		r.operationID = "artifacts/delete-artifact-in-build"
-																		r.operationGroup = ""
-																		r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}"
-																		r.args = args
-																		r.count = 5
-																		return r, true
 																	case "GET":
-																		r.name = ArtifactsGetArtifactInBuildOperation
-																		r.summary = "Get an artifact"
-																		r.operationID = "artifacts/get-artifact-in-build"
+																		r.name = ArtifactsListArtifactsForJobInBuildOperation
+																		r.summary = "List artifacts for a job"
+																		r.operationID = "artifacts/list-artifacts-for-job-in-build"
 																		r.operationGroup = ""
-																		r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}"
+																		r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts"
 																		r.args = args
-																		r.count = 5
+																		r.count = 4
 																		return r, true
 																	default:
 																		return
 																	}
 																}
 																switch elem[0] {
-																case '/': // Prefix: "/download"
+																case '/': // Prefix: "/"
 
-																	if l := len("/download"); len(elem) >= l && elem[0:l] == "/download" {
+																	if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
 																		elem = elem[l:]
 																	} else {
 																		break
 																	}
 
+																	// Param: "id"
+																	// Match until "/"
+																	idx := strings.IndexByte(elem, '/')
+																	if idx < 0 {
+																		idx = len(elem)
+																	}
+																	args[4] = elem[:idx]
+																	elem = elem[idx:]
+
 																	if len(elem) == 0 {
-																		// Leaf node.
 																		switch method {
-																		case "GET":
-																			r.name = ArtifactsDownloadArtifactInBuildOperation
-																			r.summary = "Download an artifact"
-																			r.operationID = "artifacts/download-artifact-in-build"
+																		case "DELETE":
+																			r.name = ArtifactsDeleteArtifactInBuildOperation
+																			r.summary = "Delete an artifact"
+																			r.operationID = "artifacts/delete-artifact-in-build"
 																			r.operationGroup = ""
-																			r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}/download"
+																			r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}"
+																			r.args = args
+																			r.count = 5
+																			return r, true
+																		case "GET":
+																			r.name = ArtifactsGetArtifactInBuildOperation
+																			r.summary = "Get an artifact"
+																			r.operationID = "artifacts/get-artifact-in-build"
+																			r.operationGroup = ""
+																			r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}"
 																			r.args = args
 																			r.count = 5
 																			return r, true
@@ -2358,11 +2708,177 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 																			return
 																		}
 																	}
+																	switch elem[0] {
+																	case '/': // Prefix: "/download"
 
+																		if l := len("/download"); len(elem) >= l && elem[0:l] == "/download" {
+																			elem = elem[l:]
+																		} else {
+																			break
+																		}
+
+																		if len(elem) == 0 {
+																			// Leaf node.
+																			switch method {
+																			case "GET":
+																				r.name = ArtifactsDownloadArtifactInBuildOperation
+																				r.summary = "Download an artifact"
+																				r.operationID = "artifacts/download-artifact-in-build"
+																				r.operationGroup = ""
+																				r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}/download"
+																				r.args = args
+																				r.count = 5
+																				return r, true
+																			default:
+																				return
+																			}
+																		}
+
+																	}
+
+																}
+
+															case 'c': // Prefix: "cancel"
+
+																if l := len("cancel"); len(elem) >= l && elem[0:l] == "cancel" {
+																	elem = elem[l:]
+																} else {
+																	break
+																}
+
+																if len(elem) == 0 {
+																	// Leaf node.
+																	switch method {
+																	case "PUT":
+																		r.name = JobsCancelJobInBuildOperation
+																		r.summary = "Cancel a job"
+																		r.operationID = "jobs/cancel-job-in-build"
+																		r.operationGroup = ""
+																		r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/cancel"
+																		r.args = args
+																		r.count = 4
+																		return r, true
+																	default:
+																		return
+																	}
+																}
+
+															case 'r': // Prefix: "retry"
+
+																if l := len("retry"); len(elem) >= l && elem[0:l] == "retry" {
+																	elem = elem[l:]
+																} else {
+																	break
+																}
+
+																if len(elem) == 0 {
+																	// Leaf node.
+																	switch method {
+																	case "PUT":
+																		r.name = JobsRetryJobInBuildOperation
+																		r.summary = "Retry a job"
+																		r.operationID = "jobs/retry-job-in-build"
+																		r.operationGroup = ""
+																		r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/retry"
+																		r.args = args
+																		r.count = 4
+																		return r, true
+																	default:
+																		return
+																	}
+																}
+
+															case 'u': // Prefix: "unblock"
+
+																if l := len("unblock"); len(elem) >= l && elem[0:l] == "unblock" {
+																	elem = elem[l:]
+																} else {
+																	break
+																}
+
+																if len(elem) == 0 {
+																	// Leaf node.
+																	switch method {
+																	case "PUT":
+																		r.name = JobsUnblockJobInBuildOperation
+																		r.summary = "Unblock a job"
+																		r.operationID = "jobs/unblock-job-in-build"
+																		r.operationGroup = ""
+																		r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/unblock"
+																		r.args = args
+																		r.count = 4
+																		return r, true
+																	default:
+																		return
+																	}
 																}
 
 															}
 
+														}
+
+													}
+
+												case 'r': // Prefix: "re"
+
+													if l := len("re"); len(elem) >= l && elem[0:l] == "re" {
+														elem = elem[l:]
+													} else {
+														break
+													}
+
+													if len(elem) == 0 {
+														break
+													}
+													switch elem[0] {
+													case 'b': // Prefix: "build"
+
+														if l := len("build"); len(elem) >= l && elem[0:l] == "build" {
+															elem = elem[l:]
+														} else {
+															break
+														}
+
+														if len(elem) == 0 {
+															// Leaf node.
+															switch method {
+															case "PUT":
+																r.name = BuildsRebuildBuildOperation
+																r.summary = "Rebuild a build"
+																r.operationID = "builds/rebuild-build"
+																r.operationGroup = ""
+																r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/rebuild"
+																r.args = args
+																r.count = 3
+																return r, true
+															default:
+																return
+															}
+														}
+
+													case 't': // Prefix: "try_failed_jobs"
+
+														if l := len("try_failed_jobs"); len(elem) >= l && elem[0:l] == "try_failed_jobs" {
+															elem = elem[l:]
+														} else {
+															break
+														}
+
+														if len(elem) == 0 {
+															// Leaf node.
+															switch method {
+															case "PUT":
+																r.name = BuildsRetryFailedJobsForBuildOperation
+																r.summary = "Retry failed jobs for a build"
+																r.operationID = "builds/retry-failed-jobs-for-build"
+																r.operationGroup = ""
+																r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/retry_failed_jobs"
+																r.args = args
+																r.count = 3
+																return r, true
+															default:
+																return
+															}
 														}
 
 													}

@@ -122,7 +122,7 @@ sources = [
   "specs/buildkite/rest.yaml",
   "internal/buildkite/rest/generate.go",
   "internal/buildkite/rest/gen/*.go",
-  "internal/buildkite/rest/restdesc/*.go",
+  "internal/restdesc/*.go",
   "internal/buildkite/rest/served.txt",
   "internal/buildkite/rest/ogen.yml",
   "internal/buildkite/rest/openapi.json",

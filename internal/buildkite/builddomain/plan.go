@@ -95,6 +95,16 @@ func keptEnv(kept []steps.Kept) json.RawMessage {
 	return nil
 }
 
+// Limit gives each command the timeout that it has, by those of its pipeline and its
+// organisation (Timeouts.Over).
+func (p *Planned) Limit(t pipedomain.Timeouts) {
+	for _, s := range p.Steps {
+		if s.Command != nil { // which defaults has made the plan's own
+			s.Command.Timeout = t.Of(s.Command.Timeout)
+		}
+	}
+}
+
 // StepEnv is the variables of a step's own, as JSON, or nil.
 func (p *Planned) StepEnv(i int) json.RawMessage { return keptEnv(p.Steps[i].Kept) }
 

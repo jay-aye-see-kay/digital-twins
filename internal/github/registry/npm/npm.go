@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
@@ -117,7 +118,7 @@ func (h *handler) routeRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if m := tarballPath.FindStringSubmatch(path); m != nil {
-		h.read(w, r, asked{m[1], m[2]}, func(r *http.Request, on entry) (registry.Answer, error) {
+		h.read(w, r, asked{m[1], m[2]}, func(r *http.Request, on entry) (origin.Answer, error) {
 			return h.tarball(r, on, m[3], m[4])
 		})
 		return
@@ -134,12 +135,12 @@ func notImplemented(w http.ResponseWriter, r *http.Request) {
 }
 
 // unbuilt is the answer to what the twin doesn't do, by name.
-func unbuilt(what string) registry.Answer {
+func unbuilt(what string) origin.Answer {
 	return failure(http.StatusNotImplemented, "not implemented by the twin: "+what)
 }
 
 // failure is the answer that is one error.
-func failure(status int, message string) registry.Answer {
+func failure(status int, message string) origin.Answer {
 	return func(w http.ResponseWriter, _ *http.Request) { writeError(w, status, message) }
 }
 

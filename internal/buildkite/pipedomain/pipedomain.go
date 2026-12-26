@@ -20,8 +20,8 @@ type Domain struct {
 	clusters  map[clusterName]*cluster
 	numbered  []*cluster // by their numbers, less 1
 	pipelines map[pipelineSlug]*pipeline
-	made      int          // pipelines, those deleted too
-	there     map[int]bool // the numbers of those that weren't
+	made      int                  // pipelines, those deleted too
+	there     map[int]pipelineSlug // where those are that weren't, by their numbers
 }
 
 type clusterName struct{ organization, name string }
@@ -47,7 +47,7 @@ var _ eventlog.Domain = (*Domain)(nil)
 
 // New returns a Domain with nothing in it, that asks org who there is.
 func New(org *orgdomain.Domain) *Domain {
-	return &Domain{org: org, clusters: map[clusterName]*cluster{}, pipelines: map[pipelineSlug]*pipeline{}, there: map[int]bool{}}
+	return &Domain{org: org, clusters: map[clusterName]*cluster{}, pipelines: map[pipelineSlug]*pipeline{}, there: map[int]pipelineSlug{}}
 }
 
 // payload is an event of this domain.

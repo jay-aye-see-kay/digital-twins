@@ -1,7 +1,9 @@
-// Package restdesc reads specs/buildkite/rest.yaml, the description of
-// Buildkite's REST API written from its documentation, and checks bodies against
-// it. The generator makes the route table from it; the twin itself doesn't read
-// it.
+// Package restdesc reads the description of a service's REST API that a twin's
+// generators are given, in OpenAPI, and checks bodies against it. A description of our
+// own says beside each operation and field where it is documented (x-page), or why it is
+// there though nothing documents it (x-believed); what else it says, such as the scopes
+// an operation asks for (x-scopes), is for the services that have it. A twin itself
+// doesn't read its description.
 package restdesc
 
 import (
@@ -128,6 +130,10 @@ func Blank(path string) string {
 	return strings.Join(segs, "/")
 }
 
+// Extension is what the description says as a whole under a name such as
+// x-every-response, or nil.
+func (d *Description) Extension(name string) any { return d.root[name] }
+
 // Schemas is the component schemas, by name.
 func (d *Description) Schemas() Node {
 	components, _ := d.root["components"].(Node)
@@ -178,6 +184,13 @@ func (d *Description) Components(kind, name string) Node {
 	all, _ := components[kind].(Node)
 	n, _ := all[name].(Node)
 	return n
+}
+
+// Component is a schema with its $ref followed, or the one that an allOf wraps to give
+// it siblings, and the name of the component it is, or "".
+func (d *Description) Component(schema Node) (name string, resolved Node) {
+	name, resolved, _ = (&checker{schemas: d.Schemas()}).resolve("", schema)
+	return name, resolved
 }
 
 // Answer is the schema of an operation's JSON answer with a status, or nil if

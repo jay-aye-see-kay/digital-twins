@@ -113,6 +113,8 @@ Depends on: K6, E3.
 
 The Buildkite side of `/_twin/runners`: jobs matched by step key, label, queue and tags, taken in the documented order of priority, with an exit status as the outcome.
 
+From the review of retries and time (card 322): the twin ends a job 10 seconds after its timeout, so an end that a rule scheduled for later is refused, as the job is over. A rule's end is dropped, or moved into those 10 seconds, when its job is `timing_out`. And a rule has to answer a job that is `canceling` too: nothing else ends one.
+
 Done when: a build made over REST finishes with no story once a rule is set, and stays scheduled without one; a rule that fails the first attempt and passes the second meets an automatic retry.
 
 ### K8. Unblocking, retries and time

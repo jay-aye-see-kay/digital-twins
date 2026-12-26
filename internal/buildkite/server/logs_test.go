@@ -17,7 +17,6 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -239,7 +238,7 @@ func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
 	if err := h.twin.Save(&saved); err != nil {
 		t.Fatal(err)
 	}
-	other := builddomain.Text(strings.Repeat("b", blob.InlineMax+1))
+	other := blob.Text(strings.Repeat("b", blob.InlineMax+1))
 	line := mustJSON(t, map[string]any{"at": "2026-01-01T02:00:00Z", "actor": "twin", "type": "job_log_written", "payload": map[string]any{
 		"organization": "acme", "pipeline": "ci", "build": 2, "job": 0, "log": map[string]any{"digest": other.Digest, "size": other.Size},
 	}})

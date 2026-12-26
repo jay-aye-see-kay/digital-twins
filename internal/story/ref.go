@@ -75,7 +75,7 @@ func (w *World) replayed(what string) (*prdomain.Domain, bool) {
 		w.fail(fmt.Errorf("%w: no pull request domain to %s", ErrStory, what))
 		return nil, false
 	}
-	for _, ev := range w.log.Events() {
+	for _, ev := range w.line.Events() {
 		if d, ok := owner[ev.Type()]; ok {
 			d.Apply(ev)
 		}

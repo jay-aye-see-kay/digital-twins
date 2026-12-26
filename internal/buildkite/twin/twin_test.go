@@ -114,6 +114,34 @@ func tellBuilds(w *story.World) {
 	acme.Build("short", "main", "HEAD", "Gone").Run(0, 0)
 	w.Do(alice, pipedomain.PipelineDeleted{Organization: "late", Pipeline: "short"})
 	tellAgents(w, acme)
+	tellTime(w)
+}
+
+// tellTime has every event of retries, unblocking and time, with every option given. Those
+// that the twin makes itself come among them as they would.
+func tellTime(w *story.World) {
+	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
+	soon := w.Organization("soon", "Soon", alice).Cluster("Linux", "small").
+		Pipeline("App", "Linux", repository, `steps:
+  - {command: a, key: a, retry: {automatic: [{exit_status: 7, signal: sigkill, signal_reason: none, limit: 1}], manual: {permit_on_passed: true, reason: why}}}
+  - {block: b, fields: [{text: t, key: t, required: false, default: "<d>", format: ".+"}, {select: s, key: s, multiple: true, options: [{label: x, value: x}, {label: "y", value: "y"}]}]}
+  - {command: c}
+`)
+	w.Do(alice, builddomain.TimeoutsSet{Organization: "soon", Default: new(1), Maximum: new(2), Expiry: new(3)}).
+		Do(eventlog.HarnessActor, builddomain.TimeoutsSet{Organization: "soon", Lifetime: new(5)})
+	b := soon.Build("app", "main", "HEAD", "Retry").Accept(0).Start(0)
+	w.Do(eventlog.HarnessActor, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: new(7), Signal: "SIGKILL"})
+	b.Run(3, 0).Retry(3).Run(4, 0)
+	w.Do(alice, builddomain.JobUnblocked{JobRef: b.Job(1), Fields: map[string]string{"s": "x\ny"}, Unblocker: alice})
+	b.Accept(2).Start(2)
+	w.Wait(2 * time.Minute) // it times out, and ends by itself
+	w.Do(alice, builddomain.BuildCreated{Organization: "soon", Pipeline: "app", RebuiltFrom: new(1), Source: builddomain.SourceUI})
+	soon.TheBuild("app", 2).CancelJob(0).Retry(0).CancelJob(3)
+	w.Do(alice, builddomain.JobsRetried{Organization: "soon", Pipeline: "app", Build: 2, Jobs: []int{3}})
+	w.Wait(10 * time.Minute) // the retry expires
+	soon.Pipeline("Gate", "Linux", repository, "steps: [{block: b, blocked_state: failed}]").Build("gate", "main", "HEAD", "Late")
+	w.Wait(10 * time.Minute)
+	soon.Pipeline("Last", "Linux", repository, "steps: [wait]")
 }
 
 // tellAgents has every event of agents, logs, uploads and artifacts, with every option
@@ -131,7 +159,7 @@ func tellAgents(w *story.World, late *story.Organization) {
 		Do(eventlog.HarnessActor, builddomain.AgentConnected{Organization: "late", Name: "bare", Cluster: "Linux"})
 	b := late.Build("up", "main", "HEAD", "Up").By(bot.Agent).Accept(0).Start(0).Log(0, "\x1b_bk;t=1796774400000\x07--- <a> & \u2028 b\r\n").Upload(0, `{"env":{"C":"3"},"steps":[{"command":"d","key":"d"}]}`)
 	first, one := b.Job(0), 1
-	bytes := builddomain.Content{Ref: blob.NewRef([]byte{0xff, 0, '<'})}
+	bytes := blob.Content{Ref: blob.NewRef([]byte{0xff, 0, '<'})}
 	w.Do(builddomain.AgentActor("late", bot.Agent), builddomain.StepsUploaded{JobRef: first, Definition: "steps:\n  - wait\n", Replace: true}).
 		Do(eventlog.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "a/b.txt", MimeType: "text/plain", State: builddomain.ArtifactNew, SHA1Sum: strings.Repeat("0", 40), Size: new(int64(3))}).
 		Do(eventlog.HarnessActor, builddomain.ArtifactUploaded{JobRef: first, Path: "c", MimeType: "text/plain", State: builddomain.ArtifactError, SHA1Sum: strings.Repeat("0", 40), Size: new(int64(0))}).

@@ -19,8 +19,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/restdesc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 )
 
 const (
@@ -471,7 +471,7 @@ func TestAPipelineCanBeSentBack(t *testing.T) {
 
 // TestBadBodies holds for every operation that takes a body: what isn't JSON, what has
 // another type, and what no page has.
-func TestBadBodies(t *testing.T) {
+func TestBadBodies(t *testing.T) { //nolint:funlen // each operation in turn
 	t.Parallel()
 	h := piped(t)
 	operations := map[string]string{
@@ -479,6 +479,11 @@ func TestBadBodies(t *testing.T) {
 		"queues/create-queue": h.linux + "/queues", "queues/pause-queue": h.small + "/pause_dispatch",
 		"builds/create-build": pipelines + "/first/builds",
 	}
+	h.tell("pipelines/create-pipeline", pipelines, all, h.body(map[string]any{"name": "Gate", "configuration": "steps: [{block: Go}]"}), http.StatusCreated)
+	h.tell("builds/create-build", pipelines+"/gate/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+	gate := fmt.Sprint(jobsOf(t, h.ask("builds/get-build", pipelines+"/gate/builds/1", all, http.StatusOK).object(t))[0]["id"])
+	operations["jobs/unblock-job"], operations["jobs/unblock-job-in-build"] = "/v2/organizations/acme/jobs/"+gate+"/unblock", pipelines+"/gate/builds/1/jobs/"+gate+"/unblock"
+	operations["builds/retry-failed-jobs-for-build"] = pipelines + "/gate/builds/1/retry_failed_jobs"
 	agent := "/v2/organizations/acme/agents/" + fmt.Sprint(h.ask("agents/list-agents", "/v2/organizations/acme/agents", all, http.StatusOK).list(t)[0]["id"])
 	operations["agents/pause-agent"], operations["agents/stop-agent"] = agent+"/pause", agent+"/stop"
 	for _, op := range h.served() {

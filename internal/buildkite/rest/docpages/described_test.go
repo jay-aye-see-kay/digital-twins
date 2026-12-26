@@ -1,20 +1,46 @@
-package restdesc
+package docpages_test
 
 import (
-	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/docpages"
+	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 )
+
+// The description, as the tests here speak of it.
+type (
+	Description = restdesc.Description
+	Operation   = restdesc.Operation
+	Node        = restdesc.Node
+)
+
+func str(n Node, key string) string {
+	s, _ := n[key].(string)
+	return s
+}
+
+// texts is a list of strings, or nothing.
+func texts(v any) []string {
+	list, _ := v.([]any)
+	out := make([]string, 0, len(list))
+	for _, s := range list {
+		out = append(out, fmt.Sprint(s))
+	}
+	return out
+}
+
+func sortedKeys(n Node) []string { return slices.Sorted(maps.Keys(n)) }
 
 const specs = "../../../../specs/buildkite"
 
 func load(t *testing.T) (*Description, *docpages.Docs) {
 	t.Helper()
-	desc, err := Load(specs + "/rest.yaml")
+	desc, err := restdesc.Load(specs + "/rest.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,11 +56,11 @@ func load(t *testing.T) (*Description, *docpages.Docs) {
 func undescribed(ops []Operation, documented []docpages.Endpoint) []string {
 	has := map[string]bool{}
 	for _, op := range ops {
-		has[op.Method+" "+Blank(op.Path)] = true
+		has[op.Method+" "+restdesc.Blank(op.Path)] = true
 	}
 	var out []string
 	for _, e := range documented {
-		if !has[e.Method+" "+Blank(e.Path)] {
+		if !has[e.Method+" "+restdesc.Blank(e.Path)] {
 			out = append(out, e.Method+" "+e.Path+" ("+e.Page+")")
 		}
 	}
@@ -52,31 +78,8 @@ func TestAMissingEndpointIsNamed(t *testing.T) {
 			continue // no page has an endpoint for it
 		}
 		missing := undescribed(slices.Concat(desc.Operations[:i], desc.Operations[i+1:]), documented)
-		if len(missing) == 0 || !strings.HasPrefix(Blank(missing[0]), op.Method+" "+Blank(op.Path)) {
+		if len(missing) == 0 || !strings.HasPrefix(restdesc.Blank(missing[0]), op.Method+" "+restdesc.Blank(op.Path)) {
 			t.Errorf("without %s, the missing endpoints are %q", op.ID, missing)
-		}
-	}
-}
-
-// The description is valid, and invalid ones are refused.
-func TestInvalidDescriptionsAreRefused(t *testing.T) {
-	t.Parallel()
-	const head = `{"openapi": "3.0.3", "info": {"title": "t", "version": "1"}, "paths": `
-	op := func(id string) string {
-		return `{"get": {"operationId": "` + id + `", "responses": {"200": {"description": "OK"}}}}`
-	}
-	for name, c := range map[string]struct {
-		text string
-		want error
-	}{
-		"not YAML":         {"{", ErrInvalid},
-		"a lost reference": {head + `{"/a": {"get": {"operationId": "a", "responses": {"200": {"$ref": "#/components/responses/x"}}}}}}`, ErrInvalid},
-		"an operationId":   {head + `{"/a": ` + op("x") + `, "/b": ` + op("x") + `}}`, ErrInvalid}, // ogen's own check
-		"no operationId":   {head + `{"/a": ` + op("") + `}}`, ErrDuplicate},
-		"no paths":         {`{"openapi": "3.0.3", "info": {"title": "t", "version": "1"}}`, ErrShape},
-	} {
-		if _, err := Parse([]byte(c.text)); !errors.Is(err, c.want) {
-			t.Errorf("%s: %v, want %v", name, err, c.want)
 		}
 	}
 }

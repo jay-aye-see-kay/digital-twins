@@ -14,6 +14,7 @@ import (
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
@@ -37,7 +38,7 @@ type entry struct {
 
 // enter is a request that may do the action to the repository, or the answer if
 // it may not (handler.access).
-func (h *handler) enter(r *http.Request, repository string, a pkgproj.Action) (entry, registry.Answer, error) {
+func (h *handler) enter(r *http.Request, repository string, a pkgproj.Action) (entry, origin.Answer, error) {
 	cred, refused, err := h.access(r, repository, a)
 	if err != nil || refused != nil {
 		return entry{}, refused, err
@@ -47,7 +48,7 @@ func (h *handler) enter(r *http.Request, repository string, a pkgproj.Action) (e
 }
 
 // pull answers a GET or HEAD on a repository, whoever it is from.
-func (h *handler) pull(r *http.Request, on target) (registry.Answer, error) {
+func (h *handler) pull(r *http.Request, on target) (origin.Answer, error) {
 	p, refused, err := h.enter(r, on.repository, pkgproj.Pull)
 	if err != nil || refused != nil {
 		return refused, err
@@ -71,7 +72,7 @@ func manifestUnknown(w http.ResponseWriter, _ *http.Request) {
 }
 
 // manifest answers with a manifest's bytes as they were pushed, by tag or digest.
-func (h *handler) manifest(r *http.Request, p entry, reference string) (registry.Answer, error) {
+func (h *handler) manifest(r *http.Request, p entry, reference string) (origin.Answer, error) {
 	var (
 		v   pkgproj.Version
 		err error
@@ -94,7 +95,7 @@ func (h *handler) manifest(r *http.Request, p entry, reference string) (registry
 	if refused := unaccepted(r.Header.Values("Accept"), m.MediaType); refused != nil {
 		return refused, nil
 	}
-	return h.stored(registry.Whole, m.Digest, m.MediaType)
+	return h.stored(origin.Whole, m.Digest, m.MediaType)
 }
 
 // unaccepted is the refusal of a manifest whose type the request's Accept doesn't
@@ -102,7 +103,7 @@ func (h *handler) manifest(r *http.Request, p entry, reference string) (registry
 // registries 007 to 009 and 012 to 014), of OCI's types. That a type is enough
 // among others, and that a HEAD is refused as a GET is, are believed; the rest is
 // refused by name (K10): any wildcard but */*, and what isn't a media type.
-func unaccepted(accept []string, mediaType string) registry.Answer {
+func unaccepted(accept []string, mediaType string) origin.Answer {
 	unsure := ""
 	for item := range strings.SplitSeq(strings.Join(accept, ","), ",") {
 		media, _, err := mime.ParseMediaType(item)
@@ -128,7 +129,7 @@ func unaccepted(accept []string, mediaType string) registry.Answer {
 
 // blob answers a GET with the redirect to the blob's bytes, and a HEAD itself
 // (captured: registries 018 and 019).
-func (h *handler) blob(r *http.Request, p entry, reference string) (registry.Answer, error) {
+func (h *handler) blob(r *http.Request, p entry, reference string) (origin.Answer, error) {
 	d, refused := parseDigest(reference)
 	if refused != nil {
 		return refused, nil
@@ -139,7 +140,7 @@ func (h *handler) blob(r *http.Request, p entry, reference string) (registry.Ans
 		return failure(http.StatusNotFound, codeBlobUnknown, "blob unknown to registry"), nil
 	}
 	if r.Method == http.MethodHead {
-		return h.stored(registry.Whole, d, mediaBytes)
+		return h.stored(origin.Whole, d, mediaBytes)
 	}
 	location := h.origin.URL(r) + h.tickets.Path(d)
 	return func(w http.ResponseWriter, _ *http.Request) {
@@ -167,17 +168,17 @@ func (h *handler) has(p entry, n pkgdomain.Name, d digest.Digest) (bool, error) 
 
 // ticketed answers where a blob's redirect leads. The ticket is all it asks for:
 // it was given to somebody who could read a package that names the blob.
-func (h *handler) ticketed(r *http.Request) (registry.Answer, error) {
+func (h *handler) ticketed(r *http.Request) (origin.Answer, error) {
 	d := digest.Digest(strings.TrimPrefix(r.URL.Path, registry.BlobsPath))
 	if !h.tickets.Good(d, r.URL.Query().Get("ticket")) {
 		return denied, nil
 	}
-	return h.stored(registry.Blob, d, mediaBytes)
+	return h.stored(origin.Blob, d, mediaBytes)
 }
 
-// stored streams what the blob store has under the digest: registry.Whole, or
-// registry.Blob where a Range may be asked for.
-func (h *handler) stored(stream func(*blob.Store, digest.Digest, http.Header) (registry.Answer, error), d digest.Digest, mediaType string) (registry.Answer, error) {
+// stored streams what the blob store has under the digest: origin.Whole, or
+// origin.Blob where a Range may be asked for.
+func (h *handler) stored(stream func(*blob.Store, digest.Digest, http.Header) (origin.Answer, error), d digest.Digest, mediaType string) (origin.Answer, error) {
 	store, err := h.twin.Blobs()
 	if err != nil {
 		return nil, fmt.Errorf("stream %s: %w", d, err)
@@ -200,7 +201,7 @@ func digestInvalid(w http.ResponseWriter, _ *http.Request) {
 }
 
 // parseDigest reads a digest in a path, or refuses it.
-func parseDigest(s string) (digest.Digest, registry.Answer) {
+func parseDigest(s string) (digest.Digest, origin.Answer) {
 	d, err := digest.Parse(s)
 	switch {
 	case errors.Is(err, digest.ErrDigestUnsupported), err == nil && d.Algorithm() != digest.SHA256:
@@ -212,7 +213,7 @@ func parseDigest(s string) (digest.Digest, registry.Answer) {
 }
 
 // tags lists the tags in byte order, n of them after last.
-func (h *handler) tags(r *http.Request, p entry) (registry.Answer, error) {
+func (h *handler) tags(r *http.Request, p entry) (origin.Answer, error) {
 	q, limit := r.URL.Query(), -1
 	if n := q.Get("n"); n != "" {
 		i, err := strconv.ParseUint(n, 10, 31)

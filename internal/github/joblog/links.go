@@ -1,16 +1,14 @@
 package joblog
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/base64"
-	"encoding/binary"
 	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/signed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -52,16 +50,11 @@ func (t Target) path() string {
 
 // Links signs links: whoever has one may have the log, with no credential, until it ends.
 // So one is given only to who may read the log. Create one with NewLinks.
-type Links struct{ key []byte }
+type Links struct{ key signed.Key }
 
 // NewLinks draws the key from the twin's seed.
 func NewLinks(random *rng.Source) Links {
-	draws := random.Fork("actions log links")
-	var key []byte
-	for range sha256.Size / 8 {
-		key = binary.BigEndian.AppendUint64(key, draws.Uint64())
-	}
-	return Links{key}
+	return Links{signed.NewKey(random, "actions log links", base64.StdEncoding)}
 }
 
 // Link is the path and query of a link made now.
@@ -69,7 +62,7 @@ func (l Links) Link(t Target, now time.Time) string {
 	expires := now.Add(Lifetime).UTC().Format(timeForm)
 	return t.path() + "?" + url.Values{
 		paramExpires: {expires}, paramMethod: {signingMethod},
-		paramSignature: {l.sign(t.path(), expires)},
+		paramSignature: {l.key.Sign(text(t.path(), expires))},
 	}.Encode()
 }
 
@@ -77,8 +70,7 @@ func (l Links) Link(t Target, now time.Time) string {
 // expired.
 func (l Links) Good(path string, query url.Values, now time.Time) (t Target, ok bool) {
 	expires := query.Get(paramExpires)
-	// The texts are compared, as several decode to the same bytes.
-	if query.Get(paramMethod) != signingMethod || !hmac.Equal([]byte(query.Get(paramSignature)), []byte(l.sign(path, expires))) {
+	if query.Get(paramMethod) != signingMethod || !l.key.Good(text(path, expires), query.Get(paramSignature)) {
 		return Target{}, false
 	}
 	ends, err := time.Parse(timeForm, expires)
@@ -98,8 +90,5 @@ func (l Links) Good(path string, query url.Values, now time.Time) (t Target, ok 
 	return Target{Job: id, Step: n}, true
 }
 
-func (l Links) sign(path, expires string) string {
-	mac := hmac.New(sha256.New, l.key)
-	_, _ = fmt.Fprintf(mac, "%s\n%s", path, expires) // a hash's Write never fails
-	return base64.StdEncoding.EncodeToString(mac.Sum(nil))
-}
+// text is what is signed.
+func text(path, expires string) string { return path + "\n" + expires }

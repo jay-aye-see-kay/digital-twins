@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -70,7 +69,7 @@ type ArtifactUploaded struct {
 	MimeType string `json:"mime_type"`
 	// State is new or error for an artifact with no content.
 	State   ArtifactState `json:"state,omitempty"`
-	Content *Content      `json:"content,omitempty"`
+	Content *blob.Content `json:"content,omitempty"`
 	// SHA1Sum and Size are the file's, as the agent says. They have to be said where the
 	// event hasn't the bytes: of one that is new or failed, both, and of a blob too
 	// large for its event the sum.
@@ -112,7 +111,7 @@ func (p ArtifactUploaded) Bytes() int64 {
 }
 
 func (p ArtifactUploaded) check(d *Domain, ev eventlog.Event) error {
-	_, j, err := d.reported(ev, p.JobRef, "uploading artifacts", jobs.Running, jobs.Canceling)
+	_, j, err := d.reported(ev, p.JobRef, "uploading artifacts", working()...)
 	if err != nil {
 		return err
 	}
