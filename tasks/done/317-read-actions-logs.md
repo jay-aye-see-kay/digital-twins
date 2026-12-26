@@ -63,7 +63,7 @@ Card 15 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 - **Artifacts**: the links, and `logDownloads`' way of answering without the twin, are what they need.
 - **Backlog**: [checks, runs and statuses are deleted after 90 days too](../backlog/checks-retention.md), say the same pages, since October.
 
-**Checked.** `mise run verify` exit 0, `mise run contracts` exit 0, 221 of 221. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), as before; no recording changed. A log of 1 GiB read as text and in an archive allocates under 4 MiB in the twin and its client together.
+**Checked.** `mise run verify` exit 0, `mise run contracts` exit 0, 225 of 225, both with card 313 merged. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), as before; no recording changed. A log of 1 GiB read as text and in an archive allocates under 4 MiB in the twin and its client together.
 
 **Least sure**: what the logs answer for a job that goes on, a skipped one and a deleted log (all 404); the 403 without a credential; whether a file's name loses more than `/` and `:`.
 

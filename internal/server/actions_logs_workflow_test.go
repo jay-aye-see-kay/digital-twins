@@ -287,8 +287,9 @@ func TestLogsOfARerun(t *testing.T) { //nolint:funlen // one story, step by step
 
 	archive := func(path string) string {
 		t.Helper()
-		var out []string
-		for name, text := range l.archive(path) {
+		files := l.archive(path)
+		out := make([]string, 0, len(files))
+		for name, text := range files {
 			_, line, _ := strings.Cut(text, "Z ")
 			out = append(out, name+"="+strings.TrimSpace(line))
 		}
