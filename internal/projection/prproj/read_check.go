@@ -74,7 +74,8 @@ type CheckRunFilter struct {
 	// All keeps every run (filter=all). Otherwise (latest, the default)
 	// only the newest run of each name in each suite is kept, before the
 	// other filters (believed: "latest returns the most recent check runs";
-	// a rerun hides the run it replaced).
+	// a rerun hides the run it replaced), and of a workflow run only its latest
+	// attempt's jobs.
 	All bool
 	// AppID keeps the runs of that App (app_id); 0 keeps all.
 	AppID int64
@@ -90,7 +91,7 @@ const checkRunColumns = `c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.na
 	c.started_at,
 	CASE WHEN ` + staleNow + ` THEN c.stale_at ELSE c.completed_at END,
 	c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, c.created_at,
-	COALESCE((SELECT wr.run_id FROM workflow_runs wr WHERE wr.suite_id = c.suite_id), 0)`
+	COALESCE((SELECT wr.run_id FROM workflow_runs wr WHERE wr.suite_id = c.suite_id), 0), c.superseded`
 
 type checkRunRow struct {
 	run                  CheckRun
@@ -101,6 +102,7 @@ type checkRunRow struct {
 	details, external    sql.NullString
 	title, summary, text sql.NullString
 	created              string
+	superseded           bool
 }
 
 func scanCheckRun(rows *sql.Rows) (checkRunRow, error) { return scanCheckRunRow(rows.Scan) }
@@ -109,7 +111,7 @@ func scanCheckRunRow(scan func(dest ...any) error) (checkRunRow, error) {
 	var x checkRunRow
 	r := &x.run
 	err := scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name, &x.status, &x.conclusion,
-		&x.started, &x.completed, &x.details, &x.external, &x.title, &x.summary, &x.text, &r.Output.AnnotationsCount, &x.created, &r.WorkflowRunID)
+		&x.started, &x.completed, &x.details, &x.external, &x.title, &x.summary, &x.text, &r.Output.AnnotationsCount, &x.created, &r.WorkflowRunID, &x.superseded)
 	return x, scanErr(err)
 }
 
@@ -143,7 +145,7 @@ func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args
 	for _, x := range rows {
 		if !f.All {
 			k := latestKey{x.run.SuiteID, x.run.Name}
-			if seen[k] {
+			if seen[k] || x.superseded {
 				continue
 			}
 			seen[k] = true

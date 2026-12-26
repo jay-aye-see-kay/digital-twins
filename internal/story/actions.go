@@ -147,6 +147,29 @@ func (r *WorkflowRunRef) stop(by string, force bool) *WorkflowRunRef {
 	return r
 }
 
+// Rerun has someone run the run again, all its jobs; RerunFailed those that failed and what
+// needs them; and RerunJob one, by its name, and what needs it. Job is then of the new
+// attempt.
+func (r *WorkflowRunRef) Rerun(by string) *WorkflowRunRef {
+	return r.rerun(by, prdomain.WorkflowRunRerequested{})
+}
+
+// RerunFailed is Rerun of the jobs that failed.
+func (r *WorkflowRunRef) RerunFailed(by string) *WorkflowRunRef {
+	return r.rerun(by, prdomain.WorkflowRunRerequested{Failed: true})
+}
+
+// RerunJob is Rerun of one job.
+func (r *WorkflowRunRef) RerunJob(by, name string) *WorkflowRunRef {
+	return r.rerun(by, prdomain.WorkflowRunRerequested{Job: r.Job(name).ID()})
+}
+
+func (r *WorkflowRunRef) rerun(by string, p prdomain.WorkflowRunRerequested) *WorkflowRunRef {
+	p.Repo, p.Run = r.wf.repo.name, r.ID()
+	r.wf.repo.w.emit(by, p)
+	return r
+}
+
 // Delete has someone delete the run, which is over.
 func (r *WorkflowRunRef) Delete(by string) {
 	r.wf.repo.w.emit(by, prdomain.WorkflowRunDeleted{Repo: r.wf.repo.name, Run: r.ID()})
@@ -179,7 +202,7 @@ type JobRef struct {
 	last []prdomain.CheckStep
 }
 
-// Job is a job of the run, by its name.
+// Job is a job of the run's latest attempt, by its name.
 func (r *WorkflowRunRef) Job(name string) *JobRef { return &JobRef{run: r, name: name} }
 
 // Steps names the job's steps.

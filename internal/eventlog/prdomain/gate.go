@@ -288,7 +288,8 @@ func (rs *repoState) noteStatus(p StatusPosted, app string) {
 }
 
 // gateReports are a commit's latest reports as read at at: each context's
-// latest status, and each suite's latest run of each name (a run made
+// latest status, and each suite's latest run of each name, of a workflow run's latest
+// attempt alone (a run made
 // CheckRunStaleAfter before at and still incomplete reads stale, but for an Actions job).
 func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
 	var out []GateReport
@@ -301,7 +302,7 @@ func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
 	cs := rs.check
 	latest := map[nameKey]int64{}
 	for id, run := range cs.runs {
-		if cs.suite[run.suite].sha != sha {
+		if s := cs.suite[run.suite]; s.sha != sha || s.isActions() && s.jobs[run.job] != id {
 			continue
 		}
 		k := nameKey{run.suite, run.name}

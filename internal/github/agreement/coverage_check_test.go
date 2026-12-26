@@ -8,6 +8,8 @@ var checkRESTUnmatched = []reasoned{
 	// card 305
 	{"actions/list-workflow-runs-for-repo", "GraphQL lists runs by workflow alone (Workflow.runs, compared with a workflow's own list); TestActionsRunsAreTheirOwn compares the rows with each run read by itself, and TestActionsRunFilters the filters"},
 	{"actions/list-repo-workflows", "GraphQL has no list of workflows; TestActionsWorkflows compares the rows with each workflow read by itself"},
+	{"actions/get-workflow-run-attempt", "GraphQL has a run in its latest attempt alone; TestActionsAttempts"},
+	{"actions/list-jobs-for-workflow-run-attempt", "GraphQL has no attempt of a job; TestActionsAttempts"},
 	{"actions/list-workflow-run-artifacts", "GraphQL has no artifacts, and no run has any; TestActionsArtifacts"},
 }
 

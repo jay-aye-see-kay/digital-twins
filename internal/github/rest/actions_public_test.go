@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -24,8 +25,9 @@ import (
 
 const publicCI = "../../../captures/20261226T113921Z-public-ci"
 
-// publicBodies are every run and job there is, as they were answered.
-func publicBodies(t *testing.T) (runs, jobs []map[string]any) {
+// publicBodies are the runs, those asked for as one of their attempts, and the jobs that
+// there are, as they were answered.
+func publicBodies(t *testing.T) (runs, attempts, jobs []map[string]any) {
 	t.Helper()
 	testinput.Files(t, publicCI)
 	files, err := filepath.Glob(filepath.Join(publicCI, "*.json"))
@@ -50,10 +52,7 @@ func publicBodies(t *testing.T) (runs, jobs []map[string]any) {
 			continue // a list, or a note
 		}
 		if _, one := body["workflow_id"]; one {
-			// The first attempt asked for as one, which names itself in its jobs_url:
-			// the operation that answers so is a later card's.
-			body["jobs_url"] = strings.Replace(fmt.Sprint(body["jobs_url"]), "/attempts/1", "", 1)
-			runs = append(runs, body)
+			attempts = append(attempts, body)
 		}
 		for key, into := range map[string]*[]map[string]any{"workflow_runs": &runs, "jobs": &jobs} {
 			list, _ := body[key].([]any)
@@ -64,7 +63,12 @@ func publicBodies(t *testing.T) (runs, jobs []map[string]any) {
 			}
 		}
 	}
-	return runs, jobs
+	return runs, attempts, jobs
+}
+
+// ofAttempt are the bodies of one attempt.
+func ofAttempt(bodies []map[string]any, attempt float64) []map[string]any {
+	return slices.DeleteFunc(slices.Clone(bodies), func(body map[string]any) bool { return body["run_attempt"] != attempt })
 }
 
 var digits = regexp.MustCompile(`\d+`)
@@ -171,20 +175,9 @@ var publicDiffers = map[string]string{ //nolint:gochecknoglobals // a constant t
 // docs/public-ci.md.
 func TestActionsBodiesMatchPublic(t *testing.T) {
 	t.Parallel()
-	runs, jobs := publicBodies(t)
+	runs, _, jobs := publicBodies(t)
 	f := newActionsWorld(t)
-	ours := func(path string) map[string]any {
-		r := f.get("", path)
-		if r.Status != 200 {
-			return nil // refused by name: TestActionsJob
-		}
-		// GitHub's own addresses, as the twin's are on the origin it is asked at.
-		var body map[string]any
-		if err := json.Unmarshal([]byte(strings.ReplaceAll(r.Raw, "http://twin.test/", "https://api.github.com/")), &body); err != nil {
-			t.Fatal(err)
-		}
-		return body
-	}
+	ours := func(path string) map[string]any { return f.asPublic(t, path) }
 	ourRuns, ourJobs := make([]map[string]any, 0, len(f.run)), make([]map[string]any, 0, len(f.job))
 	for name := range f.run {
 		ourRuns = append(ourRuns, ours(f.runPath(name)))
@@ -192,8 +185,23 @@ func TestActionsBodiesMatchPublic(t *testing.T) {
 	for name := range f.job {
 		ourJobs = append(ourJobs, ours(f.jobPath(name)))
 	}
-	compareFacts(t, "run", runs, ourRuns, runFacts, 6)
-	compareFacts(t, "job", jobs, ourJobs, jobFacts, 5)
+	compareFacts(t, "run", ofAttempt(runs, 1), ourRuns, runFacts, 6)
+	compareFacts(t, "job", ofAttempt(jobs, 1), ourJobs, jobFacts, 5)
+}
+
+// asPublic is an answer with GitHub's own addresses, as the twin's are on the origin it is
+// asked at, or nil for one refused by name (TestActionsJob).
+func (f actionsWorld) asPublic(t *testing.T, path string) map[string]any {
+	t.Helper()
+	r := f.get("", path)
+	if r.Status != http.StatusOK {
+		return nil
+	}
+	var body map[string]any
+	if err := json.Unmarshal([]byte(strings.ReplaceAll(r.Raw, "http://twin.test/", "https://api.github.com/")), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body
 }
 
 // compareFacts compares bodies kind by kind, and says so if fewer kinds than seen
@@ -202,9 +210,6 @@ func compareFacts(t *testing.T, what string, public, twins []map[string]any, fac
 	t.Helper()
 	some, all := map[string]map[string]bool{}, map[string]map[string]bool{}
 	for _, body := range public {
-		if body["run_attempt"] != 1.0 {
-			continue // a re-run's times are a later card's
-		}
 		kind, had := stateOf(body), facts(body)
 		if some[kind] == nil {
 			some[kind], all[kind] = map[string]bool{}, maps.Clone(had)
@@ -246,14 +251,14 @@ func compareFacts(t *testing.T, what string, public, twins []map[string]any, fac
 // their suites and jobs have the form and the prefixes the twin makes.
 func TestActionsIDsMatchPublic(t *testing.T) {
 	t.Parallel()
-	runs, jobs := publicBodies(t)
+	runs, attempts, jobs := publicBodies(t)
 	is := func(node any, kind ids.Kind, id any) {
 		got, _, entity, err := ids.ParseRepoNode(fmt.Sprint(node))
 		if err != nil || got != kind || strconv.FormatInt(entity, 10) != number(id) {
 			t.Errorf("%v is %s %d (%v), want %s %s", node, got, entity, err, kind, number(id))
 		}
 	}
-	for _, r := range runs {
+	for _, r := range slices.Concat(runs, attempts) {
 		is(r["node_id"], ids.WorkflowRun, r["id"])
 		is(r["check_suite_node_id"], ids.CheckSuite, r["check_suite_id"])
 	}

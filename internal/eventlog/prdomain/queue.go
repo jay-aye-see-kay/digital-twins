@@ -314,7 +314,7 @@ func (d *Domain) runQueues(ev eventlog.Event) {
 func MovesQueues(p eventlog.Payload) bool {
 	switch p.(type) {
 	case PREnqueued, PRDequeued, MergeGroupRefused, MergeGroupTimedOut,
-		StatusPosted, CheckRunCreated, CheckRunUpdated, WorkflowRunDeleted,
+		StatusPosted, CheckRunCreated, CheckRunUpdated, WorkflowRunRerequested, WorkflowRunDeleted,
 		BranchProtectionRuleCreated, BranchProtectionRuleEdited, BranchProtectionRuleDeleted,
 		RepositoryRulesetCreated, RepositoryRulesetEdited, RepositoryRulesetDeleted:
 		return true

@@ -237,3 +237,25 @@ func TestWorkflowRuns(t *testing.T) {
 		t.Errorf("back: %s", back)
 	}
 }
+
+// TestActionsRerequestSuite: rerequestCheckSuite of a suite of GitHub Actions' runs its
+// workflow run again (believed, docs/actions.md#re-running): the same suite and run, in a
+// second attempt. An App, whose suite it isn't, is refused, and one that is going on is
+// refused by name.
+func TestActionsRerequestSuite(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	const api = `repository(owner: "acme", name: "api")`
+	main := str(lookup(f.ask(world.Alice, `{ `+api+` { ref(qualifiedName: "main") { target { oid } } } }`).Data, "repository", "ref", "target", "oid"))
+	f.append(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","sha":%q,"branch":"main","path":".github/workflows/ci.yml","name":"CI","event":"push","title":"CI",`+
+		`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"lint","name":"lint","labels":["ubuntu-latest"]}]}}`, main))
+	r := f.ask(world.Alice, fmt.Sprintf(`{ %s { id object(oid: %q) { ... on Commit { checkSuites(first: 1) { nodes { id workflowRun { databaseId } } } } } } }`, api, main))
+	node := lookup(r.Data, "repository", "object", "checkSuites", "nodes", 0)
+	suite := str(lookup(node, "id"))
+	f.append(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_cancel_requested","payload":{"repo":"acme/api","run":%.0f}}`, num(lookup(node, "workflowRun", "databaseId"))))
+	input := fmt.Sprintf(`repositoryId: %q, checkSuiteId: %q`, str(lookup(r.Data, "repository", "id")), suite)
+	got := mutate(f, world.Alice, "rerequestCheckSuite", input, `checkSuite { id status conclusion checkRuns(first: 5) { totalCount } workflowRun { runAttempt } }`)
+	reply{Data: got}.wantData(t, fmt.Sprintf(`{"checkSuite":{"id":%q,"status":"QUEUED","conclusion":null,"checkRuns":{"totalCount":2},"workflowRun":{"runAttempt":2}}}`, suite))
+	wantRefused(t, f, world.Alice, "rerequestCheckSuite", input, "NOT_IMPLEMENTED", "not implemented: Mutation.rerequestCheckSuite: GitHub's answer to re-running a workflow run that it refuses")
+	wantRefused(t, f, world.Dana, "rerequestCheckSuite", input, "FORBIDDEN", "dana does not have the correct permissions to execute `RerequestCheckSuite`")
+}

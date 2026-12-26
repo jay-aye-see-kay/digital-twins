@@ -67,7 +67,7 @@ func gateTables() []string {
 }
 
 // gateScope is the repository an event can change the gate in: a status or
-// a run on a commit, or its deletion, a branch's rule, a ruleset, another default branch, a
+// a run on a commit, or its deletion or re-run, a branch's rule, a ruleset, another default branch, a
 // branch moved or renamed, a pull request opened, reopened, retargeted or merged
 // (whose merge moves its base), and a review thread published, resolved,
 // unresolved or deleted (a pending review's count for nothing until it is
@@ -80,6 +80,8 @@ func gateScope(ev eventlog.Event) (string, bool) {
 	case prdomain.CheckRunCreated:
 		return p.Repo, true
 	case prdomain.CheckRunUpdated:
+		return p.Repo, true
+	case prdomain.WorkflowRunRerequested:
 		return p.Repo, true
 	case prdomain.WorkflowRunDeleted:
 		return p.Repo, true
@@ -372,7 +374,7 @@ func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now 
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'completed' ELSE c.status END,
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'stale' ELSE c.conclusion END,
 			a.slug
-		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 ORDER BY c.id DESC`, now, repoID, sha)
+		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 AND c.superseded = 0 ORDER BY c.id DESC`, now, repoID, sha)
 	if err != nil {
 		return nil, err
 	}

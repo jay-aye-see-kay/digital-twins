@@ -1,0 +1,297 @@
+package prproj_test
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
+)
+
+// Re-running a workflow run (card 313, docs/actions.md#re-running).
+
+const ciFile = ".github/workflows/ci.yml"
+
+// TestRerunGate: a required check waits again as its job is run again, from the request on,
+// also while the job waits for another, and passes again. One that isn't run again holds
+// what it held. The domain and the projection read the same after every event.
+func TestRerunGate(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: "lint"}, prdomain.RequiredCheck{Context: "ship"})
+	var run *story.WorkflowRunRef
+	does := func(what func()) func(*story.World) { return func(*story.World) { what() } }
+	passes := func(names ...string) func(*story.World) {
+		return does(func() {
+			for _, name := range names {
+				run.Job(name).Succeeds()
+			}
+		})
+	}
+	checkGateSteps(t, w, []gateStep{
+		{"ship skipped after a failure, which passes a required check", does(func() {
+			run = api.Workflow(ciFile, "CI").By("bob").PlansJobs(
+				prdomain.PlannedJob{Key: "lint"}, prdomain.PlannedJob{Key: "build"}, prdomain.PlannedJob{Key: "ship", Needs: []string{"build"}},
+			).Run(api.RefSHA("feature"), "push")
+			run.Job("lint").Succeeds()
+			run.Job("build").Fails()
+		}), prproj.MergeStateUnstable},
+		{"the failed ones again: ship isn't there", does(func() { run.RerunFailed("bob") }), prproj.MergeStateBlocked},
+		{"build passes, and ship is queued", passes("build"), prproj.MergeStateBlocked},
+		{"ship passes, and lint passed before", passes("ship"), prproj.MergeStateClean},
+		{"ship again, alone", does(func() { run.RerunJob("alice", "ship") }), prproj.MergeStateBlocked},
+		{"it fails", does(func() { run.Job("ship").Fails() }), prproj.MergeStateBlocked},
+		{"all again", does(func() { run.Rerun("alice") }), prproj.MergeStateBlocked},
+		{"all but ship", passes("lint", "build"), prproj.MergeStateBlocked},
+		{"and ship", passes("ship"), prproj.MergeStateClean},
+		{"deleted, with every attempt", does(func() { run.Delete("alice") }), prproj.MergeStateBlocked},
+	})
+}
+
+// TestRerunInQueue: a merge queue's group whose check a run passed waits for it again once
+// that is run again, and is ready when it passes.
+func TestRerunInQueue(t *testing.T) {
+	t.Parallel()
+	w, r := queueWorld()
+	r.By("alice").Ruleset("queue", queueRuleset(gitmodel.Squash, 2))
+	r.Queue("main").Enqueue(1)
+	group := w.Repo(queueRepo).By("bob")
+	entry := domainQueue(t, w)[0]
+	run := group.Workflow(ciFile, "CI").Plans("ci").On(prdomain.QueueBranch("main", 1, entry.Group.Parent)).RunTitled(entry.Group.Commit, "merge_group", "Merge #1")
+	run.Job("ci").Succeeds()
+	want := map[int]string{len(mustEvents(t, w)): "#1 on main MERGEABLE"}
+	run.Rerun("alice")
+	want[len(mustEvents(t, w))-1], want[len(mustEvents(t, w))] = "#1 on main AWAITING_CHECKS", "#1 on main AWAITING_CHECKS"
+	run.Job("ci").Succeeds()
+	want[len(mustEvents(t, w))] = "#1 on main MERGEABLE"
+
+	tw := newTwin(t)
+	moved := tw.movesQueues()
+	tw.replay(mustEvents(t, w), func(i int, ev eventlog.Event) {
+		moved(ev)
+		if state, ok := want[i+1]; ok {
+			if got := tw.checkQueue(fmt.Sprint("event ", i+1)); got != state {
+				t.Errorf("after event %d (%s): %s, want %s", i+1, ev.Type(), got, state)
+			}
+		}
+	})
+}
+
+// TestRerunRead: a run and its jobs in each of its attempts. A copied job keeps its times,
+// runner, steps and annotations, one no runner took starts as it is copied, and an attempt
+// that is past reads as it did.
+func TestRerunRead(t *testing.T) { //nolint:funlen // one run, read three times
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	run := api.Workflow(ciFile, "CI").By("bob").PlansJobs(
+		prdomain.PlannedJob{Key: "lint"}, prdomain.PlannedJob{Key: "docs", When: prdomain.WhenNever}, prdomain.PlannedJob{Key: "build"},
+	).Run(api.RefSHA("feature"), "push")
+	lint := run.Job("lint").Steps("Set up job", "Lint")
+	w.Wait(time.Minute)
+	lint.Starts()
+	note := story.Annotation("f.txt", 1, 1, prdomain.AnnotationWarning, "long")
+	w.Do(orgdomain.ActionsBot, prdomain.CheckRunUpdated{Repo: "acme/api", Run: lint.ID(), Output: &prdomain.CheckOutput{Summary: new("s"), Annotations: []prdomain.CheckAnnotation{note, note}}})
+	w.Wait(time.Minute)
+	lint.Succeeds()
+	run.Job("build").Starts().Fails()
+	w.Wait(time.Minute)
+	run.RerunFailed("alice")
+	w.Wait(time.Minute)
+	run.Job("build").Starts()
+
+	tw := newTwin(t)
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	ctx, id := t.Context(), int64(0)
+	jobs := func(f prproj.JobFilter) []prproj.Job {
+		t.Helper()
+		list, err := r.WorkflowRunJobs(ctx, "bob", id, run.ID(), f, projection.PageArgs{Size: 100})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list.Items
+	}
+	var was prproj.CheckSuite
+	var before []prproj.Job
+	tw.replay(mustEvents(t, w), func(_ int, ev eventlog.Event) {
+		if p, ok := ev.Payload.(prdomain.CheckRunUpdated); ok && p.Conclusion == prdomain.ConclusionFailure {
+			id = repoID(t, tw, "acme/api")
+			was, before = mustSuite(t, r, "bob", id, run.SuiteID()), jobs(prproj.JobFilter{})
+		}
+	})
+	now := mustSuite(t, r, "bob", id, run.SuiteID())
+	first, err := r.WorkflowRunAttempt(ctx, "bob", id, run.ID(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	show := func(s prproj.CheckSuite) string {
+		x := s.WorkflowRun
+		return fmt.Sprint(s.Status, " ", s.Conclusion, " made ", s.CreatedAt, " changed ", s.UpdatedAt, " attempt ", x.RunAttempt, " started ", x.StartedAt, " by ", x.TriggeringActorID, " of ", s.TriggerActorID)
+	}
+	if show(first) != show(was) || first.Conclusion != prdomain.ConclusionFailure {
+		t.Errorf("the first attempt read\n%s, and reads\n%s", show(was), show(first))
+	}
+	if now.Status != prdomain.CheckInProgress || now.WorkflowRun.RunAttempt != 2 || !now.CreatedAt.Equal(was.CreatedAt) || !now.WorkflowRun.StartedAt.After(was.UpdatedAt) ||
+		now.WorkflowRun.TriggeringActorID == was.WorkflowRun.TriggeringActorID || now.TriggerActorID != was.TriggerActorID || now.LatestRunsCount != 3 {
+		t.Errorf("the second attempt: %s, %d jobs", show(now), now.LatestRunsCount)
+	}
+	for _, n := range []int{-1, 0, 3} {
+		if _, err := r.WorkflowRunAttempt(ctx, "bob", id, run.ID(), n); err == nil {
+			t.Errorf("there is an attempt %d", n)
+		}
+	}
+
+	text := func(list []prproj.Job) []string {
+		out := make([]string, len(list))
+		for i, j := range list {
+			at := func(t *time.Time) string {
+				if t == nil {
+					return "-"
+				}
+				return t.Format(time.TimeOnly)
+			}
+			runner := "nobody"
+			if j.Runner != nil {
+				runner = j.Runner.Name
+			}
+			notes, err := r.CheckRunAnnotations(ctx, "bob", id, j.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[i] = fmt.Sprintf("%d %s %s%s %s %s to %s on %s, %d steps, %d notes", j.Attempt, j.Name, j.Status, j.Conclusion, at(&j.CreatedAt), at(j.StartedAt), at(j.CompletedAt), runner, len(j.Steps), len(notes))
+		}
+		return out
+	}
+	one, two, all := jobs(prproj.JobFilter{Attempt: 1}), jobs(prproj.JobFilter{}), jobs(prproj.JobFilter{All: true})
+	if !slices.Equal(text(one), text(before)) || !slices.Equal(text(all), slices.Concat(text(one), text(two))) || !slices.Equal(text(two), text(jobs(prproj.JobFilter{Attempt: 2}))) {
+		t.Errorf("the first attempt's jobs were %q, and are %q; the second's are %q, and all %q", text(before), text(one), text(two), text(all))
+	}
+	again := now.WorkflowRun.StartedAt
+	for _, c := range []struct {
+		name            string
+		started, ended  *time.Time
+		steps, notes    int
+		copied, ownedBy bool
+	}{
+		{"lint", one[0].StartedAt, one[0].CompletedAt, 2, 2, true, true},
+		{"docs", &again, one[1].CompletedAt, 0, 0, true, false},
+		{"build", two[2].StartedAt, nil, 0, 0, false, true},
+	} {
+		i := slices.IndexFunc(two, func(j prproj.Job) bool { return j.Name == c.name })
+		j := two[i]
+		notes, _ := r.CheckRunAnnotations(ctx, "bob", id, j.ID)
+		if !j.CreatedAt.Equal(again) || !j.StartedAt.Equal(*c.started) || (j.CompletedAt == nil) != (c.ended == nil) || c.ended != nil && !j.CompletedAt.Equal(*c.ended) ||
+			j.Copied != c.copied || len(j.Steps) != c.steps || len(notes) != c.notes || (j.Runner != nil) != c.ownedBy || j.ID == one[i].ID {
+			t.Errorf("%s in the second attempt: %s", c.name, text(two)[i])
+		}
+	}
+	for table, want := range map[string]string{"workflow_runs": "1", "workflow_attempts": "2", "check_runs": "6"} {
+		if got := tw.strings(`SELECT count(*) FROM ` + table); got[0] != want {
+			t.Errorf("%s has %s rows", table, got[0])
+		}
+	}
+}
+
+// TestRerunsAgree plays random runs, with random reports, cancels and re-runs, and has the
+// projection, the webhooks' rules and the domain read the same after every event: the run's
+// state, and the jobs of its latest attempt.
+func TestRerunsAgree(t *testing.T) {
+	t.Parallel()
+	for seed := range uint64(12) {
+		w := gateStory()
+		api, r := w.Repo("acme/api"), rng.New(seed)
+		jobs := []prdomain.PlannedJob{
+			{Key: "a"}, {Key: "b", ContinueOnError: r.IntN(2) == 0},
+			{Key: "m", Name: "m 1", MatrixName: "m", Needs: []string{"a"}}, {Key: "m", Name: "m 2", MatrixName: "m", Needs: []string{"a"}},
+			{Key: "c", Needs: []string{"m"}, When: []prdomain.JobWhen{"", prdomain.WhenAlways, prdomain.WhenFailure}[r.IntN(3)]}, {Key: "d", Needs: []string{"b"}},
+		}
+		run := api.Workflow(ciFile, "CI").By("bob").PlansJobs(jobs...).Run(api.RefSHA("feature"), "push")
+		for range 30 {
+			info := randomStep(t, w, run, jobs, r)
+			if info.Attempt > 5 {
+				break
+			}
+		}
+		events := mustEvents(t, w)
+		tw := newTwin(t)
+		reads := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+		tw.replay(events, func(_ int, ev eventlog.Event) {
+			info, ok := tw.pr.CheckSuites("acme/api")[run.SuiteID()]
+			if !ok {
+				return
+			}
+			repo := repoID(t, tw, "acme/api")
+			suite := mustSuite(t, reads, "bob", repo, run.SuiteID())
+			status, conclusion := info.Plan.State(info.Jobs, info.Stop)
+			state, err := reads.WorkflowRunState(t.Context(), run.SuiteID())
+			if err != nil || suite.Status != status || suite.Conclusion != conclusion || state.Status != status || suite.WorkflowRun.RunAttempt != info.Attempt {
+				t.Errorf("seed %d, event %d (%s): the domain has attempt %d %s %q, the API %d %s %q, webhooks %s (%v)", seed, ev.Seq, ev.Type(),
+					info.Attempt, status, conclusion, suite.WorkflowRun.RunAttempt, suite.Status, suite.Conclusion, state.Status, err)
+			}
+			list, err := reads.WorkflowRunJobs(t.Context(), "bob", repo, run.ID(), prproj.JobFilter{}, projection.PageArgs{Size: 100})
+			if err != nil {
+				t.Fatal(err)
+			}
+			started := false
+			for _, j := range list.Items {
+				started = started || j.Runner != nil && !j.Copied && j.Attempt == info.Attempt
+			}
+			if len(list.Items) != len(info.Jobs) || started != state.Started {
+				t.Errorf("seed %d, event %d (%s): the API lists %d jobs, the domain has %d; started is %v", seed, ev.Seq, ev.Type(), len(list.Items), len(info.Jobs), state.Started)
+			}
+		})
+		if seed < 3 {
+			checkDomainAgreement(t, events, []string{"acme/api"})
+		}
+	}
+}
+
+// randomStep has something happen to the run: a job starts or ends, somebody cancels it, or
+// runs it again.
+func randomStep(t *testing.T, w *story.World, run *story.WorkflowRunRef, jobs []prdomain.PlannedJob, r *rng.Source) prdomain.CheckSuiteInfo {
+	t.Helper()
+	tw := newTwin(t)
+	tw.replay(mustEvents(t, w), nil)
+	info := tw.pr.CheckSuites("acme/api")[run.SuiteID()]
+	status, conclusion := info.Plan.State(info.Jobs, info.Stop)
+	if status == prdomain.CheckCompleted {
+		if conclusion != prdomain.ConclusionSuccess && r.IntN(2) == 0 {
+			run.RerunFailed("alice")
+		} else {
+			run.Rerun("bob")
+		}
+		return info
+	}
+	if info.Stop == prdomain.StopNone && r.IntN(12) == 0 {
+		run.ForceCancel("alice")
+		return info
+	}
+	at := r.IntN(len(jobs))
+	for i := range jobs {
+		place := (at + i) % len(jobs)
+		if j, ok := info.Jobs[place+1]; !ok || j.Status == prdomain.CheckCompleted {
+			continue
+		}
+		job := run.Job(jobs[place].Name)
+		if jobs[place].Name == "" {
+			job = run.Job(jobs[place].Key)
+		}
+		up := prdomain.CheckRunUpdated{Repo: "acme/api", Run: job.ID(), Conclusion: []prdomain.CheckConclusion{prdomain.ConclusionSuccess, prdomain.ConclusionSuccess, prdomain.ConclusionFailure}[r.IntN(3)]}
+		if info.Jobs[place+1].Status == prdomain.CheckQueued {
+			up.Status, up.Conclusion, up.Runner = prdomain.CheckInProgress, "", &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"}
+		}
+		w.Do(orgdomain.ActionsBot, up)
+		return info
+	}
+	return info
+}

@@ -101,7 +101,7 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 			if err != nil {
 				return nil, err
 			}
-			stop, err := one[string](ctx, db, `SELECT stop FROM workflow_runs WHERE suite_id = ?`, x.ID)
+			stop, err := one[string](ctx, db, `SELECT wa.stop FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt WHERE wr.suite_id = ?`, x.ID)
 			if err != nil {
 				return nil, err
 			}
@@ -129,11 +129,10 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 type WorkflowRunState struct {
 	ID, RepoID, SuiteID int64
 	Status              prdomain.CheckStatus
-	// Started is whether a runner has taken any of its jobs. With re-runs it has to
-	// be of the attempt's own jobs: one not run again is a copy that keeps its runner
-	// (docs/actions.md, open question A3).
+	// Started is whether a runner has taken any of the attempt's own jobs: one not run
+	// again is a copy that keeps its runner.
 	Started bool
-	// TriggeredBy is the login of who triggered it.
+	// TriggeredBy is the login of who triggered the attempt.
 	TriggeredBy string
 }
 
@@ -150,8 +149,8 @@ func (r *Reader) WorkflowRunState(ctx context.Context, suite int64) (WorkflowRun
 	runs, err := queryAll(ctx, db, func(rows *sql.Rows) (WorkflowRunState, error) {
 		s := WorkflowRunState{RepoID: state.RepoID, SuiteID: suite, Status: state.Status}
 		return s, scanErr(rows.Scan(&s.ID, &s.TriggeredBy, &s.Started))
-	}, `SELECT wr.run_id, a.login, EXISTS (SELECT 1 FROM check_runs c JOIN job_runners j ON j.run_id = c.id WHERE c.suite_id = s.id)
-		FROM workflow_runs wr JOIN check_suites s ON s.id = wr.suite_id JOIN actors a ON a.id = s.trigger_actor_id WHERE s.id = ?`, suite)
+	}, `SELECT wr.run_id, a.login, EXISTS (SELECT 1 FROM check_runs c JOIN job_runners j ON j.run_id = c.id WHERE c.suite_id = wr.suite_id AND c.attempt = wr.run_attempt AND c.copy_of IS NULL)
+		FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt JOIN actors a ON a.id = wa.actor_id WHERE wr.suite_id = ?`, suite)
 	if err != nil {
 		return WorkflowRunState{}, err
 	}

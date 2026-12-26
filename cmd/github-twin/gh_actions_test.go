@@ -14,11 +14,12 @@ import (
 // cancel` stops a run nobody has reported on, after which `gh run list` has it cancelled
 // and a second cancel is refused; `--force` stops the job that runs always() too; `gh
 // run delete` takes the runs out of the list; and `gh workflow disable` and `enable` turn
-// their workflow off, by its name, and on, by its file.
+// their workflow off, by its name, and on, by its file. `gh run rerun` runs a run again
+// (rerunsWithGh).
 //
 // Source: https://cli.github.com/manual/gh_run_cancel, gh_run_delete and
 // gh_workflow_disable beside it. Nothing is captured.
-func TestConsumerRunsActionsWithGh(t *testing.T) {
+func TestConsumerRunsActionsWithGh(t *testing.T) { //nolint:funlen // one session, command by command
 	t.Parallel()
 	gh, git := ghTools(t)
 	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
@@ -70,6 +71,8 @@ func TestConsumerRunsActionsWithGh(t *testing.T) {
 		}
 	}}.verify(g)
 
+	rerunsWithGh(g, run(build+","+`{"key":"ship","name":"ship","labels":["ubuntu-latest"],"needs":["build"]}`), in, latest)
+
 	state := func(want string) ghCase {
 		return ghCase{args: in("workflow", "list", "--all"), check: func(g *ghViewer, out string) { wantGhOutput(g, out, "CI", want) }}
 	}
@@ -77,4 +80,60 @@ func TestConsumerRunsActionsWithGh(t *testing.T) {
 	state("disabled_manually").verify(g)
 	ghCase{args: in("workflow", "enable", "ci.yml")}.verify(g)
 	state("active").verify(g)
+}
+
+// rerunsWithGh runs a run of a build and a ship that needs it again, all of it, the jobs
+// that failed and one job, and is told why it can't. Source:
+// https://cli.github.com/manual/gh_run_rerun
+func rerunsWithGh(g *ghViewer, id string, in func(...string) []string, latest func(string)) {
+	g.t.Helper()
+	path := "/repos/" + world.RepoAPI + "/actions/runs/" + id
+	job := func(name string) string {
+		g.t.Helper()
+		var list struct {
+			Jobs []struct {
+				ID   int64
+				Name string
+			}
+		}
+		g.restJSON(path+"/jobs", &list)
+		for _, j := range list.Jobs {
+			if j.Name == name {
+				return strconv.FormatInt(j.ID, 10)
+			}
+		}
+		g.t.Fatalf("no job %s", name)
+		return ""
+	}
+	ends := func(name, conclusion string) {
+		g.t.Helper()
+		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":%q,"run":%s,"conclusion":%q,"runner":{"id":1,"name":"GitHub Actions 1","group_id":0,"group_name":"GitHub Actions"}}}`,
+			world.RepoAPI, job(name), conclusion))
+	}
+	attempt := func(want int, args ...string) {
+		g.t.Helper()
+		ghCase{args: in(append([]string{"run", "view", id, "--json", "attempt,jobs"}, args...)...), check: func(g *ghViewer, out string) {
+			if got := decode[ghRun](g, out); got.Attempt != want || len(got.Jobs) == 0 {
+				g.t.Errorf("gh shows attempt %d with %d jobs, want %d", got.Attempt, len(got.Jobs), want)
+			}
+		}}.verify(g)
+	}
+	ghCase{args: in("run", "rerun", id), fails: "cannot be rerun"}.verify(g)
+	ends("build", "failure")
+	latest("completed failure")
+	ghCase{args: in("run", "rerun", id, "--failed")}.verify(g)
+	latest("queued")
+	ends("build", "success")
+	ends("ship", "success")
+	latest("completed success")
+	attempt(2)
+	attempt(1, "--attempt", "1")
+	ghCase{args: in("run", "rerun", id, "--failed"), fails: "cannot be rerun"}.verify(g)
+	ghCase{args: in("run", "rerun", "--job", job("ship"))}.verify(g)
+	latest("queued")
+	ends("ship", "success")
+	ghCase{args: in("run", "rerun", id)}.verify(g)
+	latest("queued")
+	attempt(4)
+	ghCase{args: in("run", "cancel", id, "--force")}.verify(g)
 }

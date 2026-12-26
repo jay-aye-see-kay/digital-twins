@@ -182,8 +182,8 @@ func runState(s string, f *prproj.WorkflowRunFilter) bool {
 }
 
 // ActionsListJobsForWorkflowRun is GET
-// /repos/{owner}/{repo}/actions/runs/{run_id}/jobs. A run has one attempt, so both
-// values of filter list the same jobs.
+// /repos/{owner}/{repo}/actions/runs/{run_id}/jobs: those of the latest attempt, or with
+// filter=all those of every one.
 func (s *service) ActionsListJobsForWorkflowRun(ctx context.Context, p oas.ActionsListJobsForWorkflowRunParams) (*oas.ActionsListJobsForWorkflowRunOKHeaders, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
 	r, err := s.checkReadRepo(ctx, x, v, p.Owner, p.Repo)
@@ -193,26 +193,54 @@ func (s *service) ActionsListJobsForWorkflowRun(ctx context.Context, p oas.Actio
 	if f := p.Filter; f.Set && f.Value != "latest" && f.Value != "all" {
 		return nil, x.notImplemented("GitHub's answer to filter=" + f.Value + " in a list of jobs")
 	}
-	pg, err := x.paginate(p.PerPage.Value, p.Page.Value)
+	jobs, total, link, err := s.workflowJobs(ctx, x, v, r, p.RunID, "", prproj.JobFilter{All: p.Filter.Value == "all"}, p.PerPage, p.Page)
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.pulls.WorkflowRunJobs(ctx, v, r.ID, int64(p.RunID), pg.args())
+	return &oas.ActionsListJobsForWorkflowRunOKHeaders{Link: link, Response: oas.ActionsListJobsForWorkflowRunOK{TotalCount: total, Jobs: jobs}}, nil
+}
+
+// ActionsListJobsForWorkflowRunAttempt is GET
+// /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs, which an
+// attempt's jobs_url names.
+func (s *service) ActionsListJobsForWorkflowRunAttempt(ctx context.Context, p oas.ActionsListJobsForWorkflowRunAttemptParams) (oas.ActionsListJobsForWorkflowRunAttemptRes, error) {
+	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
+	r, err := s.checkReadRepo(ctx, x, v, p.Owner, p.Repo)
 	if err != nil {
-		return nil, actionsReadError(x, err)
+		return nil, err
+	}
+	if p.AttemptNumber < 1 {
+		return nil, x.notFound()
+	}
+	jobs, total, link, err := s.workflowJobs(ctx, x, v, r, p.RunID, attemptPath(p.AttemptNumber), prproj.JobFilter{Attempt: p.AttemptNumber}, p.PerPage, p.Page)
+	if err != nil {
+		return nil, err
+	}
+	return &oas.ActionsListJobsForWorkflowRunAttemptOKHeaders{Link: link, Response: oas.ActionsListJobsForWorkflowRunAttemptOK{TotalCount: total, Jobs: jobs}}, nil
+}
+
+// workflowJobs is a page of a run's jobs, those a filter keeps, with the count and the
+// links of the whole list, whose path under the run's begins with under.
+func (s *service) workflowJobs(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, run int, under string, f prproj.JobFilter, perPage, page oas.OptString) ([]oas.Job, int, oas.OptString, error) {
+	none := oas.OptString{}
+	pg, err := x.paginate(perPage.Value, page.Value)
+	if err != nil {
+		return nil, 0, none, err
+	}
+	list, err := s.pulls.WorkflowRunJobs(ctx, v, r.ID, int64(run), f, pg.args())
+	if err != nil {
+		return nil, 0, none, actionsReadError(x, err)
 	}
 	jobs := make([]oas.Job, 0, len(list.Items))
 	for _, j := range list.Items {
 		job, err := represented[oas.Job](x.workflowJobObj(r, j))
 		if err != nil {
-			return nil, x.inList(fmt.Sprintf("job %d", j.ID), err)
+			return nil, 0, none, x.inList(fmt.Sprintf("job %d", j.ID), err)
 		}
 		jobs = append(jobs, *job)
 	}
-	path := fmt.Sprintf("/repositories/%d/actions/runs/%d/jobs", r.ID, p.RunID)
-	return &oas.ActionsListJobsForWorkflowRunOKHeaders{Link: optLink(x.link(path, pg, list.Total)), Response: oas.ActionsListJobsForWorkflowRunOK{
-		TotalCount: list.Total, Jobs: jobs,
-	}}, nil
+	path := fmt.Sprintf("/repositories/%d/actions/runs/%d%s/jobs", r.ID, run, under)
+	return jobs, list.Total, optLink(x.link(path, pg, list.Total)), nil
 }
 
 // ActionsListRepoWorkflows is GET /repos/{owner}/{repo}/actions/workflows. As with a page

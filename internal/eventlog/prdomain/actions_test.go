@@ -236,8 +236,8 @@ func TestActionsJobReport(t *testing.T) { //nolint:funlen // one table
 	}
 }
 
-// Rerequesting Actions' suite or job is a re-run, which a story tells as the
-// next attempt: refused by name.
+// Rerequesting Actions' suite is a re-run, which is told as one, and what GitHub answers to
+// rerequesting its job isn't known: neither is an event of its own.
 func TestActionsRerequest(t *testing.T) {
 	t.Parallel()
 
@@ -247,11 +247,12 @@ func TestActionsRerequest(t *testing.T) {
 		job := ci.Job("build").Succeeds()
 		x.w.Check(t)
 		var p eventlog.Payload = prdomain.CheckSuiteRerequested{Repo: "acme/api", Suite: ci.SuiteID()}
+		want := eventlog.ErrInvalid
 		if run {
-			p = prdomain.CheckRunRerequested{Repo: "acme/api", Run: job.ID()}
+			p, want = prdomain.CheckRunRerequested{Repo: "acme/api", Run: job.ID()}, prdomain.ErrCheckUnmodelled
 		}
 		x.w.Do("bob", p)
-		wantErr(t, "rerequest", x.w.Err(), prdomain.ErrCheckUnmodelled)
+		wantErr(t, "rerequest", x.w.Err(), want)
 	}
 }
 
