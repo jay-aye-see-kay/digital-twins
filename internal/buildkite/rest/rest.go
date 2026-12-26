@@ -7,6 +7,7 @@ package rest
 import (
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -108,7 +109,7 @@ func (n *router) find(method string, segs []string) (operation, bool) {
 		op, ok := n.ops[method]
 		return op, ok
 	}
-	if next, ok := n.literals[segs[0]]; ok {
+	if next, ok := n.literals[literal(segs[0])]; ok {
 		if op, ok := next.find(method, segs[1:]); ok {
 			return op, true
 		}
@@ -117,6 +118,16 @@ func (n *router) find(method string, segs []string) (operation, bool) {
 		return operation{}, false
 	}
 	return n.param.find(method, segs[1:])
+}
+
+// literal is a segment as a template's literal is written: %75ser is user. A
+// slash in a segment (%2F) stays in it, and matches no literal.
+func literal(segment string) string {
+	s, err := url.PathUnescape(segment)
+	if err != nil {
+		return segment
+	}
+	return s
 }
 
 func segments(path string) []string {

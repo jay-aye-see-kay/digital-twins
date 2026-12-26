@@ -101,12 +101,19 @@ func (d *Description) readOperations() error {
 
 func operationOf(method, path string, node Node) Operation {
 	op := Operation{Method: method, Path: path, ID: str(node, "operationId"), Page: str(node, "x-page"), Believed: str(node, "x-believed"), Node: node}
-	list, ok := node["x-scopes"].([]any)
-	op.HasScopes = ok
-	for _, s := range list {
-		op.Scopes = append(op.Scopes, fmt.Sprint(s))
-	}
+	_, op.HasScopes = node["x-scopes"]
+	op.Scopes = texts(node["x-scopes"])
 	return op
+}
+
+// texts is a list of strings, or nothing.
+func texts(v any) []string {
+	list, _ := v.([]any)
+	out := make([]string, 0, len(list))
+	for _, s := range list {
+		out = append(out, fmt.Sprint(s))
+	}
+	return out
 }
 
 // Blank is a path template without its parameters' names, which the pages
@@ -128,30 +135,46 @@ func (d *Description) Schemas() Node {
 	return schemas
 }
 
+// Response is what an operation answers with a status, or nil.
+func (d *Description) Response(op Operation, status string) Node {
+	responses, _ := op.Node["responses"].(Node)
+	response, _ := responses[status].(Node)
+	return d.Resolve(response)
+}
+
+// Resolve follows an object's $ref into the components, if it is one.
+func (d *Description) Resolve(n Node) Node {
+	ref, ok := strings.CutPrefix(str(n, "$ref"), "#/components/")
+	if !ok {
+		return n
+	}
+	kind, name, _ := strings.Cut(ref, "/")
+	return d.Components(kind, name)
+}
+
+// Components is a component by its kind and name: headers, Link.
+func (d *Description) Components(kind, name string) Node {
+	components, _ := d.root["components"].(Node)
+	all, _ := components[kind].(Node)
+	n, _ := all[name].(Node)
+	return n
+}
+
 // Answer is the schema of an operation's JSON answer with a status, or nil if
 // the description has none.
 func (d *Description) Answer(op Operation, status string) Node {
-	responses, _ := op.Node["responses"].(Node)
-	response, _ := responses[status].(Node)
-	return jsonSchema(response)
+	return jsonSchema(d.Response(op, status))
+}
+
+// Messages is the error bodies the pages quote for a status (x-messages).
+func (d *Description) Messages(op Operation, status string) []string {
+	return texts(d.Response(op, status)["x-messages"])
 }
 
 // Statuses is the statuses an operation answers with, in order.
 func (op Operation) Statuses() []string {
 	responses, _ := op.Node["responses"].(Node)
 	return sortedKeys(responses)
-}
-
-// Messages is the error bodies the pages quote for a status (x-messages).
-func (op Operation) Messages(status string) []string {
-	responses, _ := op.Node["responses"].(Node)
-	response, _ := responses[status].(Node)
-	list, _ := response["x-messages"].([]any)
-	out := make([]string, 0, len(list))
-	for _, m := range list {
-		out = append(out, fmt.Sprint(m))
-	}
-	return out
 }
 
 // Body is the schema of the JSON an operation takes, or nil.
