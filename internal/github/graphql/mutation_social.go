@@ -176,6 +176,11 @@ func (m mutationResolver) updateIssueSubscription(ctx context.Context, input mod
 	if err != nil {
 		return nil, err
 	}
+	if !is.Repository.Archived { // the domain refuses it there
+		if err := m.r.notBlocked(ctx, lowerFirst(mutation), is.Repository); err != nil {
+			return nil, err
+		}
+	}
 	// The domain keeps no subscriptions (a mention may have made one), so the
 	// projection says whether this changes anything.
 	cur := orgdomain.Unsubscribed

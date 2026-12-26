@@ -7,13 +7,14 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
@@ -133,9 +134,10 @@ type commentSubject struct {
 	number   int
 	issueID  int64
 	archived bool
-	// perm is the viewer's permission on its repository.
-	perm orgdomain.Permission
-	read func() (model.Node, error)
+	// in is its repository, as the viewer sees it, and author who opened it.
+	in     orgproj.Repo
+	author blocks.Blocker
+	read   func() (model.Node, error)
 }
 
 func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (commentSubject, error) {
@@ -147,7 +149,7 @@ func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (comment
 		if err != nil {
 			return commentSubject{}, err
 		}
-		return commentSubject{repo: is.Repo, on: is.IssueRef, number: is.Number, issueID: is.ID, archived: is.Repository.Archived, perm: is.Repository.Permission, read: func() (model.Node, error) {
+		return commentSubject{repo: is.Repo, on: is.IssueRef, number: is.Number, issueID: is.ID, archived: is.Repository.Archived, in: is.Repository, author: blocks.Issue(is), read: func() (model.Node, error) {
 			return r.issueRead(ctx, is.ID)
 		}}, nil
 	case err == nil && kind == ids.PullRequest:
@@ -158,7 +160,7 @@ func (r *Resolver) commentSubjectOfNode(ctx context.Context, id string) (comment
 		if err != nil {
 			return commentSubject{}, fail(err, "Could not resolve to a node with the global id of '"+id+"'.")
 		}
-		return commentSubject{repo: p.Repo, on: p.Issue(), number: p.Number, issueID: p.IssueID(), archived: p.Repository.Archived, perm: p.Repository.Permission, read: func() (model.Node, error) {
+		return commentSubject{repo: p.Repo, on: p.Issue(), number: p.Number, issueID: p.IssueID(), archived: p.Repository.Archived, in: p.Repository, author: blocks.Pull(p), read: func() (model.Node, error) {
 			return r.pullByID(ctx, p.ID)
 		}}, nil
 	}
@@ -182,6 +184,11 @@ func (m mutationResolver) AddComment(ctx context.Context, input model.AddComment
 	}
 	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.SubjectID, s.on, ""); err != nil {
 		return nil, err
+	}
+	if !s.archived {
+		if err := m.r.notBlocked(ctx, lowerFirst(mutation), s.in, s.author); err != nil {
+			return nil, err
+		}
 	}
 	rf := commentRefusals(ctx, mutation, input.SubjectID, "with a blank body")
 	// A blank body is UNPROCESSABLE with a null payload (captured: issues-graphql
@@ -218,6 +225,23 @@ func (m mutationResolver) AddComment(ctx context.Context, input model.AddComment
 	}, nil
 }
 
+// mayChangeOwn refuses a change of a viewer's own comment, short of its deletion, where the
+// repository's owner has blocked them (notBlocked). Another's needs a role.
+func (r *Resolver) mayChangeOwn(ctx context.Context, mutation string, c prproj.IssueComment) error {
+	v := viewerOf(ctx)
+	if !authored(v, c.Author.Login) {
+		return nil
+	}
+	repo, err := r.reader.RepoByID(ctx, v, c.RepoID)
+	if err != nil {
+		return fmt.Errorf("twin: the comment's repository: %w", err)
+	}
+	if repo.Archived {
+		return nil // the domain refuses it
+	}
+	return r.notBlocked(ctx, lowerFirst(mutation), repo)
+}
+
 // UpdateIssueComment changes a comment's body: its author, or an admin
 // (captured: bravo's own, 60; charlie refused bravo's, 61).
 func (m mutationResolver) UpdateIssueComment(ctx context.Context, input model.UpdateIssueCommentInput) (*model.UpdateIssueCommentPayload, error) {
@@ -230,6 +254,9 @@ func (m mutationResolver) UpdateIssueComment(ctx context.Context, input model.Up
 		return nil, err
 	}
 	if err := m.r.appMayComment(ctx, lowerFirst(mutation), input.ID, c.IssueRef, c.Author.Login); err != nil {
+		return nil, err
+	}
+	if err := m.r.mayChangeOwn(ctx, mutation, c); err != nil {
 		return nil, err
 	}
 	p := prdomain.IssueCommentEdited{Repo: c.Repo, Number: c.Number, Comment: c.ID, Body: input.Body}
@@ -295,6 +322,9 @@ func (m mutationResolver) MinimizeComment(ctx context.Context, input model.Minim
 	if err != nil {
 		return nil, err
 	}
+	if err := m.r.mayChangeOwn(ctx, mutation, c); err != nil {
+		return nil, err
+	}
 	rf := commentRefusals(ctx, mutation, input.SubjectID, "with a classifier the twin refuses")
 	rf.exists = func() error { return errNothingToDo }
 	p := prdomain.CommentMinimized{Repo: c.Repo, Number: c.Number, Comment: c.ID, Classifier: prdomain.Classifier(strings.ToLower(string(input.Classifier)))}
@@ -316,6 +346,9 @@ func (m mutationResolver) UnminimizeComment(ctx context.Context, input model.Unm
 	}
 	c, err := m.r.minimizableOfNode(ctx, mutation, input.SubjectID)
 	if err != nil {
+		return nil, err
+	}
+	if err := m.r.mayChangeOwn(ctx, mutation, c); err != nil {
 		return nil, err
 	}
 	rf := commentRefusals(ctx, mutation, input.SubjectID, "")

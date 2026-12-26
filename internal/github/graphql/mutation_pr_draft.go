@@ -2,7 +2,6 @@ package graphql
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -64,20 +63,17 @@ func (r *Resolver) draftToggle(ctx context.Context, mutation, id string, draft b
 	if err != nil {
 		return nil, err
 	}
-	blocked, err := r.reader.IsBlocked(ctx, p.Repository.Owner.ID, string(viewerOf(ctx)))
-	if err != nil {
-		return nil, fmt.Errorf("twin: checking repository owner block: %w", err)
+	if p.Repository.Archived {
+		return nil, notImplementedArg("Mutation." + field + " in an archived repository")
 	}
-	if blocked {
-		return nil, notImplementedArg("Mutation." + field + " by a viewer blocked by the repository owner")
+	if err := r.notBlocked(ctx, field, p.Repository); err != nil {
+		return nil, err
 	}
 	switch {
 	case p.State != prdomain.Open:
 		return nil, notImplementedArg("Mutation." + field + " of a pull request that isn't open")
 	case p.IsDraft == draft:
 		return nil, notImplementedArg("Mutation." + field + " of a pull request that is already as asked")
-	case p.Repository.Archived:
-		return nil, notImplementedArg("Mutation." + field + " in an archived repository")
 	}
 	var ev eventlog.Payload = prdomain.PRReadyForReview{Repo: p.Repo, Number: p.Number}
 	if draft {

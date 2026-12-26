@@ -7,6 +7,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -69,6 +70,9 @@ func (s *service) PullsCreateReviewComment(ctx context.Context, req *oas.PullsCr
 		return nil, err
 	}
 	if err := x.issueWritable(p.Repository, false); err != nil {
+		return nil, err
+	}
+	if err := s.notBlocked(ctx, x, v, p.Repository, blocks.Pull(p)); err != nil {
 		return nil, err
 	}
 	var comment prdomain.InlineComment

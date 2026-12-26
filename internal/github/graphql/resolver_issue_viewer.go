@@ -2,10 +2,11 @@ package graphql
 
 import (
 	"context"
-	"strings"
+	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/render"
@@ -37,10 +38,31 @@ func (ir issueResolver) standingOf(ctx context.Context, obj *model.Issue) (prdom
 	if err != nil {
 		return prdomain.Standing{}, is, err
 	}
+	return issueStanding(v, is), is, nil
+}
+
+// issueStanding is the viewer's standing on an issue read as they see it.
+func issueStanding(v orgproj.Viewer, is prproj.Issue) prdomain.Standing {
 	return prdomain.Standing{
-		Perm: is.Repository.Permission, Author: v != "" && strings.EqualFold(is.Author.Login, string(v)),
+		Perm: is.Repository.Permission, Author: authored(v, is.Author.Login),
 		Archived: is.Repository.Archived, Locked: is.Locked, SignedIn: v != "" && !isBot(v),
-	}, is, nil
+	}
+}
+
+// unlessBlocked is can, which the issue's rules say of the field's write, or NOT_IMPLEMENTED
+// if they would take the write and somebody has blocked the viewer, as the write itself is.
+func (r *Resolver) unlessBlocked(ctx context.Context, can bool, repo orgproj.Repo, others ...blocks.Blocker) (bool, error) {
+	if !can {
+		return false, nil
+	}
+	who, err := blocks.Refused(ctx, r.reader, viewerOf(ctx), repo.Owner, others...)
+	if err != nil {
+		return false, fmt.Errorf("twin: %w", err)
+	}
+	if who != "" {
+		return false, viewerNI(ctx, "for "+who)
+	}
+	return true, nil
 }
 
 // BodyHTML is the body rendered to HTML, as a comment's is (card 094's
@@ -137,19 +159,26 @@ func (ir issueResolver) Participants(ctx context.Context, obj *model.Issue, afte
 // ViewerCanUpdate is whether the viewer may edit the issue's title and body:
 // its author, or write (the domain's rule, authorOrWrite).
 func (ir issueResolver) ViewerCanUpdate(ctx context.Context, obj *model.Issue) (bool, error) {
-	s, _, err := ir.standingOf(ctx, obj)
-	return s.Edit(), err
+	s, is, err := ir.standingOf(ctx, obj)
+	if err != nil {
+		return false, err
+	}
+	return ir.r.unlessBlocked(ctx, s.Edit(), is.Repository, blocks.Issue(is))
 }
 
 // ViewerCannotUpdateReasons is why not, when the viewer can't edit it, as a
 // comment's (card 094's): LOGIN_REQUIRED without a login, ARCHIVED in an
 // archived repository, else INSUFFICIENT_ACCESS.
 func (ir issueResolver) ViewerCannotUpdateReasons(ctx context.Context, obj *model.Issue) ([]model.CommentCannotUpdateReason, error) {
-	s, _, err := ir.standingOf(ctx, obj)
+	s, is, err := ir.standingOf(ctx, obj)
+	if err != nil {
+		return nil, err
+	}
+	can, err := ir.r.unlessBlocked(ctx, s.Edit(), is.Repository, blocks.Issue(is))
 	switch {
 	case err != nil:
 		return nil, err
-	case s.Edit():
+	case can:
 		return []model.CommentCannotUpdateReason{}, nil
 	case !s.SignedIn:
 		return []model.CommentCannotUpdateReason{model.CommentCannotUpdateReasonLoginRequired}, nil
@@ -164,12 +193,18 @@ func (ir issueResolver) ViewerCannotUpdateReasons(ctx context.Context, obj *mode
 // or triage, as the domain's authorOrTriage.
 func (ir issueResolver) ViewerCanClose(ctx context.Context, obj *model.Issue) (bool, error) {
 	s, is, err := ir.standingOf(ctx, obj)
-	return s.ChangeState() && is.State == prdomain.Open, err
+	if err != nil {
+		return false, err
+	}
+	return ir.r.unlessBlocked(ctx, s.ChangeState() && is.State == prdomain.Open, is.Repository)
 }
 
 func (ir issueResolver) ViewerCanReopen(ctx context.Context, obj *model.Issue) (bool, error) {
 	s, is, err := ir.standingOf(ctx, obj)
-	return s.ChangeState() && is.State == prdomain.Closed, err
+	if err != nil {
+		return false, err
+	}
+	return ir.r.unlessBlocked(ctx, s.ChangeState() && is.State == prdomain.Closed, is.Repository)
 }
 
 // ViewerCanLabel, ViewerCanSetMilestone, ViewerCanType and
@@ -223,8 +258,11 @@ func (ir issueResolver) ViewerCanDelete(ctx context.Context, obj *model.Issue) (
 // that a locked conversation takes reactions from write and an archived
 // repository none, as a comment's (believed, card 094's rule).
 func (ir issueResolver) ViewerCanReact(ctx context.Context, obj *model.Issue) (bool, error) {
-	s, _, err := ir.standingOf(ctx, obj)
-	return s.Comment(), err
+	s, is, err := ir.standingOf(ctx, obj)
+	if err != nil {
+		return false, err
+	}
+	return ir.r.unlessBlocked(ctx, s.Comment(), is.Repository)
 }
 
 // ViewerCanSetFields is false: the twin models no issue fields (with the
@@ -249,8 +287,11 @@ func (ir issueResolver) ViewerCanSetStatus(ctx context.Context, obj *model.Issue
 // resolved it), false for an anonymous viewer and an App's (believed, as the
 // repository's, card 069's).
 func (ir issueResolver) ViewerCanSubscribe(ctx context.Context, obj *model.Issue) (bool, error) {
-	s, _, err := ir.standingOf(ctx, obj)
-	return s.SignedIn && !s.Archived, err
+	s, is, err := ir.standingOf(ctx, obj)
+	if err != nil {
+		return false, err
+	}
+	return ir.r.unlessBlocked(ctx, s.SignedIn && !s.Archived, is.Repository)
 }
 
 // threadSubscription is the viewer's thread subscription, read only for a
@@ -326,8 +367,11 @@ func (ir issueResolver) ViewerThreadSubscriptionStatus(ctx context.Context, obj 
 // NONE where the viewer can't change it (an archived repository's threads
 // are closed); null for an anonymous viewer and an App's (believed).
 func (ir issueResolver) ViewerThreadSubscriptionFormAction(ctx context.Context, obj *model.Issue) (*model.ThreadSubscriptionFormAction, error) {
-	s, _, err := ir.standingOf(ctx, obj)
+	s, is, err := ir.standingOf(ctx, obj)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := ir.r.unlessBlocked(ctx, s.SignedIn && !s.Archived, is.Repository); err != nil {
 		return nil, err
 	}
 	sub, err := ir.threadSubscription(ctx, obj)

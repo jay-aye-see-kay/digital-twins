@@ -5,6 +5,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 )
@@ -54,7 +55,11 @@ func (s *service) PullsUpdate(ctx context.Context, req oas.OptPullsUpdateReq, pa
 	if err := x.issueWritable(p.Repository, false); err != nil {
 		return nil, err
 	}
-	out, err := pullwrite.Update(p, pullUpdateAsk(req.Value), s.appender(x, v))
+	ask := pullUpdateAsk(req.Value)
+	if err := s.mayUpdate(ctx, x, v, p.Repository, p.Author.Login, ask.Title != nil || ask.Body != nil || ask.Base != nil, blocks.Pull(p)); err != nil {
+		return nil, err
+	}
+	out, err := pullwrite.Update(p, ask, s.appender(x, v))
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the append function's answer
 	}

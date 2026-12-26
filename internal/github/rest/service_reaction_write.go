@@ -13,6 +13,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
@@ -84,8 +85,11 @@ func (x *exchange) reactionRead(rc prproj.Reaction) (oas.Reaction, error) {
 // reactTo is a reaction create on one subject: the reaction the viewer
 // already has with the content (200), or a new one (201). The subject is the
 // issue (id 0) or one of its comments; the issue has been found and may be
-// reacted to.
-func (s *service) reactTo(ctx context.Context, x *exchange, v auth.Viewer, is prproj.Issue, subject prdomain.Subject, id int64, content prdomain.Content) (rc prproj.Reaction, created bool, err error) {
+// reacted to. by is who wrote the comment, nobody for the issue.
+func (s *service) reactTo(ctx context.Context, x *exchange, v auth.Viewer, is prproj.Issue, subject prdomain.Subject, id int64, by blocks.Blocker, content prdomain.Content) (rc prproj.Reaction, created bool, err error) {
+	if err := s.notBlocked(ctx, x, v, is.Repository, by); err != nil {
+		return prproj.Reaction{}, false, err
+	}
 	have, err := s.pulls.Reactions(ctx, v, is.ID, subject, id, prproj.ReactionQuery{Content: content, Page: childPage()})
 	if err != nil {
 		return prproj.Reaction{}, false, fmt.Errorf("reactions: %w", err)
@@ -110,8 +114,8 @@ func (s *service) reactTo(ctx context.Context, x *exchange, v auth.Viewer, is pr
 // react is a reaction create on one subject, answered as the reaction in the
 // generated type, and whether it was made now (201) or was the viewer's
 // already (200).
-func (s *service) react(ctx context.Context, x *exchange, v auth.Viewer, is prproj.Issue, subject prdomain.Subject, id int64, content string) (out oas.Reaction, created bool, err error) {
-	rc, created, err := s.reactTo(ctx, x, v, is, subject, id, prdomain.Content(content))
+func (s *service) react(ctx context.Context, x *exchange, v auth.Viewer, is prproj.Issue, subject prdomain.Subject, id int64, by blocks.Blocker, content string) (out oas.Reaction, created bool, err error) {
+	rc, created, err := s.reactTo(ctx, x, v, is, subject, id, by, prdomain.Content(content))
 	if err != nil {
 		return oas.Reaction{}, false, err
 	}
@@ -127,7 +131,7 @@ func (s *service) ReactionsCreateForIssue(ctx context.Context, req *oas.Reaction
 	if err != nil {
 		return nil, err
 	}
-	out, created, err := s.react(ctx, x, v, is, prdomain.OnIssue, 0, string(req.Content))
+	out, created, err := s.react(ctx, x, v, is, prdomain.OnIssue, 0, blocks.Blocker{}, string(req.Content))
 	if err != nil {
 		return nil, err
 	}
@@ -162,41 +166,41 @@ func (x *exchange) reactable(ctx context.Context, is prproj.Issue) error {
 
 // reactionComment is the issue a reaction write on one of its comments (an
 // issue comment, or with review a review comment) names, and the comment's
-// ID: 404 for one the viewer can't see.
-func (s *service) reactionComment(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64, review bool) (prproj.Issue, int64, error) {
+// ID and author: 404 for one the viewer can't see.
+func (s *service) reactionComment(ctx context.Context, x *exchange, v auth.Viewer, owner, repo string, id int64, review bool) (is prproj.Issue, commentID int64, by blocks.Blocker, err error) {
 	if err := s.writeGate(x, v); err != nil {
-		return prproj.Issue{}, 0, err
+		return prproj.Issue{}, 0, by, err
 	}
 	var number int
 	if review {
 		c, err := s.reviewCommentIn(ctx, x, v, owner, repo, id)
 		if err != nil {
-			return prproj.Issue{}, 0, err
+			return prproj.Issue{}, 0, by, err
 		}
-		number, id = c.Number, c.ID
+		number, id, by = c.Number, c.ID, blocks.Comment(c.Author)
 	} else {
 		c, err := s.issueCommentIn(ctx, x, v, owner, repo, id)
 		if err != nil {
-			return prproj.Issue{}, 0, err
+			return prproj.Issue{}, 0, by, err
 		}
-		number, id = c.Number, c.ID
+		number, id, by = c.Number, c.ID, blocks.Comment(c.Author)
 	}
-	is, err := s.issue(ctx, x, v, owner, repo, number)
+	is, err = s.issue(ctx, x, v, owner, repo, number)
 	if err != nil {
-		return prproj.Issue{}, 0, err
+		return prproj.Issue{}, 0, by, err
 	}
-	return is, id, x.reactable(ctx, is)
+	return is, id, by, x.reactable(ctx, is)
 }
 
 // ReactionsCreateForIssueComment is POST
 // /repos/{owner}/{repo}/issues/comments/{comment_id}/reactions.
 func (s *service) ReactionsCreateForIssueComment(ctx context.Context, req *oas.ReactionsCreateForIssueCommentReq, params oas.ReactionsCreateForIssueCommentParams) (oas.ReactionsCreateForIssueCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	is, id, err := s.reactionComment(ctx, x, v, params.Owner, params.Repo, params.CommentID, false)
+	is, id, by, err := s.reactionComment(ctx, x, v, params.Owner, params.Repo, params.CommentID, false)
 	if err != nil {
 		return nil, err
 	}
-	out, created, err := s.react(ctx, x, v, is, prdomain.OnIssueComment, id, string(req.Content))
+	out, created, err := s.react(ctx, x, v, is, prdomain.OnIssueComment, id, by, string(req.Content))
 	if err != nil {
 		return nil, err
 	}
@@ -211,11 +215,11 @@ func (s *service) ReactionsCreateForIssueComment(ctx context.Context, req *oas.R
 // from milestone 4; captured: pr-bumps 255).
 func (s *service) ReactionsCreateForPullRequestReviewComment(ctx context.Context, req *oas.ReactionsCreateForPullRequestReviewCommentReq, params oas.ReactionsCreateForPullRequestReviewCommentParams) (oas.ReactionsCreateForPullRequestReviewCommentRes, error) {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	is, id, err := s.reactionComment(ctx, x, v, params.Owner, params.Repo, params.CommentID, true)
+	is, id, by, err := s.reactionComment(ctx, x, v, params.Owner, params.Repo, params.CommentID, true)
 	if err != nil {
 		return nil, err
 	}
-	out, created, err := s.react(ctx, x, v, is, prdomain.OnReviewComment, id, string(req.Content))
+	out, created, err := s.react(ctx, x, v, is, prdomain.OnReviewComment, id, by, string(req.Content))
 	if err != nil {
 		return nil, err
 	}
@@ -238,6 +242,9 @@ func (s *service) unreact(ctx context.Context, x *exchange, v auth.Viewer, is pr
 	if !strings.EqualFold(rc.User.Login, string(v)) {
 		return x.needRepoAdmin()
 	}
+	if err := s.notBlocked(ctx, x, v, is.Repository); err != nil {
+		return err
+	}
 	return s.command(x, v, prdomain.ReactionRemoved{Repo: is.Repo, Number: is.Number, Subject: subject, ID: id, Content: rc.Content},
 		refusals{notAllowed: x.needRepoAdmin, reference: x.notFound})
 }
@@ -257,7 +264,7 @@ func (s *service) ReactionsDeleteForIssue(ctx context.Context, params oas.Reacti
 // /repos/{owner}/{repo}/issues/comments/{comment_id}/reactions/{reaction_id}.
 func (s *service) ReactionsDeleteForIssueComment(ctx context.Context, params oas.ReactionsDeleteForIssueCommentParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	is, id, err := s.reactionComment(ctx, x, v, params.Owner, params.Repo, params.CommentID, false)
+	is, id, _, err := s.reactionComment(ctx, x, v, params.Owner, params.Repo, params.CommentID, false)
 	if err != nil {
 		return err
 	}
@@ -269,7 +276,7 @@ func (s *service) ReactionsDeleteForIssueComment(ctx context.Context, params oas
 // (captured: pr-bumps 263).
 func (s *service) ReactionsDeleteForPullRequestComment(ctx context.Context, params oas.ReactionsDeleteForPullRequestCommentParams) error {
 	x, v := exchangeFrom(ctx), auth.ViewerFrom(ctx)
-	is, id, err := s.reactionComment(ctx, x, v, params.Owner, params.Repo, params.CommentID, true)
+	is, id, _, err := s.reactionComment(ctx, x, v, params.Owner, params.Repo, params.CommentID, true)
 	if err != nil {
 		return err
 	}

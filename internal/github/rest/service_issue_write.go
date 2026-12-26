@@ -16,6 +16,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -364,6 +365,9 @@ func (s *service) IssuesCreate(ctx context.Context, req *oas.IssuesCreateReq, pa
 		}
 		return nil, err
 	}
+	if err := s.mayAssign(ctx, x, v, r, open.Assignees); err != nil {
+		return nil, err
+	}
 	causes = append(causes, cause{payload: open, refusals: refusals{
 		notAllowed: x.needRepoAdmin,
 		invalid:    x.unrecorded("an issue it refuses"),
@@ -376,8 +380,12 @@ func (s *service) IssuesCreate(ctx context.Context, req *oas.IssuesCreateReq, pa
 	if err != nil {
 		return nil, err
 	}
-	ev := evs[len(evs)-1]
-	is, err := s.pulls.IssueByID(ctx, v, ids.Child(ev.Seq, 1))
+	return s.newIssue(ctx, x, v, evs[len(evs)-1].Seq)
+}
+
+// newIssue is the 201 of the issue the event seq opened: it, and its Location.
+func (s *service) newIssue(ctx context.Context, x *exchange, v auth.Viewer, seq int64) (*oas.IssueHeaders, error) {
+	is, err := s.pulls.IssueByID(ctx, v, ids.Child(seq, 1))
 	if err != nil {
 		return nil, fmt.Errorf("the new issue: %w", err)
 	}
@@ -496,6 +504,9 @@ func (s *service) IssuesUpdate(ctx context.Context, req oas.OptIssuesUpdateReq, 
 		return nil, err
 	}
 	b := u.req
+	if err := s.mayUpdate(ctx, x, v, is.Repository, is.Author.Login, b.Title.Set || b.Body.Set, blocks.Issue(is)); err != nil {
+		return nil, err
+	}
 	for _, f := range sent(sentIf("status", b.Status.Set), sentIf("issue_field_values", len(b.IssueFieldValues) > 0),
 		sentIf("duplicate_issue_id", b.DuplicateIssueID.Set), sentIf("title: null", b.Title.Set && b.Title.Null),
 		sentIf("assignee in "+string(Version20260310), x.version != Version20221128 && b.Assignee.Set)) {
@@ -527,6 +538,38 @@ func (s *service) IssuesUpdate(ctx context.Context, req oas.OptIssuesUpdateReq, 
 		return nil, err
 	}
 	return &out, nil
+}
+
+// mayUpdate refuses an update of an issue or a pull request by someone blocked, where it is
+// theirs or they have a role to update it with (notBlocked): anyone else is refused, or
+// ignored, as they are without a block. writer wrote it, and edits says the update is of
+// what they wrote, which an author's block is about too.
+func (s *service) mayUpdate(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, writer string, edits bool, author blocks.Blocker) error {
+	perm := r.Permission
+	if !strings.EqualFold(writer, string(v)) && !perm.AtLeast(orgdomain.Triage) {
+		return nil
+	}
+	if !edits || !perm.AtLeast(orgdomain.Write) {
+		author = blocks.Blocker{}
+	}
+	return s.notBlocked(ctx, x, v, r, author)
+}
+
+// mayAssign refuses to assign logins, none of them assigned now, by someone one of them has
+// blocked (notBlocked), before anything of the write is appended. The viewer has the role to.
+func (s *service) mayAssign(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, logins []string) error {
+	if len(logins) == 0 {
+		return nil
+	}
+	accounts, err := s.byUserID(ctx, logins)
+	if err != nil {
+		return err
+	}
+	by := make([]blocks.Blocker, len(accounts))
+	for i, a := range accounts {
+		by[i] = blocks.Assignee(a)
+	}
+	return s.notBlocked(ctx, x, v, r, by...)
 }
 
 // title is the title asked for, nil for none. An empty one is GitHub's 422 (captured:
@@ -791,6 +834,9 @@ func (u *issueUpdate) assignees(ctx context.Context) error {
 		}
 	}
 	if err := u.s.checkAssignees(ctx, u.x, u.is.Repository, added, false); err != nil {
+		return err
+	}
+	if err := u.s.mayAssign(ctx, u.x, u.v, u.is.Repository, added); err != nil {
 		return err
 	}
 	wanted := map[string]bool{}

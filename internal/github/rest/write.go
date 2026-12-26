@@ -1,6 +1,7 @@
 package rest
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,8 +19,10 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/pullwrite"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // A write operation is a command handler (docs/event-log.md#writes, card
@@ -148,6 +151,19 @@ func (s *service) writeGate(x *exchange, v auth.Viewer) error {
 		return fmt.Errorf("write gate: %w", err)
 	}
 	x.writeGated = true
+	return nil
+}
+
+// notBlocked refuses, by name, a write to an issue or a pull request of r by someone r's
+// owner or author has blocked (blocks.Refused). The viewer has been found to see r.
+func (s *service) notBlocked(ctx context.Context, x *exchange, v auth.Viewer, r orgproj.Repo, others ...blocks.Blocker) error {
+	who, err := blocks.Refused(ctx, s.reader, v, r.Owner, others...)
+	if err != nil {
+		return fmt.Errorf("write: %w", err)
+	}
+	if who != "" {
+		return x.notImplemented("a write by " + who)
+	}
 	return nil
 }
 

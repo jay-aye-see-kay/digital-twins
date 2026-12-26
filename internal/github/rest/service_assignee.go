@@ -260,6 +260,9 @@ func (s *service) IssuesAddAssignees(ctx context.Context, req oas.OptIssuesAddAs
 		x.acceptedScopes = &none // captured: 180's 404 sent "", a missing issue's (182) repo
 		return nil, x.notFound()
 	}
+	if err := s.mayAssign(ctx, x, v, is.Repository, added); err != nil {
+		return nil, err
+	}
 	accounts, err := s.byUserID(ctx, added)
 	if err != nil {
 		return nil, err

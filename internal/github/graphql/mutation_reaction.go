@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -78,6 +79,19 @@ func (r *Resolver) reactionResultOf(ctx context.Context, subjectID string, rc pr
 	return reactionResult{reaction: rm, subject: t.model, groups: groups}, nil
 }
 
+// mayReact refuses a reaction, made or taken back, by a viewer blocked by the repository's
+// owner or by author (notBlocked).
+func (r *Resolver) mayReact(ctx context.Context, mutation string, t reactTarget, author blocks.Blocker) error {
+	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), t.repoID)
+	if err != nil {
+		return fmt.Errorf("twin: the reaction's repository: %w", err)
+	}
+	if repo.Archived {
+		return nil // the domain refuses it
+	}
+	return r.notBlocked(ctx, lowerFirst(mutation), repo, author)
+}
+
 // AddReaction adds the viewer's reaction (captured: 091 to 095).
 func (m mutationResolver) AddReaction(ctx context.Context, input model.AddReactionInput) (*model.AddReactionPayload, error) {
 	const mutation = "AddReaction"
@@ -90,6 +104,9 @@ func (m mutationResolver) AddReaction(ctx context.Context, input model.AddReacti
 	}
 	content, err := reactionContentOf(input.Content)
 	if err != nil {
+		return nil, err
+	}
+	if err := m.r.mayReact(ctx, mutation, t, t.author); err != nil {
 		return nil, err
 	}
 	rc, had, err := m.r.reactionOf(ctx, t, content)
@@ -135,6 +152,9 @@ func (m mutationResolver) RemoveReaction(ctx context.Context, input model.Remove
 	}
 	if !had {
 		return nil, noPermission(viewerOf(ctx), mutation)
+	}
+	if err := m.r.mayReact(ctx, mutation, t, blocks.Blocker{}); err != nil {
+		return nil, err
 	}
 	err = m.r.command(ctx, "Mutation.removeReaction",
 		prdomain.ReactionRemoved{Repo: t.repo, Number: t.number, Subject: t.kind, ID: t.id, Content: content},

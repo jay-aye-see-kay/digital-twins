@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -269,6 +270,9 @@ func (m mutationResolver) CreateIssue(ctx context.Context, input model.CreateIss
 	if !repo.Permission.AtLeast(orgdomain.Triage) {
 		p.Labels, p.Assignees, p.Milestone, p.Type = nil, nil, 0, ""
 	}
+	if err := m.r.mayAssign(ctx, lowerFirst(mutation), repo, []eventlog.Payload{p}); err != nil {
+		return nil, err
+	}
 	ev, err := m.r.commandEvent(ctx, "Mutation.createIssue", p, issueRefusals(ctx, mutation, input.RepositoryID))
 	if err != nil {
 		return nil, err
@@ -328,6 +332,22 @@ func replaceSet(have, want []string, remove, add func(string) eventlog.Payload) 
 	return out
 }
 
+// mayUpdateIssue refuses an update, a close or a reopen of a plain issue by a viewer blocked,
+// where the issue's rules would take it (notBlocked): anyone else is refused as they are
+// without a block. edits says it changes the title or body, which the block of the issue's
+// author is about too.
+func (r *Resolver) mayUpdateIssue(ctx context.Context, mutation string, is prproj.Issue, edits bool) error {
+	s := issueStanding(viewerOf(ctx), is)
+	if !s.ChangeState() {
+		return nil
+	}
+	var author blocks.Blocker
+	if edits && s.Edit() {
+		author = blocks.Issue(is)
+	}
+	return r.notBlocked(ctx, lowerFirst(mutation), is.Repository, author)
+}
+
 // UpdateIssue changes what the input sets, each to its cause, leaving out
 // what is already so (captured: the same body again doesn't bump, 024).
 // labelIds and assigneeIds replace the issue's (captured, 025 and 026); a
@@ -348,6 +368,9 @@ func (m mutationResolver) UpdateIssue(ctx context.Context, input model.UpdateIss
 	if err != nil {
 		return nil, err
 	}
+	if err := m.r.mayUpdateIssue(ctx, mutation, is, input.Title != nil || input.Body != nil); err != nil {
+		return nil, err
+	}
 	events, err := m.r.issueUpdates(ctx, is, input)
 	if err != nil {
 		return nil, err
@@ -355,6 +378,9 @@ func (m mutationResolver) UpdateIssue(ctx context.Context, input model.UpdateIss
 	if input.Title != nil && strings.TrimSpace(*input.Title) == "" {
 		besidePayload(ctx, unprocessable(blankTitle))
 		return &model.UpdateIssuePayload{ClientMutationID: input.ClientMutationID}, nil
+	}
+	if err := m.r.mayAssign(ctx, lowerFirst(mutation), is.Repository, events); err != nil {
+		return nil, err
 	}
 	if err := m.r.issueWrites(ctx, "Mutation.updateIssue", issueRefusals(ctx, mutation, input.ID), events); err != nil {
 		return nil, err
@@ -497,6 +523,9 @@ func (m mutationResolver) CloseIssue(ctx context.Context, input model.CloseIssue
 	if err != nil {
 		return nil, err
 	}
+	if err := m.r.mayUpdateIssue(ctx, mutation, is, false); err != nil {
+		return nil, err
+	}
 	p := prdomain.IssueClosed{Repo: is.Repo, Number: is.Number, Reason: closeReason(input.StateReason, input.DuplicateIssueID != nil)}
 	if input.DuplicateIssueID != nil {
 		dup, err := m.r.issueOfNode(ctx, *input.DuplicateIssueID)
@@ -551,6 +580,9 @@ func (m mutationResolver) UnmarkIssueAsDuplicate(ctx context.Context, input mode
 	if err != nil {
 		return nil, err
 	}
+	if err := m.r.mayUpdateIssue(ctx, mutation, is, false); err != nil {
+		return nil, err
+	}
 	if is.State != prdomain.Closed || is.StateReason != prdomain.Duplicate || canon.RepoID != is.RepoID || is.DuplicateOf != canon.Number {
 		return nil, notImplementedArg("Mutation.unmarkIssueAsDuplicate of an issue not marked as the canonical one's duplicate")
 	}
@@ -574,6 +606,9 @@ func (m mutationResolver) ReopenIssue(ctx context.Context, input model.ReopenIss
 	}
 	is, err := m.r.issueOfNode(ctx, input.IssueID)
 	if err != nil {
+		return nil, err
+	}
+	if err := m.r.mayUpdateIssue(ctx, mutation, is, false); err != nil {
 		return nil, err
 	}
 	if is.State == prdomain.Closed {

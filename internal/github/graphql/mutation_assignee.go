@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/blocks"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -39,7 +40,7 @@ func (r *Resolver) assignableOfNode(ctx context.Context, id, mutation string) (c
 	if err != nil {
 		return commentSubject{}, err
 	}
-	if !s.perm.AtLeast(orgdomain.Triage) {
+	if !s.in.Permission.AtLeast(orgdomain.Triage) {
 		return commentSubject{}, noPermission(viewerOf(ctx), mutation)
 	}
 	return s, nil
@@ -121,6 +122,43 @@ func notImplementedAssignees(mutation string, assignees []*model.AssigneeUpdateI
 	return nil
 }
 
+// mayAssign refuses events that assign someone who has blocked the viewer (notBlocked). A
+// viewer without triage, an archived repository and somebody who can't be assigned are the
+// domain's to refuse, as they are without a block.
+func (r *Resolver) mayAssign(ctx context.Context, field string, repo orgproj.Repo, events []eventlog.Payload) error {
+	if repo.Archived || !repo.Permission.AtLeast(orgdomain.Triage) {
+		return nil
+	}
+	var logins []string
+	for _, ev := range events {
+		switch ev := ev.(type) {
+		case prdomain.IssueAssigned:
+			logins = append(logins, ev.User)
+		case prdomain.IssueOpened:
+			logins = append(logins, ev.Assignees...)
+		}
+	}
+	if len(logins) == 0 {
+		return nil
+	}
+	bad, err := r.pulls.Unassignable(ctx, repo.ID, logins)
+	if err != nil {
+		return fmt.Errorf("twin: %w", err)
+	}
+	if len(bad) > 0 {
+		return nil
+	}
+	by := make([]blocks.Blocker, len(logins))
+	for i, login := range logins {
+		a, err := r.reader.User(ctx, login)
+		if err != nil {
+			return fmt.Errorf("twin: the assignee: %w", err)
+		}
+		by[i] = blocks.Assignee(a)
+	}
+	return r.notBlocked(ctx, field, repo, by...)
+}
+
 // maxAssigneesMutation is how many assignees an issue holds (GitHub's docs:
 // "up to 10"); what GitHub does with more is not recorded.
 const maxAssigneesMutation = 10
@@ -154,6 +192,9 @@ func (m mutationResolver) AddAssigneesToAssignable(ctx context.Context, input mo
 	}
 	if len(have)+len(events) > maxAssigneesMutation {
 		return nil, notImplementedArg("Mutation.addAssigneesToAssignable with more than 10 assignees")
+	}
+	if err := m.r.mayAssign(ctx, lowerFirst(mutation), s.in, events); err != nil {
+		return nil, err
 	}
 	if err := m.r.issueWrites(ctx, "Mutation.addAssigneesToAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with assignees it refuses"), events); err != nil {
 		return nil, err
@@ -264,6 +305,9 @@ func (m mutationResolver) ReplaceActorsForAssignable(ctx context.Context, input 
 		if !assignedAny(have, u.login) {
 			events = append(events, prdomain.IssueAssigned{Repo: s.repo, Number: s.number, User: u.login})
 		}
+	}
+	if err := m.r.mayAssign(ctx, lowerFirst(mutation), s.in, events); err != nil {
+		return nil, err
 	}
 	if err := m.r.issueWrites(ctx, "Mutation.replaceActorsForAssignable", commentRefusals(ctx, mutation, input.AssignableID, "with actors it refuses"), events); err != nil {
 		return nil, err

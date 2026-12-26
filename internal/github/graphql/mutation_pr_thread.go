@@ -265,6 +265,11 @@ func (r *Resolver) fileView(ctx context.Context, mutation, pullID, path string, 
 	if err != nil {
 		return nil, err
 	}
+	if !p.Repository.Archived { // the domain refuses it there
+		if err := r.notBlocked(ctx, field, p.Repository); err != nil {
+			return nil, err
+		}
+	}
 	f, err := r.pulls.FileAt(ctx, viewerOf(ctx), p.ID, path)
 	switch {
 	case errors.Is(err, prproj.ErrNotFound):
