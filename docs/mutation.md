@@ -33,7 +33,7 @@ The scores are of `check` at the shipped seed (`-agreement.seed`'s default, the 
 
 ## Running it
 
-    MUTANTS_I_AM_MAIN=1 mise run mutants   # everything: 34 runs of about 110 s each, one at a time, about 65 minutes (64 on 2026-12-22)
+    MUTANTS_I_AM_MAIN=1 mise run mutants   # everything: 34 runs of about 110 s each, one at a time, about 65 minutes on 10 cores (64 on 2026-12-22), 104 on 8 (2026-12-26, no score moved)
     MUTANTS_I_AM_MAIN=1 mise run mutants -- -j 1   # fewer at once (each run is nine processes of 2 Ps, about 9 cores)
     MUTANTS_I_AM_MAIN=1 mise run mutants -- -only baseline,rest-fork-false   # re-run some, score with the rest's last results
     MUTANTS_I_AM_MAIN=1 mise run mutants -- -score   # run nothing: re-score what .mutants/ holds
