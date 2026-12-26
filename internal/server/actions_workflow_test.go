@@ -3,13 +3,20 @@ package server
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -43,10 +50,11 @@ func TestConsumerSeesActionsChecks(t *testing.T) { //nolint:tparallel // All con
 		}
 		return s
 	}
-	playActions(alice, map[string]any{"repo": world.RepoAPI, "head_sha": head, "name": "build", "status": "in_progress", "check_suite_id": suiteID,
-		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "in_progress", "")}}, "check_run_created")
-	playActions(alice, map[string]any{"repo": world.RepoAPI, "head_sha": head, "name": "test", "conclusion": "failure", "check_suite_id": suiteID,
-		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go test ./...", "completed", "failure")}}, "check_run_created")
+	runner := map[string]any{"id": 7, "name": "GitHub Actions 7", "group_id": 0, "group_name": "GitHub Actions"}
+	playActions(alice, map[string]any{"repo": world.RepoAPI, "run": actionsJobID(alice, head, "build"), "status": "in_progress", "runner": runner,
+		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "in_progress", "")}})
+	playActions(alice, map[string]any{"repo": world.RepoAPI, "run": actionsJobID(alice, head, "test"), "conclusion": "failure", "runner": runner,
+		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go test ./...", "completed", "failure")}})
 
 	runID := actionsWorkflowRunID(alice, head)
 	t.Run("rest", func(t *testing.T) { seeActionsOverREST(t, alice, head, runID, suiteID) })
@@ -56,7 +64,7 @@ func TestConsumerSeesActionsChecks(t *testing.T) { //nolint:tparallel // All con
 	// Actions finishes the build: the suite completes with the test's
 	// failure, read over REST.
 	playActions(alice, map[string]any{"repo": world.RepoAPI, "run": actionsJobID(alice, head, "build"), "conclusion": "success",
-		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "completed", "success")}}, "check_run_updated")
+		"steps": []any{step(1, "Set up job", "completed", "success"), step(2, "Run go build", "completed", "success")}})
 	var done struct {
 		Status     string
 		Conclusion string
@@ -67,13 +75,16 @@ func TestConsumerSeesActionsChecks(t *testing.T) { //nolint:tparallel // All con
 	}
 }
 
-// startActionsSuite creates the workflow run and reads back its queued suite.
+// startActionsSuite requests the workflow run, as alice's push does, and reads back its queued suite.
 func startActionsSuite(c lifecycleClient, head string) int64 {
 	c.t.Helper()
-	playActions(c, map[string]any{"repo": world.RepoAPI, "head_sha": head, "workflow_run": map[string]any{
-		"path": world.CIWorkflow, "name": "CI", "event": "pull_request", "run_number": 3, "run_attempt": 1,
-		"display_title": "Serve /metrics from the router",
-	}}, "check_suite_created")
+	job := func(name string) map[string]any {
+		return map[string]any{"key": name, "name": name, "labels": []string{"ubuntu-latest"}}
+	}
+	tellEvent(c, world.Alice, "workflow_run_requested", map[string]any{
+		"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": "pull_request", "sha": head, "branch": "rework-routes",
+		"title": "Serve /metrics from the router", "jobs": []any{job("build"), job("test")},
+	})
 	var suites struct {
 		TotalCount  int `json:"total_count"`
 		CheckSuites []struct {
@@ -192,11 +203,17 @@ func seeActionsAsGhPrChecks(t *testing.T, c lifecycleClient, nodeID string) {
 	}
 }
 
-// playActions appends one event by GitHub Actions' bot through the control
+// playActions appends a report on a job by GitHub Actions' bot through the control
 // plane, as a harness playing CI does.
-func playActions(c lifecycleClient, payload map[string]any, typ string) {
+func playActions(c lifecycleClient, payload map[string]any) {
 	c.t.Helper()
-	line, err := json.Marshal(map[string]any{"actor": orgdomain.ActionsBot, "type": typ, "payload": payload})
+	tellEvent(c, orgdomain.ActionsBot, "check_run_updated", payload)
+}
+
+// tellEvent appends one event by an actor through the control plane.
+func tellEvent(c lifecycleClient, actor, typ string, payload map[string]any) {
+	c.t.Helper()
+	line, err := json.Marshal(map[string]any{"actor": actor, "type": typ, "payload": payload})
 	if err != nil {
 		c.t.Fatal(err)
 	}
@@ -342,4 +359,277 @@ func decodeJSON(t *testing.T, data json.RawMessage, v any) {
 	if err := json.Unmarshal(data, v); err != nil {
 		t.Fatalf("decode %s: %v", data, err)
 	}
+}
+
+// TestActionsRunGatesAutoMerge: a workflow run is told with its plan, a build, a
+// deploy that needs it and a report that always runs, and the twin plays GitHub's
+// half. Main requires the deploy, and alice asks for auto-merge. A runner that finds
+// its jobs through REST reports on them, and the pull request merges on the
+// deploy's success and not before. Then a build that fails has another pull
+// request's deploy skipped, which passes as a required check. The saved log loads as
+// the same world. Offline and believed, not a recording:
+// https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idneeds
+// https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks
+func TestActionsRunGatesAutoMerge(t *testing.T) { //nolint:funlen // one workflow, step by step
+	t.Parallel()
+	alice := newLifecycleClient(t)
+	bob, owen := alice, alice
+	bob.token, owen.token = world.Token(world.Bob), world.Token(world.Owner)
+	owen.object(owen.do(http.MethodPatch, "/repos/acme/api", `{"allow_auto_merge":true}`), http.StatusOK)
+	tellEvent(owen, world.Owner, "branch_protection_rule_edited", map[string]any{
+		"repo": world.RepoAPI, "pattern": "main", "rule": map[string]any{"checks": map[string]any{"required": []any{map[string]any{"context": "deploy"}}}},
+	})
+	open := func(branch string) checksMergeGate {
+		id, number, head := openApproved(alice, bob, branch)
+		alice.autoMerge(fmt.Sprintf(`mutation { answer: enablePullRequestAutoMerge(input: {pullRequestId: %q}) { pullRequest { ...auto } } }`, id))
+		job := func(name string, more map[string]any) map[string]any {
+			j := map[string]any{"key": name, "name": name, "labels": []string{"self-hosted"}}
+			maps.Copy(j, more)
+			return j
+		}
+		tellEvent(alice, world.Alice, "workflow_run_requested", map[string]any{
+			"repo": world.RepoAPI, "path": world.CIWorkflow, "name": "CI", "event": "pull_request", "sha": head, "branch": branch, "title": "Add gh.txt",
+			"jobs": []any{job("build", nil), job("deploy", map[string]any{"needs": []string{"build"}}), job("report", map[string]any{"needs": []string{"deploy"}, "when": "always"})},
+		})
+		return checksMergeGate{client: alice, id: id, number: number, head: head}
+	}
+	report := func(g checksMergeGate, job, conclusion string) {
+		playActions(alice, map[string]any{
+			"repo": world.RepoAPI, "run": actionsJobID(alice, g.head, job), "conclusion": conclusion,
+			"runner": map[string]any{"id": 1, "name": "runner-1", "group_id": 1, "group_name": "Default"},
+		})
+	}
+	suite := func(g checksMergeGate) string {
+		var out struct {
+			CheckSuites []struct{ Status, Conclusion string } `json:"check_suites"`
+		}
+		readerDecode(t, alice.do(http.MethodGet, fmt.Sprintf("/repos/%s/commits/%s/check-suites?app_id=%d", world.RepoAPI, g.head, orgdomain.ActionsAppID), ""), http.StatusOK, &out)
+		if len(out.CheckSuites) != 1 {
+			t.Fatalf("suites on %s: %+v", g.head, out)
+		}
+		return out.CheckSuites[0].Status + " " + out.CheckSuites[0].Conclusion
+	}
+	merged := func(g checksMergeGate) any {
+		return alice.object(alice.do(http.MethodGet, g.pullPath(), ""), http.StatusOK)["merged"]
+	}
+
+	good, bad := open("actions-good"), open("actions-bad")
+	good.refusesMerge(`Required status check "deploy" is expected.`)
+	report(good, "build", "success")
+	good.refusesMerge(`Required status check "deploy" is in progress.`)
+	if s := suite(good); strings.HasPrefix(s, "completed") {
+		t.Errorf("the suite between two jobs: %s", s)
+	}
+	report(good, "deploy", "success")
+	if merged(good) != true {
+		t.Error("not merged with its deploy done")
+	}
+	report(good, "report", "success")
+	if s := suite(good); s != "completed success" {
+		t.Errorf("the suite of a run that passed: %s", s)
+	}
+
+	report(bad, "build", "failure")
+	if merged(bad) != true {
+		t.Error("not merged with its deploy skipped, which counts as a success")
+	}
+	report(bad, "report", "success")
+	if s := suite(bad); s != "completed failure" {
+		t.Errorf("the suite of a run that failed: %s", s)
+	}
+
+	saved := alice.do(http.MethodGet, "/_twin/events", "").body
+	now, err := time.Parse(time.RFC3339, fmt.Sprint(alice.object(alice.do(http.MethodGet, "/_twin/clock", ""), http.StatusOK)["now"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again := serveEventsAs(t, alice.srv.URL, []byte(saved), now)
+	if again.do(http.MethodGet, "/_twin/events", "", "").body != saved {
+		t.Error("the saved log loads as another")
+	}
+}
+
+// TestLogsWithActionsBefore checks what docs/releases/v0.0.9.md says of a log saved by
+// v0.0.8 from the base world: it stops at the first check of GitHub Actions', and with a
+// harmless event in place of each it loads with every line's number, and takes a run told
+// the new way.
+func TestLogsWithActionsBefore(t *testing.T) {
+	t.Parallel()
+	base := strings.SplitAfter(string(world.BaseJSONL()), "\n")
+	first := slices.IndexFunc(base, func(l string) bool { return strings.Contains(l, `"type":"workflow_run_requested"`) })
+	now := time.Date(2025, 6, 4, 0, 0, 0, 0, time.UTC)
+	const at, sha = "2025-06-03T10:31:13Z", "81f247fffe28f6494c643e17bcad14d14fc88a81"
+	load := func(lines ...string) error {
+		clk, err := clock.NewStep(now, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(strings.Join(base[:first], "") + strings.Join(lines, "\n"))})
+		if err != nil {
+			return err //nolint:wrapcheck // the error is what is tested
+		}
+		return tw.Close()
+	}
+	line := func(i int, format string, args ...any) string {
+		return fmt.Sprintf(`{"seq":%d,"at":%q,`, first+1+i, at) + fmt.Sprintf(format, args...) + "}"
+	}
+	harmless := func(i int) string {
+		return line(i, `"actor":"twin","type":"token_issued","payload":{"token":"in-place-of-%d","login":"alice","scopes":[]}`, first+1+i)
+	}
+	suite := line(0, `"actor":"github-actions[bot]","type":"check_suite_created","payload":{"repo":"acme/api","head_sha":%q,"workflow_run":{"path":".github/workflows/ci.yml","name":"CI","event":"push","run_number":1,"run_attempt":1,"display_title":"Serve /metrics"}}`, sha)
+	job := line(1, `"actor":"github-actions[bot]","type":"check_run_created","payload":{"repo":"acme/api","head_sha":%q,"name":"build","status":"completed","conclusion":"success","check_suite_id":%d001,"steps":[{"name":"Set up job","number":1,"status":"completed","conclusion":"success"}]}`, sha, first+1)
+	run := line(2, `"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"rework-routes","title":"Serve /metrics","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]}]}`, sha)
+	want := fmt.Sprintf(`line %d: cannot decode event: payload of check_suite_created: decode: json: unknown field "workflow_run"`, first+1)
+	if err := load(suite, job, run); err == nil || !strings.HasSuffix(err.Error(), want) {
+		t.Errorf("a log saved by v0.0.8: %v, want %s", err, want)
+	}
+	if err := load(harmless(0), harmless(1), run); err != nil {
+		t.Errorf("repaired: %v", err)
+	}
+}
+
+// TestRepairOfALogWithActions runs the jq command that docs/releases/v0.0.9.md gives on
+// a log as v0.0.8 saved it, with an App that heard of GitHub Actions' checks: attempts
+// at those deliveries, one of them sent again, and an attempt at another delivery, which
+// stays.
+func TestRepairOfALogWithActions(t *testing.T) { //nolint:funlen // one log, step by step
+	t.Parallel()
+	jq, err := exec.LookPath("jq")
+	if err != nil {
+		t.Skip("jq isn't installed, and the release notes' repair needs it")
+	}
+	h := newCheckHooks(t, "http://127.0.0.1:1/hook")
+	const branch = "skip-voided"
+	h.put(world.Alice, branch, "a.go")
+	from := h.f.twin.Status().Seq
+	tell(t, h.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":%q,"title":"CI","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]}]}}`, h.tip(branch), branch))
+	tell(t, h.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,"conclusion":"success","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"}}}`, h.f.twin.Status().Seq))
+	actions := slices.DeleteFunc(owedAfter(t, h.f, from), func(d deliveryJSON) bool { return d.App != world.Reviewer })
+	h.put(world.Alice, branch, "b.go")
+	others := slices.DeleteFunc(owedAfter(t, h.f, actions[len(actions)-1].Seq), func(d deliveryJSON) bool { return d.App != world.Reviewer })
+	if len(actions) < 2 || len(others) == 0 {
+		t.Fatalf("deliveries: %d of Actions' checks, %d after", len(actions), len(others))
+	}
+
+	now := h.f.twin.ReadClock().Now
+	lines := strings.Split(strings.TrimSpace(asV008(t, h.f.do(http.MethodGet, "/_twin/events", "", "").body)), "\n")
+	add := func(actor, typ string, delivery int64, more string) int64 {
+		seq := int64(len(lines) + 1)
+		lines = append(lines, fmt.Sprintf(`{"seq":%d,"at":%q,"actor":%q,"type":%q,"payload":{"delivery":%d%s}}`, seq, now.Format(time.RFC3339), actor, typ, delivery, more))
+		return seq
+	}
+	attempt := func(delivery int64) {
+		add("twin", "webhook_delivery_attempted", delivery, `,"status":"OK","status_code":200,"duration":0,"response":{}`)
+	}
+	for _, d := range actions {
+		attempt(d.ID)
+	}
+	again := ids.Child(add(world.Reviewer+"[bot]", "webhook_redelivery_requested", actions[0].ID, ""), 1)
+	attempt(again)
+	attempt(ids.Child(add(world.Reviewer+"[bot]", "webhook_redelivery_requested", again, ""), 1))
+	attempt(others[0].ID)
+	kept := lines[len(lines)-1]
+
+	saved := strings.Join(lines, "\n") + "\n"
+	clk, err := clock.NewStep(now, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(saved)}); err == nil || !strings.Contains(err.Error(), `unknown field "workflow_run"`) {
+		t.Fatalf("the log as v0.0.8 saved it: %v", err)
+	}
+	cmd := exec.CommandContext(t.Context(), jq, "-nc", "--arg", "login", world.Alice, publishedRepair(t)) //nolint:gosec // the command under test
+	cmd.Stdin = strings.NewReader(saved)
+	repaired, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("jq: %v", err)
+	}
+	f := serveEventsAs(t, h.f.srv.URL, repaired, now) // fails the test if it doesn't load
+	if again := f.do(http.MethodGet, "/_twin/events", "", "").body; strings.Count(again, "\n") != len(lines) || !strings.HasSuffix(again, kept+"\n") {
+		t.Errorf("%d events of %d lines, or the last isn't %s", strings.Count(again, "\n"), len(lines), kept)
+	}
+}
+
+// publishedRepair is the jq program in the release notes.
+func publishedRepair(t *testing.T) string {
+	t.Helper()
+	notes, err := os.ReadFile("../../docs/releases/v0.0.9.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, program, found := strings.Cut(string(notes), "jq -nc --arg login alice '")
+	program, _, ends := strings.Cut(program, "' saved.jsonl > repaired.jsonl")
+	if !found || !ends {
+		t.Fatal("the release notes have no repair")
+	}
+	return program
+}
+
+// asV008 is a saved log with GitHub Actions' runs told as v0.0.8 had them.
+func asV008(t *testing.T, log string) string {
+	t.Helper()
+	var out strings.Builder
+	for line := range strings.Lines(log) {
+		var ev struct {
+			Seq     int64          `json:"seq"`
+			At      string         `json:"at"`
+			Actor   string         `json:"actor"`
+			Type    string         `json:"type"`
+			Payload map[string]any `json:"payload"`
+		}
+		if err := json.Unmarshal([]byte(line), &ev); err != nil {
+			t.Fatal(err)
+		}
+		switch p := ev.Payload; {
+		case ev.Type == "workflow_run_requested":
+			ev.Actor, ev.Type = orgdomain.ActionsBot, "check_suite_created"
+			ev.Payload = map[string]any{"repo": p["repo"], "head_sha": p["sha"], "workflow_run": map[string]any{
+				"path": p["path"], "name": p["name"], "event": p["event"], "run_number": 1, "run_attempt": 1, "display_title": p["title"],
+			}}
+		case ev.Actor != orgdomain.ActionsBot:
+			out.WriteString(line)
+			continue
+		default:
+			delete(p, "job")
+			delete(p, "runner")
+		}
+		old, err := json.Marshal(ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out.Write(append(old, '\n'))
+	}
+	return out.String()
+}
+
+// TestHarnessCantActOnGitHub: the harness can read a public repository, as anyone, but
+// is no account, so an event that shows who did it is refused with nothing recorded, and
+// the twin goes on.
+func TestHarnessCantActOnGitHub(t *testing.T) {
+	t.Parallel()
+	alice := newLifecycleClient(t)
+	head := alice.object(alice.do(http.MethodGet, "/repos/acme/api/commits/rework-routes", ""), http.StatusOK)["sha"]
+	seq := func() any {
+		return alice.object(alice.do(http.MethodGet, "/_twin/status", ""), http.StatusOK)["seq"]
+	}
+	before := seq()
+	for typ, payload := range map[string]string{
+		"workflow_run_requested": fmt.Sprintf(`{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":"rework-routes","title":"CI","jobs":[{"key":"a","name":"a","labels":["x"]}]}`, head),
+		"issue_opened":           `{"repo":"acme/api","title":"Hello"}`,
+		"issue_comment_posted":   `{"repo":"acme/api","number":11,"body":"Hello"}`,
+		"review_submitted":       `{"repo":"acme/api","number":11,"state":"commented","body":"Hello"}`,
+		"reaction_added":         `{"repo":"acme/api","number":11,"content":"+1"}`,
+		"repo_starred":           `{"repo":"acme/api"}`,
+		"repo_forked":            `{"source":"acme/api","owner":"twin","name":"api"}`,
+		"commits_pushed":         `{"repo":"acme/api","branch":"x","from":"main","commits":[{"message":"m","files":[{"path":"x","content":"x"}]}]}`,
+	} {
+		if r := alice.do(http.MethodPost, "/_twin/events", fmt.Sprintf(`{"actor":"twin","type":%q,"payload":%s}`, typ, payload)); r.status != http.StatusUnprocessableEntity {
+			t.Errorf("%s by the harness: %d %s", typ, r.status, r.body)
+		}
+	}
+	if now := seq(); now != before {
+		t.Errorf("events recorded: %v, was %v", now, before)
+	}
+	alice.object(alice.do(http.MethodGet, "/repos/acme/api/pulls/11", ""), http.StatusOK)
+	tellEvent(alice, world.Alice, "issue_opened", map[string]any{"repo": world.RepoAPI, "title": "Still here"})
 }

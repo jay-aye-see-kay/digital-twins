@@ -2,6 +2,7 @@ package prdomain_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,61 +13,111 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
-// GitHub Actions as a check source (card 146): Actions' bot, which every
-// world has, reports workflow runs and jobs on any repository but an
-// archived one; nothing else may.
+// GitHub Actions (cards 146 and 296): a workflow run is requested by who
+// triggered it, with its plan; the twin makes its jobs, and Actions' bot, which
+// every world has, reports on them.
 
 const ciPath = ".github/workflows/ci.yml"
 
-func actionsRun(sha string, number int) prdomain.CheckSuiteCreated {
-	return prdomain.CheckSuiteCreated{Repo: "acme/api", HeadSHA: sha, WorkflowRun: &prdomain.WorkflowRun{
-		Path: ciPath, Name: "CI", Event: "push", RunNumber: number, RunAttempt: 1, DisplayTitle: "Initial commit",
-	}}
+func planned(keys ...string) prdomain.Plan {
+	out := make(prdomain.Plan, len(keys))
+	for i, k := range keys {
+		out[i] = prdomain.PlannedJob{Key: k, Name: k, Labels: []string{"ubuntu-latest"}}
+	}
+	return out
 }
 
-func TestActionsSuite(t *testing.T) {
+func actionsRun(sha string, number int) prdomain.WorkflowRunRequested {
+	return prdomain.WorkflowRunRequested{
+		Repo: "acme/api", Path: ciPath, Name: "CI", Event: "push", SHA: sha, Branch: "main", Title: "Initial commit",
+		RunNumber: number, Jobs: planned("build"),
+	}
+}
+
+func TestWorkflowRunRequested(t *testing.T) { //nolint:funlen // one table
 	t.Parallel()
 
+	type edit = func(x *suiteWorld, p *prdomain.WorkflowRunRequested)
+	plan := func(jobs ...prdomain.PlannedJob) edit {
+		return func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Jobs = jobs }
+	}
+	on := []string{"ubuntu-latest"}
 	cases := []struct {
 		name  string
 		actor string
-		edit  func(x *suiteWorld, p *prdomain.CheckSuiteCreated)
+		edit  edit
 		err   error
 	}{
-		{"Actions with no installation", orgdomain.ActionsBot, nil, nil},
-		{"a second workflow run on the commit", orgdomain.ActionsBot, func(x *suiteWorld, p *prdomain.CheckSuiteCreated) {
-			x.w.Do(orgdomain.ActionsBot, actionsRun(x.sha, 1))
-			p.WorkflowRun.RunNumber = 2
+		{"by who pushed", "alice", nil, nil},
+		{"by a reader", "carol", nil, nil},
+		{"by an App", "ci[bot]", nil, nil},
+		{"by who can't see the repository", "mallory", nil, eventlog.ErrReference},
+		{"by Actions itself", orgdomain.ActionsBot, nil, prdomain.ErrCheckUnmodelled},
+		{"a second on the commit", "alice", func(x *suiteWorld, p *prdomain.WorkflowRunRequested) {
+			x.w.Do("alice", actionsRun(x.sha, 0))
+			p.RunNumber = 2
 		}, nil},
-		{"a re-run", orgdomain.ActionsBot, func(x *suiteWorld, p *prdomain.CheckSuiteCreated) {
-			x.w.Do(orgdomain.ActionsBot, actionsRun(x.sha, 1))
-			p.WorkflowRun.RunAttempt = 2
-		}, prdomain.ErrCheckUnmodelled},
-		{"a repeated run number", orgdomain.ActionsBot, func(x *suiteWorld, _ *prdomain.CheckSuiteCreated) {
-			x.w.Do(orgdomain.ActionsBot, actionsRun(x.sha, 1))
+		{"a repeated run number", "alice", func(x *suiteWorld, _ *prdomain.WorkflowRunRequested) {
+			x.w.Do("alice", actionsRun(x.sha, 1))
 		}, eventlog.ErrInvalid},
-		{"a run number below the last", orgdomain.ActionsBot, func(x *suiteWorld, p *prdomain.CheckSuiteCreated) {
-			x.w.Do(orgdomain.ActionsBot, actionsRun(x.sha, 5))
-			p.WorkflowRun.RunNumber = 4
+		{"a run number below the last", "alice", func(x *suiteWorld, p *prdomain.WorkflowRunRequested) {
+			x.w.Do("alice", actionsRun(x.sha, 5))
+			p.RunNumber = 4
 		}, eventlog.ErrInvalid},
-		{"a skipped run number", orgdomain.ActionsBot, func(x *suiteWorld, p *prdomain.CheckSuiteCreated) {
-			x.w.Do(orgdomain.ActionsBot, actionsRun(x.sha, 1))
-			p.WorkflowRun.RunNumber = 7
+		{"a skipped run number", "alice", func(x *suiteWorld, p *prdomain.WorkflowRunRequested) {
+			x.w.Do("alice", actionsRun(x.sha, 1))
+			p.RunNumber = 7
 		}, nil},
-		{"attempt 0", orgdomain.ActionsBot, func(_ *suiteWorld, p *prdomain.CheckSuiteCreated) { p.WorkflowRun.RunAttempt = 0 }, eventlog.ErrInvalid},
-		{"a renamed workflow", orgdomain.ActionsBot, func(x *suiteWorld, p *prdomain.CheckSuiteCreated) {
-			x.w.Do(orgdomain.ActionsBot, actionsRun(x.sha, 1))
-			p.WorkflowRun.RunNumber, p.WorkflowRun.Name = 2, "Build"
+		{"a negative run number", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.RunNumber = -1 }, eventlog.ErrInvalid},
+		{"a renamed workflow", "alice", func(x *suiteWorld, p *prdomain.WorkflowRunRequested) {
+			x.w.Do("alice", actionsRun(x.sha, 1))
+			p.RunNumber, p.Name = 2, "Build"
 		}, prdomain.ErrCheckUnmodelled},
-		{"a path outside .github/workflows", orgdomain.ActionsBot, func(_ *suiteWorld, p *prdomain.CheckSuiteCreated) {
-			p.WorkflowRun.Path = ".github/ci.yml"
-		}, eventlog.ErrInvalid},
-		{"no display title", orgdomain.ActionsBot, func(_ *suiteWorld, p *prdomain.CheckSuiteCreated) { p.WorkflowRun.DisplayTitle = "" }, eventlog.ErrInvalid},
-		{"a malformed event", orgdomain.ActionsBot, func(_ *suiteWorld, p *prdomain.CheckSuiteCreated) { p.WorkflowRun.Event = "Push" }, eventlog.ErrInvalid},
-		{"no workflow run", orgdomain.ActionsBot, func(_ *suiteWorld, p *prdomain.CheckSuiteCreated) { p.WorkflowRun = nil }, eventlog.ErrInvalid},
-		{"another App with a workflow run", "ci[bot]", nil, eventlog.ErrInvalid},
-		{"an archived repository", orgdomain.ActionsBot, func(_ *suiteWorld, p *prdomain.CheckSuiteCreated) { p.Repo = "acme/old" }, eventlog.ErrNotAllowed},
-		{"an unknown commit", orgdomain.ActionsBot, func(_ *suiteWorld, p *prdomain.CheckSuiteCreated) { p.HeadSHA = "main" }, eventlog.ErrReference},
+		{"no name", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Name = "" }, eventlog.ErrInvalid},
+		{"a path outside .github/workflows", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Path = ".github/ci.yml" }, eventlog.ErrInvalid},
+		{"no title", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Title = "" }, eventlog.ErrInvalid},
+		{"a malformed event", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Event = "Push" }, eventlog.ErrInvalid},
+		{"an archived repository", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Repo = "acme/old" }, eventlog.ErrNotAllowed},
+		{"an unknown commit", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.SHA = "main" }, eventlog.ErrReference},
+		{"an unknown branch", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Branch = "gone" }, eventlog.ErrReference},
+		{"no branch", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Branch = "" }, eventlog.ErrReference},
+		{"a tag", "alice", func(x *suiteWorld, p *prdomain.WorkflowRunRequested) {
+			x.w.Do("alice", prdomain.RefCreated{Repo: "acme/api", Ref: "refs/tags/v1", SHA: x.sha})
+			p.Branch = "v1"
+		}, nil},
+		{"no jobs", "alice", plan(), prdomain.ErrCheckUnmodelled},
+		{"two jobs of one name", "alice", plan(prdomain.PlannedJob{Key: "a", Name: "x", Labels: on}, prdomain.PlannedJob{Key: "b", Name: "x", Labels: on}), prdomain.ErrCheckUnmodelled},
+		{"a malformed key", "alice", plan(prdomain.PlannedJob{Key: "1a", Name: "x", Labels: on}), eventlog.ErrInvalid},
+		{"a job without a name", "alice", plan(prdomain.PlannedJob{Key: "a", Labels: on}), eventlog.ErrInvalid},
+		{"an empty label", "alice", plan(prdomain.PlannedJob{Key: "a", Name: "a", Labels: []string{""}}), eventlog.ErrInvalid},
+		{"an unknown condition", "alice", plan(prdomain.PlannedJob{Key: "a", Name: "a", Labels: on, When: "sometimes"}), eventlog.ErrInvalid},
+		{"a need that isn't there", "alice", plan(prdomain.PlannedJob{Key: "a", Name: "a", Labels: on, Needs: []string{"b"}}), eventlog.ErrInvalid},
+		{"jobs that need each other", "alice", plan(
+			prdomain.PlannedJob{Key: "a", Name: "a", Labels: on, Needs: []string{"b"}},
+			prdomain.PlannedJob{Key: "b", Name: "b", Labels: on, Needs: []string{"a"}},
+		), eventlog.ErrInvalid},
+		{"a matrix that needs different things", "alice", plan(
+			prdomain.PlannedJob{Key: "a", Name: "a", Labels: on},
+			prdomain.PlannedJob{Key: "m", Name: "m (1)", Labels: on, Needs: []string{"a"}},
+			prdomain.PlannedJob{Key: "m", Name: "m (2)", Labels: on},
+		), eventlog.ErrInvalid},
+		{"a matrix that can be skipped, without its name", "alice", plan(
+			prdomain.PlannedJob{Key: "a", Name: "a", Labels: on},
+			prdomain.PlannedJob{Key: "m", Name: "m (1)", Labels: on, Needs: []string{"a"}},
+			prdomain.PlannedJob{Key: "m", Name: "m (2)", Labels: on, Needs: []string{"a"}},
+		), nil},
+		{"a matrix of two names", "alice", plan(
+			prdomain.PlannedJob{Key: "m", Name: "m (1)", Labels: on, MatrixName: "m (${{ matrix.x }})"},
+			prdomain.PlannedJob{Key: "m", Name: "m (2)", Labels: on},
+		), eventlog.ErrInvalid},
+		{"a job named as another's matrix", "alice", plan(
+			prdomain.PlannedJob{Key: "m", Name: "m (1)", Labels: on, MatrixName: "m"},
+			prdomain.PlannedJob{Key: "n", Name: "m", Labels: on},
+		), prdomain.ErrCheckUnmodelled},
+		{"needs later in the file", "alice", plan(
+			prdomain.PlannedJob{Key: "b", Name: "b", Labels: on, Needs: []string{"a"}},
+			prdomain.PlannedJob{Key: "a", Name: "a", Labels: on},
+		), nil},
 	}
 	for _, c := range cases {
 		x := newSuiteWorld()
@@ -80,50 +131,108 @@ func TestActionsSuite(t *testing.T) {
 	}
 }
 
-// A job names its workflow run's suite; another App's run can't, and only
-// Actions' jobs have steps.
-func TestActionsJob(t *testing.T) {
+// No other way makes a suite of Actions', and nobody but the twin makes a run's
+// jobs.
+func TestActionsMakesItsOwn(t *testing.T) {
+	t.Parallel()
+
+	made := func(x *suiteWorld, suite int64, name string) prdomain.CheckRunCreated {
+		return prdomain.CheckRunCreated{
+			Repo: "acme/api", HeadSHA: x.sha, Name: name, Status: prdomain.CheckQueued,
+			CheckSuite: suite, Job: 1 + strings.Index("bs", name[:1]),
+		}
+	}
+	cases := []struct {
+		name  string
+		actor string
+		event func(x *suiteWorld, suite int64) eventlog.Payload
+		err   error
+	}{
+		{"a suite", orgdomain.ActionsBot, func(x *suiteWorld, _ int64) eventlog.Payload {
+			return prdomain.CheckSuiteCreated{Repo: "acme/api", HeadSHA: x.sha}
+		}, eventlog.ErrInvalid},
+		{"no suite", orgdomain.ActionsBot, func(x *suiteWorld, _ int64) eventlog.Payload { return made(x, 0, "build") }, eventlog.ErrReference},
+		{"a job outside the plan", orgdomain.ActionsBot, func(x *suiteWorld, s int64) eventlog.Payload { return made(x, s, "lint") }, eventlog.ErrInvalid},
+		{"a job there is", orgdomain.ActionsBot, func(x *suiteWorld, s int64) eventlog.Payload { return made(x, s, "build") }, eventlog.ErrInvalid},
+		{"a job whose needs aren't over", orgdomain.ActionsBot, func(x *suiteWorld, s int64) eventlog.Payload { return made(x, s, "ship") }, eventlog.ErrInvalid},
+		{"another App naming the suite", "ci[bot]", func(x *suiteWorld, s int64) eventlog.Payload { return made(x, s, "build") }, eventlog.ErrInvalid},
+	}
+	for _, c := range cases {
+		x := newSuiteWorld()
+		run := actionsRun(x.sha, 0)
+		run.Jobs = planned("build", "ship")
+		run.Jobs[1].Needs = []string{"build"}
+		x.w.Do("alice", run)
+		x.w.Check(t)
+		x.w.Do(c.actor, c.event(x, ids.Child(lastSeq(t, x.w, prdomain.TypeWorkflowRunRequested), 1)))
+		wantErr(t, c.name, x.w.Err(), c.err)
+	}
+}
+
+// What a runner may say of a job, and once.
+func TestActionsJobReport(t *testing.T) { //nolint:funlen // one table
 	t.Parallel()
 
 	at := t0().Add(time.Hour)
 	later := at.Add(time.Minute)
+	runner := &prdomain.JobRunner{ID: 1, Name: "r1", GroupName: "g"}
+	step := func(edit func(*prdomain.CheckStep)) []prdomain.CheckStep {
+		s := prdomain.CheckStep{Name: "Set up job", Number: 1, Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess, StartedAt: &at, CompletedAt: &later}
+		edit(&s)
+		return []prdomain.CheckStep{s}
+	}
+	type up = prdomain.CheckRunUpdated
+	name := "other"
+	done := up{Conclusion: prdomain.ConclusionSuccess, Runner: runner}
+	start := up{Status: prdomain.CheckInProgress, Runner: runner}
 	cases := []struct {
-		name  string
-		actor string
-		edit  func(p *prdomain.CheckRunCreated, suite int64)
-		err   error
+		name   string
+		before []up
+		report up
+		err    error
 	}{
-		{"a job in its run", orgdomain.ActionsBot, nil, nil},
-		{"no suite", orgdomain.ActionsBot, func(p *prdomain.CheckRunCreated, _ int64) { p.CheckSuite = 0 }, eventlog.ErrReference},
-		{"another commit", orgdomain.ActionsBot, func(p *prdomain.CheckRunCreated, _ int64) { p.HeadSHA = "" }, eventlog.ErrReference},
-		{"another App naming the suite", "ci[bot]", func(p *prdomain.CheckRunCreated, _ int64) { p.Steps = nil }, eventlog.ErrInvalid},
-		{"another App with steps", "ci[bot]", func(p *prdomain.CheckRunCreated, _ int64) { p.CheckSuite = 0 }, eventlog.ErrInvalid},
-		{"steps out of order", orgdomain.ActionsBot, func(p *prdomain.CheckRunCreated, _ int64) { p.Steps[0].Number = 2 }, eventlog.ErrInvalid},
-		{"a step completed with no conclusion", orgdomain.ActionsBot, func(p *prdomain.CheckRunCreated, _ int64) { p.Steps[0].Conclusion = "" }, eventlog.ErrInvalid},
-		{"a step completed before it started", orgdomain.ActionsBot, func(p *prdomain.CheckRunCreated, _ int64) {
-			p.Steps[0].StartedAt, p.Steps[0].CompletedAt = &later, &at
-		}, eventlog.ErrInvalid},
-		{"a waiting job", orgdomain.ActionsBot, func(p *prdomain.CheckRunCreated, _ int64) {
-			p.Status, p.Conclusion = prdomain.CheckWaiting, ""
-		}, prdomain.ErrCheckUnmodelled},
+		{"starts", nil, start, nil},
+		{"ends at once", nil, done, nil},
+		{"ends", []up{start}, up{Conclusion: prdomain.ConclusionTimedOut}, nil},
+		{"steps", []up{start}, up{Steps: step(func(*prdomain.CheckStep) {})}, nil},
+		{"cancelled with no runner", nil, up{Conclusion: prdomain.ConclusionCancelled}, nil},
+		{"steps before it starts", nil, up{Steps: step(func(*prdomain.CheckStep) {})}, eventlog.ErrInvalid},
+		{"a start that isn't one", nil, up{StartedAt: &at}, eventlog.ErrInvalid},
+		{"starts on no runner", nil, up{Status: prdomain.CheckInProgress}, eventlog.ErrInvalid},
+		{"ends on no runner", nil, up{Conclusion: prdomain.ConclusionFailure}, eventlog.ErrInvalid},
+		{"a runner without a group", nil, up{Status: prdomain.CheckInProgress, Runner: &prdomain.JobRunner{ID: 1, Name: "r1"}}, eventlog.ErrInvalid},
+		{"a second runner", []up{start}, start, eventlog.ErrInvalid},
+		{"queued again", []up{start}, up{Status: prdomain.CheckQueued}, prdomain.ErrCheckUnmodelled},
+		{"a second end", []up{done}, up{Conclusion: prdomain.ConclusionFailure}, prdomain.ErrCheckUnmodelled},
+		{"renamed", []up{start}, up{Name: &name}, prdomain.ErrCheckUnmodelled},
+		{"skipped", nil, up{Conclusion: prdomain.ConclusionSkipped}, eventlog.ErrInvalid},
+		{"neutral", []up{start}, up{Conclusion: prdomain.ConclusionNeutral}, prdomain.ErrCheckUnmodelled},
+		{"action required", []up{start}, up{Conclusion: prdomain.ConclusionActionRequired}, prdomain.ErrCheckUnmodelled},
+		{"waiting", nil, up{Status: prdomain.CheckWaiting}, prdomain.ErrCheckUnmodelled},
+		{"steps out of order", []up{start}, up{Steps: step(func(s *prdomain.CheckStep) { s.Number = 2 })}, eventlog.ErrInvalid},
+		{"a step completed with no conclusion", []up{start}, up{Steps: step(func(s *prdomain.CheckStep) { s.Conclusion = "" })}, eventlog.ErrInvalid},
+		{"a step completed before it started", []up{start}, up{Steps: step(func(s *prdomain.CheckStep) { s.StartedAt, s.CompletedAt = &later, &at })}, eventlog.ErrInvalid},
 	}
 	for _, c := range cases {
 		x := newSuiteWorld()
-		x.w.Do(orgdomain.ActionsBot, actionsRun(x.sha, 1))
-		suite := ids.Child(lastSeq(t, x.w, prdomain.TypeCheckSuiteCreated), 1)
-		p := prdomain.CheckRunCreated{
-			Repo: "acme/api", HeadSHA: x.sha, Name: "build", Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess,
-			CheckSuite: suite, Steps: []prdomain.CheckStep{{
-				Name: "Set up job", Number: 1, Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess,
-				StartedAt: &at, CompletedAt: &later,
-			}},
+		x.w.Do("alice", actionsRun(x.sha, 0))
+		job := lastSeq(t, x.w, prdomain.TypeCheckRunCreated)
+		for _, p := range append(c.before, c.report) {
+			x.w.Check(t)
+			p.Repo, p.Run = "acme/api", job
+			x.w.Do(orgdomain.ActionsBot, p)
 		}
-		if c.edit != nil {
-			c.edit(&p, suite)
-		}
-		x.w.Check(t)
-		x.w.Do(c.actor, p)
 		wantErr(t, c.name, x.w.Err(), c.err)
+	}
+
+	// Another App's run has neither steps nor a runner.
+	for _, p := range []up{{Steps: step(func(*prdomain.CheckStep) {})}, {Runner: runner}} {
+		x := newSuiteWorld()
+		x.w.Do("ci[bot]", prdomain.CheckRunCreated{Repo: "acme/api", HeadSHA: x.sha, Name: "build"})
+		p.Repo, p.Run = "acme/api", lastSeq(t, x.w, prdomain.TypeCheckRunCreated)
+		x.w.Check(t)
+		x.w.Do("ci[bot]", p)
+		wantErr(t, "another App's run", x.w.Err(), eventlog.ErrInvalid)
 	}
 }
 
@@ -134,7 +243,7 @@ func TestActionsRerequest(t *testing.T) {
 
 	for _, run := range []bool{false, true} {
 		x := newSuiteWorld()
-		ci := x.w.Repo("acme/api").Workflow(ciPath, "CI").RunTitled(x.sha, "push", "Initial commit")
+		ci := x.w.Repo("acme/api").Workflow(ciPath, "CI").By("alice").Plans("build").RunTitled(x.sha, "push", "Initial commit")
 		job := ci.Job("build").Succeeds()
 		x.w.Check(t)
 		var p eventlog.Payload = prdomain.CheckSuiteRerequested{Repo: "acme/api", Suite: ci.SuiteID()}
@@ -173,7 +282,7 @@ func TestActionsIsBuiltIn(t *testing.T) {
 	}
 }
 
-// The builder numbers a workflow's runs and titles a pull request's run
+// The builder titles a pull request's run
 // with its title, a push's with the commit's subject.
 func TestActionsBuilder(t *testing.T) {
 	t.Parallel()
@@ -183,17 +292,14 @@ func TestActionsBuilder(t *testing.T) {
 	api.Branch("feature").From("main").Push(story.Commit("Add a feature").File("f.txt", "f\n"))
 	head := api.RefSHA("feature")
 	api.OpenPR("alice", "The feature").Head("feature")
-	ci := api.Workflow(ciPath, "CI")
+	ci := api.Workflow(ciPath, "CI").Plans("build")
 	push := ci.Run(head, "push")
 	pr := ci.Run(head, "pull_request")
 	x.w.Check(t)
 	d := domainOf(t, x.w)
-	if got := d.NextRunNumber("acme/api", ciPath); got != 3 {
-		t.Errorf("next run number %d, want 3", got)
-	}
 	suites := d.CheckSuites("acme/api")
 	for _, id := range []int64{push.SuiteID(), pr.SuiteID()} {
-		if s, ok := suites[id]; !ok || s.App != orgdomain.ActionsApp || s.Workflow != ciPath || s.HeadSHA != head {
+		if s, ok := suites[id]; !ok || s.App != orgdomain.ActionsApp || s.Workflow != ciPath || s.HeadSHA != head || s.TriggerActor != "alice" || len(s.Runs) != 1 {
 			t.Errorf("suite %d: %+v", id, s)
 		}
 	}
@@ -205,5 +311,17 @@ func TestActionsBuilder(t *testing.T) {
 	}
 	if _, ok := d.DefaultDisplayTitle("acme/api", x.sha, "pull_request"); ok {
 		t.Error("a pull request run on a commit no open pull request has")
+	}
+}
+
+// The harness is no account: every event of this domain shows who did it, so none
+// takes the harness as its actor, whatever else is wrong with it.
+func TestHarnessIsNoActor(t *testing.T) {
+	t.Parallel()
+	d := prdomain.New(orgdomain.New())
+	for _, p := range d.Payloads() {
+		if err := d.Check(eventlog.Event{Seq: 1, At: t0(), Actor: orgdomain.HarnessActor, Payload: p}); !errors.Is(err, eventlog.ErrNotAllowed) || !strings.Contains(err.Error(), "harness") {
+			t.Errorf("%s by the harness: %v", p.EventType(), err)
+		}
 	}
 }

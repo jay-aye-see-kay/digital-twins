@@ -44,15 +44,31 @@ Written before the first request. At most 60 `GET`s of `api.github.com`, with no
 | A job that needs another has the `created_at` of that one's end, to the second or one later, and isn't in the list before it. A skipped one is made then too | 009, 014, 019, 020, 056 | A6 |
 | When a run is stopped, the jobs still waiting are made at that moment. Some are `cancelled` and some `skipped`; which, isn't known | 019 | A6, cancelling |
 | `started_at` of a skipped job is its `created_at`, in all 50 of a first attempt. `completed_at` is the same second or the one before. It has no runner and no steps | 009, 014, 019, 020, 028, 033, 056 | A8 |
+| A run lists the open pull requests whose head is its branch, in earlier commits too, **in whatever repository they are**: each run of `dev` in `home-assistant/core` has the same 44, with numbers from 1 to 2076 and many of them twice, so they are of forks that take `dev`. None of the 380 runs with a fork as `head_repository` lists one. `head_repository` is the fork | 002 to 006, 021, 022, 025, 026, 055, 065 | A run's `pull_requests` |
 | Two jobs of one name in one run, both listed, each with its ID | 014 | A10 |
 | A matrix that is skipped or cancelled before it is expanded is one job, whose name keeps its `${{ matrix.x }}` | 019, 020 | Matrices |
 | `path` has no `@` and ref in any of 718 runs | 002 to 006, 021, 022, 025, 026, 055, 065 | A13 |
 | On GitHub's own runners `runner_name` is `GitHub Actions <runner_id>`, the group's name `GitHub Actions` and its ID 0 | 009, 020, 030, 032 | A15 |
-| A job's node ID starts `CR_k`, and its ID is its check run's | 009 to 056 | A17 |
+| A job's node ID starts `CR_k`, and its ID is its check run's. A run's is `WFR_` and the MessagePack array [2, repository, ID] in all 721, where a suite's and a job's start with 0 | 002 to 065 | A17 |
 | `updated_at` of a finished run is its last job's end, or a second later. Of one in progress, the second after a job last started | 002, 004, 019, 020, 030, 055, 056 | A20 |
-| **A run goes back to `queued`.** One read `in_progress` at 11:50:00, with some jobs completed and the others running, and `queued` at 11:51:23, in the same attempt. A job must have been queued between; it wasn't seen | 055, 056, 065 | The run's status |
+| **A run goes back to `queued`.** Run 51940603533 read `in_progress` at 11:50:00. At 11:50:17 it had 53 jobs: 26 in progress, 27 completed and none queued. At 11:51:23 it read `queued`, in the same attempt, with `updated_at` 11:51:00. Its build and test jobs that had finished took 8 to 25 minutes, so most of the 26 were very probably still running, beside a queued job that wasn't seen | 055, 056, 065 | A22, the run's status |
 | Runs made on 2026-10-23 and 2026-10-29 still read `queued` on 2026-12-26. Whether they have a job isn't known | 065 | A14 |
 | `total_count` of the runs with one `status` stops at 2,500, where the description says at most 1,000 results | 002, 003, 021, 022 | Lists of runs |
+
+### Beside the twin's bodies
+
+`TestActionsBodiesMatchPublic` compares a run and a job of the twin's with these, state by state: every fact of the twin's was seen, and every fact that all of these share is the twin's. The differences:
+
+| Here | The twin | Why |
+| --- | --- | --- |
+| A lone skipped job's run has an `updated_at` a second after its `created_at` | The same second | It skips in the tick of the request |
+| Two jobs on GitHub's own runners have a null `runner_group_id` beside `GitHub Actions` (014) | 0, as the other 91 | What makes it null isn't known |
+| Six runs still `queued` in their first attempt have a `run_started_at` hours after `created_at` | Always `created_at` | What moved it isn't known |
+| A skipped job's `completed_at` is sometimes a second before its `started_at` | The same second | [Chosen](actions.md#derived-state) |
+| `referenced_workflows` has up to 15 | Empty | A plan has no reusable workflows |
+| A cancelled job with no runner was made as its run was stopped, and ends then | It may have been queued for a while | One queued and then stopped wasn't seen |
+
+What the reduction took out isn't compared: the people, titles, messages, repositories' fields and the addresses for logs, artifacts, cancelling, re-running and the workflow. A re-run's times aren't either, as there are no attempts yet.
 
 ## Buildkite, on GitHub
 

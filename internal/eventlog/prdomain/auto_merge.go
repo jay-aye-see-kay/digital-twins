@@ -305,7 +305,8 @@ var _ eventlog.Follower = (*Domain)(nil)
 // auto-merge was enabled first, of those nothing holds any more, by its enabler, or
 // its adding to its base's merge queue; and after such a merge, the deletion of its
 // head branch where the repository
-// asks for it, as after a merge by hand. Who can merge, and what holds it, is
+// asks for it, as after a merge by hand. GitHub Actions' jobs come before a merge
+// (followRuns). Who can merge, and what holds it, is
 // PRMerged's check, asked of the enabler; whoever caused last doesn't matter. What
 // the merge queues do comes after (followQueues).
 func (d *Domain) Follow(last eventlog.Event) (eventlog.Draft, bool) {
@@ -318,6 +319,9 @@ func (d *Domain) Follow(last eventlog.Event) (eventlog.Draft, bool) {
 		}
 	}
 	if next, ok := d.landedDeletion(last); ok {
+		return next, true
+	}
+	if next, ok := d.followRuns(last); ok {
 		return next, true
 	}
 	for _, w := range d.waiting {

@@ -35,6 +35,9 @@ func TestActionsCheckSelection(t *testing.T) {
 		{"check suites for ref", ref, 2},
 		{"commit check rollup", ref, 5},                 // summary + jobs
 		{"pull request check rollup", "acme/api#11", 5}, // summary + jobs
+		{"workflow run", c.workflowRuns[len(c.workflowRuns)-1], 1},
+		{"workflow job", c.jobs[len(c.jobs)-1], 1},
+		{"workflow", c.workflows[len(c.workflows)-1], 1},
 	} {
 		e := selected(tc.entity, tc.subject)
 		got := e.rest(cl, viewer, tc.subject, e.parts(false)[0].variant)

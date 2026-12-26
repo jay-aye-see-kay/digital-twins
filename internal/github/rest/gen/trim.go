@@ -60,6 +60,7 @@ func trim(src *object, later []*object, routes []route, ids []string, fields []f
 		return nil, err
 	}
 	walk(out, loosenQuery)
+	walk(out, idOrName)
 	if err := stripBodyDefaults(out); err != nil {
 		return nil, err
 	}
@@ -690,9 +691,12 @@ func tidyServedProperty(p *object, f fieldSet, name string) error {
 // ogen's time.Time would re-render (the offset is the reader's: zoneOf): plain strings here, so the twin sends
 // what it means to (localTimestamp).
 var localTimes = map[string][]string{ //nolint:gochecknoglobals // a constant table
-	"installation":    {"created_at", "updated_at", "suspended_at"}, // the last believed to be as the others
-	"ssh-signing-key": {"created_at"},
+	"installation":    {createdAt, "updated_at", "suspended_at"}, // the last believed to be as the others
+	"ssh-signing-key": {createdAt},
+	"workflow":        {createdAt, "updated_at"}, // believed: the description's examples are written so
 }
+
+const createdAt = "created_at"
 
 // markNullable lets a property be null. A scalar says so itself; a $ref to a
 // component becomes an allOf of that one component, which can carry the
@@ -1019,6 +1023,24 @@ func oneErrorBody(op *object) {
 				}
 			}
 		}
+	}
+}
+
+// idOrName makes a path parameter that is a number or a name (workflow_id: an ID
+// or a file name) a plain string, which the handler tells apart: ogen can't
+// generate a choice of types in a path.
+func idOrName(o *object) {
+	if o.str("in") != "path" || o.str("name") == "" {
+		return
+	}
+	schema, err := o.child("schema")
+	if err != nil {
+		return
+	}
+	if _, choice := schema.get("oneOf"); choice {
+		str := newObject()
+		str.set("type", "string")
+		o.set("schema", str)
 	}
 }
 

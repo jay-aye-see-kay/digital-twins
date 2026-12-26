@@ -108,8 +108,26 @@ func tellStory(step time.Duration) *story.World { //nolint:funlen // one story, 
 	tellStatuses(api, scratch)
 	tellRulesets(api)
 	tellCheckSuites(tellCheckRuns(acme, api, scratch), api)
+	tellWorkflowRuns(api, scratch)
 	scratch.Delete()
 	return w
+}
+
+// tellWorkflowRuns (card 296) has a workflow run on api's branch, its test failing
+// so that its deploy is skipped and its report isn't, and one on scratch, which
+// goes with jobs still to come.
+func tellWorkflowRuns(api, scratch *story.RepoRef) {
+	planned := func(key string, needs ...string) prdomain.PlannedJob {
+		return prdomain.PlannedJob{Key: key, Needs: needs}
+	}
+	report := planned("report", "deploy")
+	report.When = prdomain.WhenAlways
+	const path = ".github/workflows/ci.yml"
+	run := api.Workflow(path, "CI").By("bob").PlansJobs(planned("test"), planned("deploy", "test"), report).Run(api.RefSHA("checked"), "push")
+	run.Job("test").Steps("Set up job", "Test").Starts().Fails()
+	run.Job("report").Starts()
+	left := scratch.Workflow(path, "CI").By("alice").PlansJobs(planned("test"), planned("deploy", "test")).On("try").Run(scratch.RefSHA("try"), "push")
+	left.Job("test").Starts()
 }
 
 // tellStatuses (card 139) posts statuses on api's main tip, one context
