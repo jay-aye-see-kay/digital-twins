@@ -19,4 +19,6 @@ Blocked by the author alone, in a repository of somebody else's:
 
 - Commenting on their issue and pull request, reviewing it, and reacting to their comment and their review: the docs say none of it works, a review being our reading.
 - The same with write on that repository, and there editing their title and body: the docs don't mention anyone with write.
+- Assigning the blocker, alone and with somebody else, by each API's own operation, by an update with a title too, and on a new issue: is the whole write refused, or the one assignee dropped? The blocker is then assigned by somebody else, and a set that keeps them is sent. The docs say only that they can't "assign you".
+- Asking the blocker to review: the docs don't list it, and the twin takes it.
 - What the docs don't list, and the twin takes: reacting to their issue or pull request itself, closing, labelling, merging or making a draft of it, resolving a thread on it, editing one's own comment on it, and replying to the blocker's thread on somebody else's pull request.
