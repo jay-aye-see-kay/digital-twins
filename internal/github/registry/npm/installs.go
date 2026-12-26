@@ -9,6 +9,7 @@ import (
 
 	"github.com/opencontainers/go-digest"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
@@ -32,7 +33,7 @@ func (a asked) parse() (pkgdomain.Name, error) {
 
 // missing is GitHub's answer for a package that doesn't exist (observed), and for
 // one the caller can't read (believed).
-func (a asked) missing() registry.Answer {
+func (a asked) missing() origin.Answer {
 	return failure(http.StatusNotFound, fmt.Sprintf(`npm package "%s" does not exist under owner "%s"`, a.name, a.owner))
 }
 
@@ -47,7 +48,7 @@ type entry struct {
 
 // enter is a request whose caller may do the action to the package, or the answer
 // if they may not. Call it in every Decide: nothing is kept from the one before.
-func (h *handler) enter(r *http.Request, a asked, action pkgproj.Action) (entry, registry.Answer, error) {
+func (h *handler) enter(r *http.Request, a asked, action pkgproj.Action) (entry, origin.Answer, error) {
 	n, bad := a.parse()
 	cred, refused, err := h.bearer(r)
 	if errors.Is(err, auth.ErrBadCredentials) {
@@ -75,8 +76,8 @@ func (h *handler) enter(r *http.Request, a asked, action pkgproj.Action) (entry,
 
 // read answers a request on a package with what decide says of it, or with the
 // refusal if its caller may not read it.
-func (h *handler) read(w http.ResponseWriter, r *http.Request, a asked, decide func(*http.Request, entry) (registry.Answer, error)) {
-	h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+func (h *handler) read(w http.ResponseWriter, r *http.Request, a asked, decide func(*http.Request, entry) (origin.Answer, error)) {
+	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 		on, refused, err := h.enter(r, a, pkgproj.Pull)
 		if err != nil || refused != nil {
 			return refused, err
@@ -95,7 +96,7 @@ func badToken(w http.ResponseWriter, r *http.Request) {
 // anybody may read it is GitHub's (captured, for a packument and a token nobody
 // issued: registries 035 to 037). Any other gets the one refusal, there or not: a
 // bad token learns nothing of what is private.
-func (h *handler) badTokenOn(ctx context.Context, n pkgdomain.Name) (registry.Answer, error) {
+func (h *handler) badTokenOn(ctx context.Context, n pkgdomain.Name) (origin.Answer, error) {
 	err := h.twin.Packages().Authorise(ctx, auth.Credential{}, pkgproj.ViaRegistry, pkgproj.Pull, n)
 	switch {
 	case err == nil, errors.Is(err, pkgproj.ErrAnonymous): // it is public
@@ -108,7 +109,7 @@ func (h *handler) badTokenOn(ctx context.Context, n pkgdomain.Name) (registry.An
 
 // bearer is whose token the request has: nobody's if it has no Authorization. The
 // error is auth.ErrBadCredentials for one that nobody issued or that has ended.
-func (h *handler) bearer(r *http.Request) (auth.Credential, registry.Answer, error) {
+func (h *handler) bearer(r *http.Request) (auth.Credential, origin.Answer, error) {
 	header := r.Header.Get("Authorization")
 	if header == "" {
 		return auth.Credential{}, nil, nil
@@ -128,7 +129,7 @@ func (h *handler) bearer(r *http.Request) (auth.Credential, registry.Answer, err
 }
 
 // refusal is how an answer of Authorise's is said: nil if it allows it.
-func refusal(err error, a asked) (registry.Answer, error) {
+func refusal(err error, a asked) (origin.Answer, error) {
 	switch {
 	case err == nil:
 		return nil, nil //nolint:nilnil // no refusal
@@ -151,7 +152,7 @@ func refusal(err error, a asked) (registry.Answer, error) {
 }
 
 // packument answers with all there is to install of a package.
-func (h *handler) packument(r *http.Request, on entry) (registry.Answer, error) {
+func (h *handler) packument(r *http.Request, on entry) (origin.Answer, error) {
 	p, err := h.twin.Packages().Packument(on.ctx, on.viewer, on.name)
 	if err != nil {
 		return nil, fmt.Errorf("read an npm package: %w", err)
@@ -176,7 +177,7 @@ func (h *handler) packument(r *http.Request, on entry) (registry.Answer, error) 
 }
 
 // distTags answers with the version each tag is on.
-func (h *handler) distTags(_ *http.Request, on entry) (registry.Answer, error) {
+func (h *handler) distTags(_ *http.Request, on entry) (origin.Answer, error) {
 	tags, _, err := h.twin.Packages().Tags(on.ctx, on.viewer, on.name, "", -1)
 	if err != nil {
 		return nil, fmt.Errorf("read dist-tags: %w", err)
@@ -200,7 +201,7 @@ func tarballURL(origin string, n pkgdomain.Name, version, shasum string) string 
 
 // tarball redirects to a version's bytes, as a container's blob is (believed,
 // K13).
-func (h *handler) tarball(r *http.Request, on entry, version, shasum string) (registry.Answer, error) {
+func (h *handler) tarball(r *http.Request, on entry, version, shasum string) (origin.Answer, error) {
 	v, err := h.twin.Packages().VersionByName(on.ctx, on.viewer, on.name, version)
 	if errors.Is(err, pkgproj.ErrNotFound) || err == nil && v.NPM.Shasum != shasum {
 		// The status is HTTP's, and the words are the twin's (K14).
@@ -217,7 +218,7 @@ func (h *handler) tarball(r *http.Request, on entry, version, shasum string) (re
 
 // ticketed streams the tarball that a redirect leads to. The ticket is all it
 // asks for: it was given to somebody who could read the package.
-func (h *handler) ticketed(r *http.Request) (registry.Answer, error) {
+func (h *handler) ticketed(r *http.Request) (origin.Answer, error) {
 	d := digest.Digest(strings.TrimPrefix(r.URL.Path, registry.BlobsPath))
 	if !h.tickets.Good(d, r.URL.Query().Get("ticket")) {
 		return failure(http.StatusForbidden, "the ticket isn't this tarball's"), nil // (twin)
@@ -226,7 +227,7 @@ func (h *handler) ticketed(r *http.Request) (registry.Answer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("stream %s: %w", d, err)
 	}
-	answer, err := registry.Blob(store, d, http.Header{"Content-Type": {"application/octet-stream"}}) // believed
+	answer, err := origin.Blob(store, d, http.Header{"Content-Type": {"application/octet-stream"}}) // believed
 	if err != nil {
 		return nil, fmt.Errorf("stream %s: %w", d, err)
 	}

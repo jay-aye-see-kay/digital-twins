@@ -4,6 +4,7 @@
 package twin
 
 import (
+	"context"
 	"io"
 	"log/slog"
 
@@ -126,6 +127,15 @@ func (t *Twin) Hooks() *hookproj.Reader { return t.hooks }
 // Outbox is the webhooks and what sends them, nil if the twin was made without
 // Config.Webhooks. It takes the twin itself: never use it inside Exclusive.
 func (t *Twin) Outbox() *webhook.Outbox { return t.outbox }
+
+// KeepDelivering sends the webhooks of a twin on a wall clock as they fall due, until ctx
+// ends (outbox.Outbox.KeepDelivering). One made without Config.Webhooks has none to send.
+func (t *Twin) KeepDelivering(ctx context.Context) error {
+	if t.outbox == nil {
+		return nil
+	}
+	return t.outbox.KeepDelivering(ctx) //nolint:wrapcheck // it is what this is
+}
 
 // Limits counts requests. Only use it inside Exclusive.
 func (t *Twin) Limits() *ratelimit.Limiter { return t.limits }

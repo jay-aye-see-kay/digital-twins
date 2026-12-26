@@ -1,0 +1,153 @@
+package server
+
+import (
+	"errors"
+	"io"
+	"net/http"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+)
+
+// omittedFilesHeader says which files GitHub's archive has and the twin's hasn't, as REST's
+// X-Twin-Omitted-Fields does of a body.
+const omittedFilesHeader = "X-Twin-Omitted-Files"
+
+// logDownloads answers the links that a job's logs and a run's archive are had from
+// (docs/actions.md#logs). On GitHub that is another host's work, so it asks for no
+// credential, spends no budget and has none of the API's headers. The twin is held to see
+// where the link leads, and not while a log is read and sent, which can take as long as
+// its reader does.
+type logDownloads struct {
+	twin     *twin.Twin
+	links    joblog.Links
+	store    *blob.Store
+	in       *injector
+	requests *int64 // counted under the twin's lock
+}
+
+// download is what a link leads to.
+type download struct {
+	contentType, omitted string
+	parts                []joblog.Part
+	write                func(w io.Writer) error
+}
+
+func (l *logDownloads) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		logRefused(w, http.StatusMethodNotAllowed, "a log is read with GET")
+		return
+	}
+	freq := faultRequest(r, false)
+	held := origin.Origin{Twin: l.twin, Fail: failTwin}
+	held.Run(w, r, func(r *http.Request) (origin.Answer, error) { //nolint:contextcheck // the request carries it
+		*l.requests++
+		id := requestID(*l.requests)
+		buf := origin.NewBuffer()
+		r, faulted, err := l.in.inject(buf, r, freq, id)
+		if err != nil {
+			return nil, err
+		}
+		if rule, ok := faults.Deferred(r.Context()); ok {
+			faults.Write(buf, rule, faults.Request{Now: l.twin.Clock().Now(), RequestID: id})
+			faulted = true
+		}
+		if faulted {
+			githubHeaders(buf.Head, r, buf.Status, false, *l.requests)
+			return buf.Send, nil
+		}
+		d, err := l.follow(r)
+		if err != nil {
+			return func(w http.ResponseWriter, _ *http.Request) { l.refuse(w, err) }, nil //nolint:nilerr // a refusal is an answer
+		}
+		return func(w http.ResponseWriter, r *http.Request) { l.send(w, r, d) }, nil
+	})
+}
+
+// errLink means a link isn't one of the twin's as it was made, or its minute is over.
+var errLink = errors.New("the link to this log isn't good, or has expired: links last a minute, so ask the API for another")
+
+// follow finds what a link leads to, holding the twin. What there is may have changed
+// since the link was given.
+func (l *logDownloads) follow(r *http.Request) (*download, error) {
+	now := l.twin.Clock().Now()
+	t, ok := l.links.Good(r.URL.Path, r.URL.Query(), now)
+	if !ok {
+		return nil, errLink
+	}
+	if t.Run != 0 {
+		jobs, over, err := l.twin.Pulls().RunLogs(r.Context(), t.Run, t.Attempt)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // refuse asks which it is
+		}
+		files, err := joblog.Archive(jobs, over, now)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // as above
+		}
+		d := &download{contentType: "application/zip", omitted: joblog.Omitted, write: func(w io.Writer) error {
+			return joblog.WriteArchive(w, l.store, files)
+		}}
+		for _, f := range files {
+			d.parts = append(d.parts, f.Parts...)
+		}
+		return d, nil
+	}
+	job, err := l.twin.Pulls().JobLog(r.Context(), t.Job)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
+	var parts []joblog.Part
+	if t.Step != 0 {
+		parts, err = joblog.Step(job, t.Step, now)
+	} else {
+		parts, err = joblog.Job(job, now)
+	}
+	if err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
+	return &download{contentType: "text/plain; charset=utf-8", parts: parts, write: func(w io.Writer) error {
+		return joblog.Write(w, l.store, parts)
+	}}, nil
+}
+
+func (l *logDownloads) refuse(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errLink):
+		logRefused(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, prproj.ErrNotFound), errors.Is(err, joblog.ErrNone), errors.Is(err, joblog.ErrExpired), errors.Is(err, joblog.ErrUntold):
+		logRefused(w, http.StatusNotFound, "the log is gone since the link to it was made: "+err.Error())
+	default:
+		writeTwinError(w, err)
+	}
+}
+
+// send writes a log without holding the twin. An answer that can't be ended is cut off,
+// so that nobody takes it for whole.
+func (l *logDownloads) send(w http.ResponseWriter, r *http.Request, d *download) {
+	if err := joblog.Check(l.store, d.parts); err != nil {
+		writeTwinError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", d.contentType)
+	if d.omitted != "" {
+		w.Header().Set(omittedFilesHeader, d.omitted)
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodHead {
+		return
+	}
+	if err := d.write(w); err != nil {
+		panic(http.ErrAbortHandler)
+	}
+}
+
+func logRefused(w http.ResponseWriter, status int, why string) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = io.WriteString(w, why+"\n") //nolint:gosec // G705: plain text, in the words of the twin
+}

@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,6 +23,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/examples/reviewer/app"
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -149,17 +149,7 @@ type heardDelivery struct {
 
 func newReviewerHost(t *testing.T) *reviewerHost {
 	t.Helper()
-	l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "[::1]:0") // as newDownApp
-	if err != nil {
-		l, err = new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	h := &reviewerHost{at: l.Addr().String()}
-	if err := l.Close(); err != nil {
-		t.Fatal(err)
-	}
+	h := &reviewerHost{at: testaddr.Free(t)}
 	t.Cleanup(h.down)
 	return h
 }
@@ -177,10 +167,7 @@ func (h *reviewerHost) down() {
 // undone by signing whatever comes, and its memory by a new GUID each time.
 func (h *reviewerHost) up(t *testing.T, reviewer http.Handler, broken string) {
 	t.Helper()
-	l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", h.at)
-	if err != nil {
-		t.Fatal(err)
-	}
+	l := testaddr.Listen(t, h.at)
 	h.srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, err := io.ReadAll(r.Body)
 		d := heardDelivery{guid: r.Header.Get("X-Github-Delivery"), raw: raw}

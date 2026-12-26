@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/restdesc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 )
 
 // ErrBody means a request body whose schema the table can't say.

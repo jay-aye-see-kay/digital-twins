@@ -205,11 +205,6 @@ func TestActionsRerun(t *testing.T) { //nolint:gocognit,funlen // the three oper
 				wantStatus(t, post("token:alice-token", "/repos/acme/api/actions/"+path, ""), http.StatusNotFound, "Not Found")
 			}
 			seq := w.tw.Status().Seq
-			for _, body := range []string{`{"enable_debug_logging":true}`, `{"enable_debug_logging":true,"enable_debugger":false}`} {
-				if r := post("token:alice-token", build, body); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "enable_debug_logging") {
-					t.Errorf("%s: %d %s", body, r.Status, r.Raw)
-				}
-			}
 			if r := post("token:alice-token", build, `{"enable_debugger":true}`); r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "enable_debugger") {
 				t.Errorf("a debugger: %d %s", r.Status, r.Raw)
 			}
@@ -231,7 +226,7 @@ func TestActionsRerun(t *testing.T) { //nolint:gocognit,funlen // the three oper
 				then                     []string // jobs that pass, but for one named last
 			}{
 				{"token:writer-token", w.again + "/rerun-failed-jobs", "", "2 queued: build 2 queued, docs 2 completed, lint 2 completed, unit 2 completed", []string{"build", "ship"}},
-				{"token:alice-token", "ship", `{"enable_debug_logging":false,"enable_debugger":false}`, "3 queued: build 3 completed, docs 3 completed, lint 3 completed, ship 3 queued, unit 3 completed", []string{"ship"}},
+				{"token:alice-token", "ship", `{"enable_debug_logging":true,"enable_debugger":false}`, "3 queued: build 3 completed, docs 3 completed, lint 3 completed, ship 3 queued, unit 3 completed", []string{"ship"}},
 				{"token:alice-token", w.again + "/rerun", `null`, "4 queued: build 4 queued, docs 4 completed, lint 4 queued, unit 4 queued", []string{"lint", "unit", "build", "ship"}},
 				{"token:alice-token", w.again + "/rerun", `{}`, "5 queued: build 5 queued, docs 5 completed, lint 5 queued, unit 5 queued", nil},
 			} {

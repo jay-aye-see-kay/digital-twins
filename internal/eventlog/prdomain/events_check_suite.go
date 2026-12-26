@@ -150,6 +150,11 @@ type SuiteRun struct {
 	// run: an earlier one did. Unexpanded is of one that stands for its whole matrix,
 	// skipped or cancelled before that was expanded.
 	Copied, Unexpanded bool
+	// Outputs are a GitHub Actions job's that is over, nil if nobody told them, and Ended
+	// the event that ended it, for those that need it. Only the domain has them: what the
+	// projection asks of a plan depends on neither.
+	Outputs map[string]string
+	Ended   int64
 }
 
 // SuiteConclusionPrecedence orders the conclusions a completed suite may

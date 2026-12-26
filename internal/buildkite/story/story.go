@@ -29,9 +29,6 @@
 package story
 
 import (
-	"bytes"
-	"errors"
-	"fmt"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
@@ -40,19 +37,17 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // ErrStory means the story can't be told. It wraps the log's own error.
-var ErrStory = errors.New("invalid story")
+var ErrStory = storyline.ErrStory
 
 // World is a story being told. Create one with New.
 type World struct {
-	log    *eventlog.Log
-	cursor time.Time
-	step   time.Duration
+	line   *storyline.Line
 	builds map[[2]string]int // how many each pipeline has had, by its organisation and slug
-	err    error
 }
 
 // New begins a story at a time: whole seconds in UTC.
@@ -61,56 +56,41 @@ func New(start time.Time) *World { return WithBlobs(start, blob.InlineOnly{}) }
 // WithBlobs is New for a story that names logs and artifacts too large for their events,
 // which are in blobs already.
 func WithBlobs(start time.Time, blobs blob.Source) *World {
-	w := &World{cursor: start, step: time.Second, builds: map[[2]string]int{}}
-	w.log, w.err = eventlog.New(nil, twin.Domains(blobs))
-	return w
+	return &World{line: storyline.New(start, twin.Domains(blobs)), builds: map[[2]string]int{}}
 }
 
 // Do appends an event as an actor.
 func (w *World) Do(actor string, p eventlog.Payload) *World {
-	if w.err != nil {
-		return w
-	}
-	if _, err := w.log.Append(eventlog.Draft{Actor: actor, At: w.cursor, Payload: p}); err != nil {
-		w.err = fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, p.EventType(), actor, w.cursor.Format(time.RFC3339), err)
-		return w
-	}
-	if made, ok := p.(builddomain.BuildCreated); ok {
+	w.line.Append(actor, p)
+	if made, ok := p.(builddomain.BuildCreated); ok && w.line.Err() == nil {
 		w.builds[[2]string{made.Organization, made.Pipeline}]++
 	}
-	w.cursor = w.cursor.Add(w.step)
 	return w
 }
 
 // At sets the time of the next event.
 func (w *World) At(t time.Time) *World {
-	w.cursor = t
+	w.line.At(t)
 	return w
 }
 
 // Wait moves the time of the next event on.
-func (w *World) Wait(d time.Duration) *World { return w.At(w.cursor.Add(d)) }
+func (w *World) Wait(d time.Duration) *World {
+	w.line.Wait(d)
+	return w
+}
 
 // Step sets how far time moves after each event: 0 for the same second.
 func (w *World) Step(d time.Duration) *World {
-	w.step = d
+	w.line.Step(d)
 	return w
 }
 
 // Err is the first failure, or nil.
-func (w *World) Err() error { return w.err }
+func (w *World) Err() error { return w.line.Err() } //nolint:wrapcheck // the story's own failure
 
 // JSONL is the story as a seed.
-func (w *World) JSONL() ([]byte, error) {
-	if w.err != nil {
-		return nil, w.err
-	}
-	var b bytes.Buffer
-	if err := w.log.Save(&b); err != nil {
-		return nil, fmt.Errorf("save story: %w", err)
-	}
-	return b.Bytes(), nil
-}
+func (w *World) JSONL() ([]byte, error) { return w.line.JSONL() } //nolint:wrapcheck // the story's own failure
 
 // User has a person sign up.
 func (w *World) User(email, name string) *World {
@@ -236,7 +216,7 @@ func (b *Build) Finish(job, exit int) *Build {
 
 // Log has a job that runs write to its log.
 func (b *Build) Log(job int, text string) *Build {
-	return b.report(builddomain.JobLogWritten{JobRef: b.Job(job), Log: builddomain.Text(text)})
+	return b.report(builddomain.JobLogWritten{JobRef: b.Job(job), Log: blob.Text(text)})
 }
 
 // Upload has a job that runs add steps to the build, given as YAML or JSON.
@@ -246,7 +226,7 @@ func (b *Build) Upload(job int, definition string) *Build {
 
 // Artifact has a job that runs leave a file.
 func (b *Build) Artifact(job int, path, mimeType, text string) *Build {
-	content := builddomain.Text(text)
+	content := blob.Text(text)
 	return b.report(builddomain.ArtifactUploaded{JobRef: b.Job(job), Path: path, MimeType: mimeType, Content: &content})
 }
 

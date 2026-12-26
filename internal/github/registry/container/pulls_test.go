@@ -527,11 +527,13 @@ func TestBlobsByDigestAlone(t *testing.T) {
 	}
 	_, ticket, _ := strings.Cut(location, "?")
 	for what, path := range map[string]string{
-		"no ticket":         "/_blobs/" + layer,
-		"another's ticket":  "/_blobs/" + other + "?" + ticket,
-		"a made up ticket":  "/_blobs/" + other + "?ticket=AAAA",
-		"nothing's":         "/_blobs/",
-		"one nobody stored": "/_blobs/" + digest.FromString("nobody has it").String() + "?" + ticket,
+		"no ticket":        "/_blobs/" + layer,
+		"another's ticket": "/_blobs/" + other + "?" + ticket,
+		"a made up ticket": "/_blobs/" + other + "?ticket=AAAA",
+		"nothing's":        "/_blobs/",
+		// Its bits to spare are changed, which would decode the same.
+		"one altered at its end": "/_blobs/" + layer + "?" + ticket[:len(ticket)-1] + string(ticket[len(ticket)-1]+1),
+		"one nobody stored":      "/_blobs/" + digest.FromString("nobody has it").String() + "?" + ticket,
 	} {
 		if a := f.with(bearer, http.MethodGet, path); a.status != http.StatusForbidden || a.body != saysDenied {
 			t.Errorf("%s: %s", what, a)

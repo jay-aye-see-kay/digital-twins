@@ -1,10 +1,12 @@
-package restdesc
+package docpages_test
 
 import (
 	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 )
 
 // mistake is a change to the text of the description that makes it wrong.
@@ -110,7 +112,7 @@ func applied(t *testing.T, text string, m mistake) *Description {
 	if i < 0 || !strings.Contains(text[i:], m.old) {
 		t.Fatalf("%s: %q isn't in the description after %q", m.name, m.old, m.after)
 	}
-	desc, err := Parse([]byte(text[:i] + strings.Replace(text[i:], m.old, m.new, 1)))
+	desc, err := restdesc.Parse([]byte(text[:i] + strings.Replace(text[i:], m.old, m.new, 1)))
 	if err != nil {
 		t.Fatalf("%s: %v", m.name, err)
 	}

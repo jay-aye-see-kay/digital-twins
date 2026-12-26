@@ -1,4 +1,4 @@
-package restdesc
+package docpages_test
 
 import (
 	"encoding/json"
@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/docpages"
+	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 )
 
 // The description is held against the pages here, both ways: what the pages have
@@ -77,13 +78,13 @@ func extension(op Operation) bool {
 func (c *comparison) routes() {
 	documented := map[string]bool{}
 	for _, e := range c.docs.Endpoints() {
-		documented[e.Method+" "+Blank(e.Path)] = true
+		documented[e.Method+" "+restdesc.Blank(e.Path)] = true
 	}
 	for _, e := range undescribed(c.desc.Operations, c.docs.Endpoints()) {
 		c.differf("the pages document %s, and there is no operation for it", e)
 	}
 	for _, op := range c.desc.Operations {
-		has := documented[op.Method+" "+Blank(op.Path)]
+		has := documented[op.Method+" "+restdesc.Blank(op.Path)]
 		if extension(op) {
 			has = c.docs.Names(op.Page, op.Path[strings.LastIndex(op.Path, "."):])
 		}
@@ -345,7 +346,7 @@ func (c *comparison) conventions() {
 		}
 	}
 	all = append(all, warningRE.FindAllString(c.docs.Whole("rate-limits#exceeding-the-rate-limit"), -1)...)
-	c.same("x-every-response", texts(c.desc.root["x-every-response"]), every)
+	c.same("x-every-response", texts(c.desc.Extension("x-every-response")), every)
 	limited, _ := c.desc.Components("responses", "RateLimitExceeded")["headers"].(Node)
 	c.same("the headers of RateLimitExceeded", sortedKeys(limited), all)
 	for _, name := range all {

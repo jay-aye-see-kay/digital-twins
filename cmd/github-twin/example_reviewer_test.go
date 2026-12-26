@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -16,26 +15,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/testaddr"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
-
-// freeAddress is one nothing listens on, of ::1 if there is one, where the other
-// tests' servers don't look for theirs.
-func freeAddress(t *testing.T) string {
-	t.Helper()
-	l, err := new(net.ListenConfig).Listen(t.Context(), "tcp", "[::1]:0")
-	if err != nil {
-		l, err = new(net.ListenConfig).Listen(t.Context(), "tcp", "127.0.0.1:0")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := l.Close(); err != nil {
-		t.Fatal(err)
-	}
-	return l.Addr().String()
-}
 
 // startReviewer builds examples/reviewer and runs it as its comment says, a
 // process of its own, until it says that it is ready. stop interrupts it, and is
@@ -99,7 +82,7 @@ func startReviewer(t *testing.T, api, hookURL string) (stop func() string) {
 func TestReviewerAppOnAWallClock(t *testing.T) { //nolint:funlen // one pull request, step by step
 	t.Parallel()
 	gittest.Require(t)
-	hookURL := "http://" + freeAddress(t) + "/webhook"
+	hookURL := "http://" + testaddr.Free(t) + "/webhook"
 	addr, _, stopTwin := runInBackground(t, "-seed-file", reviewerSeed(t, hookURL), "-clock", "wall")
 	api := "http://" + addr
 	ledger := api + "/repos/" + world.RepoLedger

@@ -176,13 +176,13 @@ func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (m
 		var suite int64
 		var j prdomain.PlannedJob
 		var labels, needs string
-		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes); err != nil {
+		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.If, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes); err != nil {
 			return struct{}{}, scanErr(err)
 		}
 		err := errors.Join(unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
 		out[suite] = append(out[suite], j)
 		return struct{}{}, err
-	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, continue_on_error, fail_fast, timeout_minutes FROM workflow_plan_jobs
+	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes FROM workflow_plan_jobs
 		WHERE suite_id IN `+inList+` ORDER BY suite_id, pos`, idList(suites))
 	return out, err
 }

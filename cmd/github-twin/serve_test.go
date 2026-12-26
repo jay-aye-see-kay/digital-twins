@@ -20,6 +20,8 @@ import (
 	"github.com/opencontainers/go-digest"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 )
 
@@ -151,9 +153,9 @@ type transfers struct {
 func (h *transfers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.running.Add(1)
 	defer h.running.Add(-1)
-	h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 		if r.Method == http.MethodGet {
-			return registry.Blob(h.blobs, h.big, nil)
+			return origin.Blob(h.blobs, h.big, nil)
 		}
 		return h.receive, nil
 	})
@@ -200,13 +202,13 @@ func stopWithTransfers(t *testing.T, o options, scheme string, client *http.Clie
 	origins, h := transferOrigins(t, o)
 	served := make(chan error, 1)
 	var stderr bytes.Buffer
-	go func() { served <- serve(ctx, origins, &stderr, nil) }()
+	go func() { served <- command.Serve(ctx, "github-twin", origins, &stderr, nil) }()
 
 	registries := origins[1:]
 	pulls := make([]io.ReadCloser, 0, len(registries))
 	gone, pushed := make(chan struct{}), make(chan struct{}, len(registries))
 	for _, s := range registries {
-		url := scheme + s.ln.Addr().String()
+		url := scheme + s.Listener.Addr().String()
 		pulls = append(pulls, startPull(t, client, url))
 		go push(t, client, url, gone, pushed)
 		<-h.arrived
@@ -243,10 +245,10 @@ func stopWithTransfers(t *testing.T, o options, scheme string, client *http.Clie
 
 // transferOrigins is the command's own servers, on free ports, but for what the
 // registries answer.
-func transferOrigins(t *testing.T, o options) ([]*origin, *transfers) {
+func transferOrigins(t *testing.T, o options) ([]*command.Server, *transfers) {
 	t.Helper()
 	const free = "127.0.0.1:0"
-	o.addr, o.containerAddr, o.npmAddr, o.clockMode = free, free, free, "manual"
+	o.addr, o.containerAddr, o.npmAddr, o.ClockMode = free, free, free, "manual"
 	cert, err := o.registryTLS()
 	if err != nil {
 		t.Fatal(err)
@@ -275,7 +277,7 @@ func transferOrigins(t *testing.T, o options) ([]*origin, *transfers) {
 		t.Fatal(err)
 	}
 	origins := o.origins(ls, http.NotFoundHandler(), tw, cert)
-	origins[1].handler, origins[2].handler = h, h
+	origins[1].Handler, origins[2].Handler = h, h
 	return origins, h
 }
 

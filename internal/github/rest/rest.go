@@ -24,15 +24,16 @@ import (
 	"github.com/ogen-go/ogen/ogenerrors"
 	"github.com/ogen-go/ogen/openapi"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/faults"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/urls"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -101,6 +102,11 @@ func WithPackages(r *pkgproj.Reader) Option { return func(s *service) { s.packag
 // WithFeed serves the events feed. Without it its operations are not
 // implemented, as for a twin that derives none.
 func WithFeed(f Feed) Option { return func(s *service) { s.feed = f } }
+
+// WithLogs gives links to the logs of GitHub Actions' jobs, which whoever serves the API
+// serves. Without it those operations are not implemented, as for a twin that has no
+// blob store.
+func WithLogs(l joblog.Links) Option { return func(s *service) { s.logs = &l } }
 
 // Handler is the REST API as an http.Handler.
 type Handler struct {
@@ -227,7 +233,7 @@ func (h *Handler) metered(w http.ResponseWriter, r *http.Request, op operation, 
 		}
 	}
 	c := newCaptured()
-	x := &exchange{op: op, api: urls.Origin(r, h.apiURL), canonicalDownloads: strings.TrimRight(h.apiURL, "/") == "https://api.github.com", rawQuery: r.URL.RawQuery, viewer: viewer, cred: cred, meter: m,
+	x := &exchange{op: op, api: origin.URL(r, h.apiURL), canonicalDownloads: strings.TrimRight(h.apiURL, "/") == "https://api.github.com", rawQuery: r.URL.RawQuery, viewer: viewer, cred: cred, meter: m,
 		strayJWT: op.id == getBySlugOp && strayJWT(r), nextGlobalID: r.Header.Get(nextGlobalIDHeader) == "1"}
 	h.serve(c, r, x, path, m)
 	if c.finish(r, x, m) && !m.Anonymous() {

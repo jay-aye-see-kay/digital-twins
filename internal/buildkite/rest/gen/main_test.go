@@ -10,7 +10,7 @@ import (
 
 	"github.com/ogen-go/ogen"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/restdesc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 )
 
 func description(t *testing.T) ([]byte, *restdesc.Description) {

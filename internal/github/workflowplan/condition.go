@@ -21,7 +21,8 @@ const (
 // Condition is what is left of a job's `if` once all that is known when its run is
 // requested is worked out: a word for it, or an expression in GitHub's language that has
 // only the status functions and what the jobs it needs came to, `needs.<job_id>.result`
-// and `needs.<job_id>.outputs`. One of the two is set.
+// and `needs.<job_id>.outputs`. As in a file, an expression that calls none of the status
+// functions is `success() && (…)`. One of the two is set.
 type Condition struct {
 	When When   `json:"when,omitempty"`
 	If   string `json:"if,omitempty"`
@@ -38,8 +39,9 @@ const (
 // Needed is what one of the jobs that a job needs came to.
 type Needed struct {
 	Job    string // its ID
-	Result string
-	// Outputs are its outputs; nil if nobody told them, which isn't that it has none.
+	Result string // empty if it isn't over
+	// Outputs are its outputs; nil if nobody told them, which isn't that it has none. Of a job
+	// that isn't over they aren't known, but for a nil one, which nobody will tell.
 	Outputs map[string]string
 }
 
@@ -48,37 +50,113 @@ type Facts struct {
 	// Failed is whether one of the jobs it needs, or that those need in turn, failed, and
 	// Unpassed whether one didn't pass.
 	Failed, Unpassed bool
-	Cancelled        bool // the run was asked to stop
-	Needs            []Needed
+	// Open is whether one of them isn't over, which only Untold is asked of.
+	Open      bool
+	Cancelled bool // the run was asked to stop
+	Needs     []Needed
 }
 
-// Holds is whether the job runs. It is a pure function, so a run whose plan has the
-// condition replays from it. The refusals are of what the facts don't tell, such as an
-// output that nobody reported.
-func (c Condition) Holds(f Facts) (bool, []Refusal) {
-	n := &node{op: opCall, text: fnSuccess}
+// expression is the condition as one.
+func (c Condition) expression() (*node, *Refusal) {
 	switch c.When {
 	case WhenSuccess:
+		return ask(fnSuccess), nil
 	case WhenAlways:
-		n.text = fnAlways
+		return ask(fnAlways), nil
 	case WhenFailure:
-		n.text = fnFailure
+		return ask(fnFailure), nil
 	case WhenNotCancelled:
-		n = &node{op: opNot, args: []*node{{op: opCall, text: fnCancelled}}}
+		return &node{op: opNot, args: []*node{ask(fnCancelled)}}, nil
 	case WhenNever:
-		n = literal(Bool(false))
-	default:
-		var why *Refusal
-		if n, why = parse(c.If); why != nil {
-			return false, []Refusal{*why}
+		return literal(Bool(false)), nil
+	}
+	own, why := condition(c.If)
+	if why != nil {
+		return nil, why
+	}
+	return withStatus(own), nil
+}
+
+// ask is a call of a status function.
+func ask(name string) *node {
+	f, _ := functionNamed(name)
+	return &node{op: opCall, text: name, call: f}
+}
+
+// callsStatus says that an `if` calls a status function.
+func (n *node) callsStatus() bool {
+	return n.has(opCall, fnSuccess, fnAlways, fnCancelled, fnFailure)
+}
+
+// withStatus is all that GitHub asks of an `if`: "a default status check of success() is
+// applied unless you include one of these functions" (documented).
+func withStatus(n *node) *node {
+	if n.callsStatus() {
+		return n
+	}
+	return &node{op: opAnd, text: "&&", args: []*node{ask(fnSuccess), n}}
+}
+
+// Check is why a plan can't have the condition, for a job that needs those jobs: it isn't an
+// expression, or it reads something else than they came to.
+func (c Condition) Check(needs []string) []Refusal {
+	n, why := c.expression()
+	if why != nil {
+		return []Refusal{*why}
+	}
+	left := place{key: "a plan's `if`", contexts: []string{ctxNeeds}, functions: []string{fnAlways, fnCancelled, fnFailure, fnSuccess}}
+	out := left.check(n)
+	n.walk(func(n *node) {
+		if n.op != opIndex || n.args[0].op != opName || n.args[0].text != ctxNeeds || n.args[1].op != opLiteral {
+			return
 		}
-		left := place{key: "a plan's `if`", contexts: []string{ctxNeeds}, functions: []string{fnAlways, fnCancelled, fnFailure, fnSuccess}}
-		if refusals := left.check(n); refusals != nil {
-			return false, refusals
+		job, _ := n.args[1].value.cast()
+		if !slices.ContainsFunc(needs, func(need string) bool { return fold(need) == fold(job) }) {
+			out = append(out, Refusal{Reason: NameUnknown, Detail: "the job doesn't need `" + job + "`, and so `" + n.String() + "` is nothing"})
 		}
+	})
+	return out
+}
+
+// Holds is whether the job runs, of a condition that Check has nothing against. It is a pure
+// function, so a run whose plan has the condition replays from it. The refusals are of what
+// the facts don't tell, such as an output that nobody reported, and of what fails, such as
+// fromJSON of one that isn't JSON.
+func (c Condition) Holds(f Facts) (bool, []Refusal) {
+	n, why := c.expression()
+	if why != nil {
+		return false, []Refusal{*why}
 	}
 	return f.hold(n)
 }
+
+// Untold is what the condition may read, once the jobs that the job needs are over, of those
+// that are over already and that nobody told: their outputs. Whatever becomes of the others,
+// and if the run is asked to stop, Holds doesn't miss anything of these jobs that isn't here.
+func (c Condition) Untold(f Facts) []Refusal {
+	n, why := c.expression()
+	if why != nil {
+		return []Refusal{*why}
+	}
+	e := f.evaluator()
+	if !f.Cancelled {
+		e.status[fnCancelled] = pending()
+		if !f.Unpassed && !f.Failed {
+			e.status[fnSuccess] = pending()
+		}
+	}
+	if f.Open && !f.Failed {
+		e.status[fnFailure] = pending()
+	}
+	v := e.eval(n, true)
+	if v.known() {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(v.later.why), func(r Refusal) bool { return r.Reason != JobOutput })
+}
+
+// pending is what a job that isn't over, or a stop that may come, will settle.
+func pending() Value { return waits(statusLater, "it isn't settled yet") }
 
 func (f Facts) hold(n *node) (bool, []Refusal) {
 	v := f.evaluator().eval(n, true)
@@ -91,8 +169,14 @@ func (f Facts) hold(n *node) (bool, []Refusal) {
 func (f Facts) evaluator() *evaluator {
 	needs := make([]Field, len(f.Needs))
 	for i, need := range f.Needs {
-		outputs := outputOf(need.Job)
-		if need.Outputs != nil {
+		result, outputs := Text(need.Result), waits(JobOutput, "nobody told the outputs of the job `"+need.Job+"`")
+		switch {
+		case need.Result == "":
+			result = pending()
+			if need.Outputs != nil {
+				outputs = pending()
+			}
+		case need.Outputs != nil:
 			names := make([]string, 0, len(need.Outputs))
 			for name := range need.Outputs {
 				names = append(names, name)
@@ -104,7 +188,7 @@ func (f Facts) evaluator() *evaluator {
 			}
 			outputs = Map(fields...)
 		}
-		needs[i] = Field{need.Job, neededJob(Text(need.Result), outputs)}
+		needs[i] = Field{need.Job, neededJob(result, outputs)}
 	}
 	return &evaluator{
 		contexts: map[string]Value{ctxNeeds: Map(needs...)},
@@ -173,14 +257,10 @@ func (p *planner) above(needs []string) fate {
 // one that is certain to be skipped fails nothing and lets nothing after it run on
 // success(). Without a status function it is `success() && …` (documented).
 func (p *planner) condition(id, text string, needs []string) (Condition, bool) {
-	n := &node{op: opCall, text: fnSuccess}
+	n := ask(fnSuccess)
 	if text != "" {
 		own, _ := condition(text) // checked
-		if own.has(opCall, fnSuccess, fnAlways, fnCancelled, fnFailure) {
-			n = own
-		} else {
-			n = &node{op: opAnd, text: "&&", args: []*node{n, own}}
-		}
+		n = withStatus(own)
 	}
 	if len(needs) == 0 {
 		return p.first(id, n)
@@ -215,7 +295,16 @@ func (p *planner) condition(id, text string, needs []string) (Condition, bool) {
 	if when, ok := p.word(v.left, needs); ok {
 		return Condition{When: when}, true
 	}
-	return Condition{If: v.left.String()}, true
+	left := v.left
+	if !left.callsStatus() { // it did, and what it came to isn't success()
+		left = &node{op: opAnd, text: "&&", args: []*node{ask(fnAlways), left}}
+	}
+	out := Condition{If: left.String()}
+	if why := out.Check(needs); why != nil { // such as one that has got too long
+		p.refuse("jobs."+id+".if", why...)
+		return Condition{}, false
+	}
+	return out, true
 }
 
 // first is the condition of a job that needs none: it is asked as the run is requested,
