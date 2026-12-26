@@ -139,7 +139,6 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 | `Run(w, r, decide)` | What is long, or takes the client's bytes: a blob, an upload | `Decide(r) (Answer, error)` reads and writes the twin and may open a blob. It has no `ResponseWriter`, and reading the request's body is an error | The `Answer(w, r)` reads the body and writes, for as long as the client takes. It may call `Run` again |
 | `Holding(handler)` | An API whose answers fit in memory, such as a generated server's | The handler runs as any does, its body read before (`control.ReadBody`), and writes to a `Buffer` | The `Buffer` is sent. What is too long for one, such as a job's log, the handler leaves with `origin.Later`: an `Answer` that is written then, behind the headers so far |
 
-- **The bytes of a log or a file in an event** are a `blob.Content`, told as a text or as a blob's digest.
 - **An error is the twin's own**, a 500 that begins with `twin error:` or `twin broken:`. A refusal of the service's is an answer.
 - **`origin.Blob(store, digest, header)`** opens a blob and is the `Answer` that streams it, or the `Range` asked for; `Whole` gives all of it and speaks of no ranges. The file is open from the decision on, so what happens to its events meanwhile doesn't end the stream.
 - **GitHub's API has a wrapper of its own** (`exclusive`), around the same `Buffer`: its headers, faults and shared cache are worked out holding the twin.
