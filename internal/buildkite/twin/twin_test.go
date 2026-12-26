@@ -10,6 +10,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
@@ -42,7 +43,8 @@ func TestEveryEventTypeIsApplied(t *testing.T) {
 	}
 }
 
-// everyEvent is a story with an event of every type, one of them twice in a second.
+// everyEvent is a story with an event of every type that can be scheduled, one of them
+// twice in a second.
 func everyEvent(t *testing.T) []byte {
 	t.Helper()
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -61,6 +63,9 @@ func everyEvent(t *testing.T) []byte {
 	}
 	for _, d := range domains() {
 		for _, p := range d.Payloads() {
+			if _, ok := p.(eventlog.Unscheduled); ok {
+				continue
+			}
 			if !bytes.Contains(seed, []byte(`"type":"`+string(p.EventType())+`"`)) {
 				t.Fatalf("the story has no %s", p.EventType())
 			}
@@ -169,6 +174,23 @@ func tellAgents(w *story.World, late *story.Organization) {
 	w.Do(alice, builddomain.AgentStopping{AgentRef: bot, Force: true}).Do(builddomain.AgentActor("late", bot.Agent), builddomain.AgentDisconnected{AgentRef: bot})
 	late.Build("up", "main", "HEAD", "Lost").By("bare").Accept(0).Start(0)
 	w.Do(eventlog.HarnessActor, builddomain.AgentLost{Organization: "late", Agent: "bare"})
+	tellServices(w)
+}
+
+// tellServices has every event of notification services, with every option given.
+func tellServices(w *story.World) {
+	const alice = "alice@acme.test"
+	first := hookdomain.ServiceRef{Organization: "late", Service: 1}
+	w.Do(alice, hookdomain.ServiceCreated{Organization: "late", Provider: hookdomain.Provider,
+		Description: new("d"), URL: new("https://bot.test/hook"), Token: new("secret"), TokenMode: new(hookdomain.ModeSignature), TLSVerify: new(false),
+		Events: hookdomain.Events(), Queues: []hookdomain.QueueRef{{Cluster: "Linux", Queue: "small"}}, Branches: new("main rel/*"),
+		Scope: new(hookdomain.ScopeExceptPipelines), Pipelines: []string{"web", "up"}, BuildStates: map[string]bool{"build_failed": true, "build_blocked": false},
+	}).
+		Do(alice, hookdomain.ServiceUpdated{ServiceRef: first, Scope: new(hookdomain.ScopeSomeClusters), Clusters: []string{"Linux"}, Queues: []hookdomain.QueueRef{}}).
+		Do(alice, hookdomain.ServiceDisabled{ServiceRef: first}).Do(alice, hookdomain.ServiceEnabled{ServiceRef: first}).
+		Do(alice, hookdomain.ServiceUpdated{ServiceRef: first, Scope: new(hookdomain.ScopeSomePipelines), Pipelines: []string{"up"}})
+	w.TheOrganization("late", alice).Webhook("http://127.0.0.1:1/", "t", hookdomain.EventPing)
+	w.Do(alice, hookdomain.ServiceDeleted{Organization: "late", Service: 2})
 }
 
 // TestSeedSavesToTheSameBytes: whether all of it is past or most is scheduled, and

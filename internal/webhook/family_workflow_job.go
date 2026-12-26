@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
@@ -48,7 +47,7 @@ func workflowJob() Family {
 		}),
 		prdomain.TypeCheckRunUpdated: after(func(ctx context.Context, t *Tick, p prdomain.CheckRunUpdated) error {
 			job, err := t.checkRunState(ctx, p.Run)
-			if err != nil || job.AppID != orgdomain.ActionsAppID {
+			if err != nil || !job.Job {
 				return err
 			}
 			if starts(p) {

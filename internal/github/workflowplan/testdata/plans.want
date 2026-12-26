@@ -19,15 +19,15 @@ jobs.local.uses: unplanned-call: the jobs of a workflow that a job calls aren't 
 jobs.self.uses: unplanned-call: the jobs of a workflow that a job calls aren't planned
 jobs.remote.uses: unplanned-call: the jobs of a workflow that a job calls aren't planned
 == codeql.yml on push
-{"key":"analyze","name":"Analyze (javascript-typescript)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false}
-{"key":"analyze","name":"Analyze (go)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false}
+{"key":"analyze","name":"Analyze (javascript-typescript)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false,"permissions":{"actions":"read","contents":"read","packages":"read","security_events":"write"}}
+{"key":"analyze","name":"Analyze (go)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false,"permissions":{"actions":"read","contents":"read","packages":"read","security_events":"write"}}
 == codeql.yml on pull_request
-{"key":"analyze","name":"Analyze (javascript-typescript)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false}
-{"key":"analyze","name":"Analyze (go)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false}
+{"key":"analyze","name":"Analyze (javascript-typescript)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false,"permissions":{"actions":"read","contents":"read","packages":"read","security_events":"write"}}
+{"key":"analyze","name":"Analyze (go)","matrix_name":"Analyze (${{ matrix.language }})","labels":["ubuntu-latest"],"when":"success","fail_fast":false,"permissions":{"actions":"read","contents":"read","packages":"read","security_events":"write"}}
 == docker-publish.yml on push
-{"key":"build","name":"build","labels":["ubuntu-latest"],"when":"success"}
+{"key":"build","name":"build","labels":["ubuntu-latest"],"when":"success","permissions":{"contents":"read","id_token":"write","packages":"write"}}
 == docker-publish.yml on pull_request
-{"key":"build","name":"build","labels":["ubuntu-latest"],"when":"success"}
+{"key":"build","name":"build","labels":["ubuntu-latest"],"when":"success","permissions":{"contents":"read","id_token":"write","packages":"write"}}
 == dynamic.yml on push
 jobs.whole.strategy.matrix: job-output: the outputs of the job `setup` are known only once a runner has done it
 jobs.part.strategy.matrix.version: job-output: the outputs of the job `setup` are known only once a runner has done it

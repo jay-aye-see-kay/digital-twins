@@ -67,12 +67,19 @@ func (l *Line) Failf(format string, args ...any) {
 // Append appends an event at the cursor, moves the cursor on, and is the event as the
 // log recorded it. Once the story has failed it is the zero event.
 func (l *Line) Append(actor string, p eventlog.Payload) eventlog.Event {
+	return l.AppendDraft(eventlog.Draft{Actor: actor, Payload: p})
+}
+
+// AppendDraft is Append, of a draft that says more than who and what. Its time is the
+// cursor's.
+func (l *Line) AppendDraft(d eventlog.Draft) eventlog.Event {
 	if l.err != nil {
 		return eventlog.Event{}
 	}
-	ev, err := l.log.Append(eventlog.Draft{Actor: actor, At: l.cursor, Payload: p})
+	d.At = l.cursor
+	ev, err := l.log.Append(d)
 	if err != nil {
-		l.Fail(fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, p.EventType(), actor, l.cursor.Format(time.RFC3339), err))
+		l.Fail(fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, d.Payload.EventType(), d.Actor, l.cursor.Format(time.RFC3339), err))
 		return eventlog.Event{}
 	}
 	l.cursor = l.cursor.Add(l.step)

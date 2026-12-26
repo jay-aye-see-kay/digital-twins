@@ -142,6 +142,9 @@ func derive(ctx context.Context, tx *sql.Tx, id int64, c change) error {
 		b.finishedAt = &at
 		b.finishes++
 	}
+	if err := noteBuild(ctx, tx, id, string(b.was), build.State); err != nil {
+		return err
+	}
 	return exec(ctx, tx, `UPDATE builds SET state = ?, rest_state = ?, started_at = ?, failing_at = ?, finished_at = ?, finishes = ?, scheduled_jobs = ?, running_jobs = ? WHERE id = ?`,
 		string(build.State), build.REST(), b.startedAt, b.failingAt, b.finishedAt, b.finishes, scheduled, running, id)
 }
@@ -183,6 +186,9 @@ func readJobs(ctx context.Context, q projection.Querier, build int64) ([]jobRow,
 func (r jobRow) update(ctx context.Context, tx *sql.Tx, now jobs.Job, at string) error {
 	if now == r.was {
 		return nil
+	}
+	if err := noteJob(ctx, tx, r, now); err != nil {
+		return err
 	}
 	if now.State == jobs.Scheduled && r.runnableAt == nil {
 		r.runnableAt = &at

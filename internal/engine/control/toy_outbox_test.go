@@ -81,10 +81,13 @@ type callRules struct {
 func (r *callRules) Owes(ev eventlog.Event) ([]outbox.Call, error) {
 	switch p := ev.Payload.(type) {
 	case bellRung:
-		body, stamp := fmt.Sprintf(`{"door":%q}`, p.Door), strconv.FormatInt(ev.At.Unix(), 10)
+		body := fmt.Sprintf(`{"door":%q}`, p.Door)
 		return []outbox.Call{{
 			URL: r.base + "/chime", Body: []byte(body), Due: ev.At, About: calling{Door: p.Door},
-			Headers: []outbox.Header{{Name: "X-Chime-Signature", Value: "timestamp=" + stamp + ",signature=" + chimeSign(stamp, body)}},
+			Stamp: func(at time.Time, body []byte) []outbox.Header {
+				stamp := strconv.FormatInt(at.Unix(), 10)
+				return []outbox.Header{{Name: "X-Chime-Signature", Value: "timestamp=" + stamp + ",signature=" + chimeSign(stamp, string(body))}}
+			},
 		}}, nil
 	case bellAnswered:
 		return []outbox.Call{{
@@ -97,7 +100,7 @@ func (r *callRules) Owes(ev eventlog.Event) ([]outbox.Call, error) {
 		c, _ := r.box.Find(p.Call)
 		if about, ok := c.About.(calling); ok && p.Code >= 500 && !about.Again {
 			about.Again = true
-			return []outbox.Call{{URL: c.URL, Headers: c.Headers, Body: c.Body, Due: ev.At.Add(10 * time.Second), About: about}}, nil
+			return []outbox.Call{{URL: c.URL, Headers: c.Headers, Body: c.Body, Stamp: c.Stamp, Due: ev.At.Add(10 * time.Second), About: about}}, nil
 		}
 	}
 	return nil, nil
@@ -163,6 +166,7 @@ type called struct {
 
 	mu     sync.Mutex
 	got    []string
+	stamps []string // of the chimes
 	answer func(path string) (status int, body string)
 }
 
@@ -189,6 +193,9 @@ func (c *called) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		c.t.Errorf("credential %q", got)
 	}
 	c.mu.Lock()
+	if stamp, ok := strings.CutPrefix(r.Header.Get("X-Chime-Signature"), "timestamp="); ok {
+		c.stamps = append(c.stamps, strings.SplitN(stamp, ",", 2)[0])
+	}
 	c.got = append(c.got, r.Method+" "+r.URL.Path+" "+string(body))
 	answer := c.answer
 	c.mu.Unlock()
@@ -238,6 +245,11 @@ func TestToyOutbox(t *testing.T) {
 	want := []string{`POST /chime {"door":"front"}`, `POST /api/doors/front {"state":"answered"}`, `POST /chime {"door":"front"}`}
 	if got := they.received(); !slices.Equal(got, want) {
 		t.Errorf("called %q, want %q", got, want)
+	}
+	// A chime says when it was sent, and not when its bell was rung, at 1767225601: two
+	// seconds after, as the door had been opened, and again ten seconds after that failed.
+	if want := []string{"1767225603", "1767225613"}; !slices.Equal(they.stamps, want) {
+		t.Errorf("the chimes are stamped %q, want %q", they.stamps, want)
 	}
 
 	// One that the toy can't make is listed and not sent.

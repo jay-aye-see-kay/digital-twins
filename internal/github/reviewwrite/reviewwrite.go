@@ -66,6 +66,9 @@ func AppVerdict(ctx context.Context, pulls *prproj.Reader, g *orgproj.Grant, v p
 	if g == nil || state == prdomain.Commented || strings.EqualFold(p.Author.Login, string(v)) {
 		return nil, nil //nolint:nilnil // nothing to refuse
 	}
+	if g.Job != 0 {
+		return notModelled("a verdict by GitHub Actions, with a job's token: what it counts for isn't known, nor GitHub's answer where the repository's settings don't let it approve (A54)"), nil
+	}
 	contents := g.Installed[permContents]
 	if g.Permissions[permContents] != contents {
 		return notModelled("a verdict by an App's installation token whose contents permission is narrowed below its installation's"), nil

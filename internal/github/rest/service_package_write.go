@@ -29,7 +29,9 @@ const (
 // can read it and isn't one gets a 403, and who can't a 404. A deleted package is
 // read by nobody, so restoring one has only the 404.
 func (s *service) packageWrite(ctx context.Context, x *exchange, v auth.Viewer, owner packageOwner, kind oas.PackageType, name string, a pkgproj.Action) (pkgdomain.Name, error) {
-	if err := s.writeGate(x, v); err != nil {
+	if g := x.cred.Installation; g != nil && g.Job != 0 {
+		x.writeGated = true // packageAccess asks its permission, which no other App's can have
+	} else if err := s.writeGate(x, v); err != nil {
 		return pkgdomain.Name{}, err
 	}
 	message := msgRestorePackage

@@ -135,7 +135,7 @@ func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID in
 	if err != nil {
 		return none, err
 	}
-	where, args := []string{`c.suite_id = ?`}, []any{suite}
+	where, args := []string{`c.suite_id = ?`, `c.job IS NOT NULL`}, []any{suite}
 	switch {
 	case f.Attempt != latestAttempt:
 		was, err := e.workflowRuns(ctx, []int64{suite}, f.Attempt)

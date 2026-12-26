@@ -324,18 +324,14 @@ func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
 		if s.sha != sha {
 			continue
 		}
-		if s.isActions() {
-			for _, id := range s.jobs {
-				report(cs.runs[id], newest[s.workflow] != suite)
-			}
-			continue
-		}
 		seen := map[string]bool{}
 		for _, id := range slices.Backward(s.runs) {
-			if run := cs.runs[id]; !seen[run.name] {
-				seen[run.name] = true
-				report(run, false)
+			run := cs.runs[id]
+			if seen[run.name] || run.job != 0 && s.jobs[run.job] != id { // of an attempt before
+				continue
 			}
+			seen[run.name] = true
+			report(run, run.job != 0 && newest[s.workflow] != suite)
 		}
 	}
 	return out

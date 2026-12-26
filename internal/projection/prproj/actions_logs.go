@@ -62,7 +62,7 @@ func reportLogs(ctx context.Context, tx *sql.Tx, p prdomain.CheckRunUpdated) err
 }
 
 func applyWorkflowRunLogsDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.WorkflowRunLogsDeleted) error {
-	const jobs = `SELECT c.id FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE wr.run_id = ?`
+	const jobs = `SELECT c.id FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE wr.run_id = ? AND c.job IS NOT NULL`
 	if err := exec(ctx, tx, `DELETE FROM job_logs WHERE run_id IN (`+jobs+`)`, p.Run); err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func (r *Reader) jobLogs(ctx context.Context, cond string, args ...any) ([]JobLo
 			EXISTS (SELECT 1 FROM job_runners r WHERE r.run_id = c.id),
 			EXISTS (SELECT 1 FROM job_logs_deleted d WHERE d.run_id = c.id), `+ranFor+`
 		FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id
-		WHERE `+cond+` ORDER BY c.id`, args...)
+		WHERE c.job IS NOT NULL AND `+cond+` ORDER BY c.id`, args...)
 	if err != nil || len(jobs) == 0 {
 		return nil, err
 	}

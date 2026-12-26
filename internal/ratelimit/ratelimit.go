@@ -43,6 +43,9 @@ const (
 	User
 	// Installation is an App's installation token (the twin's bots).
 	Installation
+	// JobToken is the tokens of a repository's GitHub Actions jobs, GITHUB_TOKEN, which
+	// share one budget.
+	JobToken
 )
 
 // Subject is whose budget a request spends.
@@ -107,6 +110,16 @@ func rules(k Kind) []rule {
 			{resource: IntegrationManifest, limit: 5000, period: hour},
 			{resource: Search, limit: 10, period: minute},
 		}
+	case JobToken:
+		// "1,000 requests per hour per repository", and as many points of GraphQL
+		// (documented). The rest are an installation's (believed).
+		out := rules(Installation)
+		for i, x := range out {
+			if x.resource == Core || x.resource == GraphQL {
+				out[i].limit = 1000
+			}
+		}
+		return out
 	case User, Installation:
 	}
 	return []rule{
@@ -143,8 +156,8 @@ type Override struct {
 // allows in an hour (or, for search, a minute) of twin time and isn't
 // testing the budgets.
 func Raised(limit int) []Override {
-	out := make([]Override, 0, 9)
-	for _, k := range []Kind{Anonymous, User, Installation} {
+	out := make([]Override, 0, 12)
+	for _, k := range []Kind{Anonymous, User, Installation, JobToken} {
 		for _, r := range []Resource{Core, GraphQL, Search} {
 			out = append(out, Override{Kind: k, Resource: r, Limit: limit})
 		}

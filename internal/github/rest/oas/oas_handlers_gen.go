@@ -1010,6 +1010,190 @@ func (s *Server) handleActionsForceCancelWorkflowRunRequest(args [3]string, args
 	}
 }
 
+// handleActionsGetGithubActionsDefaultWorkflowPermissionsOrganizationRequest handles actions/get-github-actions-default-workflow-permissions-organization operation.
+//
+// Gets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in an
+// organization, as well as whether GitHub Actions can submit approving pull request reviews. For more
+// information, see "[Setting the permissions of the GITHUB_TOKEN for your organization]."
+//
+// OAuth tokens and personal access tokens (classic) need the `admin:org` scope to use this endpoint.
+//
+// GET /orgs/{org}/actions/permissions/workflow
+//
+// [Setting the permissions of the GITHUB_TOKEN for your organization]: https://docs.github.com/organizations/managing-organization-settings/disabling-or-limiting-github-actions-for-your-organization#setting-the-permissions-of-the-github_token-for-your-organization
+func (s *Server) handleActionsGetGithubActionsDefaultWorkflowPermissionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetGithubActionsDefaultWorkflowPermissionsOrganizationOperation,
+			ID:   "actions/get-github-actions-default-workflow-permissions-organization",
+		}
+	)
+	params, err := decodeActionsGetGithubActionsDefaultWorkflowPermissionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsGetDefaultWorkflowPermissions
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetGithubActionsDefaultWorkflowPermissionsOrganizationOperation,
+			OperationSummary: "Get default workflow permissions for an organization",
+			OperationID:      "actions/get-github-actions-default-workflow-permissions-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetGithubActionsDefaultWorkflowPermissionsOrganizationParams
+			Response = *ActionsGetDefaultWorkflowPermissions
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetGithubActionsDefaultWorkflowPermissionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetGithubActionsDefaultWorkflowPermissionsOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetGithubActionsDefaultWorkflowPermissionsOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetGithubActionsDefaultWorkflowPermissionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryRequest handles actions/get-github-actions-default-workflow-permissions-repository operation.
+//
+// Gets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in a
+// repository, as well as if GitHub Actions can submit approving pull request reviews. For more
+// information, see "[Setting the permissions of the GITHUB_TOKEN for your repository]."
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/permissions/workflow
+//
+// [Setting the permissions of the GITHUB_TOKEN for your repository]: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#setting-the-permissions-of-the-github_token-for-your-repository
+func (s *Server) handleActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryOperation,
+			ID:   "actions/get-github-actions-default-workflow-permissions-repository",
+		}
+	)
+	params, err := decodeActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsGetDefaultWorkflowPermissions
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryOperation,
+			OperationSummary: "Get default workflow permissions for a repository",
+			OperationID:      "actions/get-github-actions-default-workflow-permissions-repository",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryParams
+			Response = *ActionsGetDefaultWorkflowPermissions
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetGithubActionsDefaultWorkflowPermissionsRepository(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetGithubActionsDefaultWorkflowPermissionsRepository(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetGithubActionsDefaultWorkflowPermissionsRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsGetJobForWorkflowRunRequest handles actions/get-job-for-workflow-run operation.
 //
 // Gets a specific job in a workflow run.
@@ -2452,6 +2636,221 @@ func (s *Server) handleActionsReRunWorkflowFailedJobsRequest(args [3]string, arg
 	}
 
 	if err := encodeActionsReRunWorkflowFailedJobsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationRequest handles actions/set-github-actions-default-workflow-permissions-organization operation.
+//
+// Sets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in an
+// organization, and sets if GitHub Actions can submit approving pull request reviews. For more
+// information, see "[Setting the permissions of the GITHUB_TOKEN for your organization]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `admin:org` scope to use this
+// endpoint.
+//
+// PUT /orgs/{org}/actions/permissions/workflow
+//
+// [Setting the permissions of the GITHUB_TOKEN for your organization]: https://docs.github.com/organizations/managing-organization-settings/disabling-or-limiting-github-actions-for-your-organization#setting-the-permissions-of-the-github_token-for-your-organization
+func (s *Server) handleActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationOperation,
+			ID:   "actions/set-github-actions-default-workflow-permissions-organization",
+		}
+	)
+	params, err := decodeActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response *ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationOperation,
+			OperationSummary: "Set default workflow permissions for an organization",
+			OperationID:      "actions/set-github-actions-default-workflow-permissions-organization",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org",
+					In:   "path",
+				}: params.Org,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = OptActionsSetDefaultWorkflowPermissions
+			Params   = ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationParams
+			Response = *ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsSetGithubActionsDefaultWorkflowPermissionsOrganization(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRequest handles actions/set-github-actions-default-workflow-permissions-repository operation.
+//
+// Sets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in a
+// repository, and sets if GitHub Actions can submit approving pull request reviews. For more
+// information, see "[Setting the permissions of the GITHUB_TOKEN for your repository]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// PUT /repos/{owner}/{repo}/actions/permissions/workflow
+//
+// [Setting the permissions of the GITHUB_TOKEN for your repository]: https://docs.github.com/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#setting-the-permissions-of-the-github_token-for-your-repository
+func (s *Server) handleActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryOperation,
+			ID:   "actions/set-github-actions-default-workflow-permissions-repository",
+		}
+	)
+	params, err := decodeActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryOperation,
+			OperationSummary: "Set default workflow permissions for a repository",
+			OperationID:      "actions/set-github-actions-default-workflow-permissions-repository",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = *ActionsSetDefaultWorkflowPermissions
+			Params   = ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryParams
+			Response = ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsSetGithubActionsDefaultWorkflowPermissionsRepository(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsSetGithubActionsDefaultWorkflowPermissionsRepository(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

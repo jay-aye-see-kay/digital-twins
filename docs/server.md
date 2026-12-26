@@ -124,7 +124,7 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 - **Runner rules are at `/_twin/runners`** in a twin that has jobs, the same in each but for how a job ends: [runners](runners.md).
 - **The harness is `twin` in every log** (`eventlog.HarnessActor`).
 - **An event only the twin records** (an attempt at a delivery) says so itself, as an `eventlog.SelfRecorded`: a seed may have it, `POST /_twin/events` may not.
-- **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` and `internal/npm` (not there yet) nothing of another twin's, and nothing else imports them. Two packages are beside the engine for any twin: `internal/npmdoc`, [what npm's protocol says](npm.md#npms-documents), and `internal/restdesc`, which reads a description of a REST API for a generator and holds bodies against it. Neither imports a twin.
+- **A lint rule keeps them apart** (depguard in `.golangci.yml`): the engine imports no twin, `internal/buildkite` and `internal/npm` nothing of another twin's, and nothing else imports them. Two packages are beside the engine for any twin: `internal/npmdoc`, [what npm's protocol says](npm.md#npms-documents), and `internal/restdesc`, which reads a description of a REST API for a generator and holds bodies against it. Neither imports a twin.
 - **The goroutine that works on a wall clock is [the outbox's](#the-outbox)** (`KeepDelivering`). In a twin without one, what falls due on a wall clock is released by the next request.
 - **Not in the engine**: **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
 
@@ -159,17 +159,17 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 
 | The outbox has | A twin gives |
 | --- | --- |
-| Each call's ID, state and attempt, and the checks of an attempt as a log is loaded | `Rules.Owes`: the calls an event causes, each a URL, headers, body and due time, or the reason it can't be made |
+| Each call's ID, state and attempt, and the checks of an attempt as a log is loaded | `Rules.Owes`: the calls an event causes, each a URL, headers, body, due time and maybe a stamp, or the reason it can't be made |
 | Sending: one at a time, on every clock, to [allowed](webhooks.md#outbound-access) targets, and an `Outcome` in no service's words | `Rules.Attempt`: the event that records an outcome, in a type and words of its own. `Config.Timeout`: how long an answer may take |
 | What each [effect](webhooks.md#faults-and-disorder) does | `Call.Fault`: which calls, by its own fault rules |
 | `/_twin/webhooks`, `deliver` and `wait` | `Routes(show)`: a call as its JSON shows it |
 
 - **It plugs in by `Around`**, as an observer after the projection, and `Loaded` gives it the lock once `engine.New` has returned.
-- **A signature is a header.** It is made with the body, as the call is derived, so a time in it is the event's.
+- **A signature is a header.** It is made with the body, as the call is derived. One over the time of sending is `Call.Stamp`'s, headers made as the call is taken to be sent, off the twin's clock: [Buildkite's](buildkite.md#the-request) are.
 - **What a failure leads to is a rule like any other.** An attempt is an event, and `Owes` is asked about it too: GitHub's owes nothing for one. There is no setting for retries.
 - **One twin has one outbox**, whatever kinds of calls it owes: `Call.About` tells them apart, and one is in flight at a time across all.
 
-`internal/engine/control/toy_outbox_test.go` has the doorbells call a chime, signed with a time, and an API, with a token.
+`internal/engine/control/toy_outbox_test.go` has the doorbells call a chime, signed with the time it is sent, and an API, with a token.
 
 ## Concurrency
 
@@ -214,6 +214,7 @@ A token is declared by an event, so it goes through the one append function like
 - A user issues their own token (a personal access token). The harness (`twin`) may issue one for anyone, a bot's included, so a test can skip the App's JWT exchange ([Apps](#apps)).
 - A token is 1 to 255 letters, digits, `_`, `.` or `-`; it is unique and case-sensitive, and kept as it is. They are fixtures, never real credentials.
 - The projection stores it in `tokens` (orgproj), so a token dated in the future isn't a credential until the clock reaches it, and the control plane can issue one mid-test.
+- **A GitHub Actions job's token** has an event of its own, `job_token_issued`, and the control plane's `POST /_twin/actions/token` appends it: [job tokens](actions.md#job-tokens). No `token_issued` makes one.
 - `token_revoked` `{token}` ends a token for good, and its string is never issued again: a bot revokes its own (`DELETE /installation/token`), the harness any. A user's token never expires (believed, simpler than GitHub: a classic token can; see [token lifecycle](../tasks/backlog/token-lifecycle.md)).
 - A user's token is a classic OAuth token and must list its `scopes` (`[]` for none), each one of GitHub's classic scopes, none twice. `oauth_client_id` is optional: the OAuth app that minted it (gh's is `178c6fc778ccc68e1d6a`). A bot's token has neither: an installation token has permissions, not scopes.
 
@@ -322,6 +323,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `GET /_twin/webhooks` | The deliveries webhooks are owed, Apps', repositories' own and organisations' own, each with its request, or why the twin can't make it, and what the consumer answered ([webhooks](webhooks.md#driving-it)) |
 | `POST /_twin/webhooks/deliver` | Send what is due, one by one, until nothing is: `{"max", "from_sequence"}`, both optional. Answers what was sent and whether all is `settled`; 409 on a wall clock or while another runs, 503 if it was cut short ([webhooks](webhooks.md#driving-it)) |
 | `POST /_twin/webhooks/wait` | Answer once every delivery is settled, or an event of a type has come: `{"settled": true}` or `{"until": {"type", "after"}}`, with `timeout` in real seconds. 408 if it passes, 409 if a blocked delivery means it never settles ([webhooks](webhooks.md#driving-it)) |
+| `POST /_twin/actions/token` | Give a job of a workflow run that is in progress its `GITHUB_TOKEN`: `{"job": <ID>}`, and `token` for a string of your own. 201 with `token`, `expires_at`, `permissions`, `repository` and `job`; 422 for a job that isn't running or has one ([job tokens](actions.md#job-tokens)) |
 | `GET /_twin/blobs` | `{"blobs": [{"digest", "size", "inline"}]}`: each [blob](packages.md#the-blob-store) the log names, once, in the log's order. One that isn't `inline` has to be moved beside `GET /_twin/events` |
 | `GET /_twin/blobs/{digest}` | A stored blob's bytes, or a `Range` of them, whether or not the log names it. 404 if it isn't there |
 | `PUT /_twin/blobs/{digest}` | Store the body, of any size: 201 `{"digest", "size"}`. 422 if it isn't the digest's, 400 for a digest that isn't `sha256:` and lowercase hex |

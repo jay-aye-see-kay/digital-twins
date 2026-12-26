@@ -33,6 +33,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
@@ -151,6 +152,13 @@ func (o *Organization) Pipeline(name, cluster, repository, configuration string)
 // queue=deploy. One that differs is told with Do.
 func (o *Organization) Agent(name, cluster string, tags ...string) *Organization {
 	o.w.Do(o.admin, builddomain.AgentConnected{Organization: o.slug, Name: name, Cluster: cluster, Tags: tags})
+	return o
+}
+
+// Webhook has the administrator add a webhook notification service for some events of all
+// pipelines, which proves itself with a token. One that differs is told with Do.
+func (o *Organization) Webhook(url, token string, events ...string) *Organization {
+	o.w.Do(o.admin, hookdomain.ServiceCreated{Organization: o.slug, Provider: hookdomain.Provider, URL: &url, Token: &token, Events: events})
 	return o
 }
 

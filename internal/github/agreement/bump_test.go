@@ -664,6 +664,19 @@ func actionsBumpCases() []bumpCase {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
 			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_rerequested","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
 		}, want: nothing},
+		{name: "its job started", typ: "check_run_updated", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,"status":"in_progress","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"}}}`, latestBumpJob(b))
+		}, want: nothing},
+		{name: "and given its token", typ: "job_token_issued", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"github-actions[bot]","type":"job_token_issued","payload":{"repo":"acme/api","job":%.0f,"token":"bump-job"}}`, latestBumpJob(b))
+		}, want: nothing},
+		{name: "and done", typ: "check_run_updated", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/api","run":%.0f,"conclusion":"success"}}`, latestBumpJob(b))
+		}, want: nothing},
+		{name: "and once more", typ: "workflow_run_rerequested", event: func(b *bumpRun) string {
+			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
+			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_rerequested","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
+		}, want: nothing},
 		{name: "and cancelled again", typ: "workflow_run_cancel_requested", event: func(b *bumpRun) string {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
 			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_cancel_requested","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
@@ -675,6 +688,13 @@ func actionsBumpCases() []bumpCase {
 			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_deleted","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
 		}, want: nothing},
 	}
+}
+
+// latestBumpJob is the ID of the only job of the latest workflow run.
+func latestBumpJob(b *bumpRun) float64 {
+	run := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
+	jobs := obj(b.cl.get(b.owner, fmt.Sprintf("/repos/acme/api/actions/runs/%.0f/jobs", num(run["id"]))).body)["jobs"]
+	return num(obj(list(jobs)[0])["id"])
 }
 
 func commentHeadCases() []bumpCase {
@@ -879,6 +899,7 @@ func orgCases() []bumpCase {
 		// (believed).
 		{name: "email visibility set", typ: "user_email_visibility_set", event: fixed(`{"actor":"alice","type":"user_email_visibility_set","payload":{"login":"alice","visibility":"private"}}`), watch: []string{"user alice"}, want: nothing},
 		{name: "user status changed", typ: "user_status_changed", event: fixed(`{"actor":"zed","type":"user_status_changed","payload":{"login":"zed","emoji":":books:","message":"Reading"}}`), want: nothing},
+		{name: "what a workflow's token may do", typ: "workflow_permissions_set", event: fixed(`{"actor":"owen","type":"workflow_permissions_set","payload":{"org":"acme","default_workflow_permissions":"write"}}`), want: nothing},
 		{name: "token issued", typ: "token_issued", event: fixed(`{"actor":"zed","type":"token_issued","payload":{"token":"fake-token-zed","login":"zed","scopes":["repo"]}}`), want: nothing},
 		{name: "token revoked", typ: "token_revoked", event: fixed(`{"actor":"twin","type":"token_revoked","payload":{"token":"fake-token-zed"}}`), want: nothing},
 		// Last, as later cases would need the repository.

@@ -24,6 +24,8 @@ const (
 	Build        Kind = "Build"
 	Job          Kind = "Job"
 	Agent        Kind = "Agent"
+	// WebhookService is a notification service that is a webhook.
+	WebhookService Kind = "NotificationServiceWebhook"
 	// Queue is believed: the page's example of one has its cluster's (K2).
 	Queue Kind = "ClusterQueue"
 )

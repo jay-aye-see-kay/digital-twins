@@ -167,6 +167,7 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
             - github.com/jay-aye-see-kay/digital-twins/internal/seedfile
+            - github.com/jay-aye-see-kay/digital-twins/internal/testinput
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins
               desc: npm's twin stands on the engine and npmdoc; what it shares with another belongs there

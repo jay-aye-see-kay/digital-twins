@@ -54,7 +54,7 @@ func (p WorkflowRunRerequested) check(d *Domain, ev eventlog.Event) error {
 		switch run := cs.runs[p.Job]; {
 		case p.Failed:
 			return fmt.Errorf("%w: re-running the failed jobs of a run, or job %d of it: say one", eventlog.ErrInvalid, p.Job)
-		case run == nil || cs.suite[run.suite] != s:
+		case run == nil || run.job == 0 || cs.suite[run.suite] != s:
 			return fmt.Errorf("%w: job %d of workflow run %d", eventlog.ErrReference, p.Job, p.Run)
 		case s.jobs[run.job] != p.Job:
 			return unmodelled("re-running job %d, which is of an attempt of its run before the latest", p.Job)

@@ -346,6 +346,9 @@ job: id run_id run_url run_attempt node_id head_sha url html_url status conclusi
 job.steps: status conclusion name number started_at completed_at
 workflow: id node_id name path state created_at updated_at url html_url badge_url deleted_at
 
+# What a job's token may do by default (card 325).
+actions-get-default-workflow-permissions: default_workflow_permissions can_approve_pull_request_reviews
+
 # A run's artifacts (card 305): the twin has none to list, so only what tells one apart
 # is generated.
 artifact: id name

@@ -71,6 +71,7 @@ events='["branch_protection_rule","create","delete","issue_comment","issues","la
 } >"$WORK/events.jsonl"
 
 serve() {
+  : >"$1" # or the loop may read it before the background shell makes it
   "$WORK/github-twin" -addr 127.0.0.1:0 -seed-file "$root/internal/world/base.jsonl" -clock wall 2>"$1" &
   TWIN_PID=$!
   local addr=

@@ -79,12 +79,11 @@ func newAPI(authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Re
 		if !ok || !authn.RequireToken(w, r, cred.Viewer) {
 			return
 		}
-		viewer := cred.Viewer
 		// The request's reads are memoised for its length (prproj.Memo).
 		ctx := withReached(prproj.WithMemo(auth.WithCredential(r.Context(), cred)))
 		setScopeHeaders(w.Header(), cred)
 		if meters != nil {
-			m, err := meters.For(ctx, r, viewer)
+			m, err := meters.For(ctx, r, cred)
 			if err != nil {
 				http.Error(w, "twin error: "+err.Error(), http.StatusInternalServerError)
 				return

@@ -2,7 +2,7 @@
 // generators are given, in OpenAPI, and checks bodies against it. A description of our
 // own says beside each operation and field where it is documented (x-page), or why it is
 // there though nothing documents it (x-believed); what else it says, such as the scopes
-// an operation asks for (x-scopes), is for the services that have it. A twin itself
+// an operation asks for (x-scopes), is for the services that have it: npm's has names of its own (docs/npm.md). A twin itself
 // doesn't read its description.
 package restdesc
 

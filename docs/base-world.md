@@ -24,7 +24,7 @@ The seed is generated, never edited by hand. `mise run gen` regenerates it (it r
 | `frank` | User account that owns repositories | Nothing | none |
 | `acme-reader[bot]` | App installation | Installed on all repositories, read on contents, issues, members, metadata and pull requests (it could write pull requests until the seed's last two events) | `ghtwin-app-reader` |
 | `acme-ci[bot]` | CI App installation | Installed on all `acme` repositories with `checks:write`, `statuses:write` and `metadata:read` | none |
-| `github-actions[bot]` | GitHub Actions, the built-in App | In every world without a registration event; no token, so it acts only through the seed and `/_twin/events`, and by the twin, which makes a workflow run's jobs | the lab's Actions runs (card 147) |
+| `github-actions[bot]` | GitHub Actions, the built-in App | In every world without a registration event; it acts through the seed and `/_twin/events`, by the twin, which makes a workflow run's jobs, and by a job that a harness gave [its token](actions.md#job-tokens) | the lab's Actions runs (card 147) |
 | anonymous | No credential | n/a | n/a |
 
 ## Organisation and repositories

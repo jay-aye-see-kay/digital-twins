@@ -186,6 +186,9 @@ func (p PRMerged) ready(d *Domain, ev eventlog.Event, a access, pr *pull) error 
 	if err != nil {
 		return err
 	}
+	if err := d.checkJobRef(ev, a, d.git(a.rs), gitmodel.HeadsPrefix+pr.base, commits[len(commits)-1].SHA, commits...); err != nil {
+		return err
+	}
 	// The base may be the head of another pull request.
 	return d.checkHeadOwners(a, d.git(a.rs), pr.base, commits[len(commits)-1].SHA, commits...)
 }

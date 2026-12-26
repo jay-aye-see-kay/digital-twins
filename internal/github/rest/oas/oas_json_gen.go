@@ -1168,6 +1168,86 @@ func (s *Accepted) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
+// Encode encodes ActionsCanApprovePullRequestReviews as json.
+func (s ActionsCanApprovePullRequestReviews) Encode(e *jx.Encoder) {
+	unwrapped := bool(s)
+
+	e.Bool(unwrapped)
+}
+
+// Decode decodes ActionsCanApprovePullRequestReviews from json.
+func (s *ActionsCanApprovePullRequestReviews) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ActionsCanApprovePullRequestReviews to nil")
+	}
+	var unwrapped bool
+	if err := func() error {
+		v, err := d.Bool()
+		unwrapped = bool(v)
+		if err != nil {
+			return err
+		}
+		return nil
+	}(); err != nil {
+		return errors.Wrap(err, "alias")
+	}
+	*s = ActionsCanApprovePullRequestReviews(unwrapped)
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ActionsCanApprovePullRequestReviews) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ActionsCanApprovePullRequestReviews) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ActionsDefaultWorkflowPermissions as json.
+func (s ActionsDefaultWorkflowPermissions) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ActionsDefaultWorkflowPermissions from json.
+func (s *ActionsDefaultWorkflowPermissions) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ActionsDefaultWorkflowPermissions to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ActionsDefaultWorkflowPermissions(v) {
+	case ActionsDefaultWorkflowPermissionsRead:
+		*s = ActionsDefaultWorkflowPermissionsRead
+	case ActionsDefaultWorkflowPermissionsWrite:
+		*s = ActionsDefaultWorkflowPermissionsWrite
+	default:
+		*s = ActionsDefaultWorkflowPermissions(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ActionsDefaultWorkflowPermissions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ActionsDefaultWorkflowPermissions) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
 // Encode encodes ActionsDeleteWorkflowRunLogsForbidden as json.
 func (s *ActionsDeleteWorkflowRunLogsForbidden) Encode(e *jx.Encoder) {
 	unwrapped := (*BasicError)(s)
@@ -1240,6 +1320,115 @@ func (s *ActionsDeleteWorkflowRunLogsInternalServerError) MarshalJSON() ([]byte,
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *ActionsDeleteWorkflowRunLogsInternalServerError) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ActionsGetDefaultWorkflowPermissions) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ActionsGetDefaultWorkflowPermissions) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("default_workflow_permissions")
+		s.DefaultWorkflowPermissions.Encode(e)
+	}
+	{
+		e.FieldStart("can_approve_pull_request_reviews")
+		s.CanApprovePullRequestReviews.Encode(e)
+	}
+}
+
+var jsonFieldsNameOfActionsGetDefaultWorkflowPermissions = [2]string{
+	0: "default_workflow_permissions",
+	1: "can_approve_pull_request_reviews",
+}
+
+// Decode decodes ActionsGetDefaultWorkflowPermissions from json.
+func (s *ActionsGetDefaultWorkflowPermissions) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ActionsGetDefaultWorkflowPermissions to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "default_workflow_permissions":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				if err := s.DefaultWorkflowPermissions.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"default_workflow_permissions\"")
+			}
+		case "can_approve_pull_request_reviews":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				if err := s.CanApprovePullRequestReviews.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"can_approve_pull_request_reviews\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ActionsGetDefaultWorkflowPermissions")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000011,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfActionsGetDefaultWorkflowPermissions) {
+					name = jsonFieldsNameOfActionsGetDefaultWorkflowPermissions[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ActionsGetDefaultWorkflowPermissions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ActionsGetDefaultWorkflowPermissions) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -2184,6 +2373,86 @@ func (s *ActionsReRunWorkflowReq) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *ActionsReRunWorkflowReq) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ActionsSetDefaultWorkflowPermissions) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ActionsSetDefaultWorkflowPermissions) encodeFields(e *jx.Encoder) {
+	{
+		if s.DefaultWorkflowPermissions.Set {
+			e.FieldStart("default_workflow_permissions")
+			s.DefaultWorkflowPermissions.Encode(e)
+		}
+	}
+	{
+		if s.CanApprovePullRequestReviews.Set {
+			e.FieldStart("can_approve_pull_request_reviews")
+			s.CanApprovePullRequestReviews.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfActionsSetDefaultWorkflowPermissions = [2]string{
+	0: "default_workflow_permissions",
+	1: "can_approve_pull_request_reviews",
+}
+
+// Decode decodes ActionsSetDefaultWorkflowPermissions from json.
+func (s *ActionsSetDefaultWorkflowPermissions) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ActionsSetDefaultWorkflowPermissions to nil")
+	}
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "default_workflow_permissions":
+			if err := func() error {
+				s.DefaultWorkflowPermissions.Reset()
+				if err := s.DefaultWorkflowPermissions.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"default_workflow_permissions\"")
+			}
+		case "can_approve_pull_request_reviews":
+			if err := func() error {
+				s.CanApprovePullRequestReviews.Reset()
+				if err := s.CanApprovePullRequestReviews.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"can_approve_pull_request_reviews\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ActionsSetDefaultWorkflowPermissions")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ActionsSetDefaultWorkflowPermissions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ActionsSetDefaultWorkflowPermissions) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -56152,6 +56421,105 @@ func (s OptAPIOverviewSSHKeyFingerprints) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptAPIOverviewSSHKeyFingerprints) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ActionsCanApprovePullRequestReviews as json.
+func (o OptActionsCanApprovePullRequestReviews) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ActionsCanApprovePullRequestReviews from json.
+func (o *OptActionsCanApprovePullRequestReviews) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptActionsCanApprovePullRequestReviews to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptActionsCanApprovePullRequestReviews) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptActionsCanApprovePullRequestReviews) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ActionsDefaultWorkflowPermissions as json.
+func (o OptActionsDefaultWorkflowPermissions) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes ActionsDefaultWorkflowPermissions from json.
+func (o *OptActionsDefaultWorkflowPermissions) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptActionsDefaultWorkflowPermissions to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptActionsDefaultWorkflowPermissions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptActionsDefaultWorkflowPermissions) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ActionsSetDefaultWorkflowPermissions as json.
+func (o OptActionsSetDefaultWorkflowPermissions) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes ActionsSetDefaultWorkflowPermissions from json.
+func (o *OptActionsSetDefaultWorkflowPermissions) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptActionsSetDefaultWorkflowPermissions to nil")
+	}
+	o.Set = true
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptActionsSetDefaultWorkflowPermissions) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptActionsSetDefaultWorkflowPermissions) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

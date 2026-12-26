@@ -128,3 +128,25 @@ func TestActionsRerunsReadBackAcrossAPIs(t *testing.T) {
 		}
 	}
 }
+
+// TestWorkflowPermissionsReadBack (card 325): what a workflow's token may do by default, set
+// of an organisation and then of a repository, in each REST version. GraphQL has none of it.
+func TestWorkflowPermissionsReadBack(t *testing.T) {
+	t.Parallel()
+	w := newActionsWriter(t)
+	w.en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-org","login":"owen","scopes":["admin:org","repo"]}}`)
+	owner := world.Viewer{Kind: "an owner with admin:org", Login: world.Owner, Token: "owen-org"}
+	for i, version := range []string{"2022-11-28", "2026-03-10"} {
+		body := []string{`{"default_workflow_permissions":"write","can_approve_pull_request_reviews":true}`, `{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}`}[i]
+		for _, of := range []string{"/orgs/" + world.Org, "/repos/" + world.RepoAPI} {
+			path := of + "/actions/permissions/workflow"
+			if r := w.cl.send(http.MethodPut, path, owner.Token, version, body); r.status != http.StatusNoContent {
+				t.Fatalf("PUT %s: %d %s", path, r.status, r.raw)
+			}
+			got := obj(w.cl.get(owner, path).body)
+			if want := i == 0; got["can_approve_pull_request_reviews"] != want || (got["default_workflow_permissions"] == "write") != want {
+				t.Errorf("%s in %s: %v after %s", path, version, got, body)
+			}
+		}
+	}
+}

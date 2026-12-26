@@ -1,0 +1,877 @@
+[
+  {
+    "command": "ping",
+    "method": "GET",
+    "url": "/-/ping"
+  },
+  {
+    "command": "whoami",
+    "method": "GET",
+    "url": "/-/whoami"
+  },
+  {
+    "command": "logout",
+    "method": "DELETE",
+    "url": "/-/user/token/a-token"
+  },
+  {
+    "command": "view web",
+    "method": "GET",
+    "url": "/web"
+  },
+  {
+    "command": "view @acme/web@1.0.0 --json",
+    "method": "GET",
+    "url": "/@acme%2fweb"
+  },
+  {
+    "command": "search site --searchlimit=3",
+    "method": "GET",
+    "url": "/-/v1/search?text=site&size=3&from=0&quality=0.65&popularity=0.98&maintenance=0.5"
+  },
+  {
+    "command": "dist-tag ls web",
+    "method": "GET",
+    "url": "/-/package/web/dist-tags"
+  },
+  {
+    "command": "dist-tag add @acme/web@1.0.0 next",
+    "method": "GET",
+    "url": "/-/package/@acme%2fweb/dist-tags"
+  },
+  {
+    "command": "dist-tag add @acme/web@1.0.0 next",
+    "method": "PUT",
+    "url": "/-/package/@acme%2fweb/dist-tags/next",
+    "body": "1.0.0"
+  },
+  {
+    "command": "dist-tag rm web beta",
+    "method": "GET",
+    "url": "/-/package/web/dist-tags"
+  },
+  {
+    "command": "dist-tag rm web beta",
+    "method": "DELETE",
+    "url": "/-/package/web/dist-tags/beta"
+  },
+  {
+    "command": "deprecate web@1.0.0 old",
+    "method": "GET",
+    "url": "/web?write=true"
+  },
+  {
+    "command": "deprecate web@1.0.0 old",
+    "method": "PUT",
+    "url": "/web",
+    "body": {
+      "_id": "web",
+      "_rev": "3-00000000000000000000000000000000",
+      "dist-tags": {
+        "beta": "0.9.0",
+        "latest": "1.0.0"
+      },
+      "maintainers": [
+        {
+          "email": "ann@example.org",
+          "name": "ann"
+        },
+        {
+          "email": "cy@example.org",
+          "name": "cy"
+        }
+      ],
+      "name": "web",
+      "time": {
+        "0.9.0": "2026-01-02T03:04:05.000Z",
+        "1.0.0": "2026-01-02T03:04:05.000Z",
+        "created": "2026-01-02T03:04:05.000Z",
+        "modified": "2026-01-02T03:04:05.000Z"
+      },
+      "versions": {
+        "0.9.0": {
+          "_id": "web@0.9.0",
+          "_npmUser": {
+            "email": "ann@example.org",
+            "name": "ann"
+          },
+          "dist": {
+            "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+            "shasum": "0000000000000000000000000000000000000000",
+            "signatures": [
+              {
+                "keyid": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "sig": "x"
+              }
+            ],
+            "tarball": "http://TWIN/web/-/web-0.9.0.tgz"
+          },
+          "maintainers": [
+            {
+              "email": "ann@example.org",
+              "name": "ann"
+            }
+          ],
+          "name": "web",
+          "version": "0.9.0"
+        },
+        "1.0.0": {
+          "_id": "web@1.0.0",
+          "_npmUser": {
+            "email": "ann@example.org",
+            "name": "ann"
+          },
+          "deprecated": "old",
+          "dist": {
+            "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+            "shasum": "0000000000000000000000000000000000000000",
+            "signatures": [
+              {
+                "keyid": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "sig": "x"
+              }
+            ],
+            "tarball": "http://TWIN/web/-/web-1.0.0.tgz"
+          },
+          "maintainers": [
+            {
+              "email": "ann@example.org",
+              "name": "ann"
+            }
+          ],
+          "name": "web",
+          "version": "1.0.0"
+        }
+      }
+    }
+  },
+  {
+    "command": "deprecate web@1.0.0 ",
+    "method": "GET",
+    "url": "/web?write=true"
+  },
+  {
+    "command": "deprecate web@1.0.0 ",
+    "method": "PUT",
+    "url": "/web",
+    "body": {
+      "_id": "web",
+      "_rev": "3-00000000000000000000000000000000",
+      "dist-tags": {
+        "beta": "0.9.0",
+        "latest": "1.0.0"
+      },
+      "maintainers": [
+        {
+          "email": "ann@example.org",
+          "name": "ann"
+        },
+        {
+          "email": "cy@example.org",
+          "name": "cy"
+        }
+      ],
+      "name": "web",
+      "time": {
+        "0.9.0": "2026-01-02T03:04:05.000Z",
+        "1.0.0": "2026-01-02T03:04:05.000Z",
+        "created": "2026-01-02T03:04:05.000Z",
+        "modified": "2026-01-02T03:04:05.000Z"
+      },
+      "versions": {
+        "0.9.0": {
+          "_id": "web@0.9.0",
+          "_npmUser": {
+            "email": "ann@example.org",
+            "name": "ann"
+          },
+          "dist": {
+            "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+            "shasum": "0000000000000000000000000000000000000000",
+            "signatures": [
+              {
+                "keyid": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "sig": "x"
+              }
+            ],
+            "tarball": "http://TWIN/web/-/web-0.9.0.tgz"
+          },
+          "maintainers": [
+            {
+              "email": "ann@example.org",
+              "name": "ann"
+            }
+          ],
+          "name": "web",
+          "version": "0.9.0"
+        },
+        "1.0.0": {
+          "_id": "web@1.0.0",
+          "_npmUser": {
+            "email": "ann@example.org",
+            "name": "ann"
+          },
+          "deprecated": "",
+          "dist": {
+            "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+            "shasum": "0000000000000000000000000000000000000000",
+            "signatures": [
+              {
+                "keyid": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "sig": "x"
+              }
+            ],
+            "tarball": "http://TWIN/web/-/web-1.0.0.tgz"
+          },
+          "maintainers": [
+            {
+              "email": "ann@example.org",
+              "name": "ann"
+            }
+          ],
+          "name": "web",
+          "version": "1.0.0"
+        }
+      }
+    }
+  },
+  {
+    "command": "unpublish web@1.0.0 --force",
+    "method": "GET",
+    "url": "/web?write=true"
+  },
+  {
+    "command": "unpublish web@1.0.0 --force",
+    "method": "GET",
+    "url": "/web?write=true"
+  },
+  {
+    "command": "unpublish web@1.0.0 --force",
+    "method": "PUT",
+    "url": "/web/-rev/3-00000000000000000000000000000000",
+    "body": {
+      "_id": "web",
+      "_rev": "3-00000000000000000000000000000000",
+      "dist-tags": {
+        "beta": "0.9.0",
+        "latest": "0.9.0"
+      },
+      "maintainers": [
+        {
+          "email": "ann@example.org",
+          "name": "ann"
+        },
+        {
+          "email": "cy@example.org",
+          "name": "cy"
+        }
+      ],
+      "name": "web",
+      "time": {
+        "0.9.0": "2026-01-02T03:04:05.000Z",
+        "1.0.0": "2026-01-02T03:04:05.000Z",
+        "created": "2026-01-02T03:04:05.000Z",
+        "modified": "2026-01-02T03:04:05.000Z"
+      },
+      "versions": {
+        "0.9.0": {
+          "_id": "web@0.9.0",
+          "_npmUser": {
+            "email": "ann@example.org",
+            "name": "ann"
+          },
+          "dist": {
+            "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+            "shasum": "0000000000000000000000000000000000000000",
+            "signatures": [
+              {
+                "keyid": "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+                "sig": "x"
+              }
+            ],
+            "tarball": "http://TWIN/web/-/web-0.9.0.tgz"
+          },
+          "maintainers": [
+            {
+              "email": "ann@example.org",
+              "name": "ann"
+            }
+          ],
+          "name": "web",
+          "version": "0.9.0"
+        }
+      }
+    }
+  },
+  {
+    "command": "unpublish web@1.0.0 --force",
+    "method": "GET",
+    "url": "/web?write=true"
+  },
+  {
+    "command": "unpublish web@1.0.0 --force",
+    "method": "DELETE",
+    "url": "/web/-/web-1.0.0.tgz/-rev/3-00000000000000000000000000000000"
+  },
+  {
+    "command": "unpublish @acme/web --force",
+    "method": "GET",
+    "url": "/@acme%2fweb?write=true"
+  },
+  {
+    "command": "unpublish @acme/web --force",
+    "method": "GET",
+    "url": "/@acme%2fweb?write=true"
+  },
+  {
+    "command": "unpublish @acme/web --force",
+    "method": "DELETE",
+    "url": "/@acme%2fweb/-rev/3-00000000000000000000000000000000"
+  },
+  {
+    "command": "owner ls web",
+    "method": "GET",
+    "url": "/web"
+  },
+  {
+    "command": "owner add bo web",
+    "method": "GET",
+    "url": "/-/user/org.couchdb.user:bo"
+  },
+  {
+    "command": "owner add bo web",
+    "method": "GET",
+    "url": "/web"
+  },
+  {
+    "command": "owner add bo web",
+    "method": "PUT",
+    "url": "/web/-rev/3-00000000000000000000000000000000",
+    "body": {
+      "_id": "web",
+      "_rev": "3-00000000000000000000000000000000",
+      "maintainers": [
+        {
+          "email": "ann@example.org",
+          "name": "ann"
+        },
+        {
+          "email": "cy@example.org",
+          "name": "cy"
+        },
+        {
+          "email": "user@example.org",
+          "name": "bo"
+        }
+      ]
+    }
+  },
+  {
+    "command": "owner rm ann @acme/web",
+    "method": "GET",
+    "url": "/-/user/org.couchdb.user:ann"
+  },
+  {
+    "command": "owner rm ann @acme/web",
+    "method": "GET",
+    "url": "/@acme%2fweb"
+  },
+  {
+    "command": "owner rm ann @acme/web",
+    "method": "PUT",
+    "url": "/@acme%2fweb/-rev/3-00000000000000000000000000000000",
+    "body": {
+      "_id": "web",
+      "_rev": "3-00000000000000000000000000000000",
+      "maintainers": [
+        {
+          "email": "cy@example.org",
+          "name": "cy"
+        }
+      ]
+    }
+  },
+  {
+    "command": "access list packages ann",
+    "method": "GET",
+    "url": "/-/org/ann/package"
+  },
+  {
+    "command": "access list packages @acme",
+    "method": "GET",
+    "url": "/-/org/acme/package"
+  },
+  {
+    "command": "access list packages @acme:dev",
+    "method": "GET",
+    "url": "/-/team/acme/dev/package"
+  },
+  {
+    "command": "access list collaborators @acme/web",
+    "method": "GET",
+    "url": "/-/package/@acme%2fweb/collaborators"
+  },
+  {
+    "command": "access get status @acme/web",
+    "method": "GET",
+    "url": "/-/package/@acme%2fweb/visibility"
+  },
+  {
+    "command": "access set status=private @acme/web",
+    "method": "POST",
+    "url": "/-/package/@acme%2fweb/access",
+    "body": {
+      "access": "restricted"
+    }
+  },
+  {
+    "command": "access set status=private @acme/web",
+    "method": "GET",
+    "url": "/-/package/@acme%2fweb/visibility"
+  },
+  {
+    "command": "access set status=public @acme/web",
+    "method": "POST",
+    "url": "/-/package/@acme%2fweb/access",
+    "body": {
+      "access": "public"
+    }
+  },
+  {
+    "command": "access set status=public @acme/web",
+    "method": "GET",
+    "url": "/-/package/@acme%2fweb/visibility"
+  },
+  {
+    "command": "access set mfa=automation @acme/web",
+    "method": "POST",
+    "url": "/-/package/@acme%2fweb/access",
+    "body": {
+      "automation_token_overrides_tfa": true,
+      "publish_requires_tfa": true
+    }
+  },
+  {
+    "command": "access grant read-write @acme:dev @acme/web",
+    "method": "PUT",
+    "url": "/-/team/acme/dev/package",
+    "body": {
+      "package": "@acme/web",
+      "permissions": "read-write"
+    }
+  },
+  {
+    "command": "access revoke @acme:dev @acme/web",
+    "method": "DELETE",
+    "url": "/-/team/acme/dev/package",
+    "body": {
+      "package": "@acme/web"
+    }
+  },
+  {
+    "command": "org ls acme",
+    "method": "GET",
+    "url": "/-/org/acme/user"
+  },
+  {
+    "command": "org set acme bo developer",
+    "method": "PUT",
+    "url": "/-/org/acme/user",
+    "body": {
+      "role": "developer",
+      "user": "bo"
+    }
+  },
+  {
+    "command": "org rm acme bo",
+    "method": "DELETE",
+    "url": "/-/org/acme/user",
+    "body": {
+      "user": "bo"
+    }
+  },
+  {
+    "command": "org rm acme bo",
+    "method": "GET",
+    "url": "/-/org/acme/user"
+  },
+  {
+    "command": "team create @acme:ops",
+    "method": "PUT",
+    "url": "/-/org/acme/team",
+    "body": {
+      "name": "ops"
+    }
+  },
+  {
+    "command": "team destroy @acme:ops",
+    "method": "DELETE",
+    "url": "/-/team/acme/ops"
+  },
+  {
+    "command": "team add @acme:ops bo",
+    "method": "PUT",
+    "url": "/-/team/acme/ops/user",
+    "body": {
+      "user": "bo"
+    }
+  },
+  {
+    "command": "team rm @acme:ops bo",
+    "method": "DELETE",
+    "url": "/-/team/acme/ops/user",
+    "body": {
+      "user": "bo"
+    }
+  },
+  {
+    "command": "team ls @acme",
+    "method": "GET",
+    "url": "/-/org/acme/team?format=cli"
+  },
+  {
+    "command": "team ls @acme:ops",
+    "method": "GET",
+    "url": "/-/team/acme/ops/user?format=cli"
+  },
+  {
+    "command": "token list",
+    "method": "GET",
+    "url": "/-/npm/v1/tokens"
+  },
+  {
+    "command": "token revoke a1b2c3",
+    "method": "GET",
+    "url": "/-/npm/v1/tokens"
+  },
+  {
+    "command": "token revoke a1b2c3",
+    "method": "DELETE",
+    "url": "/-/npm/v1/tokens/token/a1b2c3-a-key-of-the-tests"
+  },
+  {
+    "command": "token create --name=ci --password=secret --token-description=CI --packages=web --scopes=@acme --orgs=acme --packages-and-scopes-permission=read-write-stage-only --orgs-permission=read-only --expires=7 --cidr=192.0.2.0/24 --bypass-2fa",
+    "method": "POST",
+    "url": "/-/npm/v1/tokens",
+    "body": {
+      "bypass_2fa": true,
+      "cidr_whitelist": ["192.0.2.0/24"],
+      "description": "CI",
+      "expires": 7,
+      "name": "ci",
+      "orgs": ["acme"],
+      "orgs_permission": "read-only",
+      "packages": ["web"],
+      "password": "secret",
+      "scopes": ["@acme"]
+    }
+  },
+  {
+    "command": "token create --name=all --password=secret --packages-all --packages-and-scopes-permission=read-write",
+    "method": "POST",
+    "url": "/-/npm/v1/tokens",
+    "body": {
+      "name": "all",
+      "packages_all": true,
+      "packages_and_scopes_permission": "read-write",
+      "password": "secret"
+    }
+  },
+  {
+    "command": "profile get",
+    "method": "GET",
+    "url": "/-/npm/v1/user"
+  },
+  {
+    "command": "profile set fullname Ann",
+    "method": "GET",
+    "url": "/-/npm/v1/user"
+  },
+  {
+    "command": "profile set fullname Ann",
+    "method": "POST",
+    "url": "/-/npm/v1/user",
+    "body": {
+      "fullname": "Ann"
+    }
+  },
+  {
+    "command": "star web",
+    "method": "GET",
+    "url": "/-/whoami"
+  },
+  {
+    "command": "star web",
+    "method": "GET",
+    "url": "/web?write=true"
+  },
+  {
+    "command": "star web",
+    "method": "PUT",
+    "url": "/web",
+    "body": {
+      "_id": "web",
+      "_rev": "3-00000000000000000000000000000000",
+      "users": {
+        "ann": true
+      }
+    }
+  },
+  {
+    "command": "unstar web",
+    "method": "GET",
+    "url": "/-/whoami"
+  },
+  {
+    "command": "unstar web",
+    "method": "GET",
+    "url": "/web?write=true"
+  },
+  {
+    "command": "unstar web",
+    "method": "PUT",
+    "url": "/web",
+    "body": {
+      "_id": "web",
+      "_rev": "3-00000000000000000000000000000000",
+      "users": {}
+    }
+  },
+  {
+    "command": "stars ann",
+    "method": "GET",
+    "url": "/-/_view/starredByUser?key=%22ann%22"
+  },
+  {
+    "command": "stage list",
+    "method": "GET",
+    "url": "/-/stage?page=0&perPage=100"
+  },
+  {
+    "command": "stage list web",
+    "method": "GET",
+    "url": "/-/stage?page=0&perPage=100&package=web"
+  },
+  {
+    "command": "stage view 1de6f3db-2ed9-4d72-b3dd-8f0e2b474a2f",
+    "method": "GET",
+    "url": "/-/stage/1de6f3db-2ed9-4d72-b3dd-8f0e2b474a2f"
+  },
+  {
+    "command": "stage approve 1de6f3db-2ed9-4d72-b3dd-8f0e2b474a2f",
+    "method": "POST",
+    "url": "/-/stage/1de6f3db-2ed9-4d72-b3dd-8f0e2b474a2f/approve"
+  },
+  {
+    "command": "stage reject 1de6f3db-2ed9-4d72-b3dd-8f0e2b474a2f",
+    "method": "DELETE",
+    "url": "/-/stage/1de6f3db-2ed9-4d72-b3dd-8f0e2b474a2f"
+  },
+  {
+    "command": "stage download 1de6f3db-2ed9-4d72-b3dd-8f0e2b474a2f",
+    "method": "GET",
+    "url": "/-/stage/1de6f3db-2ed9-4d72-b3dd-8f0e2b474a2f/tarball"
+  },
+  {
+    "command": "trust list web",
+    "method": "GET",
+    "url": "/-/package/web/trust"
+  },
+  {
+    "command": "trust revoke web --id=12345678-1234-1234-1234-123456789abc",
+    "method": "DELETE",
+    "url": "/-/package/web/trust/12345678-1234-1234-1234-123456789abc"
+  },
+  {
+    "command": "trust github web --file=release.yml --repository=acme/web --environment=production --allow-publish --allow-stage-publish --yes",
+    "method": "POST",
+    "url": "/-/package/web/trust",
+    "body": [
+      {
+        "claims": {
+          "environment": "production",
+          "repository": "acme/web",
+          "workflow_ref": {
+            "file": "release.yml"
+          }
+        },
+        "permissions": ["createPackage", "createStagedPackage"],
+        "type": "github"
+      }
+    ]
+  },
+  {
+    "command": "publish",
+    "method": "GET",
+    "url": "/web"
+  },
+  {
+    "command": "publish",
+    "method": "PUT",
+    "url": "/web",
+    "body": {
+      "_attachments": {
+        "web-1.1.0.tgz": {
+          "content_type": "application/octet-stream",
+          "data": "H4sIAAAAAAAC/+2SwQ6CMAyG9yhLzwQ7kR24efTgzZvxMGAxEx1kQ4khvLsF4s0jMZrsu/ztn7ZpkzaqqNRZr5pZ44uvLVsYRJSI/JM/IuSasySVKISUuOGMgjRJSdkXuPtWOVplgSNxPPKtf0IPVt00ZNDpHCJ4aOdNbSkXsYiRnFL7wpmmnd0t96bVZF9Noa0fG/e7A+WVfna1Kz1kR5hKThHkhlr6afI0n54LhoEFAoFA4Ad4Afmxxb0ACAAA",
+          "length": 192
+        }
+      },
+      "_id": "web",
+      "access": null,
+      "description": "A site",
+      "dist-tags": {
+        "latest": "1.1.0"
+      },
+      "name": "web",
+      "versions": {
+        "1.1.0": {
+          "_id": "web@1.1.0",
+          "_nodeVersion": "24.22.3",
+          "_npmVersion": "11.19.1",
+          "bin": {
+            "web": "web.js"
+          },
+          "description": "A site",
+          "dist": {
+            "integrity": "sha512-5HScerO8uAHmk/48565oqbzES3f9nQlm4AoEP3fzakRxe/AqhlUFd0kmtJDT8okzWJUJfpoTfkSxmIcfvlb7UQ==",
+            "shasum": "4d26b173600705a6c13b74684acf871678583bb6",
+            "tarball": "http://TWIN/web/-/web-1.1.0.tgz"
+          },
+          "keywords": ["site"],
+          "license": "MIT",
+          "name": "web",
+          "readme": "ERROR: No README data found!",
+          "version": "1.1.0"
+        }
+      }
+    }
+  },
+  {
+    "command": "publish --access=public --tag=next",
+    "method": "GET",
+    "url": "/@acme%2fweb"
+  },
+  {
+    "command": "publish --access=public --tag=next",
+    "method": "PUT",
+    "url": "/@acme%2fweb",
+    "body": {
+      "_attachments": {
+        "@acme/web-1.1.0.tgz": {
+          "content_type": "application/octet-stream",
+          "data": "H4sIAAAAAAAC/ytITM5OTE/VL4DQelnF+XkMVAYGBgZmBgYK2MTBwMRMgcHY1MzA0NDMzMBEgQHIMDUGihkw0AGUFpckFgGdQgVPGoA8CaOHCKhWykvMTVWyUnJITM5N1S9PTVLSUSpLLSrOzM8DihrqGeoZKNUyjIJRMApGwSgYZgAAbtTiMQAIAAA=",
+          "length": 140
+        }
+      },
+      "_id": "@acme/web",
+      "access": "public",
+      "dist-tags": {
+        "next": "1.1.0"
+      },
+      "name": "@acme/web",
+      "versions": {
+        "1.1.0": {
+          "_id": "@acme/web@1.1.0",
+          "_nodeVersion": "24.22.3",
+          "_npmVersion": "11.19.1",
+          "dist": {
+            "integrity": "sha512-An8sXTWGGQvmWffaULuE34R2IVVirU26ZZUUYYvC30BtkeNmzZegw4/02xwTW/yFY2S5Aflwz2soGmB4spGnSQ==",
+            "shasum": "38d6a984e826abd2b228d29ae042562de9d5b7ad",
+            "tarball": "http://TWIN/@acme/web/-/@acme/web-1.1.0.tgz"
+          },
+          "name": "@acme/web",
+          "readme": "ERROR: No README data found!",
+          "version": "1.1.0"
+        }
+      }
+    }
+  },
+  {
+    "command": "publish --access=restricted",
+    "method": "GET",
+    "url": "/@acme%2fweb"
+  },
+  {
+    "command": "publish --access=restricted",
+    "method": "PUT",
+    "url": "/@acme%2fweb",
+    "body": {
+      "_attachments": {
+        "@acme/web-1.1.0.tgz": {
+          "content_type": "application/octet-stream",
+          "data": "H4sIAAAAAAAC/ytITM5OTE/VL4DQelnF+XkMVAYGBgZmBgYK2MTBwMRMgcHY1MzA0NDMzMBEgQHIMDUGihkw0AGUFpckFgGdQgVPGoA8CaOHCKhWykvMTVWyUnJITM5N1S9PTVLSUSpLLSrOzM8DihrqGeoZKNUyjIJRMApGwSgYZgAAbtTiMQAIAAA=",
+          "length": 140
+        }
+      },
+      "_id": "@acme/web",
+      "access": "restricted",
+      "dist-tags": {
+        "latest": "1.1.0"
+      },
+      "name": "@acme/web",
+      "versions": {
+        "1.1.0": {
+          "_id": "@acme/web@1.1.0",
+          "_nodeVersion": "24.22.3",
+          "_npmVersion": "11.19.1",
+          "dist": {
+            "integrity": "sha512-An8sXTWGGQvmWffaULuE34R2IVVirU26ZZUUYYvC30BtkeNmzZegw4/02xwTW/yFY2S5Aflwz2soGmB4spGnSQ==",
+            "shasum": "38d6a984e826abd2b228d29ae042562de9d5b7ad",
+            "tarball": "http://TWIN/@acme/web/-/@acme/web-1.1.0.tgz"
+          },
+          "name": "@acme/web",
+          "readme": "ERROR: No README data found!",
+          "version": "1.1.0"
+        }
+      }
+    }
+  },
+  {
+    "command": "stage publish",
+    "method": "GET",
+    "url": "/web"
+  },
+  {
+    "command": "stage publish",
+    "method": "POST",
+    "url": "/-/stage/package/web",
+    "body": {
+      "_attachments": {
+        "web-1.1.0.tgz": {
+          "content_type": "application/octet-stream",
+          "data": "H4sIAAAAAAAC/+2SwQ6CMAyG9yhLzwQ7kR24efTgzZvxMGAxEx1kQ4khvLsF4s0jMZrsu/ztn7ZpkzaqqNRZr5pZ44uvLVsYRJSI/JM/IuSasySVKISUuOGMgjRJSdkXuPtWOVplgSNxPPKtf0IPVt00ZNDpHCJ4aOdNbSkXsYiRnFL7wpmmnd0t96bVZF9Noa0fG/e7A+WVfna1Kz1kR5hKThHkhlr6afI0n54LhoEFAoFA4Ad4Afmxxb0ACAAA",
+          "length": 192
+        }
+      },
+      "_id": "web",
+      "access": null,
+      "description": "A site",
+      "dist-tags": {
+        "latest": "1.1.0"
+      },
+      "name": "web",
+      "versions": {
+        "1.1.0": {
+          "_id": "web@1.1.0",
+          "_nodeVersion": "24.22.3",
+          "_npmVersion": "11.19.1",
+          "bin": {
+            "web": "web.js"
+          },
+          "description": "A site",
+          "dist": {
+            "integrity": "sha512-5HScerO8uAHmk/48565oqbzES3f9nQlm4AoEP3fzakRxe/AqhlUFd0kmtJDT8okzWJUJfpoTfkSxmIcfvlb7UQ==",
+            "shasum": "4d26b173600705a6c13b74684acf871678583bb6",
+            "tarball": "http://TWIN/web/-/web-1.1.0.tgz"
+          },
+          "keywords": ["site"],
+          "license": "MIT",
+          "name": "web",
+          "readme": "ERROR: No README data found!",
+          "version": "1.1.0"
+        }
+      }
+    }
+  }
+]

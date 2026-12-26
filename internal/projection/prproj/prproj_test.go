@@ -109,7 +109,7 @@ func (w *twin) replay(events []eventlog.Event, after func(i int, ev eventlog.Eve
 		defer func() { w.after = nil }()
 	}
 	for _, ev := range events {
-		got, err := w.log.Append(eventlog.Draft{Actor: ev.Actor, At: ev.At, Payload: ev.Payload})
+		got, err := w.log.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload})
 		if err != nil {
 			w.t.Fatalf("event %d (%s by %s): %v", ev.Seq, ev.Type(), ev.Actor, err)
 		}

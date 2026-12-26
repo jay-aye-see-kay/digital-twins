@@ -28,7 +28,7 @@ runs() { grep -qF "[gen:$1] \$ go generate" <<<"$2"; }
 skips() { grep -qF "[gen:$1] sources up-to-date, skipping" <<<"$2"; }
 
 # expect FILE TASKS: after touching FILE, gen re-runs exactly the skippable
-# generators in TASKS (rest, graphql, webhooks, buildkite, several or none), and they change nothing.
+# generators in TASKS (rest, graphql, webhooks, buildkite, npm, several or none), and they change nothing.
 expect() {
   local file=$1 want=$2 out task
   [ -e "$file" ] || {
@@ -40,7 +40,7 @@ expect() {
     fail "gen failed after touching $file: $out"
     return
   }
-  for task in rest graphql webhooks buildkite; do
+  for task in rest graphql webhooks buildkite npm; do
     case " $want " in
     *" $task "*) runs "$task" "$out" || fail "touching $file doesn't re-run gen:$task" ;;
     *) skips "$task" "$out" || fail "touching $file re-runs gen:$task" ;;
@@ -64,7 +64,7 @@ echo "== a second gen skips them all and changes no mtime"
 touch "$marker"
 start=$SECONDS
 out=$("${MISE[@]}" gen 2>&1)
-for task in rest graphql webhooks buildkite; do
+for task in rest graphql webhooks buildkite npm; do
   skips "$task" "$out" || fail "a second gen doesn't skip gen:$task: $out"
 done
 changed=$(find . -path ./.git -prune -o -type f -newer "$marker" -print)
@@ -99,8 +99,14 @@ expect internal/buildkite/rest/openapi.json buildkite
 expect internal/buildkite/rest/routes_gen.go buildkite
 expect internal/buildkite/rest/bodies_gen.go buildkite
 expect internal/buildkite/rest/oas/oas_router_gen.go buildkite
-expect go.mod "rest graphql webhooks buildkite"
-expect internal/genfile/genfile.go "rest graphql webhooks buildkite"
+expect specs/npm/npm.json npm
+expect specs/npm/ours.yaml npm
+expect internal/npm/spec/spec.go npm
+expect internal/npm/route/gen/main.go npm
+expect internal/npm/route/routes_gen.go npm
+expect internal/restdesc/restdesc.go "buildkite npm"
+expect go.mod "rest graphql webhooks buildkite npm"
+expect internal/genfile/genfile.go "rest graphql webhooks buildkite npm"
 expect internal/genfile/sortmaps/main.go "rest buildkite"
 # Read by the tests, not by the generator.
 expect internal/webhook/webhooktest/omitted.txt ""

@@ -185,7 +185,7 @@ func (p WorkflowRunLogsDeleted) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: %w: %d", eventlog.ErrInvalid, ErrWorkflowRunLogsLater, p.Run)
 	}
 	for _, id := range s.runs {
-		if !cs.runs[id].logs.deleted {
+		if run := cs.runs[id]; run.job != 0 && !run.logs.deleted {
 			return nil
 		}
 	}
@@ -195,6 +195,8 @@ func (p WorkflowRunLogsDeleted) check(d *Domain, ev eventlog.Event) error {
 func (p WorkflowRunLogsDeleted) apply(d *Domain, _ eventlog.Event) {
 	cs := d.state(p.Repo).checks()
 	for _, id := range cs.suite[cs.workflowRuns[p.Run]].runs {
-		cs.runs[id].logs = jobLogs{deleted: true}
+		if run := cs.runs[id]; run.job != 0 {
+			run.logs = jobLogs{deleted: true}
+		}
 	}
 }

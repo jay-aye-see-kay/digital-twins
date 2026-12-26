@@ -25,6 +25,10 @@ type ActionsReRunJobForWorkflowRunRes interface {
 	actionsReRunJobForWorkflowRunRes()
 }
 
+type ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes interface {
+	actionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes()
+}
+
 type ActivityCheckRepoIsStarredByAuthenticatedUserRes interface {
 	activityCheckRepoIsStarredByAuthenticatedUserRes()
 }

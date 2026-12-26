@@ -1477,6 +1477,156 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 							}
 
+						case 's': // Prefix: "services"
+
+							if l := len("services"); len(elem) >= l && elem[0:l] == "services" {
+								elem = elem[l:]
+							} else {
+								break
+							}
+
+							if len(elem) == 0 {
+								switch r.Method {
+								case "GET":
+									s.handleNotificationServicesListNotificationServicesRequest([1]string{
+										args[0],
+									}, elemIsEscaped, w, r)
+								case "POST":
+									s.handleNotificationServicesCreateNotificationServiceRequest([1]string{
+										args[0],
+									}, elemIsEscaped, w, r)
+								default:
+									s.notAllowed(w, r, notAllowedParams{
+										allowedMethods: "GET,POST",
+										allowedHeaders: nil,
+										acceptPost:     "",
+										acceptPatch:    "",
+									})
+								}
+
+								return
+							}
+							switch elem[0] {
+							case '/': // Prefix: "/"
+
+								if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								// Param: "uuid"
+								// Match until "/"
+								idx := strings.IndexByte(elem, '/')
+								if idx < 0 {
+									idx = len(elem)
+								}
+								args[1] = elem[:idx]
+								elem = elem[idx:]
+
+								if len(elem) == 0 {
+									switch r.Method {
+									case "DELETE":
+										s.handleNotificationServicesDeleteNotificationServiceRequest([2]string{
+											args[0],
+											args[1],
+										}, elemIsEscaped, w, r)
+									case "GET":
+										s.handleNotificationServicesGetNotificationServiceRequest([2]string{
+											args[0],
+											args[1],
+										}, elemIsEscaped, w, r)
+									case "PATCH":
+										s.handleNotificationServicesUpdateNotificationServiceRequest([2]string{
+											args[0],
+											args[1],
+										}, elemIsEscaped, w, r)
+									default:
+										s.notAllowed(w, r, notAllowedParams{
+											allowedMethods: "DELETE,GET,PATCH",
+											allowedHeaders: nil,
+											acceptPost:     "",
+											acceptPatch:    "",
+										})
+									}
+
+									return
+								}
+								switch elem[0] {
+								case '/': // Prefix: "/"
+
+									if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										break
+									}
+									switch elem[0] {
+									case 'd': // Prefix: "disable"
+
+										if l := len("disable"); len(elem) >= l && elem[0:l] == "disable" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch r.Method {
+											case "PUT":
+												s.handleNotificationServicesDisableNotificationServiceRequest([2]string{
+													args[0],
+													args[1],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "PUT",
+													allowedHeaders: nil,
+													acceptPost:     "",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+
+									case 'e': // Prefix: "enable"
+
+										if l := len("enable"); len(elem) >= l && elem[0:l] == "enable" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch r.Method {
+											case "PUT":
+												s.handleNotificationServicesEnableNotificationServiceRequest([2]string{
+													args[0],
+													args[1],
+												}, elemIsEscaped, w, r)
+											default:
+												s.notAllowed(w, r, notAllowedParams{
+													allowedMethods: "PUT",
+													allowedHeaders: nil,
+													acceptPost:     "",
+													acceptPatch:    "",
+												})
+											}
+
+											return
+										}
+
+									}
+
+								}
+
+							}
+
 						}
 
 					}
@@ -2906,6 +3056,158 @@ func (s *Server) FindPath(method string, u *url.URL) (r Route, _ bool) {
 												r.operationID = "pipelines/unarchive-pipeline"
 												r.operationGroup = ""
 												r.pathPattern = "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/unarchive"
+												r.args = args
+												r.count = 2
+												return r, true
+											default:
+												return
+											}
+										}
+
+									}
+
+								}
+
+							}
+
+						case 's': // Prefix: "services"
+
+							if l := len("services"); len(elem) >= l && elem[0:l] == "services" {
+								elem = elem[l:]
+							} else {
+								break
+							}
+
+							if len(elem) == 0 {
+								switch method {
+								case "GET":
+									r.name = NotificationServicesListNotificationServicesOperation
+									r.summary = "List notification services"
+									r.operationID = "notification-services/list-notification-services"
+									r.operationGroup = ""
+									r.pathPattern = "/v2/organizations/{org.slug}/services"
+									r.args = args
+									r.count = 1
+									return r, true
+								case "POST":
+									r.name = NotificationServicesCreateNotificationServiceOperation
+									r.summary = "Create a notification service"
+									r.operationID = "notification-services/create-notification-service"
+									r.operationGroup = ""
+									r.pathPattern = "/v2/organizations/{org.slug}/services"
+									r.args = args
+									r.count = 1
+									return r, true
+								default:
+									return
+								}
+							}
+							switch elem[0] {
+							case '/': // Prefix: "/"
+
+								if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+									elem = elem[l:]
+								} else {
+									break
+								}
+
+								// Param: "uuid"
+								// Match until "/"
+								idx := strings.IndexByte(elem, '/')
+								if idx < 0 {
+									idx = len(elem)
+								}
+								args[1] = elem[:idx]
+								elem = elem[idx:]
+
+								if len(elem) == 0 {
+									switch method {
+									case "DELETE":
+										r.name = NotificationServicesDeleteNotificationServiceOperation
+										r.summary = "Delete a notification service"
+										r.operationID = "notification-services/delete-notification-service"
+										r.operationGroup = ""
+										r.pathPattern = "/v2/organizations/{org.slug}/services/{uuid}"
+										r.args = args
+										r.count = 2
+										return r, true
+									case "GET":
+										r.name = NotificationServicesGetNotificationServiceOperation
+										r.summary = "Get a notification service"
+										r.operationID = "notification-services/get-notification-service"
+										r.operationGroup = ""
+										r.pathPattern = "/v2/organizations/{org.slug}/services/{uuid}"
+										r.args = args
+										r.count = 2
+										return r, true
+									case "PATCH":
+										r.name = NotificationServicesUpdateNotificationServiceOperation
+										r.summary = "Update a notification service"
+										r.operationID = "notification-services/update-notification-service"
+										r.operationGroup = ""
+										r.pathPattern = "/v2/organizations/{org.slug}/services/{uuid}"
+										r.args = args
+										r.count = 2
+										return r, true
+									default:
+										return
+									}
+								}
+								switch elem[0] {
+								case '/': // Prefix: "/"
+
+									if l := len("/"); len(elem) >= l && elem[0:l] == "/" {
+										elem = elem[l:]
+									} else {
+										break
+									}
+
+									if len(elem) == 0 {
+										break
+									}
+									switch elem[0] {
+									case 'd': // Prefix: "disable"
+
+										if l := len("disable"); len(elem) >= l && elem[0:l] == "disable" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch method {
+											case "PUT":
+												r.name = NotificationServicesDisableNotificationServiceOperation
+												r.summary = "Disable a notification service"
+												r.operationID = "notification-services/disable-notification-service"
+												r.operationGroup = ""
+												r.pathPattern = "/v2/organizations/{org.slug}/services/{uuid}/disable"
+												r.args = args
+												r.count = 2
+												return r, true
+											default:
+												return
+											}
+										}
+
+									case 'e': // Prefix: "enable"
+
+										if l := len("enable"); len(elem) >= l && elem[0:l] == "enable" {
+											elem = elem[l:]
+										} else {
+											break
+										}
+
+										if len(elem) == 0 {
+											// Leaf node.
+											switch method {
+											case "PUT":
+												r.name = NotificationServicesEnableNotificationServiceOperation
+												r.summary = "Enable a notification service"
+												r.operationID = "notification-services/enable-notification-service"
+												r.operationGroup = ""
+												r.pathPattern = "/v2/organizations/{org.slug}/services/{uuid}/enable"
 												r.args = args
 												r.count = 2
 												return r, true

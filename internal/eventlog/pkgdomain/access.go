@@ -113,6 +113,28 @@ func BotRole(level string) Role {
 	return RoleNone
 }
 
+// JobRole is the role that the level of the packages permission gives a GitHub Actions
+// job's token on a package that is linked to its repository: with write it is an
+// administrator, as "repositories that publish packages using a workflow, and repositories
+// that you have explicitly connected to packages, are automatically granted admin
+// permission to packages in the repository", whether or not the package inherits.
+func JobRole(level string) Role {
+	if r := BotRole(level); r != RoleWrite {
+		return r
+	}
+	return RoleAdmin
+}
+
+// NewVisibility is that of a package at its first publish: private, or if a job's token
+// published it that of its repository ("the package inherits the visibility and
+// permissions model of the repository where the workflow is run").
+func NewVisibility(byJob, publicRepo bool) Visibility {
+	if byJob && publicRepo {
+		return Public
+	}
+	return Private
+}
+
 // UnlinkedApp is the refusal of an installation's token on a package that is
 // linked to no repository, or doesn't inherit from it, and on a new one: what it
 // may do there is documented nowhere (docs/packages.md#open-questions, K5).
@@ -228,8 +250,18 @@ func (d *Domain) require(ev eventlog.Event, n Name, p *pkg, need Role) error {
 // permission, on a package that inherits from a repository the installation
 // covers. How far a token was narrowed is for whoever takes the request
 // (pkgproj.Reader.Authorise).
+//
+// A job's token has what its repository has: JobRole on a package linked to it, and on any
+// other what anybody has. A repository can be given access to one it isn't linked to, which
+// no event says.
 func (d *Domain) botRole(ev eventlog.Event, n Name, p *pkg, need Role) (Role, error) {
 	repo := d.linkedTo(p)
+	if ev.Job != 0 {
+		if own, ok := d.org.JobRepo(ev); ok && repo != "" && orgdomain.Fold(own) == orgdomain.Fold(repo) {
+			return JobRole(d.org.BotGrant(ev, repo, "packages")), nil
+		}
+		return RoleNone, nil
+	}
 	covered := RoleNone
 	if repo != "" {
 		covered = BotRole(d.org.BotGrant(ev, repo, "packages"))
@@ -245,12 +277,34 @@ func (d *Domain) botRole(ev eventlog.Event, n Name, p *pkg, need Role) (Role, er
 
 // checkNew is whether the event's actor may publish a new package.
 func (d *Domain) checkNew(ev eventlog.Event, n Name, owner int64) error {
+	if ev.Job != 0 {
+		return d.checkNewByJob(ev, n)
+	}
 	if BotRole(d.org.OrgGrant(ev, n.Owner, "packages")).AtLeast(RoleWrite) {
 		return UnlinkedApp(n)
 	}
 	return Creator{
 		Owner: d.org.OwnsAccount(ev.Actor, n.Owner), Member: d.org.IsActiveMember(n.Owner, ev.Actor), Settings: d.settingsOf(owner),
 	}.Check(n)
+}
+
+// checkNewByJob is that for a job's token: with packages at write, in the account that has
+// its repository, which the package is then linked to.
+func (d *Domain) checkNewByJob(ev eventlog.Event, n Name) error {
+	repo, ok := d.org.JobRepo(ev)
+	if !ok || !ownedBy(repo, n.Owner) || !BotRole(d.org.BotGrant(ev, repo, "packages")).AtLeast(RoleWrite) {
+		return fmt.Errorf("%w: job %d may not publish the new package %s", eventlog.ErrNotAllowed, ev.Job, n)
+	}
+	return nil
+}
+
+// JobSource is the repository that a publish links a package to, given the one it names
+// ("" for none): a job's own, and refused by name if it names another.
+func JobSource(jobRepo, source string) (string, error) {
+	if source != "" && orgdomain.Fold(source) != orgdomain.Fold(jobRepo) {
+		return "", declined("a job of %s publishing a package that says it is of %s (K1)", jobRepo, source)
+	}
+	return jobRepo, nil
 }
 
 // PackageVisibilityChanged is an administrator changing who can see a package, in
