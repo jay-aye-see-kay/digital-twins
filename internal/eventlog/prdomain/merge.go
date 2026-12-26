@@ -721,4 +721,7 @@ func (p PRMerged) apply(d *Domain, ev eventlog.Event) {
 	g.SetBranch(pr.base, commits[len(commits)-1].SHA)
 	pr.state = Merged
 	d.moveHead(ev, p.Repo, pr.base) // the base may be another pull request's head
+	if info, _ := d.org.Repo(p.Repo); p.Auto && d.deletesHead(info, pr) {
+		d.deletions = landedHeads{seq: ev.Seq, left: []landedHead{{p.Repo, p.Number, ev.Actor}}}
+	}
 }

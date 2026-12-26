@@ -165,6 +165,9 @@ func (wr workflowResolver) Runs(ctx context.Context, obj *model.Workflow, after,
 			if errors.Is(err, prproj.ErrNotFound) {
 				err = fail(err, "Could not resolve to a Workflow.")
 			}
+			if errors.Is(err, prproj.ErrRunNotStarted) {
+				err = notImplementedArg(err.Error())
+			}
 			return runs, err
 		},
 		plainConn[model.WorkflowRunEdge, model.WorkflowRunConnection](func(s prproj.CheckSuite) (*model.WorkflowRun, error) {

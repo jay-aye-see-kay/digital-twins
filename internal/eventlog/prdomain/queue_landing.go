@@ -331,7 +331,7 @@ func (p MergeGroupTimedOut) apply(d *Domain, _ eventlog.Event) {
 	pr.queued.Group = &g // runQueues, in this tick, makes of it what it makes of a failure
 }
 
-// landedHeads are the head branches a landing may still delete. They are deleted right
+// landedHeads are the head branches that a landing, or auto-merge, may still delete. They are deleted right
 // after it, one by one, so any other event ends it: seq is the last of that chain.
 type landedHeads struct {
 	seq  int64
@@ -349,6 +349,10 @@ type landedHead struct {
 func (d *Domain) trackDeletions(ev eventlog.Event) {
 	if d.deletions.seq == ev.Seq {
 		return // the landing itself
+	}
+	if d.deletions.seq == ev.Seq-1 && d.isStarting(ev) {
+		d.deletions.seq = ev.Seq // a workflow run it started, which comes first
+		return
 	}
 	i := -1
 	if p, ok := ev.Payload.(HeadRefDeleted); ok && d.deletions.seq == ev.Seq-1 {

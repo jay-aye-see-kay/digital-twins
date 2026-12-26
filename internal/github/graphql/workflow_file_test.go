@@ -36,10 +36,8 @@ func TestWorkflowFile(t *testing.T) {
 		t.Errorf("once its file came: %v", now)
 	}
 
-	// A run of that file.
+	// A run of that file, which the commit started.
 	sha := str(lookup(f.ask("dana", `{ repository(owner: "acme", name: "api") { ref(qualifiedName: "main") { target { oid } } } }`).Data, "repository", "ref", "target", "oid"))
-	f.append(fmt.Sprintf(`{"actor":%q,"type":"workflow_run_requested","payload":{"repo":"acme/api","sha":%q,"branch":"main","path":%q,"name":"Checks","event":"push","title":"T","jobs":[{"key":"a","name":"a","labels":["x"]}]}}`,
-		world.Alice, sha, world.CIWorkflow))
 	r := f.ask("dana", fmt.Sprintf(`{ node(id: %q) { ... on Workflow { runs(first: 1) { nodes { id databaseId } } } } }`, workflowID))
 	latest := lookup(r.Data, "node", "runs", "nodes", 0)
 	page := fmt.Sprintf("/acme/api/actions/runs/%d/workflow", int64(num(lookup(latest, "databaseId"))))

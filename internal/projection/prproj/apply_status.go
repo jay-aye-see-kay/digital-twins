@@ -144,6 +144,7 @@ func (r *Reader) Statuses(ctx context.Context, v Viewer, repoID int64, sha strin
 	if _, err := e.repo(ctx, repoID); err != nil {
 		return nil, err
 	}
+	r.NoteMissing(ctx, e.repos[repoID].FullName(), sha)
 	type row struct {
 		s       Status
 		state   string

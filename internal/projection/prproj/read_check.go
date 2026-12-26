@@ -223,6 +223,7 @@ func (r *Reader) CheckRunsForRef(ctx context.Context, v Viewer, repoID int64, sh
 	if err != nil {
 		return nil, err
 	}
+	r.NoteMissing(ctx, e.repos[repoID].FullName(), sha)
 	return e.checkRuns(ctx, f, `c.repo_id = ? AND c.head_sha = ? AND c.suite_id IN
 		(SELECT s.id FROM check_suites s WHERE s.repo_id = ? AND s.head_sha = ? ORDER BY s.id DESC LIMIT ?)`,
 		repoID, sha, repoID, sha, MaxSuitesForRef)
