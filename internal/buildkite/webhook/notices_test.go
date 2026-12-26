@@ -11,8 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
-// TestTellings: what each change is told as, those of retries, timeouts and the
-// lifetime's end among them, which card 322's events make.
+// TestTellings: what each change is told as.
 func TestTellings(t *testing.T) {
 	t.Parallel()
 	command := func(was, now jobs.State) buildproj.JobChange {

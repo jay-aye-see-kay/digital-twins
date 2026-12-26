@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
@@ -31,11 +30,14 @@ type StepsUploaded struct {
 func (StepsUploaded) EventType() eventlog.Type { return TypeStepsUploaded }
 
 func (p StepsUploaded) check(d *Domain, ev eventlog.Event) error {
-	b, j, err := d.reported(ev, p.JobRef, "uploading steps", jobs.Running, jobs.Canceling)
+	b, j, err := d.reported(ev, p.JobRef, "uploading steps", working()...)
 	if err != nil {
 		return err
 	}
-	if b.canceled {
+	if b.past(ev.At) {
+		return fmt.Errorf("%w: the build has reached its maximum lifetime", eventlog.ErrInvalid)
+	}
+	if b.told.Canceled {
 		return fmt.Errorf("%w: You can only change the pipeline of a running build", eventlog.ErrInvalid) // its page's words
 	}
 	if b.uploads >= MaxUploads {
@@ -54,13 +56,14 @@ func (p StepsUploaded) check(d *Domain, ev eventlog.Event) error {
 			return fmt.Errorf("%w: %s", eventlog.ErrInvalid, steps.KeyTakenMessage(s.Key))
 		}
 	}
-	if err := next.add(planned, j); err != nil {
+	if err := next.add(planned, j, ev.At); err != nil {
 		return fmt.Errorf("%w: %w: %w", eventlog.ErrInvalid, orgdomain.ErrNotImplemented, err)
 	}
 	return nil
 }
 
-// kept are the build's jobs that the upload leaves.
+// kept are the build's jobs that the upload leaves. The step of a retry that is pending
+// goes as any other's, and its earlier attempts are left as what was (believed).
 func (p StepsUploaded) kept(b *build) []*job {
 	if !p.Replace {
 		return b.list
@@ -68,21 +71,28 @@ func (p StepsUploaded) kept(b *build) []*job {
 	return slices.DeleteFunc(slices.Clone(b.list), func(j *job) bool { return j.now.State.Pending() })
 }
 
-func (p StepsUploaded) apply(d *Domain, _ eventlog.Event) {
+func (p StepsUploaded) apply(d *Domain, ev eventlog.Event) {
 	b, j, err := d.job(p.JobRef)
 	if err != nil {
 		return
 	}
 	planned, _ := PlanUpload(d.pipes.Dispatch(b.cluster), p.Definition, j.rule.Number, len(b.made))
+	settings := d.settingsOf(p.Organization)
+	if _, pipeline, err := d.pipes.Buildable(p.Organization, p.Pipeline); err == nil { // as it is by now (believed)
+		planned.Limit(pipeline.Timeouts.Over(settings.Timeouts))
+	}
 	b.list = p.kept(b)
 	for i, was := range b.made {
 		if was != nil && p.Replace && was.now.State.Pending() {
 			b.made[i] = nil
 		}
 	}
-	if err := b.add(planned, j); err != nil {
+	if err := b.add(planned, j, MinutesAfter(ev.At, settings.Expiry)); err != nil {
 		return // which check refuses
 	}
+	for _, j := range b.list { // which may have more to wait for now
+		j.report.Turn = j.report.Turn && !j.now.State.Pending()
+	}
 	b.uploads++
-	b.derive()
+	d.derive(b)
 }

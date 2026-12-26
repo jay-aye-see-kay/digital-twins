@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookproj"
@@ -116,18 +117,6 @@ type told struct {
 	withheld string
 }
 
-// The states and the event of builds that this twin has once card 322 is in, by name so
-// that either comes first.
-const (
-	jobTimedOut  jobs.State    = "timed_out"
-	jobExpired   jobs.State    = "expired"
-	lifetimeOver eventlog.Type = "build_lifetime_reached"
-)
-
-func over(s jobs.State) bool {
-	return slices.Contains([]jobs.State{jobs.Finished, jobs.Canceled, jobs.Broken, jobTimedOut, jobExpired}, s)
-}
-
 // told is what an event of a type did to a build, as webhook events, each once: first that
 // a new build is scheduled, then the jobs that were opened, began or ended, then what the
 // build has come to, then the jobs that can now be run (twin).
@@ -144,9 +133,9 @@ func tellings(cause eventlog.Type, c buildproj.BuildChange) []told {
 			out = append(out, told{hookdomain.EventJobActivated, i, ""})
 		case j.Kind == steps.KindBlock, j.Kind == steps.KindInput:
 			// One that is cancelled or can never be opened was never activated (K63).
-		case over(j.State) && !over(j.Was) && j.Kind == steps.KindWait:
+		case j.State.Over() && !j.Was.Over() && j.Kind == steps.KindWait:
 			out = append(out, told{hookdomain.EventJobFinished, i, "whether a wait that is over is announced as a finished job isn't documented (K62)"})
-		case over(j.State) && !over(j.Was):
+		case j.State.Over() && !j.Was.Over():
 			out = append(out, told{hookdomain.EventJobFinished, i, ""})
 		case j.State == jobs.Running:
 			out = append(out, told{hookdomain.EventJobStarted, i, ""})
@@ -170,7 +159,7 @@ func entered(cause eventlog.Type, c buildproj.BuildChange, opened bool) (event, 
 	const again = "whether a build that goes on is announced as %s again isn't documented (K61)"
 	switch {
 	case c.State.Over():
-		if cause == lifetimeOver && c.Was == jobs.BuildBlocked && c.State != jobs.BuildCanceled {
+		if cause == builddomain.TypeBuildLifetimeReached && c.Was == jobs.BuildBlocked && c.State != jobs.BuildCanceled {
 			return "", "" // "When Buildkite Pipelines marks an overdue blocked build as passed or failed, it does not send customer webhooks"
 		}
 		return hookdomain.EventBuildFinished, ""

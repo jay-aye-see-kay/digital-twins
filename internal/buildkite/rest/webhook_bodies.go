@@ -113,8 +113,42 @@ func (s *service) webhookBuild(ctx context.Context, about webhook.Subject, out *
 	if err != nil {
 		return err
 	}
-	out.Job, err = part[oas.Job](x.job(at, *about.Job, agents), nil)
+	if out.Job, err = part[oas.Job](x.job(at, *about.Job, agents), nil); err != nil {
+		return err
+	}
+	out.Job, err = withRetriedBy(out.Job, about.Job.Source)
 	return err
+}
+
+// withRetriedBy is a job whose retry_source says who retried it, which the webhooks' page
+// has in it and REST's hasn't: the name and the address of who did by hand, and null for a
+// retry that Buildkite made.
+func withRetriedBy(job json.RawMessage, source *buildproj.RetrySource) (json.RawMessage, error) {
+	if source == nil {
+		return job, nil
+	}
+	type person struct {
+		Name  string `json:"name"`
+		Email string `json:"email"`
+	}
+	type retrySource struct {
+		JobID     string  `json:"job_id"`
+		RetryType string  `json:"retry_type"`
+		RetriedBy *person `json:"retried_by"`
+	}
+	as := retrySource{JobID: source.UUID, RetryType: source.Type}
+	if source.By != nil {
+		as.RetriedBy = &person{source.By.Name, source.By.Email}
+	}
+	whole, err := json.Marshal(as)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRepresentation, err)
+	}
+	was := fmt.Appendf(nil, `{"job_id":%q,"retry_type":%q}`, source.UUID, source.Type)
+	if bytes.Count(job, was) != 1 {
+		return nil, fmt.Errorf("%w: a retried job's retry_source isn't %s", ErrRepresentation, was)
+	}
+	return bytes.Replace(job, was, whole, 1), nil
 }
 
 // part is one object of a body, as REST would send it.

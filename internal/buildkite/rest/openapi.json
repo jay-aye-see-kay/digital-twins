@@ -538,6 +538,84 @@
         }
       ]
     },
+    "/v2/organizations/{org.slug}/jobs/{job.id}/cancel": {
+      "put": {
+        "summary": "Cancel a job",
+        "operationId": "jobs/cancel-job",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/jobs/{job.id}/retry": {
+      "put": {
+        "summary": "Retry a job",
+        "operationId": "jobs/retry-job",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/jobs/{job.id}/unblock": {
+      "put": {
+        "summary": "Unblock a job",
+        "operationId": "jobs/unblock-job",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
     "/v2/organizations/{org.slug}/pipelines": {
       "get": {
         "summary": "List pipelines",
@@ -964,6 +1042,160 @@
         },
         {
           "$ref": "#/components/parameters/id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/cancel": {
+      "put": {
+        "summary": "Cancel a job",
+        "operationId": "jobs/cancel-job-in-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/retry": {
+      "put": {
+        "summary": "Retry a job",
+        "operationId": "jobs/retry-job-in-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/unblock": {
+      "put": {
+        "summary": "Unblock a job",
+        "operationId": "jobs/unblock-job-in-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/rebuild": {
+      "put": {
+        "summary": "Rebuild a build",
+        "operationId": "builds/rebuild-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Build"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/retry_failed_jobs": {
+      "put": {
+        "summary": "Retry failed jobs for a build",
+        "operationId": "builds/retry-failed-jobs-for-build",
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Build"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
         }
       ]
     },

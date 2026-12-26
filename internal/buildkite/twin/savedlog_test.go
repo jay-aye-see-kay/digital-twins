@@ -21,6 +21,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
+// retried has a job that is retried by itself, and one that has little time.
+const retried = "steps: [{command: a, timeout_in_minutes: 1, retry: {automatic: {limit: 1}}}, {block: b}, {command: c}]"
+
 func runningFrom(clk *clock.Clock, seed io.Reader) (controltest.Running, error) {
 	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed, Webhooks: rest.NewWebhookBodies("http://bk.test")})
 	if err != nil {
@@ -40,21 +43,21 @@ func TestASavedLogLoads(t *testing.T) {
 	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	w := story.New(at).User(alice, "Alice").User(bob, "Bob")
 	w.Organization("acme", "Acme", alice).Admin(bob).Cluster("Linux", "small").
-		Pipeline("One", "Linux", repository, "steps: [{command: a}, wait, {command: b}]")
+		Pipeline("One", "Linux", repository, retried)
 	seed, err := w.JSONL()
 	if err != nil {
 		t.Fatal(err)
 	}
 	tokens := 0
 	controltest.SavedLogs{
-		Runs: 15, Start: at.Add(time.Hour), Seed: seed, New: runningFrom,
+		Runs: 30, Start: at.Add(time.Hour), Seed: seed, New: runningFrom,
 		Next: func(r *rng.Source, _ []eventlog.Event) (string, eventlog.Payload) {
 			name := []string{"One", "Two"}[r.IntN(2)]
 			slug := map[string]string{"One": "one", "Two": "two"}[name]
 			build := builddomain.BuildRef{Organization: "acme", Pipeline: slug, Build: 1 + r.IntN(3)}
-			job := builddomain.JobRef{BuildRef: build, Job: new(r.IntN(2))}
+			job := builddomain.JobRef{BuildRef: build, Job: new(r.IntN(5))}
 			service := hookdomain.ServiceRef{Organization: "acme", Service: 1 + r.IntN(2)}
-			switch r.IntN(15) {
+			switch r.IntN(18) {
 			case 0:
 				tokens++
 				return alice, orgdomain.APITokenIssued{Token: "t" + strconv.Itoa(tokens-r.IntN(2)), User: alice, Organization: "acme", Description: "d", Scopes: []string{}}
@@ -63,7 +66,7 @@ func TestASavedLogLoads(t *testing.T) {
 			case 3:
 				return alice, pipedomain.QueueCreated{Organization: "acme", Cluster: "Linux", Key: "q" + strconv.Itoa(r.IntN(4))}
 			case 4:
-				return alice, pipedomain.PipelineCreated{Organization: "acme", Name: name, Cluster: "Linux", Repository: repository, Configuration: "steps: [{command: a}, wait, {command: b}]"}
+				return alice, pipedomain.PipelineCreated{Organization: "acme", Name: name, Cluster: "Linux", Repository: repository, Configuration: retried}
 			case 5:
 				return bob, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: slug}
 			case 6, 7:
@@ -75,10 +78,16 @@ func TestASavedLogLoads(t *testing.T) {
 			case 10:
 				return eventlog.HarnessActor, builddomain.JobFinished{JobRef: job, ExitStatus: new(r.IntN(2))}
 			case 11:
-				return alice, hookdomain.ServiceCreated{Organization: "acme", Provider: hookdomain.Provider, URL: new("http://127.0.0.1:1/"), Token: new("t"), Events: hookdomain.Events()}
+				return bob, builddomain.JobRetried{JobRef: job}
 			case 12:
-				return bob, hookdomain.ServiceUpdated{ServiceRef: service, Scope: new(hookdomain.ScopeSomePipelines), Pipelines: []string{slug}}
+				return bob, builddomain.JobCanceled{JobRef: job}
 			case 13:
+				return alice, builddomain.JobUnblocked{JobRef: job}
+			case 14:
+				return alice, hookdomain.ServiceCreated{Organization: "acme", Provider: hookdomain.Provider, URL: new("http://127.0.0.1:1/"), Token: new("t"), Events: hookdomain.Events()}
+			case 15:
+				return bob, hookdomain.ServiceUpdated{ServiceRef: service, Scope: new(hookdomain.ScopeSomePipelines), Pipelines: []string{slug}}
+			case 16:
 				return bob, hookdomain.ServiceDisabled{ServiceRef: service}
 			default:
 				return alice, builddomain.BuildCanceled{BuildRef: build}

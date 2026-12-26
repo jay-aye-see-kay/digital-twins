@@ -191,9 +191,7 @@ func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 	do("job_accepted", 0, "", "")
 	do("job_started", 0, "", "job.started(test) build.running(running)")
 	do("job_finished", 0, `,"exit_status":0`, "job.finished(test) build.finished(passed, blocked)")
-	if !h.unblocks("gated", 1) {
-		return
-	}
+	h.unblocks("gated", 1)
 	h.deliver()
 	if got := events(bot.heard()); got != "job.activated(gate) build.running(running) job.scheduled(deploy)" {
 		t.Errorf("opened: %s", got)
@@ -203,19 +201,12 @@ func TestConsumerHearsItsBuilds(t *testing.T) { //nolint:funlen // one story
 	do("job_finished", 2, `,"exit_status":0`, "job.finished(deploy) build.finished(passed)")
 }
 
-// unblocks opens a block, if the twin has the event of that, which is card 322's: false if
-// it hasn't.
-func (h pipedFixture) unblocks(pipeline string, job int) bool {
+// unblocks opens a block of a pipeline's first build.
+func (h pipedFixture) unblocks(pipeline string, job int) {
 	h.t.Helper()
-	got := h.event(alice, "job_unblocked", fmt.Sprintf(`{"organization":"acme","pipeline":%q,"build":1,"job":%d}`, pipeline, job))
-	if strings.Contains(got.raw, "unknown event type") {
-		h.t.Log("nothing opens a block yet: the rest waits for card 322")
-		return false
-	}
-	if got.status != http.StatusOK {
+	if got := h.event(alice, "job_unblocked", fmt.Sprintf(`{"organization":"acme","pipeline":%q,"build":1,"job":%d}`, pipeline, job)); got.status != http.StatusOK {
 		h.t.Fatalf("opening job %d of %s: %d %s", job, pipeline, got.status, got.raw)
 	}
-	return true
 }
 
 // isWhatRESTHas holds a webhook about a build against what the API answers now: its job,
@@ -268,9 +259,7 @@ func TestTwoBlocksInARow(t *testing.T) {
 	if got := events(bot.heard()); got != "ping build.scheduled(passed, blocked) build.finished(passed, blocked)" {
 		t.Errorf("at the first block: %s", got)
 	}
-	if !h.unblocks("gates", 0) {
-		return
-	}
+	h.unblocks("gates", 0)
 	h.deliver()
 	if got := events(bot.heard()); got != "job.activated(one) build.finished(failed, blocked)" {
 		t.Errorf("at the second: %s", got)
@@ -716,5 +705,79 @@ func TestPastWebhooks(t *testing.T) {
 	}
 	if listed := h.send(http.MethodGet, "/_twin/webhooks", "", "").raw; strings.Count(listed, "(K62)") != 1 {
 		t.Errorf("the wait: %s", listed)
+	}
+}
+
+// TestRetriesAndTimeouts: what a retry and a timeout are told as, and that a retried job says
+// who retried it.
+func TestRetriesAndTimeouts(t *testing.T) {
+	t.Parallel()
+	bot := receive(t)
+	h := built(t, func(_ *story.World, acme *story.Organization) {
+		acme.Webhook(bot.url, "t", hookdomain.Events()...).
+			Pipeline("Flaky", "Linux", repo, "steps: [{command: a, key: a, timeout_in_minutes: 1, retry: {automatic: [{exit_status: 3, limit: 1}]}}]")
+	})
+	tell := func(kind string, job int, more, want string) []received {
+		t.Helper()
+		actor := "twin"
+		if kind == "job_retried" {
+			actor = alice
+		}
+		if got := h.event(actor, kind, fmt.Sprintf(`{"organization":"acme","pipeline":"flaky","build":1,"job":%d%s}`, job, more)); got.status != http.StatusOK {
+			t.Fatalf("%s: %d %s", kind, got.status, got.raw)
+		}
+		h.deliver()
+		heard := bot.heard()
+		if got := events(heard); got != want {
+			t.Errorf("%s of job %d: heard %s, want %s", kind, job, got, want)
+		}
+		return heard
+	}
+	source := func(one received) any {
+		t.Helper()
+		job, _ := one.body["job"].(map[string]any)
+		s, _ := job["retry_source"].(map[string]any)
+		return s["retried_by"]
+	}
+	h.tell("builds/create-build", pipelines+"/flaky/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+	h.deliver()
+	bot.heard()
+	tell("job_accepted", 0, "", "")
+	tell("job_started", 0, "", "job.started(a) build.running(running)")
+	again := tell("job_finished", 0, `,"exit_status":3`, "job.finished(a) job.scheduled(a)")
+	if got := source(again[1]); got != nil {
+		t.Errorf("retried by itself: %v", got)
+	}
+	tell("job_accepted", 1, "", "")
+	tell("job_started", 1, "", "job.started(a)")
+	tell("job_finished", 1, `,"exit_status":1`, "job.finished(a) build.finished(failed)")
+	again = tell("job_retried", 1, "", "build.running(running) job.scheduled(a)")
+	if got := source(again[1]); !reflect.DeepEqual(got, any(map[string]any{"name": "Alice", "email": alice})) {
+		t.Errorf("retried by %v", got)
+	}
+	tell("job_accepted", 2, "", "")
+	tell("job_started", 2, "", "job.started(a)")
+	h.send(http.MethodPost, "/_twin/clock", "", `{"advance":"2m"}`)
+	h.deliver()
+	if got := events(bot.heard()); got != "job.finished(a) build.finished(failed)" {
+		t.Errorf("a timeout: %s", got)
+	}
+}
+
+// TestALifetimeAtABlock: a build that waits at a block for thirty days passes, and nobody is
+// told.
+func TestALifetimeAtABlock(t *testing.T) {
+	t.Parallel()
+	h, bot := hearing(t), receive(t)
+	h.hook(allEvents(bot.url), "")
+	h.tell("builds/create-build", pipelines+"/gates/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+	h.tell("builds/create-build", pipelines+"/gated/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+	h.deliver()
+	bot.heard()
+	h.send(http.MethodPost, "/_twin/clock", "", `{"advance":"721h"}`)
+	h.deliver()
+	// The other is told of, in whichever way it ended.
+	if got := events(bot.heard()); strings.Contains(got, "blocked") || strings.Contains(got, "(passed") || !strings.Contains(got, "build.finished(") {
+		t.Errorf("heard %s", got)
 	}
 }

@@ -211,6 +211,24 @@ func (UnimplementedHandler) BuildsListBuildsForPipeline(ctx context.Context, par
 	return r, ht.ErrNotImplemented
 }
 
+// BuildsRebuildBuild implements builds/rebuild-build operation.
+//
+// Rebuild a build.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/rebuild
+func (UnimplementedHandler) BuildsRebuildBuild(ctx context.Context, params BuildsRebuildBuildParams) (r *Build, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// BuildsRetryFailedJobsForBuild implements builds/retry-failed-jobs-for-build operation.
+//
+// Retry failed jobs for a build.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/retry_failed_jobs
+func (UnimplementedHandler) BuildsRetryFailedJobsForBuild(ctx context.Context, params BuildsRetryFailedJobsForBuildParams) (r *Build, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ClustersGetCluster implements clusters/get-cluster operation.
 //
 // Get a cluster.
@@ -226,6 +244,24 @@ func (UnimplementedHandler) ClustersGetCluster(ctx context.Context, params Clust
 //
 // GET /v2/organizations/{org.slug}/clusters
 func (UnimplementedHandler) ClustersListClusters(ctx context.Context, params ClustersListClustersParams) (r []Cluster, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsCancelJob implements jobs/cancel-job operation.
+//
+// Cancel a job.
+//
+// PUT /v2/organizations/{org.slug}/jobs/{job.id}/cancel
+func (UnimplementedHandler) JobsCancelJob(ctx context.Context, params JobsCancelJobParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsCancelJobInBuild implements jobs/cancel-job-in-build operation.
+//
+// Cancel a job.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/cancel
+func (UnimplementedHandler) JobsCancelJobInBuild(ctx context.Context, params JobsCancelJobInBuildParams) (r *Job, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -253,6 +289,42 @@ func (UnimplementedHandler) JobsGetJobInBuild(ctx context.Context, params JobsGe
 //
 // GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs
 func (UnimplementedHandler) JobsListJobs(ctx context.Context, params JobsListJobsParams) (r *JobList, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsRetryJob implements jobs/retry-job operation.
+//
+// Retry a job.
+//
+// PUT /v2/organizations/{org.slug}/jobs/{job.id}/retry
+func (UnimplementedHandler) JobsRetryJob(ctx context.Context, params JobsRetryJobParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsRetryJobInBuild implements jobs/retry-job-in-build operation.
+//
+// Retry a job.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/retry
+func (UnimplementedHandler) JobsRetryJobInBuild(ctx context.Context, params JobsRetryJobInBuildParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsUnblockJob implements jobs/unblock-job operation.
+//
+// Unblock a job.
+//
+// PUT /v2/organizations/{org.slug}/jobs/{job.id}/unblock
+func (UnimplementedHandler) JobsUnblockJob(ctx context.Context, params JobsUnblockJobParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsUnblockJobInBuild implements jobs/unblock-job-in-build operation.
+//
+// Unblock a job.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/unblock
+func (UnimplementedHandler) JobsUnblockJobInBuild(ctx context.Context, params JobsUnblockJobInBuildParams) (r *Job, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

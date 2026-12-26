@@ -27,8 +27,12 @@ builds/get-build
 builds/list-builds
 builds/list-builds-for-organization
 builds/list-builds-for-pipeline
+builds/rebuild-build
+builds/retry-failed-jobs-for-build
 clusters/get-cluster
 clusters/list-clusters
+jobs/cancel-job
+jobs/cancel-job-in-build
 jobs/get-job
 jobs/get-job-env by hand
 jobs/get-job-env-as-txt by hand
@@ -51,6 +55,10 @@ notification-services/enable-notification-service
 notification-services/get-notification-service
 notification-services/list-notification-services
 notification-services/update-notification-service
+jobs/retry-job
+jobs/retry-job-in-build
+jobs/unblock-job
+jobs/unblock-job-in-build
 organizations/get-organization
 organizations/list-organizations
 pipelines/archive-pipeline

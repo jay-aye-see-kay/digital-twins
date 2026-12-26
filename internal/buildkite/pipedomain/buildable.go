@@ -20,7 +20,40 @@ type Buildable struct {
 	// SkipQueued and CancelRunning are what a new build does to earlier ones of its
 	// branch.
 	SkipQueued, CancelRunning Intermediate
+	// NoRebuilds is that its builds can't be rebuilt.
+	NoRebuilds bool
+	Timeouts   Timeouts
 	Dispatch
+}
+
+// Timeouts are how long a command may run, in minutes: 0 is that nothing says.
+type Timeouts struct {
+	Default int // of one that says nothing itself
+	Maximum int // of any
+}
+
+// Over is the timeouts of a pipeline over its organisation's: "step-level timeout →
+// pipeline default → organization default", and no more than either maximum.
+func (t Timeouts) Over(o Timeouts) Timeouts {
+	if t.Default == 0 {
+		t.Default = o.Default
+	}
+	if t.Maximum == 0 || o.Maximum > 0 && o.Maximum < t.Maximum {
+		t.Maximum = o.Maximum
+	}
+	return t
+}
+
+// Of is the timeout of a command whose step has one of its own, or 0: "any command step
+// without a timeout or with a timeout greater than this value will be set to this value".
+func (t Timeouts) Of(own int) int {
+	if own == 0 {
+		own = t.Default
+	}
+	if own == 0 || t.Maximum > 0 && own > t.Maximum {
+		own = t.Maximum
+	}
+	return own
 }
 
 // Dispatch is where the jobs of a pipeline go.
@@ -65,6 +98,15 @@ func (b *pipeline) set(o Options, settings Settings) {
 		if i.branches.Given {
 			i.to.Branches = i.branches.Value
 		}
+	}
+	if o.AllowRebuilds != nil {
+		b.NoRebuilds = !*o.AllowRebuilds
+	}
+	if o.DefaultCommandStepTimeout != nil {
+		b.Timeouts.Default = *o.DefaultCommandStepTimeout
+	}
+	if o.MaximumCommandStepTimeout != nil {
+		b.Timeouts.Maximum = *o.MaximumCommandStepTimeout
 	}
 	b.BuildBranches, b.Filtered = settings.Builds()
 }
@@ -158,7 +200,13 @@ func (d *Domain) Dispatch(cluster int) Dispatch {
 }
 
 // Has says whether there is still the pipeline of a number that Buildable gave.
-func (d *Domain) Has(id int) bool { return d.there[id] }
+func (d *Domain) Has(id int) bool { _, there := d.there[id]; return there }
+
+// Named is what an event names the pipeline of a number by now, if there still is one.
+func (d *Domain) Named(id int) (organization, slug string, there bool) {
+	at, there := d.there[id]
+	return at.organization, at.slug, there
+}
 
 // Queue is the queue that an agent of a cluster is in, and the cluster's number: that of
 // its queue tag, or the cluster's default one. An agent that has neither "will fail to connect"

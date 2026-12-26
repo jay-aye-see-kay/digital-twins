@@ -33,6 +33,7 @@ const (
 	API     = "api"     // tests, a lint that may fail, and a package after both
 	Release = "release" // a block before its last step, in a queue of its own
 	Docs    = "docs"    // one command, which was skipped at first
+	Web     = "web"     // tests that are retried by themselves, and a block that asks what to deploy
 )
 
 const (
@@ -82,6 +83,36 @@ const (
 `
 )
 
+// webSteps are jobs 0 to 2 of a build.
+const webSteps = `steps:
+  - label: ":jest: Tests"
+    key: tests
+    command: npm test
+    timeout_in_minutes: 10
+    retry:
+      automatic:
+        - exit_status: 1
+          limit: 2
+  - block: ":rocket: Deploy?"
+    key: approve
+    fields:
+      - text: Version
+        key: version
+      - select: Regions
+        key: regions
+        multiple: true
+        default: [eu]
+        options:
+          - {label: Europe, value: eu}
+          - {label: Oceania, value: au}
+  - label: ":rocket: Deploy"
+    key: deploy
+    command: npm run deploy
+    retry:
+      manual:
+        permit_on_passed: true
+`
+
 // Base tells the example world, the same each time.
 //
 // It is a list of chapters. Add one at the end, on a day of its own: what is there
@@ -94,6 +125,7 @@ func Base() *story.World {
 		finished,
 		blocked,
 		underWay,
+		again,
 	} {
 		chapter(w)
 	}
@@ -182,4 +214,29 @@ func underWay(w *story.World) {
 	alice.Build(API, mainBranch, "607f8e9dacbbcad9e8f70615233445566778899a", "Count the requests").Accept(0).Start(0)
 	w.At(at(time.June, 3, 9, 15))
 	bob.Build(API, "faster-tests", "718a9facbdccdbeaf908172634455667788990ab", "Run the tests in parallel")
+}
+
+// again has what was tried more than once, all of web: a build whose tests failed and then
+// passed with nothing changed, which was then deployed, twice; and one whose tests ran for
+// too long, and which nobody has retried.
+func again(w *story.World) {
+	owen, alice, bob := w.TheOrganization(Org, Owen), w.TheOrganization(Org, Alice), w.TheOrganization(Org, Bob)
+	w.At(at(time.June, 4, 9, 0))
+	owen.Pipeline("Web", cluster, "git@github.com:acme/web.git", webSteps)
+
+	w.At(at(time.June, 4, 10, 0))
+	flaky := alice.Build(Web, mainBranch, "8293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5", "Show the metrics").Accept(0).Start(0)
+	w.Wait(3 * time.Minute)
+	flaky.Finish(0, 1) // which makes job 3
+	w.Wait(5 * time.Second)
+	flaky.Accept(3).Start(3)
+	w.Wait(3 * time.Minute)
+	flaky.Finish(3, 0)
+	w.Wait(10 * time.Minute)
+	flaky.Unblock(1, "version", "2.1.0", "regions", "eu\nau").Run(2, 0).Retry(2).Run(4, 0)
+
+	w.At(at(time.June, 4, 11, 0))
+	bob.Build(Web, "charts", "93a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6", "Draw charts").Accept(0).Start(0)
+	w.At(at(time.June, 4, 11, 15)) // the timeout is over by itself
+	bob.Build(Web, "charts", "a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7", "Draw smaller charts").Accept(0).Start(0)
 }

@@ -1955,6 +1955,190 @@ func (s *Server) handleBuildsListBuildsForPipelineRequest(args [2]string, argsEs
 	}
 }
 
+// handleBuildsRebuildBuildRequest handles builds/rebuild-build operation.
+//
+// Rebuild a build.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/rebuild
+func (s *Server) handleBuildsRebuildBuildRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: BuildsRebuildBuildOperation,
+			ID:   "builds/rebuild-build",
+		}
+	)
+	params, err := decodeBuildsRebuildBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Build
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    BuildsRebuildBuildOperation,
+			OperationSummary: "Rebuild a build",
+			OperationID:      "builds/rebuild-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = BuildsRebuildBuildParams
+			Response = *Build
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackBuildsRebuildBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.BuildsRebuildBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.BuildsRebuildBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeBuildsRebuildBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleBuildsRetryFailedJobsForBuildRequest handles builds/retry-failed-jobs-for-build operation.
+//
+// Retry failed jobs for a build.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/retry_failed_jobs
+func (s *Server) handleBuildsRetryFailedJobsForBuildRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: BuildsRetryFailedJobsForBuildOperation,
+			ID:   "builds/retry-failed-jobs-for-build",
+		}
+	)
+	params, err := decodeBuildsRetryFailedJobsForBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Build
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    BuildsRetryFailedJobsForBuildOperation,
+			OperationSummary: "Retry failed jobs for a build",
+			OperationID:      "builds/retry-failed-jobs-for-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = BuildsRetryFailedJobsForBuildParams
+			Response = *Build
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackBuildsRetryFailedJobsForBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.BuildsRetryFailedJobsForBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.BuildsRetryFailedJobsForBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeBuildsRetryFailedJobsForBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleClustersGetClusterRequest handles clusters/get-cluster operation.
 //
 // Get a cluster.
@@ -2119,6 +2303,190 @@ func (s *Server) handleClustersListClustersRequest(args [1]string, argsEscaped b
 	}
 
 	if err := encodeClustersListClustersResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleJobsCancelJobRequest handles jobs/cancel-job operation.
+//
+// Cancel a job.
+//
+// PUT /v2/organizations/{org.slug}/jobs/{job.id}/cancel
+func (s *Server) handleJobsCancelJobRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: JobsCancelJobOperation,
+			ID:   "jobs/cancel-job",
+		}
+	)
+	params, err := decodeJobsCancelJobParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Job
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    JobsCancelJobOperation,
+			OperationSummary: "Cancel a job",
+			OperationID:      "jobs/cancel-job",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = JobsCancelJobParams
+			Response = *Job
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackJobsCancelJobParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.JobsCancelJob(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.JobsCancelJob(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeJobsCancelJobResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleJobsCancelJobInBuildRequest handles jobs/cancel-job-in-build operation.
+//
+// Cancel a job.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/cancel
+func (s *Server) handleJobsCancelJobInBuildRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: JobsCancelJobInBuildOperation,
+			ID:   "jobs/cancel-job-in-build",
+		}
+	)
+	params, err := decodeJobsCancelJobInBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Job
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    JobsCancelJobInBuildOperation,
+			OperationSummary: "Cancel a job",
+			OperationID:      "jobs/cancel-job-in-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = JobsCancelJobInBuildParams
+			Response = *Job
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackJobsCancelJobInBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.JobsCancelJobInBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.JobsCancelJobInBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeJobsCancelJobInBuildResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -2395,6 +2763,374 @@ func (s *Server) handleJobsListJobsRequest(args [3]string, argsEscaped bool, w h
 	}
 
 	if err := encodeJobsListJobsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleJobsRetryJobRequest handles jobs/retry-job operation.
+//
+// Retry a job.
+//
+// PUT /v2/organizations/{org.slug}/jobs/{job.id}/retry
+func (s *Server) handleJobsRetryJobRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: JobsRetryJobOperation,
+			ID:   "jobs/retry-job",
+		}
+	)
+	params, err := decodeJobsRetryJobParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Job
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    JobsRetryJobOperation,
+			OperationSummary: "Retry a job",
+			OperationID:      "jobs/retry-job",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = JobsRetryJobParams
+			Response = *Job
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackJobsRetryJobParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.JobsRetryJob(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.JobsRetryJob(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeJobsRetryJobResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleJobsRetryJobInBuildRequest handles jobs/retry-job-in-build operation.
+//
+// Retry a job.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/retry
+func (s *Server) handleJobsRetryJobInBuildRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: JobsRetryJobInBuildOperation,
+			ID:   "jobs/retry-job-in-build",
+		}
+	)
+	params, err := decodeJobsRetryJobInBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Job
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    JobsRetryJobInBuildOperation,
+			OperationSummary: "Retry a job",
+			OperationID:      "jobs/retry-job-in-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = JobsRetryJobInBuildParams
+			Response = *Job
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackJobsRetryJobInBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.JobsRetryJobInBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.JobsRetryJobInBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeJobsRetryJobInBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleJobsUnblockJobRequest handles jobs/unblock-job operation.
+//
+// Unblock a job.
+//
+// PUT /v2/organizations/{org.slug}/jobs/{job.id}/unblock
+func (s *Server) handleJobsUnblockJobRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: JobsUnblockJobOperation,
+			ID:   "jobs/unblock-job",
+		}
+	)
+	params, err := decodeJobsUnblockJobParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Job
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    JobsUnblockJobOperation,
+			OperationSummary: "Unblock a job",
+			OperationID:      "jobs/unblock-job",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = JobsUnblockJobParams
+			Response = *Job
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackJobsUnblockJobParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.JobsUnblockJob(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.JobsUnblockJob(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeJobsUnblockJobResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleJobsUnblockJobInBuildRequest handles jobs/unblock-job-in-build operation.
+//
+// Unblock a job.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/unblock
+func (s *Server) handleJobsUnblockJobInBuildRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: JobsUnblockJobInBuildOperation,
+			ID:   "jobs/unblock-job-in-build",
+		}
+	)
+	params, err := decodeJobsUnblockJobInBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Job
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    JobsUnblockJobInBuildOperation,
+			OperationSummary: "Unblock a job",
+			OperationID:      "jobs/unblock-job-in-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = JobsUnblockJobInBuildParams
+			Response = *Job
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackJobsUnblockJobInBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.JobsUnblockJobInBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.JobsUnblockJobInBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeJobsUnblockJobInBuildResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

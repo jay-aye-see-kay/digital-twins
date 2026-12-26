@@ -12,7 +12,7 @@ Card K9 of [Buildkite cards](../backlog/buildkite-cards.md); the design is [the 
 
 ## Done when
 
-- [ ] A build of two jobs with a block between sends each event once, in the log's order.
+- [x] A build of two jobs with a block between sends each event once, in the log's order.
 - [x] A signature verifies as the documentation's example does.
 - [x] A delivery that fails is recorded and not sent again.
 

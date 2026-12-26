@@ -164,9 +164,6 @@ func (s *service) AgentsStopAgent(ctx context.Context, params oas.AgentsStopAgen
 	if a.State() != buildproj.Connected {
 		return x.fail(http.StatusBadRequest, "Can only stop connected agents")
 	}
-	if in.Force && a.Job != nil {
-		return x.notImplemented(builddomain.WordsForced)
-	}
 	_, err = s.append(ctx, builddomain.AgentStopping{AgentRef: x.agentRef(a), Force: in.Force})
 	return err
 }

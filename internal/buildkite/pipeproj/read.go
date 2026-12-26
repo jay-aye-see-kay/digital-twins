@@ -298,7 +298,7 @@ func Buildable(ctx context.Context, q projection.Querier, id int64) (pipedomain.
 	found, err := projection.QueryAll(ctx, q, func(row *sql.Rows) (any, error) {
 		var settings string
 		if err := row.Scan(&b.Configuration, &b.Archived, &b.Branches, &b.SkipQueued.On, &b.SkipQueued.Branches, &b.CancelRunning.On, &b.CancelRunning.Branches,
-			&settings, &cluster); err != nil {
+			&settings, &cluster, &b.NoRebuilds, &b.Timeouts.Default, &b.Timeouts.Maximum); err != nil {
 			return nil, err //nolint:wrapcheck // QueryAll wraps it
 		}
 		var given pipedomain.Settings
@@ -308,7 +308,8 @@ func Buildable(ctx context.Context, q projection.Querier, id int64) (pipedomain.
 		b.BuildBranches, b.Filtered = given.Builds()
 		return nil, nil //nolint:nilnil // the row is in b
 	}, `SELECT p.configuration, p.archived_at IS NOT NULL, p.branch_configuration, p.skip_queued_branch_builds, p.skip_queued_branch_builds_filter,
-			p.cancel_running_branch_builds, p.cancel_running_branch_builds_filter, p.provider_settings, p.cluster_id
+			p.cancel_running_branch_builds, p.cancel_running_branch_builds_filter, p.provider_settings, p.cluster_id,
+			NOT p.allow_rebuilds, coalesce(p.default_command_step_timeout, 0), coalesce(p.maximum_command_step_timeout, 0)
 		FROM pipelines p WHERE p.id = ?`, id)
 	if err != nil {
 		return b, fmt.Errorf("a pipeline to build: %w", err)

@@ -119,6 +119,33 @@ func tellBuilds(w *story.World) {
 	acme.Build("short", "main", "HEAD", "Gone").Run(0, 0)
 	w.Do(alice, pipedomain.PipelineDeleted{Organization: "late", Pipeline: "short"})
 	tellAgents(w, acme)
+	tellTime(w)
+}
+
+// tellTime has every event of retries, unblocking and time, with every option given. Those
+// that the twin makes itself come among them as they would.
+func tellTime(w *story.World) {
+	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
+	soon := w.Organization("soon", "Soon", alice).Cluster("Linux", "small").
+		Pipeline("App", "Linux", repository, `steps:
+  - {command: a, key: a, retry: {automatic: [{exit_status: 7, signal: sigkill, signal_reason: none, limit: 1}], manual: {permit_on_passed: true, reason: why}}}
+  - {block: b, fields: [{text: t, key: t, required: false, default: "<d>", format: ".+"}, {select: s, key: s, multiple: true, options: [{label: x, value: x}, {label: "y", value: "y"}]}]}
+  - {command: c}
+`)
+	w.Do(alice, builddomain.TimeoutsSet{Organization: "soon", Default: new(1), Maximum: new(2), Expiry: new(3)}).
+		Do(eventlog.HarnessActor, builddomain.TimeoutsSet{Organization: "soon", Lifetime: new(5)})
+	b := soon.Build("app", "main", "HEAD", "Retry").Accept(0).Start(0)
+	w.Do(eventlog.HarnessActor, builddomain.JobFinished{JobRef: b.Job(0), ExitStatus: new(7), Signal: "SIGKILL"})
+	b.Run(3, 0).Retry(3).Run(4, 0)
+	w.Do(alice, builddomain.JobUnblocked{JobRef: b.Job(1), Fields: map[string]string{"s": "x\ny"}, Unblocker: alice})
+	b.Accept(2).Start(2)
+	w.Wait(2 * time.Minute) // it times out, and ends by itself
+	w.Do(alice, builddomain.BuildCreated{Organization: "soon", Pipeline: "app", RebuiltFrom: new(1), Source: builddomain.SourceUI})
+	soon.TheBuild("app", 2).CancelJob(0).Retry(0)
+	w.Wait(10 * time.Minute) // the retry expires
+	soon.Pipeline("Gate", "Linux", repository, "steps: [{block: b, blocked_state: failed}]").Build("gate", "main", "HEAD", "Late")
+	w.Wait(10 * time.Minute)
+	soon.Pipeline("Last", "Linux", repository, "steps: [wait]")
 }
 
 // tellAgents has every event of agents, logs, uploads and artifacts, with every option

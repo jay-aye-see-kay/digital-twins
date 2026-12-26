@@ -605,7 +605,7 @@ func TestFrameOfBuilds(t *testing.T) {
 			t.Errorf("HEAD %s: %d %q %v", path, head.status, head.raw, head.header)
 		}
 	}
-	if tried != 9+14+12 {
+	if tried != 11+20+12 {
 		t.Errorf("%d operations tried", tried)
 	}
 }
