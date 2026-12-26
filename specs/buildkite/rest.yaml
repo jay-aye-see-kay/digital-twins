@@ -13,8 +13,12 @@
 #              words show null, and it must be there. shape: the pages say no more
 #              than that it is an object. Anything else is a sentence.
 #
-# required holds the fields every example of the object has. An operation whose
-# response has no content isn't described yet, unless it is a 204.
+# x-every-response  the headers the pages say every response has. They are here
+#              once, not on each response.
+#
+# required holds the fields every example of the object has, or a request's table
+# calls required. An operation whose success has no content isn't described yet,
+# unless it is a 204 or its page shows no body (pipelines/add-webhook).
 openapi: 3.0.3
 info:
   title: Buildkite REST API, as documented
@@ -22,6 +26,7 @@ info:
   description: Written for the twin from https://buildkite.com/docs/apis/rest-api; not published by Buildkite.
 servers: [{ url: "https://api.buildkite.com" }]
 security: [{ token: [] }]
+x-every-response: [RateLimit-Scope, RateLimit-Remaining, RateLimit-Limit, RateLimit-Reset, RateLimit-User-Scope, RateLimit-User-Remaining, RateLimit-User-Limit, RateLimit-User-Reset]
 paths:
   /:
     get:
@@ -35,6 +40,7 @@ paths:
       operationId: root/get-api-catalog
       summary: OpenAPI specification
       x-page: "#openapi-specification"
+      security: []
       responses:
         default: { description: The page gives no status for success }
   /v2/access-token:
@@ -59,6 +65,7 @@ paths:
       operationId: root/get-analytics-description
       summary: OpenAPI specification
       x-page: "#openapi-specification"
+      security: []
       responses:
         default: { description: The page gives no status for success }
   /v2/analytics/organizations/{org.slug}/builds/{build.id}/span-aggregates/scopes:
@@ -70,6 +77,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/builds/{build.id}/span-aggregates/span-names:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/build.id" }]
     get:
@@ -79,6 +87,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/builds/{build.id}/tests:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/build.id" }]
     get:
@@ -88,6 +97,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/pipelines/{pipeline.slug}/suites:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }]
     get:
@@ -97,6 +107,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -106,6 +117,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: suites/create-suite
       summary: Create a suite
@@ -113,6 +125,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }]
     get:
@@ -122,6 +135,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: suites/update-suite
       summary: Update a suite
@@ -129,6 +143,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: suites/delete-suite
       summary: Delete a suite
@@ -136,6 +151,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/execution-tags:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }]
     put:
@@ -145,6 +161,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/executions/{execution.id}/trace:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }, { $ref: "#/components/parameters/execution.id" }]
     get:
@@ -154,6 +171,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/runs:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }]
     get:
@@ -163,6 +181,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/runs/{run.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }, { $ref: "#/components/parameters/run.id" }]
     get:
@@ -172,6 +191,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/runs/{run.id}/failed_executions:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }, { $ref: "#/components/parameters/run.id" }]
     get:
@@ -181,6 +201,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/span-aggregates/scopes:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }]
     get:
@@ -190,6 +211,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/span-aggregates/span-names:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }]
     get:
@@ -199,6 +221,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/tests:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }]
     get:
@@ -208,6 +231,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/tests/find:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }]
     post:
@@ -217,6 +241,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/tests/muted:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }]
     get:
@@ -226,6 +251,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/tests/skipped:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }]
     get:
@@ -235,6 +261,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/tests/{test.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }, { $ref: "#/components/parameters/test.id" }]
     get:
@@ -244,6 +271,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/tests/{test.id}/enable:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }, { $ref: "#/components/parameters/test.id" }]
     put:
@@ -253,6 +281,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/tests/{test.id}/failed_executions:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }, { $ref: "#/components/parameters/test.id" }]
     get:
@@ -262,6 +291,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/tests/{test.id}/labels:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }, { $ref: "#/components/parameters/test.id" }]
     patch:
@@ -271,6 +301,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/tests/{test.id}/mute:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }, { $ref: "#/components/parameters/test.id" }]
     put:
@@ -280,6 +311,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/tests/{test.id}/skip:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }, { $ref: "#/components/parameters/test.id" }]
     put:
@@ -289,6 +321,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/workflows:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }]
     get:
@@ -298,6 +331,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: workflows/create-workflow
       summary: Create a workflow
@@ -305,6 +339,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/analytics/organizations/{org.slug}/suites/{suite.slug}/workflows/{workflow.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/suite.slug" }, { $ref: "#/components/parameters/workflow.id" }]
     get:
@@ -314,6 +349,7 @@ paths:
       x-scopes: [read_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: workflows/update-workflow
       summary: Update a workflow
@@ -321,6 +357,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: workflows/delete-workflow
       summary: Delete a workflow
@@ -328,6 +365,7 @@ paths:
       x-scopes: [write_suites]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/builds:
     get:
       operationId: builds/list-builds
@@ -347,11 +385,11 @@ paths:
         - { name: exclude_jobs, in: query, schema: { type: boolean }, x-page: "builds#list-all-builds" }
         - { name: exclude_pipeline, in: query, schema: { type: boolean }, x-page: "builds#list-all-builds" }
         - { name: finished_from, in: query, schema: { type: string }, x-page: "builds#list-all-builds" }
-        - { name: include_paused, in: query, schema: { type: boolean }, x-page: "builds#list-all-builds" }
+        - { name: include_paused, in: query, schema: { type: boolean, default: true }, x-page: "builds#list-all-builds" }
         - { name: include_retried_jobs, in: query, schema: { type: boolean }, x-page: "builds#list-all-builds" }
         - { name: meta_data, in: query, style: deepObject, schema: { type: object, additionalProperties: { type: string } }, x-page: "builds#list-all-builds" }
-        - { name: state, in: query, schema: { type: string }, x-page: "builds#list-all-builds" }
-        - { name: "state[]", in: query, schema: { type: array, items: { type: string } }, x-page: "builds#list-all-builds" }
+        - { name: state, in: query, schema: { type: string, enum: [creating, scheduled, running, passed, failing, failed, blocked, canceling, canceled, skipped, not_run, finished] }, x-page: "builds#list-all-builds" }
+        - { name: "state[]", in: query, schema: { type: array, items: { type: string, enum: [creating, scheduled, running, passed, failing, failed, blocked, canceling, canceled, skipped, not_run, finished] } }, x-page: "builds#list-all-builds" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Build" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
         "400":
@@ -365,6 +403,7 @@ paths:
       operationId: meta/get-meta-information
       summary: Get meta information
       x-page: "meta#get-meta-information"
+      security: []
       responses:
         "200": { description: OK }
   /v2/organizations:
@@ -388,6 +427,7 @@ paths:
       x-scopes: [read_organizations]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Organization" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/agents:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -405,6 +445,7 @@ paths:
         - { name: cluster_queue_id, in: query, schema: { type: string }, x-page: "agents#list-agents" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Agent" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/agents/{id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/id" }]
@@ -415,6 +456,7 @@ paths:
       x-scopes: [read_agents]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Agent" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/agents/{id}/pause:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/id" }]
@@ -431,6 +473,7 @@ paths:
           description: Not Found
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
+            - '{"message":"No organization found"}'
             - '{ "message": "No agent found" }'
         "422":
           description: Unprocessable Entity
@@ -452,6 +495,7 @@ paths:
           description: Not Found
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
+            - '{"message":"No organization found"}'
             - '{ "message": "No agent found" }'
         "422":
           description: Unprocessable Entity
@@ -475,6 +519,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
             - '{ "message": "Can only stop connected agents" }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/api-settings:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -485,6 +530,7 @@ paths:
       x-scopes: [read_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: api-settings/update-api-settings
       summary: Update API settings
@@ -492,6 +538,7 @@ paths:
       x-scopes: [write_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/api_request_log_exports:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     post:
@@ -499,6 +546,7 @@ paths:
       summary: Create an API request log export
       x-page: "organizations/api-request-log-exports#create-an-api-request-log-export"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/api_request_log_exports/{uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
@@ -507,6 +555,7 @@ paths:
       summary: Poll an API request log export
       x-page: "organizations/api-request-log-exports#poll-an-api-request-log-export"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/api_request_log_exports/{uuid}/download:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
@@ -515,6 +564,7 @@ paths:
       summary: Download an API request log export
       x-page: "organizations/api-request-log-exports#download-an-api-request-log-export"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/audit_events:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -525,6 +575,7 @@ paths:
       x-scopes: [read_audit_events]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/audit_events/{uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     get:
@@ -534,6 +585,7 @@ paths:
       x-scopes: [read_audit_events]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/banner:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -543,14 +595,16 @@ paths:
       x-scopes: [read_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     put:
       operationId: banner/create-or-update-banner
       summary: Create or update the banner
       x-page: "organizations/banner#create-or-update-the-banner"
       x-scopes: [write_organization_settings]
       responses:
-        "201": { description: Created }
         "200": { description: OK }
+        "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: banner/delete-banner
       summary: Delete the banner
@@ -558,6 +612,7 @@ paths:
       x-scopes: [write_organization_settings]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/billing/spend-alert:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -566,6 +621,7 @@ paths:
       x-page: "organizations/spend-alert#get-the-organizations-spend-alert"
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/builds:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -586,18 +642,19 @@ paths:
         - { name: exclude_jobs, in: query, schema: { type: boolean }, x-page: "builds#list-builds-for-an-organization" }
         - { name: exclude_pipeline, in: query, schema: { type: boolean }, x-page: "builds#list-builds-for-an-organization" }
         - { name: finished_from, in: query, schema: { type: string }, x-page: "builds#list-builds-for-an-organization" }
-        - { name: include_paused, in: query, schema: { type: boolean }, x-page: "builds#list-builds-for-an-organization" }
+        - { name: include_paused, in: query, schema: { type: boolean, default: true }, x-page: "builds#list-builds-for-an-organization" }
         - { name: include_retried_jobs, in: query, schema: { type: boolean }, x-page: "builds#list-builds-for-an-organization" }
         - { name: meta_data, in: query, style: deepObject, schema: { type: object, additionalProperties: { type: string } }, x-page: "builds#list-builds-for-an-organization" }
-        - { name: state, in: query, schema: { type: string }, x-page: "builds#list-builds-for-an-organization" }
-        - { name: "state[]", in: query, schema: { type: array, items: { type: string } }, x-page: "builds#list-builds-for-an-organization" }
+        - { name: state, in: query, schema: { type: string, enum: [creating, scheduled, running, passed, failing, failed, blocked, canceling, canceled, skipped, not_run, finished] }, x-page: "builds#list-builds-for-an-organization" }
+        - { name: "state[]", in: query, schema: { type: array, items: { type: string, enum: [creating, scheduled, running, passed, failing, failed, blocked, canceling, canceled, skipped, not_run, finished] } }, x-page: "builds#list-builds-for-an-organization" }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Build" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Build" } } } }, headers: { Link: { $ref: "#/components/headers/Link" }, RateLimit-DeepBuildsList-Scope: { $ref: "#/components/headers/RateLimit-DeepBuildsList-Scope" }, RateLimit-DeepBuildsList-Remaining: { $ref: "#/components/headers/RateLimit-DeepBuildsList-Remaining" }, RateLimit-DeepBuildsList-Limit: { $ref: "#/components/headers/RateLimit-DeepBuildsList-Limit" }, RateLimit-DeepBuildsList-Reset: { $ref: "#/components/headers/RateLimit-DeepBuildsList-Reset" } } }
         "400":
           description: Bad Request
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
             - '{ "message": "Listing builds this deep is not supported. Please narrow your query using filters such as branch or created_from." }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/clusters:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -611,6 +668,7 @@ paths:
         - { $ref: "#/components/parameters/per_page" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Cluster" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     post:
       operationId: clusters/create-cluster
@@ -622,6 +680,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/ClusterCreate" } } }
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Cluster" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -637,6 +696,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Cluster" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     put:
       operationId: clusters/update-cluster
@@ -647,13 +707,14 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/ClusterUpdate" } } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Cluster" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: "Unprocessable Entity. A hosted-agent cache field is not true or false, a changed cache field targets a non-hosted cluster, default_cache_registry_uuid isn't the UUID of a cache registry in this cluster (for example, it's a slug, null, or the UUID of a deleted registry or a registry in another cluster), or another cluster validation fails."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/RateLimitExceeded" }
         "503":
           description: Service Unavailable. A change to hosted_git_mirror_enabled could not be applied by the hosted-agent service. The update is rolled back and is safe to retry.
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
-        "429": { $ref: "#/components/responses/RateLimitExceeded" }
     patch:
       operationId: clusters/update-cluster-patch
       summary: Update a cluster
@@ -663,13 +724,14 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/ClusterUpdate" } } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Cluster" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: "Unprocessable Entity. A hosted-agent cache field is not true or false, a changed cache field targets a non-hosted cluster, default_cache_registry_uuid isn't the UUID of a cache registry in this cluster (for example, it's a slug, null, or the UUID of a deleted registry or a registry in another cluster), or another cluster validation fails."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { $ref: "#/components/responses/RateLimitExceeded" }
         "503":
           description: Service Unavailable. A change to hosted_git_mirror_enabled could not be applied by the hosted-agent service. The update is rolled back and is safe to retry.
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
-        "429": { $ref: "#/components/responses/RateLimitExceeded" }
     delete:
       operationId: clusters/delete-cluster
       summary: Delete a cluster
@@ -677,6 +739,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -692,6 +755,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: agent-images/create-agent-image
       summary: Create an agent image
@@ -699,6 +763,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/agent-images/{id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }, { $ref: "#/components/parameters/id" }]
     get:
@@ -708,6 +773,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: agent-images/delete-agent-image
       summary: Delete an agent image
@@ -715,6 +781,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/cache-registries:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }]
     get:
@@ -724,6 +791,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: cache-registries/create-cache-registry
       summary: Create a cache registry
@@ -731,6 +799,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/cache-registries/{id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }, { $ref: "#/components/parameters/id" }]
     get:
@@ -740,6 +809,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: cache-registries/update-cache-registry
       summary: Update a cache registry
@@ -747,6 +817,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: cache-registries/delete-cache-registry
       summary: Delete a cache registry
@@ -754,6 +825,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/cache_volumes:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }]
     get:
@@ -763,6 +835,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: cache-volumes/delete-cache-volume
       summary: Delete a cache volume
@@ -770,6 +843,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/maintainers:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }]
     get:
@@ -779,6 +853,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: maintainers/create-cluster-maintainer
       summary: Create a cluster maintainer
@@ -786,6 +861,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/maintainers/{id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }, { $ref: "#/components/parameters/id" }]
     get:
@@ -795,6 +871,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: maintainers/remove-cluster-maintainer
       summary: Remove a cluster maintainer
@@ -803,6 +880,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/network_ranges:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }]
     get:
@@ -812,6 +890,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/queues:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }]
     get:
@@ -824,6 +903,7 @@ paths:
         - { $ref: "#/components/parameters/per_page" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Queue" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     post:
       operationId: queues/create-queue
@@ -835,6 +915,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/QueueCreate" } } }
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Queue" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -848,11 +929,9 @@ paths:
       summary: List queue recommendations
       x-page: "clusters/queues#list-queue-recommendations"
       x-scopes: [read_clusters]
-      parameters:
-        - { $ref: "#/components/parameters/page" }
-        - { $ref: "#/components/parameters/per_page" }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/QueueRecommendation" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/QueueRecommendation" } } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }, { $ref: "#/components/parameters/queue.id" }]
@@ -863,6 +942,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Queue" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     put:
       operationId: queues/update-queue
@@ -873,11 +953,14 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/QueueUpdate" } } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Queue" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
             - '{ "message": "Validation failed: Reason for failure" }'
+            - '{ "message": "Validation failed: Agent image ref cannot be configured for hosted mac queues" }'
+            - '{ "message": "Validation failed: Instance shape cannot be changed to " }'
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     delete:
       operationId: queues/delete-queue
@@ -886,6 +969,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -901,6 +985,11 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/QueueMetrics" } } } }
+        "404":
+          description: Not Found. Your organization hasn't enabled advanced queue metrics
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+          x-messages:
+            - '{"message":"No organization found"}'
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}/pause_dispatch:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }, { $ref: "#/components/parameters/queue.id" }]
@@ -913,6 +1002,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/QueuePause" } } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Queue" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -928,6 +1018,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Queue" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -943,6 +1034,7 @@ paths:
       x-scopes: [read_secrets_details]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: secrets/create-secret
       summary: Create a secret
@@ -950,6 +1042,7 @@ paths:
       x-scopes: [write_secrets]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/secrets/{id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }, { $ref: "#/components/parameters/id" }]
     get:
@@ -959,6 +1052,7 @@ paths:
       x-scopes: [read_secrets_details]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     put:
       operationId: secrets/update-secrets-description-and-access-policy
       summary: "Update a secret's description and access policy"
@@ -966,6 +1060,7 @@ paths:
       x-scopes: [write_secrets]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: secrets/delete-secret
       summary: Delete a secret
@@ -973,6 +1068,7 @@ paths:
       x-scopes: [write_secrets]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/secrets/{id}/value:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }, { $ref: "#/components/parameters/id" }]
     put:
@@ -982,6 +1078,7 @@ paths:
       x-scopes: [write_secrets]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/tokens:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }]
     get:
@@ -991,6 +1088,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: agent-tokens/create-token
       summary: Create a token
@@ -998,6 +1096,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/tokens/{token.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }, { $ref: "#/components/parameters/token.id" }]
     get:
@@ -1007,6 +1106,7 @@ paths:
       x-scopes: [read_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     put:
       operationId: agent-tokens/update-token
       summary: Update a token
@@ -1014,6 +1114,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: agent-tokens/revoke-token
       summary: Revoke a token
@@ -1021,6 +1122,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/clusters/{cluster.id}/tokens/{token.id}/agent-access-revocation:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/cluster.id" }, { $ref: "#/components/parameters/token.id" }]
     put:
@@ -1030,6 +1132,7 @@ paths:
       x-scopes: [write_clusters]
       responses:
         "202": { description: Accepted }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/emojis:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -1039,6 +1142,7 @@ paths:
       x-scopes: []
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/invitations:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -1048,6 +1152,7 @@ paths:
       x-scopes: [read_organization_invitations]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: invitations/create-organization-invitations
       summary: Create organization invitations
@@ -1055,6 +1160,7 @@ paths:
       x-scopes: [write_organization_invitations]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/invitations/{uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     get:
@@ -1064,6 +1170,7 @@ paths:
       x-scopes: [read_organization_invitations]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: invitations/revoke-organization-invitation
       summary: Revoke an organization invitation
@@ -1071,6 +1178,7 @@ paths:
       x-scopes: [write_organization_invitations]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/jobs/{job.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }]
     get:
@@ -1084,6 +1192,7 @@ paths:
           description: Not Found
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
+            - '{"message":"No organization found"}'
             - '{ "message": "No job found" }'
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/jobs/{job.id}/annotations:
@@ -1095,6 +1204,7 @@ paths:
       x-scopes: [read_builds]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: annotations/create-annotation-on-job
       summary: Create an annotation on a job
@@ -1102,6 +1212,7 @@ paths:
       x-scopes: [write_builds]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/jobs/{job.id}/annotations/{annotation.uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }, { $ref: "#/components/parameters/annotation.uuid" }]
     delete:
@@ -1111,6 +1222,7 @@ paths:
       x-scopes: [write_builds]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/jobs/{job.id}/artifacts:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }]
     get:
@@ -1121,10 +1233,14 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/page" }
         - { $ref: "#/components/parameters/per_page" }
-        - { name: state, in: query, schema: { type: string }, x-page: "artifacts#list-artifacts-for-a-job" }
+        - { name: state, in: query, schema: { type: string, enum: [new, error, finished, deleted, expired] }, x-page: "artifacts#list-artifacts-for-a-job" }
         - { name: path, in: query, schema: { type: string }, x-page: "artifacts#list-artifacts-for-a-job" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Artifact" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
+        "422":
+          description: Unprocessable Entity. An unknown state
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }, { $ref: "#/components/parameters/id" }]
@@ -1135,6 +1251,7 @@ paths:
       x-scopes: [read_artifacts]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Artifact" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     delete:
       operationId: artifacts/delete-artifact
@@ -1143,6 +1260,7 @@ paths:
       x-scopes: [write_artifacts]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/jobs/{job.id}/artifacts/{id}/download:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }, { $ref: "#/components/parameters/id" }]
@@ -1153,6 +1271,7 @@ paths:
       x-scopes: [read_artifacts]
       responses:
         "302": { description: Found, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactDownload" } } }, headers: { Location: { schema: { type: string }, x-page: "artifacts#download-an-artifact" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "410":
           description: "Gone. expired_at is when the artifact's retention period ran out."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1177,6 +1296,8 @@ paths:
         "404":
           description: "Not Found. The organization, pipeline, build, or job does not exist, or the job does not belong to the build."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+          x-messages:
+            - '{"message":"No organization found"}'
         "422":
           description: "Unprocessable Entity. The job is not in a state that can be canceled. For example, the job is waiting, blocked, finished, or already canceled. The job is already canceling. The job is not a command job. The job changed state while the cancellation was being processed."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1199,6 +1320,7 @@ paths:
           description: Not Found
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
+            - '{"message":"No organization found"}'
             - '{ "message": "No job found" }'
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/jobs/{job.id}/diagnostics:
@@ -1210,6 +1332,7 @@ paths:
       x-scopes: [read_builds]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/jobs/{job.id}/env:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }]
     get:
@@ -1219,6 +1342,7 @@ paths:
       x-scopes: [read_job_env]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/JobEnvironment" } }, text/plain: { schema: { type: string } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/jobs/{job.id}/env.txt:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }]
@@ -1229,6 +1353,7 @@ paths:
       x-scopes: [read_job_env]
       responses:
         "200": { description: OK, content: { text/plain: { schema: { type: string } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/jobs/{job.id}/log:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }]
@@ -1243,6 +1368,7 @@ paths:
         "400":
           description: "Bad Request. Range request sent without Accept: text/plain, or an unsupported range form such as an explicit start-end range (bytes=500-1000), a multipart range, or a zero-byte suffix (bytes=-0)"
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "416":
           description: Range Not Satisfiable. The suffix range cannot be satisfied because the job log is empty
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1254,6 +1380,7 @@ paths:
       x-scopes: [read_build_logs]
       responses:
         "200": { description: OK, headers: { Content-Length: { schema: { type: integer }, x-page: "jobs#get-a-jobs-log-output-get-log-size-without-downloading" }, Accept-Ranges: { schema: { type: string }, x-page: "jobs#get-a-jobs-log-output-get-log-size-without-downloading" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     delete:
       operationId: jobs/delete-job-log
@@ -1262,6 +1389,7 @@ paths:
       x-scopes: [write_build_logs]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/jobs/{job.id}/log.html:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }]
@@ -1272,6 +1400,7 @@ paths:
       x-scopes: [read_build_logs]
       responses:
         "200": { description: OK, content: { text/html: { schema: { type: string } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/jobs/{job.id}/log.txt:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }]
@@ -1282,6 +1411,7 @@ paths:
       x-scopes: [read_build_logs]
       responses:
         "200": { description: OK, content: { text/plain: { schema: { type: string } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/jobs/{job.id}/reprioritize:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }]
@@ -1305,6 +1435,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
             - '{ "message": "You don’t have the required permissions for this cluster. Contact a cluster maintainer or organization administrator." }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/jobs/{job.id}/retry:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }]
@@ -1321,6 +1452,7 @@ paths:
           x-messages:
             - '{ "message": "Only failed, timed out or canceled jobs can be retried" }'
             - '{ "message": "This job can''t be retried because the build has reached its maximum lifetime" }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1337,6 +1469,7 @@ paths:
       x-scopes: [write_builds]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/jobs/{job.id}/unblock:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/job.id" }]
     put:
@@ -1354,6 +1487,7 @@ paths:
           x-messages:
             - '{ "message": "This job type cannot be unblocked" }'
             - '{ "message": "This job can''t be unblocked because the build has reached its maximum lifetime" }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1370,6 +1504,7 @@ paths:
       x-scopes: [write_builds]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/members:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -1379,6 +1514,7 @@ paths:
       x-scopes: [read_organizations]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/members/{user.uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/user.uuid" }]
     get:
@@ -1388,6 +1524,7 @@ paths:
       x-scopes: [read_organizations]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: members/update-organization-member
       summary: Update an organization member
@@ -1395,6 +1532,7 @@ paths:
       x-scopes: [write_organizations]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: members/remove-organization-member
       summary: Remove an organization member
@@ -1402,6 +1540,7 @@ paths:
       x-scopes: [write_organizations]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipeline-settings:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -1411,6 +1550,7 @@ paths:
       x-scopes: [read_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: pipeline-settings/update-pipeline-settings
       summary: Update pipeline settings
@@ -1418,6 +1558,7 @@ paths:
       x-scopes: [write_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipeline-settings/advanced-queue-metrics:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     put:
@@ -1427,6 +1568,7 @@ paths:
       x-scopes: [write_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipeline-settings/build-export:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     put:
@@ -1436,6 +1578,7 @@ paths:
       x-scopes: [write_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: pipeline-settings/disable-build-export
       summary: Disable build export
@@ -1443,6 +1586,7 @@ paths:
       x-scopes: [write_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipeline-settings/hosted-agents-ssh:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     put:
@@ -1452,6 +1596,7 @@ paths:
       x-scopes: [write_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: pipeline-settings/disable-hosted-agents-remote-access
       summary: Disable hosted agents remote access
@@ -1459,6 +1604,7 @@ paths:
       x-scopes: [write_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipeline-settings/public-pipelines:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     put:
@@ -1468,6 +1614,7 @@ paths:
       x-scopes: [write_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: pipeline-settings/disable-public-pipeline-creation
       summary: Disable public pipeline creation
@@ -1475,6 +1622,7 @@ paths:
       x-scopes: [write_organization_settings]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipeline-templates:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -1484,6 +1632,7 @@ paths:
       x-scopes: [read_pipeline_templates]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: pipeline-templates/create-pipeline-template
       summary: Create a pipeline template
@@ -1491,6 +1640,7 @@ paths:
       x-scopes: [write_pipeline_templates]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipeline-templates/{uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     get:
@@ -1500,6 +1650,7 @@ paths:
       x-scopes: [read_pipeline_templates]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: pipeline-templates/update-pipeline-template
       summary: Update a pipeline template
@@ -1507,6 +1658,7 @@ paths:
       x-scopes: [write_pipeline_templates]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: pipeline-templates/delete-pipeline-template
       summary: Delete a pipeline template
@@ -1514,6 +1666,7 @@ paths:
       x-scopes: [write_pipeline_templates]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -1528,6 +1681,7 @@ paths:
         - { name: repository, in: query, schema: { type: string }, x-page: "pipelines#list-pipelines" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Pipeline" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     post:
       operationId: pipelines/create-pipeline
@@ -1539,6 +1693,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/PipelineCreate" } } }
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Pipeline" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: "Unprocessable Entity. . When configuration is missing or blank, the error includes { \"field\": \"configuration\", \"code\": \"Step configuration is missing, expected `steps: { yaml: \\\"...\\\" }`\" }."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1554,6 +1709,7 @@ paths:
       x-scopes: [read_pipelines]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Pipeline" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     patch:
       operationId: pipelines/update-pipeline
@@ -1564,6 +1720,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/PipelineUpdate" } } }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Pipeline" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1577,6 +1734,7 @@ paths:
       x-scopes: [write_pipelines]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/archive:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }]
@@ -1592,6 +1750,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
             - '{ "message": "Forbidden" }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1618,11 +1777,11 @@ paths:
         - { name: exclude_jobs, in: query, schema: { type: boolean }, x-page: "builds#list-builds-for-a-pipeline" }
         - { name: exclude_pipeline, in: query, schema: { type: boolean }, x-page: "builds#list-builds-for-a-pipeline" }
         - { name: finished_from, in: query, schema: { type: string }, x-page: "builds#list-builds-for-a-pipeline" }
-        - { name: include_paused, in: query, schema: { type: boolean }, x-page: "builds#list-builds-for-a-pipeline" }
+        - { name: include_paused, in: query, schema: { type: boolean, default: true }, x-page: "builds#list-builds-for-a-pipeline" }
         - { name: include_retried_jobs, in: query, schema: { type: boolean }, x-page: "builds#list-builds-for-a-pipeline" }
         - { name: meta_data, in: query, style: deepObject, schema: { type: object, additionalProperties: { type: string } }, x-page: "builds#list-builds-for-a-pipeline" }
-        - { name: state, in: query, schema: { type: string }, x-page: "builds#list-builds-for-a-pipeline" }
-        - { name: "state[]", in: query, schema: { type: array, items: { type: string } }, x-page: "builds#list-builds-for-a-pipeline" }
+        - { name: state, in: query, schema: { type: string, enum: [creating, scheduled, running, passed, failing, failed, blocked, canceling, canceled, skipped, not_run, finished] }, x-page: "builds#list-builds-for-a-pipeline" }
+        - { name: "state[]", in: query, schema: { type: array, items: { type: string, enum: [creating, scheduled, running, passed, failing, failed, blocked, canceling, canceled, skipped, not_run, finished] } }, x-page: "builds#list-builds-for-a-pipeline" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Build" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
         "400":
@@ -1630,6 +1789,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
             - '{ "message": "Listing builds this deep is not supported. Please narrow your query using filters such as branch or created_from." }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     post:
       operationId: builds/create-build
@@ -1641,6 +1801,7 @@ paths:
         content: { application/json: { schema: { $ref: "#/components/schemas/BuildCreate" } } }
       responses:
         "201": { description: Created, content: { application/json: { schema: { $ref: "#/components/schemas/Build" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1663,6 +1824,7 @@ paths:
         - { name: "job_states[]", in: query, schema: { type: array, items: { type: string } }, x-page: "builds#get-a-build" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Build" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/annotations:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }]
@@ -1673,6 +1835,7 @@ paths:
       x-scopes: [read_builds]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: annotations/create-annotation-on-build
       summary: Create an annotation on a build
@@ -1680,6 +1843,7 @@ paths:
       x-scopes: [write_builds]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/annotations/{annotation.uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/annotation.uuid" }]
     delete:
@@ -1689,6 +1853,7 @@ paths:
       x-scopes: [write_builds]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/artifacts:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }]
     get:
@@ -1699,10 +1864,14 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/page" }
         - { $ref: "#/components/parameters/per_page" }
-        - { name: state, in: query, schema: { type: string }, x-page: "artifacts#list-artifacts-for-a-build" }
+        - { name: state, in: query, schema: { type: string, enum: [new, error, finished, deleted, expired] }, x-page: "artifacts#list-artifacts-for-a-build" }
         - { name: path, in: query, schema: { type: string }, x-page: "artifacts#list-artifacts-for-a-build" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Artifact" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
+        "422":
+          description: Unprocessable Entity. An unknown state
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/cancel:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }]
@@ -1713,6 +1882,7 @@ paths:
       x-scopes: [write_builds]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Build" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1727,8 +1897,8 @@ paths:
       x-page: "jobs#list-jobs"
       x-scopes: [read_builds]
       parameters:
-        - { name: "state[]", in: query, schema: { type: array, items: { type: string } }, x-page: "jobs#list-jobs" }
-        - { name: include_retried_jobs, in: query, schema: { type: boolean }, x-page: "jobs#list-jobs" }
+        - { name: "state[]", in: query, schema: { type: array, items: { type: string, enum: [pending, waiting, waiting_failed, blocked, blocked_failed, unblocked, unblocked_failed, scheduled, assigned, accepted, running, passed, failed, timed_out, timing_out, canceled, canceling, skipped, broken, expired, limited] } }, x-page: "jobs#list-jobs" }
+        - { name: include_retried_jobs, in: query, schema: { type: boolean, default: true }, x-page: "jobs#list-jobs" }
         - { name: step_key, in: query, schema: { type: string }, x-page: "jobs#list-jobs" }
         - { name: group_key, in: query, schema: { type: string }, x-page: "jobs#list-jobs" }
         - { $ref: "#/components/parameters/per_page" }
@@ -1739,6 +1909,7 @@ paths:
         "400":
           description: "Bad Request. Invalid state, per_page, or cursor value"
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }]
@@ -1753,6 +1924,7 @@ paths:
           description: Not Found
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
+            - '{"message":"No organization found"}'
             - '{ "message": "No job found" }'
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/annotations:
@@ -1764,6 +1936,7 @@ paths:
       x-scopes: [read_builds]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: annotations/create-annotation-on-job-in-build
       summary: Create an annotation on a job
@@ -1771,6 +1944,7 @@ paths:
       x-scopes: [write_builds]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/annotations/{annotation.uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }, { $ref: "#/components/parameters/annotation.uuid" }]
     delete:
@@ -1780,6 +1954,7 @@ paths:
       x-scopes: [write_builds]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }]
     get:
@@ -1790,10 +1965,14 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/page" }
         - { $ref: "#/components/parameters/per_page" }
-        - { name: state, in: query, schema: { type: string }, x-page: "artifacts#list-artifacts-for-a-job" }
+        - { name: state, in: query, schema: { type: string, enum: [new, error, finished, deleted, expired] }, x-page: "artifacts#list-artifacts-for-a-job" }
         - { name: path, in: query, schema: { type: string }, x-page: "artifacts#list-artifacts-for-a-job" }
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Artifact" } } } }, headers: { Link: { $ref: "#/components/headers/Link" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
+        "422":
+          description: Unprocessable Entity. An unknown state
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }, { $ref: "#/components/parameters/id" }]
@@ -1804,6 +1983,7 @@ paths:
       x-scopes: [read_artifacts]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Artifact" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     delete:
       operationId: artifacts/delete-artifact-in-build
@@ -1812,6 +1992,7 @@ paths:
       x-scopes: [write_artifacts]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/artifacts/{id}/download:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }, { $ref: "#/components/parameters/id" }]
@@ -1822,6 +2003,7 @@ paths:
       x-scopes: [read_artifacts]
       responses:
         "302": { description: Found, content: { application/json: { schema: { $ref: "#/components/schemas/ArtifactDownload" } } }, headers: { Location: { schema: { type: string }, x-page: "artifacts#download-an-artifact" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "410":
           description: "Gone. expired_at is when the artifact's retention period ran out."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1846,6 +2028,8 @@ paths:
         "404":
           description: "Not Found. The organization, pipeline, build, or job does not exist, or the job does not belong to the build."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+          x-messages:
+            - '{"message":"No organization found"}'
         "422":
           description: "Unprocessable Entity. The job is not in a state that can be canceled. For example, the job is waiting, blocked, finished, or already canceled. The job is already canceling. The job is not a command job. The job changed state while the cancellation was being processed."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1868,6 +2052,7 @@ paths:
           description: Not Found
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
+            - '{"message":"No organization found"}'
             - '{ "message": "No job found" }'
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/env:
@@ -1879,6 +2064,7 @@ paths:
       x-scopes: [read_job_env]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/JobEnvironment" } }, text/plain: { schema: { type: string } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/env.txt:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }]
@@ -1889,6 +2075,7 @@ paths:
       x-scopes: [read_job_env]
       responses:
         "200": { description: OK, content: { text/plain: { schema: { type: string } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/log:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }]
@@ -1903,6 +2090,7 @@ paths:
         "400":
           description: "Bad Request. Range request sent without Accept: text/plain, or an unsupported range form such as an explicit start-end range (bytes=500-1000), a multipart range, or a zero-byte suffix (bytes=-0)"
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "416":
           description: Range Not Satisfiable. The suffix range cannot be satisfied because the job log is empty
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -1914,6 +2102,7 @@ paths:
       x-scopes: [read_build_logs]
       responses:
         "200": { description: OK, headers: { Content-Length: { schema: { type: integer }, x-page: "jobs#get-a-jobs-log-output-get-log-size-without-downloading" }, Accept-Ranges: { schema: { type: string }, x-page: "jobs#get-a-jobs-log-output-get-log-size-without-downloading" } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     delete:
       operationId: jobs/delete-job-log-in-build
@@ -1922,6 +2111,7 @@ paths:
       x-scopes: [write_build_logs]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/log.html:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }]
@@ -1932,6 +2122,7 @@ paths:
       x-scopes: [read_build_logs]
       responses:
         "200": { description: OK, content: { text/html: { schema: { type: string } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/log.txt:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }]
@@ -1942,6 +2133,7 @@ paths:
       x-scopes: [read_build_logs]
       responses:
         "200": { description: OK, content: { text/plain: { schema: { type: string } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/reprioritize:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }]
@@ -1965,6 +2157,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
             - '{ "message": "You don’t have the required permissions for this cluster. Contact a cluster maintainer or organization administrator." }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}/retry:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/job.id" }]
@@ -1981,6 +2174,7 @@ paths:
           x-messages:
             - '{ "message": "Only failed, timed out or canceled jobs can be retried" }'
             - '{ "message": "This job can''t be retried because the build has reached its maximum lifetime" }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -2005,6 +2199,7 @@ paths:
           x-messages:
             - '{ "message": "This job type cannot be unblocked" }'
             - '{ "message": "This job can''t be unblocked because the build has reached its maximum lifetime" }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -2021,6 +2216,7 @@ paths:
       x-scopes: [write_builds]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Build" } } } }
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -2043,6 +2239,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
             - '{ "message": "Invalid states: invalid. Valid states are canceled, expired, failed, soft_failed, timed_out." }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -2058,6 +2255,7 @@ paths:
       x-scopes: [read_builds]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/step-uploads/{uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/build.number" }, { $ref: "#/components/parameters/uuid" }]
     get:
@@ -2067,6 +2265,7 @@ paths:
       x-scopes: [read_builds]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/github-webhooks:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }]
     get:
@@ -2076,6 +2275,11 @@ paths:
       x-scopes: [read_pipelines]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/GitHubWebhooks" } } } }
+        "404":
+          description: Not Found. Your organization is not enrolled in the expanded webhook triggers feature, or the pipeline is not connected to a GitHub or GitHub Enterprise repository
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+          x-messages:
+            - '{"message":"No organization found"}'
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     put:
       operationId: pipelines/enable-github-webhook-processing
@@ -2084,6 +2288,11 @@ paths:
       x-scopes: [write_pipelines]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/GitHubWebhooks" } } } }
+        "404":
+          description: Not Found. Your organization is not enrolled in the expanded webhook triggers feature, or the pipeline is not connected to a GitHub or GitHub Enterprise repository
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+          x-messages:
+            - '{"message":"No organization found"}'
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
     delete:
       operationId: pipelines/disable-github-webhook-processing
@@ -2092,6 +2301,11 @@ paths:
       x-scopes: [write_pipelines]
       responses:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/GitHubWebhooks" } } } }
+        "404":
+          description: Not Found. Your organization is not enrolled in the expanded webhook triggers feature, or the pipeline is not connected to a GitHub or GitHub Enterprise repository
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+          x-messages:
+            - '{"message":"No organization found"}'
         "429": { $ref: "#/components/responses/RateLimitExceeded" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/schedules:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }]
@@ -2102,6 +2316,7 @@ paths:
       x-scopes: [read_pipelines]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: pipeline-schedules/create-pipeline-schedule
       summary: Create a pipeline schedule
@@ -2109,6 +2324,7 @@ paths:
       x-scopes: [write_pipelines]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/schedules/{id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/id" }]
     get:
@@ -2118,6 +2334,7 @@ paths:
       x-scopes: [read_pipelines]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     put:
       operationId: pipeline-schedules/update-pipeline-schedule
       summary: Update a pipeline schedule
@@ -2125,6 +2342,7 @@ paths:
       x-scopes: [write_pipelines]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: pipeline-schedules/delete-pipeline-schedule
       summary: Delete a pipeline schedule
@@ -2132,6 +2350,7 @@ paths:
       x-scopes: [write_pipelines]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/triggers:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }]
     get:
@@ -2141,6 +2360,7 @@ paths:
       x-scopes: [read_pipelines]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: pipeline-triggers/create-pipeline-trigger
       summary: Create a pipeline trigger
@@ -2148,6 +2368,7 @@ paths:
       x-scopes: [write_pipelines]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/triggers/{trigger.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/trigger.id" }]
     get:
@@ -2157,6 +2378,7 @@ paths:
       x-scopes: [read_pipelines]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: pipeline-triggers/update-pipeline-trigger
       summary: Update a pipeline trigger
@@ -2164,6 +2386,7 @@ paths:
       x-scopes: [write_pipelines]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: pipeline-triggers/delete-pipeline-trigger
       summary: Delete a pipeline trigger
@@ -2171,6 +2394,7 @@ paths:
       x-scopes: [write_pipelines]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/triggers/{trigger.id}/deliveries:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/trigger.id" }]
     get:
@@ -2180,6 +2404,7 @@ paths:
       x-scopes: [read_pipelines]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/triggers/{trigger.id}/deliveries/{delivery.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/trigger.id" }, { $ref: "#/components/parameters/delivery.id" }]
     get:
@@ -2189,6 +2414,7 @@ paths:
       x-scopes: [read_pipelines]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/triggers/{trigger.id}/deliveries/{delivery.id}/request:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }, { $ref: "#/components/parameters/trigger.id" }, { $ref: "#/components/parameters/delivery.id" }]
     get:
@@ -2198,6 +2424,7 @@ paths:
       x-scopes: [read_pipelines]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/unarchive:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pipeline.slug" }]
     post:
@@ -2212,6 +2439,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
             - '{ "message": "Forbidden" }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: Unprocessable Entity
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -2232,6 +2460,7 @@ paths:
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
           x-messages:
             - '{ "message": "Forbidden" }'
+        "404": { $ref: "#/components/responses/NoOrganization" }
         "422":
           description: "Unprocessable Entity. This error might be returned because an existing webhook has already been created for this pipeline, and the additional webhook could not be created as it is outside the intended scope of this feature."
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
@@ -2248,6 +2477,7 @@ paths:
       x-scopes: [read_portals]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: portals/create-portal
       summary: Create a portal
@@ -2255,6 +2485,7 @@ paths:
       x-scopes: [write_portals]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/portals/{portal.slug}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/portal.slug" }]
     get:
@@ -2264,6 +2495,7 @@ paths:
       x-scopes: [read_portals]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     put:
       operationId: portals/update-portal
       summary: Update a portal
@@ -2271,6 +2503,7 @@ paths:
       x-scopes: [write_portals]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: portals/delete-portal
       summary: Delete a portal
@@ -2278,6 +2511,7 @@ paths:
       x-scopes: [write_portals]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/rate_limit:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -2287,6 +2521,7 @@ paths:
       x-scopes: [read_organizations]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/repository_connections:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -2296,6 +2531,7 @@ paths:
       x-scopes: [read_organization_repository_connections]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/repository_connections/{repository_connection.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/repository_connection.id" }]
     get:
@@ -2305,6 +2541,7 @@ paths:
       x-scopes: [read_organization_repository_connections]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/repository_connections/{repository_connection.id}/repositories:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/repository_connection.id" }]
     get:
@@ -2314,6 +2551,7 @@ paths:
       x-scopes: [read_organization_repository_connections]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/rules:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -2323,6 +2561,7 @@ paths:
       x-scopes: [read_rules]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: rules/create-rule
       summary: Create a rule
@@ -2330,6 +2569,7 @@ paths:
       x-scopes: [write_rules]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/rules/{uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     get:
@@ -2339,6 +2579,7 @@ paths:
       x-scopes: [read_rules]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: rules/delete-rule
       summary: Delete a rule
@@ -2346,6 +2587,7 @@ paths:
       x-scopes: [write_rules]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/services:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -2355,6 +2597,7 @@ paths:
       x-scopes: [read_notification_services]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: notification-services/create-notification-service
       summary: Create a notification service
@@ -2362,6 +2605,7 @@ paths:
       x-scopes: [write_notification_services]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/services/{uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     get:
@@ -2371,6 +2615,7 @@ paths:
       x-scopes: [read_notification_services]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: notification-services/update-notification-service
       summary: Update a notification service
@@ -2378,6 +2623,7 @@ paths:
       x-scopes: [write_notification_services]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: notification-services/delete-notification-service
       summary: Delete a notification service
@@ -2385,6 +2631,7 @@ paths:
       x-scopes: [write_notification_services]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/services/{uuid}/disable:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     put:
@@ -2394,6 +2641,7 @@ paths:
       x-scopes: [write_notification_services]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/services/{uuid}/enable:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     put:
@@ -2403,6 +2651,7 @@ paths:
       x-scopes: [write_notification_services]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/teams:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -2412,6 +2661,7 @@ paths:
       x-scopes: [read_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: teams/create-team
       summary: Create a team
@@ -2419,6 +2669,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/teams/enable:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     post:
@@ -2428,6 +2679,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/teams/{team.uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/team.uuid" }]
     get:
@@ -2437,6 +2689,7 @@ paths:
       x-scopes: [read_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: teams/update-team
       summary: Update a team
@@ -2444,6 +2697,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: teams/delete-team
       summary: Delete a team
@@ -2451,6 +2705,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/teams/{team.uuid}/members:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/team.uuid" }]
     get:
@@ -2460,6 +2715,7 @@ paths:
       x-scopes: [view_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: team-members/create-team-member
       summary: Create a team member
@@ -2467,6 +2723,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/teams/{team.uuid}/members/{user.uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/team.uuid" }, { $ref: "#/components/parameters/user.uuid" }]
     get:
@@ -2476,6 +2733,7 @@ paths:
       x-scopes: [view_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: team-members/update-team-member
       summary: Update a team member
@@ -2483,6 +2741,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: team-members/delete-team-member
       summary: Delete a team member
@@ -2490,6 +2749,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/teams/{team.uuid}/pipelines:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/team.uuid" }]
     get:
@@ -2499,6 +2759,7 @@ paths:
       x-scopes: [view_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: team-pipelines/create-team-pipeline
       summary: Create a team pipeline
@@ -2506,6 +2767,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/teams/{team.uuid}/pipelines/{pipeline.uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/team.uuid" }, { $ref: "#/components/parameters/pipeline.uuid" }]
     get:
@@ -2515,6 +2777,7 @@ paths:
       x-scopes: [view_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: team-pipelines/update-team-pipeline
       summary: Update a team pipeline
@@ -2522,6 +2785,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: team-pipelines/delete-team-pipeline
       summary: Delete a team pipeline
@@ -2529,6 +2793,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/teams/{team.uuid}/suites:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/team.uuid" }]
     get:
@@ -2538,6 +2803,7 @@ paths:
       x-scopes: [view_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: team-suites/create-team-suite
       summary: Create a team suite
@@ -2545,6 +2811,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/teams/{team.uuid}/suites/{suite.uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/team.uuid" }, { $ref: "#/components/parameters/suite.uuid" }]
     get:
@@ -2554,6 +2821,7 @@ paths:
       x-scopes: [view_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: team-suites/update-team-suite
       summary: Update a team suite
@@ -2561,6 +2829,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: team-suites/delete-team-suite
       summary: Delete a team suite
@@ -2568,6 +2837,7 @@ paths:
       x-scopes: [write_teams]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/test-scheduler/pools:
     servers: [{ url: "https://test-scheduler.api.buildkite.com" }]
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2578,11 +2848,13 @@ paths:
       x-scopes: [read_test_pool]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: test-scheduler/create-pool
       summary: Create a pool
       x-page: "test-engine/test-scheduler#create-a-pool"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/test-scheduler/pools/plan:
     servers: [{ url: "https://test-scheduler.api.buildkite.com" }]
@@ -2593,6 +2865,7 @@ paths:
       x-page: "test-engine/test-scheduler#attempt-policy"
       x-believed: the page names this endpoint in passing and describes nothing of it
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/test-scheduler/pools/{pool.id}:
     servers: [{ url: "https://test-scheduler.api.buildkite.com" }]
@@ -2604,6 +2877,7 @@ paths:
       x-scopes: [read_test_pool]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: test-scheduler/update-pool
       summary: Update a pool
@@ -2611,6 +2885,7 @@ paths:
       x-scopes: [write_test_pool]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/test-scheduler/pools/{pool.id}/entries:
     servers: [{ url: "https://test-scheduler.api.buildkite.com" }]
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pool.id" }]
@@ -2621,12 +2896,14 @@ paths:
       x-scopes: [read_test_pool]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: test-scheduler/upload-entries
       summary: Upload entries
       x-page: "test-engine/test-scheduler#upload-entries"
       x-scopes: [write_test_pool]
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/test-scheduler/pools/{pool.id}/jobs/{job.id}:
     servers: [{ url: "https://test-scheduler.api.buildkite.com" }]
@@ -2638,6 +2915,7 @@ paths:
       x-scopes: [read_test_pool]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/test-scheduler/pools/{pool.id}/leases:
     servers: [{ url: "https://test-scheduler.api.buildkite.com" }]
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pool.id" }]
@@ -2648,6 +2926,7 @@ paths:
       x-scopes: [write_test_pool]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/test-scheduler/pools/{pool.id}/leases/complete:
     servers: [{ url: "https://test-scheduler.api.buildkite.com" }]
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pool.id" }]
@@ -2658,6 +2937,7 @@ paths:
       x-scopes: [write_test_pool]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/test-scheduler/pools/{pool.id}/leases/heartbeat:
     servers: [{ url: "https://test-scheduler.api.buildkite.com" }]
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pool.id" }]
@@ -2668,6 +2948,7 @@ paths:
       x-scopes: [write_test_pool]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/test-scheduler/pools/{pool.id}/leases/release:
     servers: [{ url: "https://test-scheduler.api.buildkite.com" }]
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pool.id" }]
@@ -2678,6 +2959,7 @@ paths:
       x-scopes: [write_test_pool]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/test-scheduler/pools/{pool.id}/metrics:
     servers: [{ url: "https://test-scheduler.api.buildkite.com" }]
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/pool.id" }]
@@ -2688,6 +2970,7 @@ paths:
       x-scopes: [read_test_pool]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/usage:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -2696,6 +2979,7 @@ paths:
       x-page: "organizations/usage#get-organization-usage"
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/usages/active_users:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -2703,6 +2987,7 @@ paths:
       summary: Get active user usage
       x-page: "organizations/usages#pipelines-get-active-user-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/anthropic_tokens:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2711,6 +2996,7 @@ paths:
       summary: Get Anthropic token usage
       x-page: "organizations/usages#hosted-models-get-anthropic-token-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/artifact_downloads:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2719,6 +3005,7 @@ paths:
       summary: Get artifact download usage
       x-page: "organizations/usages#artifacts-get-artifact-download-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/artifact_storage:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2727,6 +3014,7 @@ paths:
       summary: Get artifact storage usage
       x-page: "organizations/usages#artifacts-get-artifact-storage-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/artifact_uploads:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2735,6 +3023,7 @@ paths:
       summary: Get artifact upload usage
       x-page: "organizations/usages#artifacts-get-artifact-upload-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/cache:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2743,6 +3032,7 @@ paths:
       summary: Get cache usage
       x-page: "organizations/usages#cache-get-cache-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/hosted_concurrent_agents:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2751,6 +3041,7 @@ paths:
       summary: Get hosted concurrent agent usage
       x-page: "organizations/usages#pipelines-get-hosted-concurrent-agent-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/hosted_jobs:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2759,6 +3050,7 @@ paths:
       summary: Get hosted job usage
       x-page: "organizations/usages#pipelines-get-hosted-job-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/managed_tests:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2767,6 +3059,7 @@ paths:
       summary: Get managed test usage
       x-page: "organizations/usages#test-engine-get-managed-test-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/openai_tokens:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2775,6 +3068,7 @@ paths:
       summary: Get OpenAI token usage
       x-page: "organizations/usages#hosted-models-get-openai-token-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/otel_ingestion:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2783,6 +3077,7 @@ paths:
       summary: Get OpenTelemetry ingestion usage
       x-page: "organizations/usages#test-engine-get-opentelemetry-ingestion-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/otel_storage:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2791,6 +3086,7 @@ paths:
       summary: Get OpenTelemetry storage usage
       x-page: "organizations/usages#test-engine-get-opentelemetry-storage-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/package_storage:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2799,6 +3095,7 @@ paths:
       summary: Get package storage usage
       x-page: "organizations/usages#package-registries-get-package-storage-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/package_transfer:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2807,6 +3104,7 @@ paths:
       summary: Get package transfer usage
       x-page: "organizations/usages#package-registries-get-package-transfer-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/self_hosted_concurrent_agents:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2815,6 +3113,7 @@ paths:
       summary: Get self-hosted concurrent agent usage
       x-page: "organizations/usages#pipelines-get-self-hosted-concurrent-agent-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/self_hosted_jobs:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2823,6 +3122,7 @@ paths:
       summary: Get self-hosted job usage
       x-page: "organizations/usages#pipelines-get-self-hosted-job-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/usages/test_executions:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2831,6 +3131,7 @@ paths:
       summary: Get test execution usage
       x-page: "organizations/usages#test-engine-get-test-execution-usage"
       responses:
+        "404": { $ref: "#/components/responses/NoOrganization" }
         default: { description: The page gives no status for success }
   /v2/organizations/{org.slug}/workload-identities:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
@@ -2841,6 +3142,7 @@ paths:
       x-scopes: [read_workload_identities]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: workload-identities/create-workload-identity
       summary: Create a workload identity
@@ -2848,6 +3150,7 @@ paths:
       x-scopes: [write_workload_identities]
       responses:
         "201": { description: Created }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/organizations/{org.slug}/workload-identities/{uuid}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/uuid" }]
     get:
@@ -2857,6 +3160,7 @@ paths:
       x-scopes: [read_workload_identities]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: workload-identities/update-workload-identity
       summary: Update a workload identity
@@ -2864,6 +3168,7 @@ paths:
       x-scopes: [write_workload_identities]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: workload-identities/delete-workload-identity
       summary: Delete a workload identity
@@ -2871,6 +3176,7 @@ paths:
       x-scopes: [delete_workload_identities]
       responses:
         "204": { description: No Content }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/packages/organizations/{org.slug}/registries:
     parameters: [{ $ref: "#/components/parameters/org.slug" }]
     get:
@@ -2880,6 +3186,7 @@ paths:
       x-scopes: [read_registries]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: registries/create-registry
       summary: Create a registry
@@ -2887,6 +3194,7 @@ paths:
       x-scopes: [write_registries]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/packages/organizations/{org.slug}/registries/{registry.slug}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/registry.slug" }]
     get:
@@ -2896,6 +3204,7 @@ paths:
       x-scopes: [read_registries]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     patch:
       operationId: registries/update-registry
       summary: Update a registry
@@ -2903,6 +3212,7 @@ paths:
       x-scopes: [write_registries]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: registries/delete-registry
       summary: Delete a registry
@@ -2910,6 +3220,7 @@ paths:
       x-scopes: [delete_registries]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/packages/organizations/{org.slug}/registries/{registry.slug}/packages:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/registry.slug" }]
     get:
@@ -2919,6 +3230,7 @@ paths:
       x-scopes: [read_packages]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: packages/publish-package
       summary: Publish a package
@@ -2926,6 +3238,7 @@ paths:
       x-scopes: [write_packages]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/packages/organizations/{org.slug}/registries/{registry.slug}/packages/{package.id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/registry.slug" }, { $ref: "#/components/parameters/package.id" }]
     get:
@@ -2935,6 +3248,7 @@ paths:
       x-scopes: [read_packages]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: packages/delete-package
       summary: Delete a package
@@ -2942,6 +3256,7 @@ paths:
       x-scopes: [delete_packages]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/packages/organizations/{org.slug}/registries/{registry.slug}/packages/{package.id}/copy:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/registry.slug" }, { $ref: "#/components/parameters/package.id" }]
     post:
@@ -2951,6 +3266,7 @@ paths:
       x-scopes: [read_packages, write_packages]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/packages/organizations/{org.slug}/registries/{registry.slug}/tokens:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/registry.slug" }]
     get:
@@ -2960,6 +3276,7 @@ paths:
       x-scopes: [read_registries]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: registry-tokens/create-registry-token
       summary: Create a registry token
@@ -2967,6 +3284,7 @@ paths:
       x-scopes: [write_registries]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/packages/organizations/{org.slug}/registries/{registry.slug}/tokens/{id}:
     parameters: [{ $ref: "#/components/parameters/org.slug" }, { $ref: "#/components/parameters/registry.slug" }, { $ref: "#/components/parameters/id" }]
     get:
@@ -2976,6 +3294,7 @@ paths:
       x-scopes: [read_registries]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     post:
       operationId: registry-tokens/update-registry-token
       summary: Update a registry token
@@ -2983,6 +3302,7 @@ paths:
       x-scopes: [write_registries]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
     delete:
       operationId: registry-tokens/delete-registry-token
       summary: Delete a registry token
@@ -2990,6 +3310,7 @@ paths:
       x-scopes: [write_registries]
       responses:
         "200": { description: OK }
+        "404": { $ref: "#/components/responses/NoOrganization" }
   /v2/user:
     get:
       operationId: user/get-current-user
@@ -3028,7 +3349,7 @@ components:
     user.uuid: { name: user.uuid, in: path, required: true, schema: { type: string } }
     uuid: { name: uuid, in: path, required: true, schema: { type: string } }
     workflow.id: { name: workflow.id, in: path, required: true, schema: { type: string } }
-    page: { name: page, in: query, schema: { type: integer, default: 1, minimum: 1 }, x-page: "#pagination" }
+    page: { name: page, in: query, schema: { type: integer, default: 1 }, x-page: "#pagination" }
     per_page: { name: per_page, in: query, schema: { type: integer, default: 30, maximum: 100 }, x-page: "#pagination" }
   headers:
     Link: { description: "Zero or more of next, prev, first and last", schema: { type: string }, x-page: "#pagination" }
@@ -3051,7 +3372,29 @@ components:
     RateLimitExceeded:
       description: Too Many Requests
       x-page: rate-limits#exceeding-the-rate-limit
+      headers:
+        RateLimit-Scope: { $ref: "#/components/headers/RateLimit-Scope" }
+        RateLimit-Remaining: { $ref: "#/components/headers/RateLimit-Remaining" }
+        RateLimit-Limit: { $ref: "#/components/headers/RateLimit-Limit" }
+        RateLimit-Reset: { $ref: "#/components/headers/RateLimit-Reset" }
+        RateLimit-Warning: { $ref: "#/components/headers/RateLimit-Warning" }
+        RateLimit-User-Scope: { $ref: "#/components/headers/RateLimit-User-Scope" }
+        RateLimit-User-Remaining: { $ref: "#/components/headers/RateLimit-User-Remaining" }
+        RateLimit-User-Limit: { $ref: "#/components/headers/RateLimit-User-Limit" }
+        RateLimit-User-Reset: { $ref: "#/components/headers/RateLimit-User-Reset" }
+        RateLimit-User-Warning: { $ref: "#/components/headers/RateLimit-User-Warning" }
+        RateLimit-DeepBuildsList-Scope: { $ref: "#/components/headers/RateLimit-DeepBuildsList-Scope" }
+        RateLimit-DeepBuildsList-Remaining: { $ref: "#/components/headers/RateLimit-DeepBuildsList-Remaining" }
+        RateLimit-DeepBuildsList-Limit: { $ref: "#/components/headers/RateLimit-DeepBuildsList-Limit" }
+        RateLimit-DeepBuildsList-Reset: { $ref: "#/components/headers/RateLimit-DeepBuildsList-Reset" }
+        RateLimit-DeepBuildsList-Warning: { $ref: "#/components/headers/RateLimit-DeepBuildsList-Warning" }
       content: { application/json: { schema: { $ref: "#/components/schemas/RateLimitExceeded" } } }
+    NoOrganization:
+      description: Not Found. The organization has no active plan
+      x-page: "#authentication"
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+      x-messages:
+        - '{"message":"No organization found"}'
   securitySchemes:
     token: { type: http, scheme: bearer, x-page: "#authentication" }
   schemas:
@@ -3107,7 +3450,7 @@ components:
       x-page: agents#pause-an-agent
       properties:
         note: { type: string, x-page: "agents#pause-an-agent" }
-        timeout_in_minutes: { type: integer, x-page: "agents#pause-an-agent" }
+        timeout_in_minutes: { type: integer, maximum: 10080, x-page: "agents#pause-an-agent" }
     AgentRegistration:
       type: object
       x-page: agents#list-agents
@@ -3122,7 +3465,7 @@ components:
       type: object
       x-page: agents#stop-an-agent
       properties:
-        force: { type: boolean, x-page: "agents#stop-an-agent" }
+        force: { type: boolean, default: true, x-page: "agents#stop-an-agent" }
     Artifact:
       type: object
       x-page: artifacts#artifact-data-model
@@ -3194,11 +3537,11 @@ components:
         commit: { type: string, x-page: "builds#create-a-build" }
         branch: { type: string, x-page: "builds#create-a-build" }
         author: { allOf: [{ $ref: "#/components/schemas/BuildAuthorInput" }], x-page: "builds#create-a-build" }
-        clean_checkout: { type: boolean, x-page: "builds#create-a-build" }
-        env: { type: object, additionalProperties: true, x-page: "builds#create-a-build" }
-        ignore_pipeline_branch_filters: { type: boolean, x-page: "builds#create-a-build" }
+        clean_checkout: { type: boolean, default: false, x-page: "builds#create-a-build" }
+        env: { type: object, additionalProperties: true, default: {}, x-page: "builds#create-a-build" }
+        ignore_pipeline_branch_filters: { type: boolean, default: false, x-page: "builds#create-a-build" }
         message: { type: string, x-page: "builds#create-a-build" }
-        meta_data: { type: object, additionalProperties: true, x-page: "builds#create-a-build" }
+        meta_data: { type: object, additionalProperties: true, default: {}, x-page: "builds#create-a-build" }
         pull_request_base_branch: { type: string, x-page: "builds#create-a-build" }
         pull_request_id: { type: integer, x-page: "builds#create-a-build" }
         pull_request_labels: { type: array, items: { type: string }, x-page: "builds#create-a-build" }
@@ -3251,7 +3594,7 @@ components:
         description: { type: string, x-page: "clusters#clusters-create-a-cluster" }
         emoji: { type: string, x-page: "clusters#clusters-create-a-cluster" }
         color: { type: string, x-page: "clusters#clusters-create-a-cluster" }
-        restrict_job_reprioritization: { type: boolean, x-page: "clusters#clusters-create-a-cluster" }
+        restrict_job_reprioritization: { type: boolean, default: false, x-page: "clusters#clusters-create-a-cluster" }
         agent_tracing_service_uuid: { type: string, nullable: true, x-page: "clusters#clusters-create-a-cluster" }
         maintainers: { type: array, items: { $ref: "#/components/schemas/MaintainerInput" }, x-page: "clusters#clusters-create-a-cluster" }
     ClusterMaintainer:
@@ -3348,6 +3691,7 @@ components:
       properties:
         instanceShape: { type: string, x-page: "clusters/queues#update-a-queue" }
         agentImageRef: { type: string, x-page: "clusters/queues#update-a-queue" }
+        macosVersion: { type: string, x-page: "clusters/queues#list-queue-recommendations", x-believed: type }
     HostedLinuxSettings:
       type: object
       x-page: clusters/queues#create-a-buildkite-hosted-queue
@@ -3592,9 +3936,9 @@ components:
         cluster_id: { type: string, x-page: "pipelines#create-a-yaml-pipeline" }
         repository: { type: string, x-page: "pipelines#create-a-yaml-pipeline" }
         configuration: { type: string, x-page: "pipelines#create-a-yaml-pipeline" }
-        allow_rebuilds: { type: boolean, x-page: "pipelines#create-a-yaml-pipeline" }
+        allow_rebuilds: { type: boolean, default: true, x-page: "pipelines#create-a-yaml-pipeline" }
         branch_configuration: { type: string, nullable: true, x-page: "pipelines#create-a-yaml-pipeline" }
-        cancel_running_branch_builds: { type: boolean, x-page: "pipelines#create-a-yaml-pipeline" }
+        cancel_running_branch_builds: { type: boolean, default: false, x-page: "pipelines#create-a-yaml-pipeline" }
         cancel_running_branch_builds_filter: { type: string, nullable: true, x-page: "pipelines#create-a-yaml-pipeline" }
         clone_mirror_url: { type: string, nullable: true, x-page: "pipelines#create-a-yaml-pipeline" }
         color: { type: string, x-page: "pipelines#create-a-yaml-pipeline" }
@@ -3605,12 +3949,12 @@ components:
         maximum_command_step_timeout: { type: integer, x-page: "pipelines#create-a-yaml-pipeline" }
         pipeline_template_uuid: { type: string, nullable: true, x-page: "pipelines#create-a-yaml-pipeline" }
         provider_settings: { allOf: [{ $ref: "#/components/schemas/ProviderSettings" }], x-page: "pipelines#create-a-yaml-pipeline" }
-        skip_queued_branch_builds: { type: boolean, x-page: "pipelines#create-a-yaml-pipeline" }
+        skip_queued_branch_builds: { type: boolean, default: false, x-page: "pipelines#create-a-yaml-pipeline" }
         skip_queued_branch_builds_filter: { type: string, nullable: true, x-page: "pipelines#create-a-yaml-pipeline" }
         slug: { type: string, nullable: true, x-page: "pipelines#create-a-yaml-pipeline" }
         tags: { type: array, items: { type: string }, x-page: "pipelines#create-a-yaml-pipeline" }
         teams: { type: object, additionalProperties: { type: string, enum: [read_only, build_and_read, manage_build_and_read] }, x-page: "pipelines#create-a-yaml-pipeline" }
-        visibility: { type: string, enum: [private, public], x-page: "pipelines#create-a-yaml-pipeline" }
+        visibility: { type: string, enum: [private, public], default: private, x-page: "pipelines#create-a-yaml-pipeline" }
         steps: { type: array, items: { $ref: "#/components/schemas/PipelineStepInput" }, x-page: "pipelines#create-a-visual-step-pipeline" }
         env: { type: object, additionalProperties: true, x-page: "pipelines#create-a-visual-step-pipeline" }
     PipelineStep:
@@ -3776,8 +4120,8 @@ components:
       properties:
         key: { type: string, x-page: "clusters/queues#create-a-self-hosted-queue" }
         description: { type: string, x-page: "clusters/queues#create-a-self-hosted-queue" }
-        retry_agent_affinity: { type: string, enum: [prefer-warmest, prefer-different], x-page: "clusters/queues#create-a-self-hosted-queue" }
-        use_github_app_token: { type: boolean, x-page: "clusters/queues#create-a-self-hosted-queue" }
+        retry_agent_affinity: { type: string, enum: [prefer-warmest, prefer-different], default: prefer-warmest, x-page: "clusters/queues#create-a-self-hosted-queue" }
+        use_github_app_token: { type: boolean, default: false, x-page: "clusters/queues#create-a-self-hosted-queue" }
         hostedAgents: { allOf: [{ $ref: "#/components/schemas/HostedAgentsInput" }], x-page: "clusters/queues#create-a-buildkite-hosted-queue" }
     QueueMetrics:
       type: object

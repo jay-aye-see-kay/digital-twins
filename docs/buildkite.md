@@ -268,6 +268,8 @@ By name, before anything is recorded.
 - **A schema is closed.** A property that isn't listed isn't documented, and the check of a body refuses it.
 - **Null only where a page has it**, in an example or in words, or where marked believed. A field seen in an example alone isn't made nullable to be safe: that would let the twin send a null nobody has seen (twin).
 - **`required` is what every example of an object has** (twin). Two examples of one object often differ, so most fields are optional; a card that builds an object serves all it knows, not only these.
+- **What is true of every operation is said once.** `x-every-response` lists the rate-limit headers the pages put on every answer; only a 429, and the organisation's builds list for its deep pages, refer to theirs. Every operation under an organisation has the 404 the overview quotes, `{"message":"No organization found"}`.
+- **A request's default is described where it makes something**, not on an update, where a field left out changes nothing.
 - **Dates and IDs are plain strings.** A pipeline's `created_at` is `2013-09-03 13:24:38 UTC` in some examples and `2015-05-09T21:05:59.874Z` in others (K18), and the example IDs aren't all UUIDs.
 
 **The route table**, `internal/buildkite/rest/routes_gen.go`, is made from it by `mise run gen`, and `rest.Unimplemented` answers each route with a 501 that names the operation and its page, and any other path with a 404. A trailing slash is ignored, since the pages' own examples have one, and a `HEAD` is its path's `GET` where no page has a `HEAD` (believed). Three things in the table aren't an endpoint of the pages:
@@ -280,12 +282,21 @@ By name, before anything is recorded.
 
 Out of the table: the Agent API, `analytics-api.buildkite.com` and GraphQL, which have other hosts and pages. The Test Scheduler has a host of its own too, but its page says `api.buildkite.com` still serves it, so it is in.
 
-**When the pages change**: `specs/buildkite/refresh.sh update`, then the tests of `internal/buildkite/rest/...` name what the description lacks: an endpoint with no operation, an example that doesn't fit, a scope, a status or a quoted error that differs. They can't see a rule that is only prose, so read the diff of `pages/`.
+**When the pages change**: `specs/buildkite/refresh.sh update`, then the tests of `internal/buildkite/rest/...` name what the description lacks: an endpoint with no operation, an example that doesn't fit, a scope, a status or a quoted error that differs. Then read the diff of `pages/`, for what they can't see.
 
-**For the server**: ogen (the version in `go.mod`) generates every operation as described, and the result compiles, but for two things its trim must change:
+**What the tests see.** `compare` holds the description against the pages both ways, and `mistakes_test.go` breaks it one way at a time to show that each kind is seen:
+
+- of every operation: its route, scopes, success statuses, whether it needs a token, and the 404 for an organisation that isn't there;
+- of a slice 1 operation: every status, quoted error body, query parameter, request field, required field, default and maximum in the page's tables, each list of values, the answer's schema against the examples, the formats and the headers;
+- of a schema: the fields its table has, their types and nulls against the examples, their `x-page` and `x-believed`, and which are required.
+
+**What they don't**: free text (summaries, descriptions, sentences in `x-believed`), our operation IDs and the server's address; the parameters, bodies and refusals of an operation outside slice 1, which aren't written down yet; the defaults of a provider's settings, which differ by provider; a rule only prose has. And a type no example shows is compared with a list in the test, so that is our reading twice.
+
+**For the server**: ogen (the version in `go.mod`) generates every operation as described, and the result compiles, but for three things its trim must change:
 
 - `branch` beside `branch[]` (and `commit`, `state`) in the builds lists, which it refuses as too similar. Query parameters are to be loosened as [GitHub's](rest-codegen.md#the-trimmed-description) are.
 - An agent's `job`, believed null when it has none. A job has an agent, and an agent a job: ogen loses the null in that loop, and its code doesn't compile. As a plain `$ref`, never null, it does.
+- The default `{}` of a build's `env` and `meta_data`, which it can't generate. Every default in a body is to be dropped, as GitHub's are, or the decoder fills in what a request left out. The lists of values on query parameters are for the handler too: only artifacts' `state` is documented to refuse others.
 
 ## Evidence
 
