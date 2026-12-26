@@ -39,9 +39,10 @@ func withAgents(t *testing.T) pipedFixture {
 
 func (h pipedFixture) jobs(build int) []string {
 	h.t.Helper()
-	var out []string
-	for _, j := range jobsOf(h.t, h.ask("builds/get-build", fmt.Sprintf("%s/%d", builds, build), all, http.StatusOK).object(h.t)) {
-		out = append(out, fmt.Sprint(j["id"]))
+	list := jobsOf(h.t, h.ask("builds/get-build", fmt.Sprintf("%s/%d", builds, build), all, http.StatusOK).object(h.t))
+	out := make([]string, len(list))
+	for i, j := range list {
+		out[i] = fmt.Sprint(j["id"])
 	}
 	return out
 }
@@ -58,7 +59,7 @@ func (h pipedFixture) tellEvent(actor, kind, payload string, status int) string 
 
 // TestAgents: an agent as the page's example has it, before, while and after it has a
 // job, and in a job of its own.
-func TestAgents(t *testing.T) {
+func TestAgents(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	h := withAgents(t)
 	list := h.ask("agents/list-agents", agents, "reads", http.StatusOK).list(t)
@@ -166,7 +167,7 @@ func TestALostAgent(t *testing.T) {
 
 // TestConsumerFollowsADynamicPipeline is a backend that asks for a build whose first job
 // uploads the rest, as most pipelines' does, and reads what each job wrote.
-func TestConsumerFollowsADynamicPipeline(t *testing.T) {
+func TestConsumerFollowsADynamicPipeline(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	h := built(t, func(w *story.World, acme *story.Organization) {
 		acme.Pipeline("Up", "Linux", repo, "steps: [{label: ':pipeline:', command: buildkite-agent pipeline upload}, {command: last, key: last}]").Agent("ci-1", "Linux")
@@ -180,9 +181,11 @@ func TestConsumerFollowsADynamicPipeline(t *testing.T) {
 	is := func(want string) {
 		t.Helper()
 		b := h.ask("builds/get-build", at, "reads", http.StatusOK).object(t)
-		out := []string{fmt.Sprint(b["state"])}
-		for _, j := range jobsOf(t, b) {
-			out = append(out, fmt.Sprintf("%v=%v", j["command"], j["state"]))
+		list := jobsOf(t, b)
+		out := make([]string, 1+len(list))
+		out[0] = fmt.Sprint(b["state"])
+		for i, j := range list {
+			out[1+i] = fmt.Sprintf("%v=%v", j["command"], j["state"])
 		}
 		if got := strings.ReplaceAll(strings.Join(out, " "), "buildkite-agent pipeline upload", "up"); got != want {
 			t.Errorf("it is\n%s, want\n%s", got, want)

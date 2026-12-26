@@ -156,7 +156,7 @@ func (r *Reader) Agents(ctx context.Context, organization int64, f AgentFilter, 
 // Agent is an organisation's agent with a UUID, wherever it is now, or
 // orgproj.ErrNotFound.
 func (r *Reader) Agent(ctx context.Context, organization int64, uuid string) (Agent, error) {
-	return only(r.agents(ctx, conditions{[]string{`a.organization_id = ?`, `a.uuid = ?`}, []any{organization, uuid}}, projection.PageArgs{Size: 1}))
+	return only(r.agents(ctx, conditions{[]string{`a.organization_id = ?`, agentUUID}, []any{organization, uuid}}, projection.PageArgs{Size: 1}))
 }
 
 // AgentsByID are some agents, by their IDs.
@@ -171,6 +171,9 @@ func (r *Reader) AgentsByID(ctx context.Context, agents []int64) (map[int64]Agen
 	}
 	return out, err
 }
+
+// agentUUID asks for one agent.
+const agentUUID = `a.uuid = ?`
 
 func (r *Reader) agents(ctx context.Context, c conditions, page projection.PageArgs) (projection.Paged[Agent], error) {
 	return list(ctx, r, projection.Spec[Agent]{

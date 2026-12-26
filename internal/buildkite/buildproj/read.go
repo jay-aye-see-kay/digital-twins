@@ -192,6 +192,7 @@ func (r *Reader) builds(ctx context.Context, c conditions, page projection.PageA
 }
 
 const (
+	jobKey     = `j.id`
 	jobColumns = `j.id, j.uuid, j.build_id, j.number, j.step_uuid, j.kind, j.step_key, j.label, j.command, j.agents, j.artifact_paths, j.priority, j.skip_reason,
 		c.uuid, q.uuid, j.state, j.rest_state, j.soft_failed, j.unblockable, j.accepted_at IS NOT NULL, j.agent_id, j.exit_status, j.signal, j.signal_reason,
 		j.created_at, j.runnable_at, j.started_at, j.finished_at`
@@ -250,12 +251,12 @@ func (r *Reader) Jobs(ctx context.Context, build int64, f JobFilter, page projec
 	if f.Key != "" {
 		c.and(`j.step_key = ?`, f.Key)
 	}
-	return list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: c.where, Args: c.args, Key: `j.place`, ID: `j.id`, Page: page, Scan: scanJob})
+	return list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: c.where, Args: c.args, Key: `j.place`, ID: jobKey, Page: page, Scan: scanJob})
 }
 
 // JobByID is the job with an ID, or orgproj.ErrNotFound.
 func (r *Reader) JobByID(ctx context.Context, id int64) (Job, error) {
-	return only(list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: []string{`j.id = ?`}, Args: []any{id}, ID: `j.id`, Page: projection.PageArgs{Size: 1}, Scan: scanJob}))
+	return only(list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: []string{`j.id = ?`}, Args: []any{id}, ID: jobKey, Page: projection.PageArgs{Size: 1}, Scan: scanJob}))
 }
 
 // LogPart is a piece of a job's log, as one event told it.
@@ -303,7 +304,7 @@ func (r *Reader) Env(ctx context.Context, job int64) ([]json.RawMessage, error) 
 func (r *Reader) Job(ctx context.Context, organization int64, uuid string) (Job, error) {
 	return only(list(ctx, r, projection.Spec[Job]{
 		Select: jobColumns, From: fromJobs + ` JOIN builds b ON b.id = j.build_id`, Where: []string{`b.organization_id = ?`, `j.uuid = ?`}, Args: []any{organization, uuid},
-		ID: `j.id`, Page: projection.PageArgs{Size: 1}, Scan: scanJob,
+		ID: jobKey, Page: projection.PageArgs{Size: 1}, Scan: scanJob,
 	}))
 }
 

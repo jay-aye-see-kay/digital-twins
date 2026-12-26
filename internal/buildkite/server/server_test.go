@@ -66,13 +66,13 @@ func load(t *testing.T, seed []byte, clk *clock.Clock) *fixture {
 	return loadWith(t, seed, clk, store(t))
 }
 
-func store(t testing.TB) *blob.Store {
-	t.Helper()
-	s, err := blob.New(t.TempDir())
+func store(tb testing.TB) *blob.Store {
+	tb.Helper()
+	s, err := blob.New(tb.TempDir())
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	tb.Cleanup(func() { _ = s.Close() })
 	return s
 }
 

@@ -24,18 +24,18 @@ import (
 func at(second int) time.Time { return time.Unix(int64(second), 0) }
 
 // written puts a log in a store in parts, told a second apart.
-func written(t testing.TB, parts ...string) (*blob.Store, []joblog.Part) {
-	t.Helper()
-	store, err := blob.New(t.TempDir())
+func written(tb testing.TB, parts ...string) (*blob.Store, []joblog.Part) {
+	tb.Helper()
+	store, err := blob.New(tb.TempDir())
 	if err != nil {
-		t.Fatal(err)
+		tb.Fatal(err)
 	}
-	t.Cleanup(func() { _ = store.Close() })
+	tb.Cleanup(func() { _ = store.Close() })
 	out := make([]joblog.Part, len(parts))
 	for i, p := range parts {
 		out[i] = joblog.Part{Digest: digest.FromString(p), Size: int64(len(p)), At: at(i + 1)}
 		if err := store.Put(out[i].Digest, out[i].Size, strings.NewReader(p)); err != nil {
-			t.Fatal(err)
+			tb.Fatal(err)
 		}
 	}
 	return store, out

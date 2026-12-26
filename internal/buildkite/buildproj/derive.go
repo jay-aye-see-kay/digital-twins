@@ -126,7 +126,7 @@ func readJobs(ctx context.Context, q projection.Querier, build int64) ([]jobRow,
 			&j.was.State, &j.was.SoftFailed, &j.was.Unblockable, &j.runnableAt, &j.finishedAt); err != nil {
 			return j, err //nolint:wrapcheck // QueryAll wraps it
 		}
-		return j, json.Unmarshal(rule, &j.rule) //nolint:musttag,wrapcheck // as it was written
+		return j, json.Unmarshal(rule, &j.rule) //nolint:musttag // as it was written
 	}, `SELECT id, place, rule, accepted_at IS NOT NULL, started_at IS NOT NULL, exit_status, late, state, soft_failed, unblockable, runnable_at, finished_at
 		FROM jobs WHERE build_id = ? ORDER BY place, number`, build)
 	if err != nil {

@@ -96,7 +96,7 @@ func keptEnv(kept []steps.Kept) json.RawMessage {
 }
 
 // StepEnv is the variables of a step's own, as JSON, or nil.
-func (p Planned) StepEnv(i int) json.RawMessage { return keptEnv(p.Steps[i].Kept) }
+func (p *Planned) StepEnv(i int) json.RawMessage { return keptEnv(p.Steps[i].Kept) }
 
 // defaults puts the document's agents and priority into a command step that has none,
 // and finds its queue. It gives why it can't.

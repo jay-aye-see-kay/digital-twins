@@ -84,7 +84,7 @@ func (r *Reader) Read(p []byte) (int, error) {
 			err = r.Close()
 		}
 		if n > 0 || err != nil {
-			return n, err //nolint:wrapcheck // a file's, which names it
+			return n, err
 		}
 	}
 }
@@ -196,6 +196,8 @@ func (t textWriter) write(piece []byte) {
 	t.text(t.out, []byte(string([]rune(string(piece)))))
 }
 
+const hexDigits = "0123456789abcdef"
+
 // writeJSONText writes a piece of a JSON text.
 func writeJSONText(out *bufio.Writer, piece []byte) {
 	plain := 0
@@ -207,7 +209,8 @@ func writeJSONText(out *bufio.Writer, piece []byte) {
 		plain = i + 1
 		switch b {
 		case '"', '\\':
-			_, _ = out.Write([]byte{'\\', b})
+			_ = out.WriteByte('\\')
+			_ = out.WriteByte(b)
 		case '\n':
 			_, _ = out.WriteString(`\n`)
 		case '\r':
@@ -215,7 +218,9 @@ func writeJSONText(out *bufio.Writer, piece []byte) {
 		case '\t':
 			_, _ = out.WriteString(`\t`)
 		default:
-			_, _ = fmt.Fprintf(out, `\u%04x`, b)
+			_, _ = out.WriteString(`\u00`)
+			_ = out.WriteByte(hexDigits[b>>4])
+			_ = out.WriteByte(hexDigits[b&15])
 		}
 	}
 	_, _ = out.Write(piece[plain:])
@@ -231,9 +236,9 @@ type headerTimes struct {
 
 // The agent's timestamp, "an ANSI application program command that holds the Unix time in
 // milliseconds": ESC _bk;t=<unix-ms> BEL.
-var (
-	stampStart = []byte("\x1b_bk;t=")
-	stampEnd   = byte(0x07)
+const (
+	stampStart = "\x1b_bk;t="
+	stampEnd   = "\a"
 )
 
 // line looks at the beginning of a line, which is a header if it has one of the marks
@@ -243,11 +248,11 @@ var (
 func (h *headerTimes) line(line []byte, offset int64) {
 	at := int64(-1)
 	for {
-		rest, ok := bytes.CutPrefix(line, stampStart)
+		rest, ok := bytes.CutPrefix(line, []byte(stampStart))
 		if !ok {
 			break
 		}
-		digits, after, ok := bytes.Cut(rest, []byte{stampEnd})
+		digits, after, ok := bytes.Cut(rest, []byte(stampEnd))
 		if !ok {
 			break
 		}

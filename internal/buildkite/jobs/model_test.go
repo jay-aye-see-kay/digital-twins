@@ -320,7 +320,7 @@ func (m model) job(i int, fate string, over, canceled bool) string {
 	return word
 }
 
-func randomSteps(r *rng.Source) []jobs.Step {
+func randomSteps(r *rng.Source) []jobs.Step { //nolint:gocognit // each attribute in turn
 	list := make([]jobs.Step, 1+r.IntN(9))
 	one := func(n int) bool { return r.IntN(n) == 0 }
 	for i := range list {

@@ -152,7 +152,7 @@ func (b *told) check(t *testing.T, r *buildproj.Reader) {
 // upload has a job upload steps, in place of those that are pending or beside them.
 func (b *told) upload(t *testing.T, r *rng.Source, j *toldJob) eventlog.Payload {
 	t.Helper()
-	p := builddomain.StepsUploaded{JobRef: builddomain.JobRef{BuildRef: b.ref, Job: &j.number}, Definition: randomConfiguration(r, fmt.Sprintf("u%d-", b.uploads)), Replace: r.IntN(3) == 0}
+	p := builddomain.StepsUploaded{BuildRef: b.ref, Job: &j.number, Definition: randomConfiguration(r, fmt.Sprintf("u%d-", b.uploads)), Replace: r.IntN(3) == 0}
 	if p.Replace {
 		b.jobs = slices.DeleteFunc(b.jobs, func(j *toldJob) bool {
 			return slices.Contains([]jobs.State{jobs.Waiting, jobs.WaitingFailed, jobs.Blocked, jobs.BlockedFailed, jobs.Scheduled}, j.was.State)

@@ -168,7 +168,7 @@ type storageError struct {
 func (h *Handler) download(ctx context.Context, x *exchange, r *http.Request) error {
 	refuse := func(status int, code, message string) error {
 		x.after = func(w http.ResponseWriter, _ *http.Request) {
-			body, _ := xml.Marshal(storageError{Code: code, Message: message}) //nolint:errchkjson // texts always do
+			body, _ := xml.Marshal(storageError{Code: code, Message: message}) // texts always do
 			w.Header().Set("Content-Type", "application/xml")
 			w.WriteHeader(status)
 			_, _ = io.WriteString(w, xml.Header+string(body)) // the client has gone

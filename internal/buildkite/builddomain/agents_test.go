@@ -23,11 +23,12 @@ const (
 	never    = `[{command: a, retry: {automatic: [{exit_status: -1}]}}, {command: b, agents: {queue: big}}, {command: c, agents: {os: linux}}, {command: d, agents: {arch: "*"}}]`
 )
 
-func named(name string) builddomain.AgentRef {
-	return builddomain.AgentRef{Organization: "acme", Agent: name}
+// theAgent is ci-1.
+func theAgent() builddomain.AgentRef {
+	return builddomain.AgentRef{Organization: "acme", Agent: "ci-1"}
 }
 
-func TestAgentsThatCantBe(t *testing.T) {
+func TestAgentsThatCantBe(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	invalid, todo := eventlog.ErrInvalid, orgdomain.ErrNotImplemented
 	connected := func(change func(c *builddomain.AgentConnected)) builddomain.AgentConnected {
@@ -59,26 +60,26 @@ func TestAgentsThatCantBe(t *testing.T) {
 		{refusal{"a second job", ci1, accept(4), invalid, "it has a job"}, func(b *story.Build, _ *story.World) {
 			b.By("ci-1").Accept(0).Start(0).Upload(0, "[{command: e, depends_on: []}]")
 		}},
-		{refusal{"a job while it stops", ci1, accept(0), invalid, "stopping"}, func(_ *story.Build, w *story.World) { w.Do(ann, builddomain.AgentStopping{AgentRef: named("ci-1")}) }},
+		{refusal{"a job while it stops", ci1, accept(0), invalid, "stopping"}, func(_ *story.Build, w *story.World) { w.Do(ann, builddomain.AgentStopping{AgentRef: theAgent()}) }},
 		{refusal{"a job while it is paused", ci1, accept(0), invalid, "paused"}, func(_ *story.Build, w *story.World) {
-			w.Do(ann, builddomain.AgentPaused{AgentRef: named("ci-1")}).Wait(5*time.Minute - 2*time.Second)
+			w.Do(ann, builddomain.AgentPaused{AgentRef: theAgent()}).Wait(5*time.Minute - 2*time.Second)
 		}},
 		{refusal{"another's job", ci2, finish, eventlog.ErrNotAllowed, "isn't"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0).Start(0) }},
 		{refusal{"one that the harness took", ci1, finish, eventlog.ErrNotAllowed, "isn't"}, func(b *story.Build, _ *story.World) { b.Accept(0).Start(0) }},
-		{refusal{"leaving with a job", ci1, builddomain.AgentDisconnected{AgentRef: named("ci-1")}, invalid, "finishes first"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0) }},
-		{refusal{"sent away by another", ci2, builddomain.AgentDisconnected{AgentRef: named("ci-1")}, eventlog.ErrNotAllowed, ""}, nil},
-		{refusal{"gone twice", twin, builddomain.AgentDisconnected{AgentRef: named("ci-1")}, eventlog.ErrReference, "no agent"}, func(_ *story.Build, w *story.World) {
-			w.Do(ci1, builddomain.AgentDisconnected{AgentRef: named("ci-1")})
+		{refusal{"leaving with a job", ci1, builddomain.AgentDisconnected{AgentRef: theAgent()}, invalid, "finishes first"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0) }},
+		{refusal{"sent away by another", ci2, builddomain.AgentDisconnected{AgentRef: theAgent()}, eventlog.ErrNotAllowed, ""}, nil},
+		{refusal{"gone twice", twin, builddomain.AgentDisconnected{AgentRef: theAgent()}, eventlog.ErrReference, "no agent"}, func(_ *story.Build, w *story.World) {
+			w.Do(ci1, builddomain.AgentDisconnected{AgentRef: theAgent()})
 		}},
-		{refusal{"lost, says a user", ann, builddomain.AgentLost{AgentRef: named("ci-1")}, eventlog.ErrNotAllowed, "heartbeat"}, nil},
-		{refusal{"lost with a job that is retried", twin, builddomain.AgentLost{AgentRef: named("ci-1")}, todo, "retries"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0).Start(0) }},
-		{refusal{"stopped twice", ann, builddomain.AgentStopping{AgentRef: named("ci-1")}, invalid, "stopping"}, func(_ *story.Build, w *story.World) { w.Do(ann, builddomain.AgentStopping{AgentRef: named("ci-1")}) }},
-		{refusal{"stopped at once with a job", ann, builddomain.AgentStopping{AgentRef: named("ci-1"), Force: true}, todo, "cancels the job"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0) }},
-		{refusal{"paused twice", ann, builddomain.AgentPaused{AgentRef: named("ci-1")}, invalid, "already"}, func(_ *story.Build, w *story.World) { w.Do(ann, builddomain.AgentPaused{AgentRef: named("ci-1")}) }},
-		{refusal{"paused for too long", ann, builddomain.AgentPaused{AgentRef: named("ci-1"), TimeoutInMinutes: new(10081)}, invalid, "10080"}, nil},
-		{refusal{"paused by the harness", twin, builddomain.AgentPaused{AgentRef: named("ci-1")}, eventlog.ErrNotAllowed, ""}, nil},
-		{refusal{"resumed when its time is over", ann, builddomain.AgentResumed{AgentRef: named("ci-1")}, invalid, "isn't paused"}, func(_ *story.Build, w *story.World) {
-			w.Do(ann, builddomain.AgentPaused{AgentRef: named("ci-1")}).Wait(5 * time.Minute)
+		{refusal{"lost, says a user", ann, builddomain.AgentLost{AgentRef: theAgent()}, eventlog.ErrNotAllowed, "heartbeat"}, nil},
+		{refusal{"lost with a job that is retried", twin, builddomain.AgentLost{AgentRef: theAgent()}, todo, "retries"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0).Start(0) }},
+		{refusal{"stopped twice", ann, builddomain.AgentStopping{AgentRef: theAgent()}, invalid, "stopping"}, func(_ *story.Build, w *story.World) { w.Do(ann, builddomain.AgentStopping{AgentRef: theAgent()}) }},
+		{refusal{"stopped at once with a job", ann, builddomain.AgentStopping{AgentRef: theAgent(), Force: true}, todo, "cancels the job"}, func(b *story.Build, _ *story.World) { b.By("ci-1").Accept(0) }},
+		{refusal{"paused twice", ann, builddomain.AgentPaused{AgentRef: theAgent()}, invalid, "already"}, func(_ *story.Build, w *story.World) { w.Do(ann, builddomain.AgentPaused{AgentRef: theAgent()}) }},
+		{refusal{"paused for too long", ann, builddomain.AgentPaused{AgentRef: theAgent(), TimeoutInMinutes: new(10081)}, invalid, "10080"}, nil},
+		{refusal{"paused by the harness", twin, builddomain.AgentPaused{AgentRef: theAgent()}, eventlog.ErrNotAllowed, ""}, nil},
+		{refusal{"resumed when its time is over", ann, builddomain.AgentResumed{AgentRef: theAgent()}, invalid, "isn't paused"}, func(_ *story.Build, w *story.World) {
+			w.Do(ann, builddomain.AgentPaused{AgentRef: theAgent()}).Wait(5 * time.Minute)
 		}},
 		{refusal{"a user called agent:", "agent:acme/x@y", orgdomain.UserCreated{Email: "agent:acme/x@y", Name: "X"}, invalid, "is an agent"}, nil},
 	} {
@@ -104,12 +105,12 @@ func TestAgentsAtWork(t *testing.T) {
 	acme.Build("gone", "main", "HEAD", "2").By("ci-1").Accept(0).Start(0)
 	w.Do(ann, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "gone"})
 	acme.Build("p", "main", "HEAD", "3").By("ci-1").Accept(0).Start(0)
-	w.Do(twin, builddomain.AgentLost{AgentRef: named("ci-1")})
+	w.Do(twin, builddomain.AgentLost{AgentRef: theAgent()})
 	acme.Agent("ci-1", "Linux", "queue=small")
 	last := acme.TheBuild("p", 2).By("ci-1").Accept(1)
-	w.Do(ann, builddomain.AgentPaused{AgentRef: named("ci-1"), TimeoutInMinutes: new(60)}) // "Jobs already started … will continue to run"
+	w.Do(ann, builddomain.AgentPaused{AgentRef: theAgent(), TimeoutInMinutes: new(60)}) // "Jobs already started … will continue to run"
 	last.Start(1).Finish(1, 0)
-	w.Do(ann, builddomain.AgentResumed{AgentRef: named("ci-1")}).Do(ann, builddomain.AgentPaused{AgentRef: named("ci-1")}).Wait(59 * time.Minute)
+	w.Do(ann, builddomain.AgentResumed{AgentRef: theAgent()}).Do(ann, builddomain.AgentPaused{AgentRef: theAgent()}).Wait(59 * time.Minute)
 	if err := w.Err(); err != nil {
 		t.Fatal(err)
 	}

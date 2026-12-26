@@ -128,7 +128,7 @@ type located struct {
 
 // ref is how an event names the job.
 func (l located) ref(organization string) builddomain.JobRef {
-	return builddomain.JobRef{BuildRef: builddomain.BuildRef{Organization: organization, Pipeline: l.pipeline.Slug, Build: l.build.Number}, Job: &l.job.Number}
+	return builddomain.JobRef{Organization: organization, Pipeline: l.pipeline.Slug, Build: l.build.Number, Job: &l.job.Number}
 }
 
 // job is the job of the path, by either of its addresses, or a 404: that of the

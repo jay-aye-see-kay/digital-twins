@@ -8,6 +8,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -46,7 +48,7 @@ func TestConsumerReadsAJobsLog(t *testing.T) {
 	// the twin was told it.
 	whole := h.ask("jobs/get-job-log-in-build", strings.TrimPrefix(fmt.Sprint(job["log_url"]), h.url), "reads", http.StatusOK)
 	told := newYear().Add(10*time.Minute + 3*time.Second).UnixNano()
-	if want := fmt.Sprintf(`{"url":%q,"content":%s,"size":%d,"header_times":[1796774400000000000,1796774401500000000,%d]}`, job["log_url"], mustJSON(t, aLog), len(aLog), told); !sameJSON(t, whole.raw, want) || !strings.Contains(whole.raw, fmt.Sprint(told)) {
+	if want := fmt.Sprintf(`{"url":%q,"content":%s,"size":%d,"header_times":[1796774400000000000,1796774401500000000,%d]}`, job["log_url"], mustJSON(t, aLog), len(aLog), told); !sameJSON(t, whole.raw, want) || !strings.Contains(whole.raw, strconv.FormatInt(told, 10)) {
 		t.Errorf("got\n%s\nwant\n%s", whole.raw, want)
 	}
 	if again := h.ask("jobs/get-job-log", orgJobs+id+"/log", "reads", http.StatusOK); again.raw != whole.raw {
@@ -69,7 +71,7 @@ func TestConsumerReadsAJobsLog(t *testing.T) {
 	// How large it is, without it, and its end.
 	for _, path := range []string{orgJobs + id + "/log", builds + "/1/jobs/" + id + "/log", orgJobs + id + "/log.txt"} {
 		head := h.send(http.MethodHead, path, "Bearer reads", "")
-		if head.status != http.StatusOK || head.header.Get("Content-Length") != fmt.Sprint(len(aLog)) || head.header.Get("Accept-Ranges") != "bytes" {
+		if head.status != http.StatusOK || head.header.Get("Content-Length") != strconv.Itoa(len(aLog)) || head.header.Get("Accept-Ranges") != "bytes" {
 			t.Errorf("HEAD %s: %d %v", path, head.status, head.header)
 		}
 	}
@@ -118,7 +120,7 @@ func TestUnfinishedLogs(t *testing.T) {
 		if text.raw != content || html.raw != strings.ReplaceAll(strings.ReplaceAll(content, "\r", ""), "<", "&lt;") || html.header.Get("Content-Type") != "text/html; charset=utf-8" {
 			t.Errorf("as text %q, as HTML %q", text.raw, html.raw)
 		}
-		if head := h.send(http.MethodHead, path, "Bearer reads", ""); head.header.Get("Content-Length") != fmt.Sprint(len(content)) {
+		if head := h.send(http.MethodHead, path, "Bearer reads", ""); head.header.Get("Content-Length") != strconv.Itoa(len(content)) {
 			t.Errorf("its size: %v", head.header)
 		}
 	}
@@ -151,7 +153,7 @@ func TestUnfinishedLogs(t *testing.T) {
 	}
 }
 
-// slowReader gives a pattern of a length, and says when it is read.
+// pattern is a log of so many lines, which nobody has to hold.
 type pattern struct{ left int }
 
 func (p *pattern) Read(b []byte) (int, error) {
@@ -169,7 +171,7 @@ func (p *pattern) Read(b []byte) (int, error) {
 
 // TestLargeLogs: a log of megabytes is put as a blob, and is sent with nobody waiting for
 // whoever reads it slowly.
-func TestLargeLogs(t *testing.T) {
+func TestLargeLogs(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	const lines, each = 400_000, 39
 	hash := digest.Canonical.Digester()
@@ -219,7 +221,7 @@ func TestLargeLogs(t *testing.T) {
 		Size    int     `json:"size"`
 		Times   []int64 `json:"header_times"`
 	}
-	if err := json.Unmarshal(append(begin, rest...), &log); err != nil || log.Size != lines*each || len(log.Times) != 0 {
+	if err := json.Unmarshal(slices.Concat(begin, rest), &log); err != nil || log.Size != lines*each || len(log.Times) != 0 {
 		t.Fatalf("%d, %v, %v", log.Size, log.Times, err)
 	}
 	if digest.FromString(log.Content) != hash.Digest() {
@@ -253,7 +255,7 @@ func TestLargeLogs(t *testing.T) {
 }
 
 // TestArtifacts are listed, narrowed, deleted, and downloaded by an address that ends.
-func TestArtifacts(t *testing.T) {
+func TestArtifacts(t *testing.T) { //nolint:funlen // one story
 	t.Parallel()
 	h := withAgents(t)
 	job := h.jobs(1)[0]

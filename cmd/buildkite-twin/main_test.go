@@ -28,7 +28,7 @@ func TestRun(t *testing.T) {
 	if err := os.WriteFile(file, []byte(seed), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	env := map[string]string{"BUILDKITE_TWIN_SEED_FILE": file, "BUILDKITE_TWIN_ADDR": "not an address"}
+	env := map[string]string{"BUILDKITE_TWIN_SEED_FILE": file, "BUILDKITE_TWIN_ADDR": "not an address", "BUILDKITE_TWIN_BLOB_DIR": t.TempDir()}
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()
 	ready, done := make(chan string, 1), make(chan error, 1)
@@ -69,9 +69,22 @@ func TestRun(t *testing.T) {
 	if got := get("/_twin/events"); got != seed {
 		t.Errorf("the seed is saved as\n%s", got)
 	}
+	const digest = "2d711642b726b04401627ca9fbac32f5c8530fb1903cc4db02258717921a4881" // of "x"
+	put, err := http.NewRequestWithContext(ctx, http.MethodPut, "http://"+addr+"/_twin/blobs/sha256:"+digest, strings.NewReader("x"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(put)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
 	stop()
 	if err := <-done; err != nil {
 		t.Error(err)
+	}
+	if kept, err := os.ReadFile(filepath.Join(env["BUILDKITE_TWIN_BLOB_DIR"], "sha256", digest[:2], digest)); err != nil || string(kept) != "x" {
+		t.Errorf("the blob that was put is kept as %q, %v", kept, err)
 	}
 	if !strings.Contains(log.String(), "listening on http://"+addr+" (clock step at 2026-03-01T00:00:02Z, 3 events, 0 scheduled)") {
 		t.Error(log.String())

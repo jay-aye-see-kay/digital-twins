@@ -60,14 +60,13 @@ type job struct {
 
 // add puts planned jobs in the build, after one of the list or, with nil, at its end.
 func (b *build) add(p Planned, after *job) error {
-	var list []*job
 	at := len(b.list)
 	for i, j := range b.list {
 		if j == after {
 			at = i + 1
 		}
 	}
-	list = append(list, b.list[:at]...)
+	list := append(make([]*job, 0, len(b.list)+len(p.Steps)), b.list[:at]...)
 	for i := range p.Steps {
 		j := &job{step: p.Steps[i], rule: p.Rules[i], queue: p.Queues[i]}
 		b.made, list = append(b.made, j), append(list, j)
