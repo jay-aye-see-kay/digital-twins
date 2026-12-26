@@ -1,13 +1,18 @@
 package prdomain
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
 // The checks merge gate (card 145, docs/domain-checks.md "Derived state"):
@@ -91,6 +96,10 @@ type GateReport struct {
 	// the latest check suite for each workflow" (documented). Like any that isn't required, it
 	// can leave the head unstable, as the rollup shows it still (believed).
 	Older bool
+	// Workflow and Suite are a GitHub Actions job's: its workflow's file and its run's
+	// suite, for WithMissing.
+	Workflow string
+	Suite    int64
 }
 
 // GateRequirement is a context a rule requires: App is the slug,
@@ -143,37 +152,83 @@ func (g ChecksGate) Blocked() bool { return len(g.Blocking) > 0 }
 // report that matches it, of a workflow's runs only the newest's (GateReport.Older), so a status and a check run of the same name are
 // both required (GitHub's docs, "Troubleshooting required status checks");
 // it fails if one fails, else is pending if one is, else expected if none
-// matched, else passes. A report no required context matches makes the
-// head unstable unless it passes. Without a rule, required is empty.
+// matched, or the twin couldn't make the run that would (WithMissing), else passes. A report no
+// required context matches makes the head unstable unless it passes, or isn't there. Without a rule, required is empty.
 func Gate(required []GateRequirement, reports []GateReport) ChecksGate {
 	g := ChecksGate{Required: required}
 	matched := make([]bool, len(reports))
 	for _, q := range required {
-		state := GateExpected
+		var state GateState
 		for i, r := range reports {
 			if !q.matches(r) {
 				continue
 			}
 			matched[i] = true
-			switch {
-			case r.State == GateFailing:
-				state = GateFailing
-			case r.State == GatePending && state != GateFailing:
-				state = GatePending
-			case state == GateExpected:
-				state = GatePassing
+			if state == "" || worse(r.State, state) {
+				state = r.State
 			}
 		}
+		state = cmp.Or(state, GateExpected)
 		if state != GatePassing {
 			g.Blocking = append(g.Blocking, GateBlock{Context: q.Context, App: q.App, State: state})
 		}
 	}
 	for i, r := range reports {
-		if !matched[i] && r.State != GatePassing {
+		if !matched[i] && r.State != GatePassing && r.State != GateExpected {
 			g.Unstable = true
 		}
 	}
 	return g
+}
+
+// worse says that a state holds a merge more than another: of a required context's reports the
+// worst is its own.
+func worse(a, b GateState) bool {
+	order := []GateState{GatePassing, GateExpected, GatePending, GateFailing}
+	return slices.Index(order, a) > slices.Index(order, b)
+}
+
+// WithMissing adds to a commit's reports the workflow runs that the twin couldn't start on it
+// (NotStarted), so that nothing merges past them: the checks each would have by name are
+// expected, and if it is the newest of its workflow the others are older. A run that GitHub
+// reads no required check from adds nothing.
+func WithMissing(reports []GateReport, missing []NotStarted) []GateReport {
+	newest := map[string]NotStarted{}
+	for _, n := range missing {
+		if !n.None && countsForChecks(n.Event) && n.place >= newest[n.Path].place {
+			newest[n.Path] = n
+		}
+	}
+	for path, n := range newest {
+		if slices.ContainsFunc(reports, func(r GateReport) bool { return r.Workflow == path && r.Suite > ids.Child(n.place, 0) }) {
+			delete(newest, path)
+		}
+	}
+	if len(newest) == 0 {
+		return reports
+	}
+	out := slices.Clone(reports)
+	for i, r := range out {
+		if _, ok := newest[r.Workflow]; ok {
+			out[i].Older = true
+		}
+	}
+	for _, path := range slices.Sorted(maps.Keys(newest)) {
+		for _, name := range newest[path].Checks {
+			out = append(out, GateReport{Context: name, Run: true, App: orgdomain.ActionsApp, State: GateExpected, Workflow: path})
+		}
+	}
+	return out
+}
+
+// countsForChecks says that a required check may be read from a run for the event, by the
+// page on them ("Troubleshooting required status checks"), and for a merge group.
+func countsForChecks(event string) bool {
+	switch event {
+	case workflowfile.EventPush, workflowfile.EventPull, workflowfile.EventPullTarget, workflowfile.EventMergeGroup, "pull_request_review":
+		return true
+	}
+	return false
 }
 
 // The words GitHub's merge refuses with (believed, C7: no capture has a
@@ -297,6 +352,21 @@ func (rs *repoState) noteStatus(p StatusPosted, app string) {
 // attempt alone (a run made CheckRunStaleAfter before at and still incomplete reads stale,
 // but for an Actions job).
 func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
+	return WithMissing(rs.reported(sha, at), rs.missingOn(sha))
+}
+
+// missingOn are the runs that couldn't be started on a commit.
+func (rs *repoState) missingOn(sha string) []NotStarted {
+	var out []NotStarted
+	for _, n := range rs.notStarted {
+		if n.SHA == sha {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func (rs *repoState) reported(sha string, at time.Time) []GateReport {
 	var out []GateReport
 	for _, s := range rs.latestStatus[sha] {
 		out = append(out, GateReport{Context: s.context, App: s.app, State: StatusGateState(s.state)})
@@ -313,12 +383,16 @@ func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
 			newest[s.workflow] = max(newest[s.workflow], id)
 		}
 	}
-	report := func(run *checkRun, older bool) {
+	report := func(suite int64, run *checkRun, older bool) {
 		status, conclusion := run.status, run.conclusion
+		workflow := ""
+		if run.job != 0 {
+			workflow = cs.suite[suite].workflow
+		}
 		if status != CheckCompleted && run.staleAt(at) {
 			status, conclusion = CheckCompleted, ConclusionStale
 		}
-		out = append(out, GateReport{Context: run.name, Run: true, App: run.app, State: RunGateState(status, conclusion), Older: older})
+		out = append(out, GateReport{Context: run.name, Run: true, App: run.app, State: RunGateState(status, conclusion), Older: older, Workflow: workflow, Suite: suite})
 	}
 	for suite, s := range cs.suite {
 		if s.sha != sha {
@@ -331,7 +405,7 @@ func (rs *repoState) gateReports(sha string, at time.Time) []GateReport {
 				continue
 			}
 			seen[run.name] = true
-			report(run, run.job != 0 && newest[s.workflow] != suite)
+			report(suite, run, run.job != 0 && newest[s.workflow] != suite)
 		}
 	}
 	return out

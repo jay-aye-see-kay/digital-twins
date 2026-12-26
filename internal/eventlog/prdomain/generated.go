@@ -31,6 +31,8 @@ func GeneratedHistory(template *gitmodel.Store, defaultBranch string, all bool, 
 func (d *Domain) generated(p orgdomain.RepoGenerated, ev eventlog.Event) {
 	info, _ := d.org.Repo(p.Template)
 	id, _ := d.org.AccountID(ev.Actor)
-	d.state(p.Owner + "/" + p.Name).store = GeneratedHistory(d.git(d.state(p.Template)), info.DefaultBranch,
+	rs := d.state(p.Owner + "/" + p.Name)
+	rs.store = GeneratedHistory(d.git(d.state(p.Template)), info.DefaultBranch,
 		p.IncludeAllBranches, ActorIdentity(ev.Actor, id), ev.At)
+	d.startGenerated(ev, rs, info.DefaultBranch)
 }

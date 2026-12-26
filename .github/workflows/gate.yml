@@ -1,0 +1,31 @@
+# The release gate on any commit, asked for by hand: what release.yml runs first, so
+# that a tag isn't the first to try it on GitHub's machines (docs/releasing.md#the-gate).
+#
+#   gh workflow run gate.yml --ref main
+name: release gate
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cache/golangci-lint
+          key: go-${{ runner.os }}-${{ hashFiles('go.sum', 'flake.lock') }}-${{ github.sha }}
+          restore-keys: go-${{ runner.os }}-${{ hashFiles('go.sum', 'flake.lock') }}-
+      - name: release gate
+        env:
+          MISE_TRUSTED_CONFIG_PATHS: ${{ github.workspace }}
+        run: nix develop -c scripts/release/gate.sh

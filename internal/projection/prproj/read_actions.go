@@ -362,8 +362,19 @@ func (r *Reader) Workflow(ctx context.Context, v Viewer, repoID, id int64) (Work
 }
 
 // WorkflowAt is the repository's workflow with the path, or ErrNotFound.
+// It is ErrRunNotStarted for one that only a run would bring, which the twin couldn't start.
 func (r *Reader) WorkflowAt(ctx context.Context, v Viewer, repoID int64, path string) (Workflow, error) {
-	return r.oneWorkflow(ctx, v, repoID, "workflow "+path, `w.path = ?`, path)
+	w, err := r.oneWorkflow(ctx, v, repoID, "workflow "+path, `w.path = ?`, path)
+	if errors.Is(err, ErrNotFound) {
+		e, envErr := r.checkEnv(ctx, v, repoID)
+		if envErr != nil {
+			return w, envErr
+		}
+		if missing := e.checkWorkflowKnown(ctx, r, repoID, path); missing != nil {
+			return w, missing
+		}
+	}
+	return w, err
 }
 
 func (r *Reader) oneWorkflow(ctx context.Context, v Viewer, repoID int64, what, cond string, arg any) (Workflow, error) {

@@ -242,6 +242,8 @@ func membershipSteps() []step {
 		{"alice", orgdomain.MemberConvertedToOutsideCollaborator{Org: "acme", Member: "dave"}},
 		{"alice", orgdomain.OutsideCollaboratorRemoved{Org: "acme", User: "dave"}},
 		{orgdomain.HarnessActor, orgdomain.InvitationLimitsSet{RateLimit: new(10), Lifetime: new(0)}},
+		{orgdomain.HarnessActor, orgdomain.WorkflowRunsSet{Repo: "acme/api"}},
+		{orgdomain.HarnessActor, orgdomain.WorkflowRunsDismissed{Repo: "acme/api"}},
 	}
 }
 

@@ -18,7 +18,7 @@ flowchart LR
 
 ## GitHub Actions
 
-The twin plays GitHub's half of Actions: a story or a harness says that a workflow ran, and with which jobs, through the seed or `/_twin/events`, and the twin queues and skips them. It never runs one: a runner's reports are told too, as the built-in App's bot `github-actions[bot]`. The App is in every world without a registration event; it can't be installed, and the only tokens that act as it are [its jobs' own](actions.md#job-tokens). A harness can play CI in real time, and card 147's recorded runs can be replayed the same way. No rule here is captured: each is **believed**, from GitHub's docs and the pinned schema, unless [its design](actions.md) says it is documented or observed.
+The twin plays GitHub's half of Actions: a push, a pull request or a merge group [starts the runs](actions.md#what-a-workflow-file-starts) of the repository's workflow files, or a story or a harness says that a workflow ran, and with which jobs, through the seed or `/_twin/events`; and the twin queues and skips the jobs. It never runs one: a runner's reports are told too, as the built-in App's bot `github-actions[bot]`. The App is in every world without a registration event; it can't be installed, and the only tokens that act as it are [its jobs' own](actions.md#job-tokens). A harness can play CI in real time, and card 147's recorded runs can be replayed the same way. No rule here is captured: each is **believed**, from GitHub's docs and the pinned schema, unless [its design](actions.md) says it is documented or observed.
 
 ```mermaid
 flowchart LR
@@ -36,7 +36,8 @@ flowchart LR
 
 **The events.** The model, its rules and how sure each is are in [GitHub Actions](actions.md#the-model); this is what the twin takes.
 
-- `workflow_run_requested`, by who triggered it: `repo`, `path` (directly in `.github/workflows`, `.yml` or `.yaml`), `name`, `event`, `sha`, `branch`, `title`, `jobs` ([each](actions.md#causes) with `key`, `name`, `labels`, and optionally `needs`, `when` or [`if`](actions.md#conditions-a-plan-has-no-word-for), `continue_on_error`, `matrix_name`, `fail_fast`, `timeout_minutes` and `permissions`), and `run_number` only to replay a real run's. A commit can have many, unlike another App's one suite.
+- `workflow_run_requested`, by who triggered it: `repo`, `path` (directly in `.github/workflows`, `.yml` or `.yaml`), `name`, `event`, `sha`, `branch`, `title`, `jobs` ([each](actions.md#causes) with `key`, `name`, `labels`, and optionally `needs`, `when` or [`if`](actions.md#conditions-a-plan-has-no-word-for), `continue_on_error`, `matrix_name`, `fail_fast`, `timeout_minutes` and `permissions`), `concurrency` for the [group](actions.md#concurrency) it is in, and `run_number` only to replay a real run's. One that [the twin started itself](actions.md#the-switch) is refused. A commit can have many, unlike another App's one suite.
+- `workflow_runs_set`, by the harness: `start`, and `repo` or none for the whole twin. [The switch](actions.md#the-switch) of the runs that the twin starts itself, which `POST /_twin/actions` appends too.
 - `workflow_run_cancel_requested`, by who can write: `repo`, `run` (its ID, as in the API) and optionally `force`. It is what [cancelling](actions.md#cancelling) over REST appends.
 - `workflow_run_rerequested`, by who can write: `repo`, `run`, and `failed` for the jobs that failed or `job` for one, by its ID; without either, all. `debug` says that it was asked for [with debug logging](actions.md#logs). It is what [re-running](actions.md#re-running) appends. The jobs of the new attempt, those that are copied too (`copy_of`), are the twin's own.
 - `workflow_run_logs_deleted` (`repo`, `run`), by who can write: its [logs](actions.md#logs) deleted, and not the run. `workflow_artifact_deleted` (`repo`, `artifact`): one of its [artifacts](actions.md#artifacts).
@@ -56,6 +57,15 @@ A run keeps the name it was told; [what its workflow is called](actions.md#which
 **Consumers.** `TestActionsRunGatesAutoMerge` merges on a required job that needs another. `TestConsumerSeesActionsChecks` plays a run on `acme/api#11`'s new head and reads it with gh's own pinned queries (`pr view --json statusCheckRollup`, `pr checks`) and REST. `TestGhCLI` runs the pinned gh against the base world's jobs (`pr view 11 --json statusCheckRollup` and `pr checks 11` with JSON workflow names and events). `TestConsumerRunsGhPrChecks` also uses `--required` to select the Actions build jobs under an App-bound branch rule.
 
 **For card 147 to capture:** a check run and suite of a real Actions run (the App's whole body, its `client_id`, permissions and events, `html_url` and `details_url`, a job's `external_id`), `CheckSuite.workflowRun` and `Workflow` (IDs and prefixes, URLs, `displayTitle`, times), `CheckRun.steps` (`externalId`, `secondsToCompletion`), a re-run's suite and attempt, and `App.logoBackgroundColor`. The lab world gets its Actions chapter from those recordings, not before.
+
+## A check that is missing
+
+Read this before trusting a green commit in a twin whose repositories have workflow files. GitHub may have a workflow run on a commit that the twin [couldn't start](actions.md#a-run-that-isnt-started): one that would cancel an older run of its [concurrency group](actions.md#concurrency), one with an environment, one that waits for an approval. The commit then has no check of it, and without any other its rollup is null and its merge state clean, which on GitHub it isn't. The answer stays so, and says beside it what is missing (twin):
+
+- **REST**: `X-Twin-Missing-Runs: .github/workflows/ci.yml for pull_request at 9f3c…; see GET /_twin/actions`, ten runs at most by name and then how many more. It is on a commit's check runs, check suites, statuses and combined status, a suite and its runs, and a pull request by its number.
+- **GraphQL**: `"extensions": {"twin": {"missing_runs": [{"repo", "path", "event", "sha", "reasons"}], "see": "GET /_twin/actions"}}`, where `statusCheckRollup`, `checkSuites`, a commit's `status`, a merge queue's entry or `mergeStateStatus` is selected.
+
+A test that asserts on checks should assert that neither is there. **A required check that the missing run would have waits**, by name, as [the gate](#the-merge-gate) reads it: `BLOCKED`, "is expected", and auto-merge and a merge queue wait too. A webhook's payload has no such notice, and its pull request's merge state is worked out before the run of that very event is known to be missing. A list of pull requests has none, as it shows no checks.
 
 ## Required checks
 

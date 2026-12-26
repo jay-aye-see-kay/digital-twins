@@ -45,6 +45,8 @@ A release that breaks something its users have (a seed, a saved log) gets a note
 
 `mise run mutants` isn't part of it: it takes about 65 minutes, and the main session runs it every 10 to 20 cards ([agreement meters](mutation.md#the-rule-for-cards)).
 
+To try it on GitHub's machines before there is a tag, `gh workflow run gate.yml --ref main` runs it alone.
+
 The workflow runs the same script in the flake's dev shell on Linux, so the release is checked on Linux as well as on the machine that tagged it.
 
 ## The workflow

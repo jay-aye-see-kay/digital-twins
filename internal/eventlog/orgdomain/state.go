@@ -46,6 +46,11 @@ type Domain struct {
 	// inviteLifetime is the invitation lifetime the harness set, nil for
 	// GitHub's (InvitationLimitsSet, card 076).
 	inviteLifetime *time.Duration
+	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
+	noRuns bool
+	// notStarted and dismissRuns are KnowRunsNotStarted's.
+	notStarted  func(repo string, seq int64, path string) int
+	dismissRuns func(ev eventlog.Event, repo string, seq int64, path string)
 }
 
 type user struct {
@@ -203,6 +208,7 @@ type repo struct {
 	settings      RepoSettings
 	isTemplate    bool        // a template repository (is_template), which RepoGenerated copies
 	webhooks      ownWebhooks // its own (events_repo_webhook.go)
+	startsRuns    *bool       // what the harness said of it (WorkflowRunsSet), nil for nothing
 	// workflows is what its workflows' token may do, nil until somebody sets it.
 	workflows *WorkflowPermissions
 }
@@ -309,6 +315,7 @@ func (*Domain) Payloads() []eventlog.Payload {
 		starPayloads(),
 		profilePayloads(),
 		issueTypePayloads(),
+		workflowRunsPayloads(),
 	)
 }
 

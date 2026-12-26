@@ -316,6 +316,9 @@ type checkState struct {
 	prefs map[int64]bool
 	// workflows are GitHub Actions' workflows (card 146), by path.
 	workflows map[string]*workflow
+	// started are the workflow runs that the twin started itself, deleted ones too, by the
+	// run's ID.
+	started map[runKey]int64
 	// workflowRuns are the suites workflow runs are, by the run's ID.
 	workflowRuns map[int64]int64
 	// artifacts are those that workflow runs' jobs left, by ID.
@@ -326,7 +329,7 @@ func (rs *repoState) checks() *checkState {
 	if rs.check == nil {
 		rs.check = &checkState{
 			runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{},
-			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{}, artifacts: map[int64]artifact{},
+			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{}, started: map[runKey]int64{}, artifacts: map[int64]artifact{},
 		}
 	}
 	return rs.check

@@ -137,6 +137,7 @@ func (s *service) pullObj(ctx context.Context, x *exchange, v auth.Viewer, p prp
 	if !full {
 		return o, nil
 	}
+	s.pulls.NoteMissing(ctx, p.Repository.FullName(), p.HeadSHA)
 	return x.fullPull(o, p), nil
 }
 

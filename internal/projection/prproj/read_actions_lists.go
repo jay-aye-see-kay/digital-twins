@@ -36,11 +36,15 @@ type WorkflowRunFilter struct {
 }
 
 // WorkflowRuns lists the workflow runs of a repository that f keeps, as the suites
-// they are, in the order they were created, ties by ID, newest first unless oldest.
+// they are, in the order they were created, ties by ID, newest first unless oldest. It is
+// ErrRunNotStarted where one is missing that the twin couldn't start.
 func (r *Reader) WorkflowRuns(ctx context.Context, v Viewer, repoID int64, f WorkflowRunFilter, oldest bool, page projection.PageArgs) (projection.Paged[CheckSuite], error) {
 	none := projection.Paged[CheckSuite]{}
 	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
+		return none, err
+	}
+	if err := e.checkNoneMissing(ctx, r, repoID, f); err != nil {
 		return none, err
 	}
 	conds, args := f.conds(repoID)
@@ -171,6 +175,9 @@ func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID in
 func (r *Reader) Workflows(ctx context.Context, v Viewer, repoID int64) ([]Workflow, error) {
 	e, err := r.checkEnv(ctx, v, repoID)
 	if err != nil {
+		return nil, err
+	}
+	if err := e.checkWorkflowKnown(ctx, r, repoID, ""); err != nil {
 		return nil, err
 	}
 	return queryAll(ctx, e.db, scanWorkflow, `SELECT `+workflowColumns+` FROM workflows w`+workflowFileJoin+` WHERE w.repo_id = ? ORDER BY w.id`, repoID)
