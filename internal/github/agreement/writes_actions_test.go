@@ -104,7 +104,7 @@ func TestActionsDeletesReadBackAcrossAPIs(t *testing.T) {
 	}
 }
 
-// TestActionsRerunsReadBackAcrossAPIs (card 313): a run run again, all of it, its cancelled
+// TestActionsRerunsReadBackAcrossAPIs (card 313): a run again, all of it, its cancelled
 // jobs and one job beside a copy, in each REST version: both APIs have the latest attempt.
 func TestActionsRerunsReadBackAcrossAPIs(t *testing.T) {
 	t.Parallel()

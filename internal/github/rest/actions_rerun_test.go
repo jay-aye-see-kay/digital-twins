@@ -73,7 +73,7 @@ func (w rerunWorld) ran(t *testing.T, name string, conclusion prdomain.CheckConc
 // repositories (docs/public-ci.md, observed): the run in its second attempt, its first
 // asked for as one, the jobs that were run again and those copied; and then, field by
 // field, what a run and a job differ in between the two attempts.
-func TestActionsRerunsMatchPublic(t *testing.T) { //nolint:funlen // one comparison, in its parts
+func TestActionsRerunsMatchPublic(t *testing.T) { //nolint:gocognit,funlen // one comparison, in its parts
 	t.Parallel()
 	runs, attempts, jobs := publicBodies(t)
 	w := newRerunWorld(t)
@@ -183,7 +183,7 @@ func (w rerunWorld) publicJobs(t *testing.T, path string) map[string]map[string]
 // answers, in both versions. The 201 is documented, the 403s are what gh takes a refusal
 // for, and their words are believed (A16):
 // https://docs.github.com/en/rest/actions/workflow-runs#re-run-a-workflow
-func TestActionsRerun(t *testing.T) { //nolint:funlen // the three operations, one after another
+func TestActionsRerun(t *testing.T) { //nolint:gocognit,funlen // the three operations, one after another
 	t.Parallel()
 	for _, version := range []string{"2022-11-28", "2026-03-10"} {
 		t.Run(version, func(t *testing.T) {
@@ -250,7 +250,7 @@ func TestActionsRerun(t *testing.T) { //nolint:funlen // the three operations, o
 					w.ran(t, name, prdomain.ConclusionSuccess, runner)
 				}
 				if step.then != nil {
-					wantStatus(t, post("token:alice-token", w.again+"/rerun-failed-jobs", ""), http.StatusForbidden, msgRunPassed)
+					wantStatus(t, post("token:alice-token", w.again+"/rerun-failed-jobs", ""), http.StatusForbidden, msgNoneFailed)
 				}
 			}
 			for _, path := range []string{w.again + "/rerun", w.again + "/rerun-failed-jobs", job("docs")} {
@@ -284,7 +284,7 @@ func TestActionsRerunTooOften(t *testing.T) {
 
 // TestActionsAttempts: the reads of a run in one of its attempts, and the lists of its jobs
 // by filter, over pages, for each kind of viewer.
-func TestActionsAttempts(t *testing.T) { //nolint:funlen // one run, read every way
+func TestActionsAttempts(t *testing.T) { //nolint:gocognit,funlen // one run, read every way
 	t.Parallel()
 	w := newRerunWorld(t)
 	first := w.get("", w.again).Raw

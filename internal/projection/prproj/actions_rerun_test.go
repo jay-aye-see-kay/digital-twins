@@ -90,7 +90,7 @@ func TestRerunInQueue(t *testing.T) {
 // TestRerunRead: a run and its jobs in each of its attempts. A copied job keeps its times,
 // runner, steps and annotations, one no runner took starts as it is copied, and an attempt
 // that is past reads as it did.
-func TestRerunRead(t *testing.T) { //nolint:funlen // one run, read three times
+func TestRerunRead(t *testing.T) { //nolint:gocognit,funlen // one run, read three times
 	t.Parallel()
 	w := gateStory()
 	api := w.Repo("acme/api")

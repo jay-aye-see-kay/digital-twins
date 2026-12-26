@@ -1,7 +1,6 @@
 package prproj
 
 import (
-	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -139,8 +138,12 @@ func (r *Reader) WorkflowRunJobs(ctx context.Context, v Viewer, repoID, runID in
 	where, args := []string{`c.suite_id = ?`}, []any{suite}
 	switch {
 	case f.Attempt != latestAttempt:
-		if was, err := e.workflowRuns(ctx, []int64{suite}, f.Attempt); err != nil || was[suite] == nil {
-			return none, cmp.Or(err, fmt.Errorf("%w: attempt %d of workflow run %d", ErrNotFound, f.Attempt, runID))
+		was, err := e.workflowRuns(ctx, []int64{suite}, f.Attempt)
+		if err != nil {
+			return none, err
+		}
+		if was[suite] == nil {
+			return none, fmt.Errorf("%w: attempt %d of workflow run %d", ErrNotFound, f.Attempt, runID)
 		}
 		where, args = append(where, `c.attempt = ?`), append(args, f.Attempt)
 	case !f.All:

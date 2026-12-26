@@ -194,7 +194,7 @@ func TestRerunLimits(t *testing.T) {
 }
 
 // Who may run a run again, and which.
-func TestWhoReruns(t *testing.T) { //nolint:funlen // one table
+func TestWhoReruns(t *testing.T) {
 	t.Parallel()
 	type ask = prdomain.WorkflowRunRerequested
 	for _, c := range []struct {

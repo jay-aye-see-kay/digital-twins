@@ -190,10 +190,10 @@ func (s *service) ActionsListJobsForWorkflowRun(ctx context.Context, p oas.Actio
 	if err != nil {
 		return nil, err
 	}
-	if f := p.Filter; f.Set && f.Value != "latest" && f.Value != "all" {
+	if f := p.Filter; f.Set && f.Value != "latest" && f.Value != wordAll {
 		return nil, x.notImplemented("GitHub's answer to filter=" + f.Value + " in a list of jobs")
 	}
-	jobs, total, link, err := s.workflowJobs(ctx, x, v, r, p.RunID, "", prproj.JobFilter{All: p.Filter.Value == "all"}, p.PerPage, p.Page)
+	jobs, total, link, err := s.workflowJobs(ctx, x, v, r, p.RunID, "", prproj.JobFilter{All: p.Filter.Value == wordAll}, p.PerPage, p.Page)
 	if err != nil {
 		return nil, err
 	}

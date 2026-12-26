@@ -19,7 +19,7 @@ import (
 //
 // Source: https://cli.github.com/manual/gh_run_cancel, gh_run_delete and
 // gh_workflow_disable beside it. Nothing is captured.
-func TestConsumerRunsActionsWithGh(t *testing.T) { //nolint:funlen // one session, command by command
+func TestConsumerRunsActionsWithGh(t *testing.T) {
 	t.Parallel()
 	gh, git := ghTools(t)
 	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")

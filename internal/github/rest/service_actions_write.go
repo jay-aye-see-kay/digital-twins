@@ -63,7 +63,7 @@ const (
 	msgRunGoing    = "This workflow run is already running"
 	msgRunOld      = "Unable to retry this workflow run because it was created over a month ago"
 	msgRunReruns   = "This workflow run has been re-run the maximum number of times"
-	msgRunPassed   = "This workflow run has no failed jobs to re-run"
+	msgNoneFailed  = "This workflow run has no failed jobs to re-run"
 	msgWorkflowOff = "Unable to retry this workflow run because its workflow is disabled"
 )
 
@@ -126,7 +126,7 @@ func (x *exchange) rerunRefusals() refusals {
 			forbidden(prdomain.ErrWorkflowRunGoing, msgRunGoing),
 			forbidden(prdomain.ErrWorkflowRunOld, msgRunOld),
 			forbidden(prdomain.ErrWorkflowRunReruns, msgRunReruns),
-			forbidden(prdomain.ErrWorkflowRunPassed, msgRunPassed),
+			forbidden(prdomain.ErrWorkflowRunPassed, msgNoneFailed),
 			forbidden(prdomain.ErrWorkflowDisabled, msgWorkflowOff),
 			{err: eventlog.ErrInvalid, detail: func(err error) error { return x.notImplemented(err.Error()) }}, // what the plan doesn't say enough for
 		},

@@ -69,7 +69,6 @@ func TestConsumerRetriesFlakyJobs(t *testing.T) { //nolint:funlen // one story, 
 	if before.Attempt != 1 || before.ended() != "CI failure" {
 		t.Errorf("the attempt before: %+v", before)
 	}
-	busy, made := time.Duration(0), []string{}
 	var all struct {
 		Jobs []struct {
 			Attempt   int       `json:"run_attempt"`
@@ -78,6 +77,7 @@ func TestConsumerRetriesFlakyJobs(t *testing.T) { //nolint:funlen // one story, 
 		}
 	}
 	readerDecode(t, h.f.do(http.MethodGet, strings.TrimPrefix(run.JobsURL, h.f.srv.URL)+"?filter=all", h.token, ""), http.StatusOK, &all)
+	busy, made := time.Duration(0), make([]string, 0, len(all.Jobs))
 	for _, j := range all.Jobs {
 		made = append(made, fmt.Sprintf("%d %s", j.Attempt, j.ended()))
 		if j.RunnerName != nil && !j.StartedAt.Before(j.CreatedAt) { // a copy began before it was made

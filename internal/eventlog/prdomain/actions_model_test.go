@@ -131,14 +131,14 @@ func (m *modelRun) make(j *modelJob) bool {
 }
 
 func (m *modelRun) state() string {
-	any := func(is func(*modelJob) bool) bool {
+	some := func(is func(*modelJob) bool) bool {
 		return slices.ContainsFunc(m.jobs, func(j *modelJob) bool { return !m.stoodFor(j) && is(j) })
 	}
 	switch {
-	case !any(func(j *modelJob) bool { return j.phase != "completed" }):
-	case any(func(j *modelJob) bool { return j.phase == "queued" }):
+	case !some(func(j *modelJob) bool { return j.phase != "completed" }):
+	case some(func(j *modelJob) bool { return j.phase == "queued" }):
 		return "queued "
-	case any(func(j *modelJob) bool { return j.mine && j.phase != "" && j.end != "skipped" }):
+	case some(func(j *modelJob) bool { return j.mine && j.phase != "" && j.end != "skipped" }):
 		return "in_progress "
 	default:
 		return "queued "
@@ -147,7 +147,7 @@ func (m *modelRun) state() string {
 		if m.stop != "" {
 			return "completed cancelled"
 		}
-		if any(func(j *modelJob) bool { return j.outcome() == end }) {
+		if some(func(j *modelJob) bool { return j.outcome() == end }) {
 			return "completed " + end
 		}
 	}
@@ -190,15 +190,17 @@ func (m *modelRun) rerun(asked func(int, *modelJob) bool) bool {
 // randomPlan is a plan of up to six keys, some of them matrices, in any order.
 func randomPlan(r *rng.Source) prdomain.Plan {
 	pick := func(from ...string) string { return from[r.IntN(len(from))] }
-	var groups []prdomain.Plan
-	var keys []string
-	for i := range 1 + r.IntN(6) {
+	size := 1 + r.IntN(6)
+	groups, keys := make([]prdomain.Plan, 0, size), make([]string, 0, size)
+	for i := range size {
 		key, rest := string(rune('a'+i)), ""
+		var restSb197 strings.Builder
 		for _, need := range keys {
 			if r.IntN(3) == 0 {
-				rest += " " + need
+				restSb197.WriteString(" " + need)
 			}
 		}
+		rest += restSb197.String()
 		rest += pick("", "", "", " ?always", " ?failure", " ?not_cancelled", " ?never")
 		var group prdomain.Plan
 		if r.IntN(3) == 0 {
@@ -227,14 +229,18 @@ func (a *actionsLog) checkModel(m *modelRun, attempt int, did []string) {
 		return fmt.Sprintf(" %d:%s/%s/%t/%t", place, phase, end, mine, whole)
 	}
 	got, want := fmt.Sprintf("%d %s %s", s.Attempt, status, conclusion), fmt.Sprintf("%d %s", attempt, m.state())
+	var gotSb230 strings.Builder
+	var wantSb230 strings.Builder
 	for i, j := range m.jobs {
 		if run, ok := s.Jobs[i+1]; ok {
-			got += line(i+1, string(run.Status), string(run.Conclusion), !run.Copied, run.Unexpanded)
+			gotSb230.WriteString(line(i+1, string(run.Status), string(run.Conclusion), !run.Copied, run.Unexpanded))
 		}
 		if j.phase != "" {
-			want += line(i+1, j.phase, j.end, j.mine, j.whole)
+			wantSb230.WriteString(line(i+1, j.phase, j.end, j.mine, j.whole))
 		}
 	}
+	got += gotSb230.String()
+	want += wantSb230.String()
 	if got != want {
 		a.t.Fatalf("%+v\nafter %s\n the domain has %s\nthe model has  %s", s.Plan, strings.Join(did, ", "), got, want)
 	}
@@ -243,7 +249,7 @@ func (a *actionsLog) checkModel(m *modelRun, attempt int, did []string) {
 // TestRunsBesideAModel plays random plans, with random reports, cancels and re-runs, beside
 // the model above, and compares them after every step. A job of an attempt that is past stays as
 // it was, and the saved log loads as it is.
-func TestRunsBesideAModel(t *testing.T) { //nolint:gocognit,cyclop,funlen // one loop over what can happen
+func TestRunsBesideAModel(t *testing.T) {
 	t.Parallel()
 	seen := map[string]int{}
 	for seed := range uint64(400) {
@@ -255,51 +261,15 @@ func TestRunsBesideAModel(t *testing.T) { //nolint:gocognit,cyclop,funlen // one
 		past := map[int64]prdomain.CheckRunInfo{}
 		a.checkModel(m, attempt, did)
 		for range 60 {
-			places := r.IntN(len(p))
-			at := func(phase string) int { // some job in the phase, or -1
-				for i := range p {
-					if k := (places + i) % len(p); m.jobs[k].phase == phase && m.jobs[k].mine {
-						return k
-					}
-				}
-				return -1
-			}
-			what := ""
-			if strings.HasPrefix(m.state(), "completed") {
-				if attempt > 5 {
-					break
-				}
-				what = a.rerunBeside(m, r, places, past)
-				if !strings.HasPrefix(what, "refused") {
+			var what string
+			if over := strings.HasPrefix(m.state(), "completed"); over && attempt > 5 {
+				break
+			} else if over {
+				if what = a.rerunBeside(m, r, past); !strings.HasPrefix(what, "refused") {
 					attempt++
 				}
-			} else if op := r.IntN(20); op < 9 && at("in_progress") >= 0 {
-				k, end := at("in_progress"), []string{"success", "success", "success", "failure", "failure", "cancelled", "timed_out"}[r.IntN(7)]
-				a.report(p[k].Name, end)
-				m.jobs[k].phase, m.jobs[k].end, m.jobs[k].told = "completed", end, false
-				what = p[k].Name + " " + end
-			} else if op < 17 && at("queued") >= 0 {
-				k := at("queued")
-				a.report(p[k].Name, "in_progress")
-				m.jobs[k].phase = "in_progress"
-				what = p[k].Name + " starts"
-			} else if op == 17 || op == 18 && r.IntN(3) == 0 {
-				force := op == 18
-				a.cancel(force)
-				if what = "cancel"; force {
-					what = "force"
-				}
-				if m.stop != "force" {
-					m.stop = what
-				}
-			} else if op == 19 {
-				a.wait(prdomain.CancelTimeout)
-				for _, j := range m.jobs {
-					if j.told {
-						j.phase, j.end, j.told = "completed", "cancelled", false
-					}
-				}
-				what = "wait"
+			} else {
+				what = a.stepBeside(m, r, p)
 			}
 			if what == "" {
 				continue
@@ -329,20 +299,69 @@ func TestRunsBesideAModel(t *testing.T) { //nolint:gocognit,cyclop,funlen // one
 	}
 }
 
+// stepBeside has something happen to a run that isn't over, in the domain and the model: a
+// job starts or ends, the run is cancelled, or five minutes pass. "" is for nothing.
+func (a *actionsLog) stepBeside(m *modelRun, r *rng.Source, p prdomain.Plan) string {
+	a.t.Helper()
+	from := r.IntN(len(p))
+	at := func(phase string) int { // some job in the phase, or -1
+		for i := range p {
+			if k := (from + i) % len(p); m.jobs[k].phase == phase && m.jobs[k].mine {
+				return k
+			}
+		}
+		return -1
+	}
+	queued, running := at("queued"), at("in_progress")
+	switch op := r.IntN(20); {
+	case op < 9 && running >= 0:
+		end := []string{"success", "success", "success", "failure", "failure", "cancelled", "timed_out"}[r.IntN(7)]
+		a.report(p[running].Name, end)
+		m.jobs[running].phase, m.jobs[running].end, m.jobs[running].told = "completed", end, false
+		return p[running].Name + " " + end
+	case op < 17 && queued >= 0:
+		a.report(p[queued].Name, "in_progress")
+		m.jobs[queued].phase = "in_progress"
+		return p[queued].Name + " starts"
+	case op == 17:
+		a.cancel(false)
+		if m.stop == "" {
+			m.stop = "cancel"
+		}
+		return "cancel"
+	case op == 18 && r.IntN(3) == 0:
+		a.cancel(true)
+		m.stop = "force"
+		return "force"
+	case op == 19:
+		a.wait(prdomain.CancelTimeout)
+		for _, j := range m.jobs {
+			if j.told {
+				j.phase, j.end, j.told = "completed", "cancelled", false
+			}
+		}
+		return "wait"
+	}
+	return ""
+}
+
 // rerunBeside runs a finished run again, in the domain and the model, and keeps the jobs it
 // had in past.
-func (a *actionsLog) rerunBeside(m *modelRun, r *rng.Source, place int, past map[int64]prdomain.CheckRunInfo) string {
+func (a *actionsLog) rerunBeside(m *modelRun, r *rng.Source, past map[int64]prdomain.CheckRunInfo) string {
 	a.t.Helper()
 	s := a.domain.CheckSuites("acme/api")[a.suite]
 	for _, id := range s.Runs {
 		past[id], _ = a.domain.CheckRun("acme/api", id)
 	}
 	ask := prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: a.suite + 1}
+	place := r.IntN(len(m.jobs))
 	what, asked := "rerun-all", func(int, *modelJob) bool { return true }
 	switch r.IntN(3) {
 	case 0:
 		what, ask.Failed = "rerun-failed", true
-		asked = func(_ int, j *modelJob) bool { return slices.Contains([]string{"failure", "timed_out", "cancelled"}, j.end) }
+		asked = func(_ int, j *modelJob) bool {
+			return slices.Contains([]string{"failure", "timed_out", "cancelled"}, j.end)
+		}
 	case 1:
 		for m.jobs[place].phase == "" {
 			place = (place + 1) % len(m.jobs)
