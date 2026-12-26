@@ -7,6 +7,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
 // Deleting and restoring (docs/packages.md#deleting-and-restoring). What is
@@ -165,8 +166,8 @@ func (p PackageVersionDeleted) check(d *Domain, ev eventlog.Event) error {
 	switch {
 	case len(pk.versions) == 1:
 		return declined("deleting the only version of %s (K3): delete the package", p.Package)
-	case p.Kind == NPM && slices.Contains(tags, LatestTag):
-		return declined("deleting version %s of %s, which %s is on (K36)", p.Version, p.Package, LatestTag)
+	case p.Kind == NPM && slices.Contains(tags, npmdoc.LatestTag):
+		return declined("deleting version %s of %s, which %s is on (K36)", p.Version, p.Package, npmdoc.LatestTag)
 	case p.Kind == Container && len(tags) > 0 && len(tags) == len(pk.tags):
 		return declined("deleting the last tagged version of %s (K3)", p.Package)
 	}

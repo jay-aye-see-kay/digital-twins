@@ -1,6 +1,6 @@
 # npm twin
 
-> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Nothing is built.
+> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Nothing of the twin is built; the half of npm's protocol that it shares with the GitHub twin is.
 
 [Card 312](../tasks/done/312-design-npm-twin.md) asked for it, and the cards that build it are [npm cards](../tasks/backlog/npm-cards.md). It isn't GitHub's npm registry, which is [in the GitHub twin](packages.md#the-npm-registry).
 
@@ -31,7 +31,7 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 
 - _Not taken_: generating Go types. A packument is an open object whose members are the publisher's, and handlers of a few JSON shapes are short. What is generated is the route table that says "not implemented"; what is checked against both files, in tests, is every body.
 
-**4. What npm's protocol says is written once.** GitHub's twin has read publishes and written packuments since milestone 8. The half that is npm's moves to a package both twins may import, [by file](#what-moves-out-of-githubs-registry), with no answer of GitHub's changing. The model (who owns a scope, who may read) stays GitHub's: npm's is another.
+**4. What npm's protocol says is written once.** GitHub's twin has read publishes and written packuments since milestone 8. The half that is npm's is [a package both twins may import](#npms-documents), and no answer of GitHub's changed. The model (who owns a scope, who may read) stays GitHub's: npm's is another.
 
 **5. Downloads are told as a run of days, and the twin counts its own.** A year of a package's downloads is [one event](#download-counts) with its 365 numbers. A tarball that the twin itself serves is one more download, as it is on npm.
 
@@ -157,7 +157,7 @@ flowchart LR
 
 - **Milliseconds**: the clock has whole seconds, so times end in `.000Z` (twin).
 - **IDs** (a token's key, a stage's, a trusted publisher's) are UUIDs hashed from the event's type and how many of that type came before it. Not from its sequence number, as the other twins' are: a download that is counted would move them (twin).
-- **Names**: 214 characters at most, lowercase, URL-safe, with no leading `.`, `-` or `_` [C] [D18]. npm refuses a new unscoped name too like another [D18], by a rule it doesn't give: the twin allows it (Q6).
+- **Names**: 214 characters at most, lowercase, URL-safe but for `~'!()*`, with no leading `.` [C] [D18]. One with no scope has no leading `-` or `_` either, and isn't `node_modules` or `favicon.ico` [C]. The client warns of the name of a module of node's own too, which the twin takes, as packages have them (believed). npm refuses a new unscoped name too like another [D18], by a rule it doesn't give: the twin allows it (Q6).
 
 ## Download counts
 
@@ -236,7 +236,7 @@ It is `npm_` and 36 letters and digits, and a list shows the first eight charact
 
 ## Publishing
 
-`PUT /{package}` with one version's manifest, its tags, `access` and the tarball in base64, and a Sigstore bundle beside it if there is provenance [A] [C]. It is read [as a stream](packages.md#npms-model), as GitHub's is.
+`PUT /{package}` with one version's manifest, its tags, `access` and the tarball in base64, and a Sigstore bundle beside it if there is provenance [A] [C]. It is read [as a stream](packages.md#npms-model), as GitHub's is. The bundle is text in the JSON, where the tarball is base64, and is told by its name, `web-1.0.0.sigstore`: that is how the client sends one ([C], and npm 11.19.1's own code), and that npm's registry goes by the name is believed.
 
 - **Answer**: 200 `{"success":true}` [A].
 - **Then it is there**, in every read. npm validates a version for some time first (`validating` [A]), and its cache may be five minutes behind (`max-age`, and two revisions at once: O002, O090). Both are consistency settings, off by default.
@@ -337,19 +337,32 @@ The order is believed, but for its first two steps.
 
 ## What moves out of GitHub's registry
 
-Read on 2026-12-27. `internal/npmdoc` is a new package that imports `blob` and the standard library, and that both twins may import; `internal/engine/origin` is what any origin that streams needs.
+### npm's documents
 
-| File | What moves | What stays GitHub's |
+Built: `internal/npmdoc`, which both twins may import, and which a lint rule lets import `blob` and no twin.
+
+- **It gives reasons, not words.** What can't be read is a value: a `BodyRefusal`, a `ManifestRefusal` or a `VersionReason`, each with its own list of reasons, so a twin's `switch` is told by the linter which it lacks. GitHub's words, K numbers among them, are in `pkgdomain/npm.go` and `registry/npm/body.go`.
+- **`Read(body, store, Limits)`** gives a publish's document and its attachments, in their order, each with its size and hashes. The twin says how many it takes, how large, how much of the rest is held, and which are text (`Provenance`, for what npm's client sends). None is in the store until the twin commits it.
+- **A `Manifest` is read a member at a time**, as a `package.json` can have anything in it: GitHub's twin refuses a `license` that is an object (K37), and npm's need not look.
+- **`ParseName` takes a name with a scope or without.** That GitHub's has to have one is GitHub's.
+- **`ForInstall`** is the members an install needs, without `directories` and `_hasShrinkwrap`, which npm's registry leaves out (O003, O095). GitHub's twin asks for both, as npm's description has them (K13).
+- **`npmpack`** makes tarballs and manifests for stories and tests, and **`npmtest`** is the real `npm`, for a registry of the scopes named, or of every package.
+
+| File | What moved | What stays GitHub's |
 | --- | --- | --- |
 | `internal/eventlog/pkgdomain/npm.go` | The grammars of names, versions, tags and ranges; `Dist`, `DistHash`; the reading of a manifest and its `dist` | That a name must have a scope; 256 MB; `SourceRepo`, which links a repository; which gaps are K15 or K37 |
 | `internal/github/registry/npm/body.go` | The stream reader: one JSON document, its attachments decoded to the store as they come. It gives what the document says, with any second attachment | `publish`: one version, one attachment, the package of the URL, and the event |
 | `internal/github/registry/npm/packument.go` | The object that keeps its order, `wantsShort`, the media types, the times' form, a manifest with its tarball's address replaced, the list of members an install needs, `hasInstallScript` | `full` and `abbreviated`: which members the top has |
 | `internal/eventlog/pkgdomain/pkgnpm/pkgnpm.go` | The builder of tarballs and manifests | `Publish`, which makes GitHub's event |
-| `internal/github/registry/npm/npmtest/npmtest.go` | All of it. `New` takes which scopes, or all, the registry is for | Nothing |
-| `internal/github/registry/registry.go` | `Decide`, `Answer`, the two steps, and the streaming of a blob | `Front`'s count of requests, request ID and fault rule |
+| `internal/github/registry/npm/npmtest/npmtest.go` | All of it | Nothing |
 
-- **The words stay byte for byte.** Several errors have a K number of GitHub's in them, so the shared half returns a reason that each twin words. The card holds the two apart as [card 301](../tasks/done/301-split-webhook-outbox.md) did: every answer of GitHub's registry over its stories, before and after.
 - **Not moved**: `registry/npm/npm.go`, `installs.go`, `publishes.go`, `events_npm.go`, `pkgproj/apply_npm.go`, `access.go` and `tickets.go`. They are GitHub's scopes, tokens, words and [redirect](packages.md#where-blobs-come-from). npm serves a tarball itself (O078).
+
+### What a third twin shares
+
+Not built, and read on 2026-12-27.
+
+- **From `internal/github/registry/registry.go`**, to `internal/engine/origin`: `Decide`, `Answer`, the two steps, and the streaming of a blob. `Front`'s count of requests, request ID and fault rule stay GitHub's.
 - **From Buildkite's twin**, a third user makes these shared: the buffered answer, the routing past `/_twin`, the reader and checker of a description (`rest/restdesc`), the command's clock flags and shutdown, the story builder's cursor.
 - **What npm's evidence says of GitHub's twin**: nothing is changed by it. GitHub's packuments remain K13's question, as GitHub isn't npm.
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
 // NPMVersionPublished is a version published to npm's registry with its tarball.
@@ -17,7 +18,7 @@ type NPMVersionPublished struct {
 	Version string `json:"version"`
 	// Manifest is the version's package.json as the client sent it, with dist.
 	Manifest json.RawMessage `json:"manifest,omitempty"`
-	// Tags are the dist-tags the publish asks for, none being LatestTag. One on
+	// Tags are the dist-tags the publish asks for, none being npmdoc.LatestTag. One on
 	// another version moves here.
 	Tags    []string `json:"tags,omitempty"`
 	Tarball blob.Ref `json:"tarball"`
@@ -61,9 +62,9 @@ func (p NPMVersionPublished) check(d *Domain, ev eventlog.Event) error {
 	// A larger tarball was hashed as it came in, if it came by the registry: it is
 	// too much to read here.
 	if p.Tarball.Inline() {
-		h := NewDistHash()
+		h := npmdoc.NewDistHash()
 		_, _ = h.Write(p.Tarball.Data)
-		if err := c.Dist.Check(h.Dist()); err != nil {
+		if err := CheckDist(c.Dist, h.Dist()); err != nil {
 			return err
 		}
 	}
@@ -99,11 +100,11 @@ func (d *Domain) checkUnused(key packageKey, p NPMVersionPublished) error {
 }
 
 // PublishTags are the tags a publish puts on its version: those it asks for, or
-// LatestTag, which a package's first version has whatever it asks for (believed:
+// npmdoc.LatestTag, which a package's first version has whatever it asks for (believed:
 // npm's registry says every package has it).
 func (p NPMVersionPublished) PublishTags(first bool) []string {
-	if len(p.Tags) == 0 || first && !slices.Contains(p.Tags, LatestTag) {
-		return append(slices.Clone(p.Tags), LatestTag)
+	if len(p.Tags) == 0 || first && !slices.Contains(p.Tags, npmdoc.LatestTag) {
+		return append(slices.Clone(p.Tags), npmdoc.LatestTag)
 	}
 	return p.Tags
 }
@@ -171,8 +172,8 @@ func (p NPMTagRemoved) check(d *Domain, ev eventlog.Event) error {
 	if _, ok := pk.tags[p.Tag]; !ok {
 		return fmt.Errorf("%w: dist-tag %q of %s", eventlog.ErrReference, p.Tag, p.Package)
 	}
-	if p.Tag == LatestTag {
-		return declined("removing %s from %s, which every npm package has (K36)", LatestTag, p.Package)
+	if p.Tag == npmdoc.LatestTag {
+		return declined("removing %s from %s, which every npm package has (K36)", npmdoc.LatestTag, p.Package)
 	}
 	return nil
 }

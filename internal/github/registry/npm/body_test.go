@@ -19,6 +19,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
 func newStore(t *testing.T) (store *blob.Store, dir string) {
@@ -180,7 +181,7 @@ func TestReadPublishRefusals(t *testing.T) {
 // the tarball before the rest or after it.
 func large(t *testing.T, size int64, tarballFirst bool) io.Reader {
 	t.Helper()
-	h := pkgdomain.NewDistHash()
+	h := npmdoc.NewDistHash()
 	if _, err := io.Copy(h, blobtest.NewPattern(size)); err != nil {
 		t.Fatal(err)
 	}

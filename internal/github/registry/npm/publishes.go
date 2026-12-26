@@ -12,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
 
@@ -191,7 +192,7 @@ func writeRefusal(err error) (registry.Answer, error) {
 // status, and what it and the body are is K40.
 func done(status int) registry.Answer {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", mediaJSON)
+		w.Header().Set("Content-Type", npmdoc.MediaFull)
 		w.WriteHeader(status)
 		_, _ = io.WriteString(w, `{"ok":true}`) // the client is gone
 	}
