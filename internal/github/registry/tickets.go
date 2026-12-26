@@ -38,17 +38,16 @@ func NewTickets(random *rng.Source, name string) Tickets {
 
 // Path is a blob's path and query, below the origin's root.
 func (t Tickets) Path(d digest.Digest) string {
-	return BlobsPath + d.String() + "?" + url.Values{"ticket": {base64.RawURLEncoding.EncodeToString(t.sign(d))}}.Encode()
+	return BlobsPath + d.String() + "?" + url.Values{"ticket": {t.sign(d)}}.Encode()
 }
 
 // Good is whether the ticket is the digest's.
 func (t Tickets) Good(d digest.Digest, ticket string) bool {
-	mac, err := base64.RawURLEncoding.DecodeString(ticket)
-	return err == nil && hmac.Equal(mac, t.sign(d))
+	return hmac.Equal([]byte(ticket), []byte(t.sign(d))) // as texts: several decode to the same bytes
 }
 
-func (t Tickets) sign(d digest.Digest) []byte {
+func (t Tickets) sign(d digest.Digest) string {
 	mac := hmac.New(sha256.New, t.key)
 	_, _ = mac.Write([]byte(d)) // a hash's Write never fails
-	return mac.Sum(nil)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }

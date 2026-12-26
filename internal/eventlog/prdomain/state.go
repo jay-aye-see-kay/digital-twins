@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -15,6 +16,7 @@ import (
 // domain the same log runs.
 type Domain struct {
 	org   *orgdomain.Domain
+	blobs blob.Source           // the logs of jobs (events_actions_log.go)
 	repos map[string]*repoState // by lowercase "owner/name"
 	// waiting are the open pull requests with auto-merge enabled, in the order
 	// it was (auto_merge.go).
@@ -222,7 +224,7 @@ type reactionKey struct {
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
 func New(org *orgdomain.Domain) *Domain {
-	d := &Domain{org: org, repos: map[string]*repoState{}}
+	d := &Domain{org: org, blobs: blob.InlineOnly{}, repos: map[string]*repoState{}}
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
 	org.OnUnassigned(d.unassigned)

@@ -32,6 +32,9 @@ type WorkflowRunRerequested struct {
 	Run    int64  `json:"run"`
 	Failed bool   `json:"failed,omitempty"`
 	Job    int64  `json:"job,omitempty"`
+	// Debug is that its runners are asked to log more (enable_debug_logging). It is for
+	// whoever plays them: no read of a run shows it.
+	Debug bool `json:"debug,omitempty"`
 }
 
 // EventType implements eventlog.Payload.

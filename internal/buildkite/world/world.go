@@ -1,0 +1,185 @@
+// Package world is the example world of Buildkite's twin: a small organisation with a
+// build in each state there is, told with the story builder and committed as a seed,
+// base.jsonl. It is in the container image, and the README's commands are run on it.
+// Who is who is in docs/buildkite.md, "The example world".
+//
+// The seed is generated from Base and never edited by hand: run `mise run gen`.
+package world
+
+import (
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
+)
+
+//go:generate go run ./gen base.jsonl
+
+// The cast and the places. The people and the organisation have the names that they
+// have in the GitHub twin's base world.
+const (
+	Org = "acme"
+
+	Owen  = "owen@acme.test"  // made the organisation; his token can do everything
+	Alice = "alice@acme.test" // her token is a backend's, which starts builds and reads what became of them
+	Bob   = "bob@acme.test"   // his token reads builds and nothing else
+
+	OwenToken  = "fake-token-owen"
+	AliceToken = "fake-token-alice"
+	BobToken   = "fake-token-bob"
+
+	API     = "api"     // tests, a lint that may fail, and a package after both
+	Release = "release" // a block before its last step, in a queue of its own
+	Docs    = "docs"    // one command, which was skipped at first
+)
+
+const (
+	cluster       = "Default cluster"
+	apiRepository = "git@github.com:acme/api.git"
+	mainBranch    = "main"
+)
+
+// apiSteps are jobs 0 to 3 of a build.
+const apiSteps = `steps:
+  - label: ":go: Tests"
+    key: tests
+    command: make test
+  - label: ":mag: Lint"
+    key: lint
+    command: make lint
+    soft_fail: true
+  - wait
+  - label: ":package: Package"
+    key: package
+    command: make package
+`
+
+// releaseSteps are jobs 0 to 2 of a build.
+const releaseSteps = `steps:
+  - label: ":package: Build"
+    key: build
+    command: make release
+  - block: ":rocket: Publish?"
+    key: approve
+  - label: ":rocket: Publish"
+    key: publish
+    command: make publish
+    agents:
+      queue: deploy
+`
+
+const (
+	docsSkipped = `steps:
+  - label: ":book: Docs"
+    command: make docs
+    skip: Written by hand for now
+`
+	docsSteps = `steps:
+  - label: ":book: Docs"
+    command: make docs
+`
+)
+
+// Base tells the example world, the same each time.
+//
+// It is a list of chapters. Add one at the end, on a day of its own: what is there
+// keeps its IDs, which are made from an event's place in the log and its time.
+func Base() *story.World {
+	w := story.New(at(time.April, 7, 9, 0))
+	for _, chapter := range []func(*story.World){
+		people,
+		pipelines,
+		finished,
+		blocked,
+		underWay,
+	} {
+		chapter(w)
+	}
+	return w
+}
+
+// at is a time of the world's year, the same as the GitHub twin's base world has.
+func at(month time.Month, day, hour, minute int) time.Time {
+	return time.Date(2025, month, day, hour, minute, 0, 0, time.UTC)
+}
+
+func people(w *story.World) {
+	w.User(Owen, "Owen Owner").User(Alice, "Alice Author").User(Bob, "Bob Builder")
+	w.Organization(Org, "Acme", Owen).Admin(Alice).Admin(Bob).
+		Token(Owen, OwenToken, orgdomain.Scopes()...).
+		Token(Alice, AliceToken,
+			"read_agents", "read_artifacts", "read_build_logs", "read_builds", "read_clusters",
+			"read_job_env", "read_organizations", "read_pipelines", "read_user", "write_builds").
+		Token(Bob, BobToken, "read_builds")
+}
+
+func pipelines(w *story.World) {
+	w.At(at(time.April, 8, 9, 0))
+	w.TheOrganization(Org, Owen).
+		Cluster(cluster, "default", "deploy").
+		Pipeline("API", cluster, apiRepository, apiSteps).
+		Pipeline("Release", cluster, apiRepository, releaseSteps).
+		Pipeline("Docs", cluster, "git@github.com:acme/docs.git", docsSkipped)
+}
+
+// finished has the builds that are over: of api, one that passed though its lint
+// failed, one that failed and one that was cancelled; of docs, one of which nothing
+// ran, and one that passed.
+func finished(w *story.World) {
+	alice, bob := w.TheOrganization(Org, Alice), w.TheOrganization(Org, Bob)
+
+	w.At(at(time.June, 2, 10, 0))
+	passed := alice.Build(API, mainBranch, "8f0c1d2e3b4a59687766554433221100ffeeddcc", "Serve /metrics")
+	for job, exit := range []int{0, 1} {
+		w.Wait(5 * time.Second)
+		passed.Accept(job).Start(job)
+		w.Wait(time.Minute)
+		passed.Finish(job, exit)
+	}
+	w.Wait(5 * time.Second)
+	passed.Run(3, 0)
+
+	w.At(at(time.June, 2, 11, 0))
+	message := "Rework the routes"
+	w.Do(Bob, builddomain.BuildCreated{
+		Organization: Org, Pipeline: API, Branch: "rework-routes", Commit: "1b2a39485766758493a2b1c0d9e8f70615243342",
+		Message: &message, Source: builddomain.SourceUI,
+		Env: map[string]string{"RACE": "true"}, MetaData: map[string]string{"ticket": "API-42"},
+	})
+	failed := bob.TheBuild(API, 2).Accept(0).Start(0)
+	w.Wait(40 * time.Second)
+	failed.Finish(0, 2).Run(1, 0)
+
+	w.At(at(time.June, 2, 12, 0))
+	alice.Build(API, "try-arm", "2c3b4a5968778695a4b3c2d1e0f9081726354453", "Try arm64").Cancel()
+
+	w.At(at(time.June, 2, 13, 0))
+	alice.Build(Docs, mainBranch, "3d4c5b6a798897a6b5c4d3e2f1001928374655a4", "Explain the metrics")
+	w.At(at(time.June, 2, 14, 0))
+	configuration := docsSteps
+	w.Do(Owen, pipedomain.PipelineUpdated{Organization: Org, Pipeline: Docs, Configuration: &configuration})
+	alice.Build(Docs, mainBranch, "3d4c5b6a798897a6b5c4d3e2f1001928374655a4", "Explain the metrics").Run(0, 0)
+}
+
+// blocked has a release that waits for somebody to say that it can be published.
+func blocked(w *story.World) {
+	w.At(at(time.June, 2, 15, 0))
+	w.TheOrganization(Org, Alice).Build(Release, mainBranch, "8f0c1d2e3b4a59687766554433221100ffeeddcc", "Release 1.4").Run(0, 0)
+}
+
+// underWay has the builds that nobody has ended, all of api: one with a failure and a
+// job that runs, one cancelled with a job that runs, one that runs, and one that no
+// agent has taken anything of.
+func underWay(w *story.World) {
+	alice, bob := w.TheOrganization(Org, Alice), w.TheOrganization(Org, Bob)
+	w.At(at(time.June, 3, 9, 0))
+	bob.Build(API, "rework-routes", "4e5d6c7b8a99a8b7c6d5e4f30112233445566778", "Rework the routes again").Accept(1).Start(1).Run(0, 1)
+	w.At(at(time.June, 3, 9, 5))
+	alice.Build(API, "try-arm", "5f6e7d8c9baab9c8d7e6f5041223344556677889", "Try arm64 again").Accept(0).Start(0).Cancel()
+	w.At(at(time.June, 3, 9, 10))
+	alice.Build(API, mainBranch, "607f8e9dacbbcad9e8f70615233445566778899a", "Count the requests").Accept(0).Start(0)
+	w.At(at(time.June, 3, 9, 15))
+	bob.Build(API, "faster-tests", "718a9facbdccdbeaf908172634455667788990ab", "Run the tests in parallel")
+}

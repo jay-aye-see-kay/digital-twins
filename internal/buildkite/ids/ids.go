@@ -23,6 +23,7 @@ const (
 	Pipeline     Kind = "Pipeline"
 	Build        Kind = "Build"
 	Job          Kind = "Job"
+	Agent        Kind = "Agent"
 	// Queue is believed: the page's example of one has its cluster's (K2).
 	Queue Kind = "ClusterQueue"
 )

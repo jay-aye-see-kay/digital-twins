@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -310,6 +311,8 @@ func copyJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, of int64) error
 		`INSERT INTO job_runners (run_id, id, name, group_id, group_name) SELECT ?1, id, name, group_id, group_name FROM job_runners WHERE run_id = ?2`,
 		`INSERT INTO check_steps (run_id, number, name, status, conclusion, started_at, completed_at, external_id)
 			SELECT ?1, number, name, status, conclusion, started_at, completed_at, external_id FROM check_steps WHERE run_id = ?2`,
+		`INSERT INTO job_logs (run_id, step, digest, size) SELECT ?1, step, digest, size FROM job_logs WHERE run_id = ?2`,
+		`INSERT INTO job_logs_deleted (run_id) SELECT ?1 FROM job_logs_deleted WHERE run_id = ?2`,
 	} {
 		if err := exec(ctx, tx, copied, ev.Seq, of); err != nil {
 			return err
@@ -374,8 +377,8 @@ func headRepoOfRun(ctx context.Context, tx *sql.Tx, repo int64, p prdomain.Workf
 }
 
 // reportJob records what a report on an Actions job has that no other App's run
-// does: its steps, its outputs, and the runner it was given, when it also started unless the
-// report says when.
+// does: its steps, its log, its outputs, and the runner it was given, when it also started
+// unless the report says when.
 func reportJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
 	r := p.Runner
 	if p.Outputs != nil {
@@ -387,7 +390,7 @@ func reportJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.Ch
 			return err
 		}
 	}
-	if err := setSteps(ctx, tx, p.Run, p.Steps); err != nil {
+	if err := errors.Join(setSteps(ctx, tx, p.Run, p.Steps), reportLogs(ctx, tx, p)); err != nil {
 		return err
 	}
 	if p.Conclusion == prdomain.ConclusionCancelled && len(p.Steps) == 0 {

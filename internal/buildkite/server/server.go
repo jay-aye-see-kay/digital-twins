@@ -28,7 +28,14 @@ import (
 // New returns the twin's HTTP handler. apiURL, if not empty, is the origin that the
 // API's own addresses are rooted at, in place of the one each request reached.
 func New(t *twin.Twin, apiURL string) (http.Handler, error) {
-	api, err := rest.New(t.Clock(), rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines(), Builds: t.Builds()}, t.Limits(), t.Writer(), apiURL)
+	blobs, err := t.Blobs()
+	if err != nil && !errors.Is(err, engine.ErrNoBlobs) {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	api, err := rest.New(rest.Config{
+		Clock: t.Clock(), Read: rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines(), Builds: t.Builds()}, Limits: t.Limits(), Writer: t.Writer(),
+		Blobs: blobs, Links: t.Links(), URL: apiURL,
+	})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
@@ -72,7 +79,14 @@ type answer struct {
 	header http.Header
 	status int
 	body   []byte
+	// later writes the answer in place of body, once the twin is let go.
+	later func(w http.ResponseWriter, r *http.Request)
 }
+
+var _ rest.Later = (*answer)(nil)
+
+// Later implements rest.Later.
+func (a *answer) Later(f func(w http.ResponseWriter, r *http.Request)) { a.later = f }
 
 func (a *answer) Header() http.Header { return a.header }
 
@@ -87,6 +101,10 @@ func (a *answer) Write(p []byte) (int, error) {
 // leaves the body out.
 func (a *answer) send(w http.ResponseWriter, r *http.Request) {
 	maps.Copy(w.Header(), a.header)
+	if a.later != nil {
+		a.later(w, r)
+		return
+	}
 	if r.Method == http.MethodHead && w.Header().Get("Content-Length") == "" && a.status != http.StatusNoContent {
 		w.Header().Set("Content-Length", strconv.Itoa(len(a.body)))
 	}

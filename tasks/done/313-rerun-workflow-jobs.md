@@ -62,3 +62,10 @@ Card 7 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub Ac
 **The agreement suite**: nothing it selects, samples or skips changed. The two reads of an attempt have no GraphQL side and are listed as unmatched with their test; one write test and two bump cases are new. No mutants were run.
 
 **Least sure**: that cancelled jobs count as failed ones; what a required check reads before its job is queued again; that a copied job is announced to nobody.
+
+**After review**
+
+- **An older run's success could merge a pull request** while the newest was run again, as the gate read every suite on a commit. Only the newest run of each workflow counts now, by GitHub's page, in the domain and the projection ([the rule](../../docs/actions.md#re-running), A36, `GateReport.Older`, `TestNewestRunGate`, `TestNewestRunInQueue`, `TestRerunDoesNotMergeOnAnOlderRun`). A `workflow_run_requested` changes the gate by itself, before its jobs come. So `v0.0.9.md` does have an entry: a log whose merge rested on an older run is refused.
+- **Two assertions changed with it**: in `TestWorkflowRunStates` a second run of the workflow leaves the merge state `BLOCKED` until its own check passes, and `TestDeletedRunFreesAMerge` has the newest run fail.
+- **A re-run of 256 jobs takes as long the 50th time as the first**: two partial indexes, over the check runs no later attempt has replaced.
+- The same page says that checks of a run for another event than a push, a pull request's or a deployment's meet no required check: [backlog](../backlog/required-check-events.md).

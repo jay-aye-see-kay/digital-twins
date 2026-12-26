@@ -7,6 +7,7 @@ import (
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
@@ -34,6 +35,8 @@ type service struct {
 	feed Feed
 	// packages are read by service_package.go, nil without WithPackages.
 	packages *pkgproj.Reader
+	// logs sign the links to jobs' logs, nil without WithLogs.
+	logs *joblog.Links
 	// table says how each write treats an App: the operations table, but for
 	// this package's tests of a write that isn't open to Apps yet.
 	table optable.Table

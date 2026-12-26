@@ -1,7 +1,10 @@
 package pipedomain
 
 import (
+	"fmt"
 	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // Buildable is what of a pipeline, as it is, decides whether it can be built and what
@@ -17,6 +20,11 @@ type Buildable struct {
 	// SkipQueued and CancelRunning are what a new build does to earlier ones of its
 	// branch.
 	SkipQueued, CancelRunning Intermediate
+	Dispatch
+}
+
+// Dispatch is where the jobs of a pipeline go.
+type Dispatch struct {
 	// Clustered is that the pipeline is in a cluster, which has Queues, by their keys,
 	// each with whether its dispatch is paused, and maybe a DefaultQueue. From a Domain,
 	// Queues is the cluster's own, to be read alone, and says how they are later too.
@@ -120,8 +128,52 @@ func (d *Domain) Buildable(organization, slug string) (id int, b Buildable, err 
 		return 0, Buildable{}, err
 	}
 	b = p.Buildable
-	if p.cluster != nil {
-		b.Clustered, b.Queues, b.DefaultQueue = true, p.cluster.paused, p.cluster.defaultQueue
-	}
+	b.Dispatch = p.cluster.dispatch()
 	return p.id, b, nil
+}
+
+func (c *cluster) dispatch() Dispatch {
+	if c == nil {
+		return Dispatch{}
+	}
+	return Dispatch{Clustered: true, Queues: c.paused, DefaultQueue: c.defaultQueue}
+}
+
+// ClusterOf is the number of the cluster that a pipeline is in, which no other
+// organisation's cluster of the name has, or 0 for none.
+func (d *Domain) ClusterOf(organization, slug string) int {
+	p, err := d.pipeline(organization, slug)
+	if err != nil || p.cluster == nil {
+		return 0
+	}
+	return p.cluster.id
+}
+
+// Dispatch is where jobs go in a cluster, by its number, or in none, by 0.
+func (d *Domain) Dispatch(cluster int) Dispatch {
+	if cluster == 0 {
+		return Dispatch{}
+	}
+	return d.numbered[cluster-1].dispatch()
+}
+
+// Has says whether there is still the pipeline of a number that Buildable gave.
+func (d *Domain) Has(id int) bool { return d.there[id] }
+
+// Queue is the queue that an agent of a cluster is in, and the cluster's number: that of
+// its queue tag, or the cluster's default one. An agent that has neither "will fail to connect"
+// (docs/buildkite.md, B43).
+func (d *Domain) Queue(organization, cluster, key string) (number int, queue string, err error) {
+	c, err := d.cluster(organization, cluster)
+	if err != nil {
+		return 0, "", err
+	}
+	if key == "" {
+		key = c.defaultQueue
+	}
+	if key == "" {
+		return 0, "", fmt.Errorf("%w: the agent has no queue tag, and cluster %q no default queue", eventlog.ErrInvalid, cluster)
+	}
+	_, err = d.queue(organization, cluster, key)
+	return c.id, key, err
 }

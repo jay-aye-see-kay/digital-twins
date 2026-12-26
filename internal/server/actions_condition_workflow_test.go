@@ -90,7 +90,9 @@ func TestChangedPathsGateAMerge(t *testing.T) {
 		t.Errorf("a report without the outputs that others read: %d %s", r.status, r.body)
 	}
 	jobs("refused", "changes queued")
+	g.refusesMerge(`Required status check "ci-ok" is expected.`) // its if: isn't settled
 	taken(report("changes", "success", map[string]string{"backend": "true", "frontend": "false"}))
+	g.refusesMerge(`Required status check "ci-ok" is expected.`)
 	jobs("only what changed", "changes success", "backend queued", "frontend skipped")
 	taken(report("backend", "failure", nil))
 	jobs("the build failed", "changes success", "backend failure", "frontend skipped", "ci-ok queued")

@@ -91,7 +91,7 @@ const checkRunColumns = `c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.na
 	c.started_at,
 	CASE WHEN ` + staleNow + ` THEN c.stale_at ELSE c.completed_at END,
 	c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, c.created_at,
-	COALESCE((SELECT wr.run_id FROM workflow_runs wr WHERE wr.suite_id = c.suite_id), 0), c.superseded`
+	COALESCE((SELECT wr.run_id FROM workflow_runs wr WHERE wr.suite_id = c.suite_id), 0)`
 
 type checkRunRow struct {
 	run                  CheckRun
@@ -102,7 +102,6 @@ type checkRunRow struct {
 	details, external    sql.NullString
 	title, summary, text sql.NullString
 	created              string
-	superseded           bool
 }
 
 func scanCheckRun(rows *sql.Rows) (checkRunRow, error) { return scanCheckRunRow(rows.Scan) }
@@ -111,7 +110,7 @@ func scanCheckRunRow(scan func(dest ...any) error) (checkRunRow, error) {
 	var x checkRunRow
 	r := &x.run
 	err := scan(&r.ID, &r.RepoID, &r.SuiteID, &x.appID, &r.HeadSHA, &r.Name, &x.status, &x.conclusion,
-		&x.started, &x.completed, &x.details, &x.external, &x.title, &x.summary, &x.text, &r.Output.AnnotationsCount, &x.created, &r.WorkflowRunID, &x.superseded)
+		&x.started, &x.completed, &x.details, &x.external, &x.title, &x.summary, &x.text, &r.Output.AnnotationsCount, &x.created, &r.WorkflowRunID)
 	return x, scanErr(err)
 }
 
@@ -131,6 +130,9 @@ func (e *env) app(ctx context.Context, id int64, apps map[int64]orgproj.App) (or
 // checkRuns reads the runs a condition on c keeps, newest first, applying
 // the filter.
 func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args ...any) ([]CheckRun, error) {
+	if !f.All {
+		cond = `c.superseded = 0 AND ` + cond
+	}
 	rows, err := queryAll(ctx, e.db, scanCheckRun, `SELECT `+checkRunColumns+` FROM check_runs c WHERE `+cond+` ORDER BY c.id DESC`, args...)
 	if err != nil {
 		return nil, err
@@ -145,7 +147,7 @@ func (e *env) checkRuns(ctx context.Context, f CheckRunFilter, cond string, args
 	for _, x := range rows {
 		if !f.All {
 			k := latestKey{x.run.SuiteID, x.run.Name}
-			if seen[k] || x.superseded {
+			if seen[k] {
 				continue
 			}
 			seen[k] = true

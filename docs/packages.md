@@ -175,7 +175,7 @@ Causes only, in a domain of their own (`pkgdomain`), projected by `pkgproj`.
 
 ## The blob store
 
-The first state outside the log. The reason is size: ghcr takes layers of 10 GB [container], which no JSONL line or `[]byte` can hold.
+The first state outside the log, for packages and for [the logs of Actions' jobs](actions.md#logs). The reason is size: ghcr takes layers of 10 GB [container], which no JSONL line or `[]byte` can hold.
 
 **In code**, `internal/blob`: files at `<dir>/sha256/<first two>/<hex>`, written to a temporary name and renamed when the digest is right. So a file under its digest is always whole, a second copy takes no more room, and two twins can share a directory. Nothing is synced to the disk by hand, so this holds when a twin is killed, not when the machine loses power.
 

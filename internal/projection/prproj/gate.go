@@ -81,6 +81,8 @@ func gateScope(ev eventlog.Event) (string, bool) {
 		return p.Repo, true
 	case prdomain.CheckRunUpdated:
 		return p.Repo, true
+	case prdomain.WorkflowRunRequested: // whose jobs are to come, and an older run's count no more
+		return p.Repo, true
 	case prdomain.WorkflowRunRerequested:
 		return p.Repo, true
 	case prdomain.WorkflowRunDeleted:
@@ -360,20 +362,24 @@ func gateStatuses(ctx context.Context, q projection.Querier, repoID int64, sha s
 }
 
 // gateRuns are each suite's latest run of each name on a commit, as read
-// at now, for the gate.
+// at now, for the gate, and whether it is of a workflow run that has a newer one of its
+// workflow beside it (GateReport.Older).
 func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now string) ([]prdomain.GateReport, error) {
 	type run struct {
 		suite              int64
 		name, status, slug string
 		conclusion         sql.NullString
+		older              bool
 	}
 	runs, err := queryAll(ctx, q, func(rows *sql.Rows) (run, error) {
 		var x run
-		return x, scanErr(rows.Scan(&x.suite, &x.name, &x.status, &x.conclusion, &x.slug))
+		return x, scanErr(rows.Scan(&x.suite, &x.name, &x.status, &x.conclusion, &x.slug, &x.older))
 	}, `SELECT c.suite_id, c.name,
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'completed' ELSE c.status END,
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'stale' ELSE c.conclusion END,
-			a.slug
+			a.slug,
+			c.job IS NOT NULL AND c.suite_id NOT IN (SELECT max(s.id) FROM check_suites s JOIN workflow_runs wr ON wr.suite_id = s.id
+				WHERE s.repo_id = ?2 AND s.head_sha = ?3 GROUP BY wr.workflow_id)
 		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 AND c.superseded = 0 ORDER BY c.id DESC`, now, repoID, sha)
 	if err != nil {
 		return nil, err
@@ -392,7 +398,7 @@ func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now 
 		latest[k] = true
 		reports = append(reports, prdomain.GateReport{
 			Context: x.name, Run: true, App: strings.ToLower(x.slug),
-			State: prdomain.RunGateState(prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)),
+			State: prdomain.RunGateState(prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)), Older: x.older,
 		})
 	}
 	return reports, nil

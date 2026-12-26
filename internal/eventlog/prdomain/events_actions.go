@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -42,7 +43,7 @@ const (
 )
 
 func actionsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}}
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}}
 }
 
 // Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
@@ -171,6 +172,9 @@ type CheckStep struct {
 	StartedAt   *time.Time      `json:"started_at,omitempty"`
 	CompletedAt *time.Time      `json:"completed_at,omitempty"`
 	ExternalID  *string         `json:"external_id,omitempty"`
+	// Log is what the step wrote so far. A later report that has the step without one
+	// leaves it as it was (events_actions_log.go).
+	Log *blob.Content `json:"log,omitempty"`
 }
 
 // workflowPath is the shape of a workflow file's path: directly in
@@ -515,7 +519,7 @@ func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo stri
 		return err
 	}
 	s := cs.suite[run.suite]
-	if p.byTheTwin(s, repo, at) {
+	if p.isTwins(s, repo, at) {
 		return nil
 	}
 	jobs := cs.jobs(s)
@@ -523,10 +527,10 @@ func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo stri
 	return s.plan.checkFollowing(jobs, s.stop)
 }
 
-// byTheTwin says the report is the twin's own, which ends a job of the run nobody reported on.
-func (p CheckRunUpdated) byTheTwin(s *checkSuite, repo string, at time.Time) bool {
+// isTwins says the report is the one the twin itself makes now of a workflow run.
+func (p CheckRunUpdated) isTwins(s *checkSuite, repo string, at time.Time) bool {
 	p.Repo = repo
-	return s.theTwins(repo, at, func(next eventlog.Payload) bool { return reflect.DeepEqual(next, eventlog.Payload(p)) })
+	return s.isActions() && s.theTwins(repo, at, func(next eventlog.Payload) bool { return reflect.DeepEqual(next, eventlog.Payload(p)) })
 }
 
 func (p CheckRunUpdated) checkReported(run *checkRun) error {

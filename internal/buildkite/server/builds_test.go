@@ -40,7 +40,7 @@ func built(t *testing.T, tell func(w *story.World, acme *story.Organization)) pi
 	t.Helper()
 	w := base().
 		Do(alice, orgdomain.APITokenIssued{Token: all, User: alice, Organization: "acme", Description: "All", Scopes: orgdomain.Scopes()}).
-		Do(alice, orgdomain.APITokenIssued{Token: "reads", User: alice, Organization: "acme", Description: "Reads", Scopes: []string{"read_builds"}}).
+		Do(alice, orgdomain.APITokenIssued{Token: "reads", User: alice, Organization: "acme", Description: "Reads", Scopes: []string{"read_builds", "read_agents", "read_artifacts", "read_build_logs", "read_job_env"}}).
 		Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(10000), RESTUser: new(10000)})
 	acme := w.TheOrganization("acme", alice)
 	acme.Cluster("Linux", "small", "big").Pipeline("CI", "Linux", repo, ciSteps).Pipeline("First", "Linux", repo, "steps: [{command: make}]")
@@ -177,7 +177,7 @@ func (h pipedFixture) shows(build map[string]any) {
 		"started_at": "2026-01-01T01:01:18.000Z", "finished_at": "2026-01-01T01:02:18.000Z", "retried": false,
 	})
 	if _, there := test["agent"]; there {
-		t.Error("an agent that isn't modelled is shown")
+		t.Error("an agent that nobody named is shown")
 	}
 	queue, _ := test["cluster_queue_url"].(string)
 	if q := h.ask("queues/get-queue", strings.TrimPrefix(queue, h.url), all, http.StatusOK).object(t); q["key"] != "small" || q["id"] != test["cluster_queue_id"] {
@@ -195,9 +195,9 @@ func (h pipedFixture) shows(build map[string]any) {
 			t.Errorf("%s: %v", path, one)
 		}
 	}
-	for _, link := range []string{"log_url", "raw_log_url", "artifacts_url"} {
-		if got := h.send(http.MethodGet, strings.TrimPrefix(fmt.Sprint(test[link]), h.url), "Bearer "+all, ""); got.status != http.StatusNotImplemented {
-			t.Errorf("%s: %d", link, got.status)
+	for link, want := range map[string]string{"log_url": `{"url":"` + fmt.Sprint(test["log_url"]) + `","content":"","size":0,"header_times":[]}`, "raw_log_url": "", "artifacts_url": "[]"} {
+		if got := h.send(http.MethodGet, strings.TrimPrefix(fmt.Sprint(test[link]), h.url), "Bearer "+all, ""); got.status != http.StatusOK || strings.TrimSpace(got.raw) != want {
+			t.Errorf("%s: %d %s", link, got.status, got.raw)
 		}
 	}
 }
@@ -568,32 +568,44 @@ func TestSeedOfBuildsLoads(t *testing.T) {
 // for each of builds and jobs.
 func TestFrameOfBuilds(t *testing.T) {
 	t.Parallel()
-	h := listed(t)
-	job := fmt.Sprint(jobsOf(t, h.ask("builds/get-build", builds+"/1", all, http.StatusOK).object(t))[0]["id"])
+	h := withAgents(t)
+	job := h.jobs(1)[0]
+	agent := fmt.Sprint(h.ask("agents/list-agents", agents, all, http.StatusOK).list(t)[0]["id"])
+	artifact := fmt.Sprint(h.ask("artifacts/list-artifacts-for-build", builds+"/1/artifacts", all, http.StatusOK).list(t)[0]["id"])
 	tried := 0
 	for _, op := range h.served() {
-		if kind, _, _ := strings.Cut(op.ID, "/"); kind != "builds" && kind != "jobs" {
+		if kind, _, _ := strings.Cut(op.ID, "/"); kind != "builds" && kind != "jobs" && kind != "agents" && kind != "artifacts" {
 			continue
 		}
 		tried++
-		path := strings.NewReplacer("{org.slug}", "acme", "{pipeline.slug}", "ci", "{build.number}", "1", "{job.id}", job).Replace(op.Path)
+		path := strings.NewReplacer("{org.slug}", "acme", "{pipeline.slug}", "ci", "{build.number}", "1", "{job.id}", job, "{id}", map[bool]string{true: agent, false: artifact}[strings.HasPrefix(op.ID, "agents/")]).Replace(op.Path)
+		if op.Method == http.MethodHead { // which has no body to say why
+			for token, status := range map[string]int{"": http.StatusUnauthorized, "bob-token": http.StatusForbidden} {
+				if got := h.send(op.Method, path, "Bearer "+token, ""); got.status != status {
+					t.Errorf("%s as %q: %d", op.ID, token, got.status)
+				}
+			}
+			continue
+		}
 		h.ask(op.ID, path, "", http.StatusUnauthorized)
 		h.want(h.ask(op.ID, path, "bob-token", http.StatusForbidden), `{"message":"Forbidden"}`)
-		if other := strings.Replace(path, "/acme/", "/other/", 1); other != path {
-			h.want(h.ask(op.ID, other, all, http.StatusNotFound), `{"message":"No organization found"}`)
+		for _, c := range []struct{ part, other, message string }{
+			{"/acme/", "/other/", "No organization found"}, {"/ci/", "/none/", "No pipeline found"},
+			{"/" + job, "/none", "No job found"}, {"/" + agent, "/none", "No agent found"}, {"/" + artifact, "/none", "No artifact found"},
+		} {
+			if other := strings.Replace(path, c.part, c.other, 1); other != path {
+				h.want(h.ask(op.ID, other, all, http.StatusNotFound), `{"message":"`+c.message+`"}`)
+			}
 		}
-		if other := strings.Replace(path, "/ci/", "/none/", 1); other != path {
-			h.want(h.ask(op.ID, other, all, http.StatusNotFound), `{"message":"No pipeline found"}`)
-		}
-		if op.Method != http.MethodGet {
-			continue
+		if op.Method != http.MethodGet || strings.Contains(op.ID, "/get-job-log") || strings.Contains(op.ID, "/get-job-env") || strings.Contains(op.ID, "/download") {
+			continue // whose answers aren't JSON, or differ by HEAD: they have tests of their own
 		}
 		get, head := h.ask(op.ID, path+"/", "reads", http.StatusOK), h.send(http.MethodHead, path, "Bearer reads", "")
 		if head.status != http.StatusOK || head.raw != "" || head.header.Get("Content-Length") != strconv.Itoa(len(get.raw)) {
 			t.Errorf("HEAD %s: %d %q %v", path, head.status, head.raw, head.header)
 		}
 	}
-	if tried != 9 {
+	if tried != 9+14+12 {
 		t.Errorf("%d operations tried", tried)
 	}
 }

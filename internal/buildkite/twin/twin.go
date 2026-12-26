@@ -7,8 +7,10 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/links"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
@@ -25,10 +27,13 @@ import (
 type Config struct {
 	// Clock is the simulated clock, required. Only the twin may move it after New.
 	Clock *clock.Clock
-	// Rand is the seeded source, required, though nothing draws from it yet.
+	// Rand is the seeded source, required. The keys of download links are drawn from it.
 	Rand *rng.Source
 	// Seed is JSONL events to load at startup, or nil.
 	Seed io.Reader
+	// Blobs is the store of logs and artifacts. Its maker closes it, after the twin.
+	// With none, an event names only what it has with it, and the API serves none.
+	Blobs *blob.Store
 	// Logger gets the twin's own diagnostics. Nil discards them.
 	Logger *slog.Logger
 }
@@ -42,14 +47,17 @@ type Twin struct {
 	pipes  *pipeproj.Reader
 	builds *buildproj.Reader
 	limits *ratelimit.Limiter
+	links  links.Signer
 }
 
-// Domains builds the domains of Buildkite's log: the one list, for the twin and the
-// story builder.
-func Domains() []eventlog.Domain {
-	org := orgdomain.New()
-	pipes := pipedomain.New(org)
-	return []eventlog.Domain{org, pipes, builddomain.New(org, pipes)}
+// Domains builds the domains of Buildkite's log, which find the logs and artifacts that
+// events name in blobs: the one list, for the twin and the story builder.
+func Domains(blobs blob.Source) eventlog.Factory {
+	return func() []eventlog.Domain {
+		org := orgdomain.New()
+		pipes := pipedomain.New(org)
+		return []eventlog.Domain{org, pipes, builddomain.New(org, pipes, blobs)}
+	}
 }
 
 // Modules are the projection's: each domain's, in the same order.
@@ -59,11 +67,15 @@ func Modules() []projection.Module {
 
 // New builds a twin.
 func New(cfg Config) (*Twin, error) {
-	t := &Twin{limits: ratelimit.New()}
+	t := &Twin{limits: ratelimit.New(), links: links.New(cfg.Rand)}
+	var source blob.Source = blob.InlineOnly{}
+	if cfg.Blobs != nil {
+		source = cfg.Blobs
+	}
 	var err error
 	t.Shell, t.held, err = engine.New(engine.Config{
 		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, Logger: cfg.Logger,
-		Domains: Domains,
+		Domains: Domains(source), Blobs: cfg.Blobs,
 		Modules: Modules(),
 		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
 			t.reader, t.pipes, t.builds = orgproj.NewReader(p), pipeproj.NewReader(p), buildproj.NewReader(p)
@@ -87,6 +99,9 @@ func (t *Twin) Builds() *buildproj.Reader { return t.builds }
 
 // Limits counts requests. Only use it inside Exclusive.
 func (t *Twin) Limits() *ratelimit.Limiter { return t.limits }
+
+// Links signs the addresses of artifacts.
+func (t *Twin) Links() links.Signer { return t.links }
 
 // Writer is the one append function as an API's handler reaches it.
 type Writer struct{ t *Twin }

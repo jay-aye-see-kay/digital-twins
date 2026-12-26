@@ -128,7 +128,7 @@ type Agent struct {
 	DisconnectedAt    OptNilString            `json:"disconnected_at"`
 	LostAt            OptNilString            `json:"lost_at"`
 	StoppedAt         OptNilString            `json:"stopped_at"`
-	Job               *Job                    `json:"job"`
+	Job               OptNilAgentJob          `json:"job"`
 	LastJobFinishedAt OptNilString            `json:"last_job_finished_at"`
 	Priority          OptNilInt               `json:"priority"`
 	MetaData          []string                `json:"meta_data"`
@@ -235,7 +235,7 @@ func (s *Agent) GetStoppedAt() OptNilString {
 }
 
 // GetJob returns the value of Job.
-func (s *Agent) GetJob() *Job {
+func (s *Agent) GetJob() OptNilAgentJob {
 	return s.Job
 }
 
@@ -355,7 +355,7 @@ func (s *Agent) SetStoppedAt(val OptNilString) {
 }
 
 // SetJob sets the value of Job.
-func (s *Agent) SetJob(val *Job) {
+func (s *Agent) SetJob(val OptNilAgentJob) {
 	s.Job = val
 }
 
@@ -437,6 +437,931 @@ func (s *AgentConnectionState) UnmarshalText(data []byte) error {
 		return nil
 	case AgentConnectionStateLost:
 		*s = AgentConnectionStateLost
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AgentJob
+type AgentJob struct {
+	ID                    string                     `json:"id"`
+	GraphqlID             OptString                  `json:"graphql_id"`
+	Type                  AgentJobType               `json:"type"`
+	Label                 OptString                  `json:"label"`
+	Name                  OptNilString               `json:"name"`
+	StepKey               OptNilString               `json:"step_key"`
+	GroupKey              OptString                  `json:"group_key"`
+	Step                  OptJobStep                 `json:"step"`
+	Priority              OptJobPriority             `json:"priority"`
+	AgentQueryRules       []string                   `json:"agent_query_rules"`
+	State                 AgentJobState              `json:"state"`
+	Async                 OptBool                    `json:"async"`
+	BuildURL              OptString                  `json:"build_url"`
+	WebURL                NilString                  `json:"web_url"`
+	UnblockedBy           OptUser                    `json:"unblocked_by"`
+	UnblockedAt           OptString                  `json:"unblocked_at"`
+	Unblockable           OptBool                    `json:"unblockable"`
+	UnblockURL            OptString                  `json:"unblock_url"`
+	LogURL                OptString                  `json:"log_url"`
+	RawLogURL             OptString                  `json:"raw_log_url"`
+	ArtifactURL           OptString                  `json:"artifact_url"`
+	ArtifactsURL          OptString                  `json:"artifacts_url"`
+	ScriptPath            OptString                  `json:"script_path"`
+	Command               OptNilString               `json:"command"`
+	SoftFailed            OptBool                    `json:"soft_failed"`
+	ExitStatus            OptNilInt                  `json:"exit_status"`
+	Signal                OptNilString               `json:"signal"`
+	SignalReason          OptNilAgentJobSignalReason `json:"signal_reason"`
+	BrokenReason          OptNilString               `json:"broken_reason"`
+	PromisedExitStatus    OptInt                     `json:"promised_exit_status"`
+	PromisedExitStatusAt  OptString                  `json:"promised_exit_status_at"`
+	ArtifactPaths         OptNilString               `json:"artifact_paths"`
+	CreatedAt             OptString                  `json:"created_at"`
+	ScheduledAt           OptString                  `json:"scheduled_at"`
+	RunnableAt            OptNilString               `json:"runnable_at"`
+	ConcurrencyWaitTimeMs OptNilInt                  `json:"concurrency_wait_time_ms"`
+	StartedAt             OptNilString               `json:"started_at"`
+	FinishedAt            OptNilString               `json:"finished_at"`
+	TriggeredBuild        OptNilBuildReference       `json:"triggered_build"`
+	TriggerFailedReason   OptNilString               `json:"trigger_failed_reason"`
+	ExpiredAt             OptNilString               `json:"expired_at"`
+	Retried               OptBool                    `json:"retried"`
+	RetriedInJobID        OptNilString               `json:"retried_in_job_id"`
+	RetriesCount          OptNilInt                  `json:"retries_count"`
+	RetrySource           OptNilRetrySource          `json:"retry_source"`
+	RetryType             OptNilString               `json:"retry_type"`
+	ParallelGroupIndex    OptNilInt                  `json:"parallel_group_index"`
+	ParallelGroupTotal    OptNilInt                  `json:"parallel_group_total"`
+	Matrix                OptNilAgentJobMatrix       `json:"matrix"`
+	Agent                 OptNilString               `json:"agent"`
+	RetriedBy             OptNilUser                 `json:"retried_by"`
+	ClusterID             OptNilString               `json:"cluster_id"`
+	ClusterURL            OptNilString               `json:"cluster_url"`
+	ClusterQueueID        OptNilString               `json:"cluster_queue_id"`
+	ClusterQueueURL       OptNilString               `json:"cluster_queue_url"`
+}
+
+// GetID returns the value of ID.
+func (s *AgentJob) GetID() string {
+	return s.ID
+}
+
+// GetGraphqlID returns the value of GraphqlID.
+func (s *AgentJob) GetGraphqlID() OptString {
+	return s.GraphqlID
+}
+
+// GetType returns the value of Type.
+func (s *AgentJob) GetType() AgentJobType {
+	return s.Type
+}
+
+// GetLabel returns the value of Label.
+func (s *AgentJob) GetLabel() OptString {
+	return s.Label
+}
+
+// GetName returns the value of Name.
+func (s *AgentJob) GetName() OptNilString {
+	return s.Name
+}
+
+// GetStepKey returns the value of StepKey.
+func (s *AgentJob) GetStepKey() OptNilString {
+	return s.StepKey
+}
+
+// GetGroupKey returns the value of GroupKey.
+func (s *AgentJob) GetGroupKey() OptString {
+	return s.GroupKey
+}
+
+// GetStep returns the value of Step.
+func (s *AgentJob) GetStep() OptJobStep {
+	return s.Step
+}
+
+// GetPriority returns the value of Priority.
+func (s *AgentJob) GetPriority() OptJobPriority {
+	return s.Priority
+}
+
+// GetAgentQueryRules returns the value of AgentQueryRules.
+func (s *AgentJob) GetAgentQueryRules() []string {
+	return s.AgentQueryRules
+}
+
+// GetState returns the value of State.
+func (s *AgentJob) GetState() AgentJobState {
+	return s.State
+}
+
+// GetAsync returns the value of Async.
+func (s *AgentJob) GetAsync() OptBool {
+	return s.Async
+}
+
+// GetBuildURL returns the value of BuildURL.
+func (s *AgentJob) GetBuildURL() OptString {
+	return s.BuildURL
+}
+
+// GetWebURL returns the value of WebURL.
+func (s *AgentJob) GetWebURL() NilString {
+	return s.WebURL
+}
+
+// GetUnblockedBy returns the value of UnblockedBy.
+func (s *AgentJob) GetUnblockedBy() OptUser {
+	return s.UnblockedBy
+}
+
+// GetUnblockedAt returns the value of UnblockedAt.
+func (s *AgentJob) GetUnblockedAt() OptString {
+	return s.UnblockedAt
+}
+
+// GetUnblockable returns the value of Unblockable.
+func (s *AgentJob) GetUnblockable() OptBool {
+	return s.Unblockable
+}
+
+// GetUnblockURL returns the value of UnblockURL.
+func (s *AgentJob) GetUnblockURL() OptString {
+	return s.UnblockURL
+}
+
+// GetLogURL returns the value of LogURL.
+func (s *AgentJob) GetLogURL() OptString {
+	return s.LogURL
+}
+
+// GetRawLogURL returns the value of RawLogURL.
+func (s *AgentJob) GetRawLogURL() OptString {
+	return s.RawLogURL
+}
+
+// GetArtifactURL returns the value of ArtifactURL.
+func (s *AgentJob) GetArtifactURL() OptString {
+	return s.ArtifactURL
+}
+
+// GetArtifactsURL returns the value of ArtifactsURL.
+func (s *AgentJob) GetArtifactsURL() OptString {
+	return s.ArtifactsURL
+}
+
+// GetScriptPath returns the value of ScriptPath.
+func (s *AgentJob) GetScriptPath() OptString {
+	return s.ScriptPath
+}
+
+// GetCommand returns the value of Command.
+func (s *AgentJob) GetCommand() OptNilString {
+	return s.Command
+}
+
+// GetSoftFailed returns the value of SoftFailed.
+func (s *AgentJob) GetSoftFailed() OptBool {
+	return s.SoftFailed
+}
+
+// GetExitStatus returns the value of ExitStatus.
+func (s *AgentJob) GetExitStatus() OptNilInt {
+	return s.ExitStatus
+}
+
+// GetSignal returns the value of Signal.
+func (s *AgentJob) GetSignal() OptNilString {
+	return s.Signal
+}
+
+// GetSignalReason returns the value of SignalReason.
+func (s *AgentJob) GetSignalReason() OptNilAgentJobSignalReason {
+	return s.SignalReason
+}
+
+// GetBrokenReason returns the value of BrokenReason.
+func (s *AgentJob) GetBrokenReason() OptNilString {
+	return s.BrokenReason
+}
+
+// GetPromisedExitStatus returns the value of PromisedExitStatus.
+func (s *AgentJob) GetPromisedExitStatus() OptInt {
+	return s.PromisedExitStatus
+}
+
+// GetPromisedExitStatusAt returns the value of PromisedExitStatusAt.
+func (s *AgentJob) GetPromisedExitStatusAt() OptString {
+	return s.PromisedExitStatusAt
+}
+
+// GetArtifactPaths returns the value of ArtifactPaths.
+func (s *AgentJob) GetArtifactPaths() OptNilString {
+	return s.ArtifactPaths
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *AgentJob) GetCreatedAt() OptString {
+	return s.CreatedAt
+}
+
+// GetScheduledAt returns the value of ScheduledAt.
+func (s *AgentJob) GetScheduledAt() OptString {
+	return s.ScheduledAt
+}
+
+// GetRunnableAt returns the value of RunnableAt.
+func (s *AgentJob) GetRunnableAt() OptNilString {
+	return s.RunnableAt
+}
+
+// GetConcurrencyWaitTimeMs returns the value of ConcurrencyWaitTimeMs.
+func (s *AgentJob) GetConcurrencyWaitTimeMs() OptNilInt {
+	return s.ConcurrencyWaitTimeMs
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *AgentJob) GetStartedAt() OptNilString {
+	return s.StartedAt
+}
+
+// GetFinishedAt returns the value of FinishedAt.
+func (s *AgentJob) GetFinishedAt() OptNilString {
+	return s.FinishedAt
+}
+
+// GetTriggeredBuild returns the value of TriggeredBuild.
+func (s *AgentJob) GetTriggeredBuild() OptNilBuildReference {
+	return s.TriggeredBuild
+}
+
+// GetTriggerFailedReason returns the value of TriggerFailedReason.
+func (s *AgentJob) GetTriggerFailedReason() OptNilString {
+	return s.TriggerFailedReason
+}
+
+// GetExpiredAt returns the value of ExpiredAt.
+func (s *AgentJob) GetExpiredAt() OptNilString {
+	return s.ExpiredAt
+}
+
+// GetRetried returns the value of Retried.
+func (s *AgentJob) GetRetried() OptBool {
+	return s.Retried
+}
+
+// GetRetriedInJobID returns the value of RetriedInJobID.
+func (s *AgentJob) GetRetriedInJobID() OptNilString {
+	return s.RetriedInJobID
+}
+
+// GetRetriesCount returns the value of RetriesCount.
+func (s *AgentJob) GetRetriesCount() OptNilInt {
+	return s.RetriesCount
+}
+
+// GetRetrySource returns the value of RetrySource.
+func (s *AgentJob) GetRetrySource() OptNilRetrySource {
+	return s.RetrySource
+}
+
+// GetRetryType returns the value of RetryType.
+func (s *AgentJob) GetRetryType() OptNilString {
+	return s.RetryType
+}
+
+// GetParallelGroupIndex returns the value of ParallelGroupIndex.
+func (s *AgentJob) GetParallelGroupIndex() OptNilInt {
+	return s.ParallelGroupIndex
+}
+
+// GetParallelGroupTotal returns the value of ParallelGroupTotal.
+func (s *AgentJob) GetParallelGroupTotal() OptNilInt {
+	return s.ParallelGroupTotal
+}
+
+// GetMatrix returns the value of Matrix.
+func (s *AgentJob) GetMatrix() OptNilAgentJobMatrix {
+	return s.Matrix
+}
+
+// GetAgent returns the value of Agent.
+func (s *AgentJob) GetAgent() OptNilString {
+	return s.Agent
+}
+
+// GetRetriedBy returns the value of RetriedBy.
+func (s *AgentJob) GetRetriedBy() OptNilUser {
+	return s.RetriedBy
+}
+
+// GetClusterID returns the value of ClusterID.
+func (s *AgentJob) GetClusterID() OptNilString {
+	return s.ClusterID
+}
+
+// GetClusterURL returns the value of ClusterURL.
+func (s *AgentJob) GetClusterURL() OptNilString {
+	return s.ClusterURL
+}
+
+// GetClusterQueueID returns the value of ClusterQueueID.
+func (s *AgentJob) GetClusterQueueID() OptNilString {
+	return s.ClusterQueueID
+}
+
+// GetClusterQueueURL returns the value of ClusterQueueURL.
+func (s *AgentJob) GetClusterQueueURL() OptNilString {
+	return s.ClusterQueueURL
+}
+
+// SetID sets the value of ID.
+func (s *AgentJob) SetID(val string) {
+	s.ID = val
+}
+
+// SetGraphqlID sets the value of GraphqlID.
+func (s *AgentJob) SetGraphqlID(val OptString) {
+	s.GraphqlID = val
+}
+
+// SetType sets the value of Type.
+func (s *AgentJob) SetType(val AgentJobType) {
+	s.Type = val
+}
+
+// SetLabel sets the value of Label.
+func (s *AgentJob) SetLabel(val OptString) {
+	s.Label = val
+}
+
+// SetName sets the value of Name.
+func (s *AgentJob) SetName(val OptNilString) {
+	s.Name = val
+}
+
+// SetStepKey sets the value of StepKey.
+func (s *AgentJob) SetStepKey(val OptNilString) {
+	s.StepKey = val
+}
+
+// SetGroupKey sets the value of GroupKey.
+func (s *AgentJob) SetGroupKey(val OptString) {
+	s.GroupKey = val
+}
+
+// SetStep sets the value of Step.
+func (s *AgentJob) SetStep(val OptJobStep) {
+	s.Step = val
+}
+
+// SetPriority sets the value of Priority.
+func (s *AgentJob) SetPriority(val OptJobPriority) {
+	s.Priority = val
+}
+
+// SetAgentQueryRules sets the value of AgentQueryRules.
+func (s *AgentJob) SetAgentQueryRules(val []string) {
+	s.AgentQueryRules = val
+}
+
+// SetState sets the value of State.
+func (s *AgentJob) SetState(val AgentJobState) {
+	s.State = val
+}
+
+// SetAsync sets the value of Async.
+func (s *AgentJob) SetAsync(val OptBool) {
+	s.Async = val
+}
+
+// SetBuildURL sets the value of BuildURL.
+func (s *AgentJob) SetBuildURL(val OptString) {
+	s.BuildURL = val
+}
+
+// SetWebURL sets the value of WebURL.
+func (s *AgentJob) SetWebURL(val NilString) {
+	s.WebURL = val
+}
+
+// SetUnblockedBy sets the value of UnblockedBy.
+func (s *AgentJob) SetUnblockedBy(val OptUser) {
+	s.UnblockedBy = val
+}
+
+// SetUnblockedAt sets the value of UnblockedAt.
+func (s *AgentJob) SetUnblockedAt(val OptString) {
+	s.UnblockedAt = val
+}
+
+// SetUnblockable sets the value of Unblockable.
+func (s *AgentJob) SetUnblockable(val OptBool) {
+	s.Unblockable = val
+}
+
+// SetUnblockURL sets the value of UnblockURL.
+func (s *AgentJob) SetUnblockURL(val OptString) {
+	s.UnblockURL = val
+}
+
+// SetLogURL sets the value of LogURL.
+func (s *AgentJob) SetLogURL(val OptString) {
+	s.LogURL = val
+}
+
+// SetRawLogURL sets the value of RawLogURL.
+func (s *AgentJob) SetRawLogURL(val OptString) {
+	s.RawLogURL = val
+}
+
+// SetArtifactURL sets the value of ArtifactURL.
+func (s *AgentJob) SetArtifactURL(val OptString) {
+	s.ArtifactURL = val
+}
+
+// SetArtifactsURL sets the value of ArtifactsURL.
+func (s *AgentJob) SetArtifactsURL(val OptString) {
+	s.ArtifactsURL = val
+}
+
+// SetScriptPath sets the value of ScriptPath.
+func (s *AgentJob) SetScriptPath(val OptString) {
+	s.ScriptPath = val
+}
+
+// SetCommand sets the value of Command.
+func (s *AgentJob) SetCommand(val OptNilString) {
+	s.Command = val
+}
+
+// SetSoftFailed sets the value of SoftFailed.
+func (s *AgentJob) SetSoftFailed(val OptBool) {
+	s.SoftFailed = val
+}
+
+// SetExitStatus sets the value of ExitStatus.
+func (s *AgentJob) SetExitStatus(val OptNilInt) {
+	s.ExitStatus = val
+}
+
+// SetSignal sets the value of Signal.
+func (s *AgentJob) SetSignal(val OptNilString) {
+	s.Signal = val
+}
+
+// SetSignalReason sets the value of SignalReason.
+func (s *AgentJob) SetSignalReason(val OptNilAgentJobSignalReason) {
+	s.SignalReason = val
+}
+
+// SetBrokenReason sets the value of BrokenReason.
+func (s *AgentJob) SetBrokenReason(val OptNilString) {
+	s.BrokenReason = val
+}
+
+// SetPromisedExitStatus sets the value of PromisedExitStatus.
+func (s *AgentJob) SetPromisedExitStatus(val OptInt) {
+	s.PromisedExitStatus = val
+}
+
+// SetPromisedExitStatusAt sets the value of PromisedExitStatusAt.
+func (s *AgentJob) SetPromisedExitStatusAt(val OptString) {
+	s.PromisedExitStatusAt = val
+}
+
+// SetArtifactPaths sets the value of ArtifactPaths.
+func (s *AgentJob) SetArtifactPaths(val OptNilString) {
+	s.ArtifactPaths = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *AgentJob) SetCreatedAt(val OptString) {
+	s.CreatedAt = val
+}
+
+// SetScheduledAt sets the value of ScheduledAt.
+func (s *AgentJob) SetScheduledAt(val OptString) {
+	s.ScheduledAt = val
+}
+
+// SetRunnableAt sets the value of RunnableAt.
+func (s *AgentJob) SetRunnableAt(val OptNilString) {
+	s.RunnableAt = val
+}
+
+// SetConcurrencyWaitTimeMs sets the value of ConcurrencyWaitTimeMs.
+func (s *AgentJob) SetConcurrencyWaitTimeMs(val OptNilInt) {
+	s.ConcurrencyWaitTimeMs = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *AgentJob) SetStartedAt(val OptNilString) {
+	s.StartedAt = val
+}
+
+// SetFinishedAt sets the value of FinishedAt.
+func (s *AgentJob) SetFinishedAt(val OptNilString) {
+	s.FinishedAt = val
+}
+
+// SetTriggeredBuild sets the value of TriggeredBuild.
+func (s *AgentJob) SetTriggeredBuild(val OptNilBuildReference) {
+	s.TriggeredBuild = val
+}
+
+// SetTriggerFailedReason sets the value of TriggerFailedReason.
+func (s *AgentJob) SetTriggerFailedReason(val OptNilString) {
+	s.TriggerFailedReason = val
+}
+
+// SetExpiredAt sets the value of ExpiredAt.
+func (s *AgentJob) SetExpiredAt(val OptNilString) {
+	s.ExpiredAt = val
+}
+
+// SetRetried sets the value of Retried.
+func (s *AgentJob) SetRetried(val OptBool) {
+	s.Retried = val
+}
+
+// SetRetriedInJobID sets the value of RetriedInJobID.
+func (s *AgentJob) SetRetriedInJobID(val OptNilString) {
+	s.RetriedInJobID = val
+}
+
+// SetRetriesCount sets the value of RetriesCount.
+func (s *AgentJob) SetRetriesCount(val OptNilInt) {
+	s.RetriesCount = val
+}
+
+// SetRetrySource sets the value of RetrySource.
+func (s *AgentJob) SetRetrySource(val OptNilRetrySource) {
+	s.RetrySource = val
+}
+
+// SetRetryType sets the value of RetryType.
+func (s *AgentJob) SetRetryType(val OptNilString) {
+	s.RetryType = val
+}
+
+// SetParallelGroupIndex sets the value of ParallelGroupIndex.
+func (s *AgentJob) SetParallelGroupIndex(val OptNilInt) {
+	s.ParallelGroupIndex = val
+}
+
+// SetParallelGroupTotal sets the value of ParallelGroupTotal.
+func (s *AgentJob) SetParallelGroupTotal(val OptNilInt) {
+	s.ParallelGroupTotal = val
+}
+
+// SetMatrix sets the value of Matrix.
+func (s *AgentJob) SetMatrix(val OptNilAgentJobMatrix) {
+	s.Matrix = val
+}
+
+// SetAgent sets the value of Agent.
+func (s *AgentJob) SetAgent(val OptNilString) {
+	s.Agent = val
+}
+
+// SetRetriedBy sets the value of RetriedBy.
+func (s *AgentJob) SetRetriedBy(val OptNilUser) {
+	s.RetriedBy = val
+}
+
+// SetClusterID sets the value of ClusterID.
+func (s *AgentJob) SetClusterID(val OptNilString) {
+	s.ClusterID = val
+}
+
+// SetClusterURL sets the value of ClusterURL.
+func (s *AgentJob) SetClusterURL(val OptNilString) {
+	s.ClusterURL = val
+}
+
+// SetClusterQueueID sets the value of ClusterQueueID.
+func (s *AgentJob) SetClusterQueueID(val OptNilString) {
+	s.ClusterQueueID = val
+}
+
+// SetClusterQueueURL sets the value of ClusterQueueURL.
+func (s *AgentJob) SetClusterQueueURL(val OptNilString) {
+	s.ClusterQueueURL = val
+}
+
+type AgentJobMatrix map[string]jx.Raw
+
+func (s *AgentJobMatrix) init() AgentJobMatrix {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type AgentJobSignalReason string
+
+const (
+	AgentJobSignalReasonAgentStop         AgentJobSignalReason = "agent_stop"
+	AgentJobSignalReasonCancel            AgentJobSignalReason = "cancel"
+	AgentJobSignalReasonProcessRunError   AgentJobSignalReason = "process_run_error"
+	AgentJobSignalReasonAgentRefused      AgentJobSignalReason = "agent_refused"
+	AgentJobSignalReasonSignatureRejected AgentJobSignalReason = "signature_rejected"
+	AgentJobSignalReasonStackError        AgentJobSignalReason = "stack_error"
+	AgentJobSignalReasonAgentIncompatible AgentJobSignalReason = "agent_incompatible"
+)
+
+// AllValues returns all AgentJobSignalReason values.
+func (AgentJobSignalReason) AllValues() []AgentJobSignalReason {
+	return []AgentJobSignalReason{
+		AgentJobSignalReasonAgentStop,
+		AgentJobSignalReasonCancel,
+		AgentJobSignalReasonProcessRunError,
+		AgentJobSignalReasonAgentRefused,
+		AgentJobSignalReasonSignatureRejected,
+		AgentJobSignalReasonStackError,
+		AgentJobSignalReasonAgentIncompatible,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AgentJobSignalReason) MarshalText() ([]byte, error) {
+	switch s {
+	case AgentJobSignalReasonAgentStop:
+		return []byte(s), nil
+	case AgentJobSignalReasonCancel:
+		return []byte(s), nil
+	case AgentJobSignalReasonProcessRunError:
+		return []byte(s), nil
+	case AgentJobSignalReasonAgentRefused:
+		return []byte(s), nil
+	case AgentJobSignalReasonSignatureRejected:
+		return []byte(s), nil
+	case AgentJobSignalReasonStackError:
+		return []byte(s), nil
+	case AgentJobSignalReasonAgentIncompatible:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AgentJobSignalReason) UnmarshalText(data []byte) error {
+	switch AgentJobSignalReason(data) {
+	case AgentJobSignalReasonAgentStop:
+		*s = AgentJobSignalReasonAgentStop
+		return nil
+	case AgentJobSignalReasonCancel:
+		*s = AgentJobSignalReasonCancel
+		return nil
+	case AgentJobSignalReasonProcessRunError:
+		*s = AgentJobSignalReasonProcessRunError
+		return nil
+	case AgentJobSignalReasonAgentRefused:
+		*s = AgentJobSignalReasonAgentRefused
+		return nil
+	case AgentJobSignalReasonSignatureRejected:
+		*s = AgentJobSignalReasonSignatureRejected
+		return nil
+	case AgentJobSignalReasonStackError:
+		*s = AgentJobSignalReasonStackError
+		return nil
+	case AgentJobSignalReasonAgentIncompatible:
+		*s = AgentJobSignalReasonAgentIncompatible
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type AgentJobState string
+
+const (
+	AgentJobStatePending         AgentJobState = "pending"
+	AgentJobStateWaiting         AgentJobState = "waiting"
+	AgentJobStateWaitingFailed   AgentJobState = "waiting_failed"
+	AgentJobStateBlocked         AgentJobState = "blocked"
+	AgentJobStateBlockedFailed   AgentJobState = "blocked_failed"
+	AgentJobStateUnblocked       AgentJobState = "unblocked"
+	AgentJobStateUnblockedFailed AgentJobState = "unblocked_failed"
+	AgentJobStateScheduled       AgentJobState = "scheduled"
+	AgentJobStateAssigned        AgentJobState = "assigned"
+	AgentJobStateAccepted        AgentJobState = "accepted"
+	AgentJobStateRunning         AgentJobState = "running"
+	AgentJobStatePassed          AgentJobState = "passed"
+	AgentJobStateFailed          AgentJobState = "failed"
+	AgentJobStateTimedOut        AgentJobState = "timed_out"
+	AgentJobStateTimingOut       AgentJobState = "timing_out"
+	AgentJobStateCanceled        AgentJobState = "canceled"
+	AgentJobStateCanceling       AgentJobState = "canceling"
+	AgentJobStateSkipped         AgentJobState = "skipped"
+	AgentJobStateBroken          AgentJobState = "broken"
+	AgentJobStateExpired         AgentJobState = "expired"
+	AgentJobStateLimited         AgentJobState = "limited"
+)
+
+// AllValues returns all AgentJobState values.
+func (AgentJobState) AllValues() []AgentJobState {
+	return []AgentJobState{
+		AgentJobStatePending,
+		AgentJobStateWaiting,
+		AgentJobStateWaitingFailed,
+		AgentJobStateBlocked,
+		AgentJobStateBlockedFailed,
+		AgentJobStateUnblocked,
+		AgentJobStateUnblockedFailed,
+		AgentJobStateScheduled,
+		AgentJobStateAssigned,
+		AgentJobStateAccepted,
+		AgentJobStateRunning,
+		AgentJobStatePassed,
+		AgentJobStateFailed,
+		AgentJobStateTimedOut,
+		AgentJobStateTimingOut,
+		AgentJobStateCanceled,
+		AgentJobStateCanceling,
+		AgentJobStateSkipped,
+		AgentJobStateBroken,
+		AgentJobStateExpired,
+		AgentJobStateLimited,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AgentJobState) MarshalText() ([]byte, error) {
+	switch s {
+	case AgentJobStatePending:
+		return []byte(s), nil
+	case AgentJobStateWaiting:
+		return []byte(s), nil
+	case AgentJobStateWaitingFailed:
+		return []byte(s), nil
+	case AgentJobStateBlocked:
+		return []byte(s), nil
+	case AgentJobStateBlockedFailed:
+		return []byte(s), nil
+	case AgentJobStateUnblocked:
+		return []byte(s), nil
+	case AgentJobStateUnblockedFailed:
+		return []byte(s), nil
+	case AgentJobStateScheduled:
+		return []byte(s), nil
+	case AgentJobStateAssigned:
+		return []byte(s), nil
+	case AgentJobStateAccepted:
+		return []byte(s), nil
+	case AgentJobStateRunning:
+		return []byte(s), nil
+	case AgentJobStatePassed:
+		return []byte(s), nil
+	case AgentJobStateFailed:
+		return []byte(s), nil
+	case AgentJobStateTimedOut:
+		return []byte(s), nil
+	case AgentJobStateTimingOut:
+		return []byte(s), nil
+	case AgentJobStateCanceled:
+		return []byte(s), nil
+	case AgentJobStateCanceling:
+		return []byte(s), nil
+	case AgentJobStateSkipped:
+		return []byte(s), nil
+	case AgentJobStateBroken:
+		return []byte(s), nil
+	case AgentJobStateExpired:
+		return []byte(s), nil
+	case AgentJobStateLimited:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AgentJobState) UnmarshalText(data []byte) error {
+	switch AgentJobState(data) {
+	case AgentJobStatePending:
+		*s = AgentJobStatePending
+		return nil
+	case AgentJobStateWaiting:
+		*s = AgentJobStateWaiting
+		return nil
+	case AgentJobStateWaitingFailed:
+		*s = AgentJobStateWaitingFailed
+		return nil
+	case AgentJobStateBlocked:
+		*s = AgentJobStateBlocked
+		return nil
+	case AgentJobStateBlockedFailed:
+		*s = AgentJobStateBlockedFailed
+		return nil
+	case AgentJobStateUnblocked:
+		*s = AgentJobStateUnblocked
+		return nil
+	case AgentJobStateUnblockedFailed:
+		*s = AgentJobStateUnblockedFailed
+		return nil
+	case AgentJobStateScheduled:
+		*s = AgentJobStateScheduled
+		return nil
+	case AgentJobStateAssigned:
+		*s = AgentJobStateAssigned
+		return nil
+	case AgentJobStateAccepted:
+		*s = AgentJobStateAccepted
+		return nil
+	case AgentJobStateRunning:
+		*s = AgentJobStateRunning
+		return nil
+	case AgentJobStatePassed:
+		*s = AgentJobStatePassed
+		return nil
+	case AgentJobStateFailed:
+		*s = AgentJobStateFailed
+		return nil
+	case AgentJobStateTimedOut:
+		*s = AgentJobStateTimedOut
+		return nil
+	case AgentJobStateTimingOut:
+		*s = AgentJobStateTimingOut
+		return nil
+	case AgentJobStateCanceled:
+		*s = AgentJobStateCanceled
+		return nil
+	case AgentJobStateCanceling:
+		*s = AgentJobStateCanceling
+		return nil
+	case AgentJobStateSkipped:
+		*s = AgentJobStateSkipped
+		return nil
+	case AgentJobStateBroken:
+		*s = AgentJobStateBroken
+		return nil
+	case AgentJobStateExpired:
+		*s = AgentJobStateExpired
+		return nil
+	case AgentJobStateLimited:
+		*s = AgentJobStateLimited
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type AgentJobType string
+
+const (
+	AgentJobTypeScript  AgentJobType = "script"
+	AgentJobTypeWaiter  AgentJobType = "waiter"
+	AgentJobTypeManual  AgentJobType = "manual"
+	AgentJobTypeTrigger AgentJobType = "trigger"
+)
+
+// AllValues returns all AgentJobType values.
+func (AgentJobType) AllValues() []AgentJobType {
+	return []AgentJobType{
+		AgentJobTypeScript,
+		AgentJobTypeWaiter,
+		AgentJobTypeManual,
+		AgentJobTypeTrigger,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AgentJobType) MarshalText() ([]byte, error) {
+	switch s {
+	case AgentJobTypeScript:
+		return []byte(s), nil
+	case AgentJobTypeWaiter:
+		return []byte(s), nil
+	case AgentJobTypeManual:
+		return []byte(s), nil
+	case AgentJobTypeTrigger:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AgentJobType) UnmarshalText(data []byte) error {
+	switch AgentJobType(data) {
+	case AgentJobTypeScript:
+		*s = AgentJobTypeScript
+		return nil
+	case AgentJobTypeWaiter:
+		*s = AgentJobTypeWaiter
+		return nil
+	case AgentJobTypeManual:
+		*s = AgentJobTypeManual
+		return nil
+	case AgentJobTypeTrigger:
+		*s = AgentJobTypeTrigger
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)
@@ -556,6 +1481,245 @@ func (s *AgentRegistrationType) UnmarshalText(data []byte) error {
 		return errors.Errorf("invalid value: %q", data)
 	}
 }
+
+// AgentsPauseAgentNoContent is response for AgentsPauseAgent operation.
+type AgentsPauseAgentNoContent struct{}
+
+// AgentsResumeAgentNoContent is response for AgentsResumeAgent operation.
+type AgentsResumeAgentNoContent struct{}
+
+// AgentsStopAgentNoContent is response for AgentsStopAgent operation.
+type AgentsStopAgentNoContent struct{}
+
+// Ref: #/components/schemas/Artifact
+type Artifact struct {
+	ID           string        `json:"id"`
+	JobID        string        `json:"job_id"`
+	URL          string        `json:"url"`
+	DownloadURL  string        `json:"download_url"`
+	State        ArtifactState `json:"state"`
+	Path         string        `json:"path"`
+	Dirname      string        `json:"dirname"`
+	Filename     string        `json:"filename"`
+	MimeType     string        `json:"mime_type"`
+	FileSize     int           `json:"file_size"`
+	GlobPath     NilString     `json:"glob_path"`
+	OriginalPath NilString     `json:"original_path"`
+	Sha1sum      string        `json:"sha1sum"`
+}
+
+// GetID returns the value of ID.
+func (s *Artifact) GetID() string {
+	return s.ID
+}
+
+// GetJobID returns the value of JobID.
+func (s *Artifact) GetJobID() string {
+	return s.JobID
+}
+
+// GetURL returns the value of URL.
+func (s *Artifact) GetURL() string {
+	return s.URL
+}
+
+// GetDownloadURL returns the value of DownloadURL.
+func (s *Artifact) GetDownloadURL() string {
+	return s.DownloadURL
+}
+
+// GetState returns the value of State.
+func (s *Artifact) GetState() ArtifactState {
+	return s.State
+}
+
+// GetPath returns the value of Path.
+func (s *Artifact) GetPath() string {
+	return s.Path
+}
+
+// GetDirname returns the value of Dirname.
+func (s *Artifact) GetDirname() string {
+	return s.Dirname
+}
+
+// GetFilename returns the value of Filename.
+func (s *Artifact) GetFilename() string {
+	return s.Filename
+}
+
+// GetMimeType returns the value of MimeType.
+func (s *Artifact) GetMimeType() string {
+	return s.MimeType
+}
+
+// GetFileSize returns the value of FileSize.
+func (s *Artifact) GetFileSize() int {
+	return s.FileSize
+}
+
+// GetGlobPath returns the value of GlobPath.
+func (s *Artifact) GetGlobPath() NilString {
+	return s.GlobPath
+}
+
+// GetOriginalPath returns the value of OriginalPath.
+func (s *Artifact) GetOriginalPath() NilString {
+	return s.OriginalPath
+}
+
+// GetSha1sum returns the value of Sha1sum.
+func (s *Artifact) GetSha1sum() string {
+	return s.Sha1sum
+}
+
+// SetID sets the value of ID.
+func (s *Artifact) SetID(val string) {
+	s.ID = val
+}
+
+// SetJobID sets the value of JobID.
+func (s *Artifact) SetJobID(val string) {
+	s.JobID = val
+}
+
+// SetURL sets the value of URL.
+func (s *Artifact) SetURL(val string) {
+	s.URL = val
+}
+
+// SetDownloadURL sets the value of DownloadURL.
+func (s *Artifact) SetDownloadURL(val string) {
+	s.DownloadURL = val
+}
+
+// SetState sets the value of State.
+func (s *Artifact) SetState(val ArtifactState) {
+	s.State = val
+}
+
+// SetPath sets the value of Path.
+func (s *Artifact) SetPath(val string) {
+	s.Path = val
+}
+
+// SetDirname sets the value of Dirname.
+func (s *Artifact) SetDirname(val string) {
+	s.Dirname = val
+}
+
+// SetFilename sets the value of Filename.
+func (s *Artifact) SetFilename(val string) {
+	s.Filename = val
+}
+
+// SetMimeType sets the value of MimeType.
+func (s *Artifact) SetMimeType(val string) {
+	s.MimeType = val
+}
+
+// SetFileSize sets the value of FileSize.
+func (s *Artifact) SetFileSize(val int) {
+	s.FileSize = val
+}
+
+// SetGlobPath sets the value of GlobPath.
+func (s *Artifact) SetGlobPath(val NilString) {
+	s.GlobPath = val
+}
+
+// SetOriginalPath sets the value of OriginalPath.
+func (s *Artifact) SetOriginalPath(val NilString) {
+	s.OriginalPath = val
+}
+
+// SetSha1sum sets the value of Sha1sum.
+func (s *Artifact) SetSha1sum(val string) {
+	s.Sha1sum = val
+}
+
+// Ref: #/components/schemas/ArtifactDownload
+type ArtifactDownload struct {
+	URL string `json:"url"`
+}
+
+// GetURL returns the value of URL.
+func (s *ArtifactDownload) GetURL() string {
+	return s.URL
+}
+
+// SetURL sets the value of URL.
+func (s *ArtifactDownload) SetURL(val string) {
+	s.URL = val
+}
+
+type ArtifactState string
+
+const (
+	ArtifactStateNew      ArtifactState = "new"
+	ArtifactStateError    ArtifactState = "error"
+	ArtifactStateFinished ArtifactState = "finished"
+	ArtifactStateDeleted  ArtifactState = "deleted"
+	ArtifactStateExpired  ArtifactState = "expired"
+)
+
+// AllValues returns all ArtifactState values.
+func (ArtifactState) AllValues() []ArtifactState {
+	return []ArtifactState{
+		ArtifactStateNew,
+		ArtifactStateError,
+		ArtifactStateFinished,
+		ArtifactStateDeleted,
+		ArtifactStateExpired,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ArtifactState) MarshalText() ([]byte, error) {
+	switch s {
+	case ArtifactStateNew:
+		return []byte(s), nil
+	case ArtifactStateError:
+		return []byte(s), nil
+	case ArtifactStateFinished:
+		return []byte(s), nil
+	case ArtifactStateDeleted:
+		return []byte(s), nil
+	case ArtifactStateExpired:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ArtifactState) UnmarshalText(data []byte) error {
+	switch ArtifactState(data) {
+	case ArtifactStateNew:
+		*s = ArtifactStateNew
+		return nil
+	case ArtifactStateError:
+		*s = ArtifactStateError
+		return nil
+	case ArtifactStateFinished:
+		*s = ArtifactStateFinished
+		return nil
+	case ArtifactStateDeleted:
+		*s = ArtifactStateDeleted
+		return nil
+	case ArtifactStateExpired:
+		*s = ArtifactStateExpired
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ArtifactsDeleteArtifactInBuildNoContent is response for ArtifactsDeleteArtifactInBuild operation.
+type ArtifactsDeleteArtifactInBuildNoContent struct{}
+
+// ArtifactsDeleteArtifactNoContent is response for ArtifactsDeleteArtifact operation.
+type ArtifactsDeleteArtifactNoContent struct{}
 
 // Ref: #/components/schemas/Build
 type Build struct {
@@ -3116,52 +4280,6 @@ func (o OptInt) Or(d int) int {
 	return d
 }
 
-// NewOptJob returns new OptJob with value set to v.
-func NewOptJob(v Job) OptJob {
-	return OptJob{
-		Value: v,
-		Set:   true,
-	}
-}
-
-// OptJob is optional Job.
-type OptJob struct {
-	Value Job
-	Set   bool
-}
-
-// IsSet returns true if OptJob was set.
-func (o OptJob) IsSet() bool { return o.Set }
-
-// Reset unsets value.
-func (o *OptJob) Reset() {
-	var v Job
-	o.Value = v
-	o.Set = false
-}
-
-// SetTo sets value to v.
-func (o *OptJob) SetTo(v Job) {
-	o.Set = true
-	o.Value = v
-}
-
-// Get returns value and boolean that denotes whether value was set.
-func (o OptJob) Get() (v Job, ok bool) {
-	if !o.Set {
-		return v, false
-	}
-	return o.Value, true
-}
-
-// Or returns value if set, or given parameter if does not.
-func (o OptJob) Or(d Job) Job {
-	if v, ok := o.Get(); ok {
-		return v
-	}
-	return d
-}
-
 // NewOptJobPriority returns new OptJobPriority with value set to v.
 func NewOptJobPriority(v JobPriority) OptJobPriority {
 	return OptJobPriority{
@@ -3362,6 +4480,210 @@ func (o OptNilAgent) Get() (v Agent, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptNilAgent) Or(d Agent) Agent {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilAgentJob returns new OptNilAgentJob with value set to v.
+func NewOptNilAgentJob(v AgentJob) OptNilAgentJob {
+	return OptNilAgentJob{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilAgentJob is optional nullable AgentJob.
+type OptNilAgentJob struct {
+	Value AgentJob
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilAgentJob was set.
+func (o OptNilAgentJob) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilAgentJob) Reset() {
+	var v AgentJob
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilAgentJob) SetTo(v AgentJob) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilAgentJob) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilAgentJob) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v AgentJob
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilAgentJob) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilAgentJob) Get() (v AgentJob, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilAgentJob) Or(d AgentJob) AgentJob {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilAgentJobMatrix returns new OptNilAgentJobMatrix with value set to v.
+func NewOptNilAgentJobMatrix(v AgentJobMatrix) OptNilAgentJobMatrix {
+	return OptNilAgentJobMatrix{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilAgentJobMatrix is optional nullable AgentJobMatrix.
+type OptNilAgentJobMatrix struct {
+	Value AgentJobMatrix
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilAgentJobMatrix was set.
+func (o OptNilAgentJobMatrix) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilAgentJobMatrix) Reset() {
+	var v AgentJobMatrix
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilAgentJobMatrix) SetTo(v AgentJobMatrix) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilAgentJobMatrix) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilAgentJobMatrix) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v AgentJobMatrix
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilAgentJobMatrix) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilAgentJobMatrix) Get() (v AgentJobMatrix, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilAgentJobMatrix) Or(d AgentJobMatrix) AgentJobMatrix {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilAgentJobSignalReason returns new OptNilAgentJobSignalReason with value set to v.
+func NewOptNilAgentJobSignalReason(v AgentJobSignalReason) OptNilAgentJobSignalReason {
+	return OptNilAgentJobSignalReason{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilAgentJobSignalReason is optional nullable AgentJobSignalReason.
+type OptNilAgentJobSignalReason struct {
+	Value AgentJobSignalReason
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilAgentJobSignalReason was set.
+func (o OptNilAgentJobSignalReason) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilAgentJobSignalReason) Reset() {
+	var v AgentJobSignalReason
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilAgentJobSignalReason) SetTo(v AgentJobSignalReason) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilAgentJobSignalReason) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilAgentJobSignalReason) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v AgentJobSignalReason
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilAgentJobSignalReason) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilAgentJobSignalReason) Get() (v AgentJobSignalReason, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilAgentJobSignalReason) Or(d AgentJobSignalReason) AgentJobSignalReason {
 	if v, ok := o.Get(); ok {
 		return v
 	}

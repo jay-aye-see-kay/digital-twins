@@ -23,8 +23,9 @@ import (
 func All() []eventlog.Domain { return With(blob.InlineOnly{})() }
 
 // With is All for a log beside a blob store, which is the twin's. The package
-// domain (card 201) asks it whether the blobs an event names are there, and
-// reads manifests from it.
+// domain (card 201) and the pull request domain, for the logs of GitHub Actions' jobs,
+// ask it whether the blobs an event names are there, and the first reads manifests from
+// it.
 //
 // The pull request domain asks the organisation domain who may do what, so it
 // is built on the same instance the log feeds. The fault domain (card 021) is
@@ -35,6 +36,6 @@ func All() []eventlog.Domain { return With(blob.InlineOnly{})() }
 func With(blobs blob.Source) eventlog.Factory {
 	return func() []eventlog.Domain {
 		org := orgdomain.New()
-		return []eventlog.Domain{org, prdomain.New(org), faultdomain.New(), consistdomain.New(org), hookdomain.New(), pkgdomain.New(org, blobs)}
+		return []eventlog.Domain{org, prdomain.New(org).WithBlobs(blobs), faultdomain.New(), consistdomain.New(org), hookdomain.New(), pkgdomain.New(org, blobs)}
 	}
 }

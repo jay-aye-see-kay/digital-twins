@@ -18,8 +18,7 @@ import (
 // known, has the scopes the description asks for, and reaches the organisation of
 // the path.
 type service struct {
-	read   Readers
-	writer Writer
+	Config
 }
 
 var _ oas.Handler = (*service)(nil)
@@ -62,7 +61,7 @@ func (*service) AccessTokenGetCurrentToken(ctx context.Context) (*oas.AccessToke
 
 func (s *service) AccessTokenRevokeCurrentToken(ctx context.Context) error {
 	t := exchangeFrom(ctx).token
-	if _, err := s.writer.Append(t.User.Email, orgdomain.APITokenRevoked{Token: t.Value}); err != nil {
+	if _, err := s.Writer.Append(t.User.Email, orgdomain.APITokenRevoked{Token: t.Value}); err != nil {
 		return fmt.Errorf("revoke: %w", err)
 	}
 	return nil
@@ -71,7 +70,7 @@ func (s *service) AccessTokenRevokeCurrentToken(ctx context.Context) error {
 func (s *service) OrganizationsListOrganizations(ctx context.Context) ([]oas.Organization, error) {
 	x := exchangeFrom(ctx)
 	p := x.page()
-	got, err := s.read.Who.TokenOrganizations(ctx, x.token, p.args())
+	got, err := s.Read.Who.TokenOrganizations(ctx, x.token, p.args())
 	if err != nil {
 		return nil, fmt.Errorf("list: %w", err)
 	}

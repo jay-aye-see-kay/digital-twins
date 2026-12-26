@@ -3,6 +3,7 @@
 //
 //	/graphql   GraphQL (internal/github/graphql)
 //	/_twin/    the control plane (internal/engine/control, and control.go for GitHub's own)
+//	/_logs/    the links that REST gives to jobs' logs (logs.go)
 //	/o/r.git/  git's smart HTTP endpoints (internal/github/gitserve), at github.com's paths
 //	/          everything else is REST (internal/github/rest)
 //
@@ -28,6 +29,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -58,7 +60,13 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("graphql: %w", err)
 	}
-	api, err := rest.New(t.Clock(), t.Draws(), authn, meters, t.Reader(), t.Pulls(), t.Writer(), cfg.apiURL, rest.WithDeliveries(t.Deliveries()), rest.WithPackages(t.Packages()), rest.WithFeed(t.Feed()))
+	options := []rest.Option{rest.WithDeliveries(t.Deliveries()), rest.WithPackages(t.Packages()), rest.WithFeed(t.Feed())}
+	links := joblog.NewLinks(t.Rand())
+	blobs, err := t.Blobs()
+	if err == nil {
+		options = append(options, rest.WithLogs(links))
+	}
+	api, err := rest.New(t.Clock(), t.Draws(), authn, meters, t.Reader(), t.Pulls(), t.Writer(), cfg.apiURL, options...)
 	if err != nil {
 		return nil, fmt.Errorf("rest: %w", err)
 	}
@@ -69,6 +77,9 @@ func New(t *twin.Twin, opts ...Option) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.Handle("/graphql", exclusive(t, gql, true, requests, in, nil))
 	mux.Handle("/_twin/", control.New(t.Shell, c.routes()))
+	if blobs != nil {
+		mux.Handle(joblog.Path, &logDownloads{twin: t, links: links, store: blobs, in: in, requests: requests})
+	}
 	mux.Handle("/", gitOr(cfg.gitDir, gitserve.New(t, t.Writer(), authn, t.Pulls(), cfg.gitDir), exclusive(t, api, false, requests, in, newSharedCache(t))))
 	return control.ReadBody(dated.Handler(t, mux)), nil
 }

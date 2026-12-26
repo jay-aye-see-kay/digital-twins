@@ -8,6 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
@@ -246,6 +247,9 @@ type CheckRunUpdated struct {
 	// Runner is the runner a GitHub Actions job is on, in the report that
 	// starts it.
 	Runner *JobRunner `json:"runner,omitempty"`
+	// Log is what a GitHub Actions job wrote so far, all of it, for a runner that doesn't
+	// say which step wrote what (events_actions_log.go).
+	Log *blob.Content `json:"log,omitempty"`
 	// Outputs are what a GitHub Actions job set for the jobs that need it, in the report
 	// that ends it: {} says that it set none, and left out that nobody told, which is
 	// refused if the if: of one reads them (docs/actions.md#outputs).
@@ -281,6 +285,7 @@ type checkRun struct {
 	// was told to stop, by a cancelled run or by a failure in its matrix.
 	job               int
 	started, stopping time.Time
+	logs              jobLogs
 	// The attempt of its run it is of, and what SuiteRun has of it.
 	attempt            int
 	copied, unexpanded bool
@@ -546,7 +551,7 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 		}
 		if p.CopyOf != 0 {
 			of := cs.runs[p.CopyOf]
-			run.copied, run.unexpanded, run.outputs, run.ended = true, of.unexpanded, of.outputs, of.ended
+			run.copied, run.unexpanded, run.logs, run.outputs, run.ended = true, of.unexpanded, of.logs, of.outputs, of.ended
 		}
 		s.jobs[p.Job] = ev.Seq
 	}
@@ -583,6 +588,9 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 	} else if p.Runner != nil || p.Outputs != nil {
 		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner and outputs", eventlog.ErrInvalid)
 	}
+	if err := p.checkLogs(d, ev.Actor, run, p.isTwins(a.rs.checks().suite[run.suite], a.rs.fullName, ev.At)); err != nil {
+		return err
+	}
 	completed := run.status == CheckCompleted
 	if !completed && run.staleAt(ev.At) {
 		return unmodelled("run %d went stale at %s", p.Run, run.created.Add(CheckRunStaleAfter).Format(time.RFC3339))
@@ -612,7 +620,7 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 	if p.Conclusion != "" {
 		if run.job != 0 {
 			run.ended, run.outputs = ev.Seq, p.outputsOf(run)
-			if p.byTheTwin(cs.suite[run.suite], d.state(p.Repo).fullName, ev.At) {
+			if p.isTwins(cs.suite[run.suite], d.state(p.Repo).fullName, ev.At) {
 				run.outputs = map[string]string{}
 			}
 		}
@@ -626,6 +634,7 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 	if len(p.Actions) > 0 {
 		run.actions = p.Actions
 	}
+	p.applyLogs(run)
 	cs.suite[run.suite].rerequested = false
 	d.runChanged(d.state(p.Repo), run.suite, ev.At)
 }

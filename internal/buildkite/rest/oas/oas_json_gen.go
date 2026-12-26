@@ -439,7 +439,7 @@ func (s *Agent) encodeFields(e *jx.Encoder) {
 		}
 	}
 	{
-		if s.Job != nil {
+		if s.Job.Set {
 			e.FieldStart("job")
 			s.Job.Encode(e)
 		}
@@ -712,12 +712,10 @@ func (s *Agent) Decode(d *jx.Decoder) error {
 			}
 		case "job":
 			if err := func() error {
-				s.Job = nil
-				var elem Job
-				if err := elem.Decode(d); err != nil {
+				s.Job.Reset()
+				if err := s.Job.Decode(d); err != nil {
 					return err
 				}
-				s.Job = &elem
 				return nil
 			}(); err != nil {
 				return errors.Wrap(err, "decode field \"job\"")
@@ -863,6 +861,1264 @@ func (s AgentConnectionState) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *AgentConnectionState) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *AgentJob) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *AgentJob) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("id")
+		e.Str(s.ID)
+	}
+	{
+		if s.GraphqlID.Set {
+			e.FieldStart("graphql_id")
+			s.GraphqlID.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("type")
+		s.Type.Encode(e)
+	}
+	{
+		if s.Label.Set {
+			e.FieldStart("label")
+			s.Label.Encode(e)
+		}
+	}
+	{
+		if s.Name.Set {
+			e.FieldStart("name")
+			s.Name.Encode(e)
+		}
+	}
+	{
+		if s.StepKey.Set {
+			e.FieldStart("step_key")
+			s.StepKey.Encode(e)
+		}
+	}
+	{
+		if s.GroupKey.Set {
+			e.FieldStart("group_key")
+			s.GroupKey.Encode(e)
+		}
+	}
+	{
+		if s.Step.Set {
+			e.FieldStart("step")
+			s.Step.Encode(e)
+		}
+	}
+	{
+		if s.Priority.Set {
+			e.FieldStart("priority")
+			s.Priority.Encode(e)
+		}
+	}
+	{
+		if s.AgentQueryRules != nil {
+			e.FieldStart("agent_query_rules")
+			e.ArrStart()
+			for _, elem := range s.AgentQueryRules {
+				e.Str(elem)
+			}
+			e.ArrEnd()
+		}
+	}
+	{
+		e.FieldStart("state")
+		s.State.Encode(e)
+	}
+	{
+		if s.Async.Set {
+			e.FieldStart("async")
+			s.Async.Encode(e)
+		}
+	}
+	{
+		if s.BuildURL.Set {
+			e.FieldStart("build_url")
+			s.BuildURL.Encode(e)
+		}
+	}
+	{
+		e.FieldStart("web_url")
+		s.WebURL.Encode(e)
+	}
+	{
+		if s.UnblockedBy.Set {
+			e.FieldStart("unblocked_by")
+			s.UnblockedBy.Encode(e)
+		}
+	}
+	{
+		if s.UnblockedAt.Set {
+			e.FieldStart("unblocked_at")
+			s.UnblockedAt.Encode(e)
+		}
+	}
+	{
+		if s.Unblockable.Set {
+			e.FieldStart("unblockable")
+			s.Unblockable.Encode(e)
+		}
+	}
+	{
+		if s.UnblockURL.Set {
+			e.FieldStart("unblock_url")
+			s.UnblockURL.Encode(e)
+		}
+	}
+	{
+		if s.LogURL.Set {
+			e.FieldStart("log_url")
+			s.LogURL.Encode(e)
+		}
+	}
+	{
+		if s.RawLogURL.Set {
+			e.FieldStart("raw_log_url")
+			s.RawLogURL.Encode(e)
+		}
+	}
+	{
+		if s.ArtifactURL.Set {
+			e.FieldStart("artifact_url")
+			s.ArtifactURL.Encode(e)
+		}
+	}
+	{
+		if s.ArtifactsURL.Set {
+			e.FieldStart("artifacts_url")
+			s.ArtifactsURL.Encode(e)
+		}
+	}
+	{
+		if s.ScriptPath.Set {
+			e.FieldStart("script_path")
+			s.ScriptPath.Encode(e)
+		}
+	}
+	{
+		if s.Command.Set {
+			e.FieldStart("command")
+			s.Command.Encode(e)
+		}
+	}
+	{
+		if s.SoftFailed.Set {
+			e.FieldStart("soft_failed")
+			s.SoftFailed.Encode(e)
+		}
+	}
+	{
+		if s.ExitStatus.Set {
+			e.FieldStart("exit_status")
+			s.ExitStatus.Encode(e)
+		}
+	}
+	{
+		if s.Signal.Set {
+			e.FieldStart("signal")
+			s.Signal.Encode(e)
+		}
+	}
+	{
+		if s.SignalReason.Set {
+			e.FieldStart("signal_reason")
+			s.SignalReason.Encode(e)
+		}
+	}
+	{
+		if s.BrokenReason.Set {
+			e.FieldStart("broken_reason")
+			s.BrokenReason.Encode(e)
+		}
+	}
+	{
+		if s.PromisedExitStatus.Set {
+			e.FieldStart("promised_exit_status")
+			s.PromisedExitStatus.Encode(e)
+		}
+	}
+	{
+		if s.PromisedExitStatusAt.Set {
+			e.FieldStart("promised_exit_status_at")
+			s.PromisedExitStatusAt.Encode(e)
+		}
+	}
+	{
+		if s.ArtifactPaths.Set {
+			e.FieldStart("artifact_paths")
+			s.ArtifactPaths.Encode(e)
+		}
+	}
+	{
+		if s.CreatedAt.Set {
+			e.FieldStart("created_at")
+			s.CreatedAt.Encode(e)
+		}
+	}
+	{
+		if s.ScheduledAt.Set {
+			e.FieldStart("scheduled_at")
+			s.ScheduledAt.Encode(e)
+		}
+	}
+	{
+		if s.RunnableAt.Set {
+			e.FieldStart("runnable_at")
+			s.RunnableAt.Encode(e)
+		}
+	}
+	{
+		if s.ConcurrencyWaitTimeMs.Set {
+			e.FieldStart("concurrency_wait_time_ms")
+			s.ConcurrencyWaitTimeMs.Encode(e)
+		}
+	}
+	{
+		if s.StartedAt.Set {
+			e.FieldStart("started_at")
+			s.StartedAt.Encode(e)
+		}
+	}
+	{
+		if s.FinishedAt.Set {
+			e.FieldStart("finished_at")
+			s.FinishedAt.Encode(e)
+		}
+	}
+	{
+		if s.TriggeredBuild.Set {
+			e.FieldStart("triggered_build")
+			s.TriggeredBuild.Encode(e)
+		}
+	}
+	{
+		if s.TriggerFailedReason.Set {
+			e.FieldStart("trigger_failed_reason")
+			s.TriggerFailedReason.Encode(e)
+		}
+	}
+	{
+		if s.ExpiredAt.Set {
+			e.FieldStart("expired_at")
+			s.ExpiredAt.Encode(e)
+		}
+	}
+	{
+		if s.Retried.Set {
+			e.FieldStart("retried")
+			s.Retried.Encode(e)
+		}
+	}
+	{
+		if s.RetriedInJobID.Set {
+			e.FieldStart("retried_in_job_id")
+			s.RetriedInJobID.Encode(e)
+		}
+	}
+	{
+		if s.RetriesCount.Set {
+			e.FieldStart("retries_count")
+			s.RetriesCount.Encode(e)
+		}
+	}
+	{
+		if s.RetrySource.Set {
+			e.FieldStart("retry_source")
+			s.RetrySource.Encode(e)
+		}
+	}
+	{
+		if s.RetryType.Set {
+			e.FieldStart("retry_type")
+			s.RetryType.Encode(e)
+		}
+	}
+	{
+		if s.ParallelGroupIndex.Set {
+			e.FieldStart("parallel_group_index")
+			s.ParallelGroupIndex.Encode(e)
+		}
+	}
+	{
+		if s.ParallelGroupTotal.Set {
+			e.FieldStart("parallel_group_total")
+			s.ParallelGroupTotal.Encode(e)
+		}
+	}
+	{
+		if s.Matrix.Set {
+			e.FieldStart("matrix")
+			s.Matrix.Encode(e)
+		}
+	}
+	{
+		if s.Agent.Set {
+			e.FieldStart("agent")
+			s.Agent.Encode(e)
+		}
+	}
+	{
+		if s.RetriedBy.Set {
+			e.FieldStart("retried_by")
+			s.RetriedBy.Encode(e)
+		}
+	}
+	{
+		if s.ClusterID.Set {
+			e.FieldStart("cluster_id")
+			s.ClusterID.Encode(e)
+		}
+	}
+	{
+		if s.ClusterURL.Set {
+			e.FieldStart("cluster_url")
+			s.ClusterURL.Encode(e)
+		}
+	}
+	{
+		if s.ClusterQueueID.Set {
+			e.FieldStart("cluster_queue_id")
+			s.ClusterQueueID.Encode(e)
+		}
+	}
+	{
+		if s.ClusterQueueURL.Set {
+			e.FieldStart("cluster_queue_url")
+			s.ClusterQueueURL.Encode(e)
+		}
+	}
+}
+
+var jsonFieldsNameOfAgentJob = [55]string{
+	0:  "id",
+	1:  "graphql_id",
+	2:  "type",
+	3:  "label",
+	4:  "name",
+	5:  "step_key",
+	6:  "group_key",
+	7:  "step",
+	8:  "priority",
+	9:  "agent_query_rules",
+	10: "state",
+	11: "async",
+	12: "build_url",
+	13: "web_url",
+	14: "unblocked_by",
+	15: "unblocked_at",
+	16: "unblockable",
+	17: "unblock_url",
+	18: "log_url",
+	19: "raw_log_url",
+	20: "artifact_url",
+	21: "artifacts_url",
+	22: "script_path",
+	23: "command",
+	24: "soft_failed",
+	25: "exit_status",
+	26: "signal",
+	27: "signal_reason",
+	28: "broken_reason",
+	29: "promised_exit_status",
+	30: "promised_exit_status_at",
+	31: "artifact_paths",
+	32: "created_at",
+	33: "scheduled_at",
+	34: "runnable_at",
+	35: "concurrency_wait_time_ms",
+	36: "started_at",
+	37: "finished_at",
+	38: "triggered_build",
+	39: "trigger_failed_reason",
+	40: "expired_at",
+	41: "retried",
+	42: "retried_in_job_id",
+	43: "retries_count",
+	44: "retry_source",
+	45: "retry_type",
+	46: "parallel_group_index",
+	47: "parallel_group_total",
+	48: "matrix",
+	49: "agent",
+	50: "retried_by",
+	51: "cluster_id",
+	52: "cluster_url",
+	53: "cluster_queue_id",
+	54: "cluster_queue_url",
+}
+
+// Decode decodes AgentJob from json.
+func (s *AgentJob) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AgentJob to nil")
+	}
+	var requiredBitSet [7]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.ID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"id\"")
+			}
+		case "graphql_id":
+			if err := func() error {
+				s.GraphqlID.Reset()
+				if err := s.GraphqlID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"graphql_id\"")
+			}
+		case "type":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				if err := s.Type.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"type\"")
+			}
+		case "label":
+			if err := func() error {
+				s.Label.Reset()
+				if err := s.Label.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"label\"")
+			}
+		case "name":
+			if err := func() error {
+				s.Name.Reset()
+				if err := s.Name.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"name\"")
+			}
+		case "step_key":
+			if err := func() error {
+				s.StepKey.Reset()
+				if err := s.StepKey.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"step_key\"")
+			}
+		case "group_key":
+			if err := func() error {
+				s.GroupKey.Reset()
+				if err := s.GroupKey.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"group_key\"")
+			}
+		case "step":
+			if err := func() error {
+				s.Step.Reset()
+				if err := s.Step.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"step\"")
+			}
+		case "priority":
+			if err := func() error {
+				s.Priority.Reset()
+				if err := s.Priority.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"priority\"")
+			}
+		case "agent_query_rules":
+			if err := func() error {
+				s.AgentQueryRules = make([]string, 0)
+				if err := d.Arr(func(d *jx.Decoder) error {
+					var elem string
+					v, err := d.Str()
+					elem = string(v)
+					if err != nil {
+						return err
+					}
+					s.AgentQueryRules = append(s.AgentQueryRules, elem)
+					return nil
+				}); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"agent_query_rules\"")
+			}
+		case "state":
+			requiredBitSet[1] |= 1 << 2
+			if err := func() error {
+				if err := s.State.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"state\"")
+			}
+		case "async":
+			if err := func() error {
+				s.Async.Reset()
+				if err := s.Async.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"async\"")
+			}
+		case "build_url":
+			if err := func() error {
+				s.BuildURL.Reset()
+				if err := s.BuildURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"build_url\"")
+			}
+		case "web_url":
+			requiredBitSet[1] |= 1 << 5
+			if err := func() error {
+				if err := s.WebURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"web_url\"")
+			}
+		case "unblocked_by":
+			if err := func() error {
+				s.UnblockedBy.Reset()
+				if err := s.UnblockedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"unblocked_by\"")
+			}
+		case "unblocked_at":
+			if err := func() error {
+				s.UnblockedAt.Reset()
+				if err := s.UnblockedAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"unblocked_at\"")
+			}
+		case "unblockable":
+			if err := func() error {
+				s.Unblockable.Reset()
+				if err := s.Unblockable.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"unblockable\"")
+			}
+		case "unblock_url":
+			if err := func() error {
+				s.UnblockURL.Reset()
+				if err := s.UnblockURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"unblock_url\"")
+			}
+		case "log_url":
+			if err := func() error {
+				s.LogURL.Reset()
+				if err := s.LogURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"log_url\"")
+			}
+		case "raw_log_url":
+			if err := func() error {
+				s.RawLogURL.Reset()
+				if err := s.RawLogURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"raw_log_url\"")
+			}
+		case "artifact_url":
+			if err := func() error {
+				s.ArtifactURL.Reset()
+				if err := s.ArtifactURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"artifact_url\"")
+			}
+		case "artifacts_url":
+			if err := func() error {
+				s.ArtifactsURL.Reset()
+				if err := s.ArtifactsURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"artifacts_url\"")
+			}
+		case "script_path":
+			if err := func() error {
+				s.ScriptPath.Reset()
+				if err := s.ScriptPath.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"script_path\"")
+			}
+		case "command":
+			if err := func() error {
+				s.Command.Reset()
+				if err := s.Command.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"command\"")
+			}
+		case "soft_failed":
+			if err := func() error {
+				s.SoftFailed.Reset()
+				if err := s.SoftFailed.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"soft_failed\"")
+			}
+		case "exit_status":
+			if err := func() error {
+				s.ExitStatus.Reset()
+				if err := s.ExitStatus.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"exit_status\"")
+			}
+		case "signal":
+			if err := func() error {
+				s.Signal.Reset()
+				if err := s.Signal.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"signal\"")
+			}
+		case "signal_reason":
+			if err := func() error {
+				s.SignalReason.Reset()
+				if err := s.SignalReason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"signal_reason\"")
+			}
+		case "broken_reason":
+			if err := func() error {
+				s.BrokenReason.Reset()
+				if err := s.BrokenReason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"broken_reason\"")
+			}
+		case "promised_exit_status":
+			if err := func() error {
+				s.PromisedExitStatus.Reset()
+				if err := s.PromisedExitStatus.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"promised_exit_status\"")
+			}
+		case "promised_exit_status_at":
+			if err := func() error {
+				s.PromisedExitStatusAt.Reset()
+				if err := s.PromisedExitStatusAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"promised_exit_status_at\"")
+			}
+		case "artifact_paths":
+			if err := func() error {
+				s.ArtifactPaths.Reset()
+				if err := s.ArtifactPaths.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"artifact_paths\"")
+			}
+		case "created_at":
+			if err := func() error {
+				s.CreatedAt.Reset()
+				if err := s.CreatedAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"created_at\"")
+			}
+		case "scheduled_at":
+			if err := func() error {
+				s.ScheduledAt.Reset()
+				if err := s.ScheduledAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"scheduled_at\"")
+			}
+		case "runnable_at":
+			if err := func() error {
+				s.RunnableAt.Reset()
+				if err := s.RunnableAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"runnable_at\"")
+			}
+		case "concurrency_wait_time_ms":
+			if err := func() error {
+				s.ConcurrencyWaitTimeMs.Reset()
+				if err := s.ConcurrencyWaitTimeMs.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"concurrency_wait_time_ms\"")
+			}
+		case "started_at":
+			if err := func() error {
+				s.StartedAt.Reset()
+				if err := s.StartedAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"started_at\"")
+			}
+		case "finished_at":
+			if err := func() error {
+				s.FinishedAt.Reset()
+				if err := s.FinishedAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"finished_at\"")
+			}
+		case "triggered_build":
+			if err := func() error {
+				s.TriggeredBuild.Reset()
+				if err := s.TriggeredBuild.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"triggered_build\"")
+			}
+		case "trigger_failed_reason":
+			if err := func() error {
+				s.TriggerFailedReason.Reset()
+				if err := s.TriggerFailedReason.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"trigger_failed_reason\"")
+			}
+		case "expired_at":
+			if err := func() error {
+				s.ExpiredAt.Reset()
+				if err := s.ExpiredAt.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"expired_at\"")
+			}
+		case "retried":
+			if err := func() error {
+				s.Retried.Reset()
+				if err := s.Retried.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"retried\"")
+			}
+		case "retried_in_job_id":
+			if err := func() error {
+				s.RetriedInJobID.Reset()
+				if err := s.RetriedInJobID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"retried_in_job_id\"")
+			}
+		case "retries_count":
+			if err := func() error {
+				s.RetriesCount.Reset()
+				if err := s.RetriesCount.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"retries_count\"")
+			}
+		case "retry_source":
+			if err := func() error {
+				s.RetrySource.Reset()
+				if err := s.RetrySource.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"retry_source\"")
+			}
+		case "retry_type":
+			if err := func() error {
+				s.RetryType.Reset()
+				if err := s.RetryType.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"retry_type\"")
+			}
+		case "parallel_group_index":
+			if err := func() error {
+				s.ParallelGroupIndex.Reset()
+				if err := s.ParallelGroupIndex.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"parallel_group_index\"")
+			}
+		case "parallel_group_total":
+			if err := func() error {
+				s.ParallelGroupTotal.Reset()
+				if err := s.ParallelGroupTotal.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"parallel_group_total\"")
+			}
+		case "matrix":
+			if err := func() error {
+				s.Matrix.Reset()
+				if err := s.Matrix.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"matrix\"")
+			}
+		case "agent":
+			if err := func() error {
+				s.Agent.Reset()
+				if err := s.Agent.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"agent\"")
+			}
+		case "retried_by":
+			if err := func() error {
+				s.RetriedBy.Reset()
+				if err := s.RetriedBy.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"retried_by\"")
+			}
+		case "cluster_id":
+			if err := func() error {
+				s.ClusterID.Reset()
+				if err := s.ClusterID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cluster_id\"")
+			}
+		case "cluster_url":
+			if err := func() error {
+				s.ClusterURL.Reset()
+				if err := s.ClusterURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cluster_url\"")
+			}
+		case "cluster_queue_id":
+			if err := func() error {
+				s.ClusterQueueID.Reset()
+				if err := s.ClusterQueueID.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cluster_queue_id\"")
+			}
+		case "cluster_queue_url":
+			if err := func() error {
+				s.ClusterQueueURL.Reset()
+				if err := s.ClusterQueueURL.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"cluster_queue_url\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AgentJob")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [7]uint8{
+		0b00000101,
+		0b00100100,
+		0b00000000,
+		0b00000000,
+		0b00000000,
+		0b00000000,
+		0b00000000,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfAgentJob) {
+					name = jsonFieldsNameOfAgentJob[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *AgentJob) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AgentJob) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s AgentJobMatrix) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields implements json.Marshaler.
+func (s AgentJobMatrix) encodeFields(e *jx.Encoder) {
+	for _, k := range slices.Sorted(maps.Keys(s)) {
+		elem := s[k]
+		e.FieldStart(k)
+
+		if len(elem) != 0 {
+			e.Raw(elem)
+		}
+	}
+}
+
+// Decode decodes AgentJobMatrix from json.
+func (s *AgentJobMatrix) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AgentJobMatrix to nil")
+	}
+	m := s.init()
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		var elem jx.Raw
+		if err := func() error {
+			v, err := d.RawAppend(nil)
+			elem = jx.Raw(v)
+			if err != nil {
+				return err
+			}
+			return nil
+		}(); err != nil {
+			return errors.Wrapf(err, "decode field %q", k)
+		}
+		m[string(k)] = elem
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode AgentJobMatrix")
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s AgentJobMatrix) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AgentJobMatrix) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes AgentJobSignalReason as json.
+func (s AgentJobSignalReason) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes AgentJobSignalReason from json.
+func (s *AgentJobSignalReason) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AgentJobSignalReason to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch AgentJobSignalReason(v) {
+	case AgentJobSignalReasonAgentStop:
+		*s = AgentJobSignalReasonAgentStop
+	case AgentJobSignalReasonCancel:
+		*s = AgentJobSignalReasonCancel
+	case AgentJobSignalReasonProcessRunError:
+		*s = AgentJobSignalReasonProcessRunError
+	case AgentJobSignalReasonAgentRefused:
+		*s = AgentJobSignalReasonAgentRefused
+	case AgentJobSignalReasonSignatureRejected:
+		*s = AgentJobSignalReasonSignatureRejected
+	case AgentJobSignalReasonStackError:
+		*s = AgentJobSignalReasonStackError
+	case AgentJobSignalReasonAgentIncompatible:
+		*s = AgentJobSignalReasonAgentIncompatible
+	default:
+		*s = AgentJobSignalReason(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s AgentJobSignalReason) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AgentJobSignalReason) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes AgentJobState as json.
+func (s AgentJobState) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes AgentJobState from json.
+func (s *AgentJobState) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AgentJobState to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch AgentJobState(v) {
+	case AgentJobStatePending:
+		*s = AgentJobStatePending
+	case AgentJobStateWaiting:
+		*s = AgentJobStateWaiting
+	case AgentJobStateWaitingFailed:
+		*s = AgentJobStateWaitingFailed
+	case AgentJobStateBlocked:
+		*s = AgentJobStateBlocked
+	case AgentJobStateBlockedFailed:
+		*s = AgentJobStateBlockedFailed
+	case AgentJobStateUnblocked:
+		*s = AgentJobStateUnblocked
+	case AgentJobStateUnblockedFailed:
+		*s = AgentJobStateUnblockedFailed
+	case AgentJobStateScheduled:
+		*s = AgentJobStateScheduled
+	case AgentJobStateAssigned:
+		*s = AgentJobStateAssigned
+	case AgentJobStateAccepted:
+		*s = AgentJobStateAccepted
+	case AgentJobStateRunning:
+		*s = AgentJobStateRunning
+	case AgentJobStatePassed:
+		*s = AgentJobStatePassed
+	case AgentJobStateFailed:
+		*s = AgentJobStateFailed
+	case AgentJobStateTimedOut:
+		*s = AgentJobStateTimedOut
+	case AgentJobStateTimingOut:
+		*s = AgentJobStateTimingOut
+	case AgentJobStateCanceled:
+		*s = AgentJobStateCanceled
+	case AgentJobStateCanceling:
+		*s = AgentJobStateCanceling
+	case AgentJobStateSkipped:
+		*s = AgentJobStateSkipped
+	case AgentJobStateBroken:
+		*s = AgentJobStateBroken
+	case AgentJobStateExpired:
+		*s = AgentJobStateExpired
+	case AgentJobStateLimited:
+		*s = AgentJobStateLimited
+	default:
+		*s = AgentJobState(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s AgentJobState) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AgentJobState) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes AgentJobType as json.
+func (s AgentJobType) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes AgentJobType from json.
+func (s *AgentJobType) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode AgentJobType to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch AgentJobType(v) {
+	case AgentJobTypeScript:
+		*s = AgentJobTypeScript
+	case AgentJobTypeWaiter:
+		*s = AgentJobTypeWaiter
+	case AgentJobTypeManual:
+		*s = AgentJobTypeManual
+	case AgentJobTypeTrigger:
+		*s = AgentJobTypeTrigger
+	default:
+		*s = AgentJobType(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s AgentJobType) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *AgentJobType) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -1069,6 +2325,443 @@ func (s AgentRegistrationType) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *AgentRegistrationType) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *Artifact) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *Artifact) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("id")
+		e.Str(s.ID)
+	}
+	{
+		e.FieldStart("job_id")
+		e.Str(s.JobID)
+	}
+	{
+		e.FieldStart("url")
+		e.Str(s.URL)
+	}
+	{
+		e.FieldStart("download_url")
+		e.Str(s.DownloadURL)
+	}
+	{
+		e.FieldStart("state")
+		s.State.Encode(e)
+	}
+	{
+		e.FieldStart("path")
+		e.Str(s.Path)
+	}
+	{
+		e.FieldStart("dirname")
+		e.Str(s.Dirname)
+	}
+	{
+		e.FieldStart("filename")
+		e.Str(s.Filename)
+	}
+	{
+		e.FieldStart("mime_type")
+		e.Str(s.MimeType)
+	}
+	{
+		e.FieldStart("file_size")
+		e.Int(s.FileSize)
+	}
+	{
+		e.FieldStart("glob_path")
+		s.GlobPath.Encode(e)
+	}
+	{
+		e.FieldStart("original_path")
+		s.OriginalPath.Encode(e)
+	}
+	{
+		e.FieldStart("sha1sum")
+		e.Str(s.Sha1sum)
+	}
+}
+
+var jsonFieldsNameOfArtifact = [13]string{
+	0:  "id",
+	1:  "job_id",
+	2:  "url",
+	3:  "download_url",
+	4:  "state",
+	5:  "path",
+	6:  "dirname",
+	7:  "filename",
+	8:  "mime_type",
+	9:  "file_size",
+	10: "glob_path",
+	11: "original_path",
+	12: "sha1sum",
+}
+
+// Decode decodes Artifact from json.
+func (s *Artifact) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode Artifact to nil")
+	}
+	var requiredBitSet [2]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "id":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.ID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"id\"")
+			}
+		case "job_id":
+			requiredBitSet[0] |= 1 << 1
+			if err := func() error {
+				v, err := d.Str()
+				s.JobID = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"job_id\"")
+			}
+		case "url":
+			requiredBitSet[0] |= 1 << 2
+			if err := func() error {
+				v, err := d.Str()
+				s.URL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"url\"")
+			}
+		case "download_url":
+			requiredBitSet[0] |= 1 << 3
+			if err := func() error {
+				v, err := d.Str()
+				s.DownloadURL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"download_url\"")
+			}
+		case "state":
+			requiredBitSet[0] |= 1 << 4
+			if err := func() error {
+				if err := s.State.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"state\"")
+			}
+		case "path":
+			requiredBitSet[0] |= 1 << 5
+			if err := func() error {
+				v, err := d.Str()
+				s.Path = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"path\"")
+			}
+		case "dirname":
+			requiredBitSet[0] |= 1 << 6
+			if err := func() error {
+				v, err := d.Str()
+				s.Dirname = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"dirname\"")
+			}
+		case "filename":
+			requiredBitSet[0] |= 1 << 7
+			if err := func() error {
+				v, err := d.Str()
+				s.Filename = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"filename\"")
+			}
+		case "mime_type":
+			requiredBitSet[1] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.MimeType = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"mime_type\"")
+			}
+		case "file_size":
+			requiredBitSet[1] |= 1 << 1
+			if err := func() error {
+				v, err := d.Int()
+				s.FileSize = int(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"file_size\"")
+			}
+		case "glob_path":
+			requiredBitSet[1] |= 1 << 2
+			if err := func() error {
+				if err := s.GlobPath.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"glob_path\"")
+			}
+		case "original_path":
+			requiredBitSet[1] |= 1 << 3
+			if err := func() error {
+				if err := s.OriginalPath.Decode(d); err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"original_path\"")
+			}
+		case "sha1sum":
+			requiredBitSet[1] |= 1 << 4
+			if err := func() error {
+				v, err := d.Str()
+				s.Sha1sum = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"sha1sum\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode Artifact")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [2]uint8{
+		0b11111111,
+		0b00011111,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfArtifact) {
+					name = jsonFieldsNameOfArtifact[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *Artifact) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *Artifact) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode implements json.Marshaler.
+func (s *ArtifactDownload) Encode(e *jx.Encoder) {
+	e.ObjStart()
+	s.encodeFields(e)
+	e.ObjEnd()
+}
+
+// encodeFields encodes fields.
+func (s *ArtifactDownload) encodeFields(e *jx.Encoder) {
+	{
+		e.FieldStart("url")
+		e.Str(s.URL)
+	}
+}
+
+var jsonFieldsNameOfArtifactDownload = [1]string{
+	0: "url",
+}
+
+// Decode decodes ArtifactDownload from json.
+func (s *ArtifactDownload) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ArtifactDownload to nil")
+	}
+	var requiredBitSet [1]uint8
+
+	if err := d.ObjBytes(func(d *jx.Decoder, k []byte) error {
+		switch string(k) {
+		case "url":
+			requiredBitSet[0] |= 1 << 0
+			if err := func() error {
+				v, err := d.Str()
+				s.URL = string(v)
+				if err != nil {
+					return err
+				}
+				return nil
+			}(); err != nil {
+				return errors.Wrap(err, "decode field \"url\"")
+			}
+		default:
+			return d.Skip()
+		}
+		return nil
+	}); err != nil {
+		return errors.Wrap(err, "decode ArtifactDownload")
+	}
+	// Validate required fields.
+	var failures []validate.FieldError
+	for i, mask := range [1]uint8{
+		0b00000001,
+	} {
+		if result := (requiredBitSet[i] & mask) ^ mask; result != 0 {
+			// Mask only required fields and check equality to mask using XOR.
+			//
+			// If XOR result is not zero, result is not equal to expected, so some fields are missed.
+			// Bits of fields which would be set are actually bits of missed fields.
+			missed := bits.OnesCount8(result)
+			for bitN := 0; bitN < missed; bitN++ {
+				bitIdx := bits.TrailingZeros8(result)
+				fieldIdx := i*8 + bitIdx
+				var name string
+				if fieldIdx < len(jsonFieldsNameOfArtifactDownload) {
+					name = jsonFieldsNameOfArtifactDownload[fieldIdx]
+				} else {
+					name = strconv.Itoa(fieldIdx)
+				}
+				failures = append(failures, validate.FieldError{
+					Name:  name,
+					Error: validate.ErrFieldRequired,
+				})
+				// Reset bit.
+				result &^= 1 << bitIdx
+			}
+		}
+	}
+	if len(failures) > 0 {
+		return &validate.Error{Fields: failures}
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s *ArtifactDownload) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ArtifactDownload) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes ArtifactState as json.
+func (s ArtifactState) Encode(e *jx.Encoder) {
+	e.Str(string(s))
+}
+
+// Decode decodes ArtifactState from json.
+func (s *ArtifactState) Decode(d *jx.Decoder) error {
+	if s == nil {
+		return errors.New("invalid: unable to decode ArtifactState to nil")
+	}
+	v, err := d.StrBytes()
+	if err != nil {
+		return err
+	}
+	// Try to use constant string.
+	switch ArtifactState(v) {
+	case ArtifactStateNew:
+		*s = ArtifactStateNew
+	case ArtifactStateError:
+		*s = ArtifactStateError
+	case ArtifactStateFinished:
+		*s = ArtifactStateFinished
+	case ArtifactStateDeleted:
+		*s = ArtifactStateDeleted
+	case ArtifactStateExpired:
+		*s = ArtifactStateExpired
+	default:
+		*s = ArtifactState(v)
+	}
+
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s ArtifactState) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *ArtifactState) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }
@@ -5634,39 +7327,6 @@ func (s *OptInt) UnmarshalJSON(data []byte) error {
 	return s.Decode(d)
 }
 
-// Encode encodes Job as json.
-func (o OptJob) Encode(e *jx.Encoder) {
-	if !o.Set {
-		return
-	}
-	o.Value.Encode(e)
-}
-
-// Decode decodes Job from json.
-func (o *OptJob) Decode(d *jx.Decoder) error {
-	if o == nil {
-		return errors.New("invalid: unable to decode OptJob to nil")
-	}
-	o.Set = true
-	if err := o.Value.Decode(d); err != nil {
-		return err
-	}
-	return nil
-}
-
-// MarshalJSON implements stdjson.Marshaler.
-func (s OptJob) MarshalJSON() ([]byte, error) {
-	e := jx.Encoder{}
-	s.Encode(&e)
-	return e.Bytes(), nil
-}
-
-// UnmarshalJSON implements stdjson.Unmarshaler.
-func (s *OptJob) UnmarshalJSON(data []byte) error {
-	d := jx.DecodeBytes(data)
-	return s.Decode(d)
-}
-
 // Encode encodes JobPriority as json.
 func (o OptJobPriority) Encode(e *jx.Encoder) {
 	if !o.Set {
@@ -5811,6 +7471,154 @@ func (s OptNilAgent) MarshalJSON() ([]byte, error) {
 
 // UnmarshalJSON implements stdjson.Unmarshaler.
 func (s *OptNilAgent) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes AgentJob as json.
+func (o OptNilAgentJob) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	if o.Null {
+		e.Null()
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes AgentJob from json.
+func (o *OptNilAgentJob) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptNilAgentJob to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v AgentJob
+		o.Value = v
+		o.Set = true
+		o.Null = true
+		return nil
+	}
+	o.Set = true
+	o.Null = false
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptNilAgentJob) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptNilAgentJob) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes AgentJobMatrix as json.
+func (o OptNilAgentJobMatrix) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	if o.Null {
+		e.Null()
+		return
+	}
+	o.Value.Encode(e)
+}
+
+// Decode decodes AgentJobMatrix from json.
+func (o *OptNilAgentJobMatrix) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptNilAgentJobMatrix to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v AgentJobMatrix
+		o.Value = v
+		o.Set = true
+		o.Null = true
+		return nil
+	}
+	o.Set = true
+	o.Null = false
+	o.Value = make(AgentJobMatrix)
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptNilAgentJobMatrix) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptNilAgentJobMatrix) UnmarshalJSON(data []byte) error {
+	d := jx.DecodeBytes(data)
+	return s.Decode(d)
+}
+
+// Encode encodes AgentJobSignalReason as json.
+func (o OptNilAgentJobSignalReason) Encode(e *jx.Encoder) {
+	if !o.Set {
+		return
+	}
+	if o.Null {
+		e.Null()
+		return
+	}
+	e.Str(string(o.Value))
+}
+
+// Decode decodes AgentJobSignalReason from json.
+func (o *OptNilAgentJobSignalReason) Decode(d *jx.Decoder) error {
+	if o == nil {
+		return errors.New("invalid: unable to decode OptNilAgentJobSignalReason to nil")
+	}
+	if d.Next() == jx.Null {
+		if err := d.Null(); err != nil {
+			return err
+		}
+
+		var v AgentJobSignalReason
+		o.Value = v
+		o.Set = true
+		o.Null = true
+		return nil
+	}
+	o.Set = true
+	o.Null = false
+	if err := o.Value.Decode(d); err != nil {
+		return err
+	}
+	return nil
+}
+
+// MarshalJSON implements stdjson.Marshaler.
+func (s OptNilAgentJobSignalReason) MarshalJSON() ([]byte, error) {
+	e := jx.Encoder{}
+	s.Encode(&e)
+	return e.Bytes(), nil
+}
+
+// UnmarshalJSON implements stdjson.Unmarshaler.
+func (s *OptNilAgentJobSignalReason) UnmarshalJSON(data []byte) error {
 	d := jx.DecodeBytes(data)
 	return s.Decode(d)
 }

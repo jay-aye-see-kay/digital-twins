@@ -81,8 +81,16 @@ func checkTables() []string {
 		stale_at TEXT,
 		CHECK ((status = 'completed') = (conclusion IS NOT NULL))
 	) STRICT`,
+	}
+}
+
+func checkRunIndexes() []string {
+	return []string{
 		`CREATE INDEX check_runs_by_commit ON check_runs (repo_id, head_sha, id)`,
 		`CREATE INDEX check_runs_by_suite ON check_runs (suite_id, id)`,
+		// Those that a later attempt hasn't replaced, which every event of a check's reads.
+		`CREATE INDEX check_runs_current_by_commit ON check_runs (repo_id, head_sha, id) WHERE superseded = 0`,
+		`CREATE INDEX check_runs_current_by_suite ON check_runs (suite_id, id) WHERE superseded = 0`,
 	}
 }
 
@@ -284,7 +292,7 @@ func applyCheckRunActionRequested(context.Context, *sql.Tx, eventlog.Event, prdo
 func checkFeature() feature {
 	return feature{
 		Name:   "check runs",
-		Tables: slices.Concat(checkTables(), checkAnnotationTables()),
+		Tables: slices.Concat(checkTables(), checkRunIndexes(), checkAnnotationTables()),
 		Handlers: map[eventlog.Type]handler{
 			prdomain.TypeCheckRunCreated:         handle(applyCheckRunCreated),
 			prdomain.TypeCheckRunUpdated:         handle(applyCheckRunUpdated),
