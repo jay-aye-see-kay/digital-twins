@@ -29,6 +29,7 @@ func gitTables() []string {
 		PRIMARY KEY (repo_id, sha)
 	) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX git_commits_new ON git_commits (repo_id) WHERE seq IS NULL`,
+		`CREATE INDEX git_commits_by_seq ON git_commits (repo_id, seq)`,
 		`CREATE TABLE git_parents (
 		repo_id INTEGER NOT NULL,
 		sha TEXT NOT NULL,

@@ -29,7 +29,7 @@ func (s *Store) PutObject(o Object) error {
 // LooseObjects lists the objects PutObject recorded that no commit yields, by
 // SHA: what a store must keep beside its commits.
 func (s *Store) LooseObjects() []Object {
-	s.index()
+	s.Index()
 	var out []Object
 	for sha, o := range s.loose.all {
 		if _, ok := s.derived.get(sha); !ok {
@@ -49,12 +49,21 @@ func (s *Store) Object(sha string) (Object, bool) {
 	if c := s.at(sha); c != nil {
 		return Object{Kind: KindCommit, SHA: sha, Body: c.body()}, true
 	}
-	s.index()
+	s.Index()
 	return s.derived.get(sha)
 }
 
-// index adds to derived the commits it lacks.
-func (s *Store) index() {
+// Index works out what Object and the walks back need of the commits added since the last
+// time, which they do by themselves: a store does it before it is cloned, so that its
+// clones needn't each.
+func (s *Store) Index() {
+	early := s.early
+	s.early = nil
+	for _, c := range append(early, s.unindexed...) {
+		if s.generation(c.SHA); c.generation == 0 {
+			s.early = append(s.early, c)
+		}
+	}
 	for _, c := range s.unindexed {
 		for o := range c.Objects {
 			if o.Kind == KindCommit {

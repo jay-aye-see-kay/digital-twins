@@ -22,6 +22,9 @@ type Store struct {
 	loose     layered[Object]
 	derived   layered[Object]
 	unindexed []*Commit
+	// early are the commits that came before something behind them, whose generation
+	// isn't known yet.
+	early []*Commit
 }
 
 // NewStore returns an empty store.

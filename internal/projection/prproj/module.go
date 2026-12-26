@@ -121,7 +121,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 // Systems implements projection.Module. They run after the event is applied,
 // in this order, each reading what the ones above it wrote:
 //
-//  1. initial_commits: a new auto-initialised repository (or a fork of one)
+//  1. forget_stores: the git stores kept in memory of deleted repositories
+//     go too (store.go). initial_commits: a new auto-initialised repository (or a fork of one)
 //     gets its initial commit and default branch, and default_labels: a new
 //     repository (not a fork) gets GitHub's default labels. They react to the
 //     organisation domain's events, so they run for those; the rest run only
@@ -188,6 +189,7 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 func (m *Module) Systems() []projection.System {
 	own := func(ev eventlog.Event) bool { _, ok := m.wiring.Handlers[ev.Type()]; return ok }
 	return []projection.System{
+		{Name: "forget_stores", Run: runForgetStores},
 		{Name: "initial_commits", Run: runInitialCommits},
 		{Name: "default_labels", Run: runDefaultLabels},
 		{Name: "repo_size", Run: runRepoSize},
