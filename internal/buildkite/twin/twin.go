@@ -114,3 +114,14 @@ func (t *Twin) Writer() Writer { return Writer{t: t} }
 func (w Writer) Append(user string, p eventlog.Payload) (eventlog.Event, error) {
 	return w.t.held.Append(eventlog.Draft{Actor: user, Payload: p}) //nolint:wrapcheck // it names the event
 }
+
+// AppendAll is Append for one request that is several events, all or none of them, at one
+// second.
+func (w Writer) AppendAll(user string, all []eventlog.Payload) error {
+	drafts := make([]eventlog.Draft, len(all))
+	for i, p := range all {
+		drafts[i] = eventlog.Draft{Actor: user, Payload: p}
+	}
+	_, _, err := w.t.held.AppendAll(drafts)
+	return err //nolint:wrapcheck // as above
+}

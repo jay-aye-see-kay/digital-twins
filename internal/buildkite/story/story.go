@@ -245,6 +245,33 @@ func (b *Build) Artifact(job int, path, mimeType, text string) *Build {
 // Run has a job taken, begun and ended.
 func (b *Build) Run(job, exit int) *Build { return b.Accept(job).Start(job).Finish(job, exit) }
 
+// Unblock has the administrator open a block or an input, with values for its fields, each
+// a key and then its value.
+func (b *Build) Unblock(job int, fields ...string) *Build {
+	p := builddomain.JobUnblocked{JobRef: b.Job(job)}
+	for i := 0; i+1 < len(fields); i += 2 {
+		if p.Fields == nil {
+			p.Fields = map[string]string{}
+		}
+		p.Fields[fields[i]] = fields[i+1]
+	}
+	b.o.w.Do(b.o.admin, p)
+	return b
+}
+
+// Retry has the administrator retry a job, which makes another. What a step's own rules
+// retry comes by itself, and is told in no story.
+func (b *Build) Retry(job int) *Build {
+	b.o.w.Do(b.o.admin, builddomain.JobRetried{JobRef: b.Job(job)})
+	return b
+}
+
+// CancelJob has the administrator stop one job.
+func (b *Build) CancelJob(job int) *Build {
+	b.o.w.Do(b.o.admin, builddomain.JobCanceled{JobRef: b.Job(job)})
+	return b
+}
+
 // Cancel has the administrator stop the build over the API.
 func (b *Build) Cancel() *Build {
 	b.o.w.Do(b.o.admin, builddomain.BuildCanceled{BuildRef: b.ref})

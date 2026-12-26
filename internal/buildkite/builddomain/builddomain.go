@@ -4,12 +4,14 @@
 // "Agents, logs and artifacts".
 //
 // The events are causes: a build asked for, a job taken, begun and ended, a build
-// cancelled. What each job is doing, and the build, is derived (internal/buildkite/jobs).
+// cancelled, a job unblocked, retried or stopped, and what time brings on by itself (time.go).
+// What each job is doing, and the build, is derived (internal/buildkite/jobs).
 package builddomain
 
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
@@ -27,40 +29,59 @@ type Domain struct {
 	// builds are each pipeline's, by its number in pipedomain: a build's own number is
 	// one more than its place. Those of a deleted pipeline are never asked for again.
 	builds map[int][]*build
+	// settings are each organisation's that has set any, by its slug.
+	settings map[string]Settings
+	line     line  // the builds that time does something to
+	made     int   // builds
+	owed     *owed // the retry that the last event calls for, or nil
 	// agents are those that are connected or stopping, by AgentActor.
 	agents map[string]*agent
 }
 
 type build struct {
-	branch string
+	number   int // from 1
+	pipeline int // its number (pipedomain)
+	// asked is what a rebuild copies, with the configuration that its steps are of.
+	asked         BuildCreated
+	configuration string
+	lifetime      time.Time // its end
+	due           deadline
+	place, order  int // in the line, or -1, and among all builds
 	// cluster is that which the pipeline was in, by its number (pipedomain): the build
 	// keeps it.
 	cluster int
 	// made are all the build's jobs by their numbers, in the order they were made: nil
 	// for one that an upload replaced. list has the job of each step there is, in the
-	// build's order: the latest, once a step can have several.
+	// build's order: the latest, where it was retried.
 	made, list []*job
 	plan       jobs.Plan
 	uploads    int
-	canceled   bool
+	told       jobs.Told
 	now        jobs.Build
 }
 
 // job is a job of a build, with what was reported of it.
 type job struct {
-	step   steps.Step
+	number int        // its place among made
+	step   steps.Step // with the timeout that it has
 	rule   jobs.Step
 	queue  string // its key, or empty
 	report jobs.Report
 	now    jobs.Job
 	agent  *agent // who took it, or nil if the harness never said
 	log    int64  // bytes
+	// started and timedOut are when it did, and expires when it is given up if nobody
+	// takes it.
+	started, timedOut, expires time.Time
+	retries                    Retries
+	retried                    bool // there is a later job of the step
 	// artifacts are those it has uploaded, by their numbers.
 	artifacts []*artifact
 }
 
-// add puts planned jobs in the build, after one of the list or, with nil, at its end.
-func (b *build) add(p Planned, after *job) error {
+// add puts planned jobs in the build, after one of the list or, with nil, at its end. They
+// expire at a time.
+func (b *build) add(p Planned, after *job, expires time.Time) error {
 	at := len(b.list)
 	for i, j := range b.list {
 		if j == after {
@@ -69,7 +90,10 @@ func (b *build) add(p Planned, after *job) error {
 	}
 	list := append(make([]*job, 0, len(b.list)+len(p.Steps)), b.list[:at]...)
 	for i := range p.Steps {
-		j := &job{step: p.Steps[i], rule: p.Rules[i], queue: p.Queues[i]}
+		j := &job{number: len(b.made), step: p.Steps[i], rule: p.Rules[i], queue: p.Queues[i], expires: expires}
+		if j.step.Command != nil {
+			j.retries.Rule = j.step.Command.Retry
+		}
 		b.made, list = append(b.made, j), append(list, j)
 	}
 	b.list = append(list, b.list[at:]...)
@@ -91,9 +115,9 @@ func (b *build) derive() {
 	for i, j := range b.list {
 		reports[i] = j.report
 	}
-	b.now = b.plan.Derive(reports, b.canceled)
+	b.now = b.plan.Derive(reports, b.told)
 	for i, j := range b.list {
-		j.now = b.now.Jobs[i]
+		j.now, j.report.Turn = b.now.Jobs[i], b.now.Jobs[i].Turn
 	}
 }
 
@@ -102,7 +126,7 @@ var _ eventlog.Completer = (*Domain)(nil)
 // New returns a Domain with nothing in it, that asks org who there is, pipes which
 // pipelines, and blobs for the logs and artifacts that events name.
 func New(org *orgdomain.Domain, pipes *pipedomain.Domain, blobs blob.Source) *Domain {
-	return &Domain{org: org, pipes: pipes, blobs: blobs, builds: map[int][]*build{}, agents: map[string]*agent{}}
+	return &Domain{org: org, pipes: pipes, blobs: blobs, builds: map[int][]*build{}, agents: map[string]*agent{}, settings: map[string]Settings{}}
 }
 
 // payload is an event of this domain.
@@ -114,7 +138,8 @@ type payload interface {
 
 func payloads() []payload {
 	return []payload{
-		BuildCreated{}, BuildCanceled{}, JobAccepted{}, JobStarted{}, JobLogWritten{}, StepsUploaded{}, JobFinished{},
+		BuildCreated{}, BuildCanceled{}, BuildLifetimeReached{}, TimeoutsSet{},
+		JobUnblocked{}, JobRetried{}, JobCanceled{}, JobTimedOut{}, JobExpired{}, JobAccepted{}, JobStarted{}, JobLogWritten{}, StepsUploaded{}, JobFinished{},
 		AgentConnected{}, AgentDisconnected{}, AgentLost{}, AgentStopping{}, AgentPaused{}, AgentResumed{},
 		ArtifactUploaded{}, ArtifactDeleted{},
 	}
@@ -184,7 +209,7 @@ func (d *Domain) build(r BuildRef) (*build, error) {
 func (d *Domain) shown(id int, branch string) []string {
 	var out []string
 	for _, b := range d.builds[id] {
-		if b.branch == branch {
+		if b.asked.Branch == branch {
 			out = append(out, b.now.REST())
 		}
 	}

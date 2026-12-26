@@ -136,7 +136,7 @@ func TestReportsThatCantBe(t *testing.T) {
 		return builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: build, Job: &job}
 	}
 	invalid := eventlog.ErrInvalid
-	const configuration = `steps: [{command: a, retry: {automatic: [{exit_status: 3, limit: 0}, {exit_status: [3, 4]}, {signal: kill, signal_reason: agent_stop, limit: 1}]}}, wait, {command: b, agents: {queue: big}}]`
+	const configuration = `steps: [{command: a}, wait, {command: b, agents: {queue: big}}]`
 	for _, c := range []struct {
 		refusal
 
@@ -155,8 +155,6 @@ func TestReportsThatCantBe(t *testing.T) {
 		{refusal{"with no status", twin, builddomain.JobFinished{JobRef: ref(1, 0)}, invalid, "exit_status"}, begun},
 		{refusal{"with a status too many", twin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(256)}, invalid, "exit_status"}, begun},
 		{refusal{"with no such reason", twin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(1), SignalReason: "x"}, invalid, "signal_reason"}, begun},
-		{refusal{"one that is retried", twin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(4)}, orgdomain.ErrNotImplemented, "retries"}, begun},
-		{refusal{"one retried for its signal", twin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(9), Signal: "SIGKILL", SignalReason: "agent_stop"}, orgdomain.ErrNotImplemented, "retries"}, begun},
 		{refusal{"ended twice", twin, builddomain.JobFinished{JobRef: ref(1, 0), ExitStatus: new(0)}, invalid, "is finished"}, func(b *story.Build, _ *story.World) { b.Run(0, 0) }},
 		{refusal{"taken once cancelled", twin, builddomain.JobAccepted{JobRef: ref(1, 0)}, invalid, "is canceled"}, func(b *story.Build, _ *story.World) { b.Cancel() }},
 		{refusal{"cancelled twice", ann, builddomain.BuildCanceled{BuildRef: ref(1, 0).BuildRef}, invalid, "canceled can't be cancelled"}, func(b *story.Build, _ *story.World) { b.Cancel() }},
@@ -173,22 +171,6 @@ func TestReportsThatCantBe(t *testing.T) {
 			c.before(b, w)
 		}
 		c.try(t, w)
-	}
-	// The first rule that matches is the one: a limit of 0 is no retry. A signal of
-	// another reason, and -1, match none.
-	for _, exit := range []builddomain.JobFinished{{ExitStatus: new(3)}, {ExitStatus: new(9), Signal: "SIGKILL"}, {ExitStatus: new(-1), Signal: "kill", SignalReason: "agent_stop"}} {
-		w, acme := world(configuration, pipedomain.Options{})
-		acme.Build("p", "main", "HEAD", "Try").Accept(0).Start(0)
-		exit.JobRef = ref(1, 0)
-		if err := w.Do(twin, exit).Err(); err != nil {
-			t.Errorf("%d: %v", *exit.ExitStatus, err)
-		}
-	}
-	// "Automatic retries never run … for any job in a canceled build."
-	w, acme := world(configuration, pipedomain.Options{})
-	acme.Build("p", "main", "HEAD", "Try").Accept(0).Start(0).Cancel().Finish(0, 4)
-	if err := w.Err(); err != nil {
-		t.Error(err)
 	}
 }
 

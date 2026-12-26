@@ -20,11 +20,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
-
-// lifetime is how long a build lasts at most: "30 days by default". Nothing ends one
-// yet that is older.
-const lifetime = 30 * 24 * time.Hour
 
 // BuildsListBuilds lists the builds of what the token reaches, which is its
 // organisation.
@@ -139,16 +136,17 @@ type parts struct {
 	// jobStates are those of the jobs shown, or none for all.
 	jobStates []string
 	atWork    bool // jobs of a paused queue are left out
+	retried   bool // those that were retried are shown too
 	counts    bool // of the jobs' states
 }
 
-// buildParts reads what a build is shown without. No job has been retried yet, so
-// whether to include those makes no difference.
+// buildParts reads what a build is shown without. "You'll see only the most recently run
+// job for each step", unless it is asked for the others.
 func (x *exchange) buildParts() (parts, error) {
 	without, err := x.flag("exclude_jobs", false)
 	withoutPipeline, err2 := x.flag("exclude_pipeline", false)
-	_, err3 := x.flag("include_retried_jobs", false)
-	return parts{jobs: !without, pipeline: !withoutPipeline}, errors.Join(err, err2, err3)
+	retried, err3 := x.flag("include_retried_jobs", false)
+	return parts{jobs: !without, pipeline: !withoutPipeline, retried: retried}, errors.Join(err, err2, err3)
 }
 
 func (s *service) BuildsGetBuild(ctx context.Context, params oas.BuildsGetBuildParams) (*oas.Build, error) {
@@ -357,7 +355,7 @@ func (s *service) builds(ctx context.Context, list []buildproj.Build, with parts
 	}
 	var jobsOf map[int64][]buildproj.Job
 	if with.jobs || with.counts {
-		if jobsOf, err = s.Read.Builds.JobsOf(ctx, buildIDs, with.atWork); err != nil {
+		if jobsOf, err = s.Read.Builds.JobsOf(ctx, buildIDs, with.atWork, with.retried); err != nil {
 			return nil, err //nolint:wrapcheck // it says what it is
 		}
 	}
@@ -410,13 +408,161 @@ func (x *exchange) buildAddress(p pipeproj.Pipeline, b buildproj.Build) address 
 }
 
 func build(at address, b buildproj.Build) object {
-	return object{
+	o := object{
 		"id": b.UUID, "graphql_id": ids.GraphQL(ids.Build, b.UUID), "url": at.api, "web_url": at.web, "number": b.Number,
 		"state": b.REST, "blocked": b.State == jobs.BuildBlocked, "cancel_reason": b.CancelReason,
 		"message": b.Message, "commit": b.Commit, "branch": b.Branch, "env": b.Env, "source": b.Source, "creator": user(b.Creator),
-		"created_at": millis(b.CreatedAt), "scheduled_at": millis(b.CreatedAt), "max_lifetime_at": millis(b.CreatedAt.Add(lifetime)),
+		"created_at": millis(b.CreatedAt), "scheduled_at": millis(b.CreatedAt), "max_lifetime_at": millis(b.MaxLifetimeAt),
 		"started_at": maybeMillis(b.StartedAt), "failing_at": maybeMillis(b.FailingAt), "finished_at": maybeMillis(b.FinishedAt),
 		// Every example has these so for a build of no pull request and no merge queue.
 		"meta_data": b.MetaData, "pull_request": object{}, "merge_queue": nil, "rebuilt_from": nil,
 	}
+	if from := b.RebuiltFrom; from != nil {
+		sibling := func(of string) string {
+			return strings.TrimSuffix(of, strconv.Itoa(b.Number)) + strconv.Itoa(from.Number)
+		}
+		o["rebuilt_from"] = object{"id": from.UUID, "number": from.Number, "url": sibling(at.api)}
+	}
+	return o
 }
+
+// BuildsRebuildBuild makes a build again. Of what it would do to earlier builds of the
+// branch, and what else a build is refused for, it is as any that is asked for.
+func (s *service) BuildsRebuildBuild(ctx context.Context, params oas.BuildsRebuildBuildParams) (*oas.Build, error) {
+	x := exchangeFrom(ctx)
+	p, from, err := s.build(ctx, params.PipelineSlug, params.BuildNumber)
+	if err != nil {
+		return nil, err
+	}
+	buildable, err := s.Read.Pipelines.Buildable(ctx, p.ID)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	if buildable.Configuration, err = s.Read.Builds.Configuration(ctx, from.ID); err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
+	var earlier []string
+	if buildable.Replaces() {
+		if earlier, err = s.Read.Builds.StatesOf(ctx, p.ID, from.Branch); err != nil {
+			return nil, err //nolint:wrapcheck // as above
+		}
+	}
+	again := builddomain.BuildCreated{Organization: x.token.Organization.Slug, Pipeline: p.Slug, RebuiltFrom: &from.Number}
+	if refusals := again.Rebuilt(builddomain.BuildCreated{Commit: from.Commit, Branch: from.Branch}).Refusals(buildable, earlier); len(refusals) > 0 {
+		return nil, x.refuse(faultsOf(refusals))
+	}
+	ev, err := s.append(ctx, again)
+	if err != nil {
+		return nil, err
+	}
+	b, err := s.Read.Builds.ByID(ctx, ev.Seq)
+	if err != nil {
+		return nil, fmt.Errorf("read it back: %w", err)
+	}
+	return s.answerBuild(ctx, b, parts{jobs: true, pipeline: true})
+}
+
+// failures are what jobs can be retried together for, as the page has them, in its order.
+func failures() []string {
+	return []string{"canceled", "expired", "failed", "soft_failed", "timed_out"}
+}
+
+// failedAs is whether a job is of one of those kinds. Of failed the GraphQL schema says:
+// "non-zero exit status not matching soft fail rules, or canceled/expired jobs with no exit
+// status".
+func failedAs(j buildproj.Job, kind string) bool {
+	nonZero := j.ExitStatus != nil && *j.ExitStatus != 0
+	switch kind {
+	case "failed":
+		return !j.SoftFailed && (nonZero || j.ExitStatus == nil && (j.State == jobs.Canceled || j.State == jobs.Expired))
+	case "soft_failed":
+		return j.SoftFailed && nonZero
+	}
+	return string(j.State) == kind
+}
+
+// BuildsRetryFailedJobsForBuild retries what failed of a build, as many events as there
+// are jobs, but for those that their steps don't allow it of (believed).
+func (s *service) BuildsRetryFailedJobsForBuild(ctx context.Context, params oas.BuildsRetryFailedJobsForBuildParams) (*oas.Build, error) {
+	x := exchangeFrom(ctx)
+	p, b, err := s.build(ctx, params.PipelineSlug, params.BuildNumber)
+	if err != nil {
+		return nil, err
+	}
+	var in struct {
+		States string `json:"states"`
+	}
+	if err := x.body(&in, reading{}); err != nil {
+		return nil, err
+	}
+	kinds, unknown := kindsOf(in.States)
+	switch {
+	case len(unknown) > 0:
+		return nil, x.fail(http.StatusBadRequest, "Invalid states: "+strings.Join(unknown, ", ")+". Valid states are "+strings.Join(failures(), ", ")+".")
+	case s.past(b):
+		return nil, x.fail(http.StatusUnprocessableEntity, builddomain.WordsRetryPast)
+	case b.Canceled:
+		return nil, x.fail(http.StatusUnprocessableEntity, builddomain.WordsRetryCanceled)
+	}
+	events, err := s.retries(ctx, p, b, kinds)
+	if err != nil {
+		return nil, err
+	}
+	if len(events) > 0 {
+		if err := s.Writer.AppendAll(x.token.User.Email, events); err != nil {
+			return nil, fmt.Errorf("append: %w", err)
+		}
+		if b, err = s.Read.Builds.ByID(ctx, b.ID); err != nil {
+			return nil, fmt.Errorf("read it back: %w", err)
+		}
+	}
+	bodies, err := s.builds(ctx, []buildproj.Build{b}, parts{jobs: true, pipeline: true})
+	if err != nil {
+		return nil, err
+	}
+	bodies[0]["retried_jobs_count"] = len(events)
+	return represent[oas.Build](bodies[0])
+}
+
+// kindsOf reads a list of failures: all of them if "this property is omitted (or its value
+// is empty)". unknown are those that aren't any.
+func kindsOf(text string) (kinds, unknown []string) {
+	if strings.TrimSpace(text) == "" {
+		return failures(), nil
+	}
+	for kind := range strings.SplitSeq(text, ",") {
+		if kind = strings.TrimSpace(kind); !slices.Contains(failures(), kind) {
+			unknown = append(unknown, kind)
+		}
+		kinds = append(kinds, kind)
+	}
+	return kinds, unknown
+}
+
+// retries are the events that retry a build's failures of some kinds.
+func (s *service) retries(ctx context.Context, p pipeproj.Pipeline, b buildproj.Build, kinds []string) ([]eventlog.Payload, error) {
+	x := exchangeFrom(ctx)
+	all, err := s.Read.Builds.JobsOf(ctx, []int64{b.ID}, false, false)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	var events []eventlog.Payload
+	for _, j := range all[b.ID] {
+		if !slices.ContainsFunc(kinds, func(kind string) bool { return failedAs(j, kind) }) {
+			continue
+		}
+		l := located{pipeline: p, build: b, job: j}
+		facts := s.facts(l)
+		facts.Jobs += len(events)
+		if why := facts.QuotaRefusal(); why != nil {
+			return nil, x.fail(why.Status, why.Words)
+		}
+		if facts.RetryRefusal() == nil {
+			events = append(events, builddomain.JobRetried{JobRef: l.ref(x.token.Organization.Slug)})
+		}
+	}
+	return events, nil
+}
+
+// past is whether a build has reached its maximum lifetime, over or not.
+func (s *service) past(b buildproj.Build) bool { return !s.Clock.Now().Before(b.MaxLifetimeAt) }

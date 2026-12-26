@@ -143,13 +143,22 @@ func (r *Reader) Token(ctx context.Context, value string) (Token, error) {
 // Member is an organisation's member with an email address, in any case, or
 // ErrNotFound.
 func (r *Reader) Member(ctx context.Context, organization int64, email string) (User, error) {
+	return r.member(ctx, organization, `u.email_key`, orgdomain.Fold(email))
+}
+
+// MemberByID is an organisation's member with a UUID, or ErrNotFound.
+func (r *Reader) MemberByID(ctx context.Context, organization int64, uuid string) (User, error) {
+	return r.member(ctx, organization, `u.uuid`, uuid)
+}
+
+func (r *Reader) member(ctx context.Context, organization int64, column, value string) (User, error) {
 	db, err := r.p.Read(ctx)
 	if err != nil {
 		return User{}, fmt.Errorf("member: %w", err)
 	}
 	var u User
-	err = db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u JOIN members m ON m.user_id = u.id WHERE m.organization_id = ? AND u.email_key = ?`,
-		organization, orgdomain.Fold(email)).Scan(u.columns()...)
+	err = db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u JOIN members m ON m.user_id = u.id WHERE m.organization_id = ? AND `+column+` = ?`,
+		organization, value).Scan(u.columns()...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return u, fmt.Errorf("member: %w", ErrNotFound)
 	}
