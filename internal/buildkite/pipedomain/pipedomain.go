@@ -1,0 +1,151 @@
+// Package pipedomain is the domain of clusters, their queues, and pipelines. Its
+// rules are in docs/buildkite.md, "Clusters, queues and pipelines".
+//
+// Every event is by an administrator of the organisation, and never the harness:
+// Buildkite says who made each thing and who paused a queue, and that is always a
+// user. An event names a cluster and a pipeline as a person would, by its name and
+// its slug, as they are at that point of the log.
+package pipedomain
+
+import (
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+)
+
+// Domain checks the events of this package. Create one with New.
+type Domain struct {
+	org       *orgdomain.Domain
+	clusters  map[clusterName]*cluster
+	pipelines map[pipelineSlug]*pipeline
+}
+
+type clusterName struct{ organization, name string }
+
+type cluster struct {
+	paused map[string]bool // each queue, by its key: whether dispatch is paused
+}
+
+type pipelineSlug struct{ organization, slug string }
+
+type pipeline struct {
+	name     string
+	archived bool
+}
+
+var _ eventlog.Domain = (*Domain)(nil)
+
+// New returns a Domain with nothing in it, that asks org who there is.
+func New(org *orgdomain.Domain) *Domain {
+	return &Domain{org: org, clusters: map[clusterName]*cluster{}, pipelines: map[pipelineSlug]*pipeline{}}
+}
+
+// payload is an event of this domain.
+type payload interface {
+	eventlog.Payload
+	organization() string
+	check(d *Domain) error
+	apply(d *Domain)
+}
+
+func payloads() []payload {
+	return []payload{
+		ClusterCreated{}, ClusterUpdated{}, QueueCreated{}, QueueDispatchPaused{}, QueueDispatchResumed{},
+		PipelineCreated{}, PipelineUpdated{}, PipelineArchived{}, PipelineUnarchived{}, PipelineDeleted{},
+	}
+}
+
+// Payloads implements eventlog.Domain.
+func (*Domain) Payloads() []eventlog.Payload {
+	all := payloads()
+	out := make([]eventlog.Payload, len(all))
+	for i, p := range all {
+		out[i] = p
+	}
+	return out
+}
+
+// Check implements eventlog.Domain.
+func (d *Domain) Check(ev eventlog.Event) error {
+	p, ok := ev.Payload.(payload)
+	if !ok {
+		return fmt.Errorf("%w: %s", eventlog.ErrUnknownType, ev.Type())
+	}
+	if err := d.org.RequireAdministrator(ev, p.organization()); err != nil {
+		return err //nolint:wrapcheck // it says what it is
+	}
+	return p.check(d)
+}
+
+// Apply implements eventlog.Domain.
+func (d *Domain) Apply(ev eventlog.Event) {
+	if p, ok := ev.Payload.(payload); ok {
+		p.apply(d)
+	}
+}
+
+func (d *Domain) cluster(organization, name string) (*cluster, error) {
+	c := d.clusters[clusterName{organization, name}]
+	if c == nil {
+		return nil, fmt.Errorf("%w: %s has no cluster %q", eventlog.ErrReference, organization, name)
+	}
+	return c, nil
+}
+
+// queue is whether a queue's dispatch is paused.
+func (d *Domain) queue(organization, name, key string) (paused bool, err error) {
+	c, err := d.cluster(organization, name)
+	if err != nil {
+		return false, err
+	}
+	paused, ok := c.paused[key]
+	if !ok {
+		return false, fmt.Errorf("%w: %s's cluster %q has no queue %q", eventlog.ErrReference, organization, name, key)
+	}
+	return paused, nil
+}
+
+func (d *Domain) pipeline(organization, slug string) (*pipeline, error) {
+	p := d.pipelines[pipelineSlug{organization, slug}]
+	if p == nil {
+		return nil, fmt.Errorf("%w: %s has no pipeline %q", eventlog.ErrReference, organization, slug)
+	}
+	return p, nil
+}
+
+// taken is what an organisation's pipelines have, but for one of them.
+func (d *Domain) taken(organization, but string) Taken {
+	t := Taken{Names: map[string]bool{}, Slugs: map[string]bool{}}
+	for at, p := range d.pipelines {
+		if at.organization == organization && at.slug != but {
+			t.Names[p.name], t.Slugs[at.slug] = true, true
+		}
+	}
+	return t
+}
+
+// Refusal is why something can't be, in a form an API can answer with. The same
+// reasons refuse an event.
+type Refusal struct {
+	Field string // as REST names it: provider_settings.trigger_mode
+	Words string // after the field's name: "can't be blank"
+	// Twin says that the refusal is the twin's own: Buildkite allows it, or no page
+	// says what it does.
+	Twin bool
+}
+
+// refused is refusals as an event's error: of what isn't valid if Buildkite refuses
+// any of it, and otherwise of what the twin doesn't model.
+func refused(all []Refusal) error {
+	if len(all) == 0 {
+		return nil
+	}
+	first := all[0]
+	for _, r := range all {
+		if !r.Twin {
+			return fmt.Errorf("%w: %s %s", eventlog.ErrInvalid, r.Field, r.Words)
+		}
+	}
+	return fmt.Errorf("%w: %w: %s: %s", eventlog.ErrInvalid, orgdomain.ErrNotImplemented, first.Field, first.Words)
+}

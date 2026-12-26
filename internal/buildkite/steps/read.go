@@ -472,6 +472,10 @@ func (r *reader) retryRule(p place) RetryRule {
 	return rule
 }
 
+// MaxInteger is the most that a whole number may be, a timeout's minutes among them:
+// the twin's own limit, as no page gives one.
+const MaxInteger = math.MaxInt32
+
 func (r *reader) timeout(p place) int {
 	if !p.given() {
 		return 0
@@ -709,7 +713,7 @@ func (r *reader) flag(p place, missing bool) bool {
 func (r *reader) integer(p place, want string) (int, bool) {
 	if p.kind == kindInt || p.kind == kindText {
 		if k, ok := number(p.text); ok && k == kindInt {
-			if n, err := strconv.Atoi(p.text); err == nil && n >= math.MinInt32 && n <= math.MaxInt32 {
+			if n, err := strconv.Atoi(p.text); err == nil && n >= -MaxInteger-1 && n <= MaxInteger {
 				return n, true
 			}
 			r.refuse(ValueNotDocumented, p.at, p.line, p.text+" is too big")

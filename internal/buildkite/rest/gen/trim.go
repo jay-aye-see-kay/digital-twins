@@ -53,10 +53,11 @@ func readServed(file string, ops []restdesc.Operation) ([]string, error) {
 //   - query parameters: a handler reads the query as sent, where branch and
 //     branch[] are two names, which ogen would give one, and what isn't a number
 //     isn't an error ogen should answer;
+//   - request bodies: what is wrong with one is said in one place (body.go), held
+//     against a table of its own (bodies.go here);
 //   - response headers and security, which are the exchange's;
-//   - defaults. The decoder would fill them in, so a handler couldn't tell what a
-//     request sent from what it didn't, nor the check of an answer (rep.go) what
-//     was left out of one.
+//   - defaults. The decoder would fill them in, so the check of an
+//     answer (rep.go) couldn't tell what was left out of one.
 //
 // One schema changes: an agent's job is never null (agentJob).
 func trim(data []byte, served []string) ([]byte, error) {
@@ -125,12 +126,6 @@ func (r *reached) operation(op *ogen.Operation) (*ogen.Operation, error) {
 	}
 	if err := r.parameters(out.Parameters); err != nil {
 		return nil, err
-	}
-	if op.RequestBody != nil {
-		out.RequestBody = op.RequestBody
-		if err := r.content(op.RequestBody.Content); err != nil {
-			return nil, err
-		}
 	}
 	for status, response := range op.Responses {
 		if !strings.HasPrefix(status, "2") && !strings.HasPrefix(status, "3") {

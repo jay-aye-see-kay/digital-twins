@@ -113,3 +113,17 @@ func requireSelf(ev eventlog.Event, email, what string) error {
 	}
 	return nil
 }
+
+// RequireAdministrator refuses an actor who doesn't administer the organisation, the
+// harness among them: for what Buildkite always says who did, and only a user can
+// have. Every member administers, as no other role is modelled.
+func (d *Domain) RequireAdministrator(ev eventlog.Event, slug string) error {
+	members, ok := d.orgs[slug]
+	if !ok {
+		return fmt.Errorf("%w: organization %q", eventlog.ErrReference, slug)
+	}
+	if !members[Fold(ev.Actor)] {
+		return fmt.Errorf("%w: %q doesn't administer %s", eventlog.ErrNotAllowed, ev.Actor, slug)
+	}
+	return nil
+}

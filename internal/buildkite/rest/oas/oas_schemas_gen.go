@@ -2,6 +2,11 @@
 
 package oas
 
+import (
+	"github.com/go-faster/errors"
+	"github.com/go-faster/jx"
+)
+
 // Ref: #/components/schemas/AccessToken
 type AccessToken struct {
 	UUID        string          `json:"uuid"`
@@ -101,6 +106,467 @@ func (s *AccessTokenUser) SetName(val string) {
 	s.Name = val
 }
 
+// Ref: #/components/schemas/Cluster
+type Cluster struct {
+	ID                          string             `json:"id"`
+	GraphqlID                   string             `json:"graphql_id"`
+	DefaultQueueID              NilString          `json:"default_queue_id"`
+	Name                        string             `json:"name"`
+	Description                 NilString          `json:"description"`
+	Emoji                       NilString          `json:"emoji"`
+	Color                       NilString          `json:"color"`
+	RestrictJobReprioritization bool               `json:"restrict_job_reprioritization"`
+	Maintainers                 ClusterMaintainers `json:"maintainers"`
+	URL                         string             `json:"url"`
+	WebURL                      string             `json:"web_url"`
+	DefaultQueueURL             NilString          `json:"default_queue_url"`
+	QueuesURL                   string             `json:"queues_url"`
+	CreatedAt                   string             `json:"created_at"`
+	CreatedBy                   User               `json:"created_by"`
+	HostedGitMirrorEnabled      OptBool            `json:"hosted_git_mirror_enabled"`
+	HostedContainerCacheEnabled OptBool            `json:"hosted_container_cache_enabled"`
+	AgentTracingServiceUUID     OptNilString       `json:"agent_tracing_service_uuid"`
+	DefaultCacheRegistryUUID    OptString          `json:"default_cache_registry_uuid"`
+	DefaultCacheRegistryURL     OptString          `json:"default_cache_registry_url"`
+}
+
+// GetID returns the value of ID.
+func (s *Cluster) GetID() string {
+	return s.ID
+}
+
+// GetGraphqlID returns the value of GraphqlID.
+func (s *Cluster) GetGraphqlID() string {
+	return s.GraphqlID
+}
+
+// GetDefaultQueueID returns the value of DefaultQueueID.
+func (s *Cluster) GetDefaultQueueID() NilString {
+	return s.DefaultQueueID
+}
+
+// GetName returns the value of Name.
+func (s *Cluster) GetName() string {
+	return s.Name
+}
+
+// GetDescription returns the value of Description.
+func (s *Cluster) GetDescription() NilString {
+	return s.Description
+}
+
+// GetEmoji returns the value of Emoji.
+func (s *Cluster) GetEmoji() NilString {
+	return s.Emoji
+}
+
+// GetColor returns the value of Color.
+func (s *Cluster) GetColor() NilString {
+	return s.Color
+}
+
+// GetRestrictJobReprioritization returns the value of RestrictJobReprioritization.
+func (s *Cluster) GetRestrictJobReprioritization() bool {
+	return s.RestrictJobReprioritization
+}
+
+// GetMaintainers returns the value of Maintainers.
+func (s *Cluster) GetMaintainers() ClusterMaintainers {
+	return s.Maintainers
+}
+
+// GetURL returns the value of URL.
+func (s *Cluster) GetURL() string {
+	return s.URL
+}
+
+// GetWebURL returns the value of WebURL.
+func (s *Cluster) GetWebURL() string {
+	return s.WebURL
+}
+
+// GetDefaultQueueURL returns the value of DefaultQueueURL.
+func (s *Cluster) GetDefaultQueueURL() NilString {
+	return s.DefaultQueueURL
+}
+
+// GetQueuesURL returns the value of QueuesURL.
+func (s *Cluster) GetQueuesURL() string {
+	return s.QueuesURL
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Cluster) GetCreatedAt() string {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *Cluster) GetCreatedBy() User {
+	return s.CreatedBy
+}
+
+// GetHostedGitMirrorEnabled returns the value of HostedGitMirrorEnabled.
+func (s *Cluster) GetHostedGitMirrorEnabled() OptBool {
+	return s.HostedGitMirrorEnabled
+}
+
+// GetHostedContainerCacheEnabled returns the value of HostedContainerCacheEnabled.
+func (s *Cluster) GetHostedContainerCacheEnabled() OptBool {
+	return s.HostedContainerCacheEnabled
+}
+
+// GetAgentTracingServiceUUID returns the value of AgentTracingServiceUUID.
+func (s *Cluster) GetAgentTracingServiceUUID() OptNilString {
+	return s.AgentTracingServiceUUID
+}
+
+// GetDefaultCacheRegistryUUID returns the value of DefaultCacheRegistryUUID.
+func (s *Cluster) GetDefaultCacheRegistryUUID() OptString {
+	return s.DefaultCacheRegistryUUID
+}
+
+// GetDefaultCacheRegistryURL returns the value of DefaultCacheRegistryURL.
+func (s *Cluster) GetDefaultCacheRegistryURL() OptString {
+	return s.DefaultCacheRegistryURL
+}
+
+// SetID sets the value of ID.
+func (s *Cluster) SetID(val string) {
+	s.ID = val
+}
+
+// SetGraphqlID sets the value of GraphqlID.
+func (s *Cluster) SetGraphqlID(val string) {
+	s.GraphqlID = val
+}
+
+// SetDefaultQueueID sets the value of DefaultQueueID.
+func (s *Cluster) SetDefaultQueueID(val NilString) {
+	s.DefaultQueueID = val
+}
+
+// SetName sets the value of Name.
+func (s *Cluster) SetName(val string) {
+	s.Name = val
+}
+
+// SetDescription sets the value of Description.
+func (s *Cluster) SetDescription(val NilString) {
+	s.Description = val
+}
+
+// SetEmoji sets the value of Emoji.
+func (s *Cluster) SetEmoji(val NilString) {
+	s.Emoji = val
+}
+
+// SetColor sets the value of Color.
+func (s *Cluster) SetColor(val NilString) {
+	s.Color = val
+}
+
+// SetRestrictJobReprioritization sets the value of RestrictJobReprioritization.
+func (s *Cluster) SetRestrictJobReprioritization(val bool) {
+	s.RestrictJobReprioritization = val
+}
+
+// SetMaintainers sets the value of Maintainers.
+func (s *Cluster) SetMaintainers(val ClusterMaintainers) {
+	s.Maintainers = val
+}
+
+// SetURL sets the value of URL.
+func (s *Cluster) SetURL(val string) {
+	s.URL = val
+}
+
+// SetWebURL sets the value of WebURL.
+func (s *Cluster) SetWebURL(val string) {
+	s.WebURL = val
+}
+
+// SetDefaultQueueURL sets the value of DefaultQueueURL.
+func (s *Cluster) SetDefaultQueueURL(val NilString) {
+	s.DefaultQueueURL = val
+}
+
+// SetQueuesURL sets the value of QueuesURL.
+func (s *Cluster) SetQueuesURL(val string) {
+	s.QueuesURL = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Cluster) SetCreatedAt(val string) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *Cluster) SetCreatedBy(val User) {
+	s.CreatedBy = val
+}
+
+// SetHostedGitMirrorEnabled sets the value of HostedGitMirrorEnabled.
+func (s *Cluster) SetHostedGitMirrorEnabled(val OptBool) {
+	s.HostedGitMirrorEnabled = val
+}
+
+// SetHostedContainerCacheEnabled sets the value of HostedContainerCacheEnabled.
+func (s *Cluster) SetHostedContainerCacheEnabled(val OptBool) {
+	s.HostedContainerCacheEnabled = val
+}
+
+// SetAgentTracingServiceUUID sets the value of AgentTracingServiceUUID.
+func (s *Cluster) SetAgentTracingServiceUUID(val OptNilString) {
+	s.AgentTracingServiceUUID = val
+}
+
+// SetDefaultCacheRegistryUUID sets the value of DefaultCacheRegistryUUID.
+func (s *Cluster) SetDefaultCacheRegistryUUID(val OptString) {
+	s.DefaultCacheRegistryUUID = val
+}
+
+// SetDefaultCacheRegistryURL sets the value of DefaultCacheRegistryURL.
+func (s *Cluster) SetDefaultCacheRegistryURL(val OptString) {
+	s.DefaultCacheRegistryURL = val
+}
+
+// Ref: #/components/schemas/ClusterMaintainer
+type ClusterMaintainer struct {
+	ID    string                 `json:"id"`
+	Actor ClusterMaintainerActor `json:"actor"`
+}
+
+// GetID returns the value of ID.
+func (s *ClusterMaintainer) GetID() string {
+	return s.ID
+}
+
+// GetActor returns the value of Actor.
+func (s *ClusterMaintainer) GetActor() ClusterMaintainerActor {
+	return s.Actor
+}
+
+// SetID sets the value of ID.
+func (s *ClusterMaintainer) SetID(val string) {
+	s.ID = val
+}
+
+// SetActor sets the value of Actor.
+func (s *ClusterMaintainer) SetActor(val ClusterMaintainerActor) {
+	s.Actor = val
+}
+
+// Ref: #/components/schemas/ClusterMaintainerActor
+type ClusterMaintainerActor struct {
+	ID        string    `json:"id"`
+	GraphqlID string    `json:"graphql_id"`
+	Name      string    `json:"name"`
+	Slug      OptString `json:"slug"`
+	Email     OptString `json:"email"`
+	Type      OptString `json:"type"`
+}
+
+// GetID returns the value of ID.
+func (s *ClusterMaintainerActor) GetID() string {
+	return s.ID
+}
+
+// GetGraphqlID returns the value of GraphqlID.
+func (s *ClusterMaintainerActor) GetGraphqlID() string {
+	return s.GraphqlID
+}
+
+// GetName returns the value of Name.
+func (s *ClusterMaintainerActor) GetName() string {
+	return s.Name
+}
+
+// GetSlug returns the value of Slug.
+func (s *ClusterMaintainerActor) GetSlug() OptString {
+	return s.Slug
+}
+
+// GetEmail returns the value of Email.
+func (s *ClusterMaintainerActor) GetEmail() OptString {
+	return s.Email
+}
+
+// GetType returns the value of Type.
+func (s *ClusterMaintainerActor) GetType() OptString {
+	return s.Type
+}
+
+// SetID sets the value of ID.
+func (s *ClusterMaintainerActor) SetID(val string) {
+	s.ID = val
+}
+
+// SetGraphqlID sets the value of GraphqlID.
+func (s *ClusterMaintainerActor) SetGraphqlID(val string) {
+	s.GraphqlID = val
+}
+
+// SetName sets the value of Name.
+func (s *ClusterMaintainerActor) SetName(val string) {
+	s.Name = val
+}
+
+// SetSlug sets the value of Slug.
+func (s *ClusterMaintainerActor) SetSlug(val OptString) {
+	s.Slug = val
+}
+
+// SetEmail sets the value of Email.
+func (s *ClusterMaintainerActor) SetEmail(val OptString) {
+	s.Email = val
+}
+
+// SetType sets the value of Type.
+func (s *ClusterMaintainerActor) SetType(val OptString) {
+	s.Type = val
+}
+
+// Ref: #/components/schemas/ClusterMaintainers
+type ClusterMaintainers struct {
+	Users []ClusterMaintainer `json:"users"`
+	Teams []ClusterMaintainer `json:"teams"`
+}
+
+// GetUsers returns the value of Users.
+func (s *ClusterMaintainers) GetUsers() []ClusterMaintainer {
+	return s.Users
+}
+
+// GetTeams returns the value of Teams.
+func (s *ClusterMaintainers) GetTeams() []ClusterMaintainer {
+	return s.Teams
+}
+
+// SetUsers sets the value of Users.
+func (s *ClusterMaintainers) SetUsers(val []ClusterMaintainer) {
+	s.Users = val
+}
+
+// SetTeams sets the value of Teams.
+func (s *ClusterMaintainers) SetTeams(val []ClusterMaintainer) {
+	s.Teams = val
+}
+
+// Ref: #/components/schemas/HostedAgents
+type HostedAgents struct {
+	InstanceShape    InstanceShape          `json:"instance_shape"`
+	PlatformSettings HostedPlatformSettings `json:"platform_settings"`
+}
+
+// GetInstanceShape returns the value of InstanceShape.
+func (s *HostedAgents) GetInstanceShape() InstanceShape {
+	return s.InstanceShape
+}
+
+// GetPlatformSettings returns the value of PlatformSettings.
+func (s *HostedAgents) GetPlatformSettings() HostedPlatformSettings {
+	return s.PlatformSettings
+}
+
+// SetInstanceShape sets the value of InstanceShape.
+func (s *HostedAgents) SetInstanceShape(val InstanceShape) {
+	s.InstanceShape = val
+}
+
+// SetPlatformSettings sets the value of PlatformSettings.
+func (s *HostedAgents) SetPlatformSettings(val HostedPlatformSettings) {
+	s.PlatformSettings = val
+}
+
+// Ref: #/components/schemas/HostedLinuxSettings
+type HostedLinuxSettings struct {
+	AgentImageRef NilString `json:"agent_image_ref"`
+}
+
+// GetAgentImageRef returns the value of AgentImageRef.
+func (s *HostedLinuxSettings) GetAgentImageRef() NilString {
+	return s.AgentImageRef
+}
+
+// SetAgentImageRef sets the value of AgentImageRef.
+func (s *HostedLinuxSettings) SetAgentImageRef(val NilString) {
+	s.AgentImageRef = val
+}
+
+// Ref: #/components/schemas/HostedPlatformSettings
+type HostedPlatformSettings struct {
+	Linux OptHostedLinuxSettings `json:"linux"`
+}
+
+// GetLinux returns the value of Linux.
+func (s *HostedPlatformSettings) GetLinux() OptHostedLinuxSettings {
+	return s.Linux
+}
+
+// SetLinux sets the value of Linux.
+func (s *HostedPlatformSettings) SetLinux(val OptHostedLinuxSettings) {
+	s.Linux = val
+}
+
+// Ref: #/components/schemas/InstanceShape
+type InstanceShape struct {
+	MachineType  string `json:"machine_type"`
+	Architecture string `json:"architecture"`
+	CPU          int    `json:"cpu"`
+	Memory       int    `json:"memory"`
+	Name         string `json:"name"`
+}
+
+// GetMachineType returns the value of MachineType.
+func (s *InstanceShape) GetMachineType() string {
+	return s.MachineType
+}
+
+// GetArchitecture returns the value of Architecture.
+func (s *InstanceShape) GetArchitecture() string {
+	return s.Architecture
+}
+
+// GetCPU returns the value of CPU.
+func (s *InstanceShape) GetCPU() int {
+	return s.CPU
+}
+
+// GetMemory returns the value of Memory.
+func (s *InstanceShape) GetMemory() int {
+	return s.Memory
+}
+
+// GetName returns the value of Name.
+func (s *InstanceShape) GetName() string {
+	return s.Name
+}
+
+// SetMachineType sets the value of MachineType.
+func (s *InstanceShape) SetMachineType(val string) {
+	s.MachineType = val
+}
+
+// SetArchitecture sets the value of Architecture.
+func (s *InstanceShape) SetArchitecture(val string) {
+	s.Architecture = val
+}
+
+// SetCPU sets the value of CPU.
+func (s *InstanceShape) SetCPU(val int) {
+	s.CPU = val
+}
+
+// SetMemory sets the value of Memory.
+func (s *InstanceShape) SetMemory(val int) {
+	s.Memory = val
+}
+
+// SetName sets the value of Name.
+func (s *InstanceShape) SetName(val string) {
+	s.Name = val
+}
+
 // NewNilString returns new NilString with value set to v.
 func NewNilString(v string) NilString {
 	return NilString{
@@ -140,6 +606,806 @@ func (o NilString) Get() (v string, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o NilString) Or(d string) string {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilTriggerStepBuildEnv returns new NilTriggerStepBuildEnv with value set to v.
+func NewNilTriggerStepBuildEnv(v TriggerStepBuildEnv) NilTriggerStepBuildEnv {
+	return NilTriggerStepBuildEnv{
+		Value: v,
+	}
+}
+
+// NilTriggerStepBuildEnv is nullable TriggerStepBuildEnv.
+type NilTriggerStepBuildEnv struct {
+	Value TriggerStepBuildEnv
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilTriggerStepBuildEnv) SetTo(v TriggerStepBuildEnv) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilTriggerStepBuildEnv) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilTriggerStepBuildEnv) SetToNull() {
+	o.Null = true
+	var v TriggerStepBuildEnv
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilTriggerStepBuildEnv) Get() (v TriggerStepBuildEnv, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilTriggerStepBuildEnv) Or(d TriggerStepBuildEnv) TriggerStepBuildEnv {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilUser returns new NilUser with value set to v.
+func NewNilUser(v User) NilUser {
+	return NilUser{
+		Value: v,
+	}
+}
+
+// NilUser is nullable User.
+type NilUser struct {
+	Value User
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilUser) SetTo(v User) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilUser) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilUser) SetToNull() {
+	o.Null = true
+	var v User
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilUser) Get() (v User, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilUser) Or(d User) User {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptBool returns new OptBool with value set to v.
+func NewOptBool(v bool) OptBool {
+	return OptBool{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptBool is optional bool.
+type OptBool struct {
+	Value bool
+	Set   bool
+}
+
+// IsSet returns true if OptBool was set.
+func (o OptBool) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptBool) Reset() {
+	var v bool
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptBool) SetTo(v bool) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptBool) Get() (v bool, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptBool) Or(d bool) bool {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptHostedAgents returns new OptHostedAgents with value set to v.
+func NewOptHostedAgents(v HostedAgents) OptHostedAgents {
+	return OptHostedAgents{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptHostedAgents is optional HostedAgents.
+type OptHostedAgents struct {
+	Value HostedAgents
+	Set   bool
+}
+
+// IsSet returns true if OptHostedAgents was set.
+func (o OptHostedAgents) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptHostedAgents) Reset() {
+	var v HostedAgents
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptHostedAgents) SetTo(v HostedAgents) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptHostedAgents) Get() (v HostedAgents, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptHostedAgents) Or(d HostedAgents) HostedAgents {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptHostedLinuxSettings returns new OptHostedLinuxSettings with value set to v.
+func NewOptHostedLinuxSettings(v HostedLinuxSettings) OptHostedLinuxSettings {
+	return OptHostedLinuxSettings{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptHostedLinuxSettings is optional HostedLinuxSettings.
+type OptHostedLinuxSettings struct {
+	Value HostedLinuxSettings
+	Set   bool
+}
+
+// IsSet returns true if OptHostedLinuxSettings was set.
+func (o OptHostedLinuxSettings) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptHostedLinuxSettings) Reset() {
+	var v HostedLinuxSettings
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptHostedLinuxSettings) SetTo(v HostedLinuxSettings) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptHostedLinuxSettings) Get() (v HostedLinuxSettings, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptHostedLinuxSettings) Or(d HostedLinuxSettings) HostedLinuxSettings {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilInt returns new OptNilInt with value set to v.
+func NewOptNilInt(v int) OptNilInt {
+	return OptNilInt{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilInt is optional nullable int.
+type OptNilInt struct {
+	Value int
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilInt was set.
+func (o OptNilInt) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilInt) Reset() {
+	var v int
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilInt) SetTo(v int) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilInt) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilInt) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v int
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilInt) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilInt) Get() (v int, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilInt) Or(d int) int {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilString returns new OptNilString with value set to v.
+func NewOptNilString(v string) OptNilString {
+	return OptNilString{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilString is optional nullable string.
+type OptNilString struct {
+	Value string
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilString was set.
+func (o OptNilString) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilString) Reset() {
+	var v string
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilString) SetTo(v string) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilString) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilString) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v string
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilString) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilString) Get() (v string, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilString) Or(d string) string {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilStringArray returns new OptNilStringArray with value set to v.
+func NewOptNilStringArray(v []string) OptNilStringArray {
+	return OptNilStringArray{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilStringArray is optional nullable []string.
+type OptNilStringArray struct {
+	Value []string
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilStringArray was set.
+func (o OptNilStringArray) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilStringArray) Reset() {
+	var v []string
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilStringArray) SetTo(v []string) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilStringArray) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilStringArray) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v []string
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilStringArray) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilStringArray) Get() (v []string, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilStringArray) Or(d []string) []string {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPipelineEnv returns new OptPipelineEnv with value set to v.
+func NewOptPipelineEnv(v PipelineEnv) OptPipelineEnv {
+	return OptPipelineEnv{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPipelineEnv is optional PipelineEnv.
+type OptPipelineEnv struct {
+	Value PipelineEnv
+	Set   bool
+}
+
+// IsSet returns true if OptPipelineEnv was set.
+func (o OptPipelineEnv) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPipelineEnv) Reset() {
+	var v PipelineEnv
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPipelineEnv) SetTo(v PipelineEnv) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPipelineEnv) Get() (v PipelineEnv, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPipelineEnv) Or(d PipelineEnv) PipelineEnv {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPipelineStepEnv returns new OptPipelineStepEnv with value set to v.
+func NewOptPipelineStepEnv(v PipelineStepEnv) OptPipelineStepEnv {
+	return OptPipelineStepEnv{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPipelineStepEnv is optional PipelineStepEnv.
+type OptPipelineStepEnv struct {
+	Value PipelineStepEnv
+	Set   bool
+}
+
+// IsSet returns true if OptPipelineStepEnv was set.
+func (o OptPipelineStepEnv) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPipelineStepEnv) Reset() {
+	var v PipelineStepEnv
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPipelineStepEnv) SetTo(v PipelineStepEnv) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPipelineStepEnv) Get() (v PipelineStepEnv, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPipelineStepEnv) Or(d PipelineStepEnv) PipelineStepEnv {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPipelineVisibility returns new OptPipelineVisibility with value set to v.
+func NewOptPipelineVisibility(v PipelineVisibility) OptPipelineVisibility {
+	return OptPipelineVisibility{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPipelineVisibility is optional PipelineVisibility.
+type OptPipelineVisibility struct {
+	Value PipelineVisibility
+	Set   bool
+}
+
+// IsSet returns true if OptPipelineVisibility was set.
+func (o OptPipelineVisibility) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPipelineVisibility) Reset() {
+	var v PipelineVisibility
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPipelineVisibility) SetTo(v PipelineVisibility) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPipelineVisibility) Get() (v PipelineVisibility, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPipelineVisibility) Or(d PipelineVisibility) PipelineVisibility {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptProviderSettings returns new OptProviderSettings with value set to v.
+func NewOptProviderSettings(v ProviderSettings) OptProviderSettings {
+	return OptProviderSettings{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptProviderSettings is optional ProviderSettings.
+type OptProviderSettings struct {
+	Value ProviderSettings
+	Set   bool
+}
+
+// IsSet returns true if OptProviderSettings was set.
+func (o OptProviderSettings) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptProviderSettings) Reset() {
+	var v ProviderSettings
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptProviderSettings) SetTo(v ProviderSettings) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptProviderSettings) Get() (v ProviderSettings, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptProviderSettings) Or(d ProviderSettings) ProviderSettings {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptProviderSettingsIssueCommentMatchMode returns new OptProviderSettingsIssueCommentMatchMode with value set to v.
+func NewOptProviderSettingsIssueCommentMatchMode(v ProviderSettingsIssueCommentMatchMode) OptProviderSettingsIssueCommentMatchMode {
+	return OptProviderSettingsIssueCommentMatchMode{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptProviderSettingsIssueCommentMatchMode is optional ProviderSettingsIssueCommentMatchMode.
+type OptProviderSettingsIssueCommentMatchMode struct {
+	Value ProviderSettingsIssueCommentMatchMode
+	Set   bool
+}
+
+// IsSet returns true if OptProviderSettingsIssueCommentMatchMode was set.
+func (o OptProviderSettingsIssueCommentMatchMode) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptProviderSettingsIssueCommentMatchMode) Reset() {
+	var v ProviderSettingsIssueCommentMatchMode
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptProviderSettingsIssueCommentMatchMode) SetTo(v ProviderSettingsIssueCommentMatchMode) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptProviderSettingsIssueCommentMatchMode) Get() (v ProviderSettingsIssueCommentMatchMode, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptProviderSettingsIssueCommentMatchMode) Or(d ProviderSettingsIssueCommentMatchMode) ProviderSettingsIssueCommentMatchMode {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptProviderSettingsReviewCommentMatchMode returns new OptProviderSettingsReviewCommentMatchMode with value set to v.
+func NewOptProviderSettingsReviewCommentMatchMode(v ProviderSettingsReviewCommentMatchMode) OptProviderSettingsReviewCommentMatchMode {
+	return OptProviderSettingsReviewCommentMatchMode{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptProviderSettingsReviewCommentMatchMode is optional ProviderSettingsReviewCommentMatchMode.
+type OptProviderSettingsReviewCommentMatchMode struct {
+	Value ProviderSettingsReviewCommentMatchMode
+	Set   bool
+}
+
+// IsSet returns true if OptProviderSettingsReviewCommentMatchMode was set.
+func (o OptProviderSettingsReviewCommentMatchMode) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptProviderSettingsReviewCommentMatchMode) Reset() {
+	var v ProviderSettingsReviewCommentMatchMode
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptProviderSettingsReviewCommentMatchMode) SetTo(v ProviderSettingsReviewCommentMatchMode) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptProviderSettingsReviewCommentMatchMode) Get() (v ProviderSettingsReviewCommentMatchMode, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptProviderSettingsReviewCommentMatchMode) Or(d ProviderSettingsReviewCommentMatchMode) ProviderSettingsReviewCommentMatchMode {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptProviderSettingsTriggerMode returns new OptProviderSettingsTriggerMode with value set to v.
+func NewOptProviderSettingsTriggerMode(v ProviderSettingsTriggerMode) OptProviderSettingsTriggerMode {
+	return OptProviderSettingsTriggerMode{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptProviderSettingsTriggerMode is optional ProviderSettingsTriggerMode.
+type OptProviderSettingsTriggerMode struct {
+	Value ProviderSettingsTriggerMode
+	Set   bool
+}
+
+// IsSet returns true if OptProviderSettingsTriggerMode was set.
+func (o OptProviderSettingsTriggerMode) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptProviderSettingsTriggerMode) Reset() {
+	var v ProviderSettingsTriggerMode
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptProviderSettingsTriggerMode) SetTo(v ProviderSettingsTriggerMode) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptProviderSettingsTriggerMode) Get() (v ProviderSettingsTriggerMode, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptProviderSettingsTriggerMode) Or(d ProviderSettingsTriggerMode) ProviderSettingsTriggerMode {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptQueueRetryAgentAffinity returns new OptQueueRetryAgentAffinity with value set to v.
+func NewOptQueueRetryAgentAffinity(v QueueRetryAgentAffinity) OptQueueRetryAgentAffinity {
+	return OptQueueRetryAgentAffinity{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptQueueRetryAgentAffinity is optional QueueRetryAgentAffinity.
+type OptQueueRetryAgentAffinity struct {
+	Value QueueRetryAgentAffinity
+	Set   bool
+}
+
+// IsSet returns true if OptQueueRetryAgentAffinity was set.
+func (o OptQueueRetryAgentAffinity) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptQueueRetryAgentAffinity) Reset() {
+	var v QueueRetryAgentAffinity
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptQueueRetryAgentAffinity) SetTo(v QueueRetryAgentAffinity) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptQueueRetryAgentAffinity) Get() (v QueueRetryAgentAffinity, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptQueueRetryAgentAffinity) Or(d QueueRetryAgentAffinity) QueueRetryAgentAffinity {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -186,6 +1452,98 @@ func (o OptString) Get() (v string, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptString) Or(d string) string {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptTriggerStepBuild returns new OptTriggerStepBuild with value set to v.
+func NewOptTriggerStepBuild(v TriggerStepBuild) OptTriggerStepBuild {
+	return OptTriggerStepBuild{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptTriggerStepBuild is optional TriggerStepBuild.
+type OptTriggerStepBuild struct {
+	Value TriggerStepBuild
+	Set   bool
+}
+
+// IsSet returns true if OptTriggerStepBuild was set.
+func (o OptTriggerStepBuild) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptTriggerStepBuild) Reset() {
+	var v TriggerStepBuild
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptTriggerStepBuild) SetTo(v TriggerStepBuild) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptTriggerStepBuild) Get() (v TriggerStepBuild, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptTriggerStepBuild) Or(d TriggerStepBuild) TriggerStepBuild {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptUser returns new OptUser with value set to v.
+func NewOptUser(v User) OptUser {
+	return OptUser{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptUser is optional User.
+type OptUser struct {
+	Value User
+	Set   bool
+}
+
+// IsSet returns true if OptUser was set.
+func (o OptUser) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptUser) Reset() {
+	var v User
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptUser) SetTo(v User) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptUser) Get() (v User, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptUser) Or(d User) User {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -304,6 +1662,1693 @@ func (s *Organization) SetEmojisURL(val string) {
 // SetCreatedAt sets the value of CreatedAt.
 func (s *Organization) SetCreatedAt(val string) {
 	s.CreatedAt = val
+}
+
+// Ref: #/components/schemas/Pipeline
+type Pipeline struct {
+	ID                              string                `json:"id"`
+	GraphqlID                       string                `json:"graphql_id"`
+	URL                             string                `json:"url"`
+	WebURL                          OptString             `json:"web_url"`
+	Name                            string                `json:"name"`
+	Description                     OptNilString          `json:"description"`
+	Slug                            string                `json:"slug"`
+	Repository                      string                `json:"repository"`
+	ClusterID                       OptNilString          `json:"cluster_id"`
+	PipelineTemplateUUID            OptNilString          `json:"pipeline_template_uuid"`
+	BranchConfiguration             OptNilString          `json:"branch_configuration"`
+	CloneMirrorURL                  OptNilString          `json:"clone_mirror_url"`
+	DefaultBranch                   OptString             `json:"default_branch"`
+	SkipQueuedBranchBuilds          bool                  `json:"skip_queued_branch_builds"`
+	SkipQueuedBranchBuildsFilter    NilString             `json:"skip_queued_branch_builds_filter"`
+	CancelRunningBranchBuilds       bool                  `json:"cancel_running_branch_builds"`
+	CancelRunningBranchBuildsFilter NilString             `json:"cancel_running_branch_builds_filter"`
+	AllowRebuilds                   OptBool               `json:"allow_rebuilds"`
+	Provider                        Provider              `json:"provider"`
+	BuildsURL                       string                `json:"builds_url"`
+	BadgeURL                        string                `json:"badge_url"`
+	CreatedBy                       OptUser               `json:"created_by"`
+	CreatedAt                       string                `json:"created_at"`
+	ArchivedAt                      OptNilString          `json:"archived_at"`
+	Env                             OptPipelineEnv        `json:"env"`
+	ScheduledBuildsCount            int                   `json:"scheduled_builds_count"`
+	RunningBuildsCount              int                   `json:"running_builds_count"`
+	ScheduledJobsCount              int                   `json:"scheduled_jobs_count"`
+	RunningJobsCount                int                   `json:"running_jobs_count"`
+	WaitingJobsCount                int                   `json:"waiting_jobs_count"`
+	Visibility                      OptPipelineVisibility `json:"visibility"`
+	Tags                            OptNilStringArray     `json:"tags"`
+	Configuration                   OptString             `json:"configuration"`
+	Steps                           []PipelineStep        `json:"steps"`
+}
+
+// GetID returns the value of ID.
+func (s *Pipeline) GetID() string {
+	return s.ID
+}
+
+// GetGraphqlID returns the value of GraphqlID.
+func (s *Pipeline) GetGraphqlID() string {
+	return s.GraphqlID
+}
+
+// GetURL returns the value of URL.
+func (s *Pipeline) GetURL() string {
+	return s.URL
+}
+
+// GetWebURL returns the value of WebURL.
+func (s *Pipeline) GetWebURL() OptString {
+	return s.WebURL
+}
+
+// GetName returns the value of Name.
+func (s *Pipeline) GetName() string {
+	return s.Name
+}
+
+// GetDescription returns the value of Description.
+func (s *Pipeline) GetDescription() OptNilString {
+	return s.Description
+}
+
+// GetSlug returns the value of Slug.
+func (s *Pipeline) GetSlug() string {
+	return s.Slug
+}
+
+// GetRepository returns the value of Repository.
+func (s *Pipeline) GetRepository() string {
+	return s.Repository
+}
+
+// GetClusterID returns the value of ClusterID.
+func (s *Pipeline) GetClusterID() OptNilString {
+	return s.ClusterID
+}
+
+// GetPipelineTemplateUUID returns the value of PipelineTemplateUUID.
+func (s *Pipeline) GetPipelineTemplateUUID() OptNilString {
+	return s.PipelineTemplateUUID
+}
+
+// GetBranchConfiguration returns the value of BranchConfiguration.
+func (s *Pipeline) GetBranchConfiguration() OptNilString {
+	return s.BranchConfiguration
+}
+
+// GetCloneMirrorURL returns the value of CloneMirrorURL.
+func (s *Pipeline) GetCloneMirrorURL() OptNilString {
+	return s.CloneMirrorURL
+}
+
+// GetDefaultBranch returns the value of DefaultBranch.
+func (s *Pipeline) GetDefaultBranch() OptString {
+	return s.DefaultBranch
+}
+
+// GetSkipQueuedBranchBuilds returns the value of SkipQueuedBranchBuilds.
+func (s *Pipeline) GetSkipQueuedBranchBuilds() bool {
+	return s.SkipQueuedBranchBuilds
+}
+
+// GetSkipQueuedBranchBuildsFilter returns the value of SkipQueuedBranchBuildsFilter.
+func (s *Pipeline) GetSkipQueuedBranchBuildsFilter() NilString {
+	return s.SkipQueuedBranchBuildsFilter
+}
+
+// GetCancelRunningBranchBuilds returns the value of CancelRunningBranchBuilds.
+func (s *Pipeline) GetCancelRunningBranchBuilds() bool {
+	return s.CancelRunningBranchBuilds
+}
+
+// GetCancelRunningBranchBuildsFilter returns the value of CancelRunningBranchBuildsFilter.
+func (s *Pipeline) GetCancelRunningBranchBuildsFilter() NilString {
+	return s.CancelRunningBranchBuildsFilter
+}
+
+// GetAllowRebuilds returns the value of AllowRebuilds.
+func (s *Pipeline) GetAllowRebuilds() OptBool {
+	return s.AllowRebuilds
+}
+
+// GetProvider returns the value of Provider.
+func (s *Pipeline) GetProvider() Provider {
+	return s.Provider
+}
+
+// GetBuildsURL returns the value of BuildsURL.
+func (s *Pipeline) GetBuildsURL() string {
+	return s.BuildsURL
+}
+
+// GetBadgeURL returns the value of BadgeURL.
+func (s *Pipeline) GetBadgeURL() string {
+	return s.BadgeURL
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *Pipeline) GetCreatedBy() OptUser {
+	return s.CreatedBy
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Pipeline) GetCreatedAt() string {
+	return s.CreatedAt
+}
+
+// GetArchivedAt returns the value of ArchivedAt.
+func (s *Pipeline) GetArchivedAt() OptNilString {
+	return s.ArchivedAt
+}
+
+// GetEnv returns the value of Env.
+func (s *Pipeline) GetEnv() OptPipelineEnv {
+	return s.Env
+}
+
+// GetScheduledBuildsCount returns the value of ScheduledBuildsCount.
+func (s *Pipeline) GetScheduledBuildsCount() int {
+	return s.ScheduledBuildsCount
+}
+
+// GetRunningBuildsCount returns the value of RunningBuildsCount.
+func (s *Pipeline) GetRunningBuildsCount() int {
+	return s.RunningBuildsCount
+}
+
+// GetScheduledJobsCount returns the value of ScheduledJobsCount.
+func (s *Pipeline) GetScheduledJobsCount() int {
+	return s.ScheduledJobsCount
+}
+
+// GetRunningJobsCount returns the value of RunningJobsCount.
+func (s *Pipeline) GetRunningJobsCount() int {
+	return s.RunningJobsCount
+}
+
+// GetWaitingJobsCount returns the value of WaitingJobsCount.
+func (s *Pipeline) GetWaitingJobsCount() int {
+	return s.WaitingJobsCount
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *Pipeline) GetVisibility() OptPipelineVisibility {
+	return s.Visibility
+}
+
+// GetTags returns the value of Tags.
+func (s *Pipeline) GetTags() OptNilStringArray {
+	return s.Tags
+}
+
+// GetConfiguration returns the value of Configuration.
+func (s *Pipeline) GetConfiguration() OptString {
+	return s.Configuration
+}
+
+// GetSteps returns the value of Steps.
+func (s *Pipeline) GetSteps() []PipelineStep {
+	return s.Steps
+}
+
+// SetID sets the value of ID.
+func (s *Pipeline) SetID(val string) {
+	s.ID = val
+}
+
+// SetGraphqlID sets the value of GraphqlID.
+func (s *Pipeline) SetGraphqlID(val string) {
+	s.GraphqlID = val
+}
+
+// SetURL sets the value of URL.
+func (s *Pipeline) SetURL(val string) {
+	s.URL = val
+}
+
+// SetWebURL sets the value of WebURL.
+func (s *Pipeline) SetWebURL(val OptString) {
+	s.WebURL = val
+}
+
+// SetName sets the value of Name.
+func (s *Pipeline) SetName(val string) {
+	s.Name = val
+}
+
+// SetDescription sets the value of Description.
+func (s *Pipeline) SetDescription(val OptNilString) {
+	s.Description = val
+}
+
+// SetSlug sets the value of Slug.
+func (s *Pipeline) SetSlug(val string) {
+	s.Slug = val
+}
+
+// SetRepository sets the value of Repository.
+func (s *Pipeline) SetRepository(val string) {
+	s.Repository = val
+}
+
+// SetClusterID sets the value of ClusterID.
+func (s *Pipeline) SetClusterID(val OptNilString) {
+	s.ClusterID = val
+}
+
+// SetPipelineTemplateUUID sets the value of PipelineTemplateUUID.
+func (s *Pipeline) SetPipelineTemplateUUID(val OptNilString) {
+	s.PipelineTemplateUUID = val
+}
+
+// SetBranchConfiguration sets the value of BranchConfiguration.
+func (s *Pipeline) SetBranchConfiguration(val OptNilString) {
+	s.BranchConfiguration = val
+}
+
+// SetCloneMirrorURL sets the value of CloneMirrorURL.
+func (s *Pipeline) SetCloneMirrorURL(val OptNilString) {
+	s.CloneMirrorURL = val
+}
+
+// SetDefaultBranch sets the value of DefaultBranch.
+func (s *Pipeline) SetDefaultBranch(val OptString) {
+	s.DefaultBranch = val
+}
+
+// SetSkipQueuedBranchBuilds sets the value of SkipQueuedBranchBuilds.
+func (s *Pipeline) SetSkipQueuedBranchBuilds(val bool) {
+	s.SkipQueuedBranchBuilds = val
+}
+
+// SetSkipQueuedBranchBuildsFilter sets the value of SkipQueuedBranchBuildsFilter.
+func (s *Pipeline) SetSkipQueuedBranchBuildsFilter(val NilString) {
+	s.SkipQueuedBranchBuildsFilter = val
+}
+
+// SetCancelRunningBranchBuilds sets the value of CancelRunningBranchBuilds.
+func (s *Pipeline) SetCancelRunningBranchBuilds(val bool) {
+	s.CancelRunningBranchBuilds = val
+}
+
+// SetCancelRunningBranchBuildsFilter sets the value of CancelRunningBranchBuildsFilter.
+func (s *Pipeline) SetCancelRunningBranchBuildsFilter(val NilString) {
+	s.CancelRunningBranchBuildsFilter = val
+}
+
+// SetAllowRebuilds sets the value of AllowRebuilds.
+func (s *Pipeline) SetAllowRebuilds(val OptBool) {
+	s.AllowRebuilds = val
+}
+
+// SetProvider sets the value of Provider.
+func (s *Pipeline) SetProvider(val Provider) {
+	s.Provider = val
+}
+
+// SetBuildsURL sets the value of BuildsURL.
+func (s *Pipeline) SetBuildsURL(val string) {
+	s.BuildsURL = val
+}
+
+// SetBadgeURL sets the value of BadgeURL.
+func (s *Pipeline) SetBadgeURL(val string) {
+	s.BadgeURL = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *Pipeline) SetCreatedBy(val OptUser) {
+	s.CreatedBy = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Pipeline) SetCreatedAt(val string) {
+	s.CreatedAt = val
+}
+
+// SetArchivedAt sets the value of ArchivedAt.
+func (s *Pipeline) SetArchivedAt(val OptNilString) {
+	s.ArchivedAt = val
+}
+
+// SetEnv sets the value of Env.
+func (s *Pipeline) SetEnv(val OptPipelineEnv) {
+	s.Env = val
+}
+
+// SetScheduledBuildsCount sets the value of ScheduledBuildsCount.
+func (s *Pipeline) SetScheduledBuildsCount(val int) {
+	s.ScheduledBuildsCount = val
+}
+
+// SetRunningBuildsCount sets the value of RunningBuildsCount.
+func (s *Pipeline) SetRunningBuildsCount(val int) {
+	s.RunningBuildsCount = val
+}
+
+// SetScheduledJobsCount sets the value of ScheduledJobsCount.
+func (s *Pipeline) SetScheduledJobsCount(val int) {
+	s.ScheduledJobsCount = val
+}
+
+// SetRunningJobsCount sets the value of RunningJobsCount.
+func (s *Pipeline) SetRunningJobsCount(val int) {
+	s.RunningJobsCount = val
+}
+
+// SetWaitingJobsCount sets the value of WaitingJobsCount.
+func (s *Pipeline) SetWaitingJobsCount(val int) {
+	s.WaitingJobsCount = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *Pipeline) SetVisibility(val OptPipelineVisibility) {
+	s.Visibility = val
+}
+
+// SetTags sets the value of Tags.
+func (s *Pipeline) SetTags(val OptNilStringArray) {
+	s.Tags = val
+}
+
+// SetConfiguration sets the value of Configuration.
+func (s *Pipeline) SetConfiguration(val OptString) {
+	s.Configuration = val
+}
+
+// SetSteps sets the value of Steps.
+func (s *Pipeline) SetSteps(val []PipelineStep) {
+	s.Steps = val
+}
+
+type PipelineEnv map[string]jx.Raw
+
+func (s *PipelineEnv) init() PipelineEnv {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/PipelineStep
+type PipelineStep struct {
+	Type                string              `json:"type"`
+	Label               OptString           `json:"label"`
+	Pipeline            OptString           `json:"pipeline"`
+	Build               OptTriggerStepBuild `json:"build"`
+	Async               OptBool             `json:"async"`
+	Name                OptNilString        `json:"name"`
+	Command             OptString           `json:"command"`
+	ArtifactPaths       OptNilString        `json:"artifact_paths"`
+	BranchConfiguration OptNilString        `json:"branch_configuration"`
+	Env                 OptPipelineStepEnv  `json:"env"`
+	TimeoutInMinutes    OptNilInt           `json:"timeout_in_minutes"`
+	AgentQueryRules     []string            `json:"agent_query_rules"`
+	Concurrency         OptNilInt           `json:"concurrency"`
+	Parallelism         OptNilInt           `json:"parallelism"`
+}
+
+// GetType returns the value of Type.
+func (s *PipelineStep) GetType() string {
+	return s.Type
+}
+
+// GetLabel returns the value of Label.
+func (s *PipelineStep) GetLabel() OptString {
+	return s.Label
+}
+
+// GetPipeline returns the value of Pipeline.
+func (s *PipelineStep) GetPipeline() OptString {
+	return s.Pipeline
+}
+
+// GetBuild returns the value of Build.
+func (s *PipelineStep) GetBuild() OptTriggerStepBuild {
+	return s.Build
+}
+
+// GetAsync returns the value of Async.
+func (s *PipelineStep) GetAsync() OptBool {
+	return s.Async
+}
+
+// GetName returns the value of Name.
+func (s *PipelineStep) GetName() OptNilString {
+	return s.Name
+}
+
+// GetCommand returns the value of Command.
+func (s *PipelineStep) GetCommand() OptString {
+	return s.Command
+}
+
+// GetArtifactPaths returns the value of ArtifactPaths.
+func (s *PipelineStep) GetArtifactPaths() OptNilString {
+	return s.ArtifactPaths
+}
+
+// GetBranchConfiguration returns the value of BranchConfiguration.
+func (s *PipelineStep) GetBranchConfiguration() OptNilString {
+	return s.BranchConfiguration
+}
+
+// GetEnv returns the value of Env.
+func (s *PipelineStep) GetEnv() OptPipelineStepEnv {
+	return s.Env
+}
+
+// GetTimeoutInMinutes returns the value of TimeoutInMinutes.
+func (s *PipelineStep) GetTimeoutInMinutes() OptNilInt {
+	return s.TimeoutInMinutes
+}
+
+// GetAgentQueryRules returns the value of AgentQueryRules.
+func (s *PipelineStep) GetAgentQueryRules() []string {
+	return s.AgentQueryRules
+}
+
+// GetConcurrency returns the value of Concurrency.
+func (s *PipelineStep) GetConcurrency() OptNilInt {
+	return s.Concurrency
+}
+
+// GetParallelism returns the value of Parallelism.
+func (s *PipelineStep) GetParallelism() OptNilInt {
+	return s.Parallelism
+}
+
+// SetType sets the value of Type.
+func (s *PipelineStep) SetType(val string) {
+	s.Type = val
+}
+
+// SetLabel sets the value of Label.
+func (s *PipelineStep) SetLabel(val OptString) {
+	s.Label = val
+}
+
+// SetPipeline sets the value of Pipeline.
+func (s *PipelineStep) SetPipeline(val OptString) {
+	s.Pipeline = val
+}
+
+// SetBuild sets the value of Build.
+func (s *PipelineStep) SetBuild(val OptTriggerStepBuild) {
+	s.Build = val
+}
+
+// SetAsync sets the value of Async.
+func (s *PipelineStep) SetAsync(val OptBool) {
+	s.Async = val
+}
+
+// SetName sets the value of Name.
+func (s *PipelineStep) SetName(val OptNilString) {
+	s.Name = val
+}
+
+// SetCommand sets the value of Command.
+func (s *PipelineStep) SetCommand(val OptString) {
+	s.Command = val
+}
+
+// SetArtifactPaths sets the value of ArtifactPaths.
+func (s *PipelineStep) SetArtifactPaths(val OptNilString) {
+	s.ArtifactPaths = val
+}
+
+// SetBranchConfiguration sets the value of BranchConfiguration.
+func (s *PipelineStep) SetBranchConfiguration(val OptNilString) {
+	s.BranchConfiguration = val
+}
+
+// SetEnv sets the value of Env.
+func (s *PipelineStep) SetEnv(val OptPipelineStepEnv) {
+	s.Env = val
+}
+
+// SetTimeoutInMinutes sets the value of TimeoutInMinutes.
+func (s *PipelineStep) SetTimeoutInMinutes(val OptNilInt) {
+	s.TimeoutInMinutes = val
+}
+
+// SetAgentQueryRules sets the value of AgentQueryRules.
+func (s *PipelineStep) SetAgentQueryRules(val []string) {
+	s.AgentQueryRules = val
+}
+
+// SetConcurrency sets the value of Concurrency.
+func (s *PipelineStep) SetConcurrency(val OptNilInt) {
+	s.Concurrency = val
+}
+
+// SetParallelism sets the value of Parallelism.
+func (s *PipelineStep) SetParallelism(val OptNilInt) {
+	s.Parallelism = val
+}
+
+type PipelineStepEnv map[string]jx.Raw
+
+func (s *PipelineStepEnv) init() PipelineStepEnv {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type PipelineVisibility string
+
+const (
+	PipelineVisibilityPrivate PipelineVisibility = "private"
+	PipelineVisibilityPublic  PipelineVisibility = "public"
+)
+
+// AllValues returns all PipelineVisibility values.
+func (PipelineVisibility) AllValues() []PipelineVisibility {
+	return []PipelineVisibility{
+		PipelineVisibilityPrivate,
+		PipelineVisibilityPublic,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s PipelineVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case PipelineVisibilityPrivate:
+		return []byte(s), nil
+	case PipelineVisibilityPublic:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *PipelineVisibility) UnmarshalText(data []byte) error {
+	switch PipelineVisibility(data) {
+	case PipelineVisibilityPrivate:
+		*s = PipelineVisibilityPrivate
+		return nil
+	case PipelineVisibilityPublic:
+		*s = PipelineVisibilityPublic
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// PipelinesDeletePipelineNoContent is response for PipelinesDeletePipeline operation.
+type PipelinesDeletePipelineNoContent struct{}
+
+// Ref: #/components/schemas/Provider
+type Provider struct {
+	ID         string              `json:"id"`
+	Settings   OptProviderSettings `json:"settings"`
+	WebhookURL string              `json:"webhook_url"`
+}
+
+// GetID returns the value of ID.
+func (s *Provider) GetID() string {
+	return s.ID
+}
+
+// GetSettings returns the value of Settings.
+func (s *Provider) GetSettings() OptProviderSettings {
+	return s.Settings
+}
+
+// GetWebhookURL returns the value of WebhookURL.
+func (s *Provider) GetWebhookURL() string {
+	return s.WebhookURL
+}
+
+// SetID sets the value of ID.
+func (s *Provider) SetID(val string) {
+	s.ID = val
+}
+
+// SetSettings sets the value of Settings.
+func (s *Provider) SetSettings(val OptProviderSettings) {
+	s.Settings = val
+}
+
+// SetWebhookURL sets the value of WebhookURL.
+func (s *Provider) SetWebhookURL(val string) {
+	s.WebhookURL = val
+}
+
+// Ref: #/components/schemas/ProviderSettings
+type ProviderSettings struct {
+	TriggerMode                                   OptProviderSettingsTriggerMode            `json:"trigger_mode"`
+	BuildPullRequests                             OptBool                                   `json:"build_pull_requests"`
+	PullRequestBranchFilterEnabled                OptBool                                   `json:"pull_request_branch_filter_enabled"`
+	SkipBuildsForExistingCommits                  OptBool                                   `json:"skip_builds_for_existing_commits"`
+	SkipPullRequestBuildsForExistingCommits       OptBool                                   `json:"skip_pull_request_builds_for_existing_commits"`
+	BuildPullRequestReadyForReview                OptBool                                   `json:"build_pull_request_ready_for_review"`
+	BuildPullRequestLabelsChanged                 OptBool                                   `json:"build_pull_request_labels_changed"`
+	BuildPullRequestForks                         OptBool                                   `json:"build_pull_request_forks"`
+	PrefixPullRequestForkBranchNames              OptBool                                   `json:"prefix_pull_request_fork_branch_names"`
+	BuildBranches                                 OptBool                                   `json:"build_branches"`
+	BuildTags                                     OptBool                                   `json:"build_tags"`
+	CancelDeletedBranchBuilds                     OptBool                                   `json:"cancel_deleted_branch_builds"`
+	PublishCommitStatus                           OptBool                                   `json:"publish_commit_status"`
+	PublishCommitStatusPerStep                    OptBool                                   `json:"publish_commit_status_per_step"`
+	SeparatePullRequestStatuses                   OptBool                                   `json:"separate_pull_request_statuses"`
+	PublishBlockedAsPending                       OptBool                                   `json:"publish_blocked_as_pending"`
+	UseStepKeyAsCommitStatus                      OptBool                                   `json:"use_step_key_as_commit_status"`
+	FilterEnabled                                 OptBool                                   `json:"filter_enabled"`
+	Repository                                    OptString                                 `json:"repository"`
+	FilterCondition                               OptString                                 `json:"filter_condition"`
+	IgnoreDefaultBranchPullRequests               OptBool                                   `json:"ignore_default_branch_pull_requests"`
+	PullRequestBranchFilterConfiguration          OptString                                 `json:"pull_request_branch_filter_configuration"`
+	BuildPullRequestMerge                         OptBool                                   `json:"build_pull_request_merge"`
+	BuildPullRequestBaseBranchChanged             OptBool                                   `json:"build_pull_request_base_branch_changed"`
+	BuildPullRequestReopened                      OptBool                                   `json:"build_pull_request_reopened"`
+	BuildPullRequestEdited                        OptBool                                   `json:"build_pull_request_edited"`
+	BuildPullRequestReviewSubmitted               OptBool                                   `json:"build_pull_request_review_submitted"`
+	PublishGitNotes                               OptBool                                   `json:"publish_git_notes"`
+	BuildPullRequestStacks                        OptBool                                   `json:"build_pull_request_stacks"`
+	BuildPullRequestConvertedToDraft              OptBool                                   `json:"build_pull_request_converted_to_draft"`
+	BuildPullRequestReviewRequested               OptBool                                   `json:"build_pull_request_review_requested"`
+	BuildCheckRunCompleted                        OptBool                                   `json:"build_check_run_completed"`
+	BuildPullRequestReviewDismissed               OptBool                                   `json:"build_pull_request_review_dismissed"`
+	BuildReleasePublished                         OptBool                                   `json:"build_release_published"`
+	BuildReleaseCreated                           OptBool                                   `json:"build_release_created"`
+	BuildReleaseReleased                          OptBool                                   `json:"build_release_released"`
+	BuildIssueCommentCreated                      OptBool                                   `json:"build_issue_comment_created"`
+	IssueCommentCommandWord                       OptNilString                              `json:"issue_comment_command_word"`
+	BuildDeploymentStatusCreated                  OptBool                                   `json:"build_deployment_status_created"`
+	BuildPullRequestReviewCommentCreated          OptBool                                   `json:"build_pull_request_review_comment_created"`
+	ReviewCommentCommandWord                      OptNilString                              `json:"review_comment_command_word"`
+	ReviewCommentMatchMode                        OptProviderSettingsReviewCommentMatchMode `json:"review_comment_match_mode"`
+	IssueCommentMatchMode                         OptProviderSettingsIssueCommentMatchMode  `json:"issue_comment_match_mode"`
+	BuildPullRequestDequeued                      OptBool                                   `json:"build_pull_request_dequeued"`
+	BuildCreateEvent                              OptBool                                   `json:"build_create_event"`
+	BuildMergeGroupChecksRequested                OptBool                                   `json:"build_merge_group_checks_requested"`
+	CancelWhenMergeGroupDestroyed                 OptBool                                   `json:"cancel_when_merge_group_destroyed"`
+	UseMergeGroupBaseCommitForGitDiffBase         OptBool                                   `json:"use_merge_group_base_commit_for_git_diff_base"`
+	BuildPullRequestMergeCommits                  OptBool                                   `json:"build_pull_request_merge_commits"`
+	SkipBuildsForClosedPullRequests               OptBool                                   `json:"skip_builds_for_closed_pull_requests"`
+	PreventCustomStatusesFromUsingBuildkitePrefix OptBool                                   `json:"prevent_custom_statuses_from_using_buildkite_prefix"`
+	CommitStatusPaused                            OptBool                                   `json:"commit_status_paused"`
+	CommitStatusError                             OptString                                 `json:"commit_status_error"`
+	CommitStatusErrorAt                           OptString                                 `json:"commit_status_error_at"`
+	GithubWorkflowAccessTokensEnabled             OptBool                                   `json:"github_workflow_access_tokens_enabled"`
+	BuildIssues                                   OptBool                                   `json:"build_issues"`
+}
+
+// GetTriggerMode returns the value of TriggerMode.
+func (s *ProviderSettings) GetTriggerMode() OptProviderSettingsTriggerMode {
+	return s.TriggerMode
+}
+
+// GetBuildPullRequests returns the value of BuildPullRequests.
+func (s *ProviderSettings) GetBuildPullRequests() OptBool {
+	return s.BuildPullRequests
+}
+
+// GetPullRequestBranchFilterEnabled returns the value of PullRequestBranchFilterEnabled.
+func (s *ProviderSettings) GetPullRequestBranchFilterEnabled() OptBool {
+	return s.PullRequestBranchFilterEnabled
+}
+
+// GetSkipBuildsForExistingCommits returns the value of SkipBuildsForExistingCommits.
+func (s *ProviderSettings) GetSkipBuildsForExistingCommits() OptBool {
+	return s.SkipBuildsForExistingCommits
+}
+
+// GetSkipPullRequestBuildsForExistingCommits returns the value of SkipPullRequestBuildsForExistingCommits.
+func (s *ProviderSettings) GetSkipPullRequestBuildsForExistingCommits() OptBool {
+	return s.SkipPullRequestBuildsForExistingCommits
+}
+
+// GetBuildPullRequestReadyForReview returns the value of BuildPullRequestReadyForReview.
+func (s *ProviderSettings) GetBuildPullRequestReadyForReview() OptBool {
+	return s.BuildPullRequestReadyForReview
+}
+
+// GetBuildPullRequestLabelsChanged returns the value of BuildPullRequestLabelsChanged.
+func (s *ProviderSettings) GetBuildPullRequestLabelsChanged() OptBool {
+	return s.BuildPullRequestLabelsChanged
+}
+
+// GetBuildPullRequestForks returns the value of BuildPullRequestForks.
+func (s *ProviderSettings) GetBuildPullRequestForks() OptBool {
+	return s.BuildPullRequestForks
+}
+
+// GetPrefixPullRequestForkBranchNames returns the value of PrefixPullRequestForkBranchNames.
+func (s *ProviderSettings) GetPrefixPullRequestForkBranchNames() OptBool {
+	return s.PrefixPullRequestForkBranchNames
+}
+
+// GetBuildBranches returns the value of BuildBranches.
+func (s *ProviderSettings) GetBuildBranches() OptBool {
+	return s.BuildBranches
+}
+
+// GetBuildTags returns the value of BuildTags.
+func (s *ProviderSettings) GetBuildTags() OptBool {
+	return s.BuildTags
+}
+
+// GetCancelDeletedBranchBuilds returns the value of CancelDeletedBranchBuilds.
+func (s *ProviderSettings) GetCancelDeletedBranchBuilds() OptBool {
+	return s.CancelDeletedBranchBuilds
+}
+
+// GetPublishCommitStatus returns the value of PublishCommitStatus.
+func (s *ProviderSettings) GetPublishCommitStatus() OptBool {
+	return s.PublishCommitStatus
+}
+
+// GetPublishCommitStatusPerStep returns the value of PublishCommitStatusPerStep.
+func (s *ProviderSettings) GetPublishCommitStatusPerStep() OptBool {
+	return s.PublishCommitStatusPerStep
+}
+
+// GetSeparatePullRequestStatuses returns the value of SeparatePullRequestStatuses.
+func (s *ProviderSettings) GetSeparatePullRequestStatuses() OptBool {
+	return s.SeparatePullRequestStatuses
+}
+
+// GetPublishBlockedAsPending returns the value of PublishBlockedAsPending.
+func (s *ProviderSettings) GetPublishBlockedAsPending() OptBool {
+	return s.PublishBlockedAsPending
+}
+
+// GetUseStepKeyAsCommitStatus returns the value of UseStepKeyAsCommitStatus.
+func (s *ProviderSettings) GetUseStepKeyAsCommitStatus() OptBool {
+	return s.UseStepKeyAsCommitStatus
+}
+
+// GetFilterEnabled returns the value of FilterEnabled.
+func (s *ProviderSettings) GetFilterEnabled() OptBool {
+	return s.FilterEnabled
+}
+
+// GetRepository returns the value of Repository.
+func (s *ProviderSettings) GetRepository() OptString {
+	return s.Repository
+}
+
+// GetFilterCondition returns the value of FilterCondition.
+func (s *ProviderSettings) GetFilterCondition() OptString {
+	return s.FilterCondition
+}
+
+// GetIgnoreDefaultBranchPullRequests returns the value of IgnoreDefaultBranchPullRequests.
+func (s *ProviderSettings) GetIgnoreDefaultBranchPullRequests() OptBool {
+	return s.IgnoreDefaultBranchPullRequests
+}
+
+// GetPullRequestBranchFilterConfiguration returns the value of PullRequestBranchFilterConfiguration.
+func (s *ProviderSettings) GetPullRequestBranchFilterConfiguration() OptString {
+	return s.PullRequestBranchFilterConfiguration
+}
+
+// GetBuildPullRequestMerge returns the value of BuildPullRequestMerge.
+func (s *ProviderSettings) GetBuildPullRequestMerge() OptBool {
+	return s.BuildPullRequestMerge
+}
+
+// GetBuildPullRequestBaseBranchChanged returns the value of BuildPullRequestBaseBranchChanged.
+func (s *ProviderSettings) GetBuildPullRequestBaseBranchChanged() OptBool {
+	return s.BuildPullRequestBaseBranchChanged
+}
+
+// GetBuildPullRequestReopened returns the value of BuildPullRequestReopened.
+func (s *ProviderSettings) GetBuildPullRequestReopened() OptBool {
+	return s.BuildPullRequestReopened
+}
+
+// GetBuildPullRequestEdited returns the value of BuildPullRequestEdited.
+func (s *ProviderSettings) GetBuildPullRequestEdited() OptBool {
+	return s.BuildPullRequestEdited
+}
+
+// GetBuildPullRequestReviewSubmitted returns the value of BuildPullRequestReviewSubmitted.
+func (s *ProviderSettings) GetBuildPullRequestReviewSubmitted() OptBool {
+	return s.BuildPullRequestReviewSubmitted
+}
+
+// GetPublishGitNotes returns the value of PublishGitNotes.
+func (s *ProviderSettings) GetPublishGitNotes() OptBool {
+	return s.PublishGitNotes
+}
+
+// GetBuildPullRequestStacks returns the value of BuildPullRequestStacks.
+func (s *ProviderSettings) GetBuildPullRequestStacks() OptBool {
+	return s.BuildPullRequestStacks
+}
+
+// GetBuildPullRequestConvertedToDraft returns the value of BuildPullRequestConvertedToDraft.
+func (s *ProviderSettings) GetBuildPullRequestConvertedToDraft() OptBool {
+	return s.BuildPullRequestConvertedToDraft
+}
+
+// GetBuildPullRequestReviewRequested returns the value of BuildPullRequestReviewRequested.
+func (s *ProviderSettings) GetBuildPullRequestReviewRequested() OptBool {
+	return s.BuildPullRequestReviewRequested
+}
+
+// GetBuildCheckRunCompleted returns the value of BuildCheckRunCompleted.
+func (s *ProviderSettings) GetBuildCheckRunCompleted() OptBool {
+	return s.BuildCheckRunCompleted
+}
+
+// GetBuildPullRequestReviewDismissed returns the value of BuildPullRequestReviewDismissed.
+func (s *ProviderSettings) GetBuildPullRequestReviewDismissed() OptBool {
+	return s.BuildPullRequestReviewDismissed
+}
+
+// GetBuildReleasePublished returns the value of BuildReleasePublished.
+func (s *ProviderSettings) GetBuildReleasePublished() OptBool {
+	return s.BuildReleasePublished
+}
+
+// GetBuildReleaseCreated returns the value of BuildReleaseCreated.
+func (s *ProviderSettings) GetBuildReleaseCreated() OptBool {
+	return s.BuildReleaseCreated
+}
+
+// GetBuildReleaseReleased returns the value of BuildReleaseReleased.
+func (s *ProviderSettings) GetBuildReleaseReleased() OptBool {
+	return s.BuildReleaseReleased
+}
+
+// GetBuildIssueCommentCreated returns the value of BuildIssueCommentCreated.
+func (s *ProviderSettings) GetBuildIssueCommentCreated() OptBool {
+	return s.BuildIssueCommentCreated
+}
+
+// GetIssueCommentCommandWord returns the value of IssueCommentCommandWord.
+func (s *ProviderSettings) GetIssueCommentCommandWord() OptNilString {
+	return s.IssueCommentCommandWord
+}
+
+// GetBuildDeploymentStatusCreated returns the value of BuildDeploymentStatusCreated.
+func (s *ProviderSettings) GetBuildDeploymentStatusCreated() OptBool {
+	return s.BuildDeploymentStatusCreated
+}
+
+// GetBuildPullRequestReviewCommentCreated returns the value of BuildPullRequestReviewCommentCreated.
+func (s *ProviderSettings) GetBuildPullRequestReviewCommentCreated() OptBool {
+	return s.BuildPullRequestReviewCommentCreated
+}
+
+// GetReviewCommentCommandWord returns the value of ReviewCommentCommandWord.
+func (s *ProviderSettings) GetReviewCommentCommandWord() OptNilString {
+	return s.ReviewCommentCommandWord
+}
+
+// GetReviewCommentMatchMode returns the value of ReviewCommentMatchMode.
+func (s *ProviderSettings) GetReviewCommentMatchMode() OptProviderSettingsReviewCommentMatchMode {
+	return s.ReviewCommentMatchMode
+}
+
+// GetIssueCommentMatchMode returns the value of IssueCommentMatchMode.
+func (s *ProviderSettings) GetIssueCommentMatchMode() OptProviderSettingsIssueCommentMatchMode {
+	return s.IssueCommentMatchMode
+}
+
+// GetBuildPullRequestDequeued returns the value of BuildPullRequestDequeued.
+func (s *ProviderSettings) GetBuildPullRequestDequeued() OptBool {
+	return s.BuildPullRequestDequeued
+}
+
+// GetBuildCreateEvent returns the value of BuildCreateEvent.
+func (s *ProviderSettings) GetBuildCreateEvent() OptBool {
+	return s.BuildCreateEvent
+}
+
+// GetBuildMergeGroupChecksRequested returns the value of BuildMergeGroupChecksRequested.
+func (s *ProviderSettings) GetBuildMergeGroupChecksRequested() OptBool {
+	return s.BuildMergeGroupChecksRequested
+}
+
+// GetCancelWhenMergeGroupDestroyed returns the value of CancelWhenMergeGroupDestroyed.
+func (s *ProviderSettings) GetCancelWhenMergeGroupDestroyed() OptBool {
+	return s.CancelWhenMergeGroupDestroyed
+}
+
+// GetUseMergeGroupBaseCommitForGitDiffBase returns the value of UseMergeGroupBaseCommitForGitDiffBase.
+func (s *ProviderSettings) GetUseMergeGroupBaseCommitForGitDiffBase() OptBool {
+	return s.UseMergeGroupBaseCommitForGitDiffBase
+}
+
+// GetBuildPullRequestMergeCommits returns the value of BuildPullRequestMergeCommits.
+func (s *ProviderSettings) GetBuildPullRequestMergeCommits() OptBool {
+	return s.BuildPullRequestMergeCommits
+}
+
+// GetSkipBuildsForClosedPullRequests returns the value of SkipBuildsForClosedPullRequests.
+func (s *ProviderSettings) GetSkipBuildsForClosedPullRequests() OptBool {
+	return s.SkipBuildsForClosedPullRequests
+}
+
+// GetPreventCustomStatusesFromUsingBuildkitePrefix returns the value of PreventCustomStatusesFromUsingBuildkitePrefix.
+func (s *ProviderSettings) GetPreventCustomStatusesFromUsingBuildkitePrefix() OptBool {
+	return s.PreventCustomStatusesFromUsingBuildkitePrefix
+}
+
+// GetCommitStatusPaused returns the value of CommitStatusPaused.
+func (s *ProviderSettings) GetCommitStatusPaused() OptBool {
+	return s.CommitStatusPaused
+}
+
+// GetCommitStatusError returns the value of CommitStatusError.
+func (s *ProviderSettings) GetCommitStatusError() OptString {
+	return s.CommitStatusError
+}
+
+// GetCommitStatusErrorAt returns the value of CommitStatusErrorAt.
+func (s *ProviderSettings) GetCommitStatusErrorAt() OptString {
+	return s.CommitStatusErrorAt
+}
+
+// GetGithubWorkflowAccessTokensEnabled returns the value of GithubWorkflowAccessTokensEnabled.
+func (s *ProviderSettings) GetGithubWorkflowAccessTokensEnabled() OptBool {
+	return s.GithubWorkflowAccessTokensEnabled
+}
+
+// GetBuildIssues returns the value of BuildIssues.
+func (s *ProviderSettings) GetBuildIssues() OptBool {
+	return s.BuildIssues
+}
+
+// SetTriggerMode sets the value of TriggerMode.
+func (s *ProviderSettings) SetTriggerMode(val OptProviderSettingsTriggerMode) {
+	s.TriggerMode = val
+}
+
+// SetBuildPullRequests sets the value of BuildPullRequests.
+func (s *ProviderSettings) SetBuildPullRequests(val OptBool) {
+	s.BuildPullRequests = val
+}
+
+// SetPullRequestBranchFilterEnabled sets the value of PullRequestBranchFilterEnabled.
+func (s *ProviderSettings) SetPullRequestBranchFilterEnabled(val OptBool) {
+	s.PullRequestBranchFilterEnabled = val
+}
+
+// SetSkipBuildsForExistingCommits sets the value of SkipBuildsForExistingCommits.
+func (s *ProviderSettings) SetSkipBuildsForExistingCommits(val OptBool) {
+	s.SkipBuildsForExistingCommits = val
+}
+
+// SetSkipPullRequestBuildsForExistingCommits sets the value of SkipPullRequestBuildsForExistingCommits.
+func (s *ProviderSettings) SetSkipPullRequestBuildsForExistingCommits(val OptBool) {
+	s.SkipPullRequestBuildsForExistingCommits = val
+}
+
+// SetBuildPullRequestReadyForReview sets the value of BuildPullRequestReadyForReview.
+func (s *ProviderSettings) SetBuildPullRequestReadyForReview(val OptBool) {
+	s.BuildPullRequestReadyForReview = val
+}
+
+// SetBuildPullRequestLabelsChanged sets the value of BuildPullRequestLabelsChanged.
+func (s *ProviderSettings) SetBuildPullRequestLabelsChanged(val OptBool) {
+	s.BuildPullRequestLabelsChanged = val
+}
+
+// SetBuildPullRequestForks sets the value of BuildPullRequestForks.
+func (s *ProviderSettings) SetBuildPullRequestForks(val OptBool) {
+	s.BuildPullRequestForks = val
+}
+
+// SetPrefixPullRequestForkBranchNames sets the value of PrefixPullRequestForkBranchNames.
+func (s *ProviderSettings) SetPrefixPullRequestForkBranchNames(val OptBool) {
+	s.PrefixPullRequestForkBranchNames = val
+}
+
+// SetBuildBranches sets the value of BuildBranches.
+func (s *ProviderSettings) SetBuildBranches(val OptBool) {
+	s.BuildBranches = val
+}
+
+// SetBuildTags sets the value of BuildTags.
+func (s *ProviderSettings) SetBuildTags(val OptBool) {
+	s.BuildTags = val
+}
+
+// SetCancelDeletedBranchBuilds sets the value of CancelDeletedBranchBuilds.
+func (s *ProviderSettings) SetCancelDeletedBranchBuilds(val OptBool) {
+	s.CancelDeletedBranchBuilds = val
+}
+
+// SetPublishCommitStatus sets the value of PublishCommitStatus.
+func (s *ProviderSettings) SetPublishCommitStatus(val OptBool) {
+	s.PublishCommitStatus = val
+}
+
+// SetPublishCommitStatusPerStep sets the value of PublishCommitStatusPerStep.
+func (s *ProviderSettings) SetPublishCommitStatusPerStep(val OptBool) {
+	s.PublishCommitStatusPerStep = val
+}
+
+// SetSeparatePullRequestStatuses sets the value of SeparatePullRequestStatuses.
+func (s *ProviderSettings) SetSeparatePullRequestStatuses(val OptBool) {
+	s.SeparatePullRequestStatuses = val
+}
+
+// SetPublishBlockedAsPending sets the value of PublishBlockedAsPending.
+func (s *ProviderSettings) SetPublishBlockedAsPending(val OptBool) {
+	s.PublishBlockedAsPending = val
+}
+
+// SetUseStepKeyAsCommitStatus sets the value of UseStepKeyAsCommitStatus.
+func (s *ProviderSettings) SetUseStepKeyAsCommitStatus(val OptBool) {
+	s.UseStepKeyAsCommitStatus = val
+}
+
+// SetFilterEnabled sets the value of FilterEnabled.
+func (s *ProviderSettings) SetFilterEnabled(val OptBool) {
+	s.FilterEnabled = val
+}
+
+// SetRepository sets the value of Repository.
+func (s *ProviderSettings) SetRepository(val OptString) {
+	s.Repository = val
+}
+
+// SetFilterCondition sets the value of FilterCondition.
+func (s *ProviderSettings) SetFilterCondition(val OptString) {
+	s.FilterCondition = val
+}
+
+// SetIgnoreDefaultBranchPullRequests sets the value of IgnoreDefaultBranchPullRequests.
+func (s *ProviderSettings) SetIgnoreDefaultBranchPullRequests(val OptBool) {
+	s.IgnoreDefaultBranchPullRequests = val
+}
+
+// SetPullRequestBranchFilterConfiguration sets the value of PullRequestBranchFilterConfiguration.
+func (s *ProviderSettings) SetPullRequestBranchFilterConfiguration(val OptString) {
+	s.PullRequestBranchFilterConfiguration = val
+}
+
+// SetBuildPullRequestMerge sets the value of BuildPullRequestMerge.
+func (s *ProviderSettings) SetBuildPullRequestMerge(val OptBool) {
+	s.BuildPullRequestMerge = val
+}
+
+// SetBuildPullRequestBaseBranchChanged sets the value of BuildPullRequestBaseBranchChanged.
+func (s *ProviderSettings) SetBuildPullRequestBaseBranchChanged(val OptBool) {
+	s.BuildPullRequestBaseBranchChanged = val
+}
+
+// SetBuildPullRequestReopened sets the value of BuildPullRequestReopened.
+func (s *ProviderSettings) SetBuildPullRequestReopened(val OptBool) {
+	s.BuildPullRequestReopened = val
+}
+
+// SetBuildPullRequestEdited sets the value of BuildPullRequestEdited.
+func (s *ProviderSettings) SetBuildPullRequestEdited(val OptBool) {
+	s.BuildPullRequestEdited = val
+}
+
+// SetBuildPullRequestReviewSubmitted sets the value of BuildPullRequestReviewSubmitted.
+func (s *ProviderSettings) SetBuildPullRequestReviewSubmitted(val OptBool) {
+	s.BuildPullRequestReviewSubmitted = val
+}
+
+// SetPublishGitNotes sets the value of PublishGitNotes.
+func (s *ProviderSettings) SetPublishGitNotes(val OptBool) {
+	s.PublishGitNotes = val
+}
+
+// SetBuildPullRequestStacks sets the value of BuildPullRequestStacks.
+func (s *ProviderSettings) SetBuildPullRequestStacks(val OptBool) {
+	s.BuildPullRequestStacks = val
+}
+
+// SetBuildPullRequestConvertedToDraft sets the value of BuildPullRequestConvertedToDraft.
+func (s *ProviderSettings) SetBuildPullRequestConvertedToDraft(val OptBool) {
+	s.BuildPullRequestConvertedToDraft = val
+}
+
+// SetBuildPullRequestReviewRequested sets the value of BuildPullRequestReviewRequested.
+func (s *ProviderSettings) SetBuildPullRequestReviewRequested(val OptBool) {
+	s.BuildPullRequestReviewRequested = val
+}
+
+// SetBuildCheckRunCompleted sets the value of BuildCheckRunCompleted.
+func (s *ProviderSettings) SetBuildCheckRunCompleted(val OptBool) {
+	s.BuildCheckRunCompleted = val
+}
+
+// SetBuildPullRequestReviewDismissed sets the value of BuildPullRequestReviewDismissed.
+func (s *ProviderSettings) SetBuildPullRequestReviewDismissed(val OptBool) {
+	s.BuildPullRequestReviewDismissed = val
+}
+
+// SetBuildReleasePublished sets the value of BuildReleasePublished.
+func (s *ProviderSettings) SetBuildReleasePublished(val OptBool) {
+	s.BuildReleasePublished = val
+}
+
+// SetBuildReleaseCreated sets the value of BuildReleaseCreated.
+func (s *ProviderSettings) SetBuildReleaseCreated(val OptBool) {
+	s.BuildReleaseCreated = val
+}
+
+// SetBuildReleaseReleased sets the value of BuildReleaseReleased.
+func (s *ProviderSettings) SetBuildReleaseReleased(val OptBool) {
+	s.BuildReleaseReleased = val
+}
+
+// SetBuildIssueCommentCreated sets the value of BuildIssueCommentCreated.
+func (s *ProviderSettings) SetBuildIssueCommentCreated(val OptBool) {
+	s.BuildIssueCommentCreated = val
+}
+
+// SetIssueCommentCommandWord sets the value of IssueCommentCommandWord.
+func (s *ProviderSettings) SetIssueCommentCommandWord(val OptNilString) {
+	s.IssueCommentCommandWord = val
+}
+
+// SetBuildDeploymentStatusCreated sets the value of BuildDeploymentStatusCreated.
+func (s *ProviderSettings) SetBuildDeploymentStatusCreated(val OptBool) {
+	s.BuildDeploymentStatusCreated = val
+}
+
+// SetBuildPullRequestReviewCommentCreated sets the value of BuildPullRequestReviewCommentCreated.
+func (s *ProviderSettings) SetBuildPullRequestReviewCommentCreated(val OptBool) {
+	s.BuildPullRequestReviewCommentCreated = val
+}
+
+// SetReviewCommentCommandWord sets the value of ReviewCommentCommandWord.
+func (s *ProviderSettings) SetReviewCommentCommandWord(val OptNilString) {
+	s.ReviewCommentCommandWord = val
+}
+
+// SetReviewCommentMatchMode sets the value of ReviewCommentMatchMode.
+func (s *ProviderSettings) SetReviewCommentMatchMode(val OptProviderSettingsReviewCommentMatchMode) {
+	s.ReviewCommentMatchMode = val
+}
+
+// SetIssueCommentMatchMode sets the value of IssueCommentMatchMode.
+func (s *ProviderSettings) SetIssueCommentMatchMode(val OptProviderSettingsIssueCommentMatchMode) {
+	s.IssueCommentMatchMode = val
+}
+
+// SetBuildPullRequestDequeued sets the value of BuildPullRequestDequeued.
+func (s *ProviderSettings) SetBuildPullRequestDequeued(val OptBool) {
+	s.BuildPullRequestDequeued = val
+}
+
+// SetBuildCreateEvent sets the value of BuildCreateEvent.
+func (s *ProviderSettings) SetBuildCreateEvent(val OptBool) {
+	s.BuildCreateEvent = val
+}
+
+// SetBuildMergeGroupChecksRequested sets the value of BuildMergeGroupChecksRequested.
+func (s *ProviderSettings) SetBuildMergeGroupChecksRequested(val OptBool) {
+	s.BuildMergeGroupChecksRequested = val
+}
+
+// SetCancelWhenMergeGroupDestroyed sets the value of CancelWhenMergeGroupDestroyed.
+func (s *ProviderSettings) SetCancelWhenMergeGroupDestroyed(val OptBool) {
+	s.CancelWhenMergeGroupDestroyed = val
+}
+
+// SetUseMergeGroupBaseCommitForGitDiffBase sets the value of UseMergeGroupBaseCommitForGitDiffBase.
+func (s *ProviderSettings) SetUseMergeGroupBaseCommitForGitDiffBase(val OptBool) {
+	s.UseMergeGroupBaseCommitForGitDiffBase = val
+}
+
+// SetBuildPullRequestMergeCommits sets the value of BuildPullRequestMergeCommits.
+func (s *ProviderSettings) SetBuildPullRequestMergeCommits(val OptBool) {
+	s.BuildPullRequestMergeCommits = val
+}
+
+// SetSkipBuildsForClosedPullRequests sets the value of SkipBuildsForClosedPullRequests.
+func (s *ProviderSettings) SetSkipBuildsForClosedPullRequests(val OptBool) {
+	s.SkipBuildsForClosedPullRequests = val
+}
+
+// SetPreventCustomStatusesFromUsingBuildkitePrefix sets the value of PreventCustomStatusesFromUsingBuildkitePrefix.
+func (s *ProviderSettings) SetPreventCustomStatusesFromUsingBuildkitePrefix(val OptBool) {
+	s.PreventCustomStatusesFromUsingBuildkitePrefix = val
+}
+
+// SetCommitStatusPaused sets the value of CommitStatusPaused.
+func (s *ProviderSettings) SetCommitStatusPaused(val OptBool) {
+	s.CommitStatusPaused = val
+}
+
+// SetCommitStatusError sets the value of CommitStatusError.
+func (s *ProviderSettings) SetCommitStatusError(val OptString) {
+	s.CommitStatusError = val
+}
+
+// SetCommitStatusErrorAt sets the value of CommitStatusErrorAt.
+func (s *ProviderSettings) SetCommitStatusErrorAt(val OptString) {
+	s.CommitStatusErrorAt = val
+}
+
+// SetGithubWorkflowAccessTokensEnabled sets the value of GithubWorkflowAccessTokensEnabled.
+func (s *ProviderSettings) SetGithubWorkflowAccessTokensEnabled(val OptBool) {
+	s.GithubWorkflowAccessTokensEnabled = val
+}
+
+// SetBuildIssues sets the value of BuildIssues.
+func (s *ProviderSettings) SetBuildIssues(val OptBool) {
+	s.BuildIssues = val
+}
+
+type ProviderSettingsIssueCommentMatchMode string
+
+const (
+	ProviderSettingsIssueCommentMatchModeExact    ProviderSettingsIssueCommentMatchMode = "exact"
+	ProviderSettingsIssueCommentMatchModeContains ProviderSettingsIssueCommentMatchMode = "contains"
+)
+
+// AllValues returns all ProviderSettingsIssueCommentMatchMode values.
+func (ProviderSettingsIssueCommentMatchMode) AllValues() []ProviderSettingsIssueCommentMatchMode {
+	return []ProviderSettingsIssueCommentMatchMode{
+		ProviderSettingsIssueCommentMatchModeExact,
+		ProviderSettingsIssueCommentMatchModeContains,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ProviderSettingsIssueCommentMatchMode) MarshalText() ([]byte, error) {
+	switch s {
+	case ProviderSettingsIssueCommentMatchModeExact:
+		return []byte(s), nil
+	case ProviderSettingsIssueCommentMatchModeContains:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ProviderSettingsIssueCommentMatchMode) UnmarshalText(data []byte) error {
+	switch ProviderSettingsIssueCommentMatchMode(data) {
+	case ProviderSettingsIssueCommentMatchModeExact:
+		*s = ProviderSettingsIssueCommentMatchModeExact
+		return nil
+	case ProviderSettingsIssueCommentMatchModeContains:
+		*s = ProviderSettingsIssueCommentMatchModeContains
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ProviderSettingsReviewCommentMatchMode string
+
+const (
+	ProviderSettingsReviewCommentMatchModeExact    ProviderSettingsReviewCommentMatchMode = "exact"
+	ProviderSettingsReviewCommentMatchModeContains ProviderSettingsReviewCommentMatchMode = "contains"
+)
+
+// AllValues returns all ProviderSettingsReviewCommentMatchMode values.
+func (ProviderSettingsReviewCommentMatchMode) AllValues() []ProviderSettingsReviewCommentMatchMode {
+	return []ProviderSettingsReviewCommentMatchMode{
+		ProviderSettingsReviewCommentMatchModeExact,
+		ProviderSettingsReviewCommentMatchModeContains,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ProviderSettingsReviewCommentMatchMode) MarshalText() ([]byte, error) {
+	switch s {
+	case ProviderSettingsReviewCommentMatchModeExact:
+		return []byte(s), nil
+	case ProviderSettingsReviewCommentMatchModeContains:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ProviderSettingsReviewCommentMatchMode) UnmarshalText(data []byte) error {
+	switch ProviderSettingsReviewCommentMatchMode(data) {
+	case ProviderSettingsReviewCommentMatchModeExact:
+		*s = ProviderSettingsReviewCommentMatchModeExact
+		return nil
+	case ProviderSettingsReviewCommentMatchModeContains:
+		*s = ProviderSettingsReviewCommentMatchModeContains
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ProviderSettingsTriggerMode string
+
+const (
+	ProviderSettingsTriggerModeCode       ProviderSettingsTriggerMode = "code"
+	ProviderSettingsTriggerModeDeployment ProviderSettingsTriggerMode = "deployment"
+	ProviderSettingsTriggerModeFork       ProviderSettingsTriggerMode = "fork"
+	ProviderSettingsTriggerModeNone       ProviderSettingsTriggerMode = "none"
+)
+
+// AllValues returns all ProviderSettingsTriggerMode values.
+func (ProviderSettingsTriggerMode) AllValues() []ProviderSettingsTriggerMode {
+	return []ProviderSettingsTriggerMode{
+		ProviderSettingsTriggerModeCode,
+		ProviderSettingsTriggerModeDeployment,
+		ProviderSettingsTriggerModeFork,
+		ProviderSettingsTriggerModeNone,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ProviderSettingsTriggerMode) MarshalText() ([]byte, error) {
+	switch s {
+	case ProviderSettingsTriggerModeCode:
+		return []byte(s), nil
+	case ProviderSettingsTriggerModeDeployment:
+		return []byte(s), nil
+	case ProviderSettingsTriggerModeFork:
+		return []byte(s), nil
+	case ProviderSettingsTriggerModeNone:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ProviderSettingsTriggerMode) UnmarshalText(data []byte) error {
+	switch ProviderSettingsTriggerMode(data) {
+	case ProviderSettingsTriggerModeCode:
+		*s = ProviderSettingsTriggerModeCode
+		return nil
+	case ProviderSettingsTriggerModeDeployment:
+		*s = ProviderSettingsTriggerModeDeployment
+		return nil
+	case ProviderSettingsTriggerModeFork:
+		*s = ProviderSettingsTriggerModeFork
+		return nil
+	case ProviderSettingsTriggerModeNone:
+		*s = ProviderSettingsTriggerModeNone
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/Queue
+type Queue struct {
+	ID                 string                     `json:"id"`
+	GraphqlID          string                     `json:"graphql_id"`
+	Key                string                     `json:"key"`
+	Description        NilString                  `json:"description"`
+	URL                string                     `json:"url"`
+	WebURL             string                     `json:"web_url"`
+	ClusterURL         string                     `json:"cluster_url"`
+	RetryAgentAffinity OptQueueRetryAgentAffinity `json:"retry_agent_affinity"`
+	DispatchPaused     bool                       `json:"dispatch_paused"`
+	DispatchPausedBy   NilUser                    `json:"dispatch_paused_by"`
+	DispatchPausedAt   NilString                  `json:"dispatch_paused_at"`
+	DispatchPausedNote NilString                  `json:"dispatch_paused_note"`
+	UseGithubAppToken  OptBool                    `json:"use_github_app_token"`
+	CreatedAt          string                     `json:"created_at"`
+	CreatedBy          User                       `json:"created_by"`
+	Hosted             OptBool                    `json:"hosted"`
+	HostedAgents       OptHostedAgents            `json:"hosted_agents"`
+}
+
+// GetID returns the value of ID.
+func (s *Queue) GetID() string {
+	return s.ID
+}
+
+// GetGraphqlID returns the value of GraphqlID.
+func (s *Queue) GetGraphqlID() string {
+	return s.GraphqlID
+}
+
+// GetKey returns the value of Key.
+func (s *Queue) GetKey() string {
+	return s.Key
+}
+
+// GetDescription returns the value of Description.
+func (s *Queue) GetDescription() NilString {
+	return s.Description
+}
+
+// GetURL returns the value of URL.
+func (s *Queue) GetURL() string {
+	return s.URL
+}
+
+// GetWebURL returns the value of WebURL.
+func (s *Queue) GetWebURL() string {
+	return s.WebURL
+}
+
+// GetClusterURL returns the value of ClusterURL.
+func (s *Queue) GetClusterURL() string {
+	return s.ClusterURL
+}
+
+// GetRetryAgentAffinity returns the value of RetryAgentAffinity.
+func (s *Queue) GetRetryAgentAffinity() OptQueueRetryAgentAffinity {
+	return s.RetryAgentAffinity
+}
+
+// GetDispatchPaused returns the value of DispatchPaused.
+func (s *Queue) GetDispatchPaused() bool {
+	return s.DispatchPaused
+}
+
+// GetDispatchPausedBy returns the value of DispatchPausedBy.
+func (s *Queue) GetDispatchPausedBy() NilUser {
+	return s.DispatchPausedBy
+}
+
+// GetDispatchPausedAt returns the value of DispatchPausedAt.
+func (s *Queue) GetDispatchPausedAt() NilString {
+	return s.DispatchPausedAt
+}
+
+// GetDispatchPausedNote returns the value of DispatchPausedNote.
+func (s *Queue) GetDispatchPausedNote() NilString {
+	return s.DispatchPausedNote
+}
+
+// GetUseGithubAppToken returns the value of UseGithubAppToken.
+func (s *Queue) GetUseGithubAppToken() OptBool {
+	return s.UseGithubAppToken
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Queue) GetCreatedAt() string {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *Queue) GetCreatedBy() User {
+	return s.CreatedBy
+}
+
+// GetHosted returns the value of Hosted.
+func (s *Queue) GetHosted() OptBool {
+	return s.Hosted
+}
+
+// GetHostedAgents returns the value of HostedAgents.
+func (s *Queue) GetHostedAgents() OptHostedAgents {
+	return s.HostedAgents
+}
+
+// SetID sets the value of ID.
+func (s *Queue) SetID(val string) {
+	s.ID = val
+}
+
+// SetGraphqlID sets the value of GraphqlID.
+func (s *Queue) SetGraphqlID(val string) {
+	s.GraphqlID = val
+}
+
+// SetKey sets the value of Key.
+func (s *Queue) SetKey(val string) {
+	s.Key = val
+}
+
+// SetDescription sets the value of Description.
+func (s *Queue) SetDescription(val NilString) {
+	s.Description = val
+}
+
+// SetURL sets the value of URL.
+func (s *Queue) SetURL(val string) {
+	s.URL = val
+}
+
+// SetWebURL sets the value of WebURL.
+func (s *Queue) SetWebURL(val string) {
+	s.WebURL = val
+}
+
+// SetClusterURL sets the value of ClusterURL.
+func (s *Queue) SetClusterURL(val string) {
+	s.ClusterURL = val
+}
+
+// SetRetryAgentAffinity sets the value of RetryAgentAffinity.
+func (s *Queue) SetRetryAgentAffinity(val OptQueueRetryAgentAffinity) {
+	s.RetryAgentAffinity = val
+}
+
+// SetDispatchPaused sets the value of DispatchPaused.
+func (s *Queue) SetDispatchPaused(val bool) {
+	s.DispatchPaused = val
+}
+
+// SetDispatchPausedBy sets the value of DispatchPausedBy.
+func (s *Queue) SetDispatchPausedBy(val NilUser) {
+	s.DispatchPausedBy = val
+}
+
+// SetDispatchPausedAt sets the value of DispatchPausedAt.
+func (s *Queue) SetDispatchPausedAt(val NilString) {
+	s.DispatchPausedAt = val
+}
+
+// SetDispatchPausedNote sets the value of DispatchPausedNote.
+func (s *Queue) SetDispatchPausedNote(val NilString) {
+	s.DispatchPausedNote = val
+}
+
+// SetUseGithubAppToken sets the value of UseGithubAppToken.
+func (s *Queue) SetUseGithubAppToken(val OptBool) {
+	s.UseGithubAppToken = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Queue) SetCreatedAt(val string) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *Queue) SetCreatedBy(val User) {
+	s.CreatedBy = val
+}
+
+// SetHosted sets the value of Hosted.
+func (s *Queue) SetHosted(val OptBool) {
+	s.Hosted = val
+}
+
+// SetHostedAgents sets the value of HostedAgents.
+func (s *Queue) SetHostedAgents(val OptHostedAgents) {
+	s.HostedAgents = val
+}
+
+type QueueRetryAgentAffinity string
+
+const (
+	QueueRetryAgentAffinityPreferWarmest   QueueRetryAgentAffinity = "prefer-warmest"
+	QueueRetryAgentAffinityPreferDifferent QueueRetryAgentAffinity = "prefer-different"
+)
+
+// AllValues returns all QueueRetryAgentAffinity values.
+func (QueueRetryAgentAffinity) AllValues() []QueueRetryAgentAffinity {
+	return []QueueRetryAgentAffinity{
+		QueueRetryAgentAffinityPreferWarmest,
+		QueueRetryAgentAffinityPreferDifferent,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s QueueRetryAgentAffinity) MarshalText() ([]byte, error) {
+	switch s {
+	case QueueRetryAgentAffinityPreferWarmest:
+		return []byte(s), nil
+	case QueueRetryAgentAffinityPreferDifferent:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *QueueRetryAgentAffinity) UnmarshalText(data []byte) error {
+	switch QueueRetryAgentAffinity(data) {
+	case QueueRetryAgentAffinityPreferWarmest:
+		*s = QueueRetryAgentAffinityPreferWarmest
+		return nil
+	case QueueRetryAgentAffinityPreferDifferent:
+		*s = QueueRetryAgentAffinityPreferDifferent
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/TriggerStepBuild
+type TriggerStepBuild struct {
+	Message NilString              `json:"message"`
+	Branch  string                 `json:"branch"`
+	Commit  string                 `json:"commit"`
+	Env     NilTriggerStepBuildEnv `json:"env"`
+}
+
+// GetMessage returns the value of Message.
+func (s *TriggerStepBuild) GetMessage() NilString {
+	return s.Message
+}
+
+// GetBranch returns the value of Branch.
+func (s *TriggerStepBuild) GetBranch() string {
+	return s.Branch
+}
+
+// GetCommit returns the value of Commit.
+func (s *TriggerStepBuild) GetCommit() string {
+	return s.Commit
+}
+
+// GetEnv returns the value of Env.
+func (s *TriggerStepBuild) GetEnv() NilTriggerStepBuildEnv {
+	return s.Env
+}
+
+// SetMessage sets the value of Message.
+func (s *TriggerStepBuild) SetMessage(val NilString) {
+	s.Message = val
+}
+
+// SetBranch sets the value of Branch.
+func (s *TriggerStepBuild) SetBranch(val string) {
+	s.Branch = val
+}
+
+// SetCommit sets the value of Commit.
+func (s *TriggerStepBuild) SetCommit(val string) {
+	s.Commit = val
+}
+
+// SetEnv sets the value of Env.
+func (s *TriggerStepBuild) SetEnv(val NilTriggerStepBuildEnv) {
+	s.Env = val
+}
+
+type TriggerStepBuildEnv map[string]jx.Raw
+
+func (s *TriggerStepBuildEnv) init() TriggerStepBuildEnv {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
 }
 
 // Ref: #/components/schemas/User

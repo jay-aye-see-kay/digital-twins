@@ -20,6 +20,18 @@ type Handler interface {
 	//
 	// DELETE /v2/access-token
 	AccessTokenRevokeCurrentToken(ctx context.Context) error
+	// ClustersGetCluster implements clusters/get-cluster operation.
+	//
+	// Get a cluster.
+	//
+	// GET /v2/organizations/{org.slug}/clusters/{cluster.id}
+	ClustersGetCluster(ctx context.Context, params ClustersGetClusterParams) (*Cluster, error)
+	// ClustersListClusters implements clusters/list-clusters operation.
+	//
+	// List clusters.
+	//
+	// GET /v2/organizations/{org.slug}/clusters
+	ClustersListClusters(ctx context.Context, params ClustersListClustersParams) ([]Cluster, error)
 	// OrganizationsGetOrganization implements organizations/get-organization operation.
 	//
 	// Get an organization.
@@ -32,6 +44,78 @@ type Handler interface {
 	//
 	// GET /v2/organizations
 	OrganizationsListOrganizations(ctx context.Context) ([]Organization, error)
+	// PipelinesArchivePipeline implements pipelines/archive-pipeline operation.
+	//
+	// Archive a pipeline.
+	//
+	// POST /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/archive
+	PipelinesArchivePipeline(ctx context.Context, params PipelinesArchivePipelineParams) (*Pipeline, error)
+	// PipelinesCreatePipeline implements pipelines/create-pipeline operation.
+	//
+	// Create a YAML pipeline.
+	//
+	// POST /v2/organizations/{org.slug}/pipelines
+	PipelinesCreatePipeline(ctx context.Context, params PipelinesCreatePipelineParams) (*Pipeline, error)
+	// PipelinesDeletePipeline implements pipelines/delete-pipeline operation.
+	//
+	// Delete a pipeline.
+	//
+	// DELETE /v2/organizations/{org.slug}/pipelines/{pipeline.slug}
+	PipelinesDeletePipeline(ctx context.Context, params PipelinesDeletePipelineParams) error
+	// PipelinesGetPipeline implements pipelines/get-pipeline operation.
+	//
+	// Get a pipeline.
+	//
+	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}
+	PipelinesGetPipeline(ctx context.Context, params PipelinesGetPipelineParams) (*Pipeline, error)
+	// PipelinesListPipelines implements pipelines/list-pipelines operation.
+	//
+	// List pipelines.
+	//
+	// GET /v2/organizations/{org.slug}/pipelines
+	PipelinesListPipelines(ctx context.Context, params PipelinesListPipelinesParams) ([]Pipeline, error)
+	// PipelinesUnarchivePipeline implements pipelines/unarchive-pipeline operation.
+	//
+	// Unarchive a pipeline.
+	//
+	// POST /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/unarchive
+	PipelinesUnarchivePipeline(ctx context.Context, params PipelinesUnarchivePipelineParams) (*Pipeline, error)
+	// PipelinesUpdatePipeline implements pipelines/update-pipeline operation.
+	//
+	// Update a pipeline.
+	//
+	// PATCH /v2/organizations/{org.slug}/pipelines/{pipeline.slug}
+	PipelinesUpdatePipeline(ctx context.Context, params PipelinesUpdatePipelineParams) (*Pipeline, error)
+	// QueuesCreateQueue implements queues/create-queue operation.
+	//
+	// Create a self-hosted queue.
+	//
+	// POST /v2/organizations/{org.slug}/clusters/{cluster.id}/queues
+	QueuesCreateQueue(ctx context.Context, params QueuesCreateQueueParams) (*Queue, error)
+	// QueuesGetQueue implements queues/get-queue operation.
+	//
+	// Get a queue.
+	//
+	// GET /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}
+	QueuesGetQueue(ctx context.Context, params QueuesGetQueueParams) (*Queue, error)
+	// QueuesListQueues implements queues/list-queues operation.
+	//
+	// List queues.
+	//
+	// GET /v2/organizations/{org.slug}/clusters/{cluster.id}/queues
+	QueuesListQueues(ctx context.Context, params QueuesListQueuesParams) ([]Queue, error)
+	// QueuesPauseQueue implements queues/pause-queue operation.
+	//
+	// Pause a queue.
+	//
+	// POST /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}/pause_dispatch
+	QueuesPauseQueue(ctx context.Context, params QueuesPauseQueueParams) (*Queue, error)
+	// QueuesResumeQueue implements queues/resume-queue operation.
+	//
+	// Resume a paused queue.
+	//
+	// POST /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}/resume_dispatch
+	QueuesResumeQueue(ctx context.Context, params QueuesResumeQueueParams) (*Queue, error)
 	// UserGetCurrentUser implements user/get-current-user operation.
 	//
 	// Get the current user.

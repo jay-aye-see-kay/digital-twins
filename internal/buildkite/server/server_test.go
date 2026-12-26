@@ -56,6 +56,12 @@ func serve(t *testing.T, w *story.World, clk *clock.Clock) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return load(t, seed, clk)
+}
+
+// load is serve of a seed as it is saved.
+func load(t *testing.T, seed []byte, clk *clock.Clock) *fixture {
+	t.Helper()
 	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
 	if err != nil {
 		t.Fatal(err)
@@ -138,9 +144,24 @@ func read(t *testing.T, resp *http.Response) answer {
 // page of it lists.
 func (f *fixture) ask(operation, path, token string, status int) answer {
 	f.t.Helper()
+	return f.tell(operation, path, token, "", status)
+}
+
+// tell is ask with a body. One that is taken has to be one that the description has.
+func (f *fixture) tell(operation, path, token, body string, status int) answer {
+	f.t.Helper()
 	i := slices.IndexFunc(f.desc.Operations, func(op restdesc.Operation) bool { return op.ID == operation })
 	op := f.desc.Operations[i]
-	got := f.send(op.Method, path, "Bearer "+token, "")
+	got := f.send(op.Method, path, "Bearer "+token, body)
+	if schema := op.Body(); schema != nil && body != "" && status < http.StatusBadRequest {
+		var sent any
+		if err := json.Unmarshal([]byte(body), &sent); err != nil {
+			f.t.Fatalf("%s: %v in %s", operation, err, body)
+		}
+		for _, d := range f.desc.Check(schema, sent, nil) {
+			f.t.Errorf("%s: the body sent, %s", operation, d)
+		}
+	}
 	if got.status != status {
 		f.t.Fatalf("%s %s as %s: %d %s, want %d", op.Method, path, token, got.status, got.raw, status)
 	}
@@ -157,6 +178,12 @@ func (f *fixture) ask(operation, path, token string, status int) answer {
 		}
 		return got
 	}
+	if status == http.StatusNotImplemented { // which is no answer of Buildkite's
+		if refused := got.object(f.t); refused["operation"] != operation || refused["documentation_url"] == nil {
+			f.t.Errorf("%s: its refusal doesn't name it: %s", operation, got.raw)
+		}
+		return got
+	}
 	schema := f.desc.Answer(op, strconv.Itoa(status))
 	if schema == nil {
 		if status < http.StatusBadRequest {
@@ -164,11 +191,11 @@ func (f *fixture) ask(operation, path, token string, status int) answer {
 		}
 		schema = restdesc.Node{"$ref": "#/components/schemas/Error"}
 	}
-	var body any
-	if err := json.Unmarshal([]byte(got.raw), &body); err != nil {
+	var answered any
+	if err := json.Unmarshal([]byte(got.raw), &answered); err != nil {
 		f.t.Fatalf("%s: %v in %s", operation, err, got.raw)
 	}
-	for _, d := range f.desc.Check(schema, body, nil) {
+	for _, d := range f.desc.Check(schema, answered, nil) {
 		f.t.Errorf("%s: its answer's %s", operation, d)
 	}
 	return got

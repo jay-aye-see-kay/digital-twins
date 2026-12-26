@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/docpages"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
@@ -55,7 +57,7 @@ func everything(t *testing.T) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = tw.Close() })
-	h, err := New(tw.Clock(), tw.Reader(), tw.Limits(), tw.Writer(), "")
+	h, err := New(tw.Clock(), Readers{tw.Reader(), tw.Pipelines()}, tw.Limits(), tw.Writer(), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,6 +284,44 @@ func TestRepresentation(t *testing.T) {
 		change(o)
 		if got, err := represent[oas.AccessToken](o); !errors.Is(err, ErrRepresentation) {
 			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+}
+
+// TestProviderSettings: every setting of the description is one that a pipeline on
+// GitHub takes, or one of those that the page has for others or for answers alone.
+func TestProviderSettings(t *testing.T) {
+	t.Parallel()
+	const flag = "boolean"
+	shapes := bodies["pipelines/create-pipeline"].shape.fields["provider_settings"].fields
+	var refused []string
+	for _, name := range slices.Sorted(maps.Keys(shapes)) {
+		var value any = true
+		if s := shapes[name]; s.kind != flag {
+			value = "x"
+			if len(s.enum) > 0 {
+				value = s.enum[len(s.enum)-1]
+			}
+		}
+		_, refusals := pipedomain.PipelineCreated{
+			Name: "P", Repository: "git@github.com:a/b", Configuration: "steps: []",
+			ProviderSettings: pipedomain.Settings{name: value},
+		}.Resolve(pipedomain.Taken{})
+		for _, r := range refusals {
+			if !r.Twin {
+				t.Errorf("%s: %+v", name, r)
+			}
+			refused = append(refused, name)
+		}
+	}
+	if want := []string{
+		"build_pull_request_merge", "commit_status_error", "commit_status_error_at", "commit_status_paused", "publish_git_notes", "repository",
+	}; !slices.Equal(refused, want) {
+		t.Errorf("not taken: %v, want %v", refused, want)
+	}
+	for name := range pipedomain.DefaultSettings() {
+		if _, ok := shapes[name]; !ok {
+			t.Errorf("a default nobody describes: %s", name)
 		}
 	}
 }

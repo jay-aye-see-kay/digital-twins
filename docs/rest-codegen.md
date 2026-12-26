@@ -137,7 +137,7 @@ A [fault rule](faults.md) with no `method` counts a `HEAD`; one with `"method": 
     mise run gen      # refresh.sh (fetch and verify the pinned specs), then each generator whose inputs changed
     mise run -f gen   # every generator, changed or not (mise's flags go before the task name)
 
-- **Deterministic maps**: ogen encodes a schema's `additionalProperties` by ranging over a Go map, whose order is random, so one answer could be different bytes and ETags from read to read (an App's `permissions` beyond the five the description names). `go generate` runs `gen/sortmaps` after ogen, which rewrites each such loop in `oas_json_gen.go` to range over the sorted keys, and fails if a map loop is left unsorted.
+- **Deterministic maps**: ogen encodes a schema's `additionalProperties` by ranging over a Go map, whose order is random, so one answer could be different bytes and ETags from read to read (an App's `permissions` beyond the five the description names). `go generate` runs `internal/genfile/sortmaps` after ogen, for Buildkite's server too, which rewrites each such loop in `oas_json_gen.go` to range over the sorted keys, and fails if a map loop is left unsorted.
 - To implement an operation: add its row to the operations table (`internal/github/optable`, in its domain's file; `optable.go` says what each column means) and the fields of the schemas it returns to `fields.txt`, run `mise run gen`, and implement the method on the ogen `Handler` (`internal/github/rest/service.go`).
 - To move the spec pins: `specs/github/refresh.sh update`, then `mise run gen`, and review the diff of `openapi.json` and `routes_gen.go`.
 - `mise run verify` runs `gen` first, so the generated files can't drift from the pins and the operations table. The generator is byte-stable.
@@ -154,6 +154,7 @@ A [fault rule](faults.md) with no `method` counts a `HEAD`; one with `"method": 
 | `internal/github/optable/*.txt`, `internal/github/rest/fields.txt` | what is served |
 | `internal/github/rest/overlay.txt` | properties GitHub sends that its description lacks |
 | `internal/github/rest/gen/*.go`, `internal/genfile/*.go` | the trim, the route table and the omitted fields |
+| `internal/genfile/sortmaps/*.go` | the order of a map's keys |
 | `internal/github/rest/generate.go` | the `go:generate` lines and their flags |
 | `internal/github/rest/ogen.yml` | ogen's configuration |
 | `go.mod` | ogen's version, and Go's |

@@ -61,7 +61,7 @@ sources = [
   "specs/github/api.github.com.*.json",
   "internal/github/rest/generate.go",
   "internal/github/rest/gen/*.go",
-  "internal/github/rest/gen/sortmaps/*.go",
+  "internal/genfile/sortmaps/*.go",
   "internal/github/optable/*.go",
   "internal/github/optable/*.txt",
   "internal/github/rest/fields.txt",
@@ -117,6 +117,7 @@ run = [
 sources = [
   "go.mod",
   "internal/genfile/*.go",
+  "internal/genfile/sortmaps/*.go",
   "specs/buildkite/rest.yaml",
   "internal/buildkite/rest/generate.go",
   "internal/buildkite/rest/gen/*.go",
@@ -125,6 +126,7 @@ sources = [
   "internal/buildkite/rest/ogen.yml",
   "internal/buildkite/rest/openapi.json",
   "internal/buildkite/rest/routes_gen.go",
+  "internal/buildkite/rest/bodies_gen.go",
   "internal/buildkite/rest/oas/*.go",
 ]
 outputs = [".gen-stamps/buildkite"]

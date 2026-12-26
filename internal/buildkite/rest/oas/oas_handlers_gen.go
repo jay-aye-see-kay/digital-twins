@@ -158,6 +158,178 @@ func (s *Server) handleAccessTokenRevokeCurrentTokenRequest(args [0]string, args
 	}
 }
 
+// handleClustersGetClusterRequest handles clusters/get-cluster operation.
+//
+// Get a cluster.
+//
+// GET /v2/organizations/{org.slug}/clusters/{cluster.id}
+func (s *Server) handleClustersGetClusterRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ClustersGetClusterOperation,
+			ID:   "clusters/get-cluster",
+		}
+	)
+	params, err := decodeClustersGetClusterParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Cluster
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ClustersGetClusterOperation,
+			OperationSummary: "Get a cluster",
+			OperationID:      "clusters/get-cluster",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "cluster.id",
+					In:   "path",
+				}: params.ClusterID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ClustersGetClusterParams
+			Response = *Cluster
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackClustersGetClusterParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ClustersGetCluster(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ClustersGetCluster(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeClustersGetClusterResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleClustersListClustersRequest handles clusters/list-clusters operation.
+//
+// List clusters.
+//
+// GET /v2/organizations/{org.slug}/clusters
+func (s *Server) handleClustersListClustersRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ClustersListClustersOperation,
+			ID:   "clusters/list-clusters",
+		}
+	)
+	params, err := decodeClustersListClustersParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response []Cluster
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ClustersListClustersOperation,
+			OperationSummary: "List clusters",
+			OperationID:      "clusters/list-clusters",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ClustersListClustersParams
+			Response = []Cluster
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackClustersListClustersParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ClustersListClusters(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ClustersListClusters(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeClustersListClustersResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleOrganizationsGetOrganizationRequest handles organizations/get-organization operation.
 //
 // Get an organization.
@@ -299,6 +471,1066 @@ func (s *Server) handleOrganizationsListOrganizationsRequest(args [0]string, arg
 	}
 
 	if err := encodeOrganizationsListOrganizationsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePipelinesArchivePipelineRequest handles pipelines/archive-pipeline operation.
+//
+// Archive a pipeline.
+//
+// POST /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/archive
+func (s *Server) handlePipelinesArchivePipelineRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PipelinesArchivePipelineOperation,
+			ID:   "pipelines/archive-pipeline",
+		}
+	)
+	params, err := decodePipelinesArchivePipelineParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Pipeline
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PipelinesArchivePipelineOperation,
+			OperationSummary: "Archive a pipeline",
+			OperationID:      "pipelines/archive-pipeline",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PipelinesArchivePipelineParams
+			Response = *Pipeline
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPipelinesArchivePipelineParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PipelinesArchivePipeline(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PipelinesArchivePipeline(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePipelinesArchivePipelineResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePipelinesCreatePipelineRequest handles pipelines/create-pipeline operation.
+//
+// Create a YAML pipeline.
+//
+// POST /v2/organizations/{org.slug}/pipelines
+func (s *Server) handlePipelinesCreatePipelineRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PipelinesCreatePipelineOperation,
+			ID:   "pipelines/create-pipeline",
+		}
+	)
+	params, err := decodePipelinesCreatePipelineParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Pipeline
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PipelinesCreatePipelineOperation,
+			OperationSummary: "Create a YAML pipeline",
+			OperationID:      "pipelines/create-pipeline",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PipelinesCreatePipelineParams
+			Response = *Pipeline
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPipelinesCreatePipelineParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PipelinesCreatePipeline(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PipelinesCreatePipeline(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePipelinesCreatePipelineResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePipelinesDeletePipelineRequest handles pipelines/delete-pipeline operation.
+//
+// Delete a pipeline.
+//
+// DELETE /v2/organizations/{org.slug}/pipelines/{pipeline.slug}
+func (s *Server) handlePipelinesDeletePipelineRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PipelinesDeletePipelineOperation,
+			ID:   "pipelines/delete-pipeline",
+		}
+	)
+	params, err := decodePipelinesDeletePipelineParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *PipelinesDeletePipelineNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PipelinesDeletePipelineOperation,
+			OperationSummary: "Delete a pipeline",
+			OperationID:      "pipelines/delete-pipeline",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PipelinesDeletePipelineParams
+			Response = *PipelinesDeletePipelineNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPipelinesDeletePipelineParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.PipelinesDeletePipeline(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.PipelinesDeletePipeline(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePipelinesDeletePipelineResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePipelinesGetPipelineRequest handles pipelines/get-pipeline operation.
+//
+// Get a pipeline.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}
+func (s *Server) handlePipelinesGetPipelineRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PipelinesGetPipelineOperation,
+			ID:   "pipelines/get-pipeline",
+		}
+	)
+	params, err := decodePipelinesGetPipelineParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Pipeline
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PipelinesGetPipelineOperation,
+			OperationSummary: "Get a pipeline",
+			OperationID:      "pipelines/get-pipeline",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PipelinesGetPipelineParams
+			Response = *Pipeline
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPipelinesGetPipelineParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PipelinesGetPipeline(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PipelinesGetPipeline(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePipelinesGetPipelineResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePipelinesListPipelinesRequest handles pipelines/list-pipelines operation.
+//
+// List pipelines.
+//
+// GET /v2/organizations/{org.slug}/pipelines
+func (s *Server) handlePipelinesListPipelinesRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PipelinesListPipelinesOperation,
+			ID:   "pipelines/list-pipelines",
+		}
+	)
+	params, err := decodePipelinesListPipelinesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response []Pipeline
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PipelinesListPipelinesOperation,
+			OperationSummary: "List pipelines",
+			OperationID:      "pipelines/list-pipelines",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PipelinesListPipelinesParams
+			Response = []Pipeline
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPipelinesListPipelinesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PipelinesListPipelines(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PipelinesListPipelines(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePipelinesListPipelinesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePipelinesUnarchivePipelineRequest handles pipelines/unarchive-pipeline operation.
+//
+// Unarchive a pipeline.
+//
+// POST /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/unarchive
+func (s *Server) handlePipelinesUnarchivePipelineRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PipelinesUnarchivePipelineOperation,
+			ID:   "pipelines/unarchive-pipeline",
+		}
+	)
+	params, err := decodePipelinesUnarchivePipelineParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Pipeline
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PipelinesUnarchivePipelineOperation,
+			OperationSummary: "Unarchive a pipeline",
+			OperationID:      "pipelines/unarchive-pipeline",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PipelinesUnarchivePipelineParams
+			Response = *Pipeline
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPipelinesUnarchivePipelineParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PipelinesUnarchivePipeline(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PipelinesUnarchivePipeline(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePipelinesUnarchivePipelineResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handlePipelinesUpdatePipelineRequest handles pipelines/update-pipeline operation.
+//
+// Update a pipeline.
+//
+// PATCH /v2/organizations/{org.slug}/pipelines/{pipeline.slug}
+func (s *Server) handlePipelinesUpdatePipelineRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: PipelinesUpdatePipelineOperation,
+			ID:   "pipelines/update-pipeline",
+		}
+	)
+	params, err := decodePipelinesUpdatePipelineParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Pipeline
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    PipelinesUpdatePipelineOperation,
+			OperationSummary: "Update a pipeline",
+			OperationID:      "pipelines/update-pipeline",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = PipelinesUpdatePipelineParams
+			Response = *Pipeline
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackPipelinesUpdatePipelineParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.PipelinesUpdatePipeline(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.PipelinesUpdatePipeline(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodePipelinesUpdatePipelineResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleQueuesCreateQueueRequest handles queues/create-queue operation.
+//
+// Create a self-hosted queue.
+//
+// POST /v2/organizations/{org.slug}/clusters/{cluster.id}/queues
+func (s *Server) handleQueuesCreateQueueRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: QueuesCreateQueueOperation,
+			ID:   "queues/create-queue",
+		}
+	)
+	params, err := decodeQueuesCreateQueueParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Queue
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    QueuesCreateQueueOperation,
+			OperationSummary: "Create a self-hosted queue",
+			OperationID:      "queues/create-queue",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "cluster.id",
+					In:   "path",
+				}: params.ClusterID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = QueuesCreateQueueParams
+			Response = *Queue
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackQueuesCreateQueueParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.QueuesCreateQueue(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.QueuesCreateQueue(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeQueuesCreateQueueResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleQueuesGetQueueRequest handles queues/get-queue operation.
+//
+// Get a queue.
+//
+// GET /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}
+func (s *Server) handleQueuesGetQueueRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: QueuesGetQueueOperation,
+			ID:   "queues/get-queue",
+		}
+	)
+	params, err := decodeQueuesGetQueueParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Queue
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    QueuesGetQueueOperation,
+			OperationSummary: "Get a queue",
+			OperationID:      "queues/get-queue",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "cluster.id",
+					In:   "path",
+				}: params.ClusterID,
+				{
+					Name: "queue.id",
+					In:   "path",
+				}: params.QueueID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = QueuesGetQueueParams
+			Response = *Queue
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackQueuesGetQueueParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.QueuesGetQueue(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.QueuesGetQueue(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeQueuesGetQueueResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleQueuesListQueuesRequest handles queues/list-queues operation.
+//
+// List queues.
+//
+// GET /v2/organizations/{org.slug}/clusters/{cluster.id}/queues
+func (s *Server) handleQueuesListQueuesRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: QueuesListQueuesOperation,
+			ID:   "queues/list-queues",
+		}
+	)
+	params, err := decodeQueuesListQueuesParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response []Queue
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    QueuesListQueuesOperation,
+			OperationSummary: "List queues",
+			OperationID:      "queues/list-queues",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "cluster.id",
+					In:   "path",
+				}: params.ClusterID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = QueuesListQueuesParams
+			Response = []Queue
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackQueuesListQueuesParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.QueuesListQueues(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.QueuesListQueues(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeQueuesListQueuesResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleQueuesPauseQueueRequest handles queues/pause-queue operation.
+//
+// Pause a queue.
+//
+// POST /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}/pause_dispatch
+func (s *Server) handleQueuesPauseQueueRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: QueuesPauseQueueOperation,
+			ID:   "queues/pause-queue",
+		}
+	)
+	params, err := decodeQueuesPauseQueueParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Queue
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    QueuesPauseQueueOperation,
+			OperationSummary: "Pause a queue",
+			OperationID:      "queues/pause-queue",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "cluster.id",
+					In:   "path",
+				}: params.ClusterID,
+				{
+					Name: "queue.id",
+					In:   "path",
+				}: params.QueueID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = QueuesPauseQueueParams
+			Response = *Queue
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackQueuesPauseQueueParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.QueuesPauseQueue(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.QueuesPauseQueue(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeQueuesPauseQueueResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleQueuesResumeQueueRequest handles queues/resume-queue operation.
+//
+// Resume a paused queue.
+//
+// POST /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}/resume_dispatch
+func (s *Server) handleQueuesResumeQueueRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: QueuesResumeQueueOperation,
+			ID:   "queues/resume-queue",
+		}
+	)
+	params, err := decodeQueuesResumeQueueParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Queue
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    QueuesResumeQueueOperation,
+			OperationSummary: "Resume a paused queue",
+			OperationID:      "queues/resume-queue",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "cluster.id",
+					In:   "path",
+				}: params.ClusterID,
+				{
+					Name: "queue.id",
+					In:   "path",
+				}: params.QueueID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = QueuesResumeQueueParams
+			Response = *Queue
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackQueuesResumeQueueParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.QueuesResumeQueue(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.QueuesResumeQueue(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeQueuesResumeQueueResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
