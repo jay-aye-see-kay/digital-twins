@@ -384,8 +384,12 @@ func TestCheckWebhooksWithheld(t *testing.T) {
 			h.rest(world.Alice, http.MethodPost, ledgerAPI+"/git/refs", fmt.Sprintf(`{"ref":"refs/tags/v1","sha":%q}`, h.tip("same")))
 		}, nil},
 		{"GitHub Actions", func() {
-			tell(t, h.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_suite_created","payload":{"repo":"acme/ledger","head_sha":%q,"workflow_run":{"path":".github/workflows/ci.yml","name":"CI","event":"push","run_number":1,"run_attempt":1,"display_title":"CI"}}}`, h.tip(branch)))
-		}, nil},
+			tell(t, h.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/ledger","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":%q,"branch":%q,"title":"CI",`+
+				`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"ship","name":"ship","labels":["ubuntu-latest"],"needs":["build"]}]}}`, h.tip(branch), branch))
+		}, all("check_run created")},
+		{"its job fails, and the one that needs it is skipped", func() {
+			tell(t, h.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"}}}`, h.f.twin.Status().Seq)) // the job made last
+		}, slices.Concat(all("check_run completed"), all("check_run created"), all("check_run completed W6"), all("check_suite completed"))},
 	} {
 		if got := checkNames(h.told(step.do)); !slices.Equal(got, step.want) {
 			t.Errorf("%s: %q\nwant %q", step.name, got, step.want)

@@ -3,22 +3,34 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// Card 146: GitHub Actions as a check source. A workflow run is a
-// check suite of the built-in App with a workflow_runs row; its jobs are
-// check runs in it, whose steps are check_steps. Believed, as prdomain's
-// rules are (docs/domain-checks.md).
+// GitHub Actions (cards 146 and 296). A workflow run is a check suite of the
+// built-in App with a workflow_runs row and its plan's jobs; a job that exists is
+// a check run in it, with check_steps and the runner it was given. Which job
+// comes next is the domain's to say (prdomain.Plan), and comes as an event; the
+// run's state is read with the same functions (read_actions.go).
 
-// actionsFeature is card 146's: the workflow runs and steps that check events
-// from GitHub Actions bring.
+// actionsFeature is the workflow runs, and what a job has that no other App's run
+// does.
 func actionsFeature() feature {
-	return feature{Name: "Actions", Tables: actionsTables()}
+	return feature{
+		Name:     "Actions",
+		Tables:   actionsTables(),
+		Handlers: map[eventlog.Type]handler{prdomain.TypeWorkflowRunRequested: handle(applyWorkflowRunRequested)},
+		Bumps: map[eventlog.Type]rule{
+			prdomain.TypeWorkflowRunRequested: none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
+		},
+	}
 }
 
 func actionsTables() []string {
@@ -35,7 +47,7 @@ func actionsTables() []string {
 	) STRICT`,
 		// The workflow run each Actions suite is: run_id is
 		// ids.Child(sequence, 2). Every run_attempt is 1 until re-runs are
-		// modelled (prdomain.WorkflowRun).
+		// modelled.
 		`CREATE TABLE workflow_runs (
 		suite_id INTEGER PRIMARY KEY REFERENCES check_suites (id) ON DELETE CASCADE,
 		run_id INTEGER NOT NULL,
@@ -47,6 +59,29 @@ func actionsTables() []string {
 		UNIQUE (run_id, run_attempt)
 	) STRICT`,
 		`CREATE INDEX workflow_runs_by_run ON workflow_runs (run_id, run_attempt)`,
+		// The jobs a run plans (prdomain.PlannedJob), in the file's order from 1.
+		// labels and needs are JSON arrays.
+		`CREATE TABLE workflow_plan_jobs (
+		suite_id INTEGER NOT NULL REFERENCES workflow_runs (suite_id) ON DELETE CASCADE,
+		pos INTEGER NOT NULL,
+		job_key TEXT NOT NULL,
+		name TEXT NOT NULL,
+		matrix_name TEXT NOT NULL,
+		labels TEXT NOT NULL,
+		needs TEXT NOT NULL,
+		runs_when TEXT NOT NULL,
+		continue_on_error INTEGER NOT NULL CHECK (continue_on_error IN (0, 1)),
+		PRIMARY KEY (suite_id, pos),
+		UNIQUE (suite_id, name)
+	) STRICT, WITHOUT ROWID`,
+		// The runner an Actions job was given as it started: no row before that.
+		`CREATE TABLE job_runners (
+		run_id INTEGER PRIMARY KEY REFERENCES check_runs (id) ON DELETE CASCADE,
+		id INTEGER NOT NULL,
+		name TEXT NOT NULL,
+		group_id INTEGER NOT NULL,
+		group_name TEXT NOT NULL
+	) STRICT`,
 		// An Actions job's steps, as its latest report gave them.
 		`CREATE TABLE check_steps (
 		run_id INTEGER NOT NULL REFERENCES check_runs (id) ON DELETE CASCADE,
@@ -63,19 +98,64 @@ func actionsTables() []string {
 	}
 }
 
-// applyWorkflowRun records the workflow run an Actions suite is, making its
-// workflow on first sight.
-func applyWorkflowRun(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo, suite int64, w *prdomain.WorkflowRun) error {
-	if err := exec(ctx, tx, `INSERT INTO workflows (id, repo_id, path, name, created_at) VALUES (?, ?, ?, ?, ?)
-		ON CONFLICT (repo_id, path) DO NOTHING`, ids.Child(ev.Seq, 3), repo, w.Path, w.Name, ts(ev)); err != nil {
-		return err
-	}
-	workflow, err := one[int64](ctx, tx, `SELECT id FROM workflows WHERE repo_id = ? AND path = ?`, repo, w.Path)
+// applyWorkflowRunRequested records a workflow run: its suite, the workflow on
+// first sight, and its plan. The jobs come as events of their own.
+func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.WorkflowRunRequested) error {
+	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, run_attempt, event, display_title)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, suite, ids.Child(ev.Seq, 2), workflow, w.RunNumber, w.RunAttempt, w.Event, w.DisplayTitle)
+	suite := ids.Child(ev.Seq, 1)
+	if err := insertSuite(ctx, tx, ev, newSuite{id: suite, repo: repo, app: orgdomain.ActionsAppID, sha: p.SHA, branch: p.Branch}); err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, `INSERT INTO workflows (id, repo_id, path, name, created_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (repo_id, path) DO NOTHING`, ids.Child(ev.Seq, 3), repo, p.Path, p.Name, ts(ev)); err != nil {
+		return err
+	}
+	workflow, err := one[int64](ctx, tx, `SELECT id FROM workflows WHERE repo_id = ? AND path = ?`, repo, p.Path)
+	if err != nil {
+		return err
+	}
+	// A run number is one more than the workflow's last, or the greater one told.
+	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, run_attempt, event, display_title)
+		SELECT ?, ?, ?, max(?, COALESCE(max(run_number), 0) + 1), 1, ?, ? FROM workflow_runs WHERE workflow_id = ?`,
+		suite, ids.Child(ev.Seq, 2), workflow, p.RunNumber, p.Event, p.Title, workflow); err != nil {
+		return err
+	}
+	for i, j := range p.Jobs {
+		labels, err := json.Marshal(slices.Concat([]string{}, j.Labels))
+		if err != nil {
+			return fmt.Errorf("%w: job %q's labels: %w", projection.ErrApply, j.Name, err)
+		}
+		needs, err := json.Marshal(slices.Concat([]string{}, j.Needs))
+		if err != nil {
+			return fmt.Errorf("%w: job %q's needs: %w", projection.ErrApply, j.Name, err)
+		}
+		if err := exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, labels, needs, runs_when, continue_on_error)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, i+1, j.Key, j.Name, j.MatrixName, string(labels), string(needs), string(j.When), b2i(j.ContinueOnError)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// reportJob records what a report on an Actions job has that no other App's run
+// does: its steps, and the runner it was given, when it also started unless the
+// report says when.
+func reportJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
+	r := p.Runner
+	if err := setSteps(ctx, tx, p.Run, p.Steps); err != nil || r == nil {
+		return err
+	}
+	if err := execOne(ctx, tx, `INSERT INTO job_runners (run_id, id, name, group_id, group_name) VALUES (?, ?, ?, ?, ?)`,
+		p.Run, r.ID, r.Name, r.GroupID, r.GroupName); err != nil {
+		return err
+	}
+	if p.StartedAt != nil {
+		return nil
+	}
+	return execOne(ctx, tx, `UPDATE check_runs SET started_at = ? WHERE id = ?`, ts(ev), p.Run)
 }
 
 // setSteps replaces a job's steps with those given, if any.

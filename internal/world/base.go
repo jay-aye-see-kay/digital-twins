@@ -220,12 +220,12 @@ func tellReaderNarrowed(w *story.World) {
 // the head of acme/api#11, the open pull request, twice, as a workflow on
 // both push and pull_request runs: once for alice's push of rework-routes
 // and once for the pull request, each with a build and a lint job that
-// pass. The twin doesn't run workflows: this is what the story says Actions
-// did. main and acme/api#3 are left with no checks, or the ones card 139
-// told. Appended so the IDs before stay put.
+// pass. The twin queues the jobs, and the story plays their runner. main and
+// acme/api#3 are left with no checks, or the ones card 139 told. Appended so the
+// IDs before stay put.
 func tellActions(w *story.World) {
 	api := w.Repo(RepoAPI)
-	ci := api.Workflow(CIWorkflow, "CI")
+	ci := api.Workflow(CIWorkflow, "CI").By(Alice).Plans("build", "lint")
 	head := api.RefSHA("rework-routes")
 	for _, run := range []*story.WorkflowRunRef{ci.Run(head, "push"), ci.Run(head, "pull_request")} {
 		run.Job("build").Steps("Set up job", "Run actions/checkout@v4", "Run go test ./...", "Complete job").Starts().Succeeds()

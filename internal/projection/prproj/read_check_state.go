@@ -92,6 +92,19 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 	}
 	out := make([]CheckSuiteState, 0, len(rows))
 	for _, x := range rows {
+		plan, err := workflowPlan(ctx, db, x.ID)
+		if err != nil {
+			return nil, err
+		}
+		if plan != nil {
+			jobs, err := runJobs(ctx, db, x.ID)
+			if err != nil {
+				return nil, err
+			}
+			x.Status, _ = plan.State(jobs)
+			out = append(out, x.CheckSuiteState)
+			continue
+		}
 		latest, err := queryAll(ctx, db, func(rows *sql.Rows) (prdomain.SuiteRun, error) {
 			var run prdomain.SuiteRun
 			return run, scanErr(rows.Scan(&run.Status))

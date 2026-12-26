@@ -2,7 +2,7 @@
 
 > What each milestone covers (REST operations by operationId, GraphQL fields and mutations, git transports), what is out or later and why, who each operation is recorded as, and how `mise run fidelity` says a milestone is at 100% (decided 2026-12-03).
 
-[Milestones](../tasks/milestones.md) go in this order, one domain at a time, reads and writes together: **1 organisations and users, 2 issues, 3 the git database, 4 pull requests, 5 checks and statuses, 6 branch protection, 7 webhooks, 8 packages**. Actions, Copilot data and the Buildkite twin come later and aren't scoped here.
+[Milestones](../tasks/milestones.md) go in this order, one domain at a time, reads and writes together: **1 organisations and users, 2 issues, 3 the git database, 4 pull requests, 5 checks and statuses, 6 branch protection, 7 webhooks, 8 packages, 9 Actions**. Copilot data and the Buildkite twin come later and aren't scoped here.
 
 ## The lists are generated
 
@@ -27,10 +27,11 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 35 | 0 | 6 | 192 | 2 | 3 | 6 | 0 | 0 |
 | 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 56 | 30 | 0 | 0 |
-| 5 Checks and statuses | 15 | 0 | 30 | 171 | 1 | 13 | 5 | 0 | 0 |
+| 5 Checks and statuses | 15 | 0 | 0 | 171 | 1 | 3 | 5 | 0 | 0 |
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
+| 9 Actions | 23 | 2 | 5 | 17 | 0 | 2 | 0 | 0 | 0 |
 | In no milestone yet | 0 | 0 | 648 | 0 | 0 | 0 | 0 | 0 | 131 |
 
 - A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 648 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
@@ -132,7 +133,7 @@ The model is [checks](domain-checks.md); the cards are 139 to 148.
 | --- | --- | --- |
 | `commits/statuses` (create, list, the combined status) | in | the domain: what a CI system without an App posts, and what a pipeline gating on CI reads |
 | `checks/runs`, `checks/suites` (runs with their output and annotations, suites, rerequests, the suite preferences) | in | the domain. Creating and updating a run or a suite needs a GitHub App installation with `checks:write`; a user's token is refused, and the twin says so as GitHub does |
-| `actions/workflows`, `workflow-runs`, `workflow-jobs` | later | the Actions milestone. A workflow run is modelled only as the check suite GitHub Actions makes, so gh's `checkSuite { workflowRun { workflow { name } } }` reads |
+| `actions/workflows`, `workflow-runs`, `workflow-jobs` | [milestone 9](#milestone-9-actions) | here a workflow run is only the check suite GitHub Actions makes, so gh's `checkSuite { workflowRun { workflow { name } } }` reads |
 | deployments, `CheckRun.deployment`, `pendingDeploymentRequest`, `CheckSuite.push` | later | no milestone models deployments or pushes as objects |
 
 GraphQL: `Commit.status`, `statusCheckRollup` and `checkSuites`, `PullRequest.statusCheckRollup`, `StatusCheckRollup` and its `contexts` (`StatusContext`, `CheckRun`) with the counts by state, `Status`, `CheckRun`, `CheckSuite`, `CheckAnnotation`, `CheckStep`, `isRequired`, and the 5 mutations `createCheckRun`, `updateCheckRun`, `createCheckSuite`, `rerequestCheckSuite` and `updateCheckSuitePreferences`. Of `WorkflowRun` and `Workflow` only their identity (names, numbers, event, dates, URLs, the suite); of `BranchProtectionRule` only the pattern and the review and status check settings, through `Ref.branchProtectionRule` and `Repository.branchProtectionRules`, the rest [milestone 6](#milestone-6-branch-protection)'s. `Workflow.runs` is the only way to reach `WorkflowRunConnection` and `WorkflowRunEdge`, so their six fields follow it to the Actions milestone. GitHub has no GraphQL mutation for a commit status.
@@ -197,6 +198,19 @@ GraphQL: nothing in. `Package` and the types around it, the `packages` fields of
 - The [`registry_package`](packages.md#webhooks) deliveries are recorded, as [milestone 7](#milestone-7-webhooks) asks of any payload.
 
 Until then the protocols are believed. `docker`, `crane` or `npm` working against the twin isn't evidence: it shows that the client accepts the answers, not that GitHub gives them. An anonymous probe of a public package is evidence only of what such a caller sees.
+
+## Milestone 9: Actions
+
+The model is [GitHub Actions](actions.md), whose cards are [listed](../tasks/backlog/actions-cards.md).
+
+| Group | Status | Why |
+| --- | --- | --- |
+| `actions/workflows`, `workflow-runs`, `workflow-jobs` (23 of 30 operations) | in | runs, their jobs, attempts and logs, and what starts, stops and repeats them |
+| billable time (2 operations) | out | GitHub is closing it down |
+| approvals, pending deployments, custom gates, approving a fork's run (5) | later | environments are [a design of their own](actions.md#later) |
+| artifacts, concurrency groups, settings, secrets, variables, runners, caches, OIDC, policies | in no milestone yet | slices after the first, or [last](actions.md#decisions-to-make) |
+
+GraphQL: `Workflow.runs` and its connection, `WorkflowRun.file` and `WorkflowRunFile`. The other fields of `Workflow` and `WorkflowRun` are milestone 5's.
 
 ## Who each operation is recorded as
 

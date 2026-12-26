@@ -1,6 +1,6 @@
 # Actions cards
 
-[GitHub Actions](../../docs/actions.md) is the design each of these builds and updates, and its [decisions](../../docs/actions.md#decisions-to-make) are the owner's to accept first. In order, for the main session to number. Card 271 made the list. None is done.
+[GitHub Actions](../../docs/actions.md) is the design each of these builds and updates, and its [decisions](../../docs/actions.md#decisions-to-make) are the owner's to accept first. In order, for the main session to number. Card 271 made the list. Card 1 is done, as [296](../done/296-actions-run-plans.md).
 
 Every card also: reads again the pages its rules marked M come from, and corrects the label; takes its refusals from the design's open questions by number; registers a [contract](../../docs/contracts.md) for the workflow it serves; and ends with `mise run verify`. Card 1 moves the scope.
 
@@ -163,4 +163,4 @@ The five operations, expiry on the clock, an upload through the control plane.
 - **Required workflows** in a ruleset: after 11, as a card of [rulesets](ruleset-cards.md).
 - **Settings** (permissions, secrets, variables, runners, caches, policies, OIDC): about 170 operations that store and read back. One card a group, in any order, once the owner wants them.
 - **A program that executes workflows** against the twin: the owner's third question. It needs 11, 15 and 16.
-- **The capture**: A1 to A4 go with [card 147's sitting C](../ready/147-capture-checks.md); the rest is a plan to write with card 1.
+- **The capture**: A1 to A4 go with [card 147's sitting C](../ready/147-capture-checks.md); the rest is [capture-actions](capture-actions.md).

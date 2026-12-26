@@ -35,8 +35,8 @@ type CheckSuite struct {
 	// Status and Conclusion are prdomain.SuiteState of the latest run of
 	// each name in it, as read now (a stale run counts as completed and
 	// stale); a rerequested suite reads queued, and no conclusion, until a
-	// run in it is created or updated. Conclusion is "" (null) unless
-	// completed.
+	// run in it is created or updated. A GitHub Actions suite has its workflow
+	// run's (prdomain.Plan.State). Conclusion is "" (null) unless completed.
 	Status     prdomain.CheckStatus
 	Conclusion prdomain.CheckConclusion
 	// LatestRunsCount counts the latest run of each name in the suite.
@@ -128,6 +128,14 @@ func (x checkSuiteRow) finish(ctx context.Context, e *env, apps map[int64]orgpro
 	s.LatestRunsCount = len(latest)
 	if s.WorkflowRun, err = e.workflowRun(ctx, s.ID); err != nil {
 		return CheckSuite{}, err
+	}
+	if s.WorkflowRun != nil {
+		jobs, err := runJobs(ctx, e.db, s.ID)
+		if err != nil {
+			return CheckSuite{}, err
+		}
+		s.Status, s.Conclusion = s.WorkflowRun.Plan.State(jobs)
+		return s, nil
 	}
 	s.Status, s.Conclusion = prdomain.SuiteState(runs, x.rerequested)
 	return s, nil
