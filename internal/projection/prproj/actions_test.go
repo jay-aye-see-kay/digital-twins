@@ -268,3 +268,43 @@ func TestWorkflowRunHeadRepository(t *testing.T) {
 		}
 	}
 }
+
+// TestWorkflowFilesAreMany: a push may bring more workflow files than an event has
+// children for. Each is a workflow with an ID of its own, those that come after have
+// higher ones, and what is in a file is nobody's business in the tick: a text that is no
+// YAML is a workflow file too.
+func TestWorkflowFilesAreMany(t *testing.T) {
+	t.Parallel()
+	const many = 2500
+	w := gateStory()
+	api := w.Repo("acme/api")
+	commit := story.Commit("Many").File(".github/workflows/bytes.yml", "\x00\t: [")
+	for i := range many {
+		commit = commit.File(fmt.Sprintf(".github/workflows/w%04d.yml", i), fmt.Sprintf("name: W%d\n", i))
+	}
+	api.Branch("main").By("alice").Push(commit)
+	api.Workflow(".github/workflows/elsewhere.yml", "Elsewhere").By("bob").On("main").Plans("a").Run(api.RefSHA("main"), "push")
+	api.Branch("main").By("alice").Push(story.Commit("One more").File(".github/workflows/a.yml", "on: push\n"))
+
+	tw := newTwin(t)
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	list, err := r.Workflows(t.Context(), prproj.Viewer("bob"), repoID(t, tw, "acme/api"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != many+3 {
+		t.Fatalf("%d workflows", len(list))
+	}
+	for i, x := range list {
+		if i > 0 && x.ID <= list[i-1].ID {
+			t.Fatalf("workflow %d after %d", x.ID, list[i-1].ID)
+		}
+	}
+	if a, b := list[many+1].Path, list[many+2].Path; a != ".github/workflows/elsewhere.yml" || b != ".github/workflows/a.yml" {
+		t.Errorf("the last are %s and %s", a, b)
+	}
+	if name, err := r.WorkflowName(t.Context(), list[0]); err != nil || name != list[0].Path {
+		t.Errorf("a file of bytes is called %q, %v", name, err)
+	}
+}

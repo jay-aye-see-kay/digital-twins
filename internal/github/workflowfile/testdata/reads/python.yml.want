@@ -1,0 +1,202 @@
+{
+  "Name": "Python package",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "push"
+    },
+    {
+      "Event": "pull_request",
+      "Types": [
+        "opened",
+        "synchronize",
+        "reopened",
+        "ready_for_review"
+      ],
+      "Paths": [
+        "**.py",
+        "!docs/**"
+      ]
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "test",
+      "Name": "py${{ matrix.python-version }} on ${{ matrix.os }}",
+      "RunsOn": {
+        "Labels": [
+          "${{ matrix.os }}"
+        ]
+      },
+      "Strategy": {
+        "Matrix": {
+          "Expr": "",
+          "Variables": [
+            {
+              "Name": "os",
+              "Values": [
+                {
+                  "Kind": "text",
+                  "Text": "ubuntu-latest"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "windows-latest"
+                }
+              ]
+            },
+            {
+              "Name": "python-version",
+              "Values": [
+                {
+                  "Kind": "number",
+                  "Text": "3.9"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "3.10"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "3.1"
+                },
+                {
+                  "Kind": "number",
+                  "Text": "3.11"
+                }
+              ]
+            },
+            {
+              "Name": "experimental",
+              "Values": [
+                {
+                  "Kind": "bool",
+                  "Text": "false"
+                }
+              ]
+            }
+          ],
+          "Include": [
+            [
+              {
+                "Name": "os",
+                "Value": {
+                  "Kind": "text",
+                  "Text": "ubuntu-latest"
+                }
+              },
+              {
+                "Name": "python-version",
+                "Value": {
+                  "Kind": "text",
+                  "Text": "3.14-dev"
+                }
+              },
+              {
+                "Name": "experimental",
+                "Value": {
+                  "Kind": "bool",
+                  "Text": "true"
+                }
+              },
+              {
+                "Name": "extra",
+                "Value": {
+                  "Kind": "map",
+                  "Fields": [
+                    {
+                      "Name": "flags",
+                      "Value": {
+                        "Kind": "list",
+                        "Items": [
+                          {
+                            "Kind": "text",
+                            "Text": "-X"
+                          },
+                          {
+                            "Kind": "text",
+                            "Text": "dev"
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "Name": "tries",
+                      "Value": {
+                        "Kind": "number",
+                        "Text": "16"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          ],
+          "Exclude": [
+            [
+              {
+                "Name": "os",
+                "Value": {
+                  "Kind": "text",
+                  "Text": "windows-latest"
+                }
+              },
+              {
+                "Name": "python-version",
+                "Value": {
+                  "Kind": "number",
+                  "Text": "3.9"
+                }
+              }
+            ]
+          ]
+        },
+        "FailFast": {
+          "Value": false
+        },
+        "MaxParallel": {
+          "Value": 4
+        }
+      },
+      "ContinueOnError": {
+        "Value": false,
+        "Expr": "${{ matrix.experimental }}"
+      },
+      "Timeout": {
+        "Value": 15
+      },
+      "Kept": [
+        "steps"
+      ]
+    },
+    {
+      "ID": "report",
+      "Needs": [
+        "test"
+      ],
+      "If": "always() \u0026\u0026 github.event_name == 'pull_request'",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": {
+    "Scopes": [
+      {
+        "Name": "contents",
+        "Access": "read"
+      }
+    ]
+  },
+  "Concurrency": null,
+  "Kept": null
+}

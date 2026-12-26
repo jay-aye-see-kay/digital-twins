@@ -91,6 +91,8 @@ type ResolverRoot interface {
 	User() UserResolver
 	UserStatus() UserStatusResolver
 	Workflow() WorkflowResolver
+	WorkflowRun() WorkflowRunResolver
+	WorkflowRunFile() WorkflowRunFileResolver
 }
 
 type DirectiveRoot struct {
@@ -10915,7 +10917,15 @@ type UserStatusResolver interface {
 	Organization(ctx context.Context, obj *model.UserStatus) (*model.Organization, error)
 }
 type WorkflowResolver interface {
+	Name(ctx context.Context, obj *model.Workflow) (string, error)
+
 	Runs(ctx context.Context, obj *model.Workflow, after *string, before *string, first *int, last *int, orderBy *model.WorkflowRunOrder) (*model.WorkflowRunConnection, error)
+}
+type WorkflowRunResolver interface {
+	File(ctx context.Context, obj *model.WorkflowRun) (*model.WorkflowRunFile, error)
+}
+type WorkflowRunFileResolver interface {
+	ViewerCanPushRepository(ctx context.Context, obj *model.WorkflowRunFile) (bool, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -358655,7 +358665,7 @@ func (ec *executionContext) _Workflow_name(ctx context.Context, field graphql.Co
 			return ec.fieldContext_Workflow_name(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Name, nil
+			return ec.Resolvers.Workflow().Name(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
@@ -358666,7 +358676,7 @@ func (ec *executionContext) _Workflow_name(ctx context.Context, field graphql.Co
 	)
 }
 func (ec *executionContext) fieldContext_Workflow_name(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Workflow", field, false, false, "String")
+	return graphql.NewScalarFieldContext("Workflow", field, true, true, "String")
 }
 
 func (ec *executionContext) _Workflow_resourcePath(ctx context.Context, field graphql.CollectedField, obj *model.Workflow) (ret graphql.Marshaler) {
@@ -359073,7 +359083,7 @@ func (ec *executionContext) _WorkflowRun_file(ctx context.Context, field graphql
 			return ec.fieldContext_WorkflowRun_file(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.File, nil
+			return ec.Resolvers.WorkflowRun().File(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v *model.WorkflowRunFile) graphql.Marshaler {
@@ -359087,8 +359097,8 @@ func (ec *executionContext) fieldContext_WorkflowRun_file(_ context.Context, fie
 	fc = &graphql.FieldContext{
 		Object:     "WorkflowRun",
 		Field:      field,
-		IsMethod:   false,
-		IsResolver: false,
+		IsMethod:   true,
+		IsResolver: true,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_WorkflowRunFile(ctx, field)
 		},
@@ -359662,7 +359672,7 @@ func (ec *executionContext) _WorkflowRunFile_viewerCanPushRepository(ctx context
 			return ec.fieldContext_WorkflowRunFile_viewerCanPushRepository(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.ViewerCanPushRepository, nil
+			return ec.Resolvers.WorkflowRunFile().ViewerCanPushRepository(ctx, obj)
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v bool) graphql.Marshaler {
@@ -359673,7 +359683,7 @@ func (ec *executionContext) _WorkflowRunFile_viewerCanPushRepository(ctx context
 	)
 }
 func (ec *executionContext) fieldContext_WorkflowRunFile_viewerCanPushRepository(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("WorkflowRunFile", field, false, false, "Boolean")
+	return graphql.NewScalarFieldContext("WorkflowRunFile", field, true, true, "Boolean")
 }
 
 func (ec *executionContext) _WorkflowRunFile_viewerCanReadRepository(ctx context.Context, field graphql.CollectedField, obj *model.WorkflowRunFile) (ret graphql.Marshaler) {
@@ -471093,10 +471103,11 @@ func (ec *executionContext) _Workflow(ctx context.Context, sel ast.SelectionSet,
 				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
-			out.Values[i] = ec._Workflow_name(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				atomic.AddUint32(&out.Invalids, 1)
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Workflow_name(ctx, field, obj)
+				})
 		case "resourcePath":
 			out.Values[i] = ec._Workflow_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
@@ -471202,77 +471213,78 @@ func (ec *executionContext) _WorkflowRun(ctx context.Context, sel ast.SelectionS
 		case "checkSuite":
 			out.Values[i] = ec._WorkflowRun_checkSuite(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "createdAt":
 			out.Values[i] = ec._WorkflowRun_createdAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "databaseId":
 			out.Values[i] = ec._WorkflowRun_databaseId(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "deploymentReviews":
 			out.Values[i] = ec._WorkflowRun_deploymentReviews(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "displayTitle":
 			out.Values[i] = ec._WorkflowRun_displayTitle(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "event":
 			out.Values[i] = ec._WorkflowRun_event(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "file":
-			out.Values[i] = ec._WorkflowRun_file(ctx, field, obj)
-			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, false,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._WorkflowRun_file(ctx, field, obj)
+				})
 		case "id":
 			out.Values[i] = ec._WorkflowRun_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "pendingDeploymentRequests":
 			out.Values[i] = ec._WorkflowRun_pendingDeploymentRequests(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "resourcePath":
 			out.Values[i] = ec._WorkflowRun_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "runAttempt":
 			out.Values[i] = ec._WorkflowRun_runAttempt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "runNumber":
 			out.Values[i] = ec._WorkflowRun_runNumber(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "updatedAt":
 			out.Values[i] = ec._WorkflowRun_updatedAt(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._WorkflowRun_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "workflow":
 			out.Values[i] = ec._WorkflowRun_workflow(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -471391,47 +471403,48 @@ func (ec *executionContext) _WorkflowRunFile(ctx context.Context, sel ast.Select
 		case "id":
 			out.Values[i] = ec._WorkflowRunFile_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "path":
 			out.Values[i] = ec._WorkflowRunFile_path(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repositoryFileUrl":
 			out.Values[i] = ec._WorkflowRunFile_repositoryFileUrl(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "repositoryName":
 			out.Values[i] = ec._WorkflowRunFile_repositoryName(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "resourcePath":
 			out.Values[i] = ec._WorkflowRunFile_resourcePath(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "run":
 			out.Values[i] = ec._WorkflowRunFile_run(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "url":
 			out.Values[i] = ec._WorkflowRunFile_url(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "viewerCanPushRepository":
-			out.Values[i] = ec._WorkflowRunFile_viewerCanPushRepository(ctx, field, obj)
-			if out.Values[i] == graphql.Null {
-				out.Invalids++
-			}
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._WorkflowRunFile_viewerCanPushRepository(ctx, field, obj)
+				})
 		case "viewerCanReadRepository":
 			out.Values[i] = ec._WorkflowRunFile_viewerCanReadRepository(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))

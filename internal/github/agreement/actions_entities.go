@@ -101,6 +101,7 @@ var workflowOnlyREST = []reasoned{
 	{"path", "GraphQL has only the file's name, in resourcePath"},
 	{"html_url", "the page of the file, as the description's example, not GraphQL's page of the workflow's runs"},
 	{"badge_url", "GraphQL has no such field"},
+	{"deleted_at", "GraphQL has no such field; the base world has no deleted workflow (TestWorkflowFiles)"},
 	{"url", "REST API URL"},
 }
 

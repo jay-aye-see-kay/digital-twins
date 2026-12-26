@@ -72,7 +72,7 @@ func TestWorkflowRunRequested(t *testing.T) { //nolint:funlen // one table
 		{"a renamed workflow", "alice", func(x *suiteWorld, p *prdomain.WorkflowRunRequested) {
 			x.w.Do("alice", actionsRun(x.sha, 1))
 			p.RunNumber, p.Name = 2, "Build"
-		}, prdomain.ErrCheckUnmodelled},
+		}, nil},
 		{"no name", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Name = "" }, eventlog.ErrInvalid},
 		{"a path outside .github/workflows", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Path = ".github/ci.yml" }, eventlog.ErrInvalid},
 		{"no title", "alice", func(_ *suiteWorld, p *prdomain.WorkflowRunRequested) { p.Title = "" }, eventlog.ErrInvalid},

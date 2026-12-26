@@ -107,7 +107,8 @@ func typePermissions(typeName string) auth.Permissions {
 		return needChecks
 	// Card 146: Actions workflows and runs are exposed through checks, so
 	// require checks=read even if a different field reaches them.
-	case typeName == "Workflow", typeName == "WorkflowRun":
+	// WorkflowRunFile is a run's.
+	case typeName == "Workflow", typeName == "WorkflowRun", typeName == "WorkflowRunFile":
 		return needChecks
 	case strings.HasPrefix(typeName, "StatusCheckRollup"):
 		return needRollup

@@ -1,0 +1,66 @@
+{
+  "Name": "Node.js CI",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "push",
+      "Branches": [
+        "main"
+      ]
+    },
+    {
+      "Event": "pull_request",
+      "Branches": [
+        "main"
+      ]
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "build",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "Strategy": {
+        "Matrix": {
+          "Expr": "",
+          "Variables": [
+            {
+              "Name": "node-version",
+              "Values": [
+                {
+                  "Kind": "text",
+                  "Text": "20.x"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "22.x"
+                },
+                {
+                  "Kind": "text",
+                  "Text": "24.x"
+                }
+              ]
+            }
+          ]
+        },
+        "FailFast": {
+          "Value": true
+        },
+        "MaxParallel": {}
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": null,
+  "Concurrency": null,
+  "Kept": null
+}

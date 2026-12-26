@@ -24,6 +24,8 @@ type Memo struct {
 	reviewComments map[memoKey]ReviewComment
 	// commits are those PreloadCommits read: Commit keeps none itself.
 	commits map[commitKey]Commit
+	// workflowNames are those read from workflow files (WorkflowName).
+	workflowNames map[nameKey]string
 }
 
 type memoKey struct {
@@ -43,7 +45,7 @@ type memoCtxKey struct{}
 
 // WithMemo returns ctx with a new, empty Memo for the reads made with it.
 func WithMemo(ctx context.Context) context.Context {
-	return context.WithValue(ctx, memoCtxKey{}, &Memo{reviewComments: map[memoKey]ReviewComment{}, commits: map[commitKey]Commit{}})
+	return context.WithValue(ctx, memoCtxKey{}, &Memo{reviewComments: map[memoKey]ReviewComment{}, commits: map[commitKey]Commit{}, workflowNames: map[nameKey]string{}})
 }
 
 // memoOf is ctx's Memo, or nil (which keeps nothing).

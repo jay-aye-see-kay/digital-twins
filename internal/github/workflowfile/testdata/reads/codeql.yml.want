@@ -1,0 +1,105 @@
+{
+  "Name": "CodeQL Advanced",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "push",
+      "Branches": [
+        "main"
+      ]
+    },
+    {
+      "Event": "schedule",
+      "Schedules": [
+        {
+          "Cron": "30 1 * * 0"
+        }
+      ]
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "analyze",
+      "Name": "Analyze (${{ matrix.language }})",
+      "RunsOn": {
+        "Labels": [
+          "${{ (matrix.language == 'swift' \u0026\u0026 'macos-latest') || 'ubuntu-latest' }}"
+        ]
+      },
+      "Strategy": {
+        "Matrix": {
+          "Expr": "",
+          "Variables": null,
+          "Include": [
+            [
+              {
+                "Name": "language",
+                "Value": {
+                  "Kind": "text",
+                  "Text": "javascript-typescript"
+                }
+              },
+              {
+                "Name": "build-mode",
+                "Value": {
+                  "Kind": "text",
+                  "Text": "none"
+                }
+              }
+            ],
+            [
+              {
+                "Name": "language",
+                "Value": {
+                  "Kind": "text",
+                  "Text": "go"
+                }
+              },
+              {
+                "Name": "build-mode",
+                "Value": {
+                  "Kind": "text",
+                  "Text": "autobuild"
+                }
+              }
+            ]
+          ]
+        },
+        "FailFast": {
+          "Value": false
+        },
+        "MaxParallel": {}
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Permissions": {
+        "Scopes": [
+          {
+            "Name": "security-events",
+            "Access": "write"
+          },
+          {
+            "Name": "packages",
+            "Access": "read"
+          },
+          {
+            "Name": "actions",
+            "Access": "read"
+          },
+          {
+            "Name": "contents",
+            "Access": "read"
+          }
+        ]
+      },
+      "Kept": [
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": null,
+  "Concurrency": null,
+  "Kept": null
+}

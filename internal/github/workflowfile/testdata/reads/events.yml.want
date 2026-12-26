@@ -1,0 +1,190 @@
+{
+  "Name": "Events",
+  "RunName": "",
+  "On": [
+    {
+      "Event": "branch_protection_rule",
+      "Types": [
+        "created",
+        "deleted"
+      ]
+    },
+    {
+      "Event": "check_run",
+      "Types": [
+        "rerequested",
+        "completed"
+      ]
+    },
+    {
+      "Event": "check_suite",
+      "Types": [
+        "completed"
+      ]
+    },
+    {
+      "Event": "create"
+    },
+    {
+      "Event": "delete"
+    },
+    {
+      "Event": "deployment"
+    },
+    {
+      "Event": "deployment_status"
+    },
+    {
+      "Event": "discussion",
+      "Types": [
+        "created",
+        "edited",
+        "answered"
+      ]
+    },
+    {
+      "Event": "discussion_comment",
+      "Types": [
+        "created",
+        "deleted"
+      ]
+    },
+    {
+      "Event": "fork"
+    },
+    {
+      "Event": "gollum"
+    },
+    {
+      "Event": "image_version",
+      "Names": [
+        "MyNewImage",
+        "MyOtherImage"
+      ],
+      "Versions": [
+        "1.*",
+        "2.*"
+      ]
+    },
+    {
+      "Event": "issue_comment",
+      "Types": [
+        "created",
+        "deleted"
+      ]
+    },
+    {
+      "Event": "issues",
+      "Types": [
+        "opened",
+        "labeled"
+      ]
+    },
+    {
+      "Event": "label",
+      "Types": [
+        "created",
+        "edited"
+      ]
+    },
+    {
+      "Event": "merge_group",
+      "Types": [
+        "checks_requested"
+      ],
+      "Branches": [
+        "releases/**",
+        "!releases/**-alpha"
+      ]
+    },
+    {
+      "Event": "milestone",
+      "Types": [
+        "opened",
+        "deleted"
+      ]
+    },
+    {
+      "Event": "page_build"
+    },
+    {
+      "Event": "public"
+    },
+    {
+      "Event": "pull_request_review",
+      "Types": [
+        "submitted"
+      ]
+    },
+    {
+      "Event": "pull_request_review_comment",
+      "Types": [
+        "created",
+        "deleted"
+      ]
+    },
+    {
+      "Event": "push",
+      "BranchesIgnore": [
+        "mona/octocat"
+      ],
+      "TagsIgnore": [
+        "v2",
+        "v1.*"
+      ],
+      "Paths": [
+        "sub-project/**",
+        "!sub-project/docs/**"
+      ]
+    },
+    {
+      "Event": "registry_package",
+      "Types": [
+        "published"
+      ]
+    },
+    {
+      "Event": "status"
+    },
+    {
+      "Event": "watch",
+      "Types": [
+        "started"
+      ]
+    },
+    {
+      "Event": "workflow_run",
+      "Types": [
+        "requested"
+      ],
+      "BranchesIgnore": [
+        "canary"
+      ],
+      "Workflows": [
+        "Build",
+        "Build C\\+\\+"
+      ]
+    }
+  ],
+  "Jobs": [
+    {
+      "ID": "if_error_or_failure",
+      "If": "github.event.state == 'error' || github.event.state == 'failure'",
+      "RunsOn": {
+        "Labels": [
+          "ubuntu-latest"
+        ]
+      },
+      "ContinueOnError": {
+        "Value": false
+      },
+      "Timeout": {},
+      "Kept": [
+        "steps"
+      ]
+    }
+  ],
+  "Permissions": null,
+  "Concurrency": null,
+  "Kept": null
+}

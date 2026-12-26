@@ -1,0 +1,61 @@
+# After the pages on dispatches, environments and concurrency.
+name: Release
+run-name: Deploy to ${{ inputs.environment }} by @${{ github.actor }}
+on:
+  workflow_dispatch:
+    inputs:
+      logLevel:
+        description: "Log level"
+        required: true
+        default: "warning"
+        type: choice
+        options:
+          - info
+          - warning
+          - debug
+      dry_run:
+        type: boolean
+        default: false
+      retries:
+        type: number
+        default: 3
+      environment:
+        description: Where to
+        type: environment
+        required: true
+      note:
+  release:
+    types: published
+  repository_dispatch:
+    types: [ship-it]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !contains(github.ref, 'release/')}}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: ${{ ! startsWith(github.ref, 'refs/tags/') }}
+    steps:
+      - run: make
+  approve:
+    needs: [build]
+    runs-on: ubuntu-latest
+    environment: staging
+    concurrency: ci-${{ github.ref }}
+    steps:
+      - run: make smoke
+  deploy:
+    needs: [build, approve]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ steps.deployment.outputs.page_url }}
+      deployment: false
+    concurrency:
+      group: production-deploy
+      queue: max
+    timeout-minutes: ${{ inputs.dry_run && 5 || 60 }}
+    steps:
+      - id: deployment
+        uses: ./.github/actions/deploy
