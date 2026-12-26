@@ -31,9 +31,14 @@ func TestNPMSaysWhoItIs(t *testing.T) {
 		}
 	}
 	// A CI job whose token has run out reads that the package isn't there (npm/cli#8976).
-	gone := npmtest.New(t, f.url, "bob-gone")
-	if out, err := gone.Run("npm", "publish", "--access=public"); err == nil || !strings.Contains(out, "npm error 404 Not Found - PUT "+f.url+"/consumer - Not found") {
-		t.Errorf("npm publish: %v, %s", err, out)
+	out, err := npmtest.New(t, f.url, "bob-gone").Run("npm", "publish", "--access=public", "--loglevel=notice")
+	for _, want := range []string{
+		"npm notice Access token expired or revoked. Please try logging in again.",
+		"npm error 404 Not Found - PUT " + f.url + "/consumer - Not found",
+	} {
+		if err == nil || !strings.Contains(out, want) {
+			t.Errorf("npm publish: %v, %s\nwant %s", err, out, want)
+		}
 	}
 	if out := npmtest.New(t, f.url, "").Must("npm", "ping", "--loglevel=notice"); !strings.Contains(out, "PONG") {
 		t.Errorf("npm ping: %s", out)

@@ -24,11 +24,16 @@ type account struct {
 
 func (a account) refuse(w http.ResponseWriter) {
 	if a.hides {
+		w.Header().Set("Npm-Notice", badToken)
 		write(w, http.StatusNotFound, a.stranger)
 		return
 	}
 	write(w, http.StatusUnauthorized, a.stranger)
 }
+
+// badToken is the npm-notice beside a publish's 404 (docs/npm.md, I1), which npm's client
+// prints: the 404 says nothing of a token.
+const badToken = "Access token expired or revoked. Please try logging in again." //nolint:gosec // G101: words, and no credential
 
 // elsewhere refuses a good token that is used from an address it isn't for. npm's client
 // says "Login is not allowed from your IP address" for the challenge.

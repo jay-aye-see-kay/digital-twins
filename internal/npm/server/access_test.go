@@ -133,7 +133,11 @@ func TestRefusalsAndTheirOrder(t *testing.T) {
 	} {
 		what := c.method + " " + c.path
 		f.want(what, f.send(c.method, c.path, "", ""), c.status, c.nobody)
-		f.want(what+", revoked", f.send(c.method, c.path, "Bearer bob-gone", ""), c.status, c.stranger)
+		revoked := f.send(c.method, c.path, "Bearer bob-gone", "")
+		f.want(what+", revoked", revoked, c.status, c.stranger)
+		if revoked.header["Npm-Notice"] != nil {
+			t.Errorf("%s, revoked: a 401 has a notice, %v", what, revoked.header)
+		}
 		if got := f.send(c.method, c.path, "Bearer alice-session", ""); c.status == 401 && (got.status != http.StatusNotImplemented || !strings.Contains(got.raw, "not implemented: ")) {
 			t.Errorf("%s by alice: %d %s", what, got.status, got.raw)
 		}
@@ -144,7 +148,11 @@ func TestRefusalsAndTheirOrder(t *testing.T) {
 	for _, path := range []string{"/@acme%2fweb", "/web"} {
 		f.want("a publish by nobody", f.send(http.MethodPut, path, "", "{}"), http.StatusUnauthorized, noBearer)
 		for _, token := range []string{"bob-gone", "nobodys"} {
-			f.want("a publish with "+token, f.send(http.MethodPut, path, "Bearer "+token, "{}"), http.StatusNotFound, `{"error":"Not found"}`)
+			got := f.send(http.MethodPut, path, "Bearer "+token, "{}")
+			f.want("a publish with "+token, got, http.StatusNotFound, `{"error":"Not found"}`)
+			if notice := got.header.Get("Npm-Notice"); notice != "Access token expired or revoked. Please try logging in again." {
+				t.Errorf("a publish with %s has the notice %q", token, notice)
+			}
 		}
 	}
 	// What needs no account asks for none, and a bad token changes nothing.

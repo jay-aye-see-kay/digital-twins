@@ -22,6 +22,16 @@ func TestASlowBodyHoldsNothing(t *testing.T) {
 	}
 }
 
+// TestTheDownloadsAPITakesABodyWhole, though none of its endpoints has one: a publish that
+// is sent there by mistake hears so. SlowBody fails if nothing reads the body.
+func TestTheDownloadsAPITakesABodyWhole(t *testing.T) {
+	t.Parallel()
+	f := at(t)
+	if status, answer := controltest.SlowBody(t, f.downloads, http.MethodPut, "/web", "Bearer bob-ci", "a publish"); status != http.StatusNotImplemented {
+		t.Errorf("%d %s", status, answer)
+	}
+}
+
 // TestALargePublishHearsItsRefusal: npm sends all of a package before it reads the answer.
 func TestALargePublishHearsItsRefusal(t *testing.T) {
 	t.Parallel()

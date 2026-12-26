@@ -62,3 +62,10 @@ Card 4 of [npm cards](../backlog/npm-cards.md); the design is [the npm twin](../
 Network: `github.com/npm`'s three repositories, issues of `npm/cli` over GitHub's API, and `gen:specs`. Nothing of `registry.npmjs.org` or `api.npmjs.org`.
 
 `mise run verify` and `gen:check` exit 0, and `contracts` 238 of 238. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. The race detector passed on npm's server and the command. Nothing changes what the agreement suite selects, samples or skips, and no mutants were run.
+
+### After the review
+
+- **The 404 of a publish with a bad token has its `npm-notice`**, "Access token expired or revoked. Please try logging in again.", which the same report shows and npm's client prints. The 401s have none (believed, Q27).
+- The design says that npm tries a 501 again for over a minute, and how to stop it; and that npm's own description, copied, is the exception to the rule on token shapes.
+- That the downloads origin takes a request's whole body too is now tested.
+- Card npm 5 has two conditions more: past the 32 MB of `control.ReadBody`, and a flag for the public origin.

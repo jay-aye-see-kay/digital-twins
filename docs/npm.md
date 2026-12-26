@@ -82,7 +82,7 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 **Conventions of the registry's origin**
 
 - **There is no one shape of error.** Each part of npm has its own: `{"error"}`, `{"message"}`, both, `{"code","message"}`, a bare JSON string, or no body (O012, O016, O018, O020, O035 to O046). The table of [refusals](#refusals-and-their-order) says which is whose. npm's client reads `error`, then `message` [C].
-- **`npm-notice`** is a line npm's client prints. The accounts' endpoints send the news of the day in it (O036 to O038, O040, O043 to O046): the twin sends none (twin).
+- **`npm-notice`** is a line npm's client prints. The accounts' endpoints send the news of the day in it (O036 to O038, O040, O043 to O046), and the twin sends none of that (twin). It sends one notice, with the 404 of [a publish with a bad token](#who-may-not-ask).
 - **The path of a scoped name** is taken with its slash as `%2f` or as it is where the name comes first (O019, O095) and in the counts of a period (O076). Everywhere else it is documented to need `%2f` ([A] [R1]), and the twin takes no other (Q22). Names are matched with their case (O082).
 - **Headers** differ by endpoint, and [the description](#the-description) has each one's. Of a packument they are `Content-Type`, `Cache-Control: public, max-age=300`, `Vary: accept-encoding, accept`, `ETag`, `Last-Modified` and `Access-Control-Allow-Origin: *`; a 404 for a scoped name has none of these but the first (O019, O048). Cloudflare's own aren't sent (twin).
 - **Conditional requests**: `If-None-Match` with the `ETag`, which is the MD5 of the body, is a 304, and `If-Modified-Since` isn't looked at (O002 to O008). A single version has no `ETag` (O010).
@@ -123,6 +123,8 @@ registry=http://127.0.0.1:8084/
 ```
 
     npm whoami
+
+**npm tries a 501 again**, for over a minute before it prints it, and most of what it asks for is one so far. `--fetch-retries=0`, or `fetch-retries=0` in the `.npmrc`, has it said at once.
 
 The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `-addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `-seed-file`, `-clock`, `-clock-start`, `-clock-step` and `-version`; and `-downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and what was dropped. Fault rules, consistency settings and blobs aren't there yet.
 
@@ -174,7 +176,8 @@ An endpoint that needs an account answers a 401 to a request with no token, and,
 | A publish | `{"error":"Missing \"Bearer\" header."}` [A] | **404** `{"error":"Not found"}` (reported [I1], Q27) |
 | A package's access, organisations and teams | `{"error":"Missing \"Bearer\" header."}` [A]. At [the client's own addresses](#where-npms-own-is-wrong) of teams too (believed) | `{"error":"Unauthorized"}` (believed, Q27) |
 
-- **A publish with a bad token is a 404**, as if there were no such package. npm's client then says that it "could not be found or you do not have permission to access it", with no word of the token: a CI job whose token ran out reads that. It isn't in npm's documentation. People report it, of a publish with a placeholder for a token, in the issues of npm's client [I1], and it fits [A], where what a caller may not see is a 404. That a revoked token and an ended one are answered alike is believed. Another's reports, not something we saw: a capture would settle it.
+- **A publish with a bad token is a 404**, as if there were no such package. npm's client then says that it "could not be found or you do not have permission to access it", and the only word of the token is the line above it, `npm notice Access token expired or revoked. Please try logging in again.`: the registry's `npm-notice`, which the client has nowhere itself and prints [C]. The twin sends both. Neither is in npm's documentation. People report them, of a publish with a placeholder for a token, in the issues of npm's client [I1], and it fits [A], where what a caller may not see is a 404. That a revoked token and an ended one are answered alike is believed. Another's reports, not something we saw: a capture would settle it.
+- **A bad token's 401s have no such notice** (believed, Q27): nobody reports one there, and a notice that npm doesn't send would teach a consumer to look for it.
 - **What answers nobody** asks for nothing, and a bad token there changes nothing (believed): packages, dist-tags, visibility, collaborators, a user's and an organisation's packages, search, attestations, keys, and all of the downloads API.
 - **A 501 to nobody too**, as no source has the words of their 401: the `PUT` and `DELETE` of a dist-tag and of a package's revision, a tarball's `DELETE`, `logout`, changing a profile, hooks, and the exchange of an identity token, which takes no token of npm's. The card that serves one decides.
 - **From an address outside the token's `cidr`** the 401 has `WWW-Authenticate: ipaddress`, for which npm's client says "Login is not allowed from your IP address" [C]. That the registry sends it for a token's ranges is believed (Q27). The address is that of the connection, so behind a proxy or a container's network it is theirs. Ranges are IPv4 [C], and a client on `::1` is in none.
@@ -301,7 +304,7 @@ It is `npm_` and 36 letters and digits, and a list shows the first eight charact
 
 **As an event**, `token_issued` has the `token`, its `user` and its `kind`, `granular` or `session`. A granular one also has a `name`, perhaps a `description`, `bypass_2fa` and `cidr`, and says what it may do under the names above. `expires_at` is a time.
 
-- **The token is any word** of up to 255 letters, digits, `_`, `.` and `-`, kept as it is written: a fixture, never a real one, as [GitHub's](server.md#tokens) are. One that npm made is taken too, and an older one, which is a UUID. **Write none of either shape in this repository**, in a seed, a test or a page: GitHub's push protection takes it for somebody's and refuses the push. `alice-ci` reads better anyway, and a test of the real shape puts it together as it runs.
+- **The token is any word** of up to 255 letters, digits, `_`, `.` and `-`, kept as it is written: a fixture, never a real one, as [GitHub's](server.md#tokens) are. One that npm made is taken too, and an older one, which is a UUID. **Write none of either shape in this repository**, in a seed, a test or a page (the copy of npm's own description, `specs/npm/npm.json`, has npm's examples, and stays as npm has it): GitHub's push protection takes it for somebody's and refuses the push. `alice-ci` reads better anyway, and a test of the real shape puts it together as it runs.
 - **What isn't said is npm's default** [A]: `read-only` for packages and scopes, or for organisations, if any is named, and `no-access` if not; an end after 7 days with write, and 30 without. So a token of a seed ends on the simulated clock, as npm's would. It lasts a day at least [D1] and 90 at most with write [A]. A permission over organisations counts as write too (believed).
 - **Refused as npm's API refuses it** [A]: no name, no access to anything, a permission over nothing, over 90 days. And more than 50 of a kind [D1].
 - **`packages` of `["*"]`** is all that the user has [A]. A scope may have its `@` or not [C], and has to be somebody's; an organisation has to be one the user is in (believed: npm's website offers those). A package need not be there (believed).
@@ -575,7 +578,7 @@ Until a question is settled, the last column holds.
 | Q24 | What do a success of a dist-tag's `PUT` and `DELETE`, of `/-rev/`, of a logout and of a deprecation answer? | The client reads nothing of them [C] | [A]'s `{"success":true}` for what goes to `PUT /{package}`; the rest is the card's that serves it, labelled believed |
 | Q25 | When has the publisher of a search result an `actor`, `{"name","type":"user","email"}`? | On one of 15 that were kept, which nobody approved and no CI published (O094) | Left out |
 | Q26 | May a team's name have a hyphen? | "Cannot contain spaces or punctuation" [D20] | No |
-| Q27 | What is a bad token told where [A] has only `Missing "Bearer" header.`, and one used from another address? | For a publish, reports of a 404 [I1]; for the rest, nothing. For the address, a class of error in the client [C] | For a publish 404, for the rest 401 `Unauthorized`; a 401 with the challenge `ipaddress`, of a publish too |
+| Q27 | What is a bad token told where [A] has only `Missing "Bearer" header.`, and one used from another address? | For a publish, reports of a 404 with a notice [I1]; for the rest, nothing, nor whether their 401s have the notice. For the address, a class of error in the client [C] | For a publish 404 and the notice, for the rest 401 `Unauthorized` and no notice; a 401 with the challenge `ipaddress`, of a publish too |
 | Q28 | How long does a session last? | "Have limited expiration" [A] | What its event says, or for good |
 
 ## Sources
@@ -585,7 +588,7 @@ Read 2026-12-26 and 27.
 - **[A]**: `https://api-docs.npmjs.com/`, whose description was read whole (SHA-256 of the page `e49ed618…a4b4f346`).
 - **[C]**: `github.com/npm/cli` at `7acc3775`, npm 12.2.3: `lib/commands` (`publish`, `unpublish`, `deprecate`, `owner`, `dist-tag`, `token`, `stage`, `trust`, `view`), `lib/utils` (`oidc`, `auth`, `get-identity`, `error-message`), `workspaces/libnpm*`, `node_modules/npm-profile` and `npm-registry-fetch`, `mock-registry`, and the commands' pages in `docs/lib/content/commands`. `ours.yaml` has C11 for the pinned 11.19.1, where the two differ.
 - **[D*n*]**: pages of `docs.npmjs.com`, from their source, `github.com/npm/documentation` at `c8e4e53d`.
-- **[I1]**: `github.com/npm/cli/issues/8976`, read 2026-12-27: the report has the 404 of a `PUT` and its words, and a comment lays it to `actions/setup-node`'s placeholder for `NODE_AUTH_TOKEN`. `#8730` has the same answer. Both are what people say.
+- **[I1]**: `github.com/npm/cli/issues/8976`, read 2026-12-27: the report has the 404 of a `PUT`, its words and the notice, and a comment lays it to `actions/setup-node`'s placeholder for `NODE_AUTH_TOKEN`. `#8730` has the same answer. Both are what people say.
 - **[R*n*]**: files of `github.com/npm/registry` at `ae49abf1`, last changed in May 2024 and mostly much older.
 
 |     | Page                                                                    |
