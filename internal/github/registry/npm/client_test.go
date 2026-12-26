@@ -15,14 +15,14 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry/npm/npmtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 // consumer is npm's client with a token ("" for none).
 func (f *registryOf) consumer(token string) npmtest.Client {
 	f.t.Helper()
-	return npmtest.New(f.t, f.srv.URL, token)
+	return npmtest.New(f.t, f.srv.URL, token, "@acme")
 }
 
 // npm itself installs the story's packages, a dependency between them included,

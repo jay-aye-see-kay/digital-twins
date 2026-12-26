@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
@@ -155,18 +156,18 @@ func (h *handler) packument(r *http.Request, on entry) (registry.Answer, error) 
 	if err != nil {
 		return nil, fmt.Errorf("read an npm package: %w", err)
 	}
-	short := wantsShort(r.Header.Values("Accept"))
-	render, media := full, mediaJSON
+	short := npmdoc.WantsShort(r.Header.Values("Accept"))
+	render, media := full, npmdoc.MediaFull
 	if short {
-		render, media = abbreviated, mediaShort
+		render, media = abbreviated, npmdoc.MediaShort
 	}
 	doc, err := render(p, on.name, h.origin.URL(r))
 	if err != nil {
 		return nil, err
 	}
-	body, err := encode(doc)
+	body, err := npmdoc.Encode(doc)
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // it says it was encoding
 	}
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Vary", "Accept") // npm keeps answers, by their URL (twin)
@@ -180,11 +181,11 @@ func (h *handler) distTags(_ *http.Request, on entry) (registry.Answer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read dist-tags: %w", err)
 	}
-	body, err := encode(tagsOf(tags))
+	body, err := npmdoc.Encode(tagsOf(tags))
 	if err != nil {
-		return nil, err
+		return nil, err //nolint:wrapcheck // it says it was encoding
 	}
-	return func(w http.ResponseWriter, _ *http.Request) { write(w, mediaJSON, body) }, nil
+	return func(w http.ResponseWriter, _ *http.Request) { write(w, npmdoc.MediaFull, body) }, nil
 }
 
 func write(w http.ResponseWriter, media string, body []byte) {
