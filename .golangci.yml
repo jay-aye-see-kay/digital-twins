@@ -203,6 +203,9 @@ linters:
       # misspelt one doesn't fit its schema (rep.go), so no constant is needed.
       - path: internal/buildkite/rest/service.*\.go$
         linters: [goconst]
+      # A build's jobs in a row, by their states: "waiting waiting".
+      - path: internal/buildkite/(jobs|server)/.*_test\.go$
+        linters: [dupword]
       # Tests use fixture tokens such as "alice-token" for the twin's
       # token_issued events. They are not credentials.
       - path: _test\.go$

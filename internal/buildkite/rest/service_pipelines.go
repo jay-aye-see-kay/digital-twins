@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"reflect"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
@@ -33,9 +35,17 @@ func (s *service) PipelinesListPipelines(ctx context.Context, _ oas.PipelinesLis
 		return nil, fmt.Errorf("list: %w", err)
 	}
 	x.link(p, got.Total)
+	pipelines := make([]int64, len(got.Items))
+	for i, one := range got.Items {
+		pipelines[i] = one.ID
+	}
+	counts, err := s.read.Builds.Counts(ctx, pipelines)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
 	all := make([]object, len(got.Items))
 	for i, one := range got.Items {
-		if all[i], err = x.pipeline(one); err != nil {
+		if all[i], err = x.pipeline(one, counts[one.ID]); err != nil {
 			return nil, err
 		}
 	}
@@ -234,14 +244,18 @@ func (s *service) answerPipeline(ctx context.Context, slug string) (*oas.Pipelin
 	if err != nil {
 		return nil, err
 	}
-	o, err := exchangeFrom(ctx).pipeline(p)
+	counts, err := s.read.Builds.Counts(ctx, []int64{p.ID})
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	o, err := exchangeFrom(ctx).pipeline(p, counts[p.ID])
 	if err != nil {
 		return nil, err
 	}
 	return represent[oas.Pipeline](o)
 }
 
-func (x *exchange) pipeline(p pipeproj.Pipeline) (object, error) {
+func (x *exchange) pipeline(p pipeproj.Pipeline, counts buildproj.Counts) (object, error) {
 	read, refusals := steps.Read([]byte(p.Configuration))
 	if len(refusals) > 0 {
 		return nil, fmt.Errorf("%w: %s: %s", ErrConfiguration, p.Slug, refusals[0])
@@ -250,30 +264,12 @@ func (x *exchange) pipeline(p pipeproj.Pipeline) (object, error) {
 	for i, s := range read.Steps {
 		list[i] = step(s)
 	}
-	url := x.api + "/v2/organizations/" + x.token.Organization.Slug + "/pipelines/" + p.Slug
-	webhook := ""
-	if x.token.Has([]string{"write_pipelines"}) {
-		webhook = x.api + deliveries + ids.Secret(p.ID, "webhook")
-	}
-	shown := object(p.ProviderSettings)
-	shown["repository"], _ = pipedomain.GitHubRepository(p.Repository)
-	o := object{
-		"id": p.UUID, "graphql_id": ids.GraphQL(ids.Pipeline, p.UUID), "url": url, "web_url": web + x.token.Organization.Slug + "/" + p.Slug,
-		"name": p.Name, "description": p.Description, "slug": p.Slug, "repository": p.Repository,
-		"cluster_id": p.Cluster, "pipeline_template_uuid": nil,
-		"branch_configuration": p.BranchConfiguration, "default_branch": p.DefaultBranch,
-		"skip_queued_branch_builds": p.SkipQueuedBranchBuilds, "skip_queued_branch_builds_filter": p.SkipQueuedBranchBuildsFilter,
-		"cancel_running_branch_builds": p.CancelRunningBranchBuilds, "cancel_running_branch_builds_filter": p.CancelRunningBranchBuildsFilter,
-		"allow_rebuilds": p.AllowRebuilds,
-		"provider":       object{"id": "github", "webhook_url": webhook, "settings": shown},
-		"builds_url":     url + "/builds", "badge_url": "https://badge.buildkite.com/" + ids.Secret(p.ID, "badge") + ".svg",
-		"created_by": user(p.CreatedBy), "created_at": millis(p.CreatedAt), "archived_at": nil,
-		"env": env(read.Kept),
-		// There are no builds yet to be counted.
-		"scheduled_builds_count": 0, "running_builds_count": 0,
-		"scheduled_jobs_count": 0, "running_jobs_count": 0, "waiting_jobs_count": 0,
+	o := x.pipelineSummary(p, counts)
+	maps.Copy(o, object{
+		"description": p.Description, "cluster_id": p.Cluster, "pipeline_template_uuid": nil, "allow_rebuilds": p.AllowRebuilds,
+		"created_by": user(p.CreatedBy), "archived_at": nil, "env": env(read.Kept),
 		"visibility": "private", "tags": nil, "configuration": p.Configuration, "steps": list,
-	}
+	})
 	if p.ArchivedAt != nil {
 		o["archived_at"] = millis(*p.ArchivedAt)
 	}
@@ -281,6 +277,22 @@ func (x *exchange) pipeline(p pipeproj.Pipeline) (object, error) {
 		o["tags"] = p.Tags
 	}
 	return o, nil
+}
+
+func (x *exchange) pipelineURL(p pipeproj.Pipeline) string {
+	return x.api + "/v2/organizations/" + x.token.Organization.Slug + "/pipelines/" + p.Slug
+}
+
+// provider is where a pipeline's code comes from. The address of its webhook is for a
+// token that may change it.
+func (x *exchange) provider(p pipeproj.Pipeline) object {
+	webhook := ""
+	if x.token.Has([]string{"write_pipelines"}) {
+		webhook = x.api + deliveries + ids.Secret(p.ID, "webhook")
+	}
+	settings := object(p.ProviderSettings)
+	settings["repository"], _ = pipedomain.GitHubRepository(p.Repository)
+	return object{"id": "github", "webhook_url": webhook, "settings": settings}
 }
 
 // env is the variables of a document or of a step, as they are written.

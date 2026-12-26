@@ -17,6 +17,8 @@ const (
 	msgNoCluster      = "No cluster found"
 	msgNoQueue        = "No queue found"
 	msgNoPipeline     = "No pipeline found"
+	msgNoBuild        = "No build found"
+	msgNoJob          = "No job found"
 	msgForbidden      = "Forbidden"
 	msgUnauthorized   = "Authentication required. Please supply a valid API Access Token: https://buildkite.com/docs/apis/rest-api#authentication"
 )
@@ -56,6 +58,13 @@ func (x *exchange) fail(status int, message string) error {
 	return ErrProblem
 }
 
+// failWithCode is fail with the code that says why, which a page asks a consumer to
+// match on: "the message wording may change".
+func (x *exchange) failWithCode(status int, code, message string) error {
+	x.problem = problem{status, refusal{Message: message, Code: code}}
+	return ErrProblem
+}
+
 // notImplemented refuses what the twin doesn't model: the operation or, with what, a
 // part of it. Buildkite answers none of its endpoints with a 501, so a consumer can't
 // take it for Buildkite's.
@@ -92,9 +101,11 @@ func exchangeFrom(ctx context.Context) *exchange {
 type refusal struct {
 	Message string `json:"message"`
 	// Errors are a 422's, by field, where the operation's page lists them.
-	Errors    []fieldError `json:"errors,omitempty"`
-	Operation string       `json:"operation,omitempty"`
-	Docs      string       `json:"documentation_url,omitempty"`
+	Errors []fieldError `json:"errors,omitempty"`
+	// Code is why a build wasn't made.
+	Code      string `json:"code,omitempty"`
+	Operation string `json:"operation,omitempty"`
+	Docs      string `json:"documentation_url,omitempty"`
 }
 
 type fieldError struct {

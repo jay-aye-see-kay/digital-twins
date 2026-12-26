@@ -31,6 +31,60 @@ func (UnimplementedHandler) AccessTokenRevokeCurrentToken(ctx context.Context) e
 	return ht.ErrNotImplemented
 }
 
+// BuildsCancelBuild implements builds/cancel-build operation.
+//
+// Cancel a build.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/cancel
+func (UnimplementedHandler) BuildsCancelBuild(ctx context.Context, params BuildsCancelBuildParams) (r *Build, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// BuildsCreateBuild implements builds/create-build operation.
+//
+// Create a build.
+//
+// POST /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds
+func (UnimplementedHandler) BuildsCreateBuild(ctx context.Context, params BuildsCreateBuildParams) (r *Build, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// BuildsGetBuild implements builds/get-build operation.
+//
+// Get a build.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}
+func (UnimplementedHandler) BuildsGetBuild(ctx context.Context, params BuildsGetBuildParams) (r *Build, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// BuildsListBuilds implements builds/list-builds operation.
+//
+// List all builds.
+//
+// GET /v2/builds
+func (UnimplementedHandler) BuildsListBuilds(ctx context.Context) (r []Build, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// BuildsListBuildsForOrganization implements builds/list-builds-for-organization operation.
+//
+// List builds for an organization.
+//
+// GET /v2/organizations/{org.slug}/builds
+func (UnimplementedHandler) BuildsListBuildsForOrganization(ctx context.Context, params BuildsListBuildsForOrganizationParams) (r []Build, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// BuildsListBuildsForPipeline implements builds/list-builds-for-pipeline operation.
+//
+// List builds for a pipeline.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds
+func (UnimplementedHandler) BuildsListBuildsForPipeline(ctx context.Context, params BuildsListBuildsForPipelineParams) (r []Build, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ClustersGetCluster implements clusters/get-cluster operation.
 //
 // Get a cluster.
@@ -46,6 +100,33 @@ func (UnimplementedHandler) ClustersGetCluster(ctx context.Context, params Clust
 //
 // GET /v2/organizations/{org.slug}/clusters
 func (UnimplementedHandler) ClustersListClusters(ctx context.Context, params ClustersListClustersParams) (r []Cluster, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsGetJob implements jobs/get-job operation.
+//
+// Get a job.
+//
+// GET /v2/organizations/{org.slug}/jobs/{job.id}
+func (UnimplementedHandler) JobsGetJob(ctx context.Context, params JobsGetJobParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsGetJobInBuild implements jobs/get-job-in-build operation.
+//
+// Get a job.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}
+func (UnimplementedHandler) JobsGetJobInBuild(ctx context.Context, params JobsGetJobInBuildParams) (r *Job, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// JobsListJobs implements jobs/list-jobs operation.
+//
+// List jobs.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs
+func (UnimplementedHandler) JobsListJobs(ctx context.Context, params JobsListJobsParams) (r *JobList, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

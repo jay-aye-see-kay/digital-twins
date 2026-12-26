@@ -28,7 +28,7 @@ import (
 // New returns the twin's HTTP handler. apiURL, if not empty, is the origin that the
 // API's own addresses are rooted at, in place of the one each request reached.
 func New(t *twin.Twin, apiURL string) (http.Handler, error) {
-	api, err := rest.New(t.Clock(), rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines()}, t.Limits(), t.Writer(), apiURL)
+	api, err := rest.New(t.Clock(), rest.Readers{Who: t.Reader(), Pipelines: t.Pipelines(), Builds: t.Builds()}, t.Limits(), t.Writer(), apiURL)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}

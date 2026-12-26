@@ -215,4 +215,21 @@ var bodies = map[string]requestBody{
 		"teams":      {kind: "object", values: &shape{kind: "string", enum: []string{"read_only", "build_and_read", "manage_build_and_read"}}},
 		"visibility": {kind: "string", enum: []string{"private", "public"}},
 	}}},
+	"builds/create-build": {listed: true, shape: shape{kind: "object", required: []string{"commit", "branch"}, fields: map[string]shape{
+		"author": {kind: "object", fields: map[string]shape{
+			"email": {kind: "string"},
+			"name":  {kind: "string"},
+		}},
+		"branch":                         {kind: "string"},
+		"clean_checkout":                 {kind: "boolean"},
+		"commit":                         {kind: "string"},
+		"env":                            {kind: "object", values: &shape{}},
+		"ignore_pipeline_branch_filters": {kind: "boolean"},
+		"message":                        {kind: "string"},
+		"meta_data":                      {kind: "object", values: &shape{}},
+		"pull_request_base_branch":       {kind: "string"},
+		"pull_request_id":                {kind: "integer"},
+		"pull_request_labels":            {kind: "array", items: &shape{kind: "string"}},
+		"pull_request_repository":        {kind: "string"},
+	}}},
 }

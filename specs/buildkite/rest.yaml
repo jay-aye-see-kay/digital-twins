@@ -3506,7 +3506,7 @@ components:
         state: { type: string, enum: [creating, scheduled, running, passed, failing, failed, blocked, canceling, canceled, skipped, not_run, waiting, waiting_failed], x-page: "builds#build-data-model" }
         cancel_reason: { type: string, nullable: true, x-page: "builds#build-data-model" }
         blocked: { type: boolean, x-page: "builds#build-data-model" }
-        message: { type: string, x-page: "builds#build-data-model" }
+        message: { type: string, nullable: true, x-page: "builds#build-data-model", x-believed: nullable }
         commit: { type: string, x-page: "builds#build-data-model" }
         branch: { type: string, x-page: "builds#build-data-model" }
         env: { type: object, additionalProperties: true, x-page: "builds#build-data-model" }

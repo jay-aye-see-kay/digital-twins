@@ -47,9 +47,14 @@ type limited struct {
 	Reset   int    `json:"reset"`
 }
 
+// deepBuilds is how many builds a page of the organisation's list can end at without
+// being a deep one, which "page × per_page is greater than 1,000" is.
+const deepBuilds = 1000
+
 const msgLimited = "You have exceeded your API rate limit."
 
-// within counts the request against both limits, says how they stand in the
+// within counts the request against both limits, and a deep page of builds against a
+// third, says how they stand in the
 // answer's headers, and refuses it if it is over one. If it is over both, the
 // organisation's is named (believed). One that doesn't count is never refused, and
 // says how the limits stand (believed).
@@ -59,6 +64,11 @@ func (h *Handler) within(x *exchange) error {
 	over := limitHeaders(x.header, "RateLimit-User-", "rest_user", user)
 	if whole := limitHeaders(x.header, "RateLimit-", "rest", rest); whole != nil {
 		over = whole
+	}
+	if p := x.page(); x.op.id == "builds/list-builds-for-organization" && p.number > deepBuilds/p.size {
+		if deep := limitHeaders(x.header, "RateLimit-DeepBuildsList-", "rest_deep_builds_list", h.limits.Deep(h.clock.Now(), o.ID)); over == nil {
+			over = deep
+		}
 	}
 	if over == nil || x.op.uncounted {
 		return nil

@@ -106,6 +106,1030 @@ func (s *AccessTokenUser) SetName(val string) {
 	s.Name = val
 }
 
+// Ref: #/components/schemas/Agent
+type Agent struct {
+	ID                string                  `json:"id"`
+	GraphqlID         OptString               `json:"graphql_id"`
+	URL               string                  `json:"url"`
+	WebURL            OptString               `json:"web_url"`
+	Name              string                  `json:"name"`
+	ConnectionState   OptAgentConnectionState `json:"connection_state"`
+	Hostname          OptString               `json:"hostname"`
+	IPAddress         OptString               `json:"ip_address"`
+	UserAgent         OptString               `json:"user_agent"`
+	Version           OptString               `json:"version"`
+	OsID              OptString               `json:"os_id"`
+	Arch              OptString               `json:"arch"`
+	Queue             OptString               `json:"queue"`
+	Creator           OptUser                 `json:"creator"`
+	Registration      OptNilAgentRegistration `json:"registration"`
+	CreatedAt         OptString               `json:"created_at"`
+	ConnectedAt       OptNilString            `json:"connected_at"`
+	DisconnectedAt    OptNilString            `json:"disconnected_at"`
+	LostAt            OptNilString            `json:"lost_at"`
+	StoppedAt         OptNilString            `json:"stopped_at"`
+	Job               *Job                    `json:"job"`
+	LastJobFinishedAt OptNilString            `json:"last_job_finished_at"`
+	Priority          OptNilInt               `json:"priority"`
+	MetaData          []string                `json:"meta_data"`
+}
+
+// GetID returns the value of ID.
+func (s *Agent) GetID() string {
+	return s.ID
+}
+
+// GetGraphqlID returns the value of GraphqlID.
+func (s *Agent) GetGraphqlID() OptString {
+	return s.GraphqlID
+}
+
+// GetURL returns the value of URL.
+func (s *Agent) GetURL() string {
+	return s.URL
+}
+
+// GetWebURL returns the value of WebURL.
+func (s *Agent) GetWebURL() OptString {
+	return s.WebURL
+}
+
+// GetName returns the value of Name.
+func (s *Agent) GetName() string {
+	return s.Name
+}
+
+// GetConnectionState returns the value of ConnectionState.
+func (s *Agent) GetConnectionState() OptAgentConnectionState {
+	return s.ConnectionState
+}
+
+// GetHostname returns the value of Hostname.
+func (s *Agent) GetHostname() OptString {
+	return s.Hostname
+}
+
+// GetIPAddress returns the value of IPAddress.
+func (s *Agent) GetIPAddress() OptString {
+	return s.IPAddress
+}
+
+// GetUserAgent returns the value of UserAgent.
+func (s *Agent) GetUserAgent() OptString {
+	return s.UserAgent
+}
+
+// GetVersion returns the value of Version.
+func (s *Agent) GetVersion() OptString {
+	return s.Version
+}
+
+// GetOsID returns the value of OsID.
+func (s *Agent) GetOsID() OptString {
+	return s.OsID
+}
+
+// GetArch returns the value of Arch.
+func (s *Agent) GetArch() OptString {
+	return s.Arch
+}
+
+// GetQueue returns the value of Queue.
+func (s *Agent) GetQueue() OptString {
+	return s.Queue
+}
+
+// GetCreator returns the value of Creator.
+func (s *Agent) GetCreator() OptUser {
+	return s.Creator
+}
+
+// GetRegistration returns the value of Registration.
+func (s *Agent) GetRegistration() OptNilAgentRegistration {
+	return s.Registration
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Agent) GetCreatedAt() OptString {
+	return s.CreatedAt
+}
+
+// GetConnectedAt returns the value of ConnectedAt.
+func (s *Agent) GetConnectedAt() OptNilString {
+	return s.ConnectedAt
+}
+
+// GetDisconnectedAt returns the value of DisconnectedAt.
+func (s *Agent) GetDisconnectedAt() OptNilString {
+	return s.DisconnectedAt
+}
+
+// GetLostAt returns the value of LostAt.
+func (s *Agent) GetLostAt() OptNilString {
+	return s.LostAt
+}
+
+// GetStoppedAt returns the value of StoppedAt.
+func (s *Agent) GetStoppedAt() OptNilString {
+	return s.StoppedAt
+}
+
+// GetJob returns the value of Job.
+func (s *Agent) GetJob() *Job {
+	return s.Job
+}
+
+// GetLastJobFinishedAt returns the value of LastJobFinishedAt.
+func (s *Agent) GetLastJobFinishedAt() OptNilString {
+	return s.LastJobFinishedAt
+}
+
+// GetPriority returns the value of Priority.
+func (s *Agent) GetPriority() OptNilInt {
+	return s.Priority
+}
+
+// GetMetaData returns the value of MetaData.
+func (s *Agent) GetMetaData() []string {
+	return s.MetaData
+}
+
+// SetID sets the value of ID.
+func (s *Agent) SetID(val string) {
+	s.ID = val
+}
+
+// SetGraphqlID sets the value of GraphqlID.
+func (s *Agent) SetGraphqlID(val OptString) {
+	s.GraphqlID = val
+}
+
+// SetURL sets the value of URL.
+func (s *Agent) SetURL(val string) {
+	s.URL = val
+}
+
+// SetWebURL sets the value of WebURL.
+func (s *Agent) SetWebURL(val OptString) {
+	s.WebURL = val
+}
+
+// SetName sets the value of Name.
+func (s *Agent) SetName(val string) {
+	s.Name = val
+}
+
+// SetConnectionState sets the value of ConnectionState.
+func (s *Agent) SetConnectionState(val OptAgentConnectionState) {
+	s.ConnectionState = val
+}
+
+// SetHostname sets the value of Hostname.
+func (s *Agent) SetHostname(val OptString) {
+	s.Hostname = val
+}
+
+// SetIPAddress sets the value of IPAddress.
+func (s *Agent) SetIPAddress(val OptString) {
+	s.IPAddress = val
+}
+
+// SetUserAgent sets the value of UserAgent.
+func (s *Agent) SetUserAgent(val OptString) {
+	s.UserAgent = val
+}
+
+// SetVersion sets the value of Version.
+func (s *Agent) SetVersion(val OptString) {
+	s.Version = val
+}
+
+// SetOsID sets the value of OsID.
+func (s *Agent) SetOsID(val OptString) {
+	s.OsID = val
+}
+
+// SetArch sets the value of Arch.
+func (s *Agent) SetArch(val OptString) {
+	s.Arch = val
+}
+
+// SetQueue sets the value of Queue.
+func (s *Agent) SetQueue(val OptString) {
+	s.Queue = val
+}
+
+// SetCreator sets the value of Creator.
+func (s *Agent) SetCreator(val OptUser) {
+	s.Creator = val
+}
+
+// SetRegistration sets the value of Registration.
+func (s *Agent) SetRegistration(val OptNilAgentRegistration) {
+	s.Registration = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Agent) SetCreatedAt(val OptString) {
+	s.CreatedAt = val
+}
+
+// SetConnectedAt sets the value of ConnectedAt.
+func (s *Agent) SetConnectedAt(val OptNilString) {
+	s.ConnectedAt = val
+}
+
+// SetDisconnectedAt sets the value of DisconnectedAt.
+func (s *Agent) SetDisconnectedAt(val OptNilString) {
+	s.DisconnectedAt = val
+}
+
+// SetLostAt sets the value of LostAt.
+func (s *Agent) SetLostAt(val OptNilString) {
+	s.LostAt = val
+}
+
+// SetStoppedAt sets the value of StoppedAt.
+func (s *Agent) SetStoppedAt(val OptNilString) {
+	s.StoppedAt = val
+}
+
+// SetJob sets the value of Job.
+func (s *Agent) SetJob(val *Job) {
+	s.Job = val
+}
+
+// SetLastJobFinishedAt sets the value of LastJobFinishedAt.
+func (s *Agent) SetLastJobFinishedAt(val OptNilString) {
+	s.LastJobFinishedAt = val
+}
+
+// SetPriority sets the value of Priority.
+func (s *Agent) SetPriority(val OptNilInt) {
+	s.Priority = val
+}
+
+// SetMetaData sets the value of MetaData.
+func (s *Agent) SetMetaData(val []string) {
+	s.MetaData = val
+}
+
+type AgentConnectionState string
+
+const (
+	AgentConnectionStateNeverConnected AgentConnectionState = "never_connected"
+	AgentConnectionStateConnected      AgentConnectionState = "connected"
+	AgentConnectionStateDisconnected   AgentConnectionState = "disconnected"
+	AgentConnectionStateStopping       AgentConnectionState = "stopping"
+	AgentConnectionStateStopped        AgentConnectionState = "stopped"
+	AgentConnectionStateLost           AgentConnectionState = "lost"
+)
+
+// AllValues returns all AgentConnectionState values.
+func (AgentConnectionState) AllValues() []AgentConnectionState {
+	return []AgentConnectionState{
+		AgentConnectionStateNeverConnected,
+		AgentConnectionStateConnected,
+		AgentConnectionStateDisconnected,
+		AgentConnectionStateStopping,
+		AgentConnectionStateStopped,
+		AgentConnectionStateLost,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AgentConnectionState) MarshalText() ([]byte, error) {
+	switch s {
+	case AgentConnectionStateNeverConnected:
+		return []byte(s), nil
+	case AgentConnectionStateConnected:
+		return []byte(s), nil
+	case AgentConnectionStateDisconnected:
+		return []byte(s), nil
+	case AgentConnectionStateStopping:
+		return []byte(s), nil
+	case AgentConnectionStateStopped:
+		return []byte(s), nil
+	case AgentConnectionStateLost:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AgentConnectionState) UnmarshalText(data []byte) error {
+	switch AgentConnectionState(data) {
+	case AgentConnectionStateNeverConnected:
+		*s = AgentConnectionStateNeverConnected
+		return nil
+	case AgentConnectionStateConnected:
+		*s = AgentConnectionStateConnected
+		return nil
+	case AgentConnectionStateDisconnected:
+		*s = AgentConnectionStateDisconnected
+		return nil
+	case AgentConnectionStateStopping:
+		*s = AgentConnectionStateStopping
+		return nil
+	case AgentConnectionStateStopped:
+		*s = AgentConnectionStateStopped
+		return nil
+	case AgentConnectionStateLost:
+		*s = AgentConnectionStateLost
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/AgentRegistration
+type AgentRegistration struct {
+	Type   AgentRegistrationType `json:"type"`
+	ID     OptString             `json:"id"`
+	Name   OptString             `json:"name"`
+	URL    OptNilString          `json:"url"`
+	WebURL OptString             `json:"web_url"`
+}
+
+// GetType returns the value of Type.
+func (s *AgentRegistration) GetType() AgentRegistrationType {
+	return s.Type
+}
+
+// GetID returns the value of ID.
+func (s *AgentRegistration) GetID() OptString {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *AgentRegistration) GetName() OptString {
+	return s.Name
+}
+
+// GetURL returns the value of URL.
+func (s *AgentRegistration) GetURL() OptNilString {
+	return s.URL
+}
+
+// GetWebURL returns the value of WebURL.
+func (s *AgentRegistration) GetWebURL() OptString {
+	return s.WebURL
+}
+
+// SetType sets the value of Type.
+func (s *AgentRegistration) SetType(val AgentRegistrationType) {
+	s.Type = val
+}
+
+// SetID sets the value of ID.
+func (s *AgentRegistration) SetID(val OptString) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *AgentRegistration) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetURL sets the value of URL.
+func (s *AgentRegistration) SetURL(val OptNilString) {
+	s.URL = val
+}
+
+// SetWebURL sets the value of WebURL.
+func (s *AgentRegistration) SetWebURL(val OptString) {
+	s.WebURL = val
+}
+
+type AgentRegistrationType string
+
+const (
+	AgentRegistrationTypeClusterToken      AgentRegistrationType = "cluster_token"
+	AgentRegistrationTypeTrustPolicy       AgentRegistrationType = "trust_policy"
+	AgentRegistrationTypeRegistrationToken AgentRegistrationType = "registration_token"
+	AgentRegistrationTypeHosted            AgentRegistrationType = "hosted"
+)
+
+// AllValues returns all AgentRegistrationType values.
+func (AgentRegistrationType) AllValues() []AgentRegistrationType {
+	return []AgentRegistrationType{
+		AgentRegistrationTypeClusterToken,
+		AgentRegistrationTypeTrustPolicy,
+		AgentRegistrationTypeRegistrationToken,
+		AgentRegistrationTypeHosted,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s AgentRegistrationType) MarshalText() ([]byte, error) {
+	switch s {
+	case AgentRegistrationTypeClusterToken:
+		return []byte(s), nil
+	case AgentRegistrationTypeTrustPolicy:
+		return []byte(s), nil
+	case AgentRegistrationTypeRegistrationToken:
+		return []byte(s), nil
+	case AgentRegistrationTypeHosted:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *AgentRegistrationType) UnmarshalText(data []byte) error {
+	switch AgentRegistrationType(data) {
+	case AgentRegistrationTypeClusterToken:
+		*s = AgentRegistrationTypeClusterToken
+		return nil
+	case AgentRegistrationTypeTrustPolicy:
+		*s = AgentRegistrationTypeTrustPolicy
+		return nil
+	case AgentRegistrationTypeRegistrationToken:
+		*s = AgentRegistrationTypeRegistrationToken
+		return nil
+	case AgentRegistrationTypeHosted:
+		*s = AgentRegistrationTypeHosted
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/Build
+type Build struct {
+	ID               string               `json:"id"`
+	GraphqlID        string               `json:"graphql_id"`
+	URL              string               `json:"url"`
+	WebURL           string               `json:"web_url"`
+	Number           int                  `json:"number"`
+	State            BuildState           `json:"state"`
+	CancelReason     NilString            `json:"cancel_reason"`
+	Blocked          bool                 `json:"blocked"`
+	Message          NilString            `json:"message"`
+	Commit           string               `json:"commit"`
+	Branch           string               `json:"branch"`
+	Env              BuildEnv             `json:"env"`
+	Source           BuildSource          `json:"source"`
+	Creator          User                 `json:"creator"`
+	Jobs             []Job                `json:"jobs"`
+	JobStateCounts   OptJobStateCounts    `json:"job_state_counts"`
+	CreatedAt        string               `json:"created_at"`
+	MaxLifetimeAt    OptString            `json:"max_lifetime_at"`
+	ScheduledAt      string               `json:"scheduled_at"`
+	StartedAt        NilString            `json:"started_at"`
+	FailingAt        NilString            `json:"failing_at"`
+	FinishedAt       NilString            `json:"finished_at"`
+	MetaData         BuildMetaData        `json:"meta_data"`
+	PullRequest      BuildPullRequest     `json:"pull_request"`
+	MergeQueue       NilMergeQueue        `json:"merge_queue"`
+	RebuiltFrom      OptNilBuildReference `json:"rebuilt_from"`
+	Pipeline         OptPipeline          `json:"pipeline"`
+	RetriedJobsCount OptInt               `json:"retried_jobs_count"`
+}
+
+// GetID returns the value of ID.
+func (s *Build) GetID() string {
+	return s.ID
+}
+
+// GetGraphqlID returns the value of GraphqlID.
+func (s *Build) GetGraphqlID() string {
+	return s.GraphqlID
+}
+
+// GetURL returns the value of URL.
+func (s *Build) GetURL() string {
+	return s.URL
+}
+
+// GetWebURL returns the value of WebURL.
+func (s *Build) GetWebURL() string {
+	return s.WebURL
+}
+
+// GetNumber returns the value of Number.
+func (s *Build) GetNumber() int {
+	return s.Number
+}
+
+// GetState returns the value of State.
+func (s *Build) GetState() BuildState {
+	return s.State
+}
+
+// GetCancelReason returns the value of CancelReason.
+func (s *Build) GetCancelReason() NilString {
+	return s.CancelReason
+}
+
+// GetBlocked returns the value of Blocked.
+func (s *Build) GetBlocked() bool {
+	return s.Blocked
+}
+
+// GetMessage returns the value of Message.
+func (s *Build) GetMessage() NilString {
+	return s.Message
+}
+
+// GetCommit returns the value of Commit.
+func (s *Build) GetCommit() string {
+	return s.Commit
+}
+
+// GetBranch returns the value of Branch.
+func (s *Build) GetBranch() string {
+	return s.Branch
+}
+
+// GetEnv returns the value of Env.
+func (s *Build) GetEnv() BuildEnv {
+	return s.Env
+}
+
+// GetSource returns the value of Source.
+func (s *Build) GetSource() BuildSource {
+	return s.Source
+}
+
+// GetCreator returns the value of Creator.
+func (s *Build) GetCreator() User {
+	return s.Creator
+}
+
+// GetJobs returns the value of Jobs.
+func (s *Build) GetJobs() []Job {
+	return s.Jobs
+}
+
+// GetJobStateCounts returns the value of JobStateCounts.
+func (s *Build) GetJobStateCounts() OptJobStateCounts {
+	return s.JobStateCounts
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Build) GetCreatedAt() string {
+	return s.CreatedAt
+}
+
+// GetMaxLifetimeAt returns the value of MaxLifetimeAt.
+func (s *Build) GetMaxLifetimeAt() OptString {
+	return s.MaxLifetimeAt
+}
+
+// GetScheduledAt returns the value of ScheduledAt.
+func (s *Build) GetScheduledAt() string {
+	return s.ScheduledAt
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *Build) GetStartedAt() NilString {
+	return s.StartedAt
+}
+
+// GetFailingAt returns the value of FailingAt.
+func (s *Build) GetFailingAt() NilString {
+	return s.FailingAt
+}
+
+// GetFinishedAt returns the value of FinishedAt.
+func (s *Build) GetFinishedAt() NilString {
+	return s.FinishedAt
+}
+
+// GetMetaData returns the value of MetaData.
+func (s *Build) GetMetaData() BuildMetaData {
+	return s.MetaData
+}
+
+// GetPullRequest returns the value of PullRequest.
+func (s *Build) GetPullRequest() BuildPullRequest {
+	return s.PullRequest
+}
+
+// GetMergeQueue returns the value of MergeQueue.
+func (s *Build) GetMergeQueue() NilMergeQueue {
+	return s.MergeQueue
+}
+
+// GetRebuiltFrom returns the value of RebuiltFrom.
+func (s *Build) GetRebuiltFrom() OptNilBuildReference {
+	return s.RebuiltFrom
+}
+
+// GetPipeline returns the value of Pipeline.
+func (s *Build) GetPipeline() OptPipeline {
+	return s.Pipeline
+}
+
+// GetRetriedJobsCount returns the value of RetriedJobsCount.
+func (s *Build) GetRetriedJobsCount() OptInt {
+	return s.RetriedJobsCount
+}
+
+// SetID sets the value of ID.
+func (s *Build) SetID(val string) {
+	s.ID = val
+}
+
+// SetGraphqlID sets the value of GraphqlID.
+func (s *Build) SetGraphqlID(val string) {
+	s.GraphqlID = val
+}
+
+// SetURL sets the value of URL.
+func (s *Build) SetURL(val string) {
+	s.URL = val
+}
+
+// SetWebURL sets the value of WebURL.
+func (s *Build) SetWebURL(val string) {
+	s.WebURL = val
+}
+
+// SetNumber sets the value of Number.
+func (s *Build) SetNumber(val int) {
+	s.Number = val
+}
+
+// SetState sets the value of State.
+func (s *Build) SetState(val BuildState) {
+	s.State = val
+}
+
+// SetCancelReason sets the value of CancelReason.
+func (s *Build) SetCancelReason(val NilString) {
+	s.CancelReason = val
+}
+
+// SetBlocked sets the value of Blocked.
+func (s *Build) SetBlocked(val bool) {
+	s.Blocked = val
+}
+
+// SetMessage sets the value of Message.
+func (s *Build) SetMessage(val NilString) {
+	s.Message = val
+}
+
+// SetCommit sets the value of Commit.
+func (s *Build) SetCommit(val string) {
+	s.Commit = val
+}
+
+// SetBranch sets the value of Branch.
+func (s *Build) SetBranch(val string) {
+	s.Branch = val
+}
+
+// SetEnv sets the value of Env.
+func (s *Build) SetEnv(val BuildEnv) {
+	s.Env = val
+}
+
+// SetSource sets the value of Source.
+func (s *Build) SetSource(val BuildSource) {
+	s.Source = val
+}
+
+// SetCreator sets the value of Creator.
+func (s *Build) SetCreator(val User) {
+	s.Creator = val
+}
+
+// SetJobs sets the value of Jobs.
+func (s *Build) SetJobs(val []Job) {
+	s.Jobs = val
+}
+
+// SetJobStateCounts sets the value of JobStateCounts.
+func (s *Build) SetJobStateCounts(val OptJobStateCounts) {
+	s.JobStateCounts = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Build) SetCreatedAt(val string) {
+	s.CreatedAt = val
+}
+
+// SetMaxLifetimeAt sets the value of MaxLifetimeAt.
+func (s *Build) SetMaxLifetimeAt(val OptString) {
+	s.MaxLifetimeAt = val
+}
+
+// SetScheduledAt sets the value of ScheduledAt.
+func (s *Build) SetScheduledAt(val string) {
+	s.ScheduledAt = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *Build) SetStartedAt(val NilString) {
+	s.StartedAt = val
+}
+
+// SetFailingAt sets the value of FailingAt.
+func (s *Build) SetFailingAt(val NilString) {
+	s.FailingAt = val
+}
+
+// SetFinishedAt sets the value of FinishedAt.
+func (s *Build) SetFinishedAt(val NilString) {
+	s.FinishedAt = val
+}
+
+// SetMetaData sets the value of MetaData.
+func (s *Build) SetMetaData(val BuildMetaData) {
+	s.MetaData = val
+}
+
+// SetPullRequest sets the value of PullRequest.
+func (s *Build) SetPullRequest(val BuildPullRequest) {
+	s.PullRequest = val
+}
+
+// SetMergeQueue sets the value of MergeQueue.
+func (s *Build) SetMergeQueue(val NilMergeQueue) {
+	s.MergeQueue = val
+}
+
+// SetRebuiltFrom sets the value of RebuiltFrom.
+func (s *Build) SetRebuiltFrom(val OptNilBuildReference) {
+	s.RebuiltFrom = val
+}
+
+// SetPipeline sets the value of Pipeline.
+func (s *Build) SetPipeline(val OptPipeline) {
+	s.Pipeline = val
+}
+
+// SetRetriedJobsCount sets the value of RetriedJobsCount.
+func (s *Build) SetRetriedJobsCount(val OptInt) {
+	s.RetriedJobsCount = val
+}
+
+type BuildEnv map[string]jx.Raw
+
+func (s *BuildEnv) init() BuildEnv {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type BuildMetaData map[string]jx.Raw
+
+func (s *BuildMetaData) init() BuildMetaData {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type BuildPullRequest map[string]jx.Raw
+
+func (s *BuildPullRequest) init() BuildPullRequest {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/BuildReference
+type BuildReference struct {
+	ID     string    `json:"id"`
+	Number int       `json:"number"`
+	URL    string    `json:"url"`
+	WebURL OptString `json:"web_url"`
+}
+
+// GetID returns the value of ID.
+func (s *BuildReference) GetID() string {
+	return s.ID
+}
+
+// GetNumber returns the value of Number.
+func (s *BuildReference) GetNumber() int {
+	return s.Number
+}
+
+// GetURL returns the value of URL.
+func (s *BuildReference) GetURL() string {
+	return s.URL
+}
+
+// GetWebURL returns the value of WebURL.
+func (s *BuildReference) GetWebURL() OptString {
+	return s.WebURL
+}
+
+// SetID sets the value of ID.
+func (s *BuildReference) SetID(val string) {
+	s.ID = val
+}
+
+// SetNumber sets the value of Number.
+func (s *BuildReference) SetNumber(val int) {
+	s.Number = val
+}
+
+// SetURL sets the value of URL.
+func (s *BuildReference) SetURL(val string) {
+	s.URL = val
+}
+
+// SetWebURL sets the value of WebURL.
+func (s *BuildReference) SetWebURL(val OptString) {
+	s.WebURL = val
+}
+
+type BuildSource string
+
+const (
+	BuildSourceWebhook    BuildSource = "webhook"
+	BuildSourceAPI        BuildSource = "api"
+	BuildSourceUI         BuildSource = "ui"
+	BuildSourceTriggerJob BuildSource = "trigger_job"
+	BuildSourceSchedule   BuildSource = "schedule"
+)
+
+// AllValues returns all BuildSource values.
+func (BuildSource) AllValues() []BuildSource {
+	return []BuildSource{
+		BuildSourceWebhook,
+		BuildSourceAPI,
+		BuildSourceUI,
+		BuildSourceTriggerJob,
+		BuildSourceSchedule,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s BuildSource) MarshalText() ([]byte, error) {
+	switch s {
+	case BuildSourceWebhook:
+		return []byte(s), nil
+	case BuildSourceAPI:
+		return []byte(s), nil
+	case BuildSourceUI:
+		return []byte(s), nil
+	case BuildSourceTriggerJob:
+		return []byte(s), nil
+	case BuildSourceSchedule:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *BuildSource) UnmarshalText(data []byte) error {
+	switch BuildSource(data) {
+	case BuildSourceWebhook:
+		*s = BuildSourceWebhook
+		return nil
+	case BuildSourceAPI:
+		*s = BuildSourceAPI
+		return nil
+	case BuildSourceUI:
+		*s = BuildSourceUI
+		return nil
+	case BuildSourceTriggerJob:
+		*s = BuildSourceTriggerJob
+		return nil
+	case BuildSourceSchedule:
+		*s = BuildSourceSchedule
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type BuildState string
+
+const (
+	BuildStateCreating      BuildState = "creating"
+	BuildStateScheduled     BuildState = "scheduled"
+	BuildStateRunning       BuildState = "running"
+	BuildStatePassed        BuildState = "passed"
+	BuildStateFailing       BuildState = "failing"
+	BuildStateFailed        BuildState = "failed"
+	BuildStateBlocked       BuildState = "blocked"
+	BuildStateCanceling     BuildState = "canceling"
+	BuildStateCanceled      BuildState = "canceled"
+	BuildStateSkipped       BuildState = "skipped"
+	BuildStateNotRun        BuildState = "not_run"
+	BuildStateWaiting       BuildState = "waiting"
+	BuildStateWaitingFailed BuildState = "waiting_failed"
+)
+
+// AllValues returns all BuildState values.
+func (BuildState) AllValues() []BuildState {
+	return []BuildState{
+		BuildStateCreating,
+		BuildStateScheduled,
+		BuildStateRunning,
+		BuildStatePassed,
+		BuildStateFailing,
+		BuildStateFailed,
+		BuildStateBlocked,
+		BuildStateCanceling,
+		BuildStateCanceled,
+		BuildStateSkipped,
+		BuildStateNotRun,
+		BuildStateWaiting,
+		BuildStateWaitingFailed,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s BuildState) MarshalText() ([]byte, error) {
+	switch s {
+	case BuildStateCreating:
+		return []byte(s), nil
+	case BuildStateScheduled:
+		return []byte(s), nil
+	case BuildStateRunning:
+		return []byte(s), nil
+	case BuildStatePassed:
+		return []byte(s), nil
+	case BuildStateFailing:
+		return []byte(s), nil
+	case BuildStateFailed:
+		return []byte(s), nil
+	case BuildStateBlocked:
+		return []byte(s), nil
+	case BuildStateCanceling:
+		return []byte(s), nil
+	case BuildStateCanceled:
+		return []byte(s), nil
+	case BuildStateSkipped:
+		return []byte(s), nil
+	case BuildStateNotRun:
+		return []byte(s), nil
+	case BuildStateWaiting:
+		return []byte(s), nil
+	case BuildStateWaitingFailed:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *BuildState) UnmarshalText(data []byte) error {
+	switch BuildState(data) {
+	case BuildStateCreating:
+		*s = BuildStateCreating
+		return nil
+	case BuildStateScheduled:
+		*s = BuildStateScheduled
+		return nil
+	case BuildStateRunning:
+		*s = BuildStateRunning
+		return nil
+	case BuildStatePassed:
+		*s = BuildStatePassed
+		return nil
+	case BuildStateFailing:
+		*s = BuildStateFailing
+		return nil
+	case BuildStateFailed:
+		*s = BuildStateFailed
+		return nil
+	case BuildStateBlocked:
+		*s = BuildStateBlocked
+		return nil
+	case BuildStateCanceling:
+		*s = BuildStateCanceling
+		return nil
+	case BuildStateCanceled:
+		*s = BuildStateCanceled
+		return nil
+	case BuildStateSkipped:
+		*s = BuildStateSkipped
+		return nil
+	case BuildStateNotRun:
+		*s = BuildStateNotRun
+		return nil
+	case BuildStateWaiting:
+		*s = BuildStateWaiting
+		return nil
+	case BuildStateWaitingFailed:
+		*s = BuildStateWaitingFailed
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // Ref: #/components/schemas/Cluster
 type Cluster struct {
 	ID                          string             `json:"id"`
@@ -452,6 +1476,32 @@ func (s *ClusterMaintainers) SetTeams(val []ClusterMaintainer) {
 	s.Teams = val
 }
 
+// Ref: #/components/schemas/CursorLinks
+type CursorLinks struct {
+	Self string    `json:"self"`
+	Next OptString `json:"next"`
+}
+
+// GetSelf returns the value of Self.
+func (s *CursorLinks) GetSelf() string {
+	return s.Self
+}
+
+// GetNext returns the value of Next.
+func (s *CursorLinks) GetNext() OptString {
+	return s.Next
+}
+
+// SetSelf sets the value of Self.
+func (s *CursorLinks) SetSelf(val string) {
+	s.Self = val
+}
+
+// SetNext sets the value of Next.
+func (s *CursorLinks) SetNext(val OptString) {
+	s.Next = val
+}
+
 // Ref: #/components/schemas/HostedAgents
 type HostedAgents struct {
 	InstanceShape    InstanceShape          `json:"instance_shape"`
@@ -565,6 +1615,1140 @@ func (s *InstanceShape) SetMemory(val int) {
 // SetName sets the value of Name.
 func (s *InstanceShape) SetName(val string) {
 	s.Name = val
+}
+
+// Ref: #/components/schemas/Job
+type Job struct {
+	ID                    string                `json:"id"`
+	GraphqlID             OptString             `json:"graphql_id"`
+	Type                  JobType               `json:"type"`
+	Label                 OptString             `json:"label"`
+	Name                  OptNilString          `json:"name"`
+	StepKey               OptNilString          `json:"step_key"`
+	GroupKey              OptString             `json:"group_key"`
+	Step                  OptJobStep            `json:"step"`
+	Priority              OptJobPriority        `json:"priority"`
+	AgentQueryRules       []string              `json:"agent_query_rules"`
+	State                 JobState              `json:"state"`
+	Async                 OptBool               `json:"async"`
+	BuildURL              OptString             `json:"build_url"`
+	WebURL                NilString             `json:"web_url"`
+	UnblockedBy           OptUser               `json:"unblocked_by"`
+	UnblockedAt           OptString             `json:"unblocked_at"`
+	Unblockable           OptBool               `json:"unblockable"`
+	UnblockURL            OptString             `json:"unblock_url"`
+	LogURL                OptString             `json:"log_url"`
+	RawLogURL             OptString             `json:"raw_log_url"`
+	ArtifactURL           OptString             `json:"artifact_url"`
+	ArtifactsURL          OptString             `json:"artifacts_url"`
+	ScriptPath            OptString             `json:"script_path"`
+	Command               OptNilString          `json:"command"`
+	SoftFailed            OptBool               `json:"soft_failed"`
+	ExitStatus            OptNilInt             `json:"exit_status"`
+	Signal                OptNilString          `json:"signal"`
+	SignalReason          OptNilJobSignalReason `json:"signal_reason"`
+	BrokenReason          OptNilString          `json:"broken_reason"`
+	PromisedExitStatus    OptInt                `json:"promised_exit_status"`
+	PromisedExitStatusAt  OptString             `json:"promised_exit_status_at"`
+	ArtifactPaths         OptNilString          `json:"artifact_paths"`
+	CreatedAt             OptString             `json:"created_at"`
+	ScheduledAt           OptString             `json:"scheduled_at"`
+	RunnableAt            OptNilString          `json:"runnable_at"`
+	ConcurrencyWaitTimeMs OptNilInt             `json:"concurrency_wait_time_ms"`
+	StartedAt             OptNilString          `json:"started_at"`
+	FinishedAt            OptNilString          `json:"finished_at"`
+	TriggeredBuild        OptNilBuildReference  `json:"triggered_build"`
+	TriggerFailedReason   OptNilString          `json:"trigger_failed_reason"`
+	ExpiredAt             OptNilString          `json:"expired_at"`
+	Retried               OptBool               `json:"retried"`
+	RetriedInJobID        OptNilString          `json:"retried_in_job_id"`
+	RetriesCount          OptNilInt             `json:"retries_count"`
+	RetrySource           OptNilRetrySource     `json:"retry_source"`
+	RetryType             OptNilString          `json:"retry_type"`
+	ParallelGroupIndex    OptNilInt             `json:"parallel_group_index"`
+	ParallelGroupTotal    OptNilInt             `json:"parallel_group_total"`
+	Matrix                OptNilJobMatrix       `json:"matrix"`
+	Agent                 OptNilAgent           `json:"agent"`
+	RetriedBy             OptNilUser            `json:"retried_by"`
+	ClusterID             OptNilString          `json:"cluster_id"`
+	ClusterURL            OptNilString          `json:"cluster_url"`
+	ClusterQueueID        OptNilString          `json:"cluster_queue_id"`
+	ClusterQueueURL       OptNilString          `json:"cluster_queue_url"`
+}
+
+// GetID returns the value of ID.
+func (s *Job) GetID() string {
+	return s.ID
+}
+
+// GetGraphqlID returns the value of GraphqlID.
+func (s *Job) GetGraphqlID() OptString {
+	return s.GraphqlID
+}
+
+// GetType returns the value of Type.
+func (s *Job) GetType() JobType {
+	return s.Type
+}
+
+// GetLabel returns the value of Label.
+func (s *Job) GetLabel() OptString {
+	return s.Label
+}
+
+// GetName returns the value of Name.
+func (s *Job) GetName() OptNilString {
+	return s.Name
+}
+
+// GetStepKey returns the value of StepKey.
+func (s *Job) GetStepKey() OptNilString {
+	return s.StepKey
+}
+
+// GetGroupKey returns the value of GroupKey.
+func (s *Job) GetGroupKey() OptString {
+	return s.GroupKey
+}
+
+// GetStep returns the value of Step.
+func (s *Job) GetStep() OptJobStep {
+	return s.Step
+}
+
+// GetPriority returns the value of Priority.
+func (s *Job) GetPriority() OptJobPriority {
+	return s.Priority
+}
+
+// GetAgentQueryRules returns the value of AgentQueryRules.
+func (s *Job) GetAgentQueryRules() []string {
+	return s.AgentQueryRules
+}
+
+// GetState returns the value of State.
+func (s *Job) GetState() JobState {
+	return s.State
+}
+
+// GetAsync returns the value of Async.
+func (s *Job) GetAsync() OptBool {
+	return s.Async
+}
+
+// GetBuildURL returns the value of BuildURL.
+func (s *Job) GetBuildURL() OptString {
+	return s.BuildURL
+}
+
+// GetWebURL returns the value of WebURL.
+func (s *Job) GetWebURL() NilString {
+	return s.WebURL
+}
+
+// GetUnblockedBy returns the value of UnblockedBy.
+func (s *Job) GetUnblockedBy() OptUser {
+	return s.UnblockedBy
+}
+
+// GetUnblockedAt returns the value of UnblockedAt.
+func (s *Job) GetUnblockedAt() OptString {
+	return s.UnblockedAt
+}
+
+// GetUnblockable returns the value of Unblockable.
+func (s *Job) GetUnblockable() OptBool {
+	return s.Unblockable
+}
+
+// GetUnblockURL returns the value of UnblockURL.
+func (s *Job) GetUnblockURL() OptString {
+	return s.UnblockURL
+}
+
+// GetLogURL returns the value of LogURL.
+func (s *Job) GetLogURL() OptString {
+	return s.LogURL
+}
+
+// GetRawLogURL returns the value of RawLogURL.
+func (s *Job) GetRawLogURL() OptString {
+	return s.RawLogURL
+}
+
+// GetArtifactURL returns the value of ArtifactURL.
+func (s *Job) GetArtifactURL() OptString {
+	return s.ArtifactURL
+}
+
+// GetArtifactsURL returns the value of ArtifactsURL.
+func (s *Job) GetArtifactsURL() OptString {
+	return s.ArtifactsURL
+}
+
+// GetScriptPath returns the value of ScriptPath.
+func (s *Job) GetScriptPath() OptString {
+	return s.ScriptPath
+}
+
+// GetCommand returns the value of Command.
+func (s *Job) GetCommand() OptNilString {
+	return s.Command
+}
+
+// GetSoftFailed returns the value of SoftFailed.
+func (s *Job) GetSoftFailed() OptBool {
+	return s.SoftFailed
+}
+
+// GetExitStatus returns the value of ExitStatus.
+func (s *Job) GetExitStatus() OptNilInt {
+	return s.ExitStatus
+}
+
+// GetSignal returns the value of Signal.
+func (s *Job) GetSignal() OptNilString {
+	return s.Signal
+}
+
+// GetSignalReason returns the value of SignalReason.
+func (s *Job) GetSignalReason() OptNilJobSignalReason {
+	return s.SignalReason
+}
+
+// GetBrokenReason returns the value of BrokenReason.
+func (s *Job) GetBrokenReason() OptNilString {
+	return s.BrokenReason
+}
+
+// GetPromisedExitStatus returns the value of PromisedExitStatus.
+func (s *Job) GetPromisedExitStatus() OptInt {
+	return s.PromisedExitStatus
+}
+
+// GetPromisedExitStatusAt returns the value of PromisedExitStatusAt.
+func (s *Job) GetPromisedExitStatusAt() OptString {
+	return s.PromisedExitStatusAt
+}
+
+// GetArtifactPaths returns the value of ArtifactPaths.
+func (s *Job) GetArtifactPaths() OptNilString {
+	return s.ArtifactPaths
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Job) GetCreatedAt() OptString {
+	return s.CreatedAt
+}
+
+// GetScheduledAt returns the value of ScheduledAt.
+func (s *Job) GetScheduledAt() OptString {
+	return s.ScheduledAt
+}
+
+// GetRunnableAt returns the value of RunnableAt.
+func (s *Job) GetRunnableAt() OptNilString {
+	return s.RunnableAt
+}
+
+// GetConcurrencyWaitTimeMs returns the value of ConcurrencyWaitTimeMs.
+func (s *Job) GetConcurrencyWaitTimeMs() OptNilInt {
+	return s.ConcurrencyWaitTimeMs
+}
+
+// GetStartedAt returns the value of StartedAt.
+func (s *Job) GetStartedAt() OptNilString {
+	return s.StartedAt
+}
+
+// GetFinishedAt returns the value of FinishedAt.
+func (s *Job) GetFinishedAt() OptNilString {
+	return s.FinishedAt
+}
+
+// GetTriggeredBuild returns the value of TriggeredBuild.
+func (s *Job) GetTriggeredBuild() OptNilBuildReference {
+	return s.TriggeredBuild
+}
+
+// GetTriggerFailedReason returns the value of TriggerFailedReason.
+func (s *Job) GetTriggerFailedReason() OptNilString {
+	return s.TriggerFailedReason
+}
+
+// GetExpiredAt returns the value of ExpiredAt.
+func (s *Job) GetExpiredAt() OptNilString {
+	return s.ExpiredAt
+}
+
+// GetRetried returns the value of Retried.
+func (s *Job) GetRetried() OptBool {
+	return s.Retried
+}
+
+// GetRetriedInJobID returns the value of RetriedInJobID.
+func (s *Job) GetRetriedInJobID() OptNilString {
+	return s.RetriedInJobID
+}
+
+// GetRetriesCount returns the value of RetriesCount.
+func (s *Job) GetRetriesCount() OptNilInt {
+	return s.RetriesCount
+}
+
+// GetRetrySource returns the value of RetrySource.
+func (s *Job) GetRetrySource() OptNilRetrySource {
+	return s.RetrySource
+}
+
+// GetRetryType returns the value of RetryType.
+func (s *Job) GetRetryType() OptNilString {
+	return s.RetryType
+}
+
+// GetParallelGroupIndex returns the value of ParallelGroupIndex.
+func (s *Job) GetParallelGroupIndex() OptNilInt {
+	return s.ParallelGroupIndex
+}
+
+// GetParallelGroupTotal returns the value of ParallelGroupTotal.
+func (s *Job) GetParallelGroupTotal() OptNilInt {
+	return s.ParallelGroupTotal
+}
+
+// GetMatrix returns the value of Matrix.
+func (s *Job) GetMatrix() OptNilJobMatrix {
+	return s.Matrix
+}
+
+// GetAgent returns the value of Agent.
+func (s *Job) GetAgent() OptNilAgent {
+	return s.Agent
+}
+
+// GetRetriedBy returns the value of RetriedBy.
+func (s *Job) GetRetriedBy() OptNilUser {
+	return s.RetriedBy
+}
+
+// GetClusterID returns the value of ClusterID.
+func (s *Job) GetClusterID() OptNilString {
+	return s.ClusterID
+}
+
+// GetClusterURL returns the value of ClusterURL.
+func (s *Job) GetClusterURL() OptNilString {
+	return s.ClusterURL
+}
+
+// GetClusterQueueID returns the value of ClusterQueueID.
+func (s *Job) GetClusterQueueID() OptNilString {
+	return s.ClusterQueueID
+}
+
+// GetClusterQueueURL returns the value of ClusterQueueURL.
+func (s *Job) GetClusterQueueURL() OptNilString {
+	return s.ClusterQueueURL
+}
+
+// SetID sets the value of ID.
+func (s *Job) SetID(val string) {
+	s.ID = val
+}
+
+// SetGraphqlID sets the value of GraphqlID.
+func (s *Job) SetGraphqlID(val OptString) {
+	s.GraphqlID = val
+}
+
+// SetType sets the value of Type.
+func (s *Job) SetType(val JobType) {
+	s.Type = val
+}
+
+// SetLabel sets the value of Label.
+func (s *Job) SetLabel(val OptString) {
+	s.Label = val
+}
+
+// SetName sets the value of Name.
+func (s *Job) SetName(val OptNilString) {
+	s.Name = val
+}
+
+// SetStepKey sets the value of StepKey.
+func (s *Job) SetStepKey(val OptNilString) {
+	s.StepKey = val
+}
+
+// SetGroupKey sets the value of GroupKey.
+func (s *Job) SetGroupKey(val OptString) {
+	s.GroupKey = val
+}
+
+// SetStep sets the value of Step.
+func (s *Job) SetStep(val OptJobStep) {
+	s.Step = val
+}
+
+// SetPriority sets the value of Priority.
+func (s *Job) SetPriority(val OptJobPriority) {
+	s.Priority = val
+}
+
+// SetAgentQueryRules sets the value of AgentQueryRules.
+func (s *Job) SetAgentQueryRules(val []string) {
+	s.AgentQueryRules = val
+}
+
+// SetState sets the value of State.
+func (s *Job) SetState(val JobState) {
+	s.State = val
+}
+
+// SetAsync sets the value of Async.
+func (s *Job) SetAsync(val OptBool) {
+	s.Async = val
+}
+
+// SetBuildURL sets the value of BuildURL.
+func (s *Job) SetBuildURL(val OptString) {
+	s.BuildURL = val
+}
+
+// SetWebURL sets the value of WebURL.
+func (s *Job) SetWebURL(val NilString) {
+	s.WebURL = val
+}
+
+// SetUnblockedBy sets the value of UnblockedBy.
+func (s *Job) SetUnblockedBy(val OptUser) {
+	s.UnblockedBy = val
+}
+
+// SetUnblockedAt sets the value of UnblockedAt.
+func (s *Job) SetUnblockedAt(val OptString) {
+	s.UnblockedAt = val
+}
+
+// SetUnblockable sets the value of Unblockable.
+func (s *Job) SetUnblockable(val OptBool) {
+	s.Unblockable = val
+}
+
+// SetUnblockURL sets the value of UnblockURL.
+func (s *Job) SetUnblockURL(val OptString) {
+	s.UnblockURL = val
+}
+
+// SetLogURL sets the value of LogURL.
+func (s *Job) SetLogURL(val OptString) {
+	s.LogURL = val
+}
+
+// SetRawLogURL sets the value of RawLogURL.
+func (s *Job) SetRawLogURL(val OptString) {
+	s.RawLogURL = val
+}
+
+// SetArtifactURL sets the value of ArtifactURL.
+func (s *Job) SetArtifactURL(val OptString) {
+	s.ArtifactURL = val
+}
+
+// SetArtifactsURL sets the value of ArtifactsURL.
+func (s *Job) SetArtifactsURL(val OptString) {
+	s.ArtifactsURL = val
+}
+
+// SetScriptPath sets the value of ScriptPath.
+func (s *Job) SetScriptPath(val OptString) {
+	s.ScriptPath = val
+}
+
+// SetCommand sets the value of Command.
+func (s *Job) SetCommand(val OptNilString) {
+	s.Command = val
+}
+
+// SetSoftFailed sets the value of SoftFailed.
+func (s *Job) SetSoftFailed(val OptBool) {
+	s.SoftFailed = val
+}
+
+// SetExitStatus sets the value of ExitStatus.
+func (s *Job) SetExitStatus(val OptNilInt) {
+	s.ExitStatus = val
+}
+
+// SetSignal sets the value of Signal.
+func (s *Job) SetSignal(val OptNilString) {
+	s.Signal = val
+}
+
+// SetSignalReason sets the value of SignalReason.
+func (s *Job) SetSignalReason(val OptNilJobSignalReason) {
+	s.SignalReason = val
+}
+
+// SetBrokenReason sets the value of BrokenReason.
+func (s *Job) SetBrokenReason(val OptNilString) {
+	s.BrokenReason = val
+}
+
+// SetPromisedExitStatus sets the value of PromisedExitStatus.
+func (s *Job) SetPromisedExitStatus(val OptInt) {
+	s.PromisedExitStatus = val
+}
+
+// SetPromisedExitStatusAt sets the value of PromisedExitStatusAt.
+func (s *Job) SetPromisedExitStatusAt(val OptString) {
+	s.PromisedExitStatusAt = val
+}
+
+// SetArtifactPaths sets the value of ArtifactPaths.
+func (s *Job) SetArtifactPaths(val OptNilString) {
+	s.ArtifactPaths = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Job) SetCreatedAt(val OptString) {
+	s.CreatedAt = val
+}
+
+// SetScheduledAt sets the value of ScheduledAt.
+func (s *Job) SetScheduledAt(val OptString) {
+	s.ScheduledAt = val
+}
+
+// SetRunnableAt sets the value of RunnableAt.
+func (s *Job) SetRunnableAt(val OptNilString) {
+	s.RunnableAt = val
+}
+
+// SetConcurrencyWaitTimeMs sets the value of ConcurrencyWaitTimeMs.
+func (s *Job) SetConcurrencyWaitTimeMs(val OptNilInt) {
+	s.ConcurrencyWaitTimeMs = val
+}
+
+// SetStartedAt sets the value of StartedAt.
+func (s *Job) SetStartedAt(val OptNilString) {
+	s.StartedAt = val
+}
+
+// SetFinishedAt sets the value of FinishedAt.
+func (s *Job) SetFinishedAt(val OptNilString) {
+	s.FinishedAt = val
+}
+
+// SetTriggeredBuild sets the value of TriggeredBuild.
+func (s *Job) SetTriggeredBuild(val OptNilBuildReference) {
+	s.TriggeredBuild = val
+}
+
+// SetTriggerFailedReason sets the value of TriggerFailedReason.
+func (s *Job) SetTriggerFailedReason(val OptNilString) {
+	s.TriggerFailedReason = val
+}
+
+// SetExpiredAt sets the value of ExpiredAt.
+func (s *Job) SetExpiredAt(val OptNilString) {
+	s.ExpiredAt = val
+}
+
+// SetRetried sets the value of Retried.
+func (s *Job) SetRetried(val OptBool) {
+	s.Retried = val
+}
+
+// SetRetriedInJobID sets the value of RetriedInJobID.
+func (s *Job) SetRetriedInJobID(val OptNilString) {
+	s.RetriedInJobID = val
+}
+
+// SetRetriesCount sets the value of RetriesCount.
+func (s *Job) SetRetriesCount(val OptNilInt) {
+	s.RetriesCount = val
+}
+
+// SetRetrySource sets the value of RetrySource.
+func (s *Job) SetRetrySource(val OptNilRetrySource) {
+	s.RetrySource = val
+}
+
+// SetRetryType sets the value of RetryType.
+func (s *Job) SetRetryType(val OptNilString) {
+	s.RetryType = val
+}
+
+// SetParallelGroupIndex sets the value of ParallelGroupIndex.
+func (s *Job) SetParallelGroupIndex(val OptNilInt) {
+	s.ParallelGroupIndex = val
+}
+
+// SetParallelGroupTotal sets the value of ParallelGroupTotal.
+func (s *Job) SetParallelGroupTotal(val OptNilInt) {
+	s.ParallelGroupTotal = val
+}
+
+// SetMatrix sets the value of Matrix.
+func (s *Job) SetMatrix(val OptNilJobMatrix) {
+	s.Matrix = val
+}
+
+// SetAgent sets the value of Agent.
+func (s *Job) SetAgent(val OptNilAgent) {
+	s.Agent = val
+}
+
+// SetRetriedBy sets the value of RetriedBy.
+func (s *Job) SetRetriedBy(val OptNilUser) {
+	s.RetriedBy = val
+}
+
+// SetClusterID sets the value of ClusterID.
+func (s *Job) SetClusterID(val OptNilString) {
+	s.ClusterID = val
+}
+
+// SetClusterURL sets the value of ClusterURL.
+func (s *Job) SetClusterURL(val OptNilString) {
+	s.ClusterURL = val
+}
+
+// SetClusterQueueID sets the value of ClusterQueueID.
+func (s *Job) SetClusterQueueID(val OptNilString) {
+	s.ClusterQueueID = val
+}
+
+// SetClusterQueueURL sets the value of ClusterQueueURL.
+func (s *Job) SetClusterQueueURL(val OptNilString) {
+	s.ClusterQueueURL = val
+}
+
+// Ref: #/components/schemas/JobList
+type JobList struct {
+	Items []Job       `json:"items"`
+	Links CursorLinks `json:"links"`
+}
+
+// GetItems returns the value of Items.
+func (s *JobList) GetItems() []Job {
+	return s.Items
+}
+
+// GetLinks returns the value of Links.
+func (s *JobList) GetLinks() CursorLinks {
+	return s.Links
+}
+
+// SetItems sets the value of Items.
+func (s *JobList) SetItems(val []Job) {
+	s.Items = val
+}
+
+// SetLinks sets the value of Links.
+func (s *JobList) SetLinks(val CursorLinks) {
+	s.Links = val
+}
+
+type JobMatrix map[string]jx.Raw
+
+func (s *JobMatrix) init() JobMatrix {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/JobPriority
+type JobPriority struct {
+	Number int `json:"number"`
+}
+
+// GetNumber returns the value of Number.
+func (s *JobPriority) GetNumber() int {
+	return s.Number
+}
+
+// SetNumber sets the value of Number.
+func (s *JobPriority) SetNumber(val int) {
+	s.Number = val
+}
+
+type JobSignalReason string
+
+const (
+	JobSignalReasonAgentStop         JobSignalReason = "agent_stop"
+	JobSignalReasonCancel            JobSignalReason = "cancel"
+	JobSignalReasonProcessRunError   JobSignalReason = "process_run_error"
+	JobSignalReasonAgentRefused      JobSignalReason = "agent_refused"
+	JobSignalReasonSignatureRejected JobSignalReason = "signature_rejected"
+	JobSignalReasonStackError        JobSignalReason = "stack_error"
+	JobSignalReasonAgentIncompatible JobSignalReason = "agent_incompatible"
+)
+
+// AllValues returns all JobSignalReason values.
+func (JobSignalReason) AllValues() []JobSignalReason {
+	return []JobSignalReason{
+		JobSignalReasonAgentStop,
+		JobSignalReasonCancel,
+		JobSignalReasonProcessRunError,
+		JobSignalReasonAgentRefused,
+		JobSignalReasonSignatureRejected,
+		JobSignalReasonStackError,
+		JobSignalReasonAgentIncompatible,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s JobSignalReason) MarshalText() ([]byte, error) {
+	switch s {
+	case JobSignalReasonAgentStop:
+		return []byte(s), nil
+	case JobSignalReasonCancel:
+		return []byte(s), nil
+	case JobSignalReasonProcessRunError:
+		return []byte(s), nil
+	case JobSignalReasonAgentRefused:
+		return []byte(s), nil
+	case JobSignalReasonSignatureRejected:
+		return []byte(s), nil
+	case JobSignalReasonStackError:
+		return []byte(s), nil
+	case JobSignalReasonAgentIncompatible:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *JobSignalReason) UnmarshalText(data []byte) error {
+	switch JobSignalReason(data) {
+	case JobSignalReasonAgentStop:
+		*s = JobSignalReasonAgentStop
+		return nil
+	case JobSignalReasonCancel:
+		*s = JobSignalReasonCancel
+		return nil
+	case JobSignalReasonProcessRunError:
+		*s = JobSignalReasonProcessRunError
+		return nil
+	case JobSignalReasonAgentRefused:
+		*s = JobSignalReasonAgentRefused
+		return nil
+	case JobSignalReasonSignatureRejected:
+		*s = JobSignalReasonSignatureRejected
+		return nil
+	case JobSignalReasonStackError:
+		*s = JobSignalReasonStackError
+		return nil
+	case JobSignalReasonAgentIncompatible:
+		*s = JobSignalReasonAgentIncompatible
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type JobState string
+
+const (
+	JobStatePending         JobState = "pending"
+	JobStateWaiting         JobState = "waiting"
+	JobStateWaitingFailed   JobState = "waiting_failed"
+	JobStateBlocked         JobState = "blocked"
+	JobStateBlockedFailed   JobState = "blocked_failed"
+	JobStateUnblocked       JobState = "unblocked"
+	JobStateUnblockedFailed JobState = "unblocked_failed"
+	JobStateScheduled       JobState = "scheduled"
+	JobStateAssigned        JobState = "assigned"
+	JobStateAccepted        JobState = "accepted"
+	JobStateRunning         JobState = "running"
+	JobStatePassed          JobState = "passed"
+	JobStateFailed          JobState = "failed"
+	JobStateTimedOut        JobState = "timed_out"
+	JobStateTimingOut       JobState = "timing_out"
+	JobStateCanceled        JobState = "canceled"
+	JobStateCanceling       JobState = "canceling"
+	JobStateSkipped         JobState = "skipped"
+	JobStateBroken          JobState = "broken"
+	JobStateExpired         JobState = "expired"
+	JobStateLimited         JobState = "limited"
+)
+
+// AllValues returns all JobState values.
+func (JobState) AllValues() []JobState {
+	return []JobState{
+		JobStatePending,
+		JobStateWaiting,
+		JobStateWaitingFailed,
+		JobStateBlocked,
+		JobStateBlockedFailed,
+		JobStateUnblocked,
+		JobStateUnblockedFailed,
+		JobStateScheduled,
+		JobStateAssigned,
+		JobStateAccepted,
+		JobStateRunning,
+		JobStatePassed,
+		JobStateFailed,
+		JobStateTimedOut,
+		JobStateTimingOut,
+		JobStateCanceled,
+		JobStateCanceling,
+		JobStateSkipped,
+		JobStateBroken,
+		JobStateExpired,
+		JobStateLimited,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s JobState) MarshalText() ([]byte, error) {
+	switch s {
+	case JobStatePending:
+		return []byte(s), nil
+	case JobStateWaiting:
+		return []byte(s), nil
+	case JobStateWaitingFailed:
+		return []byte(s), nil
+	case JobStateBlocked:
+		return []byte(s), nil
+	case JobStateBlockedFailed:
+		return []byte(s), nil
+	case JobStateUnblocked:
+		return []byte(s), nil
+	case JobStateUnblockedFailed:
+		return []byte(s), nil
+	case JobStateScheduled:
+		return []byte(s), nil
+	case JobStateAssigned:
+		return []byte(s), nil
+	case JobStateAccepted:
+		return []byte(s), nil
+	case JobStateRunning:
+		return []byte(s), nil
+	case JobStatePassed:
+		return []byte(s), nil
+	case JobStateFailed:
+		return []byte(s), nil
+	case JobStateTimedOut:
+		return []byte(s), nil
+	case JobStateTimingOut:
+		return []byte(s), nil
+	case JobStateCanceled:
+		return []byte(s), nil
+	case JobStateCanceling:
+		return []byte(s), nil
+	case JobStateSkipped:
+		return []byte(s), nil
+	case JobStateBroken:
+		return []byte(s), nil
+	case JobStateExpired:
+		return []byte(s), nil
+	case JobStateLimited:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *JobState) UnmarshalText(data []byte) error {
+	switch JobState(data) {
+	case JobStatePending:
+		*s = JobStatePending
+		return nil
+	case JobStateWaiting:
+		*s = JobStateWaiting
+		return nil
+	case JobStateWaitingFailed:
+		*s = JobStateWaitingFailed
+		return nil
+	case JobStateBlocked:
+		*s = JobStateBlocked
+		return nil
+	case JobStateBlockedFailed:
+		*s = JobStateBlockedFailed
+		return nil
+	case JobStateUnblocked:
+		*s = JobStateUnblocked
+		return nil
+	case JobStateUnblockedFailed:
+		*s = JobStateUnblockedFailed
+		return nil
+	case JobStateScheduled:
+		*s = JobStateScheduled
+		return nil
+	case JobStateAssigned:
+		*s = JobStateAssigned
+		return nil
+	case JobStateAccepted:
+		*s = JobStateAccepted
+		return nil
+	case JobStateRunning:
+		*s = JobStateRunning
+		return nil
+	case JobStatePassed:
+		*s = JobStatePassed
+		return nil
+	case JobStateFailed:
+		*s = JobStateFailed
+		return nil
+	case JobStateTimedOut:
+		*s = JobStateTimedOut
+		return nil
+	case JobStateTimingOut:
+		*s = JobStateTimingOut
+		return nil
+	case JobStateCanceled:
+		*s = JobStateCanceled
+		return nil
+	case JobStateCanceling:
+		*s = JobStateCanceling
+		return nil
+	case JobStateSkipped:
+		*s = JobStateSkipped
+		return nil
+	case JobStateBroken:
+		*s = JobStateBroken
+		return nil
+	case JobStateExpired:
+		*s = JobStateExpired
+		return nil
+	case JobStateLimited:
+		*s = JobStateLimited
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/JobStateCounts
+type JobStateCounts struct {
+	Total  int                  `json:"total"`
+	States JobStateCountsStates `json:"states"`
+}
+
+// GetTotal returns the value of Total.
+func (s *JobStateCounts) GetTotal() int {
+	return s.Total
+}
+
+// GetStates returns the value of States.
+func (s *JobStateCounts) GetStates() JobStateCountsStates {
+	return s.States
+}
+
+// SetTotal sets the value of Total.
+func (s *JobStateCounts) SetTotal(val int) {
+	s.Total = val
+}
+
+// SetStates sets the value of States.
+func (s *JobStateCounts) SetStates(val JobStateCountsStates) {
+	s.States = val
+}
+
+type JobStateCountsStates map[string]int
+
+func (s *JobStateCountsStates) init() JobStateCountsStates {
+	m := *s
+	if m == nil {
+		m = map[string]int{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/JobStep
+type JobStep struct {
+	ID        string           `json:"id"`
+	Signature NilStepSignature `json:"signature"`
+}
+
+// GetID returns the value of ID.
+func (s *JobStep) GetID() string {
+	return s.ID
+}
+
+// GetSignature returns the value of Signature.
+func (s *JobStep) GetSignature() NilStepSignature {
+	return s.Signature
+}
+
+// SetID sets the value of ID.
+func (s *JobStep) SetID(val string) {
+	s.ID = val
+}
+
+// SetSignature sets the value of Signature.
+func (s *JobStep) SetSignature(val NilStepSignature) {
+	s.Signature = val
+}
+
+type JobType string
+
+const (
+	JobTypeScript  JobType = "script"
+	JobTypeWaiter  JobType = "waiter"
+	JobTypeManual  JobType = "manual"
+	JobTypeTrigger JobType = "trigger"
+)
+
+// AllValues returns all JobType values.
+func (JobType) AllValues() []JobType {
+	return []JobType{
+		JobTypeScript,
+		JobTypeWaiter,
+		JobTypeManual,
+		JobTypeTrigger,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s JobType) MarshalText() ([]byte, error) {
+	switch s {
+	case JobTypeScript:
+		return []byte(s), nil
+	case JobTypeWaiter:
+		return []byte(s), nil
+	case JobTypeManual:
+		return []byte(s), nil
+	case JobTypeTrigger:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *JobType) UnmarshalText(data []byte) error {
+	switch JobType(data) {
+	case JobTypeScript:
+		*s = JobTypeScript
+		return nil
+	case JobTypeWaiter:
+		*s = JobTypeWaiter
+		return nil
+	case JobTypeManual:
+		*s = JobTypeManual
+		return nil
+	case JobTypeTrigger:
+		*s = JobTypeTrigger
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Ref: #/components/schemas/MergeQueue
+type MergeQueue struct {
+	BaseBranch OptString `json:"base_branch"`
+}
+
+// GetBaseBranch returns the value of BaseBranch.
+func (s *MergeQueue) GetBaseBranch() OptString {
+	return s.BaseBranch
+}
+
+// SetBaseBranch sets the value of BaseBranch.
+func (s *MergeQueue) SetBaseBranch(val OptString) {
+	s.BaseBranch = val
+}
+
+// NewNilMergeQueue returns new NilMergeQueue with value set to v.
+func NewNilMergeQueue(v MergeQueue) NilMergeQueue {
+	return NilMergeQueue{
+		Value: v,
+	}
+}
+
+// NilMergeQueue is nullable MergeQueue.
+type NilMergeQueue struct {
+	Value MergeQueue
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilMergeQueue) SetTo(v MergeQueue) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilMergeQueue) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilMergeQueue) SetToNull() {
+	o.Null = true
+	var v MergeQueue
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilMergeQueue) Get() (v MergeQueue, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilMergeQueue) Or(d MergeQueue) MergeQueue {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewNilStepSignature returns new NilStepSignature with value set to v.
+func NewNilStepSignature(v StepSignature) NilStepSignature {
+	return NilStepSignature{
+		Value: v,
+	}
+}
+
+// NilStepSignature is nullable StepSignature.
+type NilStepSignature struct {
+	Value StepSignature
+	Null  bool
+}
+
+// SetTo sets value to v.
+func (o *NilStepSignature) SetTo(v StepSignature) {
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o NilStepSignature) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *NilStepSignature) SetToNull() {
+	o.Null = true
+	var v StepSignature
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o NilStepSignature) Get() (v StepSignature, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o NilStepSignature) Or(d StepSignature) StepSignature {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
 }
 
 // NewNilString returns new NilString with value set to v.
@@ -696,6 +2880,52 @@ func (o NilUser) Get() (v User, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o NilUser) Or(d User) User {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptAgentConnectionState returns new OptAgentConnectionState with value set to v.
+func NewOptAgentConnectionState(v AgentConnectionState) OptAgentConnectionState {
+	return OptAgentConnectionState{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptAgentConnectionState is optional AgentConnectionState.
+type OptAgentConnectionState struct {
+	Value AgentConnectionState
+	Set   bool
+}
+
+// IsSet returns true if OptAgentConnectionState was set.
+func (o OptAgentConnectionState) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptAgentConnectionState) Reset() {
+	var v AgentConnectionState
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptAgentConnectionState) SetTo(v AgentConnectionState) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptAgentConnectionState) Get() (v AgentConnectionState, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptAgentConnectionState) Or(d AgentConnectionState) AgentConnectionState {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -840,6 +3070,440 @@ func (o OptHostedLinuxSettings) Or(d HostedLinuxSettings) HostedLinuxSettings {
 	return d
 }
 
+// NewOptInt returns new OptInt with value set to v.
+func NewOptInt(v int) OptInt {
+	return OptInt{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptInt is optional int.
+type OptInt struct {
+	Value int
+	Set   bool
+}
+
+// IsSet returns true if OptInt was set.
+func (o OptInt) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptInt) Reset() {
+	var v int
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptInt) SetTo(v int) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptInt) Get() (v int, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptInt) Or(d int) int {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptJob returns new OptJob with value set to v.
+func NewOptJob(v Job) OptJob {
+	return OptJob{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptJob is optional Job.
+type OptJob struct {
+	Value Job
+	Set   bool
+}
+
+// IsSet returns true if OptJob was set.
+func (o OptJob) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptJob) Reset() {
+	var v Job
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptJob) SetTo(v Job) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptJob) Get() (v Job, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptJob) Or(d Job) Job {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptJobPriority returns new OptJobPriority with value set to v.
+func NewOptJobPriority(v JobPriority) OptJobPriority {
+	return OptJobPriority{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptJobPriority is optional JobPriority.
+type OptJobPriority struct {
+	Value JobPriority
+	Set   bool
+}
+
+// IsSet returns true if OptJobPriority was set.
+func (o OptJobPriority) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptJobPriority) Reset() {
+	var v JobPriority
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptJobPriority) SetTo(v JobPriority) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptJobPriority) Get() (v JobPriority, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptJobPriority) Or(d JobPriority) JobPriority {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptJobStateCounts returns new OptJobStateCounts with value set to v.
+func NewOptJobStateCounts(v JobStateCounts) OptJobStateCounts {
+	return OptJobStateCounts{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptJobStateCounts is optional JobStateCounts.
+type OptJobStateCounts struct {
+	Value JobStateCounts
+	Set   bool
+}
+
+// IsSet returns true if OptJobStateCounts was set.
+func (o OptJobStateCounts) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptJobStateCounts) Reset() {
+	var v JobStateCounts
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptJobStateCounts) SetTo(v JobStateCounts) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptJobStateCounts) Get() (v JobStateCounts, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptJobStateCounts) Or(d JobStateCounts) JobStateCounts {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptJobStep returns new OptJobStep with value set to v.
+func NewOptJobStep(v JobStep) OptJobStep {
+	return OptJobStep{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptJobStep is optional JobStep.
+type OptJobStep struct {
+	Value JobStep
+	Set   bool
+}
+
+// IsSet returns true if OptJobStep was set.
+func (o OptJobStep) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptJobStep) Reset() {
+	var v JobStep
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptJobStep) SetTo(v JobStep) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptJobStep) Get() (v JobStep, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptJobStep) Or(d JobStep) JobStep {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilAgent returns new OptNilAgent with value set to v.
+func NewOptNilAgent(v Agent) OptNilAgent {
+	return OptNilAgent{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilAgent is optional nullable Agent.
+type OptNilAgent struct {
+	Value Agent
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilAgent was set.
+func (o OptNilAgent) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilAgent) Reset() {
+	var v Agent
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilAgent) SetTo(v Agent) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilAgent) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilAgent) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v Agent
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilAgent) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilAgent) Get() (v Agent, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilAgent) Or(d Agent) Agent {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilAgentRegistration returns new OptNilAgentRegistration with value set to v.
+func NewOptNilAgentRegistration(v AgentRegistration) OptNilAgentRegistration {
+	return OptNilAgentRegistration{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilAgentRegistration is optional nullable AgentRegistration.
+type OptNilAgentRegistration struct {
+	Value AgentRegistration
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilAgentRegistration was set.
+func (o OptNilAgentRegistration) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilAgentRegistration) Reset() {
+	var v AgentRegistration
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilAgentRegistration) SetTo(v AgentRegistration) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilAgentRegistration) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilAgentRegistration) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v AgentRegistration
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilAgentRegistration) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilAgentRegistration) Get() (v AgentRegistration, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilAgentRegistration) Or(d AgentRegistration) AgentRegistration {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilBuildReference returns new OptNilBuildReference with value set to v.
+func NewOptNilBuildReference(v BuildReference) OptNilBuildReference {
+	return OptNilBuildReference{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilBuildReference is optional nullable BuildReference.
+type OptNilBuildReference struct {
+	Value BuildReference
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilBuildReference was set.
+func (o OptNilBuildReference) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilBuildReference) Reset() {
+	var v BuildReference
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilBuildReference) SetTo(v BuildReference) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilBuildReference) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilBuildReference) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v BuildReference
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilBuildReference) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilBuildReference) Get() (v BuildReference, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilBuildReference) Or(d BuildReference) BuildReference {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptNilInt returns new OptNilInt with value set to v.
 func NewOptNilInt(v int) OptNilInt {
 	return OptNilInt{
@@ -902,6 +3566,210 @@ func (o OptNilInt) Get() (v int, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptNilInt) Or(d int) int {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilJobMatrix returns new OptNilJobMatrix with value set to v.
+func NewOptNilJobMatrix(v JobMatrix) OptNilJobMatrix {
+	return OptNilJobMatrix{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilJobMatrix is optional nullable JobMatrix.
+type OptNilJobMatrix struct {
+	Value JobMatrix
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilJobMatrix was set.
+func (o OptNilJobMatrix) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilJobMatrix) Reset() {
+	var v JobMatrix
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilJobMatrix) SetTo(v JobMatrix) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilJobMatrix) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilJobMatrix) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v JobMatrix
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilJobMatrix) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilJobMatrix) Get() (v JobMatrix, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilJobMatrix) Or(d JobMatrix) JobMatrix {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilJobSignalReason returns new OptNilJobSignalReason with value set to v.
+func NewOptNilJobSignalReason(v JobSignalReason) OptNilJobSignalReason {
+	return OptNilJobSignalReason{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilJobSignalReason is optional nullable JobSignalReason.
+type OptNilJobSignalReason struct {
+	Value JobSignalReason
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilJobSignalReason was set.
+func (o OptNilJobSignalReason) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilJobSignalReason) Reset() {
+	var v JobSignalReason
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilJobSignalReason) SetTo(v JobSignalReason) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilJobSignalReason) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilJobSignalReason) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v JobSignalReason
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilJobSignalReason) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilJobSignalReason) Get() (v JobSignalReason, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilJobSignalReason) Or(d JobSignalReason) JobSignalReason {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilRetrySource returns new OptNilRetrySource with value set to v.
+func NewOptNilRetrySource(v RetrySource) OptNilRetrySource {
+	return OptNilRetrySource{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilRetrySource is optional nullable RetrySource.
+type OptNilRetrySource struct {
+	Value RetrySource
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilRetrySource was set.
+func (o OptNilRetrySource) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilRetrySource) Reset() {
+	var v RetrySource
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilRetrySource) SetTo(v RetrySource) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilRetrySource) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilRetrySource) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v RetrySource
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilRetrySource) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilRetrySource) Get() (v RetrySource, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilRetrySource) Or(d RetrySource) RetrySource {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -1038,6 +3906,120 @@ func (o OptNilStringArray) Get() (v []string, ok bool) {
 
 // Or returns value if set, or given parameter if does not.
 func (o OptNilStringArray) Or(d []string) []string {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilUser returns new OptNilUser with value set to v.
+func NewOptNilUser(v User) OptNilUser {
+	return OptNilUser{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilUser is optional nullable User.
+type OptNilUser struct {
+	Value User
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilUser was set.
+func (o OptNilUser) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilUser) Reset() {
+	var v User
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilUser) SetTo(v User) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilUser) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilUser) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v User
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilUser) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilUser) Get() (v User, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilUser) Or(d User) User {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptPipeline returns new OptPipeline with value set to v.
+func NewOptPipeline(v Pipeline) OptPipeline {
+	return OptPipeline{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptPipeline is optional Pipeline.
+type OptPipeline struct {
+	Value Pipeline
+	Set   bool
+}
+
+// IsSet returns true if OptPipeline was set.
+func (o OptPipeline) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptPipeline) Reset() {
+	var v Pipeline
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptPipeline) SetTo(v Pipeline) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptPipeline) Get() (v Pipeline, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptPipeline) Or(d Pipeline) Pipeline {
 	if v, ok := o.Get(); ok {
 		return v
 	}
@@ -3290,6 +6272,69 @@ func (s *QueueRetryAgentAffinity) UnmarshalText(data []byte) error {
 	default:
 		return errors.Errorf("invalid value: %q", data)
 	}
+}
+
+// Ref: #/components/schemas/RetrySource
+type RetrySource struct {
+	JobID     string `json:"job_id"`
+	RetryType string `json:"retry_type"`
+}
+
+// GetJobID returns the value of JobID.
+func (s *RetrySource) GetJobID() string {
+	return s.JobID
+}
+
+// GetRetryType returns the value of RetryType.
+func (s *RetrySource) GetRetryType() string {
+	return s.RetryType
+}
+
+// SetJobID sets the value of JobID.
+func (s *RetrySource) SetJobID(val string) {
+	s.JobID = val
+}
+
+// SetRetryType sets the value of RetryType.
+func (s *RetrySource) SetRetryType(val string) {
+	s.RetryType = val
+}
+
+// Ref: #/components/schemas/StepSignature
+type StepSignature struct {
+	Value        string   `json:"value"`
+	Algorithm    string   `json:"algorithm"`
+	SignedFields []string `json:"signed_fields"`
+}
+
+// GetValue returns the value of Value.
+func (s *StepSignature) GetValue() string {
+	return s.Value
+}
+
+// GetAlgorithm returns the value of Algorithm.
+func (s *StepSignature) GetAlgorithm() string {
+	return s.Algorithm
+}
+
+// GetSignedFields returns the value of SignedFields.
+func (s *StepSignature) GetSignedFields() []string {
+	return s.SignedFields
+}
+
+// SetValue sets the value of Value.
+func (s *StepSignature) SetValue(val string) {
+	s.Value = val
+}
+
+// SetAlgorithm sets the value of Algorithm.
+func (s *StepSignature) SetAlgorithm(val string) {
+	s.Algorithm = val
+}
+
+// SetSignedFields sets the value of SignedFields.
+func (s *StepSignature) SetSignedFields(val []string) {
+	s.SignedFields = val
 }
 
 // Ref: #/components/schemas/TriggerStepBuild

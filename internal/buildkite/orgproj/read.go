@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -137,6 +138,25 @@ func (r *Reader) Token(ctx context.Context, value string) (Token, error) {
 		t.ExpiresAt = &at
 	}
 	return t, nil
+}
+
+// Member is an organisation's member with an email address, in any case, or
+// ErrNotFound.
+func (r *Reader) Member(ctx context.Context, organization int64, email string) (User, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return User{}, fmt.Errorf("member: %w", err)
+	}
+	var u User
+	err = db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u JOIN members m ON m.user_id = u.id WHERE m.organization_id = ? AND u.email_key = ?`,
+		organization, orgdomain.Fold(email)).Scan(u.columns()...)
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, fmt.Errorf("member: %w", ErrNotFound)
+	}
+	if err != nil {
+		return u, fmt.Errorf("%w: member: %w", projection.ErrDatabase, err)
+	}
+	return u, nil
 }
 
 // TokenOrganizations are the organisations a token reaches, oldest first (believed:

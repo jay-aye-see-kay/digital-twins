@@ -19,19 +19,25 @@ type Domain struct {
 	org       *orgdomain.Domain
 	clusters  map[clusterName]*cluster
 	pipelines map[pipelineSlug]*pipeline
+	made      int // pipelines, those deleted too
 }
 
 type clusterName struct{ organization, name string }
 
 type cluster struct {
-	paused map[string]bool // each queue, by its key: whether dispatch is paused
+	paused       map[string]bool // each queue, by its key: whether dispatch is paused
+	defaultQueue string          // its key, or empty
 }
 
 type pipelineSlug struct{ organization, slug string }
 
 type pipeline struct {
+	Buildable // but for its cluster's part, which is the cluster's
+
+	id       int // from 1, in the order they were made
 	name     string
-	archived bool
+	cluster  *cluster // nil for none
+	settings Settings
 }
 
 var _ eventlog.Domain = (*Domain)(nil)
@@ -135,9 +141,9 @@ type Refusal struct {
 	Twin bool
 }
 
-// refused is refusals as an event's error: of what isn't valid if Buildkite refuses
+// Refused is refusals as an event's error: of what isn't valid if Buildkite refuses
 // any of it, and otherwise of what the twin doesn't model.
-func refused(all []Refusal) error {
+func Refused(all []Refusal) error {
 	if len(all) == 0 {
 		return nil
 	}

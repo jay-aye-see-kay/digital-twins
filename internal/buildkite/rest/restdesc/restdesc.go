@@ -135,6 +135,26 @@ func (d *Description) Schemas() Node {
 	return schemas
 }
 
+// Query is the names of an operation's query parameters: branch, branch[], and
+// meta_data[*] for one that takes any key.
+func (d *Description) Query(op Operation) []string {
+	list, _ := op.Node["parameters"].([]any)
+	var names []string
+	for _, p := range list {
+		n, _ := p.(Node)
+		n = d.Resolve(n)
+		if str(n, "in") != "query" {
+			continue
+		}
+		name := str(n, "name")
+		if str(n, "style") == "deepObject" {
+			name += "[*]"
+		}
+		names = append(names, name)
+	}
+	return names
+}
+
 // Response is what an operation answers with a status, or nil.
 func (d *Description) Response(op Operation, status string) Node {
 	responses, _ := op.Node["responses"].(Node)

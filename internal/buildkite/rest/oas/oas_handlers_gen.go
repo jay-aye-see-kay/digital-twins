@@ -158,6 +158,515 @@ func (s *Server) handleAccessTokenRevokeCurrentTokenRequest(args [0]string, args
 	}
 }
 
+// handleBuildsCancelBuildRequest handles builds/cancel-build operation.
+//
+// Cancel a build.
+//
+// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/cancel
+func (s *Server) handleBuildsCancelBuildRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: BuildsCancelBuildOperation,
+			ID:   "builds/cancel-build",
+		}
+	)
+	params, err := decodeBuildsCancelBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Build
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    BuildsCancelBuildOperation,
+			OperationSummary: "Cancel a build",
+			OperationID:      "builds/cancel-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = BuildsCancelBuildParams
+			Response = *Build
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackBuildsCancelBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.BuildsCancelBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.BuildsCancelBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeBuildsCancelBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleBuildsCreateBuildRequest handles builds/create-build operation.
+//
+// Create a build.
+//
+// POST /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds
+func (s *Server) handleBuildsCreateBuildRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: BuildsCreateBuildOperation,
+			ID:   "builds/create-build",
+		}
+	)
+	params, err := decodeBuildsCreateBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Build
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    BuildsCreateBuildOperation,
+			OperationSummary: "Create a build",
+			OperationID:      "builds/create-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = BuildsCreateBuildParams
+			Response = *Build
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackBuildsCreateBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.BuildsCreateBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.BuildsCreateBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeBuildsCreateBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleBuildsGetBuildRequest handles builds/get-build operation.
+//
+// Get a build.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}
+func (s *Server) handleBuildsGetBuildRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: BuildsGetBuildOperation,
+			ID:   "builds/get-build",
+		}
+	)
+	params, err := decodeBuildsGetBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Build
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    BuildsGetBuildOperation,
+			OperationSummary: "Get a build",
+			OperationID:      "builds/get-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = BuildsGetBuildParams
+			Response = *Build
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackBuildsGetBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.BuildsGetBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.BuildsGetBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeBuildsGetBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleBuildsListBuildsRequest handles builds/list-builds operation.
+//
+// List all builds.
+//
+// GET /v2/builds
+func (s *Server) handleBuildsListBuildsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err error
+	)
+
+	var rawBody []byte
+
+	var response []Build
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    BuildsListBuildsOperation,
+			OperationSummary: "List all builds",
+			OperationID:      "builds/list-builds",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params:           middleware.Parameters{},
+			Raw:              r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = struct{}
+			Response = []Build
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			nil,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.BuildsListBuilds(ctx)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.BuildsListBuilds(ctx)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeBuildsListBuildsResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleBuildsListBuildsForOrganizationRequest handles builds/list-builds-for-organization operation.
+//
+// List builds for an organization.
+//
+// GET /v2/organizations/{org.slug}/builds
+func (s *Server) handleBuildsListBuildsForOrganizationRequest(args [1]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: BuildsListBuildsForOrganizationOperation,
+			ID:   "builds/list-builds-for-organization",
+		}
+	)
+	params, err := decodeBuildsListBuildsForOrganizationParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response []Build
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    BuildsListBuildsForOrganizationOperation,
+			OperationSummary: "List builds for an organization",
+			OperationID:      "builds/list-builds-for-organization",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = BuildsListBuildsForOrganizationParams
+			Response = []Build
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackBuildsListBuildsForOrganizationParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.BuildsListBuildsForOrganization(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.BuildsListBuildsForOrganization(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeBuildsListBuildsForOrganizationResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleBuildsListBuildsForPipelineRequest handles builds/list-builds-for-pipeline operation.
+//
+// List builds for a pipeline.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds
+func (s *Server) handleBuildsListBuildsForPipelineRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: BuildsListBuildsForPipelineOperation,
+			ID:   "builds/list-builds-for-pipeline",
+		}
+	)
+	params, err := decodeBuildsListBuildsForPipelineParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response []Build
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    BuildsListBuildsForPipelineOperation,
+			OperationSummary: "List builds for a pipeline",
+			OperationID:      "builds/list-builds-for-pipeline",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = BuildsListBuildsForPipelineParams
+			Response = []Build
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackBuildsListBuildsForPipelineParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.BuildsListBuildsForPipeline(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.BuildsListBuildsForPipeline(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeBuildsListBuildsForPipelineResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleClustersGetClusterRequest handles clusters/get-cluster operation.
 //
 // Get a cluster.
@@ -322,6 +831,282 @@ func (s *Server) handleClustersListClustersRequest(args [1]string, argsEscaped b
 	}
 
 	if err := encodeClustersListClustersResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleJobsGetJobRequest handles jobs/get-job operation.
+//
+// Get a job.
+//
+// GET /v2/organizations/{org.slug}/jobs/{job.id}
+func (s *Server) handleJobsGetJobRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: JobsGetJobOperation,
+			ID:   "jobs/get-job",
+		}
+	)
+	params, err := decodeJobsGetJobParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Job
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    JobsGetJobOperation,
+			OperationSummary: "Get a job",
+			OperationID:      "jobs/get-job",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = JobsGetJobParams
+			Response = *Job
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackJobsGetJobParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.JobsGetJob(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.JobsGetJob(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeJobsGetJobResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleJobsGetJobInBuildRequest handles jobs/get-job-in-build operation.
+//
+// Get a job.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}
+func (s *Server) handleJobsGetJobInBuildRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: JobsGetJobInBuildOperation,
+			ID:   "jobs/get-job-in-build",
+		}
+	)
+	params, err := decodeJobsGetJobInBuildParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Job
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    JobsGetJobInBuildOperation,
+			OperationSummary: "Get a job",
+			OperationID:      "jobs/get-job-in-build",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+				{
+					Name: "job.id",
+					In:   "path",
+				}: params.JobID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = JobsGetJobInBuildParams
+			Response = *Job
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackJobsGetJobInBuildParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.JobsGetJobInBuild(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.JobsGetJobInBuild(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeJobsGetJobInBuildResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleJobsListJobsRequest handles jobs/list-jobs operation.
+//
+// List jobs.
+//
+// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs
+func (s *Server) handleJobsListJobsRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: JobsListJobsOperation,
+			ID:   "jobs/list-jobs",
+		}
+	)
+	params, err := decodeJobsListJobsParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *JobList
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    JobsListJobsOperation,
+			OperationSummary: "List jobs",
+			OperationID:      "jobs/list-jobs",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "org.slug",
+					In:   "path",
+				}: params.OrgSlug,
+				{
+					Name: "pipeline.slug",
+					In:   "path",
+				}: params.PipelineSlug,
+				{
+					Name: "build.number",
+					In:   "path",
+				}: params.BuildNumber,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = JobsListJobsParams
+			Response = *JobList
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackJobsListJobsParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.JobsListJobs(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.JobsListJobs(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeJobsListJobsResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

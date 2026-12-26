@@ -87,6 +87,9 @@ func (s maybeTime) Scan(v any) error {
 	return orgproj.Time(*s.t).Scan(v) //nolint:wrapcheck // it says what it is
 }
 
+// MaybeTime scans a time column that may be null, for another projection.
+func MaybeTime(t **time.Time) sql.Scanner { return maybeTime{t} }
+
 // Clusters are an organisation's, by name, which is the order GraphQL has by default
 // (believed for REST).
 func (r *Reader) Clusters(ctx context.Context, organization int64, page projection.PageArgs) (projection.Paged[Cluster], error) {
@@ -236,3 +239,57 @@ func only[T any](got projection.Paged[T], err error) (T, error) {
 }
 
 var _ sql.Scanner = maybeTime{}
+
+// ByID are the pipelines with some IDs, by them.
+func (r *Reader) ByID(ctx context.Context, ids []int64) (map[int64]Pipeline, error) {
+	got, err := r.pipelines(ctx, []string{`p.id IN (SELECT value FROM json_each(?))`}, []any{IDs(ids)}, projection.PageArgs{Size: len(ids)})
+	out := make(map[int64]Pipeline, len(got.Items))
+	for _, p := range got.Items {
+		out[p.ID] = p
+	}
+	return out, err
+}
+
+// IDs are IDs as one argument of a statement, for json_each.
+func IDs(ids []int64) string {
+	encoded, _ := json.Marshal(append([]int64{}, ids...)) //nolint:errchkjson // integers always do
+	return string(encoded)
+}
+
+// Buildable is what of the pipeline with an ID decides what a build of it is.
+func (r *Reader) Buildable(ctx context.Context, id int64) (pipedomain.Buildable, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return pipedomain.Buildable{}, fmt.Errorf("a pipeline to build: %w", err)
+	}
+	return Buildable(ctx, db, id)
+}
+
+// Buildable is the reader's, for a projection that applies an event.
+func Buildable(ctx context.Context, q projection.Querier, id int64) (pipedomain.Buildable, error) {
+	var b pipedomain.Buildable
+	found, err := projection.QueryAll(ctx, q, func(row *sql.Rows) (any, error) {
+		var settings, queues string
+		if err := row.Scan(&b.Configuration, &b.Archived, &b.Branches, &b.SkipQueued.On, &b.SkipQueued.Branches, &b.CancelRunning.On, &b.CancelRunning.Branches,
+			&settings, &b.Clustered, &b.DefaultQueue, &queues); err != nil {
+			return nil, err //nolint:wrapcheck // QueryAll wraps it
+		}
+		var given pipedomain.Settings
+		if err := errors.Join(json.Unmarshal([]byte(settings), &given), json.Unmarshal([]byte(queues), &b.Queues)); err != nil {
+			return nil, err
+		}
+		b.BuildBranches, b.Filtered = given.Builds()
+		return nil, nil //nolint:nilnil // the row is in b
+	}, `SELECT p.configuration, p.archived_at IS NOT NULL, p.branch_configuration, p.skip_queued_branch_builds, p.skip_queued_branch_builds_filter,
+			p.cancel_running_branch_builds, p.cancel_running_branch_builds_filter, p.provider_settings, p.cluster_id IS NOT NULL,
+			coalesce((SELECT key FROM queues WHERE id = c.default_queue_id), ''),
+			(SELECT json_group_object(key, json(iif(paused_at IS NULL, 'false', 'true'))) FROM queues WHERE cluster_id = p.cluster_id)
+		FROM pipelines p LEFT JOIN clusters c ON c.id = p.cluster_id WHERE p.id = ?`, id)
+	if err != nil {
+		return b, fmt.Errorf("a pipeline to build: %w", err)
+	}
+	if len(found) == 0 {
+		return b, orgproj.ErrNotFound
+	}
+	return b, nil
+}
