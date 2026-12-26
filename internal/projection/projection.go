@@ -104,22 +104,20 @@ type Projection struct {
 	// readClock what it wrote to temp.read_clock in db ("" for nothing yet).
 	readAt    time.Time
 	readClock string
-	// blank is the image of an empty database, kept by the first Rebuild for
-	// the next (image.go).
-	blank *Image
 }
 
 var _ eventlog.Observer = (*Projection)(nil)
 
 // New returns an empty projection of the given modules, in an in-memory
-// database. Subscribe it to the log, then feed it the events the log already
+// database: the first of a process makes the tables, and the ones after copy
+// them (empty, image.go). Subscribe it to the log, then feed it the events the log already
 // holds (Log.Events) or call Rebuild with them.
 func New(modules ...Module) (*Projection, error) {
 	p, err := unopened(modules)
 	if err != nil {
 		return nil, err
 	}
-	db, err := p.open(context.Background())
+	db, err := p.empty(context.Background())
 	if err != nil {
 		return nil, err
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 )
 
 // ErrImage means an image isn't one of this projection's: it was made by other
@@ -139,23 +140,44 @@ func (p *Projection) restore(ctx context.Context, img *Image) (*sql.DB, error) {
 	return db, nil
 }
 
-// empty opens a database with every module's schema and no event, for a
-// rebuild: made as New makes it the first time, and from the image of that one
-// after, since making the tables is most of what a short rebuild costs.
+// blanks are the images of the empty tables, by the schema's text: one for each
+// set of modules the process has made a projection of, so one in the command.
+var blanks = struct { //nolint:gochecknoglobals // immutable images of what the modules' own text says, made once a process
+	mu sync.Mutex
+	by map[string]*Image
+}{by: map[string]*Image{}}
+
+// empty opens a database with every module's schema and no event, for New and
+// for a rebuild. The first of a process is made table by table, and leaves its
+// image for the ones after: making the tables is most of what a small test's
+// projection, or a short rebuild, costs.
 func (p *Projection) empty(ctx context.Context) (*sql.DB, error) {
-	if p.blank != nil {
-		return p.restore(ctx, p.blank)
+	schema := p.schemaText()
+	db, blank, err := p.firstEmpty(ctx, schema)
+	if db != nil || err != nil {
+		return db, err
+	}
+	return p.restore(ctx, blank)
+}
+
+// firstEmpty is the image of the empty tables if there is one, or else the
+// database made to take it from. One that fails leaves no image.
+func (p *Projection) firstEmpty(ctx context.Context, schema string) (*sql.DB, *Image, error) {
+	blanks.mu.Lock()
+	defer blanks.mu.Unlock()
+	if blank := blanks.by[schema]; blank != nil {
+		return nil, blank, nil
 	}
 	db, err := p.open(ctx)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	blank := &Image{schema: p.schemaText()}
+	blank := &Image{schema: schema}
 	if blank.db, err = serialise(ctx, db); err != nil {
-		return nil, errors.Join(err, db.Close())
+		return nil, nil, errors.Join(err, db.Close())
 	}
-	p.blank = blank
-	return db, nil
+	blanks.by[schema] = blank
+	return db, blank, nil
 }
 
 // readClockTable makes the read clock (open) outside a transaction, for a

@@ -20,6 +20,7 @@ flowchart LR
 - **One tick** is one event in one transaction: apply it, then run every module's systems. A failure rolls the transaction back, so the database never holds half a tick. Nothing else writes to the database; the only writers are `Observe` and `Rebuild`.
 - **Database**: `modernc.org/sqlite`, in memory, one connection (which is also the single-writer rule), foreign keys on and `STRICT` tables, so a dangling reference fails loudly. Rows must be fully read before the next statement runs. The connection keeps every statement it runs, by its text, and runs it again from there (`conn.go`): a tick runs the same statements over and over, and parsing them was a third of building a twin. A statement whose rows are still open isn't reused; a nested query of the same text gets one of its own.
 - **Rebuild** builds a fresh database from `Log.Events()` and swaps it in only if every event applies. The tests check, after every event of a story, that the incremental database and a rebuilt one have identical `Dump`s (every table, rows sorted by all columns).
+- **The tables are made once a process.** The first projection of a set of modules makes them, and leaves an image of the empty database (SQLite's serialisation) that every later `New` and `Rebuild` of the same schema text copies (`image.go`). The command makes one projection, table by table.
 
 ## Features
 
