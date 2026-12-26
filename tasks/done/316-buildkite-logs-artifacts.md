@@ -75,3 +75,5 @@ Outside models agreed on 450 random builds with 1,000 uploads, on 268 growing lo
 **Left as it is**: making a build of 4,000 jobs holds the twin for about half a second (460 to 540 ms here, on a busy machine). Some 27% of the time measured was holding the body against the description, some 27% reading the steps, three times over, and the rest is mostly the event. The first could be done after the lock is let go, but the generated server encodes inside it, so all operations on builds would have to be served by hand for a quarter of the time.
 
 **For K8**, [in its card](../backlog/buildkite-cards.md): what an upload with `replace` does to a retry that is pending, where the projection and the domain would differ.
+
+After these, `mise run verify`, `mise run gen:check` and `mise run contracts` exit 0, and the fidelity total is the same.

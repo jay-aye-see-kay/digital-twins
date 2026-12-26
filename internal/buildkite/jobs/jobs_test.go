@@ -181,7 +181,7 @@ func examples() []example { //nolint:funlen // a table
 
 // TestUploads: what depends on a step that uploads, and what it uploads, by the numbers
 // of the steps and of who uploaded them. Each source is a page as above.
-func TestUploads(t *testing.T) {
+func TestUploads(t *testing.T) { //nolint:funlen // a table
 	t.Parallel()
 	for _, e := range []struct {
 		example
