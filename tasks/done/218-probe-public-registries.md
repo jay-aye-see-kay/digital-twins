@@ -44,7 +44,7 @@ What the design gives to another card.
 - K25: seven tags came whole, which shows no limit.
 - What is left of K7, K10, K11 and K16 is in their rows.
 
-**Contradicts the twin**: K10, K11 and K16, and five smaller things. This card changes no behaviour: [what to change](../backlog/registry-probe-behaviour.md), by step and file.
+**Contradicts the twin**: K10, K11 and K16, and five smaller things. This card changes no behaviour: what to change, by step and file, went to [card 286](286-registry-probe-behaviour.md).
 
 **For 219**: K13, with a token that may read; the open parts above that take one; K25 with a package of many tags; and [what the library still lacks](../backlog/capture-library-registries.md).
 

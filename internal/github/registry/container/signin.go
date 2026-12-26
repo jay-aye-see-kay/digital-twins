@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -188,8 +189,28 @@ func (h *handler) base(r *http.Request) (registry.Answer, error) {
 	if err != nil || refused != nil {
 		return refused, err
 	}
-	// distribution's body (believed).
-	return func(w http.ResponseWriter, _ *http.Request) { write(w, mediaJSON, http.StatusOK, struct{}{}) }, nil
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", mediaJSON)
+		_, _ = io.WriteString(w, "{}") // distribution's body (believed); the client is gone
+	}, nil
+}
+
+// catalog refuses to list every repository, in GitHub's words for a request with no
+// token and for one with an anonymous token to pull (captured: registries 024 and
+// 025). What any other token gets isn't known (K11).
+func (h *handler) catalog(r *http.Request) (registry.Answer, error) {
+	challenge := h.challenge(r, anyRepository, pull)
+	authorization := r.Header.Get("Authorization")
+	if authorization == "" {
+		return bare(challenge), nil
+	}
+	scheme, token, _ := strings.Cut(authorization, " ")
+	g, ok := h.tokens.grants[strings.TrimSpace(token)]
+	pulls := slices.ContainsFunc(g.scopes, func(s scope) bool { return s.pull })
+	if !strings.EqualFold(scheme, "bearer") || !ok || g.credential != "" || !pulls {
+		return notImplemented, nil
+	}
+	return h.challengeSaying(r, anyRepository, pull, "unauthenticated: User cannot be authenticated with the token provided."), nil
 }
 
 // access is who a request on a repository is from, or the answer if they may not
@@ -200,11 +221,7 @@ func (h *handler) access(r *http.Request, repository string, a pkgproj.Action) (
 	if a != pkgproj.Pull {
 		actions = pull + "," + push // the token specification's
 	}
-	challenge := h.challenge(r, repository, actions)
-	g, c, refused, err := h.bearer(r, func(w http.ResponseWriter, r *http.Request) {
-		withoutTwoHeaders(w)
-		challenge(w, r)
-	})
+	g, c, refused, err := h.bearer(r, bare(h.challenge(r, repository, actions)))
 	if err != nil || refused != nil {
 		return c, refused, err
 	}
@@ -253,11 +270,15 @@ func (h *handler) bearer(r *http.Request, challenge registry.Answer) (grant, aut
 
 // challenge is the 401 that says where to get a token, and for what.
 func (h *handler) challenge(r *http.Request, repository, actions string) registry.Answer {
+	return h.challengeSaying(r, repository, actions, "authentication required")
+}
+
+func (h *handler) challengeSaying(r *http.Request, repository, actions, message string) registry.Answer {
 	name := (&url.URL{Path: repository}).EscapedPath() // no quote ends the string
 	header := fmt.Sprintf(`Bearer realm="%s/token",service="%s",scope="repository:%s:%s"`, h.origin.URL(r), service, name, actions)
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("WWW-Authenticate", header)
-		writeError(w, http.StatusUnauthorized, codeUnauthorized, "authentication required")
+		writeError(w, http.StatusUnauthorized, codeUnauthorized, message)
 	}
 }
 
@@ -276,6 +297,14 @@ func denied(w http.ResponseWriter, _ *http.Request) {
 func invalidToken(w http.ResponseWriter, _ *http.Request) {
 	withoutTwoHeaders(w)
 	writeErrorAs(w, mediaText, http.StatusForbidden, codeDenied, "invalid token")
+}
+
+// bare is an answer without the two headers that some of ghcr's lack.
+func bare(answer registry.Answer) registry.Answer {
+	return func(w http.ResponseWriter, r *http.Request) {
+		withoutTwoHeaders(w)
+		answer(w, r)
+	}
 }
 
 func withoutTwoHeaders(w http.ResponseWriter) {

@@ -34,7 +34,7 @@ func TestConsumerRestoresAVersion(t *testing.T) { //nolint:funlen // one story, 
 	defer registry.Close()
 	bearer := signInToPull(t, registry, deployer, repository)
 	byTag := func() reply {
-		return fromRegistry(t, registry, "/v2/"+repository+"/manifests/1.0", func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+bearer) })
+		return fromRegistry(t, registry, "/v2/"+repository+"/manifests/1.0", pulls(bearer))
 	}
 	ask := func(method, path string, status int) string {
 		t.Helper()

@@ -27,7 +27,7 @@ In `nix develop`, on main, with HEAD pushed:
 
 A release that breaks something its users have (a seed, a saved log) gets a note in `docs/releases/<tag>.md`, committed before the tag. The workflow puts it at the top of the release's page, so its links must be absolute.
 
-- [v0.0.9](releases/v0.0.9.md), not tagged yet, added to by the cards that break something: a story's seed file holds the story's events alone and needs `base.jsonl` beside it.
+- [v0.0.9](releases/v0.0.9.md), not tagged yet, added to by the cards that break something: a story's seed file holds the story's events alone and needs `base.jsonl` beside it; the container registry gives a manifest only to a client that names its type.
 - [v0.0.8](releases/v0.0.8.md): a seed that gives a member less than the base permission is refused; some answers changed, and a webhook subscribed to everything is told more.
 - [v0.0.7](releases/v0.0.7.md): nothing to repair; a merge can come out differently, and an App subscribed to everything is told more.
 - [v0.0.6](releases/v0.0.6.md): branch protection is enforced, so a seed's two old rule events become one, and a seeded push or merge is held to the rule.

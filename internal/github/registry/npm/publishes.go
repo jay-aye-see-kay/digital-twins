@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
@@ -145,6 +146,9 @@ func (h *handler) tag(r *http.Request, a asked, change func(pkgdomain.Name) even
 func (h *handler) unscoped(w http.ResponseWriter, r *http.Request) {
 	h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
 		cred, refused, err := h.bearer(r)
+		if errors.Is(err, auth.ErrBadCredentials) {
+			return badToken, nil
+		}
 		if err != nil || refused != nil {
 			return refused, err
 		}

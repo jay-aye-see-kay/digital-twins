@@ -143,7 +143,9 @@ func failure(status int, message string) registry.Answer {
 	return func(w http.ResponseWriter, _ *http.Request) { writeError(w, status, message) }
 }
 
-// writeError answers in the shape, and with the type, of GitHub's 404 (observed).
+// writeError answers in the shape, and with the type, of GitHub's 401s and 404
+// (captured: registries 031, 035 and 039). Each is a byte longer than its JSON,
+// which is believed to be a newline.
 func writeError(w http.ResponseWriter, status int, message string) {
 	body, err := json.Marshal(struct {
 		Error string `json:"error"`
@@ -151,7 +153,7 @@ func writeError(w http.ResponseWriter, status int, message string) {
 	if err != nil {
 		panic(err) // a string
 	}
-	w.Header().Set("Content-Type", "text/plain")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)
-	_, _ = w.Write(body) // the client is gone
+	_, _ = w.Write(append(body, '\n')) // the client is gone
 }

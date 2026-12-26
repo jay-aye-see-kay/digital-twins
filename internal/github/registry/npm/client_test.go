@@ -139,8 +139,11 @@ func TestNPMViews(t *testing.T) {
 	if out, err := c.Run("npm", "install", world.NPMPallet); err == nil || !strings.Contains(out, "E404") || !strings.Contains(out, `npm package "pallet" does not exist under owner "acme"`) {
 		t.Errorf("one she can't read: %v, %s", err, out)
 	}
-	if out, err := f.consumer("").Run("npm", "view", world.NPMLabel); err == nil || !strings.Contains(out, "E501") || !strings.Contains(out, "(K16)") {
+	if out, err := f.consumer("").Run("npm", "view", world.NPMLabel); err == nil || !strings.Contains(out, "E401") || !strings.Contains(out, "authentication token not provided") {
 		t.Errorf("a public one with no token: %v, %s", err, out)
+	}
+	if out, err := f.consumer("nobody-issued-this-one").Run("npm", "view", world.NPMLabel); err == nil || !strings.Contains(out, "E401") || !strings.Contains(out, "User cannot be authenticated with the token provided") {
+		t.Errorf("a public one with a bad token: %v, %s", err, out)
 	}
 }
 

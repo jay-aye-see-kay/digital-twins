@@ -24,17 +24,17 @@ func TestOriginsAnswerNotImplemented(t *testing.T) {
 		status             int
 		media, body        string
 	}{
-		{"container", http.MethodGet, "/", 501, "application/json", containerSays + `GET /"}]}`},
-		{"container", http.MethodPut, "/token?service=ghcr.io", 501, "application/json", containerSays + `PUT /token"}]}`},
-		{"container", http.MethodGet, "/v2/_catalog", 501, "application/json", containerSays + `GET /v2/_catalog"}]}`},
-		{"container", http.MethodGet, "/v2//x/../y", 501, "application/json", containerSays + `GET /v2//x/../y"}]}`},
-		{"container", http.MethodGet, "/-/ping", 501, "application/json", containerSays + `GET /-/ping"}]}`},
-		{"container", http.MethodGet, "/_twin/status", 501, "application/json", containerSays + `GET /_twin/status"}]}`},
+		{"container", http.MethodGet, "/", 501, "application/json", containerSays + `GET /"}]}` + "\n"},
+		{"container", http.MethodPut, "/token?service=ghcr.io", 501, "application/json", containerSays + `PUT /token"}]}` + "\n"},
+		{"container", http.MethodHead, "/v2/_catalog", 501, "application/json", containerSays + `HEAD /v2/_catalog"}]}` + "\n"},
+		{"container", http.MethodGet, "/v2//x/../y", 501, "application/json", containerSays + `GET /v2//x/../y"}]}` + "\n"},
+		{"container", http.MethodGet, "/-/ping", 501, "application/json", containerSays + `GET /-/ping"}]}` + "\n"},
+		{"container", http.MethodGet, "/_twin/status", 501, "application/json", containerSays + `GET /_twin/status"}]}` + "\n"},
 		{"npm", http.MethodGet, "/-/ping", 200, "", ""},
-		{"npm", http.MethodPost, "/-/ping", 501, "text/plain", npmSays + `POST /-/ping"}`},
-		{"npm", http.MethodGet, "/-/whoami", 501, "text/plain", npmSays + `GET /-/whoami"}`},
-		{"npm", http.MethodDelete, "/@acme%2fweb", 501, "text/plain", npmSays + `DELETE /@acme%2fweb"}`},
-		{"npm", http.MethodGet, "/_twin/status", 501, "text/plain", npmSays + `GET /_twin/status"}`},
+		{"npm", http.MethodPost, "/-/ping", 501, "text/plain; charset=utf-8", npmSays + `POST /-/ping"}` + "\n"},
+		{"npm", http.MethodGet, "/-/whoami", 501, "text/plain; charset=utf-8", npmSays + `GET /-/whoami"}` + "\n"},
+		{"npm", http.MethodDelete, "/@acme%2fweb", 501, "text/plain; charset=utf-8", npmSays + `DELETE /@acme%2fweb"}` + "\n"},
+		{"npm", http.MethodGet, "/_twin/status", 501, "text/plain; charset=utf-8", npmSays + `GET /_twin/status"}` + "\n"},
 	} {
 		w := httptest.NewRecorder()
 		hosts[c.host].ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), c.method, c.path, nil))

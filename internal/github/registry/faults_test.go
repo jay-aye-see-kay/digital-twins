@@ -85,11 +85,11 @@ func TestFaultShapes(t *testing.T) {
 		media, retry     string
 		body             string
 	}{
-		{"container", `"too_many_requests"`, 429, "application/json", "60", `{"errors":[{"code":"TOOMANYREQUESTS","message":"too many requests"}]}`},
-		{"container", `"too_many_requests","retry_after":5`, 429, "application/json", "5", `{"errors":[{"code":"TOOMANYREQUESTS","message":"too many requests"}]}`},
+		{"container", `"too_many_requests"`, 429, "application/json", "60", `{"errors":[{"code":"TOOMANYREQUESTS","message":"too many requests"}]}` + "\n"},
+		{"container", `"too_many_requests","retry_after":5`, 429, "application/json", "5", `{"errors":[{"code":"TOOMANYREQUESTS","message":"too many requests"}]}` + "\n"},
 		{"container", `"bad_gateway"`, 502, "", "", ""},
 		{"container", `"service_unavailable"`, 503, "", "", ""},
-		{"npm", `"too_many_requests"`, 429, "text/plain", "60", `{"error":"too many requests"}`},
+		{"npm", `"too_many_requests"`, 429, "text/plain; charset=utf-8", "60", `{"error":"too many requests"}` + "\n"},
 		{"npm", `"bad_gateway"`, 502, "", "", ""},
 	} {
 		f.script(`{"registry":"` + c.registry + `","method":"GET","path":"/v2","times":1,"effect":` + c.effect + `}`)

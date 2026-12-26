@@ -35,8 +35,8 @@ import (
 )
 
 const (
-	saysNotThere = `{"errors":[{"code":"MANIFEST_BLOB_UNKNOWN","message":"blob unknown to registry"}]}`
-	saysBadImage = `{"errors":[{"code":"MANIFEST_INVALID","message":"manifest invalid"}]}`
+	saysNotThere = `{"errors":[{"code":"MANIFEST_BLOB_UNKNOWN","message":"blob unknown to registry"}]}` + "\n"
+	saysBadImage = `{"errors":[{"code":"MANIFEST_INVALID","message":"manifest invalid"}]}` + "\n"
 )
 
 func readFile(t *testing.T, path string) string {

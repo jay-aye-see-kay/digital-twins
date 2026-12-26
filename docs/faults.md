@@ -138,7 +138,7 @@ The third blob downloaded stops after 1,000 bytes, and the next try is whole.
 
 | Effect | What the client gets | Evidence |
 | --- | --- | --- |
-| `too_many_requests` | 429 with `Retry-After`. A container registry's body is `{"errors":[{"code":"TOOMANYREQUESTS","message":"too many requests"}]}`, npm's `{"error":"too many requests"}` as `text/plain` | Believed ([K18](packages.md#open-questions)): the code is the OCI spec's and the words distribution's. That GitHub sends `Retry-After` isn't known |
+| `too_many_requests` | 429 with `Retry-After`. A container registry's body is `{"errors":[{"code":"TOOMANYREQUESTS","message":"too many requests"}]}`, npm's `{"error":"too many requests"}` as `text/plain; charset=utf-8` | Believed ([K18](packages.md#open-questions)): the code is the OCI spec's and the words distribution's. That GitHub sends `Retry-After` isn't known |
 | `bad_gateway`, `service_unavailable` | 502 or 503, with no body | Believed (K18) |
 | `cut_off` (`bytes`, required) | Of an answer: its headers, with the full `Content-Length` if it has one, and that many bytes of its body. Of a request that has a body, an upload: the twin reads that many bytes, and there is no answer. Then the connection closes; over HTTP/2, the stream | The harness's own |
 

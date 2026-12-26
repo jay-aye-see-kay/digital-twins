@@ -19,7 +19,7 @@ import (
 
 // Sentinel errors: why Authorise says no, beside ErrNotFound, and
 // pkgdomain.ErrDeclined for what nothing documents. All but ErrRole say nothing
-// of the package.
+// of the package, but for the ErrAnonymous of a pull, which says it is public.
 var (
 	// ErrAnonymous means it needs a credential, and there is none.
 	ErrAnonymous = errors.New("a package needs a credential for this")
@@ -126,7 +126,9 @@ func Allows(c orgproj.Credential, via Via, a Action) error {
 // something with a package: nil, or why not.
 //
 //   - ErrAnonymous, ErrScope, ErrIntegration: the credential can't, whatever the
-//     package.
+//     package. Or, to pull from a registry, ErrAnonymous: nobody can without a
+//     token, though the package is public, as npm's are (captured: registries
+//     031). Over REST it is always the first.
 //   - ErrNotFound: they can't read it, which is no different from there being
 //     none, or may not make it.
 //   - ErrRole: they can read it, and no more than that.
@@ -150,7 +152,7 @@ func (r *Reader) Authorise(ctx context.Context, c orgproj.Credential, via Via, a
 		return r.mayCreate(ctx, c, n)
 	case s.role.AtLeast(a.Role()):
 		if c.Viewer == "" && n.Kind != pkgdomain.Container {
-			return fmt.Errorf("%w: the public %s package %s without a token (K16)", pkgdomain.ErrDeclined, n.Kind, n)
+			return fmt.Errorf("%w: the public %s package %s", ErrAnonymous, n.Kind, n)
 		}
 		return nil
 	case s.undecided:

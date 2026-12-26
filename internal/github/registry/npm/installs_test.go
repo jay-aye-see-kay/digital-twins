@@ -47,11 +47,11 @@ const (
 	noAppTok = "outsider-app"  // an App's without the packages permission
 	bareTok  = "alice-no-pkgs" // a user's without a packages scope
 
-	saysScope = `{"error":"Permission permission_denied: The token provided does not match expected scopes."}`
+	saysScope = `{"error":"Permission permission_denied: The token provided does not match expected scopes."}` + "\n"
 )
 
 func saysMissing(name string) string {
-	return `{"error":"npm package \"` + name + `\" does not exist under owner \"acme\""}`
+	return `{"error":"npm package \"` + name + `\" does not exist under owner \"acme\""}` + "\n"
 }
 
 // registryOf serves the packages story's twin's npm registry, with one package
@@ -276,7 +276,7 @@ func TestWhoInstalls(t *testing.T) {
 	const no = "no"
 	for bearer, want := range map[string][4]string{
 		// label, pallet, secret, absent
-		"":                       {"K16", no, no, no},
+		"":                       {"token", no, no, no},
 		"owen-packages":          {"yes", "yes", "yes", no},
 		"tom-packages":           {"yes", "yes", no, no},
 		"alice-packages":         {"yes", "yes", no, no},
@@ -285,7 +285,7 @@ func TestWhoInstalls(t *testing.T) {
 		appTok:                   {"yes", "yes", "K5", no},
 		noAppTok:                 {"scope", "scope", "scope", "scope"},
 		bareTok:                  {"scope", "scope", "scope", "scope"},
-		"nobody-issued-this-one": {"K16", "K16", "K16", "K16"},
+		"nobody-issued-this-one": {"bad", "K16", "K16", "K16"},
 	} {
 		none := f.get(at(missing), bearer).String()
 		for i, name := range []string{world.NPMLabel, world.NPMPallet, secret, missing} {
@@ -302,8 +302,9 @@ func TestWhoInstalls(t *testing.T) {
 	}
 }
 
-// answers is whether an answer is what the word means: "yes", "no", "scope", or an
-// open question that is named.
+// answers is whether an answer is what the word means: "yes", "no", "scope", "token"
+// and "bad" for GitHub's words with no token and with a bad one, or an open question
+// that is named.
 func answers(a answer, want, name, path string) bool {
 	switch want {
 	case "yes":
@@ -312,7 +313,11 @@ func answers(a answer, want, name, path string) bool {
 		}
 		return a.status == http.StatusOK
 	case "no":
-		return a.status == http.StatusNotFound && a.body == saysMissing(name) && a.header.Get("Content-Type") == "text/plain"
+		return a.status == http.StatusNotFound && a.body == saysMissing(name) && a.header.Get("Content-Type") == "text/plain; charset=utf-8"
+	case "token":
+		return a.status == http.StatusUnauthorized && a.body == saysNoToken
+	case "bad":
+		return a.status == http.StatusUnauthorized && a.body == saysBadToken
 	case "scope":
 		return a.status == http.StatusForbidden && a.body == saysScope
 	}
@@ -345,8 +350,66 @@ func TestAnInstallIsCheckedEachTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused("a token that has expired", appTok, "(K16)")
+	f.do(orgdomain.HarnessActor, orgdomain.TokenRevoked{Token: "tom-packages"})
+	refused("a token that was revoked", "tom-packages", "(K16)")
 	f.do(world.Owner, pkgdomain.PackageDeleted{Kind: pkgdomain.NPM, Package: world.NPMPallet})
-	refused("a package that was deleted", "tom-packages", "does not exist under owner")
+	refused("a package that was deleted", "alice-packages", "does not exist under owner")
+}
+
+// reads are the paths that read a package: its packument, two ways, its dist-tags
+// and a tarball.
+func reads(name string) []string {
+	return []string{at(name), "/" + name, "/-/package" + at(name) + "/dist-tags", "/download/" + name + "/1.0.0/none"}
+}
+
+// A token that is good for nothing learns that a public package is there, as it does
+// of GitHub, and of a private one no more than of one that isn't: the answers are the
+// same to the byte. It is no matter how the token went bad.
+func TestABadTokenTellsNothing(t *testing.T) {
+	t.Parallel()
+	f := newRegistry(t)
+	if _, _, err := f.twin.AdvanceClock(time.Hour); err != nil { // which ends the App's
+		t.Fatal(err)
+	}
+	f.do(orgdomain.HarnessActor, orgdomain.TokenRevoked{Token: "owen-packages"}) // whose owner reads them all
+	bearers := []string{"nobody-issued-this-one", "owen-packages", appTok}
+	for _, bearer := range bearers {
+		for i := range reads(missing) {
+			f.checkBadRead(http.MethodGet, bearer, i)
+			f.checkBadRead(http.MethodHead, bearer, i)
+		}
+		// A write says as little, of a public one too.
+		none := f.put(at(missing), bearer, "{}").String()
+		for _, name := range []string{world.NPMLabel, world.NPMPallet, secret} {
+			if a := f.put(at(name), bearer, "{}"); a.status != http.StatusNotImplemented || a.String() != none {
+				t.Errorf("%q, a publish of %s: %s\nand of what isn't there %s", bearer, name, a, none)
+			}
+		}
+	}
+	// Nor that there was a public one.
+	f.do(world.Owner, pkgdomain.PackageDeleted{Kind: pkgdomain.NPM, Package: world.NPMLabel})
+	if gone, none := f.get(at(world.NPMLabel), bearers[0]), f.get(at(missing), bearers[0]); gone.String() != none.String() {
+		t.Errorf("a public one that was deleted is %s\nand what isn't there %s", gone, none)
+	}
+}
+
+// checkBadRead reads each package by the one of its paths with a bad token.
+func (f *registryOf) checkBadRead(method, bearer string, path int) {
+	f.t.Helper()
+	public := f.send(method, reads(world.NPMLabel)[path], bearer)
+	if public.status != http.StatusUnauthorized || method == http.MethodGet && public.body != saysBadToken ||
+		public.header.Get("Content-Length") != strconv.Itoa(len(saysBadToken)) {
+		f.t.Errorf("%q, %s of a public one: %s", bearer, method, public)
+	}
+	none := f.send(method, reads(missing)[path], bearer)
+	if none.status != http.StatusNotImplemented || method == http.MethodGet && !strings.Contains(none.body, "(K16)") {
+		f.t.Errorf("%q, %s of what isn't there: %s", bearer, method, none)
+	}
+	for _, name := range []string{secret, world.NPMPallet} {
+		if a := f.send(method, reads(name)[path], bearer); strings.ReplaceAll(a.String(), name, missing) != none.String() {
+			f.t.Errorf("%q, %s: %s is %s\nand what isn't there %s", bearer, method, name, a, none)
+		}
+	}
 }
 
 // dist is a version of the secret's, as the registry serves it.
@@ -483,7 +546,7 @@ func TestNPMRefusals(t *testing.T) {
 		{http.MethodDelete, "/download/@acme/label/1.0.0/abc/-rev/undefined", "npm unpublish (K15): REST deletes a package or a version"},
 	} {
 		a := f.send(c.method, c.path, "owen-packages")
-		if a.status != http.StatusNotImplemented || a.body != `{"error":"not implemented by the twin: `+c.says+`"}` {
+		if a.status != http.StatusNotImplemented || a.body != `{"error":"not implemented by the twin: `+c.says+"\"}\n" {
 			t.Errorf("%s %s: %s", c.method, c.path, a)
 		}
 	}

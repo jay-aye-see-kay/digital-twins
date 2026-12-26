@@ -124,9 +124,12 @@ func TestCurlReachesGhcrOverTLS(t *testing.T) {
 	manifest := `{"schemaVersion":2,"mediaType":"` + media + `","config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"` + digest + `","size":` + strconv.Itoa(len(config)) + `},"layers":[]}`
 	c.must("--request", "PUT", "--header", "Content-Type: "+media, "--data-binary", manifest, root+image+"/manifests/1")
 
-	// A pull, whose blob is a redirect to follow.
-	if got := c.must(root + image + "/manifests/1"); got != manifest {
+	// A pull, which has to name the manifest's type, and whose blob is a redirect to follow.
+	if got := c.must("--header", "Accept: "+media, root+image+"/manifests/1"); got != manifest {
 		t.Errorf("the manifest is %s", got)
+	}
+	if out, err := c.run(root + image + "/manifests/1"); err == nil || !strings.Contains(out, "error: 404") {
+		t.Errorf("the manifest, with no type asked for: %s, %v", out, err)
 	}
 	if to := c.must("--output", os.DevNull, "--write-out", "%{http_code} %{redirect_url}", root+image+"/blobs/"+digest); !strings.HasPrefix(to, strconv.Itoa(http.StatusTemporaryRedirect)+" "+root+"/_blobs/"+digest) {
 		t.Errorf("the blob is at %s", to)

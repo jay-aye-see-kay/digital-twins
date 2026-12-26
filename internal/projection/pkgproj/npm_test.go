@@ -152,10 +152,14 @@ func TestNPMAccess(t *testing.T) {
 		for _, name := range append(names, "missing") {
 			want := a.can(c, pkgproj.ViaRegistry, "acme/"+name)
 			if c.cred.Viewer == "" && name == "public" {
-				want = strings.Replace(want, "ok", "K5", 1) // refused by name, as K16
+				want = strings.Replace(want, "ok", "anon", 1)
 			}
 			if got := a.can(c, pkgproj.ViaRegistry, "@acme/"+name); got != want {
 				t.Errorf("%s on @acme/%s: %q, want %q", c.name, name, got, want)
+			}
+			// REST has no such rule: it takes a credential for either kind.
+			if got, want := a.can(c, pkgproj.ViaREST, "@acme/"+name), a.can(c, pkgproj.ViaREST, "acme/"+name); got != want || c.cred.Viewer == "" && got != "anon/anon/anon/anon" {
+				t.Errorf("%s on @acme/%s over REST: %q, and %q of a container", c.name, name, got, want)
 			}
 		}
 	}

@@ -16,6 +16,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/authn"
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/remote/transport"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
@@ -30,11 +31,11 @@ import (
 
 // The bodies ghcr.io was observed to answer with (docs/packages.md#signing-in).
 const (
-	saysUnauthorized = `{"errors":[{"code":"UNAUTHORIZED","message":"authentication required"}]}`
-	saysDenied       = `{"errors":[{"code":"DENIED","message":"requested access to the resource is denied"}]}`
-	saysInvalid      = `{"errors":[{"code":"DENIED","message":"invalid token"}]}`
-	saysNoUpload     = `{"errors":[{"code":"BLOB_UPLOAD_UNKNOWN","message":"blob upload unknown to registry"}]}`
-	saysNoManifest   = `{"errors":[{"code":"MANIFEST_UNKNOWN","message":"manifest unknown"}]}`
+	saysUnauthorized = `{"errors":[{"code":"UNAUTHORIZED","message":"authentication required"}]}` + "\n"
+	saysDenied       = `{"errors":[{"code":"DENIED","message":"requested access to the resource is denied"}]}` + "\n"
+	saysInvalid      = `{"errors":[{"code":"DENIED","message":"invalid token"}]}` + "\n"
+	saysNoUpload     = `{"errors":[{"code":"BLOB_UPLOAD_UNKNOWN","message":"blob upload unknown to registry"}]}` + "\n"
+	saysNoManifest   = `{"errors":[{"code":"MANIFEST_UNKNOWN","message":"manifest unknown"}]}` + "\n"
 )
 
 const (
@@ -184,9 +185,13 @@ func (f *registryOf) signIn(credential string, scopes ...string) string {
 	return body["token"]
 }
 
+// with sends a request with a bearer that names OCI's types, as clients do.
 func (f *registryOf) with(bearer, method, path string) answer {
 	f.t.Helper()
-	return f.send(method, path, func(r *http.Request) { r.Header.Set("Authorization", "Bearer "+bearer) })
+	return f.send(method, path, func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+bearer)
+		r.Header.Set("Accept", ocispec.MediaTypeImageIndex+", "+ocispec.MediaTypeImageManifest)
+	})
 }
 
 func manifest(repository string) string { return "/v2/" + repository + "/manifests/1.0" }
@@ -379,7 +384,7 @@ func TestLoggingIn(t *testing.T) {
 func TestTokenRequests(t *testing.T) {
 	t.Parallel()
 	f := newRegistry(t)
-	if a := f.send(http.MethodPost, "/token", nil); a.status != http.StatusMethodNotAllowed || a.body != `{"errors":[{"code":"UNSUPPORTED","message":"The operation is unsupported."}]}` {
+	if a := f.send(http.MethodPost, "/token", nil); a.status != http.StatusMethodNotAllowed || a.body != `{"errors":[{"code":"UNSUPPORTED","message":"The operation is unsupported."}]}`+"\n" {
 		t.Errorf("a POST: %s", a)
 	}
 	if a := f.send(http.MethodGet, "/token", func(r *http.Request) { r.Header.Set("Authorization", "Bearer owen-packages") }); a.status != http.StatusForbidden || a.body != saysDenied {
@@ -428,7 +433,7 @@ func TestBearers(t *testing.T) {
 	for _, bearer := range []string{"nonsense", "", "owen-packages"} {
 		for _, path := range []string{"/v2/", manifest(world.PackageCLI), manifest(missing)} {
 			a := f.with(bearer, http.MethodGet, path)
-			if a.status != http.StatusForbidden || a.body != saysInvalid || a.header.Get("Content-Type") != "text/plain" || a.header.Get("WWW-Authenticate") != "" {
+			if a.status != http.StatusForbidden || a.body != saysInvalid || a.header.Get("Content-Type") != "text/plain; charset=utf-8" || a.header.Get("WWW-Authenticate") != "" {
 				t.Errorf("the bearer %q on %s: %s", bearer, path, a)
 			}
 			f.checkHeaders("a bad bearer on "+path, a, true)

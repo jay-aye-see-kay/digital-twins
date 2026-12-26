@@ -11,7 +11,9 @@ import (
 	"strings"
 
 	"github.com/opencontainers/go-digest"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
@@ -89,25 +91,39 @@ func (h *handler) manifest(r *http.Request, p entry, reference string) (registry
 		return nil, fmt.Errorf("pull a manifest: %w", err)
 	}
 	m := v.Container
-	if !accepts(r.Header.Values("Accept"), m.MediaType) {
-		return declined("a manifest of type " + m.MediaType + " for an Accept without it (K10)"), nil
+	if refused := unaccepted(r.Header.Values("Accept"), m.MediaType); refused != nil {
+		return refused, nil
 	}
-	return h.stored(m.Digest, m.MediaType)
+	return h.stored(registry.Whole, m.Digest, m.MediaType)
 }
 
-// accepts is whether a request's Accept takes the media type. None takes any.
-func accepts(accept []string, mediaType string) bool {
-	if len(accept) == 0 {
-		return true
-	}
+// unaccepted is the refusal of a manifest whose type the request's Accept doesn't
+// name, or nil. ghcr takes no Accept and */* for one that doesn't (captured:
+// registries 007 to 009 and 012 to 014), of OCI's types. That a type is enough
+// among others, and that a HEAD is refused as a GET is, are believed; the rest is
+// refused by name (K10): any wildcard but */*, and what isn't a media type.
+func unaccepted(accept []string, mediaType string) registry.Answer {
+	unsure := ""
 	for item := range strings.SplitSeq(strings.Join(accept, ","), ",") {
 		media, _, err := mime.ParseMediaType(item)
-		prefix, wild := strings.CutSuffix(media, "*")
-		if err == nil && (media == mediaType || media == "*/*" || wild && strings.HasPrefix(mediaType, prefix)) {
-			return true
+		switch {
+		case strings.TrimSpace(item) == "" || err == nil && media == "*/*": // as no Accept
+		case err == nil && media == mediaType:
+			return nil
+		case err != nil || strings.Contains(media, "*") || !strings.Contains(media, "/"):
+			unsure = strings.TrimSpace(item)
 		}
 	}
-	return false
+	if unsure != "" {
+		return declined("a manifest of type " + mediaType + " for an Accept of " + unsure + " (K10)")
+	}
+	switch mediaType {
+	case ocispec.MediaTypeImageIndex:
+		return failure(http.StatusNotFound, codeManifestUnknown, "OCI index found, but Accept header does not support OCI indexes")
+	case ocispec.MediaTypeImageManifest:
+		return failure(http.StatusNotFound, codeManifestUnknown, "OCI manifest found, but Accept header does not support OCI manifests")
+	}
+	return declined("a manifest of type " + mediaType + " for an Accept without it (K10)")
 }
 
 // blob answers a GET with the redirect to the blob's bytes, and a HEAD itself
@@ -123,11 +139,12 @@ func (h *handler) blob(r *http.Request, p entry, reference string) (registry.Ans
 		return failure(http.StatusNotFound, codeBlobUnknown, "blob unknown to registry"), nil
 	}
 	if r.Method == http.MethodHead {
-		return h.stored(d, mediaBytes)
+		return h.stored(registry.Whole, d, mediaBytes)
 	}
 	location := h.origin.URL(r) + h.tickets.Path(d)
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Location", location)
+		w.Header().Set("Content-Type", mediaBytes)
 		w.WriteHeader(http.StatusTemporaryRedirect)
 	}, nil
 }
@@ -155,16 +172,17 @@ func (h *handler) ticketed(r *http.Request) (registry.Answer, error) {
 	if !h.tickets.Good(d, r.URL.Query().Get("ticket")) {
 		return denied, nil
 	}
-	return h.stored(d, mediaBytes)
+	return h.stored(registry.Blob, d, mediaBytes)
 }
 
-// stored streams what the blob store has under the digest.
-func (h *handler) stored(d digest.Digest, mediaType string) (registry.Answer, error) {
+// stored streams what the blob store has under the digest: registry.Whole, or
+// registry.Blob where a Range may be asked for.
+func (h *handler) stored(stream func(*blob.Store, digest.Digest, http.Header) (registry.Answer, error), d digest.Digest, mediaType string) (registry.Answer, error) {
 	store, err := h.twin.Blobs()
 	if err != nil {
 		return nil, fmt.Errorf("stream %s: %w", d, err)
 	}
-	answer, err := registry.Blob(store, d, http.Header{
+	answer, err := stream(store, d, http.Header{
 		"Content-Type":          {mediaType},
 		"Docker-Content-Digest": {d.String()},
 		"Etag":                  {`"` + d.String() + `"`},
