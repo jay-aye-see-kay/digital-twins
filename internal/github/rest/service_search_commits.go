@@ -72,14 +72,20 @@ func (s *service) SearchCommits(ctx context.Context, params oas.SearchCommitsPar
 }
 
 // commitHits are the commits the search finds: each readable repository's
-// default branch history, as git log walks it, repositories by ID.
+// default branch history, as git log walks it, repositories by ID. The search takes
+// no permission, but an installation token without contents=read finds nothing in a
+// private repository, whose commits it can't read otherwise (believed).
 func (s *service) commitHits(ctx context.Context, v auth.Viewer, q search.Commits) ([]search.CommitHit, error) {
 	repos, err := s.reader.SearchableRepos(ctx, v)
 	if err != nil {
 		return nil, fmt.Errorf("search commits: %w", err)
 	}
+	g := auth.CredentialFrom(ctx).Installation
 	var found []search.CommitHit
 	for _, r := range repos {
+		if g != nil && r.Private() && !contentsRead.Permits(g.Permissions) {
+			continue
+		}
 		hits, err := s.repoCommitHits(ctx, v, r.Repo, q)
 		if err != nil {
 			return nil, err

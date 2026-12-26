@@ -40,9 +40,10 @@ repos/list-branches-for-head-commit | "" | - | contents=read
 
 # The pull requests that brought a commit in, or hold it (card 127)
 # Scopes: believed, not captured: "" as the other commit reads send.
-# Permissions: believed: GitHub's "Permissions required for GitHub Apps" lists
-# it with the other commit reads under contents.
-repos/list-pull-requests-associated-with-commit | "" | - | contents=read
+# Permissions: the operation's own page asks for pull requests ("Pull requests"
+# repository permissions (read), read 2026-12-27), as GraphQL's
+# Commit.associatedPullRequests does.
+repos/list-pull-requests-associated-with-commit | "" | - | pull_requests=read
 
 # Branches (card 110): listed, read, renamed and merged
 # Scopes: get-branch's 404 sent "" (captured: git-rest 302).

@@ -84,6 +84,8 @@ func checkFields(schema *ast.Schema, implemented map[string]bool) error {
 type gate struct {
 	implemented map[string]bool
 	mu          *sync.Mutex
+	// r reads the repository a value is in, for what is asked only of a private one.
+	r *Resolver
 }
 
 func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
@@ -96,7 +98,7 @@ func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 		if err := scriptedError(ctx, fc); err != nil {
 			return nil, err
 		}
-		if err := installationGate(ctx, fc.Object+"."+fc.Field.Name); err != nil {
+		if err := g.installationGate(ctx, fc); err != nil {
 			return nil, err
 		}
 		if err := userUnknown(fc); err != nil {
@@ -106,7 +108,7 @@ func (g gate) around(ctx context.Context, next gqlgen.Resolver) (any, error) {
 		if err != nil {
 			return v, err
 		}
-		return reachable(ctx, v)
+		return g.reachable(ctx, fc, v)
 	}
 	return nil, notImplemented(ctx)
 }

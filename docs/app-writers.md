@@ -231,6 +231,7 @@ GitHub has no "upsert": finding the marker and choosing create or update is the 
 
 - **Inline comments** (REST's `comments`, GraphQL's `threads` and deprecated `comments`) go with it, and change nothing about its verdict: `AppVerdict` is asked of a review with threads, sent at once or submitted from a draft, as of one without.
 - Pending reviews are keyed by the bot's login, so any token of the App owns one. A push after it started leaves it on the old commit, when it can be discarded but not submitted, as a person's.
+- A review's `commit` over GraphQL takes `contents:read` in a private repository, on the answer to a write too: without it the review is written, and `commit` is null beside a `FORBIDDEN` ([who may read it](domain-git.md#who-may-read-it)). REST's `commit_id` doesn't.
 - A bot's review ends nobody's review request. A person dismisses a bot's verdict by the rules for anyone's.
 - **Its own pull request.** An approval is the 422 (REST) or `UNPROCESSABLE`, whatever the token's contents. As for people, REST answers a request for changes, and any verdict that submits a pending review, 501: GitHub's words there aren't recorded.
 

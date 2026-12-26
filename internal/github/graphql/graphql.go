@@ -104,7 +104,8 @@ func newHandler(resolvers exec.ResolverRoot, implemented map[string]bool) (http.
 	srv.SetValidationRulesFn(backstopRules)
 	srv.AddTransport(postTransport{schema: es.Schema()})
 	srv.Use(extension.Introspection{})
-	srv.AroundFields(gate{implemented: implemented, mu: &sync.Mutex{}}.around)
+	r, _ := resolvers.(*Resolver) // a test's may be another
+	srv.AroundFields(gate{implemented: implemented, mu: &sync.Mutex{}, r: r}.around)
 	return srv, nil
 }
 

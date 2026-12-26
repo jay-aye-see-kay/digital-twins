@@ -17,3 +17,17 @@ const (
 func NodeGitObject(kind Kind, repoID int64, sha string) string {
 	return nodeIn(kind, msgpack.Array3, 0, repoID, sha)
 }
+
+// RepoOfGitNode is the ID of the repository that the node ID of a commit, a blob, a
+// tree, a tag object or a ref names; ok is false for any other ID.
+func RepoOfGitNode(id string) (repoID int64, ok bool) {
+	if repoID, _, err := ParseCommitNode(id); err == nil {
+		return repoID, true
+	}
+	for _, kind := range []Kind{Blob, Tree, Tag, Ref} {
+		if repoID, _, err := parseRepoString(id, kind, "git object", "sha", "SHA"); err == nil {
+			return repoID, true
+		}
+	}
+	return 0, false
+}

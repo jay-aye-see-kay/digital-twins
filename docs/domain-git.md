@@ -100,6 +100,22 @@ Served over:
 
 Node IDs are `B_`, `TR_`, `TA_` and `C_` with the repository's ID and the SHA (`ids.NodeGitObject`); a commit made before 2022 has the legacy form, as GitHub's does (`ids.LegacyCommitsBefore`). The agreement suite compares blobs, trees, commits and tags over both APIs (`gitobject_entities.go`, `writes_gitobject_test.go`).
 
+## Who may read it
+
+Whoever can read a repository reads its git data. An App's installation token also needs `contents: read`, unless the repository is public. REST, GraphQL and git give one answer to that (`TestContentsAccess`):
+
+| A token without `contents: read` | REST | GraphQL | git |
+| --- | --- | --- | --- |
+| Private | 403 "Resource not accessible by integration", found or not | null, and `FORBIDDEN` in the same words, found or not | "Repository not found." |
+| Public | As anyone | As anyone | As anyone |
+
+- **Public**: GitHub's page of each REST read here says that it "can be used without authentication or the aforementioned permissions if only public resources are requested" (documented, read 2026-12-27). Its page of `repos/get` says the same, and there a token read a public repository that it wasn't given (captured: `org-apps` 010 and 048). The other permissions' reads are [refused still](../tasks/backlog/apps-public-reads.md).
+- **GraphQL** asks for it by field (`Repository.object`, `ref`, `refs` and `submodules`, `Ref.target` and `compare`, what is reached from a commit, and its counts of changes) and by type, whichever field gets there: a `Commit`, `Tree`, `Blob`, `Tag`, `Comparison`, `Blame` or `Submodule` ([`contents.go`](../internal/github/graphql/contents.go)). So a pull request's `mergeCommit`, a review's `commit` and an event's are refused whole, where REST has the SHA alone. That GitHub decides by the object is **believed**: no page gives permissions for a field, and its page on choosing an App's says that a query without them "will return a 401 response", which public reports contradict.
+- **What REST shows without `contents`, GraphQL does**: a pull request's own commits (`pulls/list-commits`), the head of a check suite (its `head_commit`), and the name of a default branch and of a pull request's, as a `Ref` that can't be followed.
+- **A search of commits** takes no permission (documented), and leaves out private repositories whose contents the token can't read (believed).
+
+`TestFieldsAskWhatRESTAsks` holds every permission GraphQL asks for against the operations table's, for the REST operation that shows the same. [`rest-permissions.txt`](../internal/github/graphql/testdata/rest-permissions.txt) names it for each field and type, with a reason where GraphQL asks less. A new field needs a line there only if none matches.
+
 ## History
 
 A repository's commits are read as git reads them: `gitmodel.Store.Log` walks from a commit newest first, by committer date and then topology as `git log` does, and `prproj.Reader.History` filters the walk. A path keeps the commits whose diff against the first parent touches it; an author or committer is a login (any email of that account) or an email, ignoring case; since and until bound the committer date, inclusive. Two commits compare as git's three-dot range: the merge base, the commits from it to head (oldest first) and the commits behind (`prproj.GitObjects.Compare`), with GitHub's `identical`, `ahead`, `behind` and `diverged`.

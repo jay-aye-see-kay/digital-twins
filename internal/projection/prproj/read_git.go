@@ -3,7 +3,6 @@ package prproj
 import (
 	"context"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -24,13 +23,17 @@ type GitSnapshot struct {
 	PullHeads map[int]string
 	// PullMerges maps each open pull request with a test merge readable now
 	// to it: refs/pull/N/merge (card 137, read_testmerge.go). Its commit is
-	// among Commits.
+	// in TestMerges.
 	PullMerges map[int]string
 	// Refs maps every other ref made directly (tags, notes, any refs/*;
 	// card 107), in full, to what it points at.
 	Refs map[string]string
 	// Commits are every commit the repository holds, sorted by SHA.
 	Commits []*gitmodel.Commit
+	// TestMerges are the commits PullMerges names, sorted by SHA. The projection
+	// makes them: no event brought one, so the log doesn't have it, nor a tree or
+	// blob that only it holds.
+	TestMerges []*gitmodel.Commit
 	// Objects are the blobs, trees and tags made directly that no commit
 	// holds (card 108), sorted by SHA: a tag ref's tag object among them.
 	Objects []gitmodel.Object
@@ -85,9 +88,8 @@ func (r *Reader) GitSnapshot(ctx context.Context, v Viewer, fullName string) (Gi
 	}
 	for _, c := range merges { // sorted by SHA, as store.Commits
 		if refd[c.SHA] {
-			snap.Commits = append(snap.Commits, c)
+			snap.TestMerges = append(snap.TestMerges, c)
 		}
 	}
-	slices.SortFunc(snap.Commits, func(a, b *gitmodel.Commit) int { return strings.Compare(a.SHA, b.SHA) })
 	return snap, nil
 }
