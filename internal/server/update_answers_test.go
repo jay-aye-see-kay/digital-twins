@@ -70,7 +70,7 @@ func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
 				appendTo(t, tw, told)
 				before := tw.Status()
 				as := c
-				as.token = world.Token(r.as)
+				as.token = tokenOf(r.as)
 				var got strings.Builder
 				got.WriteString(way.send(as, r.number, ask.ask))
 				for _, ev := range tw.EventsAfter(before.Seq) {
@@ -90,6 +90,15 @@ func climb(t *testing.T, seed string, ways []updateWay, rungs []updateRung) {
 			})
 		}
 	}
+}
+
+// tokenOf is the base world's token of whoever makes a rung's write: a user, or its
+// first App's bot.
+func tokenOf(login string) string {
+	if login == world.AppBot {
+		return world.AppToken
+	}
+	return world.Token(login)
 }
 
 // wantOneStep checks that a step clock of a second stepped once if the write between the
@@ -112,19 +121,25 @@ var whoseItIs = regexp.MustCompile(`^\{"repo":"acme/api",("number":\d+,?)?`)
 // message and the errors.
 func patched(name, path string) updateWay {
 	return updateWay{name: name, send: func(c lifecycleClient, number int, body string) string {
-		r := c.do(http.MethodPatch, fmt.Sprintf("/repos/acme/api/%s/%d", path, number), body)
-		if r.status == http.StatusOK {
-			return "ok"
-		}
-		var got struct {
-			Message string          `json:"message"`
-			Errors  json.RawMessage `json:"errors"`
-		}
-		if err := json.Unmarshal([]byte(r.body), &got); err != nil {
-			c.t.Fatal(err)
-		}
-		return strings.TrimSpace(fmt.Sprintf("%d %s %s", r.status, got.Message, string(got.Errors)))
+		return c.restWrite(http.MethodPatch, fmt.Sprintf("/repos/acme/api/%s/%d", path, number), body)
 	}}
+}
+
+// restWrite is a REST write's answer: "ok" for a 200, or the status, the message and the
+// errors.
+func (c lifecycleClient) restWrite(method, path, body string) string {
+	r := c.do(method, path, body)
+	if r.status == http.StatusOK {
+		return "ok"
+	}
+	var got struct {
+		Message string          `json:"message"`
+		Errors  json.RawMessage `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(r.body), &got); err != nil {
+		c.t.Fatal(err)
+	}
+	return strings.TrimSpace(fmt.Sprintf("%d %s %s", r.status, got.Message, string(got.Errors)))
 }
 
 // mutated is a way to update with a mutation, whose input names the issue or pull
@@ -147,33 +162,39 @@ func mutated(mutation, subject string) updateWay {
 			}
 			return `"` + id + `"`
 		})
-		query, err := json.Marshal(map[string]string{"query": `mutation { ` + field + `(input: {` + input + `}) { clientMutationId } }`})
-		if err != nil {
-			c.t.Fatal(err)
-		}
-		r := c.do(http.MethodPost, "/graphql", string(query))
-		var got struct {
-			Data   map[string]json.RawMessage `json:"data"`
-			Errors []struct {
-				Type    string `json:"type"`
-				Message string `json:"message"`
-			} `json:"errors"`
-		}
-		if err := json.Unmarshal([]byte(r.body), &got); err != nil {
-			c.t.Fatal(err)
-		}
-		beside := ""
-		if p := string(got.Data[field]); p != "" && p != "null" {
-			beside = " beside a payload"
-		}
-		switch {
-		case r.status == http.StatusOK && len(got.Errors) == 0:
-			return "ok"
-		case r.status != http.StatusOK || len(got.Errors) != 1:
-			return fmt.Sprintf("%d %s", r.status, r.body)
-		}
-		return got.Errors[0].Type + " " + strings.ReplaceAll(got.Errors[0].Message, ids["subject"], "SUBJECT") + beside
+		return strings.ReplaceAll(c.mutate(field, input), ids["subject"], "SUBJECT")
 	}}
+}
+
+// mutate is a mutation's answer: "ok", or its one error's type and message, and "beside a
+// payload" when it isn't null.
+func (c lifecycleClient) mutate(field, input string) string {
+	query, err := json.Marshal(map[string]string{"query": `mutation { ` + field + `(input: {` + input + `}) { clientMutationId } }`})
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	r := c.do(http.MethodPost, "/graphql", string(query))
+	var got struct {
+		Data   map[string]json.RawMessage `json:"data"`
+		Errors []struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+	if err := json.Unmarshal([]byte(r.body), &got); err != nil {
+		c.t.Fatal(err)
+	}
+	beside := ""
+	if p := string(got.Data[field]); p != "" && p != "null" {
+		beside = " beside a payload"
+	}
+	switch {
+	case r.status == http.StatusOK && len(got.Errors) == 0:
+		return "ok"
+	case r.status != http.StatusOK || len(got.Errors) != 1:
+		return fmt.Sprintf("%d %s", r.status, r.body)
+	}
+	return got.Errors[0].Type + " " + got.Errors[0].Message + beside
 }
 
 // nodeOf is a node ID's place in a mutated ask.

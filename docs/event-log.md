@@ -217,6 +217,7 @@ Most writes need no more than the above: the rule is the domain's `check`, so wh
 | --- | --- |
 | `pullwrite.Merge` ([`merge.go`](../internal/github/pullwrite/merge.go)) | REST's `pulls/merge` and `pulls/merge-async`, GraphQL's `mergePullRequest` |
 | `pullwrite.Update` ([`update.go`](../internal/github/pullwrite/update.go)): a pull request's title, body, base and state | REST's `pulls/update`, and `issues/update` on a pull request; GraphQL's `updatePullRequest`, `closePullRequest` and `reopenPullRequest` |
+| `pullwrite.Review` ([`review.go`](../internal/github/pullwrite/review.go)): a review submitted at once, started, or submitted once pending | REST's `pulls/create-review` and `pulls/submit-review`, GraphQL's `addPullRequestReview` and `submitPullRequestReview` |
 
 What goes where:
 
@@ -228,11 +229,13 @@ What goes where:
 | Which refusal a domain error is, by payload | The status, error type and words of each refusal |
 |  | Reading the result back and answering |
 
-The command returns a typed outcome, not an error: a result (`Merged`, `MergedAlready`, `MergeConflicts`, …) and what an API needs to word it. An error is a twin fault, or an answer the append function already made. Each adapter is a `switch` on the result, which lint keeps exhaustive, so a new reason to refuse fails lint until every API answers it. A difference between the APIs is then two cases to compare, with a comment saying which is captured: merging a merged pull request again is the first merge's 200 over REST (captured) and refused by name over GraphQL (no capture). `TestMergeAnswers` climbs every refusal in order, with the three answers side by side, as `TestPullUpdateAnswers` does for an update, whose choices of events are in `TestPullUpdateChoices`.
+The command returns a typed outcome, not an error: a result (`Merged`, `MergedAlready`, `MergeConflicts`, …) and what an API needs to word it. An error is a twin fault, or an answer the append function already made. Each adapter is a `switch` on the result, which lint keeps exhaustive, so a new reason to refuse fails lint until every API answers it. A difference between the APIs is then two cases to compare, with a comment saying which is captured: merging a merged pull request again is the first merge's 200 over REST (captured) and refused by name over GraphQL (no capture). `TestMergeAnswers` climbs every refusal in order, with the three answers side by side, as `TestPullUpdateAnswers` does for an update, whose choices of events are in `TestPullUpdateChoices`, and `TestReviewCreateAnswers`, `TestReviewSubmitAnswers` and their `Choices` for a review.
 
 An update's facets (labels, assignees, the milestone) stay each API's: they are read differently, and appended in a different order. `Update` asks for them once its own checks pass and puts them between the edit and the state.
 
-Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a write of one event whose rules are all the domain's, it would only rename `command` and `refusals`. Updating a plain issue isn't one: REST and GraphQL append its events in different orders, and refuse different things ([the differences](../tasks/backlog/update-issue-differences.md)). The [next candidates](../tasks/backlog/shared-write-commands-next.md) are in the backlog.
+A new review's comments are read by each API, as only GraphQL has a thread without a path or a null comment. `Review` takes its refusal of one with the comment, and gives it when that comment's turn comes. A reply, and a review comment on its own, aren't this command: they publish a review of one comment, and which pending review a reply joins is GraphQL's alone.
+
+Write one when both APIs would otherwise make the same choice between causes, or the same checks in the same order. For a write of one event whose rules are all the domain's, it would only rename `command` and `refusals`. Updating a plain issue isn't one: REST and GraphQL append its events in different orders, and refuse different things ([the differences](../tasks/backlog/update-issue-differences.md)). The [next candidate](../tasks/backlog/shared-write-commands-next.md) is in the backlog.
 
 ## Not yet in the log
 
