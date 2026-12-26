@@ -123,6 +123,8 @@ Depends on: K6.
 
 Done when: a job nobody takes expires when the clock passes 30 days and not before; a timed-out job fails its build; a retried job's build leaves `failed` and comes back; nothing is accepted after the lifetime.
 
+From the review of builds (card 307): a retry moves a finished wait back (`scheduled waiting finished`) and clears its `finished_at`, which history mustn't; unblocking the first of two blocks in a row goes from `blocked` to `blocked`, so the kept state doesn't change and `finished_at` stays the first block's.
+
 ### K9. Webhooks
 
 Depends on: K6, E2.
@@ -132,6 +134,8 @@ A webhook notification service as an event, with its events, pipelines and branc
 Done when: a build of two jobs with a block between sends each event once, in the log's order; a signature verifies as the documentation's example does; a delivery that fails is recorded and not sent again.
 
 From the review of the outbox (card 301): its `show` hides the token header, which is the raw secret; the answer timeout needs a value and a label; `Owes` reads the projection inside `Projection.Pinned`.
+
+From the review of builds (card 307): two blocks in a row show no change of `state` to send from, and `blocked_state` can change while `state` doesn't, so comparing `state` isn't enough for once each.
 
 ### K10. A backend, end to end
 
