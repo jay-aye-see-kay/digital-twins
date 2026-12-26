@@ -225,3 +225,9 @@ func (d *Domain) Queue(organization, cluster, key string) (number int, queue str
 	_, err = d.queue(organization, cluster, key)
 	return c.id, key, err
 }
+
+// RequireCluster refuses a cluster, by its name, that the organisation hasn't.
+func (d *Domain) RequireCluster(organization, name string) error {
+	_, err := d.cluster(organization, name)
+	return err
+}

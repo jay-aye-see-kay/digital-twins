@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
@@ -18,13 +20,17 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
-// thousand is a thousand builds of ten jobs, all ended, as a seed.
-func thousand(b *testing.B) []byte {
+// thousand is a thousand builds of ten jobs, all ended, as a seed. Each of the hooks is
+// where a webhook hears of all of it.
+func thousand(b *testing.B, hooks ...string) []byte {
 	b.Helper()
 	w := story.New(newYear()).User(alice, "Alice")
 	o := w.Organization("acme", "Acme", alice).Token(alice, all, orgdomain.Scopes()...).Cluster("Linux", "small").
 		Pipeline("API", "Linux", repo, "steps:\n"+strings.Repeat("  - {command: make test, label: Tests, agents: {queue: small}}\n", 10))
 	w.Do(eventlog.HarnessActor, orgdomain.RateLimitsSet{Organization: "acme", REST: new(1 << 30), RESTUser: new(1 << 30)})
+	for _, url := range hooks {
+		o.Webhook(url, "t", hookdomain.Events()...)
+	}
 	for n := range 1000 {
 		build := o.Build("api", "main", "HEAD", "Try")
 		for job := range 10 {
@@ -44,7 +50,7 @@ func big(b *testing.B, seed []byte) http.Handler {
 	if err != nil {
 		b.Fatal(err)
 	}
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store(b)})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed), Blobs: store(b), Webhooks: rest.NewWebhookBodies("http://bk.test")})
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -61,6 +67,25 @@ func BenchmarkLoadBuilds(b *testing.B) {
 	seed := thousand(b)
 	for b.Loop() {
 		big(b, seed)
+	}
+}
+
+// BenchmarkLoadWebhooks loads them with a webhook that is told of all of it, some
+// 34,000 times.
+func BenchmarkLoadWebhooks(b *testing.B) {
+	seed := thousand(b, "http://127.0.0.1:1/")
+	for b.Loop() {
+		big(b, seed)
+	}
+}
+
+// BenchmarkListWebhooks lists them, whose bodies are made for it.
+func BenchmarkListWebhooks(b *testing.B) {
+	h := big(b, thousand(b, "http://127.0.0.1:1/"))
+	for b.Loop() {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/_twin/webhooks", nil))
+		b.ReportMetric(float64(w.Body.Len())/1e6, "MB")
 	}
 }
 

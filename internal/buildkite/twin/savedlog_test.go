@@ -1,18 +1,22 @@
 package twin_test
 
 import (
+	"context"
 	"io"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -21,15 +25,18 @@ import (
 const retried = "steps: [{command: a, timeout_in_minutes: 1, retry: {automatic: {limit: 1}}}, {block: b}, {command: c}]"
 
 func runningFrom(clk *clock.Clock, seed io.Reader) (controltest.Running, error) {
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed})
+	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed, Webhooks: rest.NewWebhookBodies("http://bk.test")})
 	if err != nil {
 		return controltest.Running{}, err //nolint:wrapcheck // for the test to see
 	}
-	return controltest.Running{Shell: tw.Shell}, nil
+	return controltest.Running{Shell: tw.Shell, Work: func() error {
+		_, err := tw.Outbox().Deliver(context.Background(), outbox.DeliverOptions{})
+		return err //nolint:wrapcheck // as above
+	}}, nil
 }
 
-// TestASavedLogLoads is the property over Buildkite's tokens, clusters, pipelines and
-// builds.
+// TestASavedLogLoads is the property over Buildkite's tokens, clusters, pipelines,
+// builds and webhooks, which nobody answers.
 func TestASavedLogLoads(t *testing.T) {
 	t.Parallel()
 	const alice, bob, repository = "alice@acme.test", "bob@acme.test", "git@github.com:acme/api.git"
@@ -43,13 +50,14 @@ func TestASavedLogLoads(t *testing.T) {
 	}
 	tokens := 0
 	controltest.SavedLogs{
-		Runs: 15, Start: at.Add(time.Hour), Seed: seed, New: runningFrom,
+		Runs: 30, Start: at.Add(time.Hour), Seed: seed, New: runningFrom,
 		Next: func(r *rng.Source, _ []eventlog.Event) (string, eventlog.Payload) {
 			name := []string{"One", "Two"}[r.IntN(2)]
 			slug := map[string]string{"One": "one", "Two": "two"}[name]
 			build := builddomain.BuildRef{Organization: "acme", Pipeline: slug, Build: 1 + r.IntN(3)}
 			job := builddomain.JobRef{BuildRef: build, Job: new(r.IntN(5))}
-			switch r.IntN(15) {
+			service := hookdomain.ServiceRef{Organization: "acme", Service: 1 + r.IntN(2)}
+			switch r.IntN(18) {
 			case 0:
 				tokens++
 				return alice, orgdomain.APITokenIssued{Token: "t" + strconv.Itoa(tokens-r.IntN(2)), User: alice, Organization: "acme", Description: "d", Scopes: []string{}}
@@ -75,6 +83,12 @@ func TestASavedLogLoads(t *testing.T) {
 				return bob, builddomain.JobCanceled{JobRef: job}
 			case 13:
 				return alice, builddomain.JobUnblocked{JobRef: job}
+			case 14:
+				return alice, hookdomain.ServiceCreated{Organization: "acme", Provider: hookdomain.Provider, URL: new("http://127.0.0.1:1/"), Token: new("t"), Events: hookdomain.Events()}
+			case 15:
+				return bob, hookdomain.ServiceUpdated{ServiceRef: service, Scope: new(hookdomain.ScopeSomePipelines), Pipelines: []string{slug}}
+			case 16:
+				return bob, hookdomain.ServiceDisabled{ServiceRef: service}
 			default:
 				return alice, builddomain.BuildCanceled{BuildRef: build}
 			}

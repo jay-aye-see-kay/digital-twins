@@ -4050,6 +4050,292 @@ func (o NilUser) Or(d User) User {
 	return d
 }
 
+// Ref: #/components/schemas/NotificationService
+type NotificationService struct {
+	ID                  string                         `json:"id"`
+	GraphqlID           NilString                      `json:"graphql_id"`
+	URL                 string                         `json:"url"`
+	Provider            NotificationServiceProvider    `json:"provider"`
+	Description         NilString                      `json:"description"`
+	Enabled             bool                           `json:"enabled"`
+	Scope               NotificationServiceScope       `json:"scope"`
+	ScopeUuids          []string                       `json:"scope_uuids"`
+	BranchConfiguration string                         `json:"branch_configuration"`
+	BuildStates         NotificationServiceBuildStates `json:"build_states"`
+	Settings            NotificationServiceSettings    `json:"settings"`
+	CreatedAt           string                         `json:"created_at"`
+	CreatedBy           NilUser                        `json:"created_by"`
+}
+
+// GetID returns the value of ID.
+func (s *NotificationService) GetID() string {
+	return s.ID
+}
+
+// GetGraphqlID returns the value of GraphqlID.
+func (s *NotificationService) GetGraphqlID() NilString {
+	return s.GraphqlID
+}
+
+// GetURL returns the value of URL.
+func (s *NotificationService) GetURL() string {
+	return s.URL
+}
+
+// GetProvider returns the value of Provider.
+func (s *NotificationService) GetProvider() NotificationServiceProvider {
+	return s.Provider
+}
+
+// GetDescription returns the value of Description.
+func (s *NotificationService) GetDescription() NilString {
+	return s.Description
+}
+
+// GetEnabled returns the value of Enabled.
+func (s *NotificationService) GetEnabled() bool {
+	return s.Enabled
+}
+
+// GetScope returns the value of Scope.
+func (s *NotificationService) GetScope() NotificationServiceScope {
+	return s.Scope
+}
+
+// GetScopeUuids returns the value of ScopeUuids.
+func (s *NotificationService) GetScopeUuids() []string {
+	return s.ScopeUuids
+}
+
+// GetBranchConfiguration returns the value of BranchConfiguration.
+func (s *NotificationService) GetBranchConfiguration() string {
+	return s.BranchConfiguration
+}
+
+// GetBuildStates returns the value of BuildStates.
+func (s *NotificationService) GetBuildStates() NotificationServiceBuildStates {
+	return s.BuildStates
+}
+
+// GetSettings returns the value of Settings.
+func (s *NotificationService) GetSettings() NotificationServiceSettings {
+	return s.Settings
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *NotificationService) GetCreatedAt() string {
+	return s.CreatedAt
+}
+
+// GetCreatedBy returns the value of CreatedBy.
+func (s *NotificationService) GetCreatedBy() NilUser {
+	return s.CreatedBy
+}
+
+// SetID sets the value of ID.
+func (s *NotificationService) SetID(val string) {
+	s.ID = val
+}
+
+// SetGraphqlID sets the value of GraphqlID.
+func (s *NotificationService) SetGraphqlID(val NilString) {
+	s.GraphqlID = val
+}
+
+// SetURL sets the value of URL.
+func (s *NotificationService) SetURL(val string) {
+	s.URL = val
+}
+
+// SetProvider sets the value of Provider.
+func (s *NotificationService) SetProvider(val NotificationServiceProvider) {
+	s.Provider = val
+}
+
+// SetDescription sets the value of Description.
+func (s *NotificationService) SetDescription(val NilString) {
+	s.Description = val
+}
+
+// SetEnabled sets the value of Enabled.
+func (s *NotificationService) SetEnabled(val bool) {
+	s.Enabled = val
+}
+
+// SetScope sets the value of Scope.
+func (s *NotificationService) SetScope(val NotificationServiceScope) {
+	s.Scope = val
+}
+
+// SetScopeUuids sets the value of ScopeUuids.
+func (s *NotificationService) SetScopeUuids(val []string) {
+	s.ScopeUuids = val
+}
+
+// SetBranchConfiguration sets the value of BranchConfiguration.
+func (s *NotificationService) SetBranchConfiguration(val string) {
+	s.BranchConfiguration = val
+}
+
+// SetBuildStates sets the value of BuildStates.
+func (s *NotificationService) SetBuildStates(val NotificationServiceBuildStates) {
+	s.BuildStates = val
+}
+
+// SetSettings sets the value of Settings.
+func (s *NotificationService) SetSettings(val NotificationServiceSettings) {
+	s.Settings = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *NotificationService) SetCreatedAt(val string) {
+	s.CreatedAt = val
+}
+
+// SetCreatedBy sets the value of CreatedBy.
+func (s *NotificationService) SetCreatedBy(val NilUser) {
+	s.CreatedBy = val
+}
+
+type NotificationServiceBuildStates map[string]bool
+
+func (s *NotificationServiceBuildStates) init() NotificationServiceBuildStates {
+	m := *s
+	if m == nil {
+		m = map[string]bool{}
+		*s = m
+	}
+	return m
+}
+
+// Ref: #/components/schemas/NotificationServiceList
+type NotificationServiceList struct {
+	Items []NotificationService `json:"items"`
+	Links CursorLinks           `json:"links"`
+}
+
+// GetItems returns the value of Items.
+func (s *NotificationServiceList) GetItems() []NotificationService {
+	return s.Items
+}
+
+// GetLinks returns the value of Links.
+func (s *NotificationServiceList) GetLinks() CursorLinks {
+	return s.Links
+}
+
+// SetItems sets the value of Items.
+func (s *NotificationServiceList) SetItems(val []NotificationService) {
+	s.Items = val
+}
+
+// SetLinks sets the value of Links.
+func (s *NotificationServiceList) SetLinks(val CursorLinks) {
+	s.Links = val
+}
+
+// Ref: #/components/schemas/NotificationServiceProvider
+type NotificationServiceProvider struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// GetID returns the value of ID.
+func (s *NotificationServiceProvider) GetID() string {
+	return s.ID
+}
+
+// GetName returns the value of Name.
+func (s *NotificationServiceProvider) GetName() string {
+	return s.Name
+}
+
+// SetID sets the value of ID.
+func (s *NotificationServiceProvider) SetID(val string) {
+	s.ID = val
+}
+
+// SetName sets the value of Name.
+func (s *NotificationServiceProvider) SetName(val string) {
+	s.Name = val
+}
+
+type NotificationServiceScope string
+
+const (
+	NotificationServiceScopeAll             NotificationServiceScope = "all"
+	NotificationServiceScopeSomeProjects    NotificationServiceScope = "some_projects"
+	NotificationServiceScopeExcludeProjects NotificationServiceScope = "exclude_projects"
+	NotificationServiceScopeSomeTeams       NotificationServiceScope = "some_teams"
+	NotificationServiceScopeSomeClusters    NotificationServiceScope = "some_clusters"
+)
+
+// AllValues returns all NotificationServiceScope values.
+func (NotificationServiceScope) AllValues() []NotificationServiceScope {
+	return []NotificationServiceScope{
+		NotificationServiceScopeAll,
+		NotificationServiceScopeSomeProjects,
+		NotificationServiceScopeExcludeProjects,
+		NotificationServiceScopeSomeTeams,
+		NotificationServiceScopeSomeClusters,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s NotificationServiceScope) MarshalText() ([]byte, error) {
+	switch s {
+	case NotificationServiceScopeAll:
+		return []byte(s), nil
+	case NotificationServiceScopeSomeProjects:
+		return []byte(s), nil
+	case NotificationServiceScopeExcludeProjects:
+		return []byte(s), nil
+	case NotificationServiceScopeSomeTeams:
+		return []byte(s), nil
+	case NotificationServiceScopeSomeClusters:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *NotificationServiceScope) UnmarshalText(data []byte) error {
+	switch NotificationServiceScope(data) {
+	case NotificationServiceScopeAll:
+		*s = NotificationServiceScopeAll
+		return nil
+	case NotificationServiceScopeSomeProjects:
+		*s = NotificationServiceScopeSomeProjects
+		return nil
+	case NotificationServiceScopeExcludeProjects:
+		*s = NotificationServiceScopeExcludeProjects
+		return nil
+	case NotificationServiceScopeSomeTeams:
+		*s = NotificationServiceScopeSomeTeams
+		return nil
+	case NotificationServiceScopeSomeClusters:
+		*s = NotificationServiceScopeSomeClusters
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type NotificationServiceSettings map[string]jx.Raw
+
+func (s *NotificationServiceSettings) init() NotificationServiceSettings {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// NotificationServicesDeleteNotificationServiceNoContent is response for NotificationServicesDeleteNotificationService operation.
+type NotificationServicesDeleteNotificationServiceNoContent struct{}
+
 // NewOptAgentConnectionState returns new OptAgentConnectionState with value set to v.
 func NewOptAgentConnectionState(v AgentConnectionState) OptAgentConnectionState {
 	return OptAgentConnectionState{

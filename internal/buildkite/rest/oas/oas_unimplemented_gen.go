@@ -328,6 +328,69 @@ func (UnimplementedHandler) JobsUnblockJobInBuild(ctx context.Context, params Jo
 	return r, ht.ErrNotImplemented
 }
 
+// NotificationServicesCreateNotificationService implements notification-services/create-notification-service operation.
+//
+// Create a notification service.
+//
+// POST /v2/organizations/{org.slug}/services
+func (UnimplementedHandler) NotificationServicesCreateNotificationService(ctx context.Context, params NotificationServicesCreateNotificationServiceParams) (r *NotificationService, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesDeleteNotificationService implements notification-services/delete-notification-service operation.
+//
+// Delete a notification service.
+//
+// DELETE /v2/organizations/{org.slug}/services/{uuid}
+func (UnimplementedHandler) NotificationServicesDeleteNotificationService(ctx context.Context, params NotificationServicesDeleteNotificationServiceParams) error {
+	return ht.ErrNotImplemented
+}
+
+// NotificationServicesDisableNotificationService implements notification-services/disable-notification-service operation.
+//
+// Disable a notification service.
+//
+// PUT /v2/organizations/{org.slug}/services/{uuid}/disable
+func (UnimplementedHandler) NotificationServicesDisableNotificationService(ctx context.Context, params NotificationServicesDisableNotificationServiceParams) (r *NotificationService, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesEnableNotificationService implements notification-services/enable-notification-service operation.
+//
+// Enable a notification service.
+//
+// PUT /v2/organizations/{org.slug}/services/{uuid}/enable
+func (UnimplementedHandler) NotificationServicesEnableNotificationService(ctx context.Context, params NotificationServicesEnableNotificationServiceParams) (r *NotificationService, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesGetNotificationService implements notification-services/get-notification-service operation.
+//
+// Get a notification service.
+//
+// GET /v2/organizations/{org.slug}/services/{uuid}
+func (UnimplementedHandler) NotificationServicesGetNotificationService(ctx context.Context, params NotificationServicesGetNotificationServiceParams) (r *NotificationService, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesListNotificationServices implements notification-services/list-notification-services operation.
+//
+// List notification services.
+//
+// GET /v2/organizations/{org.slug}/services
+func (UnimplementedHandler) NotificationServicesListNotificationServices(ctx context.Context, params NotificationServicesListNotificationServicesParams) (r *NotificationServiceList, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// NotificationServicesUpdateNotificationService implements notification-services/update-notification-service operation.
+//
+// Update a notification service.
+//
+// PATCH /v2/organizations/{org.slug}/services/{uuid}
+func (UnimplementedHandler) NotificationServicesUpdateNotificationService(ctx context.Context, params NotificationServicesUpdateNotificationServiceParams) (r *NotificationService, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // OrganizationsGetOrganization implements organizations/get-organization operation.
 //
 // Get an organization.
