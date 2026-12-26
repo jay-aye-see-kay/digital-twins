@@ -2,7 +2,6 @@ package rest
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -58,7 +57,6 @@ type pipelineRequest struct {
 	Configuration  *string                     `json:"configuration"`
 	CloneMirrorURL *string                     `json:"clone_mirror_url"`
 	Visibility     string                      `json:"visibility"`
-	Steps          json.RawMessage             `json:"steps"`
 }
 
 // faults are what is wrong with the request but isn't the event's to say: a feature
@@ -88,13 +86,15 @@ func (s *service) faults(ctx context.Context, in pipelineRequest) (faults []faul
 	return faults, cluster, nil
 }
 
-// settings are a request's provider settings without what only an answer has: what
-// the page says is ignored, and the repository, which a client that sends back what it
-// read has as the pipeline does. Another one isn't taken out, and is refused.
+// readOnlySettings are "ignored on create and update requests".
+func readOnlySettings() []string {
+	return []string{"provider_settings.commit_status_paused", "provider_settings.commit_status_error", "provider_settings.commit_status_error_at"}
+}
+
+// settings are a request's provider settings without the repository, which only an
+// answer has, and a client that sends back what it read has as the pipeline does.
+// Another one isn't taken out, and is refused.
 func settings(given pipedomain.Settings, repository string) pipedomain.Settings {
-	for _, name := range []string{"commit_status_paused", "commit_status_error", "commit_status_error_at"} {
-		delete(given, name)
-	}
 	if name, _ := pipedomain.GitHubRepository(repository); given["repository"] == name {
 		delete(given, "repository")
 	}
@@ -105,7 +105,7 @@ func (s *service) PipelinesCreatePipeline(ctx context.Context, _ oas.PipelinesCr
 	x := exchangeFrom(ctx)
 	var in pipelineRequest
 	// Steps and env are of a pipeline with visual steps, which has no YAML.
-	if err := x.body(&in, reading{unmodelled: []string{"env", "pipeline_template_uuid", "steps", "teams"}}); err != nil {
+	if err := x.body(&in, reading{ignored: readOnlySettings(), unmodelled: []string{"env", "pipeline_template_uuid", "steps", "teams"}}); err != nil {
 		return nil, err
 	}
 	made := pipedomain.PipelineCreated{
@@ -143,8 +143,14 @@ func (s *service) PipelinesUpdatePipeline(ctx context.Context, params oas.Pipeli
 		return nil, err
 	}
 	var in pipelineRequest
-	// "For pipelines with YAML steps, this endpoint ignores env."
-	if err := x.body(&in, reading{ignored: []string{"env"}, unmodelled: []string{"pipeline_template_uuid", "teams"}}); err != nil {
+	if err := x.body(&in, reading{
+		// "For pipelines with YAML steps, this endpoint ignores env."
+		ignored: append(readOnlySettings(), "env"),
+		// "this endpoint rejects steps with a 422 error when configuration is absent
+		// from the request. If both are present, it ignores steps"
+		replaced:   []replacement{{"steps", "configuration", "can't be set on a pipeline with YAML steps"}},
+		unmodelled: []string{"pipeline_template_uuid", "teams"},
+	}); err != nil {
 		return nil, err
 	}
 	change := pipedomain.PipelineUpdated{
@@ -161,11 +167,6 @@ func (s *service) PipelinesUpdatePipeline(ctx context.Context, params oas.Pipeli
 		return nil, err
 	}
 	change.Cluster = cluster
-	if in.Steps != nil && in.Configuration == nil {
-		// "this endpoint rejects steps with a 422 error when configuration is absent
-		// from the request. If both are present, it ignores steps"
-		faults = append(faults, fault{Field: "steps", Words: "can't be set on a pipeline with YAML steps"})
-	}
 	taken, err := s.read.Pipelines.Taken(ctx, change.Organization, was.ID)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is

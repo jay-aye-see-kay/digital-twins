@@ -49,8 +49,8 @@ func (o Options) refusals() []Refusal {
 		field   string
 		minutes *int
 	}{{"default_command_step_timeout", o.DefaultCommandStepTimeout}, {"maximum_command_step_timeout", o.MaximumCommandStepTimeout}} {
-		if timeout.minutes != nil && *timeout.minutes < 1 {
-			all = append(all, Refusal{timeout.field, "no page says what becomes of less than a minute", true})
+		if timeout.minutes != nil && (*timeout.minutes < 1 || *timeout.minutes > steps.MaxInteger) {
+			all = append(all, Refusal{timeout.field, fmt.Sprintf("no page says what becomes of less than a minute, or of more than %d", steps.MaxInteger), true})
 		}
 	}
 	return append(append(all, checkTags(o.Tags)...), o.ProviderSettings.check()...)

@@ -102,6 +102,7 @@ func pipelineRefusals() []refusal {
 		{"eleven tags", option(pipedomain.Options{Tags: tags}), invalid, "maximum is 10"},
 		{"a long tag", option(pipedomain.Options{Tags: []string{strings.Repeat("é", 129)}}), invalid, "maximum is 128"},
 		{"a tag twice", option(pipedomain.Options{Tags: []string{"a", "a"}}), twin, "tags"},
+		{"more time than a step may have", option(pipedomain.Options{DefaultCommandStepTimeout: new(1 << 31)}), twin, "default_command_step_timeout"},
 		{"no time at all", option(pipedomain.Options{MaximumCommandStepTimeout: new(0)}), twin, "maximum_command_step_timeout"},
 		{"a color", option(pipedomain.Options{Color: new("#fff")}), twin, "color"},
 		{"a setting nobody has", setting("build_moon", true), twin, "build_moon"},

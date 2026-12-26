@@ -70,11 +70,18 @@ type fault struct {
 
 // reading says what an operation does with fields that it doesn't hand on.
 type reading struct {
-	// ignored are those a page says the operation ignores.
+	// ignored are those a page says the operation ignores, whatever is in them. One
+	// within another is named as a fault is: provider_settings.commit_status_paused.
 	ignored []string
+	// replaced are those that another takes the place of.
+	replaced []replacement
 	// unmodelled are those that Buildkite acts on and the twin refuses.
 	unmodelled []string
 }
+
+// replacement is a field that is ignored if another is sent with it, and otherwise
+// refused in words. What is in it is looked at in neither case.
+type replacement struct{ field, by, words string }
 
 // body reads the request's body into v, a pointer to a struct with the fields the
 // operation models. It is the one place that decides what a bad body is answered
@@ -95,9 +102,16 @@ func (x *exchange) body(v any, fields reading) error {
 		return x.fail(http.StatusBadRequest, msgNotAnObject)
 	}
 	for _, name := range fields.ignored {
-		delete(object, name)
+		remove(object, name)
 	}
 	var faults []fault
+	for _, r := range fields.replaced {
+		_, sent := object[r.field]
+		if _, instead := object[r.by]; sent && !instead {
+			faults = append(faults, fault{Field: r.field, Words: r.words})
+		}
+		delete(object, r.field)
+	}
 	for _, name := range fields.unmodelled {
 		if value, sent := object[name]; sent {
 			delete(object, name)
@@ -120,6 +134,18 @@ func (x *exchange) body(v any, fields reading) error {
 		return fmt.Errorf("%w: %s: %w", ErrBody, x.op.id, err)
 	}
 	return nil
+}
+
+// remove takes a field out of a body, if it is there: a.b is b in the object a.
+func remove(object map[string]any, name string) {
+	outer, inner, nested := strings.Cut(name, ".")
+	if !nested {
+		delete(object, name)
+		return
+	}
+	if within, ok := object[outer].(map[string]any); ok {
+		remove(within, inner)
+	}
 }
 
 // refuse answers faults, of which there is at least one: with Buildkite's if it has

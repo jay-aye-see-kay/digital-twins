@@ -49,3 +49,12 @@ Card K3 of [Buildkite cards](../backlog/buildkite-cards.md); the design is [the 
 **Least sure**: what Buildkite does with a field it doesn't know (K31), whether it refuses at a save what it refuses in an upload (K29), and the words of every 422 that no page quotes.
 
 `mise run verify` exit 0, `mise run gen:check` exit 0. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: pages of `buildkite.com/docs` only.
+
+### After the review
+
+An independent review found nothing that breaks the twin, and three things that later writes would have copied, each now with a test:
+
+- **`steps` beside a `configuration`** are ignored, as the page says. They were held against the description first, so a pipeline sent back as it was read was a 501. `reading.replaced` in `body.go` is for a field that another takes the place of, and one that is alone is the page's 422 whatever is in it.
+- **Read-only provider settings** are ignored before their types are looked at: `reading.ignored` takes nested names.
+- **A pipeline's timeouts** have the step reader's limit, `steps.MaxInteger`.
+- For K5 and K8: that limit is in minutes, and more than a `time.Duration` holds (some 153 million). Whoever makes a deadline of a timeout, a step's or a pipeline's, has to refuse or cap it first.

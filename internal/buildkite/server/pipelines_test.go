@@ -313,12 +313,8 @@ func TestListPipelines(t *testing.T) {
 	}
 }
 
-// TestPipelineShowsItsSteps: each kind of step as the pages' examples have it, and the
-// same bytes every time.
-func TestPipelineShowsItsSteps(t *testing.T) {
-	t.Parallel()
-	h := piped(t)
-	const configuration = `
+// everyStep is a configuration with each kind of step.
+const everyStep = `
 env: {Z: "1", A: x, M: true, B: "", Y: 2}
 agents: {queue: top}
 steps:
@@ -334,7 +330,13 @@ steps:
   - input: Which?
   - plugins: [docker#v1]
 `
-	got := h.tell("pipelines/create-pipeline", pipelines, all, h.body(map[string]any{"configuration": configuration}), http.StatusCreated)
+
+// TestPipelineShowsItsSteps: each kind of step as the pages' examples have it, and the
+// same bytes every time.
+func TestPipelineShowsItsSteps(t *testing.T) {
+	t.Parallel()
+	h := piped(t)
+	got := h.tell("pipelines/create-pipeline", pipelines, all, h.body(map[string]any{"configuration": everyStep}), http.StatusCreated)
 	steps, err := json.Marshal(got.object(t)["steps"])
 	if err != nil {
 		t.Fatal(err)
@@ -418,8 +420,10 @@ func TestBadPipelines(t *testing.T) {
 		t.Helper()
 		return h.tell("pipelines/update-pipeline", pipelines+"/first", all, body, status).raw
 	}
-	if got := update(`{"steps":[{"type":"waiter"}]}`, http.StatusUnprocessableEntity); !strings.Contains(got, `"field":"steps"`) {
-		t.Errorf("steps alone: %s", got)
+	for _, steps := range []string{`[]`, `null`, `"x"`, `[{"type":"script","concurrency":null}]`} { // whatever is in them
+		if got := update(`{"steps":`+steps+`}`, http.StatusUnprocessableEntity); !strings.Contains(got, `"errors":[{"field":"steps",`) {
+			t.Errorf("steps alone: %s", got)
+		}
 	}
 	update(`{"pipeline_template_uuid":"x"}`, http.StatusNotImplemented)
 	update(`{"cluster_id":"x"}`, http.StatusUnprocessableEntity)
@@ -427,6 +431,40 @@ func TestBadPipelines(t *testing.T) {
 	update(`{"pipeline_template_uuid":null}`, http.StatusOK) // it has none
 	if after := h.twin.Status().Seq; after != before {
 		t.Errorf("refusals made %d events", after-before)
+	}
+}
+
+// TestAPipelineCanBeSentBack: a client that reads a pipeline, and sends what it read
+// of its steps and settings, changes nothing. What the page has as ignored is, whatever
+// is in it.
+func TestAPipelineCanBeSentBack(t *testing.T) {
+	t.Parallel()
+	h := piped(t)
+	const readOnly = `"commit_status_paused":"x","commit_status_error":null,"commit_status_error_at":1`
+	h.tell("pipelines/create-pipeline", pipelines, all, h.body(map[string]any{"name": "Every step", "configuration": everyStep}), http.StatusCreated)
+	made := h.send(http.MethodPost, pipelines, "Bearer "+all, strings.TrimSuffix(h.body(map[string]any{"name": "Read-only"}), "}")+`,"provider_settings":{"build_tags":true,`+readOnly+`}}`)
+	if made.status != http.StatusCreated || strings.Contains(made.raw, "commit_status_paused") {
+		t.Errorf("made with read-only settings: %d %s", made.status, made.raw)
+	}
+	list := h.ask("pipelines/list-pipelines", pipelines, all, http.StatusOK).list(t)
+	if len(list) != 3 {
+		t.Fatalf("%d pipelines", len(list))
+	}
+	for _, p := range list {
+		at := fmt.Sprint(pipelines, "/", p["slug"])
+		was := h.ask("pipelines/get-pipeline", at, all, http.StatusOK)
+		provider, _ := p["provider"].(map[string]any)
+		body, err := json.Marshal(map[string]any{
+			"name": p["name"], "configuration": p["configuration"], "steps": p["steps"], "env": p["env"], "provider_settings": provider["settings"],
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, sent := range []string{string(body), strings.Replace(string(body), `"provider_settings":{`, `"provider_settings":{`+readOnly+`,`, 1)} {
+			if got := h.send(http.MethodPatch, at, "Bearer "+all, sent); got.status != http.StatusOK || got.raw != was.raw {
+				t.Errorf("%s sent back: %d %s", at, got.status, got.raw)
+			}
+		}
 	}
 }
 
