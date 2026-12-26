@@ -106,18 +106,9 @@ func (s *service) ReposListBranches(ctx context.Context, params oas.ReposListBra
 	if err != nil {
 		return nil, err
 	}
-	var want *bool
-	if params.Protected.Set {
-		switch params.Protected.Value {
-		case "true":
-			t := true
-			want = &t
-		case "false":
-			f := false
-			want = &f
-		default:
-			return nil, x.notImplemented("GitHub's answer to protected=" + params.Protected.Value)
-		}
+	want, err := x.flag("protected", params.Protected)
+	if err != nil {
+		return nil, err
 	}
 	b, err := s.branches(ctx, x, v, r)
 	if err != nil {

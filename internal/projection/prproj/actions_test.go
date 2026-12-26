@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -222,4 +223,48 @@ func mustEvents(t *testing.T, w *story.World) []eventlog.Event {
 		t.Fatal(err)
 	}
 	return events
+}
+
+// TestWorkflowRunHeadRepository: a run's branch is in its own repository, or for a
+// pull request's run in the one that comes from. When pull requests of two
+// repositories fit as well as each other, the twin doesn't say.
+func TestWorkflowRunHeadRepository(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	w.User("dave")
+	w.Do("dave", orgdomain.RepoForked{Source: "acme/api", Owner: "dave", Name: "api"})
+	w.Do("dave", prdomain.PROpened{Repo: "acme/api", Title: "The same branch", Base: "main", Head: "feature", HeadRepo: "dave/api"})
+	ci := api.Workflow(".github/workflows/ci.yml", "CI").By("bob").On("feature").Plans("build")
+	shared := api.RefSHA("feature")
+	push := ci.RunTitled(shared, "push", "x")
+	either := ci.RunTitled(shared, "pull_request", "x")
+	w.Repo("dave/api").Branch("feature").By("dave").Push(story.Commit("More").File("more.txt", "more\n"))
+	forks := ci.RunTitled(w.Repo("dave/api").RefSHA("feature"), "pull_request", "x")
+	own := ci.RunTitled(shared, "pull_request", "x")
+
+	tw := newTwin(t)
+	tw.replay(mustEvents(t, w), func(int, eventlog.Event) {})
+	r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+	id := repoID(t, tw, "acme/api")
+	for _, c := range []struct {
+		name string
+		run  *story.WorkflowRunRef
+		want string
+	}{
+		{"a push", push, "acme/api"}, {"a pull request, of either", either, ""}, {"the fork's", forks, "dave/api"}, {"its own", own, "acme/api"},
+	} {
+		suite := mustSuite(t, r, "bob", id, c.run.SuiteID())
+		got := ""
+		if head := suite.WorkflowRun.HeadRepository; head != nil {
+			got = head.FullName()
+		}
+		if got != c.want {
+			t.Errorf("%s: from %q, want %q", c.name, got, c.want)
+		}
+		pulls, err := r.WorkflowRunPulls(t.Context(), "bob", suite)
+		if err != nil || (len(pulls) == 1) != (c.want == "acme/api") {
+			t.Errorf("%s: %d pull requests, %v", c.name, len(pulls), err)
+		}
+	}
 }

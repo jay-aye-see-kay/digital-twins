@@ -34,7 +34,7 @@ func (s *service) checkSuiteObj(ctx context.Context, x *exchange, v auth.Viewer,
 	}
 	prs := make([]*obj, 0, len(pulls))
 	for _, p := range pulls {
-		prs = append(prs, x.checkPullObj(p))
+		prs = append(prs, x.checkPullObj(p, r))
 	}
 	api := x.repoAPI(r.FullName()) + "/check-suites/" + strconv.FormatInt(suite.ID, 10)
 	var conclusion any
