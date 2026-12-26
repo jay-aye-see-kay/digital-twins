@@ -38,11 +38,11 @@ The capture shows few cases. This card says what to do beside each; what isn't c
 
 The twin now gives the captured answer to every one of the probe's 26 requests. The rules, and how sure we are of each, are in [packages](../../docs/packages.md#pulling).
 
-**The capture as a test.** `TestTheProbesAnswers` (`internal/github/registry/captured_test.go`) reads the capture's files, makes a twin with public packages of the same names, sends it each request as it was sent and compares the status, every header (and that there is no other), the body and its `Content-Length`. Against the old code it fails on 25 of the 26: all but the redirected blob's bytes (021), which were right already. Not compared: the date, the request ID, the edge region, a token's own characters, what is inside the packages, a redirect's address beyond its digest, and, of the blob host's answer (021), all headers but `Content-Type` and `Accept-Ranges`.
+**The capture as a test.** `TestTheProbesAnswers` (`internal/github/registry/captured_test.go`) reads the capture's files, makes a twin with public packages of the same names, sends it each request as it was sent and compares the status, every header with all its values (and that there is no other), the body and its `Content-Length`. Against the old code it fails on 25 of the 26: all but the redirected blob's bytes (021), which were right already. Not compared: the date, the request ID, the edge region, a token's own characters, what is inside the packages, a redirect's address beyond its digest, and, of the blob host's answer (021), all headers but `Content-Type` and `Accept-Ranges`.
 
 **Decided here**, where the card left room:
 
-- **A partial wildcard** is any, `text/*` too. With the manifest's own type beside it, the type counts; with `*/*`, it is still refused by name.
+- **A partial wildcard** is any but `*/*`: `text/*`, `*/json` and `application/*+json` too. What can't be read as a media type is refused by name like it, the manifest's own type with a broken parameter included. With the manifest's type beside either, the type counts; with `*/*`, it is still refused by name.
 - **`q`** isn't weighed, as before, so a type with `q=0` is named. That is in K10.
 - **The catalog**: a `HEAD` stays refused by name, as do an anonymous token for no scope, one nobody issued, and `Basic`.
 - **`Range`** on a manifest or a blob's `HEAD` is ignored, and all of it is given: without `Accept-Ranges`, a 206 would be a promise the headers don't make (believed).
@@ -57,7 +57,7 @@ The twin now gives the captured answer to every one of the probe's 26 requests. 
 
 **Real clients.** go-containerregistry and npm 11 push and pull in the suite. `TestRealDockerPushesAndPulls` is skipped by `verify` on this machine, as its rootless daemon can't reach the machine's loopback; run by hand in the daemon's own network (docker 26.1.5), it passes.
 
-**Beside the domain doc**: [the v0.0.9 upgrade note](../../docs/releases/v0.0.9.md), as `curl` with no `Accept` stops getting a manifest.
+**Beside the domain doc**: [the v0.0.9 upgrade note](../../docs/releases/v0.0.9.md), as `curl` with no `Accept` stops getting a manifest, of Docker's types too, and so does `application/*`.
 
 The card doesn't change what the agreement suite selects, samples or skips.
 

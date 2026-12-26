@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -194,18 +195,7 @@ func TestTheProbesAnswers(t *testing.T) {
 		if body, length := p.body(e, got); got.body != body || got.header.Get("Content-Length") != length {
 			t.Errorf("%s: %q of %s bytes, want %q of %s", e.Base, got.body, got.header.Get("Content-Length"), body, length)
 		}
-		// GitHub's blobs are another service's, so of its headers only these say
-		// anything of the twin's.
-		compared := []string{"Content-Type", "Accept-Ranges"}
-		if !strings.Contains(e.Base, "-follow-") {
-			compared = p.headers(e, got)
-		}
-		for _, name := range compared {
-			want := strings.NewReplacer(p.digests...).Replace(e.Response.Header(name))
-			if is := got.header.Get(name); is != want {
-				t.Errorf("%s: %s is %q, want %q", e.Base, name, is, want)
-			}
-		}
+		p.checkHeaders(e, got)
 		if to := got.header.Get("Location"); to != "" {
 			p.at = strings.Replace(to, ghcr, p.hosts[ghcr], 1)
 		}
@@ -215,28 +205,46 @@ func TestTheProbesAnswers(t *testing.T) {
 	}
 }
 
-// headers are the names to compare: all that either answer has, but for those that
-// differ each time. A redirect's Location is compared by its digest.
-func (p *probed) headers(e fidelity.CaptureFile, got answer) []string {
+// checkHeaders is that an answer has the headers of GitHub's and no other, each with
+// all of its values and no more. Those that differ each time are only counted, and a
+// redirect's Location is compared by its digest.
+func (p *probed) checkHeaders(e fidelity.CaptureFile, got answer) {
 	p.t.Helper()
-	names := make([]string, 0, len(got.header)+len(e.Response.Headers))
-	for name := range got.header {
-		names = append(names, name)
-	}
+	github := http.Header{}
 	for _, h := range e.Response.Headers {
-		names = append(names, http.CanonicalHeaderKey(h[0]))
+		github.Add(h[0], strings.NewReplacer(p.digests...).Replace(h[1]))
 	}
+	names := slices.AppendSeq(slices.Collect(maps.Keys(github)), maps.Keys(got.header))
 	slices.Sort(names)
-	digest := func(to string) string {
-		_, at, _ := strings.Cut(to, "/sha256:")
-		at, _, _ = strings.Cut(at, "?")
-		return "sha256:" + at
+	for _, name := range slices.Compact(names) {
+		want, is := github[name], got.header[name]
+		switch name {
+		case "X-Github-Edge-Region": // whose value is redacted, so the twin sends none
+			want = nil
+		case "Date", "X-Github-Request-Id", "Content-Length": // the last is checked with the body
+			if len(is) == len(want) {
+				continue
+			}
+		case "Location":
+			want, is = digestsIn(want), digestsIn(is)
+		}
+		// GitHub's blobs are another service's, so of its headers only these say
+		// anything of the twin's.
+		if strings.Contains(e.Base, "-follow-") && name != "Content-Type" && name != "Accept-Ranges" {
+			continue
+		}
+		if !slices.Equal(is, want) {
+			p.t.Errorf("%s: %s is %q, want %q", e.Base, name, is, want)
+		}
 	}
-	github := strings.NewReplacer(p.digests...).Replace(e.Response.Header("location"))
-	if to := got.header.Get("Location"); (to == "") != (github == "") || digest(to) != digest(github) {
-		p.t.Errorf("%s: it leads to %q, want %q", e.Base, to, github)
+}
+
+// digestsIn is the digest that each address ends in, before its query.
+func digestsIn(addresses []string) []string {
+	out := make([]string, 0, len(addresses))
+	for _, to := range addresses {
+		to, _, _ = strings.Cut(to, "?")
+		out = append(out, to[strings.LastIndex(to, "/")+1:])
 	}
-	return slices.DeleteFunc(slices.Compact(names), func(name string) bool {
-		return slices.Contains([]string{"Date", "X-Github-Request-Id", "X-Github-Edge-Region", "Content-Length", "Location"}, name)
-	})
+	return out
 }

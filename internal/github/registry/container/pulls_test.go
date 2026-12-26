@@ -303,15 +303,52 @@ func (f *registryOf) pushDockers(repository string) {
 	}))
 }
 
+// What asking for a manifest gives: it, GitHub's 404, or the twin's own refusal.
+const found, none, named = "found", "none", "named"
+
+type acceptCase struct {
+	accept []string
+	want   string
+}
+
+// acceptCases are what each Accept gets of a manifest of the type is, where other is
+// another manifest's type, and refused what an Accept of other types alone gets.
+func acceptCases(is, other, refused string) []acceptCase {
+	return []acceptCase{
+		{[]string{is}, found},
+		{[]string{other, is}, found},
+		{[]string{other + ";q=0.5, " + is + ";q=0.9"}, found},
+		{[]string{"*/*, " + is}, found},
+		{[]string{"application/*", is}, found},
+		{nil, refused},
+		{[]string{""}, refused},
+		{[]string{"*/*"}, refused},
+		{[]string{other}, refused},
+		{[]string{"*/*;q=0.8"}, refused},
+		{[]string{"application/json;q=0.5", other + ";q=0.9"}, refused},
+		{[]string{"application/*"}, named},
+		{[]string{"text/*"}, named},
+		{[]string{"*/*", "application/*;q=0.1"}, named},
+		{[]string{"application/*;q"}, named},
+		{[]string{"application/*+json"}, named},
+		{[]string{"*/json"}, named},
+		{[]string{"*"}, named},
+		{[]string{"nonsense"}, named},
+		{[]string{other, "nonsense/"}, named},
+		{[]string{is + ";q=0.5;foo"}, named},
+		{[]string{is + ";q=0.5;q=0.9"}, named},
+		{[]string{is + ";q=0.5;foo", is}, found},
+	}
+}
+
 // What an Accept gets of each type a manifest can have. GitHub's words are compared
 // with its capture in the registry package (TestTheProbesAnswers).
 func TestManifestsByAccept(t *testing.T) {
 	t.Parallel()
 	const (
-		index, image       = ocispec.MediaTypeImageIndex, ocispec.MediaTypeImageManifest
-		dockerImage        = pkgdomain.DockerManifest
-		dockerList         = pkgdomain.DockerManifestList
-		found, none, named = "found", "none", "named" // the manifest, GitHub's 404, and the twin's own refusal
+		index, image = ocispec.MediaTypeImageIndex, ocispec.MediaTypeImageManifest
+		dockerImage  = pkgdomain.DockerManifest
+		dockerList   = pkgdomain.DockerManifestList
 	)
 	f := newRegistry(t)
 	f.pushDockers(world.PackageSigner)
@@ -328,24 +365,7 @@ func TestManifestsByAccept(t *testing.T) {
 		if c.says == "" { // no capture has one of Docker's
 			refused = named
 		}
-		for _, a := range []struct {
-			accept []string
-			want   string
-		}{
-			{[]string{c.is}, found},
-			{[]string{other, c.is}, found},
-			{[]string{other + ";q=0.5, " + c.is + ";q=0.9"}, found},
-			{[]string{"*/*, " + c.is}, found},
-			{[]string{"application/*", c.is}, found},
-			{nil, refused},
-			{[]string{""}, refused},
-			{[]string{"*/*"}, refused},
-			{[]string{other}, refused},
-			{[]string{"application/json", "nonsense/"}, refused},
-			{[]string{"application/*"}, named},
-			{[]string{"text/*"}, named},
-			{[]string{"*/*", "application/*;q=0.1"}, named},
-		} {
+		for _, a := range acceptCases(c.is, other, refused) {
 			want := map[string]answer{found: {status: 200}, none: {status: 404}, named: {status: 501}}[a.want]
 			got := f.getWith(bearer, path, "Accept", a.accept...)
 			if got.status != want.status || a.want == none && got.body != `{"errors":[{"code":"MANIFEST_UNKNOWN","message":"`+c.says+"\"}]}\n" ||

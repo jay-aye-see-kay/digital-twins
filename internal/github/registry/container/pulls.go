@@ -101,21 +101,21 @@ func (h *handler) manifest(r *http.Request, p entry, reference string) (registry
 // name, or nil. ghcr takes no Accept and */* for one that doesn't (captured:
 // registries 007 to 009 and 012 to 014), of OCI's types. That a type is enough
 // among others, and that a HEAD is refused as a GET is, are believed; the rest is
-// refused by name (K10).
+// refused by name (K10): any wildcard but */*, and what isn't a media type.
 func unaccepted(accept []string, mediaType string) registry.Answer {
-	partial := ""
+	unsure := ""
 	for item := range strings.SplitSeq(strings.Join(accept, ","), ",") {
 		media, _, err := mime.ParseMediaType(item)
 		switch {
-		case err != nil: // names nothing
-		case media == mediaType:
+		case strings.TrimSpace(item) == "" || err == nil && media == "*/*": // as no Accept
+		case err == nil && media == mediaType:
 			return nil
-		case media != "*/*" && strings.HasSuffix(media, "/*"):
-			partial = media
+		case err != nil || strings.Contains(media, "*") || !strings.Contains(media, "/"):
+			unsure = strings.TrimSpace(item)
 		}
 	}
-	if partial != "" {
-		return declined("a manifest of type " + mediaType + " for an Accept of " + partial + " (K10)")
+	if unsure != "" {
+		return declined("a manifest of type " + mediaType + " for an Accept of " + unsure + " (K10)")
 	}
 	switch mediaType {
 	case ocispec.MediaTypeImageIndex:

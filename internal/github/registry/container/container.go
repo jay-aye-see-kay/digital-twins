@@ -44,7 +44,7 @@ const (
 const (
 	mediaJSON  = "application/json"
 	mediaText  = "text/plain; charset=utf-8"
-	mediaBytes = "application/octet-stream" // a blob's, whatever it is, and its redirect's (captured: registries 018, 019, 021)
+	mediaBytes = "application/octet-stream" // a blob's and its redirect's: captured for a config (registries 018, 019, 021), and believed for any other
 )
 
 // Two of the constant headers, which a repository's 401 and the 403 of a bearer
