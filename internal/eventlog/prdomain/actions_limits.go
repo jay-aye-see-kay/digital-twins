@@ -1,0 +1,168 @@
+package prdomain
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+)
+
+// What time does to a workflow run nobody reports on (card 308,
+// docs/actions.md#what-the-clock-does): each limit is a deadline of the log's
+// (docs/event-log.md#a-deadline), so what it brings on is an event, at its own second
+// however far the clock was moved. The limits are GitHub's, read from "Actions limits",
+// "Workflow syntax" and "Workflow cancellation" on 2026-12-27.
+const (
+	// CancelTimeout is how long a runner has to end a job it was told to stop: "After
+	// the 5 minute cancellation timeout period, the server will forcibly terminate".
+	CancelTimeout = 5 * time.Minute
+	// SelfHostedQueueTimeout is how long a job waits for a self-hosted runner: it is
+	// then "automatically cancelled". There is no such limit for a hosted one, which
+	// waits until its run ends.
+	SelfHostedQueueTimeout = 24 * time.Hour
+	// DefaultJobTimeout is how long a job runs that doesn't say timeout-minutes, on any
+	// runner ("Default: 360").
+	DefaultJobTimeout = 360 * time.Minute
+	// HostedJobTimeout and SelfHostedJobTimeout are how long one runs at most, whatever
+	// it says.
+	HostedJobTimeout     = 6 * time.Hour
+	SelfHostedJobTimeout = 5 * 24 * time.Hour
+	// WorkflowRunTimeout is how long a run takes at most, its waiting too: it is then
+	// "cancelled".
+	WorkflowRunTimeout = 35 * 24 * time.Hour
+)
+
+// hosted says a job asks for a runner of GitHub's: one of its labels is of the shape of
+// theirs (ubuntu-latest, windows-2025, macos-26-large) and none says self-hosted. A
+// larger runner has the label its organisation chose, and can't be told from a
+// self-hosted one's unless it is of that shape too (twin).
+func (j PlannedJob) hosted() bool {
+	theirs := func(label string) bool {
+		system, version, _ := strings.Cut(strings.ToLower(label), "-")
+		return version != "" && slices.Contains([]string{"ubuntu", "windows", "macos"}, system)
+	}
+	own := func(label string) bool { return strings.EqualFold(label, "self-hosted") }
+	return slices.ContainsFunc(j.Labels, theirs) && !slices.ContainsFunc(j.Labels, own)
+}
+
+// timeout is how long the job runs before GitHub ends it: its timeout-minutes, "when
+// the timeout exceeds the job execution time limit for the runner" that limit instead.
+func (j PlannedJob) timeout() time.Duration {
+	most := SelfHostedJobTimeout
+	if j.hosted() {
+		most = HostedJobTimeout
+	}
+	// In minutes, as a number of them can be too large for a Duration.
+	return time.Duration(min(int(most/time.Minute), cmp.Or(j.TimeoutMinutes, int(DefaultJobTimeout/time.Minute)))) * time.Minute
+}
+
+// runStep is something GitHub does by itself to a workflow run: made for the name its
+// repository has by then.
+type runStep func(repo string) eventlog.Payload
+
+// runDeadline is what a workflow run's time brings on, and when.
+type runDeadline struct {
+	at   time.Time
+	step runStep
+}
+
+// runChanged works out what comes next of a workflow run by itself, at once (next) and
+// with time (due), after an event at a moment changed it: Follow and Wake only read it.
+// It says whether the run is over.
+func (cs *checkState) runChanged(id int64, at time.Time) (over bool) {
+	s := cs.suite[id]
+	jobs := cs.jobs(s)
+	s.next, s.due = nil, runDeadline{}
+	if status, _ := s.plan.State(jobs, s.stop); status == CheckCompleted {
+		return true
+	}
+	ids := make(map[int]int64, len(s.runs))
+	for _, run := range s.runs {
+		ids[cs.runs[run].job] = run
+	}
+	end := func(place int) runStep {
+		return func(repo string) eventlog.Payload {
+			return CheckRunUpdated{Repo: repo, Run: ids[place], Conclusion: ConclusionCancelled}
+		}
+	}
+	stops := s.plan.Stops(jobs, s.stop)
+	for _, place := range stops {
+		run := cs.runs[ids[place]]
+		if run.stopping.IsZero() {
+			run.stopping = at
+		}
+		if s.next == nil && (run.status == CheckQueued || s.stop == StopForced) {
+			s.next = end(place)
+		}
+	}
+	if place, conclusion, ok := s.plan.Next(jobs, s.stop); ok && s.next == nil {
+		s.next = s.making(id, place, conclusion)
+	}
+	s.due = runDeadline{s.requested.Add(WorkflowRunTimeout), func(repo string) eventlog.Payload {
+		return WorkflowRunCancelRequested{Repo: repo, Run: s.run, Force: true}
+	}}
+	for i := range s.plan {
+		run := cs.runs[ids[i+1]]
+		if run == nil || run.status == CheckCompleted {
+			continue
+		}
+		if when, ok := run.ends(s.plan[i]); ok && when.Before(s.due.at) {
+			s.due = runDeadline{when, end(i + 1)}
+		}
+	}
+	return false
+}
+
+// making is the check run GitHub Actions makes for the job at a place of the plan.
+func (s *checkSuite) making(id int64, place int, conclusion CheckConclusion) runStep {
+	run := CheckRunCreated{HeadSHA: s.sha, Name: s.plan[place-1].Name, Status: CheckQueued, CheckSuite: id, Job: place}
+	if conclusion != "" {
+		run.Name, run.Status, run.Conclusion = s.plan.unexpandedName(place), CheckCompleted, conclusion
+	}
+	return func(repo string) eventlog.Payload {
+		run := run
+		run.Repo = repo
+		return run
+	}
+}
+
+// ends is when time ends a job that isn't over, if it does. All three cancel it: of a
+// job that runs too long one page says it is cancelled and another that it "is
+// terminated and fails", and of one that waits too long the same two disagree
+// (docs/actions.md, open question A14).
+func (r *checkRun) ends(j PlannedJob) (at time.Time, ok bool) {
+	if r.status == CheckQueued {
+		return r.created.Add(SelfHostedQueueTimeout), !j.hosted()
+	}
+	at = r.started.Add(j.timeout())
+	if stopped := r.stopping.Add(CancelTimeout); !r.stopping.IsZero() && stopped.Before(at) {
+		at = stopped
+	}
+	return at, true
+}
+
+// wakeRuns offers the first thing time does to each workflow run, in the order they
+// were requested (Domain.Wake).
+func (d *Domain) wakeRuns(offer func(time.Time, eventlog.Draft)) {
+	for _, r := range d.running {
+		if s := r.rs.check.suite[r.suite]; d.reportable(r.rs) {
+			offer(s.due.at, eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: s.due.step(r.rs.fullName)})
+		}
+	}
+}
+
+// reportable says GitHub Actions may write to the repository (actionsAccess): not once
+// it is deleted, nor while it is archived. Its deadlines then wait until it no longer is.
+func (d *Domain) reportable(rs *repoState) bool {
+	info, ok := d.org.Repo(rs.fullName)
+	return ok && !info.Archived && d.current(rs.fullName) == rs
+}
+
+// theTwins says an event by GitHub Actions' bot is the one the twin itself makes now of
+// a workflow run: what comes next, or what its time brought on.
+func (s *checkSuite) theTwins(repo string, at time.Time, is func(eventlog.Payload) bool) bool {
+	return s.next != nil && is(s.next(repo)) || s.due.step != nil && !at.Before(s.due.at) && is(s.due.step(repo))
+}

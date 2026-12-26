@@ -59,11 +59,7 @@ func (t *Twin) QueryFaults(ctx context.Context, req faultdomain.Request) (fired 
 
 // FaultFired counts a call that a graphql_error rule faulted: its error is in
 // the answer. Only call it inside Exclusive.
-func (t *Twin) FaultFired(id int64) {
-	h := t.hits[id]
-	h.Fired++
-	t.hits[id] = h
-}
+func (t *Twin) FaultFired(id int64) { t.hits.Fire(id) }
 
 func (t *Twin) countFault(rules []faultproj.Rule, req faultdomain.Request) *faultproj.Rule {
 	return t.hits.Count(rules, func(r faultproj.Rule) bool {

@@ -111,13 +111,22 @@ type checkSuite struct {
 	app          string // the App's slug, case-folded
 	sha          string // its head commit
 	workflow     string // an Actions suite's workflow file, else ""
-	plan         Plan   // an Actions suite's jobs, else nil
 	triggerActor string // the actor of the event that first created the suite, case-folded
 	// runs are the suite's runs, oldest first.
 	runs []int64
 	// rerequested is set by a rerequest and cleared when a run in the
 	// suite is created or updated.
 	rerequested bool
+
+	// The workflow run an Actions suite is, in its latest attempt: its jobs, its ID, when
+	// it was requested, whether it was asked to stop, and what comes next of it by
+	// itself (checkState.runChanged), nil for nothing.
+	plan      Plan
+	run       int64
+	requested time.Time
+	stop      Stop
+	next      runStep
+	due       runDeadline
 }
 
 // addSuite records a new suite of an App for a commit.
@@ -183,13 +192,19 @@ func SuiteState(latest []SuiteRun, rerequested bool) (CheckStatus, CheckConclusi
 	return CheckCompleted, order[best]
 }
 
+// staleAt says the run, if it isn't completed, is stale by a moment. A GitHub Actions job
+// never is: its run has limits of its own (actions_limits.go).
+func (r *checkRun) staleAt(at time.Time) bool {
+	return r.job == 0 && !at.Before(r.created.Add(CheckRunStaleAfter))
+}
+
 // runNow is a run's status and conclusion at a moment: one left incomplete
 // CheckRunStaleAfter reads completed and stale.
 func (r *checkRun) runNow(at time.Time) SuiteRun {
 	switch {
 	case r.status == CheckCompleted:
 		return SuiteRun{Status: CheckCompleted, Conclusion: r.conclusion}
-	case !at.Before(r.created.Add(CheckRunStaleAfter)):
+	case r.staleAt(at):
 		return SuiteRun{Status: CheckCompleted, Conclusion: ConclusionStale}
 	default:
 		return SuiteRun{Status: r.status}
@@ -200,7 +215,7 @@ func (r *checkRun) runNow(at time.Time) SuiteRun {
 func (cs *checkState) suiteStatus(id int64, at time.Time) CheckStatus {
 	s := cs.suite[id]
 	if s.isActions() {
-		status, _ := s.plan.State(cs.jobs(s, &at))
+		status, _ := s.plan.State(cs.jobs(s), s.stop)
 		return status
 	}
 	seen := map[string]bool{}
@@ -416,6 +431,8 @@ type CheckSuiteInfo struct {
 	// Plan and Jobs are a workflow run's, as its events left them.
 	Plan Plan
 	Jobs RunJobs
+	// Stop is whether the run was asked to stop.
+	Stop Stop
 }
 
 // CheckSuites returns what the index says of a repository's check suites,
@@ -429,7 +446,7 @@ func (d *Domain) CheckSuites(repo string) map[int64]CheckSuiteInfo {
 	for id, s := range rs.check.suite {
 		out[id] = CheckSuiteInfo{
 			App: s.app, Workflow: s.workflow, HeadSHA: s.sha, TriggerActor: s.triggerActor, Runs: slices.Clone(s.runs), Rerequested: s.rerequested,
-			Plan: s.plan, Jobs: rs.check.jobs(s, nil),
+			Plan: s.plan, Jobs: rs.check.jobs(s), Stop: s.stop,
 		}
 	}
 	return out

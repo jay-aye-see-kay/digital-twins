@@ -66,8 +66,9 @@ func checkTables() []string {
 		annotations_count INTEGER NOT NULL DEFAULT 0,
 		created_at TEXT NOT NULL,
 		-- created_at plus prdomain.CheckRunStaleAfter: from then an
-		-- incomplete run reads completed and stale
-		stale_at TEXT NOT NULL,
+		-- incomplete run reads completed and stale. NULL for a GitHub Actions
+		-- job, which never does (prdomain's actions_limits.go)
+		stale_at TEXT,
 		CHECK ((status = 'completed') = (conclusion IS NOT NULL))
 	) STRICT`,
 		`CREATE INDEX check_runs_by_commit ON check_runs (repo_id, head_sha, id)`,
@@ -138,15 +139,15 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 		title, summary, text = p.Output.Title, p.Output.Summary, p.Output.Text
 	}
 	var job any
+	var stale any = projection.FormatTime(ev.At.Add(prdomain.CheckRunStaleAfter))
 	if p.Job != 0 {
-		job = p.Job
+		job, stale = p.Job, nil
 	}
 	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, status, conclusion,
 		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, string(status), null(string(conclusion)),
-		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev),
-		projection.FormatTime(ev.At.Add(prdomain.CheckRunStaleAfter))); err != nil {
+		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale); err != nil {
 		return err
 	}
 	return annotate(ctx, tx, ev.Seq, ev.Seq, p.Output)

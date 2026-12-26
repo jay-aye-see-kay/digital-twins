@@ -1,0 +1,55 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:20:04Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/digital-twins-probe-nothing-here/1.0.0",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 404,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:20:05 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "11"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": "Not Found"
+  }
+}

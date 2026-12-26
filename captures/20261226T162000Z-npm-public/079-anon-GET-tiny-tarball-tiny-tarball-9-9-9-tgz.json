@@ -1,0 +1,61 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:23:20Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/tiny-tarball/-/tiny-tarball-9.9.9.tgz",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 404,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:23:20 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "21"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "error": "Not found"
+    }
+  }
+}

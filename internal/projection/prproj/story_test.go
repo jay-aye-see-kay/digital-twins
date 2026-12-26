@@ -126,6 +126,17 @@ func tellWorkflowRuns(api, scratch *story.RepoRef) {
 	run := api.Workflow(path, "CI").By("bob").PlansJobs(planned("test"), planned("deploy", "test"), report).Run(api.RefSHA("checked"), "push")
 	run.Job("test").Steps("Set up job", "Test").Starts().Fails()
 	run.Job("report").Starts()
+	// One cancelled, whose build has five minutes to end, and then by force (card 308).
+	stopped := api.Workflow(path, "CI").By("bob").PlansJobs(planned("build"), planned("lint"), planned("ship", "build")).Run(api.RefSHA("checked"), "push")
+	stopped.Job("build").Steps("Set up job", "Build", "Tidy").Starts()
+	stopped.Cancel("alice").ForceCancel("bob")
+	// One that is deleted, of a workflow turned off and on (card 309).
+	nightly := api.Workflow(".github/workflows/nightly.yml", "Nightly").By("bob").Plans("build")
+	gone := nightly.Run(api.RefSHA("checked"), "schedule")
+	gone.Job("build").Steps("Build").Starts().Fails()
+	nightly.Disable("bob")
+	gone.Delete("alice")
+	nightly.Enable("alice")
 	left := scratch.Workflow(path, "CI").By("alice").PlansJobs(planned("test"), planned("deploy", "test")).On("try").Run(scratch.RefSHA("try"), "push")
 	left.Job("test").Starts()
 }

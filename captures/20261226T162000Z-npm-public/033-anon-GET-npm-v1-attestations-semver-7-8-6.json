@@ -1,0 +1,260 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:20:44Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/-/npm/v1/attestations/semver@7.8.6",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:20:44 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "14721"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "HIT"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "age",
+        "4647650"
+      ],
+      [
+        "cache-control",
+        "public, max-age=31557600"
+      ],
+      [
+        "last-modified",
+        "Mon, 02 Nov 2026 21:19:54 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "vary",
+        "accept-encoding, accept"
+      ],
+      [
+        "x-github-backend",
+        "Kubernetes"
+      ],
+      [
+        "x-github-edge-region",
+        "<redacted>"
+      ],
+      [
+        "x-github-request-id",
+        "C282:43ECC:DFA551:EECD6E:6AE8FE62"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "attestations": [
+        {
+          "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+          "bundle": {
+            "mediaType": "application/vnd.dev.sigstore.bundle+json;version=0.2",
+            "verificationMaterial": {
+              "publicKey": {
+                "hint": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+              },
+              "tlogEntries": [
+                {
+                  "logIndex": "3644651570",
+                  "logId": {
+                    "keyId": "wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0="
+                  },
+                  "kindVersion": {
+                    "kind": "dsse",
+                    "version": "0.0.1"
+                  },
+                  "integratedTime": "1793639146",
+                  "inclusionPromise": {
+                    "signedEntryTimestamp": "MEQCIA5/ezjGLzmGzmPVMX53NcHSm7NRjm5R6LG6QtqfDFypAiAzj7pfoTLQWq/rVvufV2nChGmd5sO0bMIZpsQO+sS40w=="
+                  },
+                  "inclusionProof": {
+                    "logIndex": "3522747308",
+                    "rootHash": "i1DOoJ5U40NU3J6jrNYamFq+Mk8izUhzDtvNJnlE8Vs=",
+                    "treeSize": "3522747526",
+                    "hashes": "<24 hashes>",
+                    "checkpoint": {
+                      "envelope": "rekor.sigstore.dev - 1193050959916656506\n3522747526\ni1DOoJ5U40NU3J6jrNYamFq+Mk8izUhzDtvNJnlE8Vs=\n\n— rekor.sigstore.dev wNI9ajBFAiAf+k0neYn+f6YWP9H4109vPZpadYgBWBNOsTApLV3LKAIhAMUInXHhbIYYLX2k+mKwSdU+fSb5mL8jw0bJsrGPc7bc\n"
+                    }
+                  },
+                  "canonicalizedBody": "<872 characters>"
+                }
+              ],
+              "timestampVerificationData": {
+                "rfc3161Timestamps": []
+              }
+            },
+            "dsseEnvelope": {
+              "payload": "<548 characters>",
+              "payloadType": "application/vnd.in-toto+json",
+              "signatures": [
+                {
+                  "sig": "MEYCIQD2tvZfhG6PwJQrL7K6Modq+c/37LPXz8ZlMfXcCA6zCgIhAKj70QdT8jVf1+6EHrW/ud5LqZKpCOwxcHCrGhCcopIc",
+                  "keyid": "SHA256:DhQ8wR5APBvFHLF/+Tc+AYvPOdTpcIDqOhxsBHRwC7U"
+                }
+              ],
+              "statement": {
+                "_type": "https://in-toto.io/Statement/v0.1",
+                "subject": [
+                  {
+                    "name": "pkg:npm/semver@7.8.6",
+                    "digest": {
+                      "sha512": "f65a52494e0c972de6aedaeec0bb3578b2bafa0cdbcea78117044d8c88c4fbd2ee0e959d61cb6b4254377a3d489608bb8249e9b134673e82cff03a421ea1c827"
+                    }
+                  }
+                ],
+                "predicateType": "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+                "predicate": {
+                  "name": "semver",
+                  "version": "7.8.6",
+                  "registry": "https://registry.npmjs.org"
+                }
+              }
+            }
+          },
+          "signedAccessSignatureUrl": ""
+        },
+        {
+          "predicateType": "https://slsa.dev/provenance/v1",
+          "bundle": {
+            "mediaType": "application/vnd.dev.sigstore.bundle.v0.3+json",
+            "verificationMaterial": {
+              "certificate": {
+                "rawBytes": "<2312 characters>"
+              },
+              "tlogEntries": [
+                {
+                  "logIndex": "3644633127",
+                  "logId": {
+                    "keyId": "wNI9atQGlz+VWfO6LRygH4QUfY/8W4RFwiT5i5WRgB0="
+                  },
+                  "kindVersion": {
+                    "kind": "dsse",
+                    "version": "0.0.1"
+                  },
+                  "integratedTime": "1793639085",
+                  "inclusionPromise": {
+                    "signedEntryTimestamp": "MEUCID8aDy1MQFBT6/22iLB3WIlqa5g6iKI9TZph2Ab3EjmMAiEAkZByp3Gyj5lwrHCgbUrWeU2jtE0ZeUnbdoU5GxSkBAE="
+                  },
+                  "inclusionProof": {
+                    "logIndex": "3522728865",
+                    "rootHash": "0Sh69GjC8SdXA+u7+J3KqoaDgaTm+ZQcSIXG1eSPUZg=",
+                    "treeSize": "3522729113",
+                    "hashes": "<22 hashes>",
+                    "checkpoint": {
+                      "envelope": "rekor.sigstore.dev - 1193050959916656506\n3522729113\n0Sh69GjC8SdXA+u7+J3KqoaDgaTm+ZQcSIXG1eSPUZg=\n\n— rekor.sigstore.dev wNI9ajBFAiEAqYPnLs7vgL90FIJEboD9LfheSoNr8e6VGq584zK0814CIH+GGGEkCHWeA6AyK8hLlhL8FJpPsPVLTk/Xid3AYCw8\n"
+                    }
+                  },
+                  "canonicalizedBody": "<4824 characters>"
+                }
+              ],
+              "timestampVerificationData": {
+                "rfc3161Timestamps": []
+              }
+            },
+            "dsseEnvelope": {
+              "payload": "<1344 characters>",
+              "payloadType": "application/vnd.in-toto+json",
+              "signatures": [
+                {
+                  "sig": "MEQCIDldeXLKenZANBIjHnKIdO3/zWgxtaHcLljPqKMOsk4aAiB8myxXrfn4TCnbfKcPucnAKMRuEkl154eh6yBsxNA9cg==",
+                  "keyid": ""
+                }
+              ],
+              "statement": {
+                "_type": "https://in-toto.io/Statement/v1",
+                "subject": [
+                  {
+                    "name": "pkg:npm/semver@7.8.6",
+                    "digest": {
+                      "sha512": "f65a52494e0c972de6aedaeec0bb3578b2bafa0cdbcea78117044d8c88c4fbd2ee0e959d61cb6b4254377a3d489608bb8249e9b134673e82cff03a421ea1c827"
+                    }
+                  }
+                ],
+                "predicateType": "https://slsa.dev/provenance/v1",
+                "predicate": {
+                  "buildDefinition": {
+                    "buildType": "https://slsa-framework.github.io/github-actions-buildtypes/workflow/v1",
+                    "externalParameters": {
+                      "workflow": {
+                        "ref": "refs/heads/main",
+                        "repository": "https://github.com/npm/node-semver",
+                        "path": ".github/workflows/release.yml"
+                      }
+                    },
+                    "internalParameters": {
+                      "github": {
+                        "event_name": "push",
+                        "repository_id": "1357199",
+                        "repository_owner_id": "6078720"
+                      }
+                    },
+                    "resolvedDependencies": [
+                      {
+                        "uri": "git+https://github.com/npm/node-semver@refs/heads/main",
+                        "digest": {
+                          "gitCommit": "b37b033b585ad5e575afeccadb426ea41bc6cea4"
+                        }
+                      }
+                    ]
+                  },
+                  "runDetails": {
+                    "builder": {
+                      "id": "https://github.com/actions/runner/github-hosted"
+                    },
+                    "metadata": {
+                      "invocationId": "https://github.com/npm/node-semver/actions/runs/41486847600/attempts/1"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "signedAccessSignatureUrl": ""
+        }
+      ]
+    }
+  }
+}

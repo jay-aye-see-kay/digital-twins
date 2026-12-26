@@ -1,0 +1,81 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:22:55Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://api.npmjs.org/downloads/point/2026-13-45/semver",
+    "headers": [
+      [
+        "accept",
+        "*/*"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 400,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:22:56 GMT"
+      ],
+      [
+        "content-type",
+        "application/json; charset=utf-8"
+      ],
+      [
+        "content-length",
+        "24"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "BYPASS"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "access-control-allow-headers",
+        "Authorization, Content-Type, If-None-Match"
+      ],
+      [
+        "access-control-allow-methods",
+        "GET, HEAD, POST, PUT, DELETE, OPTIONS"
+      ],
+      [
+        "access-control-expose-headers",
+        "WWW-Authenticate, Server-Authorization"
+      ],
+      [
+        "request-id",
+        "a7016d57a9efa9e1_bf58"
+      ]
+    ],
+    "body": {
+      "error": "invalid date"
+    }
+  }
+}

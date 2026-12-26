@@ -6,6 +6,11 @@ package oas
 type OperationName = string
 
 const (
+	ActionsCancelWorkflowRunOperation                                        OperationName = "ActionsCancelWorkflowRun"
+	ActionsDeleteWorkflowRunOperation                                        OperationName = "ActionsDeleteWorkflowRun"
+	ActionsDisableWorkflowOperation                                          OperationName = "ActionsDisableWorkflow"
+	ActionsEnableWorkflowOperation                                           OperationName = "ActionsEnableWorkflow"
+	ActionsForceCancelWorkflowRunOperation                                   OperationName = "ActionsForceCancelWorkflowRun"
 	ActionsGetJobForWorkflowRunOperation                                     OperationName = "ActionsGetJobForWorkflowRun"
 	ActionsGetWorkflowOperation                                              OperationName = "ActionsGetWorkflow"
 	ActionsGetWorkflowRunOperation                                           OperationName = "ActionsGetWorkflowRun"

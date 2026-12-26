@@ -127,6 +127,43 @@ func (wf *WorkflowRef) RunTitled(sha, event, title string) *WorkflowRunRef {
 // SuiteID is the run's check suite's database ID, 0 if it wasn't made.
 func (r *WorkflowRunRef) SuiteID() int64 { return r.suite }
 
+// ID is the run's database ID, 0 if it wasn't made.
+func (r *WorkflowRunRef) ID() int64 {
+	if r.suite == 0 {
+		return 0
+	}
+	return r.suite + 1 // both are children of one event (prdomain.WorkflowRunRequested)
+}
+
+// Cancel has someone cancel the run: its queued jobs end, but for one that runs
+// always(), and a running one once its runner says so.
+func (r *WorkflowRunRef) Cancel(by string) *WorkflowRunRef { return r.stop(by, false) }
+
+// ForceCancel has someone cancel the run and every job of it.
+func (r *WorkflowRunRef) ForceCancel(by string) *WorkflowRunRef { return r.stop(by, true) }
+
+func (r *WorkflowRunRef) stop(by string, force bool) *WorkflowRunRef {
+	r.wf.repo.w.emit(by, prdomain.WorkflowRunCancelRequested{Repo: r.wf.repo.name, Run: r.ID(), Force: force})
+	return r
+}
+
+// Delete has someone delete the run, which is over.
+func (r *WorkflowRunRef) Delete(by string) {
+	r.wf.repo.w.emit(by, prdomain.WorkflowRunDeleted{Repo: r.wf.repo.name, Run: r.ID()})
+}
+
+// Disable has someone turn the workflow off, so that nothing triggers it, and Enable on.
+func (wf *WorkflowRef) Disable(by string) *WorkflowRef {
+	wf.repo.w.emit(by, prdomain.WorkflowDisabled{Repo: wf.repo.name, Path: wf.path})
+	return wf
+}
+
+// Enable is Disable undone.
+func (wf *WorkflowRef) Enable(by string) *WorkflowRef {
+	wf.repo.w.emit(by, prdomain.WorkflowEnabled{Repo: wf.repo.name, Path: wf.path})
+	return wf
+}
+
 // JobRef is a job of a workflow run, GitHub Actions' check run, and the runner
 // it is on.
 // Its steps, if any, are named before the first lifecycle step; Starts

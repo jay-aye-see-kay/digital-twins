@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -37,7 +38,7 @@ func plannedFrom(t *testing.T, text []byte) (plan prdomain.Plan, ok bool) {
 		}
 		plan = append(plan, prdomain.PlannedJob{
 			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Labels: j.Labels, Needs: j.Needs, When: prdomain.JobWhen(j.When),
-			ContinueOnError: j.ContinueOnError,
+			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes,
 		})
 	}
 	return plan, len(refusals) == 0
@@ -100,6 +101,28 @@ jobs:
 	}
 	if taken < 6 {
 		t.Errorf("only %d files were planned", taken)
+	}
+}
+
+// TestFilesLimits: what a file says of failing fast and of time is in the request, and the
+// two agree on how many jobs a matrix has.
+func TestFilesLimits(t *testing.T) {
+	t.Parallel()
+	matrix := func(n int) []byte {
+		return []byte(`{on: push, jobs: {a: {runs-on: x, timeout-minutes: 5, steps: [{run: make}],
+			strategy: {fail-fast: false, matrix: {v: [0` + strings.Repeat(", 1", n-1) + `]}}, name: "${{ strategy.job-index }}"}}}`)
+	}
+	plan, ok := plannedFrom(t, matrix(prdomain.MatrixLimit))
+	if !ok || len(plan) != prdomain.MatrixLimit || plan[0].FailFast == nil || *plan[0].FailFast || plan[0].TimeoutMinutes != 5 {
+		t.Fatalf("%v %+v", ok, plan)
+	}
+	x := newSuiteWorld()
+	run := actionsRun(x.sha, 0)
+	run.Jobs = plan
+	x.w.Do("alice", run)
+	x.w.Check(t)
+	if _, ok := plannedFrom(t, matrix(prdomain.MatrixLimit+1)); ok {
+		t.Error("a matrix over the limit is planned")
 	}
 }
 

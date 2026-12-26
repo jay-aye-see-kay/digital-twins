@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -86,40 +87,29 @@ type Rule struct {
 	faultdomain.Rule
 }
 
-// Hits is what a rule has done since it came into force.
-type Hits struct {
-	// Matched is how many calls or deliveries the rule matched, faulted or not.
-	Matched int64
-	// Fired is how many of them it faulted. Count doesn't add a graphql_error's,
-	// as only the answer shows whether the query reached its field.
-	Fired int64
-}
+// RuleID implements rules.Rule.
+func (r Rule) RuleID() int64 { return r.ID }
+
+// Hits is what a rule has done to calls or deliveries since it came into force.
+// Count doesn't count a graphql_error as fired, as only the answer shows whether
+// the query reached its field.
+type Hits = rules.Hits
 
 // Counts are the rules' hits, by ID.
 type Counts map[int64]Hits
 
 // Count counts one call or delivery against the rules, oldest first, and returns
-// the one that faults it, or nil. Every rule that matches counts it, whether or
-// not it faults it, so that a rule's window doesn't depend on the other rules. Of
-// the rules whose window holds it, the oldest (lowest ID) fires.
-func (c Counts) Count(rules []Rule, matches func(Rule) bool) (fired *Rule) {
-	for i := range rules {
-		r := &rules[i]
-		if !matches(*r) {
-			continue
-		}
-		h := c[r.ID]
-		h.Matched++
-		if fired == nil && r.InWindow(h.Matched) {
-			if r.Effect != faultdomain.GraphQLError {
-				h.Fired++
-			}
-			fired = r
-		}
-		c[r.ID] = h
+// the one that faults it, or nil (rules.Count).
+func (c Counts) Count(inForce []Rule, matches func(Rule) bool) (fired *Rule) {
+	fired = rules.Count(rules.Counts(c), inForce, matches)
+	if fired != nil && fired.Effect != faultdomain.GraphQLError {
+		c.Fire(fired.ID)
 	}
 	return fired
 }
+
+// Fire counts one more that the rule faulted.
+func (c Counts) Fire(id int64) { rules.Counts(c).Fire(id) }
 
 // Reader reads the rules.
 type Reader struct{ p *projection.Projection }

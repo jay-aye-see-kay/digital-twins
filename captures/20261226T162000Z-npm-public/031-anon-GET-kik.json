@@ -1,0 +1,227 @@
+{
+  "kind": "exchange",
+  "reduced": "scripts/capture/public-npm.jq",
+  "captured_at": "2026-12-26T16:20:40Z",
+  "persona": "anon",
+  "request": {
+    "method": "GET",
+    "url": "https://registry.npmjs.org/kik",
+    "headers": [
+      [
+        "accept",
+        "application/json"
+      ],
+      [
+        "user-agent",
+        "ghtwin-capture"
+      ]
+    ],
+    "body": null
+  },
+  "response": {
+    "status": 200,
+    "headers": [
+      [
+        "date",
+        "Sat, 26 Dec 2026 16:20:40 GMT"
+      ],
+      [
+        "content-type",
+        "application/json"
+      ],
+      [
+        "content-length",
+        "26416"
+      ],
+      [
+        "cf-ray",
+        "<redacted>"
+      ],
+      [
+        "cf-cache-status",
+        "REVALIDATED"
+      ],
+      [
+        "accept-ranges",
+        "bytes"
+      ],
+      [
+        "access-control-allow-origin",
+        "*"
+      ],
+      [
+        "cache-control",
+        "public, max-age=300"
+      ],
+      [
+        "etag",
+        "\"d0821840ae0ae113f0f3265743bf620d\""
+      ],
+      [
+        "last-modified",
+        "Sun, 19 Jun 2022 08:42:45 GMT"
+      ],
+      [
+        "server",
+        "cloudflare"
+      ],
+      [
+        "vary",
+        "accept-encoding, accept"
+      ],
+      [
+        "set-cookie",
+        "<redacted>"
+      ]
+    ],
+    "body": {
+      "members": [
+        "_id",
+        "_rev",
+        "name",
+        "time",
+        "maintainers",
+        "dist-tags",
+        "readme",
+        "versions",
+        "readmeFilename",
+        "description",
+        "homepage",
+        "repository",
+        "bugs",
+        "users"
+      ],
+      "_id": "kik",
+      "_rev": "31-77f944aad57bd206721056cfa2b9a28d",
+      "name": "kik",
+      "time": {
+        "modified": "2022-06-19T08:42:44.335Z",
+        "created": "2015-10-31T19:43:09.493Z",
+        "1.0.2": "2016-03-23T00:05:14.274Z",
+        "0.0.2-security": "2021-01-05T17:25:24.776Z"
+      },
+      "maintainers": [
+        {
+          "email": "<email>",
+          "name": "<user 211>"
+        }
+      ],
+      "dist-tags": {
+        "latest": "0.0.2-security"
+      },
+      "versions": {
+        "1.0.2": {
+          "members": [
+            "name",
+            "version",
+            "description",
+            "main",
+            "scripts",
+            "author",
+            "license",
+            "_id",
+            "_shasum",
+            "_from",
+            "_npmVersion",
+            "_nodeVersion",
+            "_npmUser",
+            "dist",
+            "maintainers",
+            "directories"
+          ],
+          "name": "kik",
+          "version": "1.0.2",
+          "author": "<a person>",
+          "license": "ISC",
+          "_id": "kik@1.0.2",
+          "_from": ".",
+          "_npmVersion": "3.5.2",
+          "_nodeVersion": "4.1.2",
+          "_npmUser": {
+            "name": "<user 210>",
+            "email": "<email>"
+          },
+          "dist": {
+            "shasum": "77e97837e66602ef51057059a9ab69753e52e6f4",
+            "tarball": "https://registry.npmjs.org/kik/-/kik-1.0.2.tgz",
+            "integrity": "sha512-vCc7UZ9I8aDEjOHKUxGM/u+tQ1Kqw912S7ppsiQRQH+Nf1V+IpnX0MjyurhAUpnqqqQm948ndR+6uJcjkahcyw==",
+            "signatures": [
+              {
+                "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+                "sig": "MEUCIQCqq1xQnIKvwrsdoPx1AEDm0jc3fuwf1scpyw8bRecpIQIgCDOB4RNIJTatccgvGLGnsUfz4ImLhzPabt/9CQ5YuWk="
+              }
+            ]
+          },
+          "maintainers": [
+            {
+              "name": "<user 210>",
+              "email": "<email>"
+            }
+          ],
+          "directories": {}
+        },
+        "0.0.2-security": {
+          "members": [
+            "name",
+            "version",
+            "description",
+            "repository",
+            "bugs",
+            "homepage",
+            "_id",
+            "_nodeVersion",
+            "_npmVersion",
+            "dist",
+            "_npmUser",
+            "directories",
+            "maintainers",
+            "_npmOperationalInternal",
+            "_hasShrinkwrap"
+          ],
+          "name": "kik",
+          "version": "0.0.2-security",
+          "_id": "kik@0.0.2-security",
+          "_nodeVersion": "10.16.3",
+          "_npmVersion": "6.9.0",
+          "dist": {
+            "integrity": "sha512-KzrTcEGp81OycQaNHcNcsLJ1bvufvKN9D5F38fjY2BslEIDc2ochZfW8ROknaqxLV0PINah9FMZAnVIPDadjtg==",
+            "shasum": "a3b50a0055a79cec100c9c553c49404c04f16f45",
+            "tarball": "https://registry.npmjs.org/kik/-/kik-0.0.2-security.tgz",
+            "fileCount": 2,
+            "unpackedSize": 406,
+            "npm-signature": "<868 characters>",
+            "signatures": [
+              {
+                "keyid": "SHA256:jl3bwswu80PjjokCgh0o2w5c2U4LhQAE57gj9cz1kzA",
+                "sig": "MEUCIGIJzX46WLgwlpAtLSuUtc2vYfyh4rgWMTjy/Z9BHAdeAiEAx2KOfBYiuaSNhciMifk3ZAuIgSBLYL4GXmpJYiWYmwU="
+              }
+            ]
+          },
+          "_npmUser": {
+            "name": "<user 212>",
+            "email": "<email>"
+          },
+          "directories": {},
+          "maintainers": [
+            {
+              "name": "<user 212>",
+              "email": "<email>"
+            }
+          ],
+          "_npmOperationalInternal": {
+            "host": "s3://npm-registry-packages",
+            "tmp": "tmp/kik_0.0.2-security_1609867524631_0.3509098512355311"
+          },
+          "_hasShrinkwrap": false
+        }
+      },
+      "readmeFilename": "README.md",
+      "users": {
+        "count": 2
+      },
+      "versions_count": 18,
+      "deprecated_count": 0,
+      "time_count": 20
+    }
+  }
+}

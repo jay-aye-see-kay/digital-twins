@@ -21,3 +21,15 @@ actions/list-repo-workflows         | repo | - | actions=read
 # What gh run view asks of every run. No event says that a run left an artifact, so
 # none has one (docs/actions.md#the-lists).
 actions/list-workflow-run-artifacts | repo | - | actions=read
+
+# Stopping a run (card 308). Scopes, permissions and who may: each operation's page and
+# "Cancelling a workflow run" say so (documented, read 2026-12-27). The jobs that end
+# are events the twin makes of the one a request appends.
+actions/cancel-workflow-run       | repo | - | actions=write | allowed | workflow_run_cancel_requested
+actions/force-cancel-workflow-run | repo | - | actions=write | allowed | workflow_run_cancel_requested
+
+# Deleting a run, and turning a workflow off and on (card 309). As above; a run's
+# deletion asks a classic token for repo only "if the repository is private".
+actions/delete-workflow-run | repo | - | actions=write | allowed | workflow_run_deleted
+actions/disable-workflow    | repo | - | actions=write | allowed | workflow_disabled
+actions/enable-workflow     | repo | - | actions=write | allowed | workflow_enabled

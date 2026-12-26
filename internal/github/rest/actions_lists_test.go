@@ -158,13 +158,15 @@ func TestActionsRunFilters(t *testing.T) { //nolint:funlen // a table of every f
 			t.Errorf("%s: %d %s", query, r.Status, r.Raw)
 		}
 	}
-	// A job queued for 14 days goes stale, and its run with it, unless another job
-	// waits for that one.
+	// After 14 days no run is stale: those waiting for GitHub's runners still do, and the
+	// others' time ran out.
 	if _, _, err := f.tw.AdvanceClock(14 * 24 * time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.names(t, f.get("", runsPath+"?status=stale")); got != "release tag main fork" {
-		t.Errorf("stale: %s", got)
+	for state, want := range map[string]string{"stale": "", "queued": "tag main fork", "in_progress": "", "cancelled": "release stopped running queued"} {
+		if got := f.names(t, f.get("", runsPath+"?status="+state)); got != want {
+			t.Errorf("%s after 14 days: %s, want %s", state, got, want)
+		}
 	}
 }
 

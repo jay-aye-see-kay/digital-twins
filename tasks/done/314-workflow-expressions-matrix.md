@@ -33,7 +33,7 @@ Card 10 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 **Decisions**, in the design doc
 
 - **A value the twin doesn't know isn't null.** The zero `Value` is unknown, so a caller that forgets one gets a refusal, not an empty text. It is refused only where the outcome depends on it.
-- **The event isn't changed.** `when` can't say `!failure() && !cancelled()`, `needs.x.result != 'failure'` or `needs.x.outputs.y == 'true'`. [The proposal](../../docs/actions.md#conditions-a-plan-has-no-word-for) is an `if` in a planned job and `outputs` in a runner's report, with replay and compatibility; [the backlog](../backlog/plan-conditions.md) has what is left to do. 308 is changing `actions_plan.go`, so it wasn't done here.
+- **The event isn't changed.** `when` can't say `!failure() && !cancelled()`, `needs.x.result != 'failure'` or `needs.x.outputs.y == 'true'`. [The proposal](../../docs/actions.md#conditions-a-plan-has-no-word-for) is an `if` in a planned job and `outputs` in a runner's report, with replay and compatibility; [the backlog](../backlog/plan-conditions.md) has what is left to do. 308 was changing `actions_plan.go` beside this card, so it wasn't done here.
 - **A job that is certain to be skipped** isn't refused for what only a running one needs, and what needs it is worked out from that. So a deploy that a pull request skips doesn't stop its file from being planned.
 - **What the pages leave open is refused where it decides**: `16` against `'16'` in an `exclude`, a text beside an `if`'s braces, a matrix's name whose expression doesn't read the matrix.
 - **The planner knows nothing of `prdomain`**, so that the domain can call it. The words and the fields' names are the event's, and a test holds them together.
@@ -44,7 +44,7 @@ Card 10 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 
 **For later cards**
 
-- **Starting runs (card 11)**: do [the conditions](../backlog/plan-conditions.md) first. `Context.GitHub` takes the page's names; `event` is the webhook's payload, by `FromJSON` if it is whole, and `Part` if the twin leaves something out. Give `Inputs: Map()` for a run that wasn't dispatched. An empty `Plan.Title` means the event's own title. `FailFast` and `TimeoutMinutes` have the names of 308's fields. A plan with two jobs of one name is given, and the domain refuses it (A10). `concurrency` at the top is refused, and is in many real files: card 14 may be wanted soon after.
+- **Starting runs (card 11)**: do [the conditions](../backlog/plan-conditions.md) first. `Context.GitHub` takes the page's names; `event` is the webhook's payload, by `FromJSON` if it is whole, and `Part` if the twin leaves something out. Give `Inputs: Map()` for a run that wasn't dispatched. An empty `Plan.Title` means the event's own title. `fail_fast` and `timeout_minutes`, 308's fields, are filled, and a test requests runs with them. A plan with two jobs of one name is given, and the domain refuses it (A10). `concurrency` at the top is refused, and is in many real files: card 14 may be wanted soon after.
 - **Concurrency (card 14)**: the expressions of a group are checked, and not worked out. Drop its refusal in `plannable` and `plan`, and add the group to `Job` and `Plan`.
 - **Dispatches (card 12)**: what `inputs` has of the defaults and types is the caller's to make. A `number` of a dispatch is a text there (documented).
 - **Variables**: until they are modelled, a file whose outcome depends on `vars` is refused, unless the caller says what they are.
@@ -56,3 +56,4 @@ Card 10 of [Actions cards](../backlog/actions-cards.md); the design is [GitHub A
 
 **Network.** Some 15 ordinary pages of `docs.github.com`. No API, account or token.
 
+`mise run verify` exit 0, with main and its cards 308 and 309 merged in. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained); no recording changed.
