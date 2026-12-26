@@ -34,6 +34,43 @@ func TestInvalidDescriptionsAreRefused(t *testing.T) {
 	}
 }
 
+// What npm's description has and Buildkite's doesn't: a value of one shape or another, a
+// form, a number among the values of a list, a schema of no type, and a value nobody knows.
+func TestCheckOfAlternatives(t *testing.T) {
+	t.Parallel()
+	desc, err := restdesc.Parse([]byte(`{"openapi": "3.0.3", "info": {"title": "t", "version": "1"}, "paths": {
+		"/bells": {"get": {"operationId": "bells/get", "responses": {"200": {"description": "OK", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Bell"}}}}}}}},
+		"components": {"schemas": {
+			"Bell": {"type": "object", "properties": {
+				"by": {"anyOf": [{"type": "string"}, {"$ref": "#/components/schemas/Founder"}]},
+				"cast": {"type": "string", "pattern": "^\\d{4}$"},
+				"rank": {"type": "integer", "enum": [1, 2]},
+				"notes": {}}},
+			"Founder": {"type": "object", "required": ["name"], "properties": {"name": {"type": "string"}}}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bell := desc.Answer(desc.Operations[0], "200")
+	for _, c := range []struct {
+		body map[string]any
+		want []string
+		seen string
+	}{
+		{map[string]any{"by": "Ann", "cast": "1850", "rank": 1.0, "notes": []any{1.0}}, nil, "[Bell. Bell.by Bell.cast Bell.notes Bell.rank]"},
+		{map[string]any{"by": map[string]any{"name": "Ann"}, "notes": nil}, nil, "[Bell. Bell.by Bell.notes Founder. Founder.name]"},
+		{map[string]any{"by": restdesc.Unknown{}, "cast": restdesc.Unknown{}, "rank": restdesc.Unknown{}}, nil, "[Bell. Bell.by Bell.cast Bell.rank]"},
+		{map[string]any{"by": map[string]any{"named": "Ann"}, "cast": "185", "rank": 3.0}, []string{"$.by: object, want string", `$.cast: "185" isn't of the form ^\d{4}$`, "$.rank: 3 isn't one of [1 2]"}, "[Bell. Bell.by Bell.cast Bell.rank]"},
+		{map[string]any{"by": nil}, []string{"$.by: null, which isn't allowed"}, "[Bell. Bell.by]"},
+	} {
+		var seen []string
+		got := desc.Check(bell, c.body, func(component, property string, _ any) { seen = append(seen, component+"."+property) })
+		slices.Sort(seen)
+		if !slices.Equal(got, c.want) || fmt.Sprint(seen) != c.seen {
+			t.Errorf("%v: %q, want %q; saw %v", c.body, got, c.want, seen)
+		}
+	}
+}
+
 // A body is told from one that fits, by where they part, and a schema from the component
 // it stands for.
 func TestCheckNamesTheDifference(t *testing.T) {
