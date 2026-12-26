@@ -1,0 +1,208 @@
+package twin_test
+
+import (
+	"bytes"
+	"io"
+	"maps"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
+)
+
+func newYear() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
+
+// known are the events that the twin's domains have.
+func known() []eventlog.Type {
+	out := map[eventlog.Type]bool{}
+	for _, d := range twin.Domains() {
+		for _, p := range d.Payloads() {
+			out[p.EventType()] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(out))
+}
+
+// TestEveryEventTypeIsApplied: each domain's events have a module that applies them, and no
+// module waits for one that no domain has.
+func TestEveryEventTypeIsApplied(t *testing.T) {
+	t.Parallel()
+	var got []eventlog.Type
+	for _, m := range twin.Modules() {
+		got = append(got, m.Types()...)
+	}
+	slices.Sort(got)
+	if want := known(); !slices.Equal(got, want) {
+		t.Errorf("the projection applies %v, and the domains have %v", got, want)
+	}
+}
+
+// everyEvent is a story with an event of every type but those of a team's access, which
+// need a package, and with every option given. Two of them are in one second.
+func everyEvent(t *testing.T) []byte {
+	t.Helper()
+	w := story.New(newYear()).Step(0).User("alice", "alice+<&>@acme.test").User("npm-cli_ops.2", "O'Åke@acme.test").Step(time.Second)
+	acme := w.User("bob", "bob@acme.test").Org("acme", "alice").Member("bob", orgdomain.Developer).Member("bob", orgdomain.Admin).Team("web", "bob")
+	acme.Team("docs").Member("npm-cli_ops.2", orgdomain.Developer)
+	w.Do("bob", orgdomain.TeamMemberRemoved{Org: "acme", Team: "web", User: "bob"}).
+		Do("bob", orgdomain.TeamDeleted{Org: "acme", Team: "docs"}).
+		Do("alice", orgdomain.OrgMemberRemoved{Org: "acme", User: "npm-cli_ops.2"}).
+		Do(eventlog.HarnessActor, orgdomain.OrgCreated{Name: "empty"}).
+		Session("alice", "alice-session").Session("bob", "gone").Do("bob", orgdomain.TokenRevoked{Token: "gone"}).
+		Granular("bob", "bob-ci", orgdomain.ReadWrite, "@acme", "@bob/x", "y")
+	w.Do("bob", orgdomain.TokenIssued{
+		Token: "all", User: "bob", Kind: orgdomain.Granular, Name: "All <&>", Description: "why", Packages: []string{"*"}, Scopes: []string{"acme"},
+		Access: orgdomain.StageOnly, Orgs: []string{"acme"}, OrgAccess: orgdomain.ReadWrite, Bypass2FA: true, CIDR: []string{"10.0.0.0/8", "127.0.0.1/32"},
+		ExpiresAt: new(newYear().AddDate(0, 0, 60)),
+	})
+	seed, err := w.JSONL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := eventlog.Load(bytes.NewReader(seed), nil, twin.Domains)
+	if err != nil {
+		t.Fatal(err)
+	}
+	told := map[eventlog.Type]bool{orgdomain.TypeTeamAccessSet: true, orgdomain.TypeTeamAccessRemoved: true}
+	for _, ev := range l.Events() {
+		told[ev.Type()] = true
+	}
+	if got, want := slices.Sorted(maps.Keys(told)), known(); !slices.Equal(got, want) {
+		t.Fatalf("the story tells %v, and there are %v", got, want)
+	}
+	return seed
+}
+
+// TestSeedSavesToTheSameBytes: whether all of it is past or most is scheduled, and again
+// once the clock has released that.
+func TestSeedSavesToTheSameBytes(t *testing.T) {
+	t.Parallel()
+	seed := everyEvent(t)
+	end := newYear().Add(time.Hour)
+	for _, start := range []time.Time{end, newYear().Add(time.Second)} {
+		clk, err := clock.NewManual(start)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer tw.Close() //nolint:errcheck // a test's
+		saves := func() {
+			t.Helper()
+			var saved bytes.Buffer
+			if err := tw.Save(&saved); err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(saved.Bytes(), seed) {
+				t.Errorf("from %s: saved\n%s\nwant\n%s", start, saved.Bytes(), seed)
+			}
+		}
+		saves()
+		if _, dropped, err := tw.SetClock(end); err != nil || len(dropped) > 0 {
+			t.Fatal(dropped, err)
+		}
+		saves()
+	}
+}
+
+// TestRebuildIsTheSame: a projection fed one event at a time and one rebuilt from the log
+// have the same rows.
+func TestRebuildIsTheSame(t *testing.T) {
+	t.Parallel()
+	l, err := eventlog.Load(bytes.NewReader(everyEvent(t)), nil, twin.Domains)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dump := func(rebuild bool) string {
+		t.Helper()
+		p, err := projection.New(twin.Modules()...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close() //nolint:errcheck // a test's
+		if rebuild {
+			err = p.Rebuild(l.Events())
+		} else {
+			for _, ev := range l.Events() {
+				if err = p.Observe(ev); err != nil {
+					break
+				}
+			}
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := p.Dump(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if one, all := dump(false), dump(true); one != all {
+		t.Errorf("fed:\n%s\nrebuilt:\n%s", one, all)
+	}
+}
+
+// TestASavedLogLoads is the property over npm's people, teams and tokens.
+func TestASavedLogLoads(t *testing.T) {
+	t.Parallel()
+	w := story.New(newYear()).User("alice", "alice@acme.test").User("bob", "bob@acme.test")
+	w.Org("acme", "alice")
+	seed, err := w.JSONL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := 0
+	controltest.SavedLogs{
+		Runs: 30, Start: newYear().Add(time.Hour), Seed: seed,
+		New: func(clk *clock.Clock, seed io.Reader) (controltest.Running, error) {
+			tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed})
+			if err != nil {
+				return controltest.Running{}, err //nolint:wrapcheck // for the test to see
+			}
+			return controltest.Running{Shell: tw.Shell}, nil
+		},
+		Next: func(r *rng.Source, _ []eventlog.Event) (string, eventlog.Payload) {
+			who, other := []string{"alice", "bob"}[r.IntN(2)], []string{"bob", "carol"}[r.IntN(2)]
+			team := []string{"web", "docs"}[r.IntN(2)]
+			role := []orgdomain.Role{orgdomain.Owner, orgdomain.Admin, orgdomain.Developer}[r.IntN(3)]
+			switch r.IntN(12) {
+			case 0:
+				return "carol", orgdomain.UserCreated{Name: "carol", Email: "carol@acme.test"}
+			case 1:
+				return who, orgdomain.OrgCreated{Name: []string{"carol", "zoo"}[r.IntN(2)]}
+			case 2, 3:
+				return who, orgdomain.OrgMemberSet{Org: "acme", User: other, Role: role}
+			case 4:
+				return who, orgdomain.OrgMemberRemoved{Org: "acme", User: other}
+			case 5:
+				return who, orgdomain.TeamCreated{Org: "acme", Team: team}
+			case 6:
+				return who, orgdomain.TeamDeleted{Org: "acme", Team: team}
+			case 7:
+				return who, orgdomain.TeamMemberAdded{Org: "acme", Team: team, User: other}
+			case 8:
+				return who, orgdomain.TeamMemberRemoved{Org: "acme", Team: orgdomain.Developers, User: other}
+			case 9, 10:
+				tokens++
+				return who, orgdomain.TokenIssued{
+					Token: "t" + strconv.Itoa(tokens-r.IntN(2)), User: who, Kind: orgdomain.Granular, Name: "n",
+					Scopes: []string{"@" + other}, Orgs: []string{"acme"},
+				}
+			default:
+				return eventlog.HarnessActor, orgdomain.TokenRevoked{Token: "t" + strconv.Itoa(max(1, tokens-r.IntN(2)))}
+			}
+		},
+	}.Test(t)
+}

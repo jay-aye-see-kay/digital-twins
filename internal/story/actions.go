@@ -12,8 +12,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
 
-// GitHub Actions (docs/actions.md): a story says that a workflow ran, with the
-// jobs its file plans, and plays the runner. The twin queues and skips the jobs:
+// GitHub Actions (docs/actions.md): a commit with a workflow file starts its runs by itself
+// (Started). Of a file the story hasn't, it says that a workflow ran, with the jobs its file
+// plans. Either way it plays the runner. The twin queues and skips the jobs:
 //
 //	ci := w.Repo("acme/api").Workflow(".github/workflows/ci.yml", "CI").Plans("build", "lint")
 //	run := ci.Run(sha, "pull_request")
@@ -125,6 +126,31 @@ func (wf *WorkflowRef) RunTitled(sha, event, title string) *WorkflowRunRef {
 		ref.suite = ids.Child(ev.Seq, 1)
 	}
 	return ref
+}
+
+// Started is the run that the twin started of the workflow by itself, from its file at a
+// commit, for an event: the latest of them. The story fails if there is none.
+func (wf *WorkflowRef) Started(sha, event string) *WorkflowRunRef {
+	ref := &WorkflowRunRef{wf: wf}
+	pd, ok := wf.repo.w.replayed("run " + wf.path + " of " + wf.repo.name + " in")
+	if !ok {
+		return ref
+	}
+	run, ok := pd.StartedRun(wf.repo.name, wf.path, event, sha)
+	if !ok {
+		wf.repo.w.failf("Workflow.Started: the twin started no run of %s for %s on %s of %s: %v", wf.path, event, sha, wf.repo.name, pd.NotStarted(wf.repo.name))
+		return ref
+	}
+	ref.suite = run - 1 // both are children of one event
+	return ref
+}
+
+// StartsRuns turns the runs that the twin starts by itself from the repository's workflow
+// files off, or on (orgdomain.WorkflowRunsSet).
+func (r *RepoRef) StartsRuns(on bool) *RepoRef {
+	r.w.settle()
+	r.w.emit(orgdomain.HarnessActor, orgdomain.WorkflowRunsSet{Repo: r.name, Start: on})
+	return r
 }
 
 // SuiteID is the run's check suite's database ID, 0 if it wasn't made.

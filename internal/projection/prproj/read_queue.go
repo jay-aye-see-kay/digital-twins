@@ -148,8 +148,21 @@ func scanQueueEntry(scan func(dest ...any) error) (QueueEntry, error) {
 	return x, readQueued(&x.QueueEntry, enqueued, group)
 }
 
-// queueEntry fills in who enqueued an entry.
+// queueEntry fills in who enqueued an entry, and has one wait whose group lacks a workflow
+// run that couldn't be started.
 func (e *env) queueEntry(ctx context.Context, x QueueEntry) (_ QueueEntry, err error) {
+	if x.Group != nil {
+		e.r.NoteMissing(ctx, e.repos[x.RepoID].FullName(), x.Group.Commit)
+	}
+	if x.State == prdomain.QueueMergeable && x.Group != nil {
+		g, missing, err := e.missingGate(ctx, x.RepoID, x.Branch, x.Group.Commit)
+		if err != nil {
+			return x, err
+		}
+		if missing && prdomain.QueueVerdict(g) == prdomain.GatePending {
+			x.State = prdomain.QueueAwaiting
+		}
+	}
 	x.Enqueuer, err = e.account(ctx, x.EnqueuerID)
 	return x, err
 }

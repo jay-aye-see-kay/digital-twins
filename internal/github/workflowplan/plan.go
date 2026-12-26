@@ -21,6 +21,10 @@ import (
 type Plan struct {
 	Title string // the `run-name`; empty if it has none, or only spaces
 	Jobs  []Job  // in the file's order, those of a matrix in its own
+	// Concurrency is the group that the run waits for its turn in, empty for none. What it
+	// does to one that is there already isn't worked out: whoever starts the run has to
+	// know that there is none.
+	Concurrency string
 }
 
 // Job is a job of a run. Its fields are those of a run's request (prdomain.PlannedJob).
@@ -59,6 +63,36 @@ func Of(w workflowfile.Workflow, c Context) (Plan, []Refusal) {
 	return Plan{}, p.refusals
 }
 
+// Names are the names that the checks of a workflow's run would have, as far as they can be
+// told: for a run that can't be planned, or be made. A job whose name isn't known is left
+// out, as is one that is certain to be skipped, and one that calls a workflow, whose checks
+// have the names of that one's jobs.
+func Names(w workflowfile.Workflow, c Context) []string {
+	p := newPlanner(c)
+	p.workflow(w)
+	if len(p.refusals) > 0 {
+		return nil
+	}
+	p.names = true
+	var out []string
+	for i, j := range w.Jobs {
+		j.RunsOn, j.ContinueOnError, j.Timeout = nil, workflowfile.Flag{}, workflowfile.Count{} // nothing of a name
+		if j.Strategy != nil {
+			strategy := *j.Strategy
+			strategy.MaxParallel = workflowfile.Count{}
+			j.Strategy = &strategy
+		}
+		w.Jobs = slices.Clone(w.Jobs)
+		w.Jobs[i] = j
+	}
+	for _, j := range p.plan(w).Jobs {
+		if j.When != WhenNever {
+			out = append(out, j.Name)
+		}
+	}
+	return out
+}
+
 func rank(r Refusal) int {
 	if r.Reason.Whose() == workflowfile.GitHub {
 		return 0
@@ -71,6 +105,7 @@ type planner struct {
 
 	context Context
 	spent   *int
+	names   bool            // only the jobs' names are asked for (Names)
 	fates   map[string]fate // by job
 	jobs    map[string][]Job
 	// permissions are the workflow's, for a job without its own.
@@ -94,7 +129,10 @@ func (p *planner) plan(w workflowfile.Workflow) Plan {
 		out.Title = title
 	}
 	if w.Concurrency != nil {
-		p.refuse("concurrency", Refusal{Reason: ConcurrencyUnplanned, Detail: "a run can't be told that it waits for its turn"})
+		var ok bool
+		if out.Concurrency, ok = p.text("concurrency.group", w.Concurrency.Group, p.evaluator(Map())); ok && strings.TrimSpace(out.Concurrency) == "" {
+			p.refuse("concurrency.group", Refusal{Reason: ValueUnusable, Detail: "it comes to an empty name"})
+		}
 	}
 	p.permissions = w.Permissions
 	// Those that a job needs come first, as it asks what became of them.
@@ -141,15 +179,19 @@ func (p *planner) job(j workflowfile.Job) []Job {
 		return nil
 	}
 	when, ok := p.condition(j.ID, j.If, j.Needs)
-	if !ok {
+	switch {
+	case ok:
+	case !p.names:
 		return nil
+	default:
+		when = Condition{When: WhenAlways}
 	}
 	never := when.When == WhenNever
 	f := p.above(j.Needs)
 	f.never = never
 	p.fates[j.ID] = f
 	base := Job{Key: j.ID, MatrixName: j.MatrixName(), Needs: j.Needs, Condition: when}
-	if !never && !p.plannable(at, j) {
+	if p.names && j.Call != nil || !p.names && !never && !p.plannable(at, j) {
 		return nil
 	}
 	if !never { // a job that is skipped has no token

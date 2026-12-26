@@ -1,0 +1,86 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+)
+
+// The workflow runs that the twin starts by itself (card 324, docs/actions.md#the-switch):
+// whether it does, a workflow_runs_set event, and those it couldn't start.
+
+const wantActions = `whether to start workflow runs, such as {"start_runs": false} or {"repo": "acme/api", "start_runs": true}`
+
+type setActionsRequest struct {
+	At        *string `json:"at,omitempty"`
+	Repo      string  `json:"repo,omitempty"`
+	StartRuns *bool   `json:"start_runs"`
+}
+
+func setActions(body *json.Decoder) (*string, eventlog.Payload, error) {
+	var req setActionsRequest
+	if err := body.Decode(&req); err != nil {
+		return nil, nil, err //nolint:wrapcheck // control.Causes says what it is
+	}
+	if req.StartRuns == nil {
+		return nil, nil, fmt.Errorf("%w: start_runs is required", eventlog.ErrInvalid)
+	}
+	return req.At, orgdomain.WorkflowRunsSet{Repo: req.Repo, Start: *req.StartRuns}, nil
+}
+
+const wantDismissal = `the workflow runs to dismiss, such as {"repo": "acme/api"}, with "seq" or "path" for some of them`
+
+type dismissRequest struct {
+	At *string `json:"at,omitempty"`
+	orgdomain.WorkflowRunsDismissed
+}
+
+func dismissRuns(body *json.Decoder) (*string, eventlog.Payload, error) {
+	var req dismissRequest
+	err := body.Decode(&req)
+	return req.At, req.WorkflowRunsDismissed, err //nolint:wrapcheck // control.Causes says what it is
+}
+
+type actionsJSON struct {
+	// StartRuns is the twin's switch, and Repositories those the harness named.
+	StartRuns    bool             `json:"start_runs"`
+	Repositories map[string]bool  `json:"repositories"`
+	NotStarted   []notStartedJSON `json:"not_started"`
+}
+
+type notStartedJSON struct {
+	Seq      int64    `json:"seq"`
+	At       string   `json:"at"`
+	Actor    string   `json:"actor"`
+	Repo     string   `json:"repo"`
+	Path     string   `json:"path"`
+	Event    string   `json:"event"`
+	Activity string   `json:"activity,omitempty"`
+	SHA      string   `json:"sha"`
+	Branch   string   `json:"branch"`
+	Whose    string   `json:"refused_by"`
+	Why      []string `json:"reasons"`
+	// Checks are the names its jobs' checks would have, those that the file tells.
+	Checks []string `json:"checks,omitempty"`
+	// Lists is false for one that GitHub makes none of either, and that no list lacks.
+	Lists bool `json:"refuses_lists"`
+}
+
+func (c *ownControl) actions(context.Context) (any, error) {
+	start, repos, runs, err := c.twin.Actions()
+	if err != nil {
+		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
+	}
+	out := actionsJSON{StartRuns: start, Repositories: repos, NotStarted: []notStartedJSON{}}
+	for _, n := range runs {
+		out.NotStarted = append(out.NotStarted, notStartedJSON{
+			Seq: n.Seq, At: projection.FormatTime(n.At), Actor: n.Actor, Repo: n.Repo, Path: n.Path, Event: n.Event, Activity: n.Activity,
+			SHA: n.SHA, Branch: n.Branch, Whose: string(n.Whose), Why: n.Why, Lists: !n.None, Checks: n.Checks,
+		})
+	}
+	return out, nil
+}

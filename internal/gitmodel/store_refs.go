@@ -109,3 +109,28 @@ func (s *Store) RefConflict(full string) (string, bool) {
 	}
 	return "", false
 }
+
+// RefMap is where every ref points, by its full name.
+func (s *Store) RefMap() map[string]string {
+	out := make(map[string]string, len(s.branches)+len(s.refs))
+	maps.Copy(out, s.refs)
+	for b, sha := range s.branches {
+		out[HeadsPrefix+b] = sha
+	}
+	return out
+}
+
+// Missing are the commits reachable from head and from none of have: what a push of head
+// brings to a repository that has those.
+func (s *Store) Missing(head string, have []string) map[string]bool {
+	out := maps.Clone(s.ancestors(head))
+	for _, sha := range have {
+		if len(out) == 0 {
+			break
+		}
+		for known := range s.ancestors(sha) {
+			delete(out, known)
+		}
+	}
+	return out
+}

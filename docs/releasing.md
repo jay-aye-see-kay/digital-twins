@@ -4,7 +4,7 @@
 
 Checks run locally while working (`mise run check`, `verify`). Only version tags run the full release gate in Actions. Not every commit to main is released: you choose which, by tagging it.
 
-**Which twins**: [`scripts/release/twins.txt`](../scripts/release/twins.txt), a line for each with its command and the seed in its image. The scripts and both workflows read it, and nothing else lists them. For another twin add its line, a `docker/<twin>/Dockerfile`, and its port and requests in `smoke-image.sh`; `TestEveryTwinIsReleased` fails until all are there, and for a `cmd/*-twin` that has no line.
+**Which twins**: [`scripts/release/twins.txt`](../scripts/release/twins.txt), a line for each with its command and the seed in its image. The scripts and both workflows read it, and nothing else lists them. For another twin add its line, a `docker/<twin>/Dockerfile`, and its port and requests in `smoke-image.sh`; `TestEveryTwinIsReleased` fails until all are there, and for a `cmd/*-twin` that has no line, but for one that the test names as waiting for its release: `npm-twin`, which [has no packages yet](npm.md#what-is-built).
 
 ```mermaid
 flowchart LR
@@ -44,6 +44,8 @@ A release that breaks something its users have (a seed, a saved log) gets a note
 3. Every test in full ([`scripts/test.sh`](../scripts/test.sh)), not `check`'s `-short`, with `TWIN_GH_REQUIRED=1` so the gh CLI and npm tests run against the flake's gh and npm. Git gets no identity or settings from the machine, as on the workflow's runner, so a test that commits without naming who fails locally too. The fidelity replay is one of them, and its report is printed ([how the checks run](tools-and-shipping.md#how-the-checks-run)).
 
 `mise run mutants` isn't part of it: it takes about 65 minutes, and the main session runs it every 10 to 20 cards ([agreement meters](mutation.md#the-rule-for-cards)).
+
+To try it on GitHub's machines before there is a tag, `gh workflow run gate.yml --ref main` runs it alone.
 
 The workflow runs the same script in the flake's dev shell on Linux, so the release is checked on Linux as well as on the machine that tagged it.
 

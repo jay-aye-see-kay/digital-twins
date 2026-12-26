@@ -31,6 +31,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 )
@@ -139,7 +140,11 @@ func exclusive(t holder, next http.Handler, graphQL bool, requests *int64, in *i
 				}
 			}
 			if !faulted {
-				next.ServeHTTP(buf, r)
+				ctx, missing := prproj.WithMissingRuns(r.Context())
+				next.ServeHTTP(buf, r.WithContext(ctx))
+				if !graphQL { // whose answer has them itself
+					sayMissing(buf.Head, missing.Runs(false))
+				}
 			}
 			*requests++
 			status := buf.Status

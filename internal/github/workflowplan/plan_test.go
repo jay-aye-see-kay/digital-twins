@@ -341,7 +341,8 @@ func TestRefusals(t *testing.T) {
 		text string
 		want []string
 	}{
-		"concurrency of the run":       {"concurrency: g\n" + jobs("a:"), []string{"concurrency unplanned-concurrency"}},
+		"a group without a name":       {"concurrency: '${{ inputs.a }}'\n" + jobs("a:"), []string{"concurrency.group value-unusable"}},
+		"a group that isn't known":     {"concurrency: {group: '${{ vars.G }}'}\n" + jobs("a:"), []string{"concurrency.group value-unknown"}},
 		"concurrency of a job":         {jobs("a: concurrency: g"), []string{"jobs.a.concurrency unplanned-concurrency"}},
 		"an environment":               {jobs("a: environment: prod"), []string{"jobs.a.environment unplanned-environment"}},
 		"a call":                       {jobs("a: uses: ./.github/workflows/b.yml"), []string{"jobs.a.uses unplanned-call"}},
@@ -363,7 +364,7 @@ func TestRefusals(t *testing.T) {
 		"the same, after another":      {jobs("a:", "b: needs: a, if: vars.X == 'y'"), []string{"jobs.b.if value-unknown"}},
 		"a runner's file":              {jobs("a: name: '${{ github.workspace }}'"), []string{"jobs.a.name runner-only"}},
 		"GitHub's comes first":         {jobs("a: if: '${{ x'", "b: if: secrets.A"), []string{"jobs.b.if context-unavailable", "jobs.a.if expression-malformed"}},
-		"all at once":                  {"concurrency: g\n" + jobs("a: environment: e", "b: runs-on: '${{ vars.A }}'"), []string{"concurrency unplanned-concurrency", "jobs.a.environment unplanned-environment", "jobs.b.runs-on value-unknown"}},
+		"all at once":                  {jobs("a: concurrency: g, environment: e", "b: runs-on: '${{ vars.A }}'"), []string{"jobs.a.concurrency unplanned-concurrency", "jobs.a.environment unplanned-environment", "jobs.b.runs-on value-unknown"}},
 		"unread where it isn't looked": {jobs("a: concurrency: '${{ secrets.A }}', environment: {name: e, url: '${{ secrets.B }}'}"), []string{"jobs.a.concurrency.group context-unavailable", "jobs.a.environment.url context-unavailable"}},
 		"a called workflow's":          {"on: {workflow_call: {inputs: {a: {type: string, default: '${{ secrets.A }}'}}, outputs: {b: {value: '${{ needs.a.outputs.b }}'}}}}\n" + strings.TrimPrefix(jobs("a:"), "on: push\n"), []string{"on.workflow_call.inputs.a.default context-unavailable", "on.workflow_call.outputs.b.value context-unavailable"}},
 		"what a call is given":         {jobs("a: uses: ./.github/workflows/b.yml, with: {x: '${{ secrets.A }}'}, secrets: {y: '${{ env.B }}'}"), []string{"jobs.a.with.x context-unavailable", "jobs.a.secrets.y context-unavailable"}},
@@ -383,6 +384,23 @@ func TestRefusals(t *testing.T) {
 		}
 		if (len(p.Jobs) == 0) != (len(refusals) > 0) {
 			t.Errorf("%s: %d jobs and %v", name, len(p.Jobs), refusals)
+		}
+	}
+}
+
+// TestRunsGroup: the concurrency group of a run is worked out, by the page's examples, and
+// what is to become of others in it isn't looked into.
+// https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
+func TestRunsGroup(t *testing.T) {
+	c := pushed(t)
+	c.GitHub["head_ref"], c.GitHub["run_id"], c.GitHub["workflow"] = Text(""), Text("42"), Text("CI")
+	for text, want := range map[string]string{
+		"concurrency: prod": "prod", "concurrency: 'ci-${{ github.ref }}'": "ci-refs/heads/main", "run-name: x": "",
+		"concurrency: {group: '${{ github.head_ref || github.run_id }}', cancel-in-progress: true}":                                          "42",
+		"concurrency: {group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: \"${{ !contains(github.ref, 'release/') }}\"}": "CI-refs/heads/main",
+	} {
+		if p := mustPlan(t, text+"\n"+jobs("a:"), c); p.Concurrency != want {
+			t.Errorf("%s: %q, want %q", text, p.Concurrency, want)
 		}
 	}
 }

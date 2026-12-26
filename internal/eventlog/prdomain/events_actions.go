@@ -101,8 +101,12 @@ type WorkflowRunRequested struct {
 	Title string `json:"title"`
 	// RunNumber is for replaying a real run's: greater than the workflow's last.
 	// Left out, it is one more than that.
-	RunNumber int  `json:"run_number,omitempty"`
-	Jobs      Plan `json:"jobs"`
+	RunNumber int `json:"run_number,omitempty"`
+	// Concurrency is the name of the group it waits for its turn in (the file's
+	// `concurrency`), "" for none. A run whose group has one that isn't over is refused:
+	// waiting for it, or ending it, isn't modelled.
+	Concurrency string `json:"concurrency,omitempty"`
+	Jobs        Plan   `json:"jobs"`
 }
 
 // EventType implements eventlog.Payload.
@@ -214,12 +218,27 @@ func (d *Domain) actionsAccess(repo string) (access, error) {
 }
 
 func (p WorkflowRunRequested) check(d *Domain, ev eventlog.Event) error {
+	if err := p.checkRun(d, ev); err != nil {
+		return err
+	}
+	if d.isStarting(ev) {
+		return nil
+	}
+	rs := d.state(p.Repo)
+	if other, busy := d.inGroup(rs, p.Concurrency); busy {
+		return unmodelled("a workflow run in the concurrency group %q, where %s isn't over", p.Concurrency, other)
+	}
+	return p.checkNotStarted(d, rs)
+}
+
+// checkRun is the check of a run whoever tells of it, the twin too.
+func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
 	if orgdomain.IsActions(ev.Actor) {
 		// What a job does with its own token starts no run, but for the two
 		// dispatches, which the twin doesn't have yet.
 		return unmodelled("a workflow run triggered by GitHub Actions itself")
 	}
-	a, err := d.repoAccess(ev, p.Repo, orgdomain.Read)
+	a, err := d.triggerAccess(ev, p.Repo)
 	if err != nil {
 		return err
 	}
@@ -252,6 +271,15 @@ func (p WorkflowRunRequested) check(d *Domain, ev eventlog.Event) error {
 	return p.Jobs.check()
 }
 
+// triggerAccess is where somebody may trigger a run: whoever can see the repository, and
+// the merge queue's bot, which GitHub has in every one.
+func (d *Domain) triggerAccess(ev eventlog.Event, repo string) (access, error) {
+	if orgdomain.IsMergeQueue(ev.Actor) {
+		return d.actionsAccess(repo)
+	}
+	return d.repoAccess(ev, repo, orgdomain.Read)
+}
+
 // runsFor says a workflow can run for a branch or tag: one there is, or the head
 // of a pull request to the repository, which may be a fork's.
 func (d *Domain) runsFor(rs *repoState, branch string) bool {
@@ -281,10 +309,11 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 	wf.maxRun = max(wf.maxRun+1, p.RunNumber)
 	suite, run := ids.Child(ev.Seq, 1), ids.Child(ev.Seq, 2)
 	cs.suite[suite] = &checkSuite{
-		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At, from: d.originOf(rs, p),
+		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, name: p.Name, branch: p.Branch, group: p.Concurrency, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At, from: d.originOf(rs, p),
 		attempt: 1, requested: ev.At, jobs: map[int]int64{},
 	}
 	cs.workflowRuns[run] = suite
+	rs.told(p)
 	d.running = append(d.running, runningRun{rs, suite})
 	d.runChanged(rs, suite, ev.At)
 }
@@ -481,6 +510,7 @@ func (d *Domain) runChanged(rs *repoState, suite int64, at time.Time) {
 	if !rs.check.suite[suite].isActions() || !rs.check.runChanged(suite, at) {
 		return
 	}
+	d.over = append(d.over, runningRun{rs, suite})
 	d.forgetRun(rs, suite)
 }
 

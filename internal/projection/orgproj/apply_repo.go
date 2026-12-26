@@ -19,6 +19,12 @@ func repoFeature() feature {
 		Name:   "repositories",
 		Tables: repoTables(),
 		Handlers: map[eventlog.Type]handler{
+			orgdomain.TypeWorkflowRunsDismissed: handle(func(context.Context, *sql.Tx, eventlog.Event, orgdomain.WorkflowRunsDismissed) error {
+				return nil // as the next
+			}),
+			orgdomain.TypeWorkflowRunsSet: handle(func(context.Context, *sql.Tx, eventlog.Event, orgdomain.WorkflowRunsSet) error {
+				return nil // the domain's alone: no table holds it
+			}),
 			orgdomain.TypeRepoCreated:                   handle(applyRepoCreated),
 			orgdomain.TypeRepoForked:                    handle(applyRepoForked),
 			orgdomain.TypeRepoGenerated:                 handle(applyRepoGenerated),
@@ -37,10 +43,12 @@ func repoFeature() feature {
 
 func repoBumpRules() map[eventlog.Type]rule {
 	return map[eventlog.Type]rule{
-		orgdomain.TypeRepoCreated:   none("creation sets it; whether it bumps the owner is open (domain.md question 8)"),
-		orgdomain.TypeRepoForked:    none("creation sets it"),
-		orgdomain.TypeRepoGenerated: none("creation sets it"),
-		orgdomain.TypeRepoDeleted:   none("the repository is gone; whether it bumps the owner is open (domain.md question 8)"),
+		orgdomain.TypeWorkflowRunsSet:       none("the harness's setting, not GitHub's"),
+		orgdomain.TypeWorkflowRunsDismissed: none("the harness's word, not GitHub's"),
+		orgdomain.TypeRepoCreated:           none("creation sets it; whether it bumps the owner is open (domain.md question 8)"),
+		orgdomain.TypeRepoForked:            none("creation sets it"),
+		orgdomain.TypeRepoGenerated:         none("creation sets it"),
+		orgdomain.TypeRepoDeleted:           none("the repository is gone; whether it bumps the owner is open (domain.md question 8)"),
 		orgdomain.TypeRepoSettingsChanged: on("the repository", "domain.md Repository: settings changed",
 			func(p orgdomain.RepoSettingsChanged) bump { return repoBump(p.Repo) }),
 		// A guess: visibility and archiving are settings in GitHub's UI.

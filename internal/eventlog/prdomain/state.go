@@ -27,6 +27,14 @@ type Domain struct {
 	// deletions are the head branches still to be deleted after a landing
 	// (queue_landing.go).
 	deletions landedHeads
+	// starting are the workflow runs that the last event started, and that aren't requested
+	// yet (actions_starts.go), and over those whose last job it ended.
+	starting []eventlog.Draft
+	over     []runningRun
+	// workflowsAt are the workflow files of the commits asked about, by commit, and
+	// filesRead each file that was read, by its text.
+	workflowsAt map[string][]workflowAt
+	filesRead   map[string]*readFile
 }
 
 // repoState is what the domain knows of one repository. It is created the
@@ -68,6 +76,8 @@ type repoState struct {
 	// queue are the pull requests in its merge queues, of every branch, in the
 	// order they were added (queue.go).
 	queue []*pull
+	// notStarted are the workflow runs that the twin couldn't start (actions_starts.go).
+	notStarted []NotStarted
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
@@ -224,9 +234,10 @@ type reactionKey struct {
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
 func New(org *orgdomain.Domain) *Domain {
-	d := &Domain{org: org, blobs: blob.InlineOnly{}, repos: map[string]*repoState{}}
+	d := &Domain{org: org, blobs: blob.InlineOnly{}, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}}
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
+	org.KnowRunsNotStarted(d.countNotStarted, d.dismissRuns)
 	org.OnUnassigned(d.unassigned)
 	org.KnowBranches(d.hasBranch)
 	org.KnowRules(func(repo string) bool {
@@ -400,9 +411,11 @@ func (d *Domain) Check(ev eventlog.Event) error {
 }
 
 // Apply implements eventlog.Domain. A push also makes check suites
-// (pushSuites), in the same tick, and the merge queues run last.
+// (pushSuites), in the same tick, and the merge queues run last; which workflow runs all of it
+// starts is worked out after that (startRuns).
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
+		was := d.beforeRuns(ev)
 		d.trackWrite(ev)
 		p.apply(d, ev)
 		d.trackHeads(ev)
@@ -411,6 +424,7 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		d.askMovedOwners(ev)
 		d.pushSuites(ev)
 		d.runQueues(ev)
+		d.startRuns(ev, was)
 	}
 }
 

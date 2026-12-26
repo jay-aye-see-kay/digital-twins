@@ -121,3 +121,7 @@ organization_webhook_edited               | safe | family
 organization_webhook_deleted              | safe | silent: announced by an event nobody can subscribe to here yet: `meta`
 organization_webhook_pinged               | safe | family
 organization_webhook_redelivery_requested | safe | silent: it makes a delivery of its own, of the event it names, and is announced to nobody
+
+# Card 324: the harness's switch of the workflow runs the twin starts by itself.
+workflow_runs_set                         | safe | silent: the harness's own, nothing on GitHub
+workflow_runs_dismissed                   | safe | silent: the harness's own, nothing on GitHub

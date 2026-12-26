@@ -622,6 +622,7 @@ func TestJobTokenMergesAndCancels(t *testing.T) {
 	t.Parallel()
 	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
 	const ops = "/repos/" + world.RepoOps
+	tell(t, j.f, `{"actor":"twin","type":"workflow_runs_set","payload":{"repo":"acme/ops","start":false}}`) // the test tells of its run
 	alice := world.Token(world.Alice)
 	open := func(branch, path string) (number int, node string) {
 		t.Helper()

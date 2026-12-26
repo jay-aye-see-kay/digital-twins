@@ -89,7 +89,7 @@ func TestConsumerKeepsWorkflows(t *testing.T) { //nolint:funlen // one inventory
 	if old, now := moved["release.yml"], moved["ship.yml"]; old.State != "deleted" || now.State != "active" || now.ID == old.ID || now.Name != "Ship it" {
 		t.Errorf("a new path: %+v, then %+v", old, now)
 	}
-	// Nothing ran: the twin starts no run from a file yet.
+	// Nothing ran: no tag was pushed, and nobody dispatched it.
 	var one struct {
 		TotalCount int `json:"total_count"`
 	}

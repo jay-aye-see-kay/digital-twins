@@ -232,6 +232,7 @@ func (r *Reader) CheckSuite(ctx context.Context, v Viewer, repoID, id int64) (Ch
 	if len(suites) == 0 {
 		return CheckSuite{}, fmt.Errorf("%w: check suite %d", ErrNotFound, id)
 	}
+	r.NoteMissing(ctx, e.repos[repoID].FullName(), suites[0].HeadSHA)
 	return suites[0], nil
 }
 
@@ -242,6 +243,7 @@ func (r *Reader) CheckSuitesForRef(ctx context.Context, v Viewer, repoID int64, 
 	if err != nil {
 		return nil, err
 	}
+	r.NoteMissing(ctx, e.repos[repoID].FullName(), sha)
 	cond, args := `s.repo_id = ? AND s.head_sha = ?`, []any{repoID, sha}
 	if f.AppID != 0 {
 		cond, args = cond+` AND s.app_id = ?`, append(args, f.AppID)

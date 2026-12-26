@@ -1,0 +1,528 @@
+package prdomain
+
+import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"reflect"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowplan"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+)
+
+// Workflow runs that the twin starts by itself (card 324,
+// docs/actions.md#what-a-workflow-file-starts): what an event did to the refs, the pull
+// requests and the merge queues is compared before it and after, each trigger finds the
+// workflow files of its commit, and each file that listens and that can be planned is a run,
+// requested right after the event by whoever caused it. One the twin can't make is kept with
+// the reason (NotStarted). Nothing here refuses an event.
+
+// maxRunsStarted is how many runs one event starts at most: "500 workflow runs / 10
+// seconds. When the limit is reached, the workflow runs that were supposed to be triggered
+// … will be blocked". Of runs that several events start in ten seconds nothing is counted, as
+// a harness's clock may stand still.
+const maxRunsStarted = 500
+
+// NotStarted is a workflow run that GitHub makes, or may make, and the twin couldn't. The
+// lists of runs that would have it are refused by name, until somebody tells it
+// (WorkflowRunRequested) or deletes its repository.
+type NotStarted struct {
+	// Seq and At are of the event that triggered it, and Actor who caused that.
+	Seq   int64
+	At    time.Time
+	Actor string
+	Repo  string
+	Path  string
+	// Event is the trigger, with its Activity, "" for one that has none.
+	Event, Activity string
+	SHA, Branch     string
+	// Whose says who refuses the file, or the run: GitHub too, or the twin alone.
+	Whose workflowfile.Party
+	// Why are the reasons, by name.
+	Why []string
+	// Checks are the names its jobs' checks would have, as far as the file tells.
+	Checks []string
+	// None is that GitHub makes no such run either: it is here to be seen, and no list
+	// lacks it.
+	None bool
+	// place is the sequence the run would have been requested at, which says whether another
+	// of its workflow on the commit is newer.
+	place int64
+}
+
+// runKey is what tells a run that the twin started from any other of its workflow.
+type runKey struct{ path, event, sha, branch string }
+
+func (p WorkflowRunRequested) key() runKey { return runKey{p.Path, p.Event, p.SHA, p.Branch} }
+
+// trigger is something that happened and that workflows may be for.
+type trigger struct {
+	rs    *repoState
+	event string
+	// activity is its type, "" for a push.
+	activity string
+	actor    string
+	// sha and branch are the run's, and message the commit's that may skip it, "" for none.
+	sha, branch, message string
+	// from is the commit whose files say what runs.
+	from *gitmodel.Commit
+	// admits asks a file's filters.
+	admits func(workflowfile.Trigger) (bool, error)
+	title  string
+	// known is the `github` context, but for what a workflow and its run add.
+	known func() map[string]workflowplan.Value
+	ref   string
+	// unknown is why the twin can't say whether GitHub starts a run, or can't make it.
+	unknown string
+}
+
+// runsBefore is what startRuns compares with, as it was before an event.
+type runsBefore struct {
+	refs  map[*repoState]map[string]string
+	pulls map[*pull]pullBefore
+	// losing are the pull requests that had the label or the milestone that is deleted.
+	losing []pullIn
+}
+
+type pullIn struct {
+	rs *repoState
+	pr *pull
+}
+
+type pullBefore struct {
+	rs                         *repoState
+	open, auto, queued, locked bool
+	head, base, title, body    string
+	group                      string // its merge group's commit
+	milestone                  int
+	asked                      map[string]bool // to review
+	teams                      int             // asked to
+}
+
+// beforeRuns remembers what an event may change that starts runs.
+func (d *Domain) beforeRuns(ev eventlog.Event) runsBefore {
+	was := runsBefore{refs: map[*repoState]map[string]string{}, pulls: map[*pull]pullBefore{}}
+	moves := MovesQueues(ev.Payload)
+	var named *pull
+	if p, ok := ev.Payload.(IssueEvent); ok {
+		repo, number := p.Issue()
+		if rs := d.current(repo); rs != nil {
+			named = rs.prs[number]
+		}
+	}
+	if !moves && named == nil && !losesFacet(ev.Payload) {
+		return was
+	}
+	for _, rs := range d.repos {
+		if d.current(rs.fullName) != rs {
+			continue
+		}
+		if moves {
+			was.refs[rs] = d.git(rs).RefMap()
+		}
+		for _, pr := range rs.prs {
+			if pr != named && (!moves || pr.state != Open) {
+				continue
+			}
+			was.pulls[pr] = d.pullNow(rs, pr)
+		}
+	}
+	if moves {
+		if repo, ok := repoMoved(ev.Payload); ok && was.refs[d.state(repo)] == nil {
+			was.refs[d.state(repo)] = d.git(d.state(repo)).RefMap()
+		}
+	}
+	was.losing = d.losingFacet(ev.Payload)
+	return was
+}
+
+func (d *Domain) pullNow(rs *repoState, pr *pull) pullBefore {
+	b := pullBefore{
+		rs: rs, open: pr.state == Open, auto: pr.auto != nil, queued: pr.queued != nil, locked: pr.locked,
+		base: pr.base, title: pr.title, body: pr.body, milestone: pr.milestone, head: d.headSHA(rs, pr),
+		asked: maps.Clone(pr.requested), teams: len(pr.requestedTeams),
+	}
+	if pr.queued != nil && pr.queued.Group != nil {
+		b.group = pr.queued.Group.Commit
+	}
+	return b
+}
+
+// repoMoved is the repository whose refs an event may be the first to make.
+func repoMoved(p eventlog.Payload) (string, bool) {
+	switch p := p.(type) {
+	case BranchMove:
+		repo, _ := p.MovedBranch()
+		return repo, true
+	case RefCreated:
+		return p.Repo, true
+	}
+	return "", false
+}
+
+// startRuns works out which runs an event starts, once all it did is done. They are
+// requested next, one after the other (Follow).
+func (d *Domain) startRuns(ev eventlog.Event, was runsBefore) {
+	if p, ok := ev.Payload.(WorkflowRunRequested); ok && d.isStarting(ev) {
+		d.starting = d.starting[1:]
+		d.state(p.Repo).checks().started[p.key()] = ids.Child(ev.Seq, 2)
+	} else {
+		d.starting = nil
+	}
+	triggers := slices.Concat(d.pushTriggers(ev, was), d.pullTriggers(ev, was), d.groupTriggers(was), d.otherTriggers(ev, was))
+	for _, t := range triggers {
+		d.start(ev, t)
+	}
+}
+
+// isStarting says the event is the next run that the twin starts itself.
+func (d *Domain) isStarting(ev eventlog.Event) bool {
+	return len(d.starting) > 0 && d.starting[0].Actor == ev.Actor && reflect.DeepEqual(d.starting[0].Payload, ev.Payload)
+}
+
+// start starts a run of each workflow that listens for a trigger, in the order of their
+// paths (twin).
+func (d *Domain) start(ev eventlog.Event, t trigger) {
+	if t.from == nil || (t.event == workflowfile.EventPush || t.event == workflowfile.EventPull) && workflowfile.Skips(t.message) {
+		return
+	}
+	for _, at := range d.workflowsOf(t.from) {
+		if !at.listensFor(t) {
+			continue
+		}
+		if wf := t.rs.checks().workflow(at.path); wf != nil && wf.disabled {
+			continue // "A disabled workflow does not respond to its triggers."
+		}
+		d.startFile(ev, t, at)
+	}
+}
+
+// readFile is a workflow file as it was read: whole, or why not, and then what it is for, if
+// that can be told.
+type readFile struct {
+	workflow workflowfile.Workflow
+	unread   []workflowfile.Refusal
+	on       []workflowfile.Trigger
+	known    bool // on is
+}
+
+// workflowAt is a workflow file of a commit.
+type workflowAt struct {
+	path string
+	*readFile
+}
+
+// maxCommitsRead is how many commits' workflow files are remembered.
+const maxCommitsRead = 1000
+
+// workflowsOf are the workflow files of a commit, by path. A file is read once, whichever
+// commits have it: every event asks for those of the default branch.
+func (d *Domain) workflowsOf(c *gitmodel.Commit) []workflowAt {
+	if out, ok := d.workflowsAt[c.SHA]; ok {
+		return out
+	}
+	paths := workflowPaths(c)
+	out := make([]workflowAt, len(paths))
+	for i, path := range paths {
+		text := c.Files[path]
+		f := d.filesRead[text]
+		if f == nil {
+			f = &readFile{}
+			f.workflow, f.unread = workflowfile.Read([]byte(text))
+			f.on, f.known = f.workflow.On, true
+			if len(f.unread) > 0 {
+				f.on, f.known = workflowfile.TriggersOf([]byte(text))
+			}
+			d.filesRead[text] = f
+		}
+		out[i] = workflowAt{path, f}
+	}
+	if len(d.workflowsAt) == maxCommitsRead {
+		clear(d.workflowsAt)
+		clear(d.filesRead)
+	}
+	d.workflowsAt[c.SHA] = out
+	return out
+}
+
+// listensFor says quickly that a file may be for a trigger's event.
+func (f *readFile) listensFor(t trigger) bool {
+	return !f.known || len(f.unread) > 0 || slices.ContainsFunc(f.on, func(on workflowfile.Trigger) bool { return on.Event == t.event })
+}
+
+// workflowPaths are the workflow files of a commit, as the projection's workflow_files
+// system finds them.
+func workflowPaths(c *gitmodel.Commit) []string {
+	var out []string
+	for path := range c.Files {
+		if mode := c.ModeOf(path); strings.HasPrefix(path, ".github/") && workflowPath.MatchString(path) && (mode == gitmodel.ModeFile || mode == gitmodel.ModeExec) {
+			out = append(out, path)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// startFile starts a workflow's run if it listens for the trigger, or notes why it can't.
+func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
+	seq, path, w := ev.Seq+int64(len(d.starting))+1, at.path, at.workflow
+	name := cmp.Or(w.Name, path)
+	known := func() workflowplan.Context {
+		return workflowplan.Context{GitHub: t.context(path, name, ids.Child(seq, 2), d.nextNumber(t.rs, path)), Inputs: workflowplan.Map()}
+	}
+	none := func(whose workflowfile.Party, why ...string) {
+		n := t.missing(ev, path, whose, why...)
+		n.place = seq
+		if len(at.unread) == 0 && countsForChecks(t.event) {
+			n.Checks = workflowplan.Names(w, known())
+		}
+		t.rs.notStarted = append(t.rs.notStarted, n)
+	}
+	if len(at.unread) > 0 {
+		if whose := at.unread[0].Reason.Whose(); t.mayListen(at.readFile, whose) {
+			none(whose, texts(at.unread)...)
+		}
+		return
+	}
+	switch listens, err := t.listens(w.On); {
+	case err != nil:
+		none(workflowfile.Twin, err.Error())
+		return
+	case !listens:
+		return
+	case t.unknown != "":
+		none(workflowfile.Twin, t.unknown)
+		return
+	case len(d.starting) == maxRunsStarted:
+		d.blocked(ev, t, path)
+		return
+	}
+	plan, unplanned := workflowplan.Of(w, known())
+	if len(unplanned) > 0 {
+		none(unplanned[0].Reason.Whose(), texts(unplanned)...)
+		return
+	}
+	if other, busy := d.inGroup(t.rs, plan.Concurrency); busy {
+		none(workflowfile.Twin, fmt.Sprintf("%s: %s is in the group %q and isn't over, and a run can't be told that it waits for its turn, or ends another's",
+			workflowplan.ConcurrencyUnplanned, other, plan.Concurrency))
+		return
+	}
+	run, err := asSaved(WorkflowRunRequested{
+		Repo: t.rs.fullName, Path: path, Name: name, Event: t.event, SHA: t.sha, Branch: t.branch,
+		Title: cmp.Or(plan.Title, t.title), Concurrency: plan.Concurrency, Jobs: planOf(plan),
+	})
+	if err == nil {
+		err = run.checkRun(d, eventlog.Event{Seq: seq, At: ev.At, Actor: t.actor, Payload: run})
+	}
+	if err != nil {
+		none(workflowfile.Twin, "run-refused: "+err.Error())
+		return
+	}
+	d.starting = append(d.starting, eventlog.Draft{Actor: t.actor, Payload: run})
+}
+
+// missing is a run of a workflow that isn't started for the trigger.
+func (t trigger) missing(ev eventlog.Event, path string, whose workflowfile.Party, why ...string) NotStarted {
+	return NotStarted{
+		Seq: ev.Seq, At: ev.At, Actor: t.actor, Repo: t.rs.fullName, Path: path, Event: t.event, Activity: t.activity, SHA: t.sha, Branch: t.branch,
+		Whose: whose, Why: why,
+	}
+}
+
+// nextNumber is the run number that a workflow's next run gets, after those about to start.
+func (d *Domain) nextNumber(rs *repoState, path string) int {
+	number := 1
+	if wf := rs.checks().workflow(path); wf != nil {
+		number += wf.maxRun
+	}
+	for _, s := range d.starting {
+		if p, ok := s.Payload.(WorkflowRunRequested); ok && p.Repo == rs.fullName && p.Path == path {
+			number++
+		}
+	}
+	return number
+}
+
+// asSaved is a run's request as a saved log has it, so that the two are the same.
+func asSaved(p WorkflowRunRequested) (WorkflowRunRequested, error) {
+	var out WorkflowRunRequested
+	line, err := json.Marshal(p)
+	if err == nil {
+		err = json.Unmarshal(line, &out)
+	}
+	if err != nil {
+		return out, fmt.Errorf("%w: %w", eventlog.ErrInvalid, err)
+	}
+	return out, nil
+}
+
+// planOf is a file's plan as a run's request has it.
+func planOf(p workflowplan.Plan) Plan {
+	out := make(Plan, len(p.Jobs))
+	for i, j := range p.Jobs {
+		out[i] = PlannedJob{
+			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Labels: j.Labels, Needs: j.Needs, When: JobWhen(j.When), If: j.If,
+			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes, Permissions: j.Permissions,
+		}
+	}
+	return out
+}
+
+func texts[R fmt.Stringer](refusals []R) []string {
+	out := make([]string, len(refusals))
+	for i, r := range refusals {
+		out[i] = r.String()
+	}
+	return out
+}
+
+// listens says that one of a file's triggers is for this one.
+func (t trigger) listens(on []workflowfile.Trigger) (bool, error) {
+	for _, o := range on {
+		if o.Event == t.event && o.HasType(t.activity) {
+			return t.admits(o)
+		}
+	}
+	return false, nil
+}
+
+// mayListen says that a file which can't be read whole may be for the trigger. What GitHub
+// shows of one that it refuses isn't known, nor on which events (A30), so any push counts;
+// for the rest it is what its `on` says, if that can be read.
+func (t trigger) mayListen(f *readFile, whose workflowfile.Party) bool {
+	if whose == workflowfile.GitHub && t.event == workflowfile.EventPush {
+		return true
+	}
+	if !f.known {
+		return t.event == workflowfile.EventPush || (workflowfile.Trigger{Event: t.event}).HasType(t.activity) &&
+			(t.event == workflowfile.EventPull || t.event == workflowfile.EventMergeGroup)
+	}
+	listens, err := t.listens(f.on)
+	return listens || err != nil
+}
+
+// blocked notes a run over GitHub's limit, once an event.
+func (*Domain) blocked(ev eventlog.Event, t trigger, path string) {
+	if n := len(t.rs.notStarted); n > 0 && t.rs.notStarted[n-1].Seq == ev.Seq && t.rs.notStarted[n-1].None {
+		return
+	}
+	n := t.missing(ev, path, workflowfile.GitHub, fmt.Sprintf("runs-too-many: GitHub starts %d runs in 10 seconds at most, and this one and those after it are blocked", maxRunsStarted))
+	n.None = true
+	t.rs.notStarted = append(t.rs.notStarted, n)
+}
+
+// inGroup is a run of a concurrency group that isn't over, or that is about to start: "The
+// concurrency group name is case insensitive".
+func (d *Domain) inGroup(rs *repoState, group string) (string, bool) {
+	if group == "" {
+		return "", false
+	}
+	for _, r := range d.running {
+		if s := r.rs.check.suite[r.suite]; r.rs == rs && s != nil && fold(s.group) == fold(group) {
+			return fmt.Sprintf("workflow run %d", s.run), true
+		}
+	}
+	for _, s := range d.starting {
+		if p, ok := s.Payload.(WorkflowRunRequested); ok && fold(p.Repo) == fold(rs.fullName) && fold(p.Concurrency) == fold(group) {
+			return "the run of " + p.Path + " that the same event starts", true
+		}
+	}
+	return "", false
+}
+
+// ErrRunStarted is a run told that the twin has started already.
+var ErrRunStarted = errors.New("the twin started this workflow run itself")
+
+// checkNotStarted refuses a run that is told again, right for a harness written before the
+// twin started any: it would be there twice.
+func (p WorkflowRunRequested) checkNotStarted(d *Domain, rs *repoState) error {
+	run, ok := rs.checks().started[p.key()]
+	if !ok || !d.org.StartsRuns(p.Repo) {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: run %d of %s, for %s. Report on its jobs, or say with a %s that you tell of the repository's runs", eventlog.ErrExists, ErrRunStarted, run, p.Path, p.Event, orgdomain.TypeWorkflowRunsSet)
+}
+
+// told forgets the run that couldn't be started and that somebody tells of.
+func (rs *repoState) told(p WorkflowRunRequested) {
+	i := slices.IndexFunc(rs.notStarted, func(n NotStarted) bool {
+		return !n.None && runKey{n.Path, n.Event, n.SHA, n.Branch} == p.key()
+	})
+	if i >= 0 {
+		rs.notStarted = slices.Delete(rs.notStarted, i, i+1)
+	}
+}
+
+// NotStarted are the runs of a repository that GitHub makes, or may make, and the twin
+// didn't, oldest first. The lists of runs and the control plane ask it.
+func (d *Domain) NotStarted(repo string) []NotStarted {
+	rs := d.current(repo)
+	if rs == nil {
+		return nil
+	}
+	return slices.Clone(rs.notStarted)
+}
+
+// AllNotStarted are those of every repository, by the event that triggered them.
+func (d *Domain) AllNotStarted() []NotStarted {
+	out := make([]NotStarted, 0, len(d.repos))
+	for _, name := range slices.Sorted(maps.Keys(d.repos)) {
+		out = append(out, d.NotStarted(name)...)
+	}
+	slices.SortStableFunc(out, func(a, b NotStarted) int { return cmp.Compare(a.Seq, b.Seq) })
+	return out
+}
+
+// StartedRun is the last run that the twin started itself of a workflow at a commit, for an
+// event, by its ID. The story builder asks it.
+func (d *Domain) StartedRun(repo, path, event, sha string) (run int64, ok bool) {
+	rs := d.current(repo)
+	if rs == nil {
+		return 0, false
+	}
+	for k, id := range rs.checks().started {
+		if k.path == path && k.event == event && k.sha == sha && id > run {
+			run, ok = id, true
+		}
+	}
+	return run, ok
+}
+
+// countNotStarted is how many runs a dismissal is of (orgdomain.KnowRunsNotStarted): those of
+// a repository, of one event if seq isn't 0, and of one workflow if path isn't "".
+func (d *Domain) countNotStarted(repo string, seq int64, path string) int {
+	n := 0
+	if rs := d.current(repo); rs != nil {
+		for _, m := range rs.notStarted {
+			if m.dismissedBy(seq, path) {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+func (n NotStarted) dismissedBy(seq int64, path string) bool {
+	return (seq == 0 || seq == n.Seq) && (path == "" || path == n.Path)
+}
+
+// dismissRuns forgets runs that couldn't be started: those that the harness dismisses, and
+// those of the repositories it turned the switch off for, with repo "". What they held is
+// asked again.
+func (d *Domain) dismissRuns(ev eventlog.Event, repo string, seq int64, path string) {
+	for _, rs := range d.repos {
+		if repo == "" && !d.org.StartsRuns(rs.fullName) || repo != "" && d.current(repo) == rs {
+			rs.notStarted = slices.DeleteFunc(rs.notStarted, func(n NotStarted) bool { return n.dismissedBy(seq, path) })
+		}
+	}
+	d.runQueues(ev)
+}
