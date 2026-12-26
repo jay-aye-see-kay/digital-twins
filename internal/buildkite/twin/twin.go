@@ -7,6 +7,8 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
@@ -38,6 +40,7 @@ type Twin struct {
 	held   engine.Held
 	reader *orgproj.Reader
 	pipes  *pipeproj.Reader
+	builds *buildproj.Reader
 	limits *ratelimit.Limiter
 }
 
@@ -45,11 +48,14 @@ type Twin struct {
 // story builder.
 func Domains() []eventlog.Domain {
 	org := orgdomain.New()
-	return []eventlog.Domain{org, pipedomain.New(org)}
+	pipes := pipedomain.New(org)
+	return []eventlog.Domain{org, pipes, builddomain.New(org, pipes)}
 }
 
 // Modules are the projection's: each domain's, in the same order.
-func Modules() []projection.Module { return []projection.Module{orgproj.New(), pipeproj.New()} }
+func Modules() []projection.Module {
+	return []projection.Module{orgproj.New(), pipeproj.New(), buildproj.New()}
+}
 
 // New builds a twin.
 func New(cfg Config) (*Twin, error) {
@@ -60,7 +66,7 @@ func New(cfg Config) (*Twin, error) {
 		Domains: Domains,
 		Modules: Modules(),
 		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
-			t.reader, t.pipes = orgproj.NewReader(p), pipeproj.NewReader(p)
+			t.reader, t.pipes, t.builds = orgproj.NewReader(p), pipeproj.NewReader(p), buildproj.NewReader(p)
 			return nil, nil, nil
 		},
 	})
@@ -75,6 +81,9 @@ func (t *Twin) Reader() *orgproj.Reader { return t.reader }
 
 // Pipelines reads clusters, queues and pipelines. Only use it inside Exclusive.
 func (t *Twin) Pipelines() *pipeproj.Reader { return t.pipes }
+
+// Builds reads builds and their jobs. Only use it inside Exclusive.
+func (t *Twin) Builds() *buildproj.Reader { return t.builds }
 
 // Limits counts requests. Only use it inside Exclusive.
 func (t *Twin) Limits() *ratelimit.Limiter { return t.limits }

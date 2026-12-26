@@ -476,6 +476,7 @@ func TestBadBodies(t *testing.T) {
 	operations := map[string]string{
 		"pipelines/create-pipeline": pipelines, "pipelines/update-pipeline": pipelines + "/first",
 		"queues/create-queue": h.linux + "/queues", "queues/pause-queue": h.small + "/pause_dispatch",
+		"builds/create-build": pipelines + "/first/builds",
 	}
 	for _, op := range h.served() {
 		if op.Body() != nil && operations[op.ID] == "" {
@@ -538,6 +539,8 @@ func (h pipedFixture) whole(id, more string) string {
 		return strings.TrimSuffix(h.body(nil), "}") + "," + more + "}"
 	case "queues/create-queue":
 		return `{"key":"k",` + more + `}`
+	case "builds/create-build":
+		return `{"commit":"HEAD","branch":"main",` + more + `}`
 	default:
 		return "{" + more + "}"
 	}

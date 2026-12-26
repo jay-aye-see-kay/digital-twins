@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
@@ -83,6 +84,31 @@ func tellPipelines(w *story.World) {
 		Do(alice, pipedomain.PipelineArchived{Organization: "acme", Pipeline: "the-api"}).
 		Do(alice, pipedomain.PipelineUnarchived{Organization: "acme", Pipeline: "the-api"}).
 		Do(alice, pipedomain.PipelineDeleted{Organization: "acme", Pipeline: "gone"})
+	tellBuilds(w)
+}
+
+// tellBuilds has every event of builds, with every option given, and a pipeline with
+// builds that is renamed and one that is deleted.
+func tellBuilds(w *story.World) {
+	const alice, repository = "alice@acme.test", "git@github.com:acme/api.git"
+	acme := w.Organization("late", "Late", alice)
+	acme.Cluster("Linux", "small").
+		Pipeline("App", "Linux", repository, "steps: [{command: a, key: a, soft_fail: true, priority: 3}, {command: b, depends_on: []}, wait, {block: c}]").
+		Pipeline("Short", "Linux", repository, "steps: [{command: a}, wait, {command: b, skip: why}]")
+	acme.Build("app", "main", "HEAD", "One <&> two").Run(0, 1).Accept(1).Start(1)
+	w.Do(alice, pipedomain.PipelineUpdated{Organization: "late", Pipeline: "app", Name: new("Web"), Configuration: new("steps: [wait]")})
+	acme.TheBuild("web", 1).Cancel()
+	w.Do(eventlog.HarnessActor, builddomain.JobFinished{
+		Organization: "late", Pipeline: "web", Build: 1, Job: new(1),
+		ExitStatus: new(255), Signal: "SIGTERM", SignalReason: "cancel",
+	})
+	w.Do(alice, orgdomain.MemberAdded{Organization: "late", User: "bob@acme.test", Role: orgdomain.Admin})
+	w.Do(alice, builddomain.BuildCreated{
+		Organization: "late", Pipeline: "web", Commit: "abc", Branch: "dev", Source: builddomain.SourceUI, Author: "bob@acme.test",
+		Env: map[string]string{"B": "2", "A": "1"}, MetaData: map[string]string{"k": "v"}, CleanCheckout: true, IgnoreFilters: true,
+	})
+	acme.Build("short", "main", "HEAD", "Gone").Run(0, 0)
+	w.Do(alice, pipedomain.PipelineDeleted{Organization: "late", Pipeline: "short"})
 }
 
 // TestSeedSavesToTheSameBytes: whether all of it is past or most is scheduled, and

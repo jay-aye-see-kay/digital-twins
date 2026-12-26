@@ -32,6 +32,27 @@
         }
       }
     },
+    "/v2/builds": {
+      "get": {
+        "summary": "List all builds",
+        "operationId": "builds/list-builds",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Build"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/organizations": {
       "get": {
         "summary": "List organizations",
@@ -64,6 +85,32 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Organization"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/builds": {
+      "get": {
+        "summary": "List builds for an organization",
+        "operationId": "builds/list-builds-for-organization",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Build"
+                  }
                 }
               }
             }
@@ -260,6 +307,32 @@
         }
       ]
     },
+    "/v2/organizations/{org.slug}/jobs/{job.id}": {
+      "get": {
+        "summary": "Get a job",
+        "operationId": "jobs/get-job",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
     "/v2/organizations/{org.slug}/pipelines": {
       "get": {
         "summary": "List pipelines",
@@ -379,6 +452,170 @@
         }
       ]
     },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds": {
+      "get": {
+        "summary": "List builds for a pipeline",
+        "operationId": "builds/list-builds-for-pipeline",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Build"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a build",
+        "operationId": "builds/create-build",
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Build"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}": {
+      "get": {
+        "summary": "Get a build",
+        "operationId": "builds/get-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Build"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/cancel": {
+      "put": {
+        "summary": "Cancel a build",
+        "operationId": "builds/cancel-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Build"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs": {
+      "get": {
+        "summary": "List jobs",
+        "operationId": "jobs/list-jobs",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobList"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        }
+      ]
+    },
+    "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}": {
+      "get": {
+        "summary": "Get a job",
+        "operationId": "jobs/get-job-in-build",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/org.slug"
+        },
+        {
+          "$ref": "#/components/parameters/pipeline.slug"
+        },
+        {
+          "$ref": "#/components/parameters/build.number"
+        },
+        {
+          "$ref": "#/components/parameters/job.id"
+        }
+      ]
+    },
     "/v2/organizations/{org.slug}/pipelines/{pipeline.slug}/unarchive": {
       "post": {
         "summary": "Unarchive a pipeline",
@@ -478,6 +715,334 @@
         "required": [
           "email",
           "name"
+        ]
+      },
+      "Agent": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "graphql_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "connection_state": {
+            "type": "string",
+            "enum": [
+              "never_connected",
+              "connected",
+              "disconnected",
+              "stopping",
+              "stopped",
+              "lost"
+            ]
+          },
+          "hostname": {
+            "type": "string"
+          },
+          "ip_address": {
+            "type": "string"
+          },
+          "user_agent": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "os_id": {
+            "type": "string"
+          },
+          "arch": {
+            "type": "string"
+          },
+          "queue": {
+            "type": "string"
+          },
+          "creator": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "registration": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AgentRegistration"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "connected_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "disconnected_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "lost_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "stopped_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          },
+          "last_job_finished_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "priority": {
+            "type": "integer",
+            "nullable": true
+          },
+          "meta_data": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "url",
+          "name"
+        ]
+      },
+      "AgentRegistration": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "cluster_token",
+              "trust_policy",
+              "registration_token",
+              "hosted"
+            ]
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ]
+      },
+      "Build": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "graphql_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "creating",
+              "scheduled",
+              "running",
+              "passed",
+              "failing",
+              "failed",
+              "blocked",
+              "canceling",
+              "canceled",
+              "skipped",
+              "not_run",
+              "waiting",
+              "waiting_failed"
+            ]
+          },
+          "cancel_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "blocked": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "commit": {
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "env": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "webhook",
+              "api",
+              "ui",
+              "trigger_job",
+              "schedule"
+            ]
+          },
+          "creator": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            }
+          },
+          "job_state_counts": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobStateCounts"
+              }
+            ]
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "max_lifetime_at": {
+            "type": "string"
+          },
+          "scheduled_at": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "failing_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "finished_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "meta_data": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "pull_request": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "merge_queue": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MergeQueue"
+              }
+            ]
+          },
+          "rebuilt_from": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BuildReference"
+              }
+            ]
+          },
+          "pipeline": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Pipeline"
+              }
+            ]
+          },
+          "retried_jobs_count": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "graphql_id",
+          "url",
+          "web_url",
+          "number",
+          "state",
+          "cancel_reason",
+          "blocked",
+          "message",
+          "commit",
+          "branch",
+          "env",
+          "source",
+          "creator",
+          "created_at",
+          "scheduled_at",
+          "started_at",
+          "failing_at",
+          "finished_at",
+          "meta_data",
+          "pull_request",
+          "merge_queue"
+        ]
+      },
+      "BuildReference": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "url": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "number",
+          "url"
         ]
       },
       "Cluster": {
@@ -644,6 +1209,20 @@
           "teams"
         ]
       },
+      "CursorLinks": {
+        "type": "object",
+        "properties": {
+          "self": {
+            "type": "string"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "self"
+        ]
+      },
       "HostedAgents": {
         "type": "object",
         "properties": {
@@ -717,6 +1296,360 @@
           "memory",
           "name"
         ]
+      },
+      "Job": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "graphql_id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "script",
+              "waiter",
+              "manual",
+              "trigger"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "step_key": {
+            "type": "string",
+            "nullable": true
+          },
+          "group_key": {
+            "type": "string"
+          },
+          "step": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobStep"
+              }
+            ]
+          },
+          "priority": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JobPriority"
+              }
+            ]
+          },
+          "agent_query_rules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "waiting",
+              "waiting_failed",
+              "blocked",
+              "blocked_failed",
+              "unblocked",
+              "unblocked_failed",
+              "scheduled",
+              "assigned",
+              "accepted",
+              "running",
+              "passed",
+              "failed",
+              "timed_out",
+              "timing_out",
+              "canceled",
+              "canceling",
+              "skipped",
+              "broken",
+              "expired",
+              "limited"
+            ]
+          },
+          "async": {
+            "type": "boolean"
+          },
+          "build_url": {
+            "type": "string"
+          },
+          "web_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "unblocked_by": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "unblocked_at": {
+            "type": "string"
+          },
+          "unblockable": {
+            "type": "boolean"
+          },
+          "unblock_url": {
+            "type": "string"
+          },
+          "log_url": {
+            "type": "string"
+          },
+          "raw_log_url": {
+            "type": "string"
+          },
+          "artifact_url": {
+            "type": "string"
+          },
+          "artifacts_url": {
+            "type": "string"
+          },
+          "script_path": {
+            "type": "string"
+          },
+          "command": {
+            "type": "string",
+            "nullable": true
+          },
+          "soft_failed": {
+            "type": "boolean"
+          },
+          "exit_status": {
+            "type": "integer",
+            "nullable": true
+          },
+          "signal": {
+            "type": "string",
+            "nullable": true
+          },
+          "signal_reason": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "agent_stop",
+              "cancel",
+              "process_run_error",
+              "agent_refused",
+              "signature_rejected",
+              "stack_error",
+              "agent_incompatible"
+            ]
+          },
+          "broken_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "promised_exit_status": {
+            "type": "integer"
+          },
+          "promised_exit_status_at": {
+            "type": "string"
+          },
+          "artifact_paths": {
+            "type": "string",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "scheduled_at": {
+            "type": "string"
+          },
+          "runnable_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "concurrency_wait_time_ms": {
+            "type": "integer",
+            "nullable": true
+          },
+          "started_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "finished_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "triggered_build": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BuildReference"
+              }
+            ]
+          },
+          "trigger_failed_reason": {
+            "type": "string",
+            "nullable": true
+          },
+          "expired_at": {
+            "type": "string",
+            "nullable": true
+          },
+          "retried": {
+            "type": "boolean"
+          },
+          "retried_in_job_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "retries_count": {
+            "type": "integer",
+            "nullable": true
+          },
+          "retry_source": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RetrySource"
+              }
+            ]
+          },
+          "retry_type": {
+            "type": "string",
+            "nullable": true
+          },
+          "parallel_group_index": {
+            "type": "integer",
+            "nullable": true
+          },
+          "parallel_group_total": {
+            "type": "integer",
+            "nullable": true
+          },
+          "matrix": {
+            "type": "object",
+            "additionalProperties": true,
+            "nullable": true
+          },
+          "agent": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Agent"
+              }
+            ]
+          },
+          "retried_by": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/User"
+              }
+            ]
+          },
+          "cluster_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "cluster_url": {
+            "type": "string",
+            "nullable": true
+          },
+          "cluster_queue_id": {
+            "type": "string",
+            "nullable": true
+          },
+          "cluster_queue_url": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "state",
+          "web_url"
+        ]
+      },
+      "JobList": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            }
+          },
+          "links": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CursorLinks"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "links"
+        ]
+      },
+      "JobPriority": {
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "number"
+        ]
+      },
+      "JobStateCounts": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "states": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "total",
+          "states"
+        ]
+      },
+      "JobStep": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "signature": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/StepSignature"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "signature"
+        ]
+      },
+      "MergeQueue": {
+        "type": "object",
+        "properties": {
+          "base_branch": {
+            "type": "string"
+          }
+        }
       },
       "Organization": {
         "type": "object",
@@ -1287,6 +2220,43 @@
           "created_by"
         ]
       },
+      "RetrySource": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "string"
+          },
+          "retry_type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "job_id",
+          "retry_type"
+        ]
+      },
+      "StepSignature": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          },
+          "algorithm": {
+            "type": "string"
+          },
+          "signed_fields": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "value",
+          "algorithm",
+          "signed_fields"
+        ]
+      },
       "TriggerStepBuild": {
         "type": "object",
         "properties": {
@@ -1345,8 +2315,24 @@
       }
     },
     "parameters": {
+      "build.number": {
+        "name": "build.number",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
       "cluster.id": {
         "name": "cluster.id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "job.id": {
+        "name": "job.id",
         "in": "path",
         "required": true,
         "schema": {

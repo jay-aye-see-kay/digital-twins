@@ -20,6 +20,42 @@ type Handler interface {
 	//
 	// DELETE /v2/access-token
 	AccessTokenRevokeCurrentToken(ctx context.Context) error
+	// BuildsCancelBuild implements builds/cancel-build operation.
+	//
+	// Cancel a build.
+	//
+	// PUT /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/cancel
+	BuildsCancelBuild(ctx context.Context, params BuildsCancelBuildParams) (*Build, error)
+	// BuildsCreateBuild implements builds/create-build operation.
+	//
+	// Create a build.
+	//
+	// POST /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds
+	BuildsCreateBuild(ctx context.Context, params BuildsCreateBuildParams) (*Build, error)
+	// BuildsGetBuild implements builds/get-build operation.
+	//
+	// Get a build.
+	//
+	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}
+	BuildsGetBuild(ctx context.Context, params BuildsGetBuildParams) (*Build, error)
+	// BuildsListBuilds implements builds/list-builds operation.
+	//
+	// List all builds.
+	//
+	// GET /v2/builds
+	BuildsListBuilds(ctx context.Context) ([]Build, error)
+	// BuildsListBuildsForOrganization implements builds/list-builds-for-organization operation.
+	//
+	// List builds for an organization.
+	//
+	// GET /v2/organizations/{org.slug}/builds
+	BuildsListBuildsForOrganization(ctx context.Context, params BuildsListBuildsForOrganizationParams) ([]Build, error)
+	// BuildsListBuildsForPipeline implements builds/list-builds-for-pipeline operation.
+	//
+	// List builds for a pipeline.
+	//
+	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds
+	BuildsListBuildsForPipeline(ctx context.Context, params BuildsListBuildsForPipelineParams) ([]Build, error)
 	// ClustersGetCluster implements clusters/get-cluster operation.
 	//
 	// Get a cluster.
@@ -32,6 +68,24 @@ type Handler interface {
 	//
 	// GET /v2/organizations/{org.slug}/clusters
 	ClustersListClusters(ctx context.Context, params ClustersListClustersParams) ([]Cluster, error)
+	// JobsGetJob implements jobs/get-job operation.
+	//
+	// Get a job.
+	//
+	// GET /v2/organizations/{org.slug}/jobs/{job.id}
+	JobsGetJob(ctx context.Context, params JobsGetJobParams) (*Job, error)
+	// JobsGetJobInBuild implements jobs/get-job-in-build operation.
+	//
+	// Get a job.
+	//
+	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs/{job.id}
+	JobsGetJobInBuild(ctx context.Context, params JobsGetJobInBuildParams) (*Job, error)
+	// JobsListJobs implements jobs/list-jobs operation.
+	//
+	// List jobs.
+	//
+	// GET /v2/organizations/{org.slug}/pipelines/{pipeline.slug}/builds/{build.number}/jobs
+	JobsListJobs(ctx context.Context, params JobsListJobsParams) (*JobList, error)
 	// OrganizationsGetOrganization implements organizations/get-organization operation.
 	//
 	// Get an organization.

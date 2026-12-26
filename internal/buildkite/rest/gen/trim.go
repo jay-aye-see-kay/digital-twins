@@ -59,13 +59,15 @@ func readServed(file string, ops []restdesc.Operation) ([]string, error) {
 //   - defaults. The decoder would fill them in, so the check of an
 //     answer (rep.go) couldn't tell what was left out of one.
 //
-// One schema changes: an agent's job is never null (agentJob).
+// Two schemas change: an agent's job is never null (agentJob), and a number in a path is
+// a text (pathText).
 func trim(data []byte, served []string) ([]byte, error) {
 	spec, err := ogen.Parse(data)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", restdesc.ErrInvalid, err)
 	}
 	agentJob(spec)
+	pathText(spec)
 	out := &ogen.Spec{OpenAPI: spec.OpenAPI, Info: ogen.Info{Title: spec.Info.Title, Version: spec.Info.Version}, Paths: ogen.Paths{}}
 	keep := &reached{from: spec.Components, to: &ogen.Components{Schemas: map[string]*ogen.Schema{}, Parameters: map[string]*ogen.Parameter{}}}
 	for _, path := range slices.Sorted(maps.Keys(spec.Paths)) {
@@ -108,6 +110,16 @@ func agentJob(spec *ogen.Spec) {
 	for i, p := range spec.Components.Schemas["Agent"].Properties {
 		if p.Name == "job" && len(p.Schema.AllOf) == 1 {
 			spec.Components.Schemas["Agent"].Properties[i].Schema = p.Schema.AllOf[0]
+		}
+	}
+}
+
+// pathText makes a parameter of a path the text that was asked for. ogen would answer
+// for one that isn't a number, and a build nobody has is a 404, whatever it is called.
+func pathText(spec *ogen.Spec) {
+	for _, p := range spec.Components.Parameters {
+		if p.In == "path" {
+			p.Schema = &ogen.Schema{Type: "string"}
 		}
 	}
 }

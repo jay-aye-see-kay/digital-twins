@@ -19,7 +19,7 @@ The gh CLI is a consumer the twin is checked against (`TestGhCLI`, `TestGhDiffer
 2. Regenerate the queries gh sends: start a twin as `scripts/gh-queries.sh`'s header says, and run it. It talks only to the twin.
 3. Run the tests and update what the new gh changed (as card 104 did for advanced search). A command that now differs from its recording against real GitHub is declared in `declaredGhDiffs` with its cause; the recording is not edited, and is re-recorded when the test org is available ([fidelity](fidelity.md)).
 
-npm is another consumer the twin is checked against (`TestNPM…` in `internal/github/registry/npm` and `internal/server`), pinned with its node the same way: `Pin` and `NodePin` in `internal/github/registry/npm/npmtest`. The flake has nixpkgs' `nodejs`, whose npm comes with it. To re-pin:
+npm is another consumer the twin is checked against (`TestNPM…` in `internal/github/registry/npm`, `internal/server` and `internal/npmdoc/npmtest`), pinned with its node the same way: `Pin` and `NodePin` in `internal/npmdoc/npmtest`. The flake has nixpkgs' `nodejs`, whose npm comes with it. To re-pin:
 
 1. In `nix develop`, run `npm --version` and `node --version`, and set both.
 2. Take the body of a publish again, which the tests compare with what npm sends: `TWIN_NPM_CAPTURE=$PWD/internal/github/registry/npm/testdata/publish.body mise run t -- ./internal/github/registry/npm -run 'TestNPMPublishes$'`. It talks only to the twin.

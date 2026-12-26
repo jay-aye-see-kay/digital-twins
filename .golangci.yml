@@ -141,6 +141,19 @@ linters:
             - pkg: github.com/jay-aye-see-kay/digital-twins
               desc: Buildkite's twin stands on the engine alone; what it shares with GitHub's belongs there
 
+        # What npm's protocol says is for GitHub's twin and for npm's, so it is
+        # neither's (docs/npm.md#npms-documents).
+        npmdoc:
+          list-mode: lax
+          files:
+            - "**/internal/npmdoc/**"
+          allow:
+            - github.com/jay-aye-see-kay/digital-twins/internal/blob
+            - github.com/jay-aye-see-kay/digital-twins/internal/npmdoc
+          deny:
+            - pkg: github.com/jay-aye-see-kay/digital-twins
+              desc: npm's documents import no twin; a registry's rules and words are its twin's
+
         github:
           files:
             - $all
@@ -203,6 +216,9 @@ linters:
       # misspelt one doesn't fit its schema (rep.go), so no constant is needed.
       - path: internal/buildkite/rest/service.*\.go$
         linters: [goconst]
+      # A build's jobs in a row, by their states: "waiting waiting".
+      - path: internal/buildkite/(jobs|server)/.*_test\.go$
+        linters: [dupword]
       # Tests use fixture tokens such as "alice-token" for the twin's
       # token_issued events. They are not credentials.
       - path: _test\.go$

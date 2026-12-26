@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain/pkgtest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
 // edit is a publish with something of its manifest replaced.
@@ -40,7 +41,7 @@ func TestNPMPublishRefusals(t *testing.T) { //nolint:funlen // a table
 	tarball := func(r blob.Ref) pkgdomain.NPMVersionPublished {
 		return with(func(p *pkgdomain.NPMVersionPublished) { p.Tarball = r })
 	}
-	dist := pkgdomain.NewDistHash()
+	dist := npmdoc.NewDistHash()
 	_, _ = dist.Write(good.Tarball.Data)
 	sums := dist.Dist()
 	unknown := digest.FromString("large")
@@ -164,22 +165,6 @@ func TestNPMTags(t *testing.T) {
 	w.do("alice", set("beta", "1.0.0"))                      // as it is
 	w.do("alice", unset("beta"))
 	refused("alice", unset("beta"), eventlog.ErrReference)
-}
-
-// What node-semver's validRange (7.8) says of each, but for the last three, which
-// npm-package-arg refuses.
-func TestValidDistTag(t *testing.T) {
-	t.Parallel()
-	for _, tag := range []string{"latest", "next", "beta-1", "v", "version", "1st", "1.0.0.0", "01", "v1.x-rc", "1.2.03", "xx", "~", "-1", "1-beta"} {
-		if !pkgdomain.ValidDistTag(tag) {
-			t.Errorf("%q isn't a tag", tag)
-		}
-	}
-	for _, tag := range []string{"1", "v1.4", "1.x", "x", "X", "*", "1.2.3", "v1.2.3-beta.1", "~1", "~v1.2", "vv1", "", "a b", "a/b", "^1"} {
-		if pkgdomain.ValidDistTag(tag) {
-			t.Errorf("%q is a tag", tag)
-		}
-	}
 }
 
 func TestNPMSourceRepo(t *testing.T) {

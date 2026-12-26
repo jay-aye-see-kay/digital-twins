@@ -1,0 +1,322 @@
+package buildproj
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+)
+
+// Build is a build.
+type Build struct {
+	ID, PipelineID int64
+	UUID           string
+	Number         int
+	Commit, Branch string
+	Message        *string // nil if none was given
+	Source         string
+	Creator        orgproj.User
+	Env, MetaData  map[string]string
+	CancelReason   *string // nil unless it was cancelled
+
+	State jobs.BuildState
+	REST  string // its state as REST has it
+
+	CreatedAt time.Time
+	// StartedAt, FailingAt and FinishedAt are nil until then.
+	StartedAt, FailingAt, FinishedAt *time.Time
+}
+
+// Job is a job of a build.
+type Job struct {
+	ID, BuildID    int64
+	UUID, StepUUID string
+	Kind           steps.Kind
+	// Key, Label, Command, ArtifactPaths and SkipReason are nil where the step has
+	// none.
+	Key, Label, Command, ArtifactPaths, SkipReason *string
+	Agents                                         []string
+	Priority                                       int
+	Cluster, Queue                                 *string // their UUIDs
+
+	State       jobs.State
+	REST        string // its state as REST has it
+	SoftFailed  bool
+	Unblockable bool
+
+	// Taken is that an agent has or had it.
+	Taken                bool
+	ExitStatus           *int
+	Signal, SignalReason *string
+
+	CreatedAt                         time.Time
+	RunnableAt, StartedAt, FinishedAt *time.Time
+}
+
+// Filter is what a list of builds is narrowed by. What is empty asks for nothing.
+type Filter struct {
+	Pipeline int64
+	// Branches may have a * for any text. Of each of these lists, any one will do.
+	Branches, Commits, States []string
+	Creator                   string // a user's UUID
+	// CreatedFrom and FinishedFrom are the first times that will do, and CreatedTo the
+	// first that won't.
+	CreatedFrom, CreatedTo, FinishedFrom *time.Time
+	MetaData                             map[string]string
+	// AtWork leaves out a build whose every command is for a queue that is paused.
+	AtWork bool
+}
+
+// Reader reads the projection. Every read is of the state at the clock's now.
+type Reader struct{ p *projection.Projection }
+
+// NewReader reads p.
+func NewReader(p *projection.Projection) *Reader { return &Reader{p: p} }
+
+// conditions are a statement's, and what they are asked with.
+type conditions struct {
+	where []string
+	args  []any
+}
+
+func (c *conditions) and(condition string, args ...any) {
+	c.where, c.args = append(c.where, condition), append(c.args, args...)
+}
+
+// either asks that a column has one of some values, if there are any. With patterns,
+// one with a * in it is a pattern.
+func (c *conditions) either(column string, values []string, patterns bool) {
+	if len(values) == 0 {
+		return
+	}
+	one, args := make([]string, len(values)), make([]any, len(values))
+	for i, v := range values {
+		one[i], args[i] = column+` = ?`, v
+		if patterns && strings.Contains(v, "*") {
+			// ? and [ are special to GLOB too.
+			one[i], args[i] = column+` GLOB ?`, strings.NewReplacer("[", "[[]", "?", "[?]").Replace(v)
+		}
+	}
+	c.and(strings.Join(one, ` OR `), args...)
+}
+
+// whole is a bound as whole seconds, which every time kept is: a part of one is rounded
+// up, so that the same builds are on each side of it. The last second that can be kept,
+// of the year 9999, stays.
+func whole(t time.Time) time.Time {
+	if up := t.Add(time.Second - 1).Truncate(time.Second); up.UTC().Year() <= 9999 {
+		return up
+	}
+	return t
+}
+
+// Builds are an organisation's, the newest first.
+func (r *Reader) Builds(ctx context.Context, organization int64, f Filter, page projection.PageArgs) (projection.Paged[Build], error) {
+	c := conditions{[]string{`b.organization_id = ?`}, []any{organization}}
+	if f.Pipeline != 0 {
+		c.and(`b.pipeline_id = ?`, f.Pipeline)
+	}
+	c.either(`b.branch`, f.Branches, true)
+	c.either(`b.sha`, f.Commits, false)
+	c.either(`b.state`, f.States, false)
+	if f.Creator != "" {
+		c.and(`u.uuid = ?`, f.Creator)
+	}
+	for _, bound := range []struct {
+		condition string
+		at        *time.Time
+	}{{`b.created_at >= ?`, f.CreatedFrom}, {`b.created_at < ?`, f.CreatedTo}, {`b.finished_at >= ?`, f.FinishedFrom}} {
+		if bound.at != nil {
+			c.and(bound.condition, projection.FormatTime(whole(*bound.at)))
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(f.MetaData)) {
+		c.and(`EXISTS (SELECT 1 FROM json_each(b.meta_data) m WHERE m.key = ? AND m.value = ?)`, key, f.MetaData[key])
+	}
+	if f.AtWork {
+		c.and(`NOT EXISTS (SELECT 1 FROM jobs j WHERE j.build_id = b.id AND j.kind = 'command')
+			OR EXISTS (SELECT 1 FROM jobs j LEFT JOIN queues q ON q.id = j.queue_id WHERE j.build_id = b.id AND j.kind = 'command' AND q.paused_at IS NULL)`)
+	}
+	return r.builds(ctx, c, page)
+}
+
+// Build is a pipeline's build with a number, or orgproj.ErrNotFound.
+func (r *Reader) Build(ctx context.Context, pipeline int64, number int) (Build, error) {
+	return only(r.builds(ctx, conditions{[]string{`b.pipeline_id = ?`, `b.number = ?`}, []any{pipeline, number}}, projection.PageArgs{Size: 1}))
+}
+
+// ByID is the build with an ID, which is its event's sequence number.
+func (r *Reader) ByID(ctx context.Context, id int64) (Build, error) {
+	return only(r.builds(ctx, conditions{[]string{`b.id = ?`}, []any{id}}, projection.PageArgs{Size: 1}))
+}
+
+func (r *Reader) builds(ctx context.Context, c conditions, page projection.PageArgs) (projection.Paged[Build], error) {
+	return list(ctx, r, projection.Spec[Build]{
+		Select: `b.id, b.uuid, b.pipeline_id, b.number, b.sha, b.branch, b.message, b.source, b.env, b.meta_data, b.cancel_reason, b.state, b.rest_state,
+			b.created_at, b.started_at, b.failing_at, b.finished_at, ` + orgproj.UserColumns,
+		From:  `FROM builds b JOIN users u ON u.id = b.creator_id`,
+		Where: c.where, Args: c.args, ID: `b.id`, Descending: true, Page: page,
+		Scan: func(scan func(dest ...any) error) (Build, error) {
+			var (
+				b             Build
+				env, metaData string
+			)
+			if err := scan(slices.Concat([]any{
+				&b.ID, &b.UUID, &b.PipelineID, &b.Number, &b.Commit, &b.Branch, &b.Message, &b.Source, &env, &metaData, &b.CancelReason, &b.State, &b.REST,
+				orgproj.Time(&b.CreatedAt), pipeproj.MaybeTime(&b.StartedAt), pipeproj.MaybeTime(&b.FailingAt), pipeproj.MaybeTime(&b.FinishedAt),
+			}, orgproj.UserScan(&b.Creator))...); err != nil {
+				return b, err
+			}
+			if err := errors.Join(json.Unmarshal([]byte(env), &b.Env), json.Unmarshal([]byte(metaData), &b.MetaData)); err != nil {
+				return b, fmt.Errorf("%w: a build: %w", projection.ErrDatabase, err)
+			}
+			return b, nil
+		},
+	})
+}
+
+const (
+	jobColumns = `j.id, j.uuid, j.build_id, j.step_uuid, j.kind, j.step_key, j.label, j.command, j.agents, j.artifact_paths, j.priority, j.skip_reason,
+		c.uuid, q.uuid, j.state, j.rest_state, j.soft_failed, j.unblockable, j.accepted_at IS NOT NULL, j.exit_status, j.signal, j.signal_reason,
+		j.created_at, j.runnable_at, j.started_at, j.finished_at`
+	fromJobs = `FROM jobs j LEFT JOIN clusters c ON c.id = j.cluster_id LEFT JOIN queues q ON q.id = j.queue_id`
+)
+
+func scanJob(scan func(dest ...any) error) (Job, error) {
+	var (
+		j      Job
+		agents string
+	)
+	if err := scan(&j.ID, &j.UUID, &j.BuildID, &j.StepUUID, &j.Kind, &j.Key, &j.Label, &j.Command, &agents, &j.ArtifactPaths, &j.Priority, &j.SkipReason,
+		&j.Cluster, &j.Queue, &j.State, &j.REST, &j.SoftFailed, &j.Unblockable, &j.Taken, &j.ExitStatus, &j.Signal, &j.SignalReason,
+		orgproj.Time(&j.CreatedAt), pipeproj.MaybeTime(&j.RunnableAt), pipeproj.MaybeTime(&j.StartedAt), pipeproj.MaybeTime(&j.FinishedAt)); err != nil {
+		return j, err
+	}
+	if err := json.Unmarshal([]byte(agents), &j.Agents); err != nil {
+		return j, fmt.Errorf("%w: a job: %w", projection.ErrDatabase, err)
+	}
+	return j, nil
+}
+
+// JobsOf are the jobs of some builds, by the build's ID, each build's in its order.
+// With atWork, those for a queue that is paused are left out.
+func (r *Reader) JobsOf(ctx context.Context, builds []int64, atWork bool) (map[int64][]Job, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("jobs: %w", err)
+	}
+	paused := ``
+	if atWork {
+		paused = ` AND q.paused_at IS NULL`
+	}
+	all, err := projection.QueryAll(ctx, db, func(r *sql.Rows) (Job, error) { return scanJob(r.Scan) },
+		`SELECT `+jobColumns+` `+fromJobs+` WHERE j.build_id IN (SELECT value FROM json_each(?))`+paused+` ORDER BY j.build_id, j.number`, pipeproj.IDs(builds))
+	if err != nil {
+		return nil, fmt.Errorf("jobs: %w", err)
+	}
+	out := make(map[int64][]Job, len(builds))
+	for _, j := range all {
+		out[j.BuildID] = append(out[j.BuildID], j)
+	}
+	return out, nil
+}
+
+// JobFilter is what a list of jobs is narrowed by. What is empty asks for nothing.
+type JobFilter struct {
+	States []string // as REST has them
+	Key    string   // its step's
+}
+
+// Jobs are a build's, in its order.
+func (r *Reader) Jobs(ctx context.Context, build int64, f JobFilter, page projection.PageArgs) (projection.Paged[Job], error) {
+	c := conditions{[]string{`j.build_id = ?`}, []any{build}}
+	c.either(`j.rest_state`, f.States, false)
+	if f.Key != "" {
+		c.and(`j.step_key = ?`, f.Key)
+	}
+	return list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: c.where, Args: c.args, ID: `j.id`, Page: page, Scan: scanJob})
+}
+
+// Job is an organisation's job with a UUID, or orgproj.ErrNotFound.
+func (r *Reader) Job(ctx context.Context, organization int64, uuid string) (Job, error) {
+	return only(list(ctx, r, projection.Spec[Job]{
+		Select: jobColumns, From: fromJobs + ` JOIN builds b ON b.id = j.build_id`, Where: []string{`b.organization_id = ?`, `j.uuid = ?`}, Args: []any{organization, uuid},
+		ID: `j.id`, Page: projection.PageArgs{Size: 1}, Scan: scanJob,
+	}))
+}
+
+// Counts are how much a pipeline has to do.
+type Counts struct{ ScheduledBuilds, RunningBuilds, ScheduledJobs, RunningJobs int }
+
+// Counts are those of some pipelines, by their IDs. One with nothing to do isn't there.
+func (r *Reader) Counts(ctx context.Context, pipelines []int64) (map[int64]Counts, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("counts: %w", err)
+	}
+	out := map[int64]Counts{}
+	_, err = projection.QueryAll(ctx, db, func(r *sql.Rows) (int64, error) {
+		var (
+			id int64
+			c  Counts
+		)
+		err := r.Scan(&id, &c.ScheduledBuilds, &c.RunningBuilds, &c.ScheduledJobs, &c.RunningJobs)
+		out[id] = c
+		return id, err //nolint:wrapcheck // QueryAll wraps it
+	}, `SELECT pipeline_id, sum(state = 'scheduled'), sum(state IN ('running', 'failing')), sum(scheduled_jobs), sum(running_jobs) FROM builds
+		WHERE pipeline_id IN (SELECT value FROM json_each(?)) AND state IN ('scheduled', 'running', 'failing') GROUP BY pipeline_id`, pipeproj.IDs(pipelines))
+	if err != nil {
+		return nil, fmt.Errorf("counts: %w", err)
+	}
+	return out, nil
+}
+
+// StatesOf are the states, as REST has them, of a pipeline's builds of a branch.
+func (r *Reader) StatesOf(ctx context.Context, pipeline int64, branch string) ([]string, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("earlier builds: %w", err)
+	}
+	out, err := projection.QueryAll(ctx, db, func(r *sql.Rows) (string, error) {
+		var state string
+		return state, r.Scan(&state)
+	}, `SELECT DISTINCT rest_state FROM builds WHERE pipeline_id = ? AND branch = ?`, pipeline, branch)
+	if err != nil {
+		return nil, fmt.Errorf("earlier builds: %w", err)
+	}
+	return out, nil
+}
+
+func list[T any](ctx context.Context, r *Reader, s projection.Spec[T]) (projection.Paged[T], error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return projection.Paged[T]{}, fmt.Errorf("list: %w", err)
+	}
+	got, err := projection.Paginate(ctx, db, s)
+	if err != nil {
+		return got, fmt.Errorf("list: %w", err)
+	}
+	return got, nil
+}
+
+func only[T any](got projection.Paged[T], err error) (T, error) {
+	var none T
+	if err != nil {
+		return none, err
+	}
+	if len(got.Items) == 0 {
+		return none, orgproj.ErrNotFound
+	}
+	return got.Items[0], nil
+}

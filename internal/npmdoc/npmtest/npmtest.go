@@ -1,4 +1,4 @@
-// Package npmtest is npm's own client as a consumer of the twin's npm registry,
+// Package npmtest is npm's own client as a consumer of a twin's npm registry,
 // for the tests of any package: the npm and node of the flake's dev shell, at the
 // versions pinned here, with everything but the twin closed to them.
 package npmtest
@@ -17,7 +17,7 @@ import (
 // The versions the flake gives (nixpkgs' nodejs, locked in flake.lock, which has
 // npm in it). Another npm sends other requests, so after `nix flake update`, if
 // the tests say they differ: set both, take testdata/publish.body again
-// (TWIN_NPM_CAPTURE, in the npm package's client_test.go), and fix what the new
+// (TWIN_NPM_CAPTURE, in internal/github/registry/npm's client_test.go), and fix what the new
 // npm changed (docs/tools-and-shipping.md).
 const (
 	Pin     = "11.19.1"
@@ -43,15 +43,15 @@ var problem = sync.OnceValue(func() string { //nolint:gochecknoglobals // one an
 			return fmt.Sprintf("%s --version: %v", path, err)
 		}
 		if got := strings.TrimPrefix(strings.TrimSpace(string(out)), "v"); got != tool.pin {
-			return fmt.Sprintf("%s is %s, but the tests are for %s %s: after `nix flake update`, re-pin Pin and NodePin in internal/github/registry/npm/npmtest, take internal/github/registry/npm/testdata/publish.body again with TWIN_NPM_CAPTURE and fix what changed (docs/tools-and-shipping.md)",
+			return fmt.Sprintf("%s is %s, but the tests are for %s %s: after `nix flake update`, re-pin Pin and NodePin in internal/npmdoc/npmtest, take internal/github/registry/npm/testdata/publish.body again with TWIN_NPM_CAPTURE and fix what changed (docs/tools-and-shipping.md)",
 				path, got, tool.name, tool.pin)
 		}
 	}
 	return ""
 })
 
-// Client is a directory with a package.json and an .npmrc as GitHub's guide has
-// it, for the twin's registry and a token.
+// Client is a directory with a package.json and an .npmrc, for the twin's registry
+// and a token.
 type Client struct {
 	Dir string
 
@@ -59,10 +59,12 @@ type Client struct {
 	env []string
 }
 
-// New is a client of the registry at url for @acme's packages, with a token, or
-// none for "". The test is skipped where the pinned npm isn't on PATH, or fails if
+// New is a client of the registry at url, with a token, or none for "". The registry
+// is for the packages of the scopes named ("@acme"), as GitHub's guide has it, and
+// any other package is asked of nobody; or, if none is named, it is for every one, as
+// npm's own is. The test is skipped where the pinned npm isn't on PATH, or fails if
 // TWIN_GH_REQUIRED is set, as `mise run check` and `verify` do for every tool.
-func New(tb testing.TB, url, token string) Client {
+func New(tb testing.TB, url, token string, scopes ...string) Client {
 	tb.Helper()
 	if why := problem(); why != "" {
 		if os.Getenv("TWIN_GH_REQUIRED") != "" {
@@ -78,11 +80,17 @@ func New(tb testing.TB, url, token string) Client {
 		// npm waits in real time before it tries again.
 		"npm_config_fetch_retry_mintimeout=1", "npm_config_fetch_retry_maxtimeout=1",
 	}}
-	npmrc := "registry=" + closed + "\n@acme:registry=" + url + "/\n"
-	if token != "" {
-		npmrc += strings.TrimPrefix(url, "http:") + "/:_authToken=" + token + "\n"
+	npmrc := []string{"registry=" + url + "/"}
+	if len(scopes) > 0 {
+		npmrc[0] = "registry=" + closed
 	}
-	c.Write(".npmrc", npmrc)
+	for _, scope := range scopes {
+		npmrc = append(npmrc, scope+":registry="+url+"/")
+	}
+	if token != "" {
+		npmrc = append(npmrc, strings.TrimPrefix(url, "http:")+"/:_authToken="+token)
+	}
+	c.Write(".npmrc", strings.Join(npmrc, "\n")+"\n")
 	c.Write("package.json", `{"name":"consumer","version":"1.0.0"}`)
 	return c
 }
