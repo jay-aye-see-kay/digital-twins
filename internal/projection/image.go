@@ -22,6 +22,8 @@ type Image struct {
 	db      []byte
 	applied int64
 	schema  string
+	// reuse is whether the databases made from it are used again (Reusing).
+	reuse bool
 }
 
 // Applied is the sequence number of the last event the image has, 0 for none.
@@ -34,8 +36,8 @@ type serializer interface {
 	Deserialize(buf []byte) error
 }
 
-// raw runs fn on the database's one connection, below the statements it keeps.
-func raw(ctx context.Context, db *sql.DB, fn func(serializer) error) error {
+// onConn runs fn on the database's one connection.
+func onConn(ctx context.Context, db *sql.DB, fn func(*stmtConn) error) error {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("%w: connection: %w", ErrDatabase, err)
@@ -45,16 +47,26 @@ func raw(ctx context.Context, db *sql.DB, fn func(serializer) error) error {
 		if !ok {
 			return fmt.Errorf("%w: connection %T", ErrDriver, dc)
 		}
+		return fn(sc)
+	})
+	if cerr := conn.Close(); cerr != nil {
+		err = errors.Join(err, fmt.Errorf("%w: release the connection: %w", ErrDatabase, cerr))
+	}
+	return err
+}
+
+// raw runs fn on the database's one connection, below the statements it keeps.
+func raw(ctx context.Context, db *sql.DB, fn func(serializer) error) error {
+	return onConn(ctx, db, func(sc *stmtConn) error {
+		if err := sc.settle(ctx); err != nil {
+			return err
+		}
 		s, ok := sc.inner.(serializer)
 		if !ok {
 			return fmt.Errorf("%w: connection %T can't serialise", ErrDriver, sc.inner)
 		}
 		return fn(s)
 	})
-	if cerr := conn.Close(); cerr != nil {
-		err = errors.Join(err, fmt.Errorf("%w: release the connection: %w", ErrDatabase, cerr))
-	}
-	return err
 }
 
 // schemaText is the modules' whole schema, which an image must have been made
@@ -106,7 +118,11 @@ func FromImage(img *Image, modules ...Module) (*Projection, error) {
 	if img == nil || len(img.db) == 0 || img.schema != p.schemaText() {
 		return nil, fmt.Errorf("%w: the modules' schema isn't the image's", ErrImage)
 	}
-	db, err := p.restore(context.Background(), img)
+	open := p.restore
+	if img.reuse {
+		open = p.reused
+	}
+	db, err := open(context.Background(), img)
 	if err != nil {
 		return nil, err
 	}

@@ -104,6 +104,7 @@ type Projection struct {
 	// readClock what it wrote to temp.read_clock in db ("" for nothing yet).
 	readAt    time.Time
 	readClock string
+	again     bool // Reused
 }
 
 var _ eventlog.Observer = (*Projection)(nil)
@@ -145,12 +146,7 @@ func (p *Projection) connect() *sql.DB {
 	// one, which never expires. That also serialises every statement, which is
 	// the single-writer rule. Rows must be fully read (and closed) before the
 	// next statement runs. The connection keeps the statements it runs (conn.go).
-	db := openDB("file::memory:?_pragma=foreign_keys(1)", p.slot)
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
-	db.SetConnMaxLifetime(0)
-	db.SetConnMaxIdleTime(0)
-	return db
+	return oneConn(openDB("file::memory:?_pragma=foreign_keys(1)", p.slot))
 }
 
 // readClockSchema makes the read clock: the moment the current read is made

@@ -13,8 +13,10 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
@@ -153,6 +155,66 @@ func TestACopyIsAFreshLoad(t *testing.T) {
 	}
 	writes(t, second)
 	alike(t, "a second copy, after the writes", second, fresh)
+}
+
+// TestAReusedCopyIsAFreshLoad: twins made one after another from a reusing image
+// have one database, and each is the twin a fresh load makes, whatever the one
+// before it did: the same writes, one that left it broken, and nothing.
+func TestAReusedCopyIsAFreshLoad(t *testing.T) {
+	t.Parallel()
+	seed := world.BaseJSONL()
+	img, err := stepTwin(t, baseNow(), Config{Seed: bytes.NewReader(seed)}).Image()
+	if err != nil {
+		t.Fatal(err)
+	}
+	img = img.Reusing()
+	asMade := stepTwin(t, baseNow(), Config{Seed: bytes.NewReader(seed)})
+	written := stepTwin(t, baseNow(), Config{Seed: bytes.NewReader(seed)})
+	writes(t, written)
+	uses := []func(*Twin){
+		func(tw *Twin) {
+			writes(t, tw)
+			alike(t, "after the writes", tw, written)
+		},
+		func(tw *Twin) {
+			writes(t, tw)
+			// An event the projection isn't expecting breaks a tick, and one
+			// whose repository isn't there breaks it half way.
+			ev := tw.log.Events()[0]
+			if err := tw.proj.Observe(ev); !errors.Is(err, projection.ErrOutOfOrder) {
+				t.Errorf("an event again: %v", err)
+			}
+			ev.Seq, ev.Payload = tw.proj.Applied()+1, orgdomain.RepoArchived{Repo: "acme/nowhere"}
+			if err := tw.proj.Observe(ev); !errors.Is(err, projection.ErrApply) {
+				t.Errorf("an event of no repository: %v", err)
+			}
+			alike(t, "after a broken tick", tw, written)
+		},
+		func(*Twin) {},
+	}
+	reused := 0
+	for i := range 2 * len(uses) {
+		clk, err := clock.NewStep(baseNow(), time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tw, err := New(Config{Clock: clk, Rand: rng.New(7), From: img})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tw.proj.Reused() {
+			reused++
+		}
+		alike(t, fmt.Sprintf("twin %d as made", i+1), tw, asMade)
+		uses[i%len(uses)](tw)
+		if err := tw.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+	// Only this test has the image, so only the bound could take one away.
+	if reused != 2*len(uses)-1 {
+		t.Errorf("%d twins had the database of the one before, want %d", reused, 2*len(uses)-1)
+	}
 }
 
 // TestAnImageOfAUsedTwin: an image taken after writes, with an event still

@@ -82,6 +82,16 @@ func (t *Twin) Image() (*Image, error) {
 	return img, nil
 }
 
+// Reusing is the image with its twins' databases used again: closing a twin
+// puts its database back as the image has it, for the next twin to start from
+// (projection.Image.Reusing). It is for tests, which close their twins; what
+// one wrote no later one sees, and the twins are the image's in every answer.
+func (i *Image) Reusing() *Image {
+	out := *i
+	out.proj = i.proj.Reusing()
+	return &out
+}
+
 // fits says whether a twin of cfg can start from the image: nil if there is
 // none.
 func (i *Image) fits(cfg Config) error {
