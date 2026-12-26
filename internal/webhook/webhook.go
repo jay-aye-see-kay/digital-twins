@@ -5,8 +5,12 @@
 // in the tick of the event that causes it, payload included, and keeps it
 // frozen: a pure function of the log, the origin the payloads' URLs have, and
 // where the load of the log ended. What the consumer answered comes from outside, so
-// that is an event (internal/eventlog/hookdomain), which the Outbox puts with
-// its delivery. The Sender posts one, and touches nothing of the twin's.
+// that is an event (internal/eventlog/hookdomain).
+//
+// How a delivery is kept, sent, recorded and waited for is any twin's
+// (internal/engine/outbox). What is here is what of it is GitHub's: which events
+// owe which webhook events to whom, the request and its signatures, GitHub's words
+// for an outcome, and redelivery, which is all that a failure leads to.
 //
 // The catalogue says what each event type owes (catalogue.go): a family per
 // webhook event, in its own file, and the types no webhook announces, which the
@@ -21,10 +25,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
@@ -35,13 +40,11 @@ var (
 	// once, or doesn't fit the table of webhook events. It is a mistake in the
 	// code, not in an event.
 	ErrCatalogue = errors.New("webhook catalogue")
-	// ErrRule means a rule of the catalogue was given what it can't use, or
-	// owes more deliveries than one event can have. It breaks the twin, as a
-	// failed tick does.
-	ErrRule = errors.New("webhook rule")
-	// ErrAttempt means an attempt is recorded at a delivery that there isn't, or
-	// that wasn't to be sent. It fails the load of a log that has one.
-	ErrAttempt = errors.New("attempt at a webhook delivery")
+	// ErrRule means a rule of the catalogue was given what it can't use, or is the
+	// outbox's own. It breaks the twin, as a failed tick does.
+	ErrRule = outbox.ErrRule
+	// ErrAttempt is the outbox's own.
+	ErrAttempt = outbox.ErrAttempt
 	// ErrRedelivery means a redelivery was asked for of a delivery that there
 	// isn't, that is another webhook's, or that can't be sent.
 	ErrRedelivery = errors.New("redelivery of a webhook delivery")
@@ -107,26 +110,18 @@ type Payload struct {
 	About any
 }
 
-// State is where a delivery stands.
-type State string
+// State is where a delivery stands: the outbox's own, and so are the states.
+type State = outbox.State
 
 // The states (docs/webhooks.md#driving-it).
 const (
-	// Owed is to be sent, now or at its due time.
-	Owed State = "owed"
-	// Past was caused by an event of the load, so it isn't owed.
-	Past State = "past"
-	// Withheld is one GitHub sends or may send and the twin can't make.
-	Withheld State = "withheld"
-	// InFlight is being posted. At most one delivery is.
-	InFlight State = "in_flight"
-	// Attempted has had its one attempt: Delivery.Attempt.
-	Attempted State = "attempted"
-	// Blocked wasn't sent, as its target isn't allowed.
-	Blocked State = "blocked"
-	// Dropped was lost by a fault rule: it is never sent, and GitHub's API has no
-	// sign of it.
-	Dropped State = "dropped"
+	Owed      = outbox.Owed
+	Past      = outbox.Past
+	Withheld  = outbox.Withheld
+	InFlight  = outbox.InFlight
+	Attempted = outbox.Attempted
+	Blocked   = outbox.Blocked
+	Dropped   = outbox.Dropped
 )
 
 // HookConfig is the webhook's configuration as it was when a delivery was derived,
@@ -138,16 +133,12 @@ type HookConfig struct {
 }
 
 // Header is one header of a delivery's request.
-type Header struct{ Name, Value string }
+type Header = outbox.Header
 
-// Delivery is one webhook event for one webhook, frozen when it was caused.
-type Delivery struct {
-	// ID is the delivery's own; GUID is X-GitHub-Delivery, the same for every
-	// webhook the event goes to.
-	ID   int64
+// Details are what GitHub knows a delivery by.
+type Details struct {
+	// GUID is X-GitHub-Delivery, the same for every webhook the event goes to.
 	GUID string
-	// Seq is the sequence of the event that caused it.
-	Seq int64
 	// App and AppSlug are the App it goes to, and HookRepo or HookOrg the
 	// repository or organisation whose own webhook it goes to: one of the three, 0
 	// and empty for those it isn't.
@@ -161,27 +152,37 @@ type Delivery struct {
 	// Event and Action name it; Action is empty for an event without one.
 	Event, Action string
 	Hook          HookConfig
-	// Headers and Body are the request, to be sent as they are: Body is what
-	// the signatures sign. A withheld delivery has neither.
-	Headers []Header
-	Body    []byte
 	// RedeliveryOf is the ID of the delivery this one sends again, 0 for one that
-	// isn't a redelivery. Seq is then the sequence of the asking.
+	// isn't a redelivery. Its Seq is then the sequence of the asking.
 	RedeliveryOf int64
-	// DuplicateOf is the ID of the delivery a fault rule had this one repeat, 0
-	// for one that isn't a duplicate.
-	DuplicateOf int64
-	// Fault is the fault rule that fired for it, nil for none (fault.go).
-	Fault *faultproj.Rule
-	// Due is when it is to be sent. One that is reordered may wait longer (turn).
-	Due   time.Time
-	State State
-	// Reason is why it is withheld or blocked. A Past one that would have been
-	// withheld has it too. For an Attempted one it is what no document says
-	// about the outcome, and empty for most.
-	Reason string
+}
+
+// Delivery is one webhook event for one webhook, frozen when it was caused: a call
+// of the outbox's, whose Body is what the signatures sign, and what GitHub knows
+// it by. An attempted one's Reason is what no document says about the outcome, and
+// empty for most.
+type Delivery struct {
+	outbox.Call
+	Details
+
 	// Attempt is what came of sending it, nil until then. It is never changed.
 	Attempt *Attempt
+}
+
+// DeliveryOf is the delivery that a call of the twin's outbox is.
+func DeliveryOf(c outbox.Call) Delivery {
+	d := Delivery{Call: c, Details: detailsOf(c)}
+	if c.Recorded != nil {
+		if p, ok := c.Recorded.Payload.(hookdomain.DeliveryAttempted); ok {
+			d.Attempt, d.Reason = &Attempt{Seq: c.Recorded.Seq, At: c.Recorded.At, DeliveryAttempted: p}, unsettled(p)
+		}
+	}
+	return d
+}
+
+func detailsOf(c outbox.Call) Details {
+	d, _ := c.About.(Details) // every one the rules owe has them
+	return d
 }
 
 // Attempt is what a consumer answered to a delivery, and when.
@@ -192,25 +193,15 @@ type Attempt struct {
 	hookdomain.DeliveryAttempted
 }
 
-// Settled reports whether there is nothing left to send: no delivery is owed,
-// in flight or blocked. due is when the first that is owed falls due, nil if
-// none is. They are all there are, in the order of their IDs.
-func Settled(deliveries []Delivery) (settled bool, due *time.Time) {
-	settled = true
-	for i, d := range deliveries {
-		switch d.State {
-		case Owed:
-			settled = false
-			if turnOf(deliveries, i) == held {
-				continue // the one it waits for is owed too, and due no later
-			}
-			if due == nil || d.Due.Before(*due) {
-				due = &d.Due
-			}
-		case InFlight, Blocked:
-			settled = false
-		case Past, Withheld, Attempted, Dropped:
-		}
+// unsettled is what no document says about an attempt's outcome.
+func unsettled(p hookdomain.DeliveryAttempted) string {
+	switch {
+	case p.Status == hookdomain.StatusTimedOut:
+		return "GitHub doesn't document the status_code of a delivery that timed out (W3)"
+	case p.Status != "":
+		return ""
+	case p.Response != nil:
+		return fmt.Sprintf("GitHub doesn't document whether a %d is a success (W4)", p.StatusCode)
 	}
-	return settled, due
+	return "GitHub doesn't document the status of a delivery whose connection failed in another way than being refused, or ended with no HTTP response (W20)"
 }

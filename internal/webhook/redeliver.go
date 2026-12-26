@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/hookdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
@@ -91,10 +91,11 @@ func (o *Outbox) Redeliverable(ctx context.Context, a Asking, now time.Time) err
 // or with the hook, so a log that was once admitted always loads.
 func (o *Outbox) redeliverable(a Asking) (*Delivery, error) {
 	id := a.delivery
-	d := o.find(id)
-	if d == nil {
+	c, ok := o.Find(id)
+	if !ok {
 		return nil, fmt.Errorf("%w: there is no delivery %d: %w", ErrRedelivery, id, eventlog.ErrReference)
 	}
+	d := DeliveryOf(c)
 	if d.State == Dropped {
 		return nil, fmt.Errorf("%w: GitHub has no delivery %d, as fault rule %d dropped it: %w", ErrRedelivery, id, d.Fault.ID, eventlog.ErrReference)
 	}
@@ -106,7 +107,7 @@ func (o *Outbox) redeliverable(a Asking) (*Delivery, error) {
 	case a.webhook == 0 && !strings.EqualFold(a.bot, d.AppSlug+orgdomain.BotSuffix):
 		return nil, fmt.Errorf("%w: delivery %d is %s's, not %s's: %w", ErrRedelivery, id, d.AppSlug, a.bot, eventlog.ErrNotAllowed)
 	case d.State == Attempted, d.State == Past && d.Reason == "":
-		return d, nil
+		return &d, nil
 	case d.Reason != "":
 		return nil, undocumented(id, "it is "+string(d.State)+": "+d.Reason)
 	}
@@ -147,27 +148,24 @@ func (o *Outbox) hookOf(ctx context.Context, d Delivery) (orgproj.Webhook, error
 	return h.Webhook, err //nolint:wrapcheck // sameHook wraps it
 }
 
-// redeliver makes the delivery that was asked for: the one it names, with an ID
-// and a due time of its own, and the same GUID and request. What went wrong with
-// that one doesn't with this one, but a fault rule may fire again.
-func (o *Outbox) redeliver(ev eventlog.Event, a Asking) error {
+// redeliver is the delivery that was asked for: the one it names, with an ID and a
+// due time of its own, and the same GUID and request. What went wrong with that one
+// doesn't with this one, but a fault rule may fire again.
+func (o *Outbox) redeliver(ev eventlog.Event, a Asking) ([]outbox.Call, error) {
 	d, err := o.redeliverable(a)
 	if err != nil {
-		return fmt.Errorf("event %d (%s): %w", ev.Seq, ev.Type(), err)
+		return nil, fmt.Errorf("event %d (%s): %w", ev.Seq, ev.Type(), err)
 	}
-	again := *d
-	again.ID, again.Seq, again.RedeliveryOf = ids.Child(ev.Seq, 1), ev.Seq, d.ID
-	again.Due, again.State, again.Reason, again.Attempt = ev.At, Owed, "", nil
-	again.Fault, again.DuplicateOf = nil, 0
-	if o.loading {
-		again.State = Past
-	}
-	return o.pass.pinned(ev, func(ctx context.Context) error {
+	about := d.Details
+	about.RedeliveryOf = d.ID
+	again := outbox.Call{URL: d.URL, InsecureSSL: d.InsecureSSL, Headers: d.Headers, Body: d.Body, Due: ev.At, About: about}
+	err = o.pass.pinned(ev, func(ctx context.Context) error {
 		in, err := o.disorder(ctx)
 		if err != nil {
 			return err
 		}
-		o.deliveries = o.put(o.deliveries, again, in)
+		again = o.disturb(again, in)
 		return nil
 	})
+	return []outbox.Call{again}, err
 }

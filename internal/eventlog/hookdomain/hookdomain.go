@@ -79,12 +79,6 @@ func Refused(delivery int64) DeliveryAttempted {
 	return DeliveryAttempted{Delivery: delivery, Status: StatusRefused, StatusCode: CodeNoConnection}
 }
 
-// Connected reports whether the consumer may have got the delivery: all but one
-// that GitHub's words say it never connected for.
-func (p DeliveryAttempted) Connected() bool {
-	return p.Response != nil || p.StatusCode != CodeNoConnection
-}
-
 // Header is one header of a response.
 type Header struct {
 	Name  string `json:"name"`
@@ -148,6 +142,9 @@ func (DeliveryAttempted) Unscheduled() {}
 // SelfRecorded implements eventlog.SelfRecorded: the twin records it as it sends
 // the delivery.
 func (DeliveryAttempted) SelfRecorded() {}
+
+// AttemptOf implements outbox.Attempt.
+func (p DeliveryAttempted) AttemptOf() int64 { return p.Delivery }
 
 // TypeRedeliveryRequested is the type of RedeliveryRequested.
 const TypeRedeliveryRequested eventlog.Type = "webhook_redelivery_requested"

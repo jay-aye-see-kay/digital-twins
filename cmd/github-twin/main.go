@@ -22,13 +22,13 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/gitserve"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
-	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 )
 
 func main() {
@@ -122,7 +122,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 	if o.randomSeed, err = strconv.ParseUint(*seed, 10, 64); err != nil {
 		return options{}, fmt.Errorf("%w: -random-seed: %w", ErrUsage, err)
 	}
-	if _, err := webhook.ParseTargets(o.hookAllow); err != nil {
+	if _, err := outbox.ParseTargets(o.hookAllow); err != nil {
 		return options{}, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
 	}
 	if (o.registryCert == "") != (o.registryKey == "") {
@@ -212,7 +212,7 @@ func seedEnd(data []byte) (time.Time, error) {
 // the seed file, if any. Webhook payloads have the origin of the twin, which is
 // listening on addr, and blobs is the store its log's blobs are in.
 func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*twin.Twin, error) {
-	allow, err := webhook.ParseTargets(o.hookAllow)
+	allow, err := outbox.ParseTargets(o.hookAllow)
 	if err != nil {
 		return nil, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
 	}

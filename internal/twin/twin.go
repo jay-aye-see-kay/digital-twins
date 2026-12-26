@@ -7,9 +7,9 @@
 // inside Exclusive, so a handler may use Reader, Clock and Rand freely.
 //
 //   - Deliver and KeepDelivering, which call an App's webhook, take it before
-//     and after each call and never hold it during one (deliver.go): the App may
-//     use the twin before it answers, and would wait for ever otherwise;
-//   - Wait takes it to look, and not while it waits (wait.go).
+//     and after each call and never hold it during one (internal/engine/outbox):
+//     the App may use the twin before it answers, and would wait for ever otherwise;
+//   - Wait takes it to look, and not while it waits.
 //
 // The twin starts no goroutine. On a wall clock its caller runs one,
 // KeepDelivering, which calls the Apps by itself and is a writer like any other:
@@ -30,6 +30,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -94,7 +95,7 @@ type Config struct {
 	Feed feed.Renderer
 	// WebhookAllow are the targets deliveries may be sent to besides loopback
 	// (docs/webhooks.md#outbound-access).
-	WebhookAllow []webhook.Target
+	WebhookAllow []outbox.Target
 	// Blobs is the store of the bytes the log names by digest
 	// (docs/packages.md#the-blob-store). Its maker closes it, after the twin. Nil
 	// is none: an event can then name only inline blobs. The command always
@@ -144,11 +145,6 @@ type Twin struct {
 	outbox *webhook.Outbox
 	// feed holds the events feed's items, nil without a renderer.
 	feed *feed.Feed
-	// sender posts them, and is used without the lock. delivering is whether
-	// Deliver or KeepDelivering is running: it is the one that sends.
-	sender     *webhook.Sender
-	delivering bool
-	timers     clock.Timers
 
 	// hits counts what each fault rule has matched and faulted, by rule ID.
 	// It depends on requests, not events, so it isn't in the log (faults.go).
@@ -173,10 +169,7 @@ func New(cfg Config) (*Twin, error) {
 	if build == nil {
 		build = domains.With(blobs)
 	}
-	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...), sender: webhook.NewSender(cfg.WebhookAllow), timers: cfg.Timers}
-	if t.timers == nil {
-		t.timers = clock.RealTimers
-	}
+	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...)}
 	var err error
 	t.Shell, t.held, err = engine.New(engine.Config{
 		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, From: cfg.From, Blobs: cfg.Blobs, Logger: cfg.Logger,
@@ -191,7 +184,7 @@ func New(cfg Config) (*Twin, error) {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
 	if t.outbox != nil {
-		t.outbox.Loaded()
+		t.outbox.Loaded(t.held)
 	}
 	return t, nil
 }
@@ -212,10 +205,10 @@ func (t *Twin) around(p *projection.Projection, cfg Config) (before, after []eve
 	}
 	world := webhook.World{Orgs: t.reader, Pulls: t.pulls, Packages: t.packages}
 	if cfg.Webhooks != nil {
-		if t.outbox, err = webhook.New(p, world, cfg.Webhooks); err != nil {
+		if t.outbox, err = webhook.New(p, world, cfg.Webhooks, outbox.Config{Clock: t.clock, Timers: cfg.Timers, Allow: cfg.WebhookAllow}); err != nil {
 			return nil, nil, fmt.Errorf("webhooks: %w", err)
 		}
-		before, after = append(before, t.outbox.Before()), append(after, t.outbox.After())
+		before, after = append(before, t.outbox.Before()), append(after, t.outbox)
 	}
 	if cfg.Feed != nil {
 		if t.feed, err = feed.New(p, world, cfg.Feed, t.clock.Now()); err != nil {
@@ -241,20 +234,6 @@ func (cfg Config) quiet() error {
 		return fmt.Errorf("%w: an image carries no events feed, and its events are within the feed's window", ErrConfig)
 	}
 	return nil
-}
-
-// Webhooks lists the deliveries the log has caused, oldest first
-// (internal/webhook), or ErrNoWebhooks if the twin was made without a renderer.
-func (t *Twin) Webhooks() ([]webhook.Delivery, error) {
-	t.held.Lock()
-	defer t.held.Unlock()
-	if t.outbox == nil {
-		return nil, ErrNoWebhooks
-	}
-	if err := t.healthy(); err != nil {
-		return nil, err
-	}
-	return t.outbox.Deliveries(), nil
 }
 
 // Reader reads the organisation projection. Only use it inside Exclusive.

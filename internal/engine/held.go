@@ -9,7 +9,7 @@ import (
 )
 
 // Held is the twin to who holds it: the package that makes the twin, which keeps
-// it to itself. Its methods but Lock are only for between Lock and Unlock, or
+// it to itself. Its methods but Lock and EventTypes are only for between Lock and Unlock, or
 // inside Shell.Exclusive.
 type Held struct{ s *Shell }
 
@@ -94,6 +94,9 @@ func (h Held) After(seq int64) []eventlog.Event { return h.s.log.After(seq) }
 
 // Seq is the sequence number of the last event recorded, 0 for none.
 func (h Held) Seq() int64 { return int64(h.s.log.Len()) }
+
+// EventTypes are the log's, fixed as the twin is made: asking needs no hold.
+func (h Held) EventTypes() []eventlog.Type { return h.s.proj.EventTypes() }
 
 // NextDue is when the next scheduled event or deadline is due, if there is one.
 func (h Held) NextDue() (time.Time, bool) { return h.s.log.NextDue() }
