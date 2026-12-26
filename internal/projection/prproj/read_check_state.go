@@ -101,7 +101,11 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 			if err != nil {
 				return nil, err
 			}
-			x.Status, _ = plan.State(jobs)
+			stop, err := one[string](ctx, db, `SELECT stop FROM workflow_runs WHERE suite_id = ?`, x.ID)
+			if err != nil {
+				return nil, err
+			}
+			x.Status, _ = plan.State(jobs, prdomain.Stop(stop))
 			out = append(out, x.CheckSuiteState)
 			continue
 		}

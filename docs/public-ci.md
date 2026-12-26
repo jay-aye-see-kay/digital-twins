@@ -42,7 +42,8 @@ Written before the first request. At most 60 `GET`s of `api.github.com`, with no
 | A run of `astral-sh/ruff` is `failure` with no job at all, three hours after it was made. It has its workflow's name, `Release`, and names 19 workflows it calls, so its file was read. Why it failed isn't known | 022, 027 | Runs without a job |
 | In the second attempt, the jobs that weren't run again are there with **new IDs**, `run_attempt` 2 and the re-run's `created_at`, and keep their `started_at`, `completed_at` and runner. A skipped one has the new time as `started_at` and the old one as `completed_at`. The first attempt's jobs keep theirs. One page of three wasn't read: GitHub answered 502 twice | 014 to 017 | A3 |
 | A job that needs another has the `created_at` of that one's end, to the second or one later, and isn't in the list before it. A skipped one is made then too | 009, 014, 019, 020, 056 | A6 |
-| When a run is stopped, the jobs still waiting are made at that moment. Some are `cancelled` and some `skipped`; which, isn't known | 019 | A6, cancelling |
+| In a run that was stopped, the jobs still waiting were made not at one moment but each as others ended: running jobs ended from 12:48:13 to 12:48:27, and the eight came at :17 (three), :18 (three), :19 and :28, the last a second after the last to end. Four are `cancelled`, each with its labels, three `skipped`, all without labels, and one ran | 019 | A6, [cancelling](actions.md#cancelling) |
+| In a matrix that fails fast, a job passed 61 seconds after the first failure, and the other running ones ended 3 to 88 seconds after it | 030 | `fail-fast` |
 | `started_at` of a skipped job is its `created_at`, in all 50 of a first attempt. `completed_at` is the same second or the one before. It has no runner and no steps | 009, 014, 019, 020, 028, 033, 056 | A8 |
 | A run lists the open pull requests whose head is its branch, in earlier commits too, **in whatever repository they are**: each run of `dev` in `home-assistant/core` has the same 44, with numbers from 1 to 2076 and many of them twice, so they are of forks that take `dev`. None of the 380 runs with a fork as `head_repository` lists one. `head_repository` is the fork | 002 to 006, 021, 022, 025, 026, 055, 065 | A run's `pull_requests` |
 | Two runs of one workflow have names of their own, `PR reviewer: #199884` and `PR reviewer: #199712`: its `run-name`, we suppose. No run of the 721 is named by its file's path | 002 for the two; 002 to 006, 021, 022, 025, 026, 055, 065 for the rest | A30, A32 |
@@ -70,7 +71,7 @@ Written before the first request. At most 60 `GET`s of `api.github.com`, with no
 | Six runs still `queued` in their first attempt have a `run_started_at` hours after `created_at` | Always `created_at` | What moved it isn't known |
 | A skipped job's `completed_at` is sometimes a second before its `started_at` | The same second | [Chosen](actions.md#derived-state) |
 | `referenced_workflows` has up to 15 | Empty | A plan has no reusable workflows |
-| A cancelled job with no runner was made as its run was stopped, and ends then | It may have been queued for a while | One queued and then stopped wasn't seen |
+| Each cancelled job with no runner was made after its run was stopped, and ends then | The same, and one that was queued for a while keeps its times | One queued and then stopped wasn't seen |
 
 What the reduction took out isn't compared: the people, titles, messages, repositories' fields and the addresses for logs, artifacts, cancelling, re-running and the workflow. A re-run's times aren't either, as there are no attempts yet.
 

@@ -221,24 +221,26 @@ func (d *Domain) followQueues(last eventlog.Event) (eventlog.Draft, bool) {
 var _ eventlog.Waker = (*Domain)(nil)
 
 // Wake implements eventlog.Waker: the first merge queue's wait for its minimum to end,
-// or the first group's time for its checks to. Of two at one time a landing is first.
+// or the first group's time for its checks to; or what a workflow run's time brings on
+// (wakeRuns). Of those at one time a landing is first, and a run's last.
 func (d *Domain) Wake() (at time.Time, next eventlog.Draft, ok bool) {
-	offer := func(when time.Time, p eventlog.Payload) {
+	offer := func(when time.Time, d eventlog.Draft) {
 		if !ok || when.Before(at) {
-			at, next, ok = when, queueDraft(p), true
+			at, next, ok = when, d, true
 		}
 	}
 	queues := d.standingQueues()
 	for _, q := range queues {
 		if p, from, ready := d.landing(q); ready {
-			offer(from, p)
+			offer(from, queueDraft(p))
 		}
 	}
 	for _, q := range queues {
 		if number, when, waits := TimesOut(q.rule, q.entries); waits {
-			offer(when, MergeGroupTimedOut{Repo: q.rs.fullName, Number: number})
+			offer(when, queueDraft(MergeGroupTimedOut{Repo: q.rs.fullName, Number: number}))
 		}
 	}
+	d.wakeRuns(offer)
 	return at, next, ok
 }
 

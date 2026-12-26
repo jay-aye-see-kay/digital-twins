@@ -98,3 +98,64 @@ func TestConsumerKeepsWorkflows(t *testing.T) { //nolint:funlen // one inventory
 		t.Errorf("%d runs", one.TotalCount)
 	}
 }
+
+// TestDisabledWorkflowFiles: a workflow that never ran is turned off by its file. It reads
+// deleted while its file is gone, and off again, under its old ID, once it is back; both
+// APIs say the same. Offline: the states are documented, which of them wins is believed
+// (docs/actions.md, open question A31).
+// https://docs.github.com/en/rest/actions/workflows#disable-a-workflow
+func TestDisabledWorkflowFiles(t *testing.T) {
+	t.Parallel()
+	c := newLifecycleClient(t)
+	var made struct {
+		FullName string `json:"full_name"`
+	}
+	readerDecode(t, c.do(http.MethodPost, "/user/repos", `{"name":"tidied","auto_init":true}`), http.StatusCreated, &made)
+	c.object(c.do(http.MethodPost, "/_twin/clock", `{"advance":"1m"}`), http.StatusOK) // GitHub sets it up
+	repo, file := "/repos/"+made.FullName, "/contents/.github/workflows/tidy.yml"
+	flow := repo + "/actions/workflows/tidy.yml"
+	content := base64.StdEncoding.EncodeToString([]byte("name: Tidy\non: push\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: make tidy\n"))
+	put := func() (sha string) {
+		t.Helper()
+		var done struct{ Content struct{ SHA string } }
+		readerDecode(t, c.do(http.MethodPut, repo+file, `{"message":"Tidy","content":"`+content+`","branch":"main"}`), http.StatusCreated, &done)
+		return done.Content.SHA
+	}
+	var id int64
+	state := func(want string) {
+		t.Helper()
+		var w struct {
+			ID        int64
+			NodeID    string `json:"node_id"`
+			State     string
+			DeletedAt *string `json:"deleted_at"`
+		}
+		readerDecode(t, c.do(http.MethodGet, flow, ""), http.StatusOK, &w)
+		var data struct{ Node struct{ State string } }
+		c.graphql(fmt.Sprintf(`{ node(id: %q) { ... on Workflow { state } } }`, w.NodeID), &data)
+		if w.State != want || data.Node.State != strings.ToUpper(want) || (w.DeletedAt != nil) != (want == "deleted") || id != 0 && w.ID != id {
+			t.Errorf("%+v, and %s over GraphQL, want %s", w, data.Node.State, want)
+		}
+		id = w.ID
+	}
+	turn := func(way string, status int) {
+		t.Helper()
+		if r := c.do(http.MethodPut, flow+"/"+way, ""); r.status != status {
+			t.Fatalf("%s: %d %s", way, r.status, r.body)
+		}
+	}
+	sha := put()
+	state("active")
+	turn("disable", http.StatusNoContent)
+	state("disabled_manually")
+	if r := c.do(http.MethodDelete, repo+file, `{"message":"Gone","sha":"`+sha+`","branch":"main"}`); r.status != http.StatusOK {
+		t.Fatalf("delete: %d %s", r.status, r.body)
+	}
+	state("deleted")
+	turn("enable", http.StatusNotImplemented)
+	turn("disable", http.StatusNotImplemented)
+	put()
+	state("disabled_manually")
+	turn("enable", http.StatusNoContent)
+	state("active")
+}

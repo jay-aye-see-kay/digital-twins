@@ -333,7 +333,7 @@ var (
 
 func bumpCases() []bumpCase {
 	// Use the original PR head before later push cases create automatic suites.
-	return slices.Concat(checkBumpCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases())
+	return slices.Concat(checkBumpCases(), actionsBumpCases(), pullCases(), refCases(), issueCases(), issueLinkCases(), subscriptionBumpCases(), commentCases(), pendingCases(), repoCases(), orgCases(), issueTypeBumpCases(), membershipBumpCases(), teamCases(), queueBumpCases())
 }
 
 // pullCases are what is done to a pull request itself, and pushes.
@@ -588,9 +588,6 @@ func commentCases() []bumpCase {
 }
 
 func checkBumpCases() []bumpCase {
-	pullHead := func(b *bumpRun) string {
-		return str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["sha"])
-	}
 	suiteSubject := func(b *bumpRun) string { return fmt.Sprintf("suite acme/api#%d", b.ids["check suite"]) }
 	suiteOnly := func(b *bumpRun) []string { return []string{suiteSubject(b)} }
 	return []bumpCase{
@@ -639,9 +636,31 @@ func checkBumpCases() []bumpCase {
 			}
 			return fmt.Sprintf(`{"actor":"owen","type":"check_suite_preferences_set","payload":{"repo":"acme/api","auto_trigger_checks":[{"app_id":%.0f,"setting":false}]}}`, id)
 		}, want: nothing},
+	}
+}
+
+// pullHead is the head of acme/api#3.
+func pullHead(b *bumpRun) string {
+	return str(obj(obj(b.cl.get(b.owner, "/repos/acme/api/pulls/3").body)["head"])["sha"])
+}
+
+// actionsBumpCases are a workflow run's and its workflow's (cards 296, 308 and 309): the
+// commit's, as its checks are.
+func actionsBumpCases() []bumpCase {
+	return []bumpCase{
 		// Its jobs, which come with it, are checks of the commit's too.
 		{name: "a workflow run on the head", typ: "workflow_run_requested", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/bump.yml","name":"Bump","event":"push","sha":%q,"branch":"rework-config","title":"Bump","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]}]}}`, pullHead(b))
+		}, want: nothing},
+		{name: "that run cancelled", typ: "workflow_run_cancel_requested", event: func(b *bumpRun) string {
+			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
+			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_cancel_requested","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
+		}, want: nothing},
+		{name: "its workflow turned off", typ: "workflow_disabled", event: fixed(`{"actor":"alice","type":"workflow_disabled","payload":{"repo":"acme/api","path":".github/workflows/bump.yml"}}`), want: nothing},
+		{name: "and on", typ: "workflow_enabled", event: fixed(`{"actor":"alice","type":"workflow_enabled","payload":{"repo":"acme/api","path":".github/workflows/bump.yml"}}`), want: nothing},
+		{name: "the run deleted", typ: "workflow_run_deleted", event: func(b *bumpRun) string {
+			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
+			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_deleted","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
 		}, want: nothing},
 	}
 }

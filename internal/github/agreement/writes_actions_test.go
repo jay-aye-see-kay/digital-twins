@@ -1,0 +1,105 @@
+package agreement
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
+)
+
+// actionsWriter tells of workflow runs on acme/api, writes to them over REST and reads
+// each back through both APIs, as the entities of card 300 compare them.
+type actionsWriter struct {
+	refWriter
+
+	entities map[string]entity
+}
+
+func newActionsWriter(t *testing.T) actionsWriter {
+	t.Helper()
+	w := actionsWriter{refWriter: newRefWriter(t), entities: map[string]entity{}}
+	w.en.prepareRESTVersions()
+	for _, e := range actionsEntities() {
+		w.entities[e.name] = e
+	}
+	return w
+}
+
+// run requests a run of a build, and a report that runs always(), on main of acme/api,
+// and is its ID.
+func (w actionsWriter) run() int64 {
+	w.t.Helper()
+	main := str(obj(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/git/ref/heads/main").body)["object"])["sha"])
+	w.en.appendEvents(fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/w.yml","name":"W","event":"push","sha":%q,"branch":"main","title":"W",`+
+		`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"report","name":"report","labels":["ubuntu-latest"],"when":"always"}]}}`, world.RepoAPI, main))
+	runs := list(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/runs").body)["workflow_runs"])
+	return int64(num(obj(runs[0])["id"]))
+}
+
+func (w actionsWriter) send(method, path, version string, want int) {
+	w.t.Helper()
+	if r := w.cl.send(method, "/repos/"+world.RepoAPI+"/actions/"+path, w.owen.Token, version, ""); r.status != want {
+		w.t.Fatalf("%s %s: %d %s", method, path, r.status, r.raw)
+	}
+}
+
+// reads checks a run, its jobs and its state in both APIs, for every viewer.
+func (w actionsWriter) reads(run int64, status string, conclusion any) {
+	w.t.Helper()
+	path := fmt.Sprintf("/repos/%s/actions/runs/%d", world.RepoAPI, run)
+	got := obj(w.cl.get(w.owen, path).body)
+	if got["status"] != status || got["conclusion"] != conclusion {
+		w.t.Errorf("run %d is %v %v, want %s %v", run, got["status"], got["conclusion"], status, conclusion)
+	}
+	entityAgrees(w.t, w.en, w.entities["workflow run"], fmt.Sprintf("%s#%d", world.RepoAPI, run), w.viewers...)
+	entityAgrees(w.t, w.en, w.entities["workflow run's jobs"], fmt.Sprintf("%s#%d", world.RepoAPI, run), w.viewers...)
+	for _, j := range list(obj(w.cl.get(w.owen, path+"/jobs").body)["jobs"]) {
+		entityAgrees(w.t, w.en, w.entities["workflow job"], fmt.Sprintf("%s#%.0f", world.RepoAPI, num(obj(j)["id"])), w.viewers...)
+	}
+}
+
+// TestActionsCancelsReadBackAcrossAPIs (card 308): a run cancelled, whose job that runs
+// always() is left, and then by force, in each REST version.
+func TestActionsCancelsReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newActionsWriter(t)
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		run := w.run()
+		w.reads(run, "queued", nil)
+		w.send(http.MethodPost, fmt.Sprintf("runs/%d/cancel", run), version, http.StatusAccepted)
+		w.reads(run, "queued", nil)
+		w.send(http.MethodPost, fmt.Sprintf("runs/%d/force-cancel", run), version, http.StatusAccepted)
+		w.reads(run, "completed", "cancelled")
+	}
+}
+
+// TestActionsDeletesReadBackAcrossAPIs (card 309): a run deleted is found by neither
+// API, alone or in its workflow's list, and a workflow turned off and on reads the same
+// in both, in each REST version.
+func TestActionsDeletesReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newActionsWriter(t)
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		run := w.run()
+		at := fmt.Sprintf("%s#%d", world.RepoAPI, run)
+		id := num(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/workflows/w.yml").body)["id"])
+		workflow := fmt.Sprintf("%s#%.0f", world.RepoAPI, id)
+		for _, step := range [][2]string{{"disable", "disabled_manually"}, {"enable", "active"}} {
+			w.send(http.MethodPut, "workflows/w.yml/"+step[0], version, http.StatusNoContent)
+			if got := obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/workflows/w.yml").body)["state"]; got != step[1] {
+				t.Errorf("%s: %v", step[0], got)
+			}
+			entityAgrees(t, w.en, w.entities["workflow"], workflow, w.viewers...)
+		}
+		w.send(http.MethodPost, fmt.Sprintf("runs/%d/force-cancel", run), version, http.StatusAccepted)
+		entityAgrees(t, w.en, w.entities["workflow's runs"], workflow, w.viewers...)
+		w.send(http.MethodDelete, fmt.Sprintf("runs/%d", run), version, http.StatusNoContent)
+		for _, name := range []string{"workflow run", "workflow run's jobs"} {
+			gone := w.entities[name]
+			gone.restWant = func(*client, world.Viewer, string) outcome { return notFound }
+			entityAgrees(t, w.en, gone, at, w.viewers...)
+		}
+		entityAgrees(t, w.en, w.entities["workflow's runs"], workflow, w.viewers...)
+	}
+}

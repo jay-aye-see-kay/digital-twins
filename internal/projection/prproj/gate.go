@@ -67,7 +67,7 @@ func gateTables() []string {
 }
 
 // gateScope is the repository an event can change the gate in: a status or
-// a run on a commit, a branch's rule, a ruleset, another default branch, a
+// a run on a commit, or its deletion, a branch's rule, a ruleset, another default branch, a
 // branch moved or renamed, a pull request opened, reopened, retargeted or merged
 // (whose merge moves its base), and a review thread published, resolved,
 // unresolved or deleted (a pending review's count for nothing until it is
@@ -80,6 +80,8 @@ func gateScope(ev eventlog.Event) (string, bool) {
 	case prdomain.CheckRunCreated:
 		return p.Repo, true
 	case prdomain.CheckRunUpdated:
+		return p.Repo, true
+	case prdomain.WorkflowRunDeleted:
 		return p.Repo, true
 	case prdomain.BranchRenamed:
 		return p.Repo, true
