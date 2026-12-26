@@ -79,11 +79,16 @@ func serve(t *testing.T, w *story.World, clk *clock.Clock) *fixture {
 // at is base on a manual clock, 18 seconds into a minute after the seed.
 func at(t *testing.T) *fixture {
 	t.Helper()
+	return serve(t, base(), manual(t))
+}
+
+func manual(t *testing.T) *clock.Clock {
+	t.Helper()
 	clk, err := clock.NewManual(newYear().Add(time.Hour + 18*time.Second))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return serve(t, base(), clk)
+	return clk
 }
 
 type answer struct {
@@ -115,10 +120,15 @@ func (f *fixture) send(method, path, authorization, body string) answer {
 	if err != nil {
 		f.t.Fatal(err)
 	}
+	return read(f.t, resp)
+}
+
+func read(t *testing.T, resp *http.Response) answer {
+	t.Helper()
 	defer resp.Body.Close() //nolint:errcheck // a test's
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {
-		f.t.Fatal(err)
+		t.Fatal(err)
 	}
 	return answer{resp.StatusCode, resp.Header, string(raw)}
 }

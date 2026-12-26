@@ -73,6 +73,9 @@ func routeTable(ops []restdesc.Operation, served []string) ([]byte, error) {
 		if op.Public() {
 			b.WriteString(", public: true")
 		}
+		if op.Uncounted() {
+			b.WriteString(", uncounted: true")
+		}
 		if slices.Contains(served, op.ID) {
 			b.WriteString(", served: true")
 		}

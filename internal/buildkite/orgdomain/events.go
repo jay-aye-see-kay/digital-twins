@@ -174,6 +174,9 @@ func (p APITokenIssued) check(d *Domain, ev eventlog.Event) error {
 		if !p.ExpiresAt.Equal(p.ExpiresAt.Truncate(time.Second)) {
 			return fmt.Errorf("%w: expires_at isn't a whole second", eventlog.ErrInvalid)
 		}
+		if p.ExpiresAt.UTC().Year() > 9999 { // which an offset can make of the last day of it
+			return fmt.Errorf("%w: expires_at is past the year 9999", eventlog.ErrInvalid)
+		}
 		if !p.ExpiresAt.After(ev.At) {
 			return fmt.Errorf("%w: a token expiring at %s is dead when issued", eventlog.ErrInvalid, p.ExpiresAt.Format(time.RFC3339))
 		}

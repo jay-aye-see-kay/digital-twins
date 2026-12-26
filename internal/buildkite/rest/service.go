@@ -72,28 +72,24 @@ func (s *service) OrganizationsListOrganizations(ctx context.Context) ([]oas.Org
 	if err != nil {
 		return nil, fmt.Errorf("list: %w", err)
 	}
-	out := make([]oas.Organization, 0, len(got.Items))
-	for _, o := range got.Items {
-		body, err := x.organization(o)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *body)
-	}
 	x.link(p, got.Total)
-	return out, nil
+	all := make([]object, len(got.Items))
+	for i, o := range got.Items {
+		all[i] = x.organization(o)
+	}
+	return representAll[oas.Organization](all)
 }
 
 func (*service) OrganizationsGetOrganization(ctx context.Context, _ oas.OrganizationsGetOrganizationParams) (*oas.Organization, error) {
 	x := exchangeFrom(ctx)
-	return x.organization(x.token.Organization) // the path's: Handler.ServeHTTP
+	return represent[oas.Organization](x.organization(x.token.Organization)) // the path's: Handler.ServeHTTP
 }
 
-func (x *exchange) organization(o orgproj.Organization) (*oas.Organization, error) {
+func (x *exchange) organization(o orgproj.Organization) object {
 	url := x.api + "/v2/organizations/" + o.Slug
-	return represent[oas.Organization](object{
+	return object{
 		"id": o.UUID, "graphql_id": ids.GraphQL(ids.Organization, o.UUID), "url": url, "web_url": web + o.Slug,
 		"name": o.Name, "slug": o.Slug, "pipelines_url": url + "/pipelines", "agents_url": url + "/agents",
 		"emojis_url": url + "/emojis", "created_at": millis(o.CreatedAt),
-	})
+	}
 }

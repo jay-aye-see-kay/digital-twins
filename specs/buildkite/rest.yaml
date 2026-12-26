@@ -7,6 +7,7 @@
 #              anchor (builds#get-a-build), or an anchor of rest_api.md itself.
 # x-scopes     the token scopes the page asks for. Left out where it says none
 #              of it either way; [] where it says "none".
+# x-uncounted  the page says a request to it counts against no rate limit.
 # x-messages   the error bodies the page quotes, as it writes them.
 # x-believed   what the pages don't settle. type: no example shows a value, so the
 #              type is read from the words. nullable: neither an example nor the
@@ -33,6 +34,7 @@ paths:
       operationId: root/get-root
       summary: Schema
       x-page: "#schema"
+      security: []
       responses:
         default: { description: The page gives no status for success }
   /.well-known/api-catalog:
@@ -2518,6 +2520,7 @@ paths:
       operationId: rate-limits/get-rate-limits
       summary: Get rate limits
       x-page: "organizations/rate-limits#get-rate-limits"
+      x-uncounted: true
       x-scopes: [read_organizations]
       responses:
         "200": { description: OK }

@@ -57,3 +57,19 @@ Card K2 of [Buildkite cards](../backlog/buildkite-cards.md); the design is [the 
 **To ship it**: a second binary in `scripts/release/build.sh` and its archive, a Dockerfile and a workflow job beside `github-twin`'s, a smoke test of its `-version`, and a seed to put in the image. `main.version` is there for `-ldflags`.
 
 `mise run verify` exit 0, `mise run gen:check` exit 0, `mise run contracts` 209 of 209. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: pages of `buildkite.com/docs` only.
+
+### After the review
+
+An independent review found the shape sound and these to fix, each now with a test that failed before:
+
+- **Asking for the rate limits was counted and refused**, which two pages rule out. The operation is marked `x-uncounted`, held against the page. It still answers its 501: its body has GraphQL's and MCP's limits, which the twin has nothing to say of.
+- **`GET /_twin/events` had the machine's `Date`.** GitHub's `dated` moved to `internal/engine/dated`, and both twins use it.
+- **`GET /` needs no token**, as its own example has none. The comparison with the pages now sees an example that sends none.
+- **A token expiring past the year 9999** in UTC is refused, as is such a `-clock-start`. `/_twin/clock` takes one still ([backlog](../backlog/saved-log-wont-load.md)).
+- **A path isn't cleaned**: `organizations//builds` was a redirect to the organisation `builds`.
+- **A body sent slowly held the twin**, in both twins and on `POST /_twin/events` too. `control.LimitBody` became `control.ReadBody`, which reads it first; one helper, so GitHub's twin is fixed here as well.
+- **A list's or a nested body is checked once**, as a rule: what builds a part gives an `object`.
+- Changes that no test noticed (an address stored unfolded, the check that a statement changed a row, one limit clearing the other, a broken twin's status, `X-Forwarded-Proto`) are now seen.
+- **Not fixed**: a scheduled event that a live one made invalid leaves a log that doesn't load. It is the engine's: [backlog](../backlog/saved-log-wont-load.md).
+
+In place of what is said above of the engine: it gained `control.ReadBody`, `engine/dated` and `control/controltest`, and `Date` is no longer Buildkite's own.

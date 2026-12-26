@@ -58,8 +58,10 @@ func TestRefusalsAndTheirOrder(t *testing.T) {
 
 	// A path nobody documents is a 404 whoever asks.
 	f.want(f.send(http.MethodGet, "/v2/nothing", "", ""), `{"message":"Not Found"}`)
-	if got := f.send(http.MethodGet, "/v2/meta", "", ""); got.status != http.StatusNotImplemented || !strings.Contains(got.raw, "meta/get-meta-information") {
-		t.Errorf("one that needs no token: %d %s", got.status, got.raw)
+	for path, operation := range map[string]string{"/v2/meta": "meta/get-meta-information", "/": "root/get-root"} {
+		if got := f.send(http.MethodGet, path, "", ""); got.status != http.StatusNotImplemented || !strings.Contains(got.raw, operation) {
+			t.Errorf("%s needs no token: %d %s", path, got.status, got.raw)
+		}
 	}
 }
 
@@ -159,16 +161,40 @@ func TestRateLimits(t *testing.T) {
 }
 
 // TestRequestsAreCounted: a 403, a 404 and a 501 count, as every answer has the
-// headers; a 401 is nobody's.
+// headers. A 401 is nobody's.
 func TestRequestsAreCounted(t *testing.T) {
 	t.Parallel()
 	f := at(t)
 	f.send(http.MethodGet, "/v2/user", "Bearer none", "")
-	for i, path := range []string{"/v2/user", "/v2/organizations/none", "/v2/organizations/acme/rate_limit", "/v2/organizations/acme"} {
+	for i, path := range []string{"/v2/user", "/v2/organizations/none", "/v2/organizations/acme/members", "/v2/organizations/acme"} {
 		got := f.send(http.MethodGet, path, "Bearer alice-other", "")
 		if left := got.header.Get("Ratelimit-User-Remaining"); left != strconv.Itoa(49-i) {
 			t.Errorf("%s, %d: %s remain", path, got.status, left)
 		}
+	}
+}
+
+// TestAskingForTheLimitsIsFree: "Requests to this endpoint don't count towards your
+// organization's REST API rate limit, your per-user rate limit"
+// (https://buildkite.com/docs/apis/rest-api/organizations/rate-limits), so who has
+// nothing left can ask.
+func TestAskingForTheLimitsIsFree(t *testing.T) {
+	t.Parallel()
+	f := at(t)
+	const endpoint = "/v2/organizations/acme/rate_limit"
+	for range 3 {
+		got := f.send(http.MethodGet, endpoint, "Bearer alice-token", "")
+		if got.status != http.StatusNotImplemented || got.header.Get("Ratelimit-User-Remaining") != "50" || got.header.Get("Ratelimit-Remaining") != "200" {
+			t.Fatalf("it counts: %v", got.header)
+		}
+	}
+	for range 50 {
+		f.send(http.MethodGet, "/v2/access-token", "Bearer alice-token", "")
+	}
+	f.ask("access-token/get-current-token", "/v2/access-token", "alice-token", http.StatusTooManyRequests)
+	got := f.send(http.MethodGet, endpoint, "Bearer alice-token", "")
+	if got.status != http.StatusNotImplemented || got.header.Get("Ratelimit-User-Remaining") != "0" || got.header.Get("Ratelimit-Remaining") != "149" {
+		t.Errorf("with nothing left: %v", got.header)
 	}
 }
 

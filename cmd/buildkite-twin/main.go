@@ -98,6 +98,9 @@ func (o options) newClock(start time.Time) (*clock.Clock, error) {
 		if start, err = time.Parse(time.RFC3339, o.clockStart); err != nil {
 			return nil, fmt.Errorf("%w: -clock-start: %w", ErrUsage, err)
 		}
+		if start.UTC().Year() > 9999 {
+			return nil, fmt.Errorf("%w: -clock-start is past the year 9999", ErrUsage)
+		}
 	}
 	var c *clock.Clock
 	switch o.clockMode {

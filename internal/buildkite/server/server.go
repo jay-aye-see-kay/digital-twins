@@ -1,8 +1,9 @@
 // Package server is the HTTP surface of Buildkite's twin: its REST API, at the paths
 // api.buildkite.com has, and the /_twin control plane.
 //
-// Every API request runs inside engine.Shell.Exclusive, one at a time. Its answer is
-// held in memory and sent once the twin is let go, so a slow client holds nothing.
+// Every API request runs inside engine.Shell.Exclusive, one at a time. Its body is
+// read before, and its answer held in memory and sent once the twin is let go, so a
+// slow client holds nothing.
 package server
 
 import (
@@ -13,12 +14,14 @@ import (
 	"maps"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/dated"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -29,12 +32,22 @@ func New(t *twin.Twin, apiURL string) (http.Handler, error) {
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
 	}
-	mux := http.NewServeMux()
-	mux.Handle("/", exclusive(t, api))
-	mux.Handle("/_twin/", control.New(t.Shell, control.Routes{
+	return control.ReadBody(dated.Handler(t, route(exclusive(t, api), control.New(t.Shell, control.Routes{
 		"/_twin/limits": {http.MethodGet: control.Reads(limits(t)), http.MethodPost: control.Causes(t.Shell, wantLimits, setLimits)},
-	}))
-	return control.LimitBody(dated(t, mux)), nil
+	})))), nil
+}
+
+// route sends /_twin/ to the control plane and any other path to the API, as it was
+// asked for: http.ServeMux would first clean it, and send whoever asks for
+// organizations//builds to the organisation called builds.
+func route(api, twin http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/_twin/") {
+			twin.ServeHTTP(w, r)
+			return
+		}
+		api.ServeHTTP(w, r)
+	})
 }
 
 // exclusive runs an API's handler holding the twin. A broken twin answers 500 and
@@ -80,28 +93,6 @@ func (a *answer) send(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(a.status)
 	_, _ = w.Write(a.body) // the client has gone
 }
-
-// dated gives every answer its Date from the twin's clock as it is sent, so after a
-// write has moved it. net/http would write the machine's.
-func dated(t *twin.Twin, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		next.ServeHTTP(&datedWriter{ResponseWriter: w, twin: t}, r)
-	})
-}
-
-type datedWriter struct {
-	http.ResponseWriter
-
-	twin *twin.Twin
-}
-
-func (w *datedWriter) WriteHeader(status int) {
-	w.Header().Set("Date", w.twin.ReadClock().Now.Format(http.TimeFormat))
-	w.ResponseWriter.WriteHeader(status)
-}
-
-// Unwrap is for http.ResponseController.
-func (w *datedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 // organizationLimits is an organisation's limits, for GET /_twin/limits.
 type organizationLimits struct {

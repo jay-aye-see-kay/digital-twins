@@ -12,8 +12,11 @@ func TestTwoUsersShareTheirOrganizationsLimit(t *testing.T) {
 	l := ratelimit.New()
 	at := time.Date(2026, 1, 1, 0, 0, 18, 0, time.UTC)
 	const acme, other, alice, bob = 1, 2, 3, 4
+	if rest, user := l.Request(at, acme, alice, 3, 2, false); rest.Current != 0 || user.Current != 0 {
+		t.Errorf("one that doesn't count: %+v, %+v", rest, user)
+	}
 	for range 2 {
-		l.Request(at, acme, alice, 3, 2)
+		l.Request(at, acme, alice, 3, 2, true)
 	}
 	for _, c := range []struct {
 		name                   string
@@ -29,7 +32,7 @@ func TestTwoUsersShareTheirOrganizationsLimit(t *testing.T) {
 		{"the last second of the minute", at.Add(41 * time.Second), acme, bob, 5, 2, 1, true, false},
 		{"a new minute", at.Add(42 * time.Second), acme, alice, 1, 1, 60, false, false},
 	} {
-		rest, user := l.Request(c.at, c.organization, c.user, 3, 2)
+		rest, user := l.Request(c.at, c.organization, c.user, 3, 2, true)
 		if want := (ratelimit.Limit{Limit: 3, Current: c.current, Reset: c.reset}); rest != want || rest.Exceeded() != c.exceeded {
 			t.Errorf("%s: the organization's %+v, want %+v", c.name, rest, want)
 		}

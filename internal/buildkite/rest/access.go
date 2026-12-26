@@ -51,15 +51,16 @@ const msgLimited = "You have exceeded your API rate limit."
 
 // within counts the request against both limits, says how they stand in the
 // answer's headers, and refuses it if it is over one. If it is over both, the
-// organisation's is named (believed).
+// organisation's is named (believed). One that doesn't count is never refused, and
+// says how the limits stand (believed).
 func (h *Handler) within(x *exchange) error {
 	o := x.token.Organization
-	rest, user := h.limits.Request(h.clock.Now(), o.ID, x.token.User.ID, o.RESTLimit, o.RESTUserLimit)
+	rest, user := h.limits.Request(h.clock.Now(), o.ID, x.token.User.ID, o.RESTLimit, o.RESTUserLimit, !x.op.uncounted)
 	over := limitHeaders(x.header, "RateLimit-User-", "rest_user", user)
 	if whole := limitHeaders(x.header, "RateLimit-", "rest", rest); whole != nil {
 		over = whole
 	}
-	if over == nil {
+	if over == nil || x.op.uncounted {
 		return nil
 	}
 	x.problem = problem{http.StatusTooManyRequests, *over}

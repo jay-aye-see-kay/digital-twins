@@ -148,9 +148,10 @@ flowchart LR
 
 To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/served.txt), run `mise run gen`, and write its method in `internal/buildkite/rest`, which doesn't compile until it is there. By then the token, its scopes and the organisation of the path are checked.
 
-- **A body is built as an `object` and decoded into the generated type** (`represent`, `rep.go`). A field the description lacks, or a required one left out, is the twin's own 500 and never sent, so a mistake can't reach a consumer as a plausible value.
+- **A body is built as an `object` and decoded into the generated type** (`represent`, `rep.go`). A field the description lacks, or a required one left out, is the twin's own 500 and never sent, so a mistake can't reach a consumer as a plausible value. It is done once for a whole body: what builds a part, such as `x.organization`, gives an `object` to put in another.
 - **A refusal is `x.fail`**, for every status, and what the twin doesn't model `x.notImplemented`.
 - **A query is read as sent** (`x.query`), and `x.page` and `x.link` do the lists that have pages.
+- **A path is taken as asked**: an empty segment is a 404, not a redirect to the path without it (believed).
 - **A write appends one event** as the token's user, through `Writer`, and its rules are the domain's, as on [the GitHub twin](event-log.md#writes).
 - **Addresses** of the API are at the origin the request reached, or `-api-url`, so that a client that follows one comes back. Those of Buildkite's own pages stay `https://buildkite.com`.
 - **Dates** have milliseconds, always `.000`, but in the access token's body, whose example has none (P).
@@ -175,7 +176,8 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 
 Two counts a minute: 200 requests for an organisation, and 50 for each of its users in it [B5] [B6]. A request counts against both, and against the token's organisation whatever it asks for (K25).
 
-- **Every answer to a good token has both sets of headers**, a 403, a 404 and a 501 included. A 401 has none (believed).
+- **`GET /v2/organizations/{org.slug}/rate_limit` doesn't count**, and so is never a 429 [B5]. The twin doesn't serve it yet: it answers its 501, with how the limits stand in the headers (believed). `x-uncounted` in the description marks it.
+- **Every answer to a good token has both sets of headers**, a 403, a 404 and a 501 included, and each of those counts. A 401 has none (believed).
 - **What is refused counts too**: the page's 429 has `current` 55 for a `limit` of 50.
 - **`RateLimit-Warning` and `RateLimit-User-Warning`** are there while nothing remains, so on the last request that is served as well [B5].
 - **Over both**, the 429 names the organisation's (believed).

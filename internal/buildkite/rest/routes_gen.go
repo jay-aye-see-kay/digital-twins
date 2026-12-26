@@ -4,7 +4,7 @@ package rest
 
 // operations is every endpoint Buildkite's documentation has for its REST API.
 var operations = []operation{
-	{method: "GET", path: "/", id: "root/get-root", docs: "https://buildkite.com/docs/apis/rest-api#schema"},
+	{method: "GET", path: "/", id: "root/get-root", docs: "https://buildkite.com/docs/apis/rest-api#schema", public: true},
 	{method: "GET", path: "/.well-known/api-catalog", id: "root/get-api-catalog", docs: "https://buildkite.com/docs/apis/rest-api#openapi-specification", public: true},
 	{method: "GET", path: "/v2/access-token", id: "access-token/get-current-token", docs: "https://buildkite.com/docs/apis/rest-api/access-token#get-the-current-token", served: true},
 	{method: "DELETE", path: "/v2/access-token", id: "access-token/revoke-current-token", docs: "https://buildkite.com/docs/apis/rest-api/access-token#revoke-the-current-token", served: true},
@@ -212,7 +212,7 @@ var operations = []operation{
 	{method: "GET", path: "/v2/organizations/{org.slug}/portals/{portal.slug}", id: "portals/get-portal", docs: "https://buildkite.com/docs/apis/rest-api/portals#portals-get-a-portal", scopes: []string{"read_portals"}},
 	{method: "PUT", path: "/v2/organizations/{org.slug}/portals/{portal.slug}", id: "portals/update-portal", docs: "https://buildkite.com/docs/apis/rest-api/portals#portals-update-a-portal", scopes: []string{"write_portals"}},
 	{method: "DELETE", path: "/v2/organizations/{org.slug}/portals/{portal.slug}", id: "portals/delete-portal", docs: "https://buildkite.com/docs/apis/rest-api/portals#portals-delete-a-portal", scopes: []string{"write_portals"}},
-	{method: "GET", path: "/v2/organizations/{org.slug}/rate_limit", id: "rate-limits/get-rate-limits", docs: "https://buildkite.com/docs/apis/rest-api/organizations/rate-limits#get-rate-limits", scopes: []string{"read_organizations"}},
+	{method: "GET", path: "/v2/organizations/{org.slug}/rate_limit", id: "rate-limits/get-rate-limits", docs: "https://buildkite.com/docs/apis/rest-api/organizations/rate-limits#get-rate-limits", scopes: []string{"read_organizations"}, uncounted: true},
 	{method: "GET", path: "/v2/organizations/{org.slug}/repository_connections", id: "repository-connections/list-repository-connections", docs: "https://buildkite.com/docs/apis/rest-api/organizations/repository-connections#list-repository-connections", scopes: []string{"read_organization_repository_connections"}},
 	{method: "GET", path: "/v2/organizations/{org.slug}/repository_connections/{repository_connection.id}", id: "repository-connections/get-repository-connection", docs: "https://buildkite.com/docs/apis/rest-api/organizations/repository-connections#get-a-repository-connection", scopes: []string{"read_organization_repository_connections"}},
 	{method: "GET", path: "/v2/organizations/{org.slug}/repository_connections/{repository_connection.id}/repositories", id: "repository-connections/list-repositories", docs: "https://buildkite.com/docs/apis/rest-api/repository-connections#list-repositories", scopes: []string{"read_organization_repository_connections"}},

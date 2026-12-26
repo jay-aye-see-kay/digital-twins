@@ -14,7 +14,7 @@ import (
 // Window is how long a limit's requests are counted together.
 const Window = time.Minute
 
-// Limit is one limit as a request found it, itself counted.
+// Limit is one limit as a request leaves it.
 type Limit struct {
 	// Limit is the requests a window has, and Current those made in this one,
 	// refused ones too, so that it can be over Limit.
@@ -41,18 +41,20 @@ type Limiter struct {
 func New() *Limiter { return &Limiter{counts: map[key]int{}} }
 
 // Request counts a request that a user makes at now with a token of an
-// organisation, against both limits. Whether either refuses it changes neither
-// count.
+// organisation, against both limits, or only says how they stand if it isn't one
+// that counts. Whether either refuses it changes neither count.
 //
 // Windows are the clock's minutes, the same for everyone (believed; K23).
-func (l *Limiter) Request(now time.Time, organization, user int64, restLimit, restUserLimit int) (rest, restUser Limit) {
+func (l *Limiter) Request(now time.Time, organization, user int64, restLimit, restUserLimit int, counts bool) (rest, restUser Limit) {
 	if window := now.Truncate(Window); !window.Equal(l.window) {
 		l.window = window
 		clear(l.counts)
 	}
 	reset := int(l.window.Add(Window).Sub(now) / time.Second)
 	count := func(k key, limit int) Limit {
-		l.counts[k]++
+		if counts {
+			l.counts[k]++
+		}
 		return Limit{Limit: limit, Current: l.counts[k], Reset: reset}
 	}
 	return count(key{organization: organization}, restLimit), count(key{organization: organization, user: user}, restUserLimit)

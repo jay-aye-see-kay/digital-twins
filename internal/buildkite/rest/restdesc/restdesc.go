@@ -183,6 +183,12 @@ func (op Operation) Public() bool {
 	return ok && len(security) == 0
 }
 
+// Uncounted says whether a request to an operation counts against no rate limit.
+func (op Operation) Uncounted() bool {
+	uncounted, _ := op.Node["x-uncounted"].(bool)
+	return uncounted
+}
+
 // Body is the schema of the JSON an operation takes, or nil.
 func (op Operation) Body() Node {
 	body, _ := op.Node["requestBody"].(Node)

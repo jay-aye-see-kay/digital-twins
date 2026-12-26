@@ -29,7 +29,8 @@ type coder interface {
 
 // represent is o as the generated type of its schema, T, which is the check that it
 // fits: decoding fails on a required field that is missing, and what is encoded
-// again has to be what was built.
+// again has to be what was built. An operation calls it once, for the whole of its
+// body: what builds a part gives an object, to be put in another as it is.
 func represent[T any, P interface {
 	*T
 	coder
@@ -52,6 +53,22 @@ func represent[T any, P interface {
 		return nil, fmt.Errorf("%w: %T: built %s, and it has %s", ErrRepresentation, v, want, got)
 	}
 	return (*T)(v), nil
+}
+
+// representAll is represent for each body of a list.
+func representAll[T any, P interface {
+	*T
+	coder
+}](objects []object) ([]T, error) {
+	out := make([]T, len(objects))
+	for i, o := range objects {
+		v, err := represent[T, P](o)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = *v
+	}
+	return out, nil
 }
 
 // millis is a time with milliseconds, which most of the pages' examples have. The

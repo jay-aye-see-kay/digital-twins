@@ -81,7 +81,7 @@ func TestRun(t *testing.T) {
 func TestOptions(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{
-		{"extra"}, {"-clock", "sundial"}, {"-clock-step", "x"}, {"-clock-step", "-1s"}, {"-clock-start", "noon"}, {"-clock", "manual", "-clock-start", "2026-01-01T00:00:00.5Z"},
+		{"extra"}, {"-clock", "sundial"}, {"-clock-step", "x"}, {"-clock-step", "-1s"}, {"-clock-start", "noon"}, {"-clock-start", "9999-12-31T23:59:59-12:00"}, {"-clock", "manual", "-clock-start", "2026-01-01T00:00:00.5Z"},
 	} {
 		if err := run(t.Context(), args, none, io.Discard, nil); !errors.Is(err, ErrUsage) {
 			t.Errorf("%v: %v", args, err)

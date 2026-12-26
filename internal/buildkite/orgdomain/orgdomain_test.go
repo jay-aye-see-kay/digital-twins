@@ -69,6 +69,9 @@ func TestRefusals(t *testing.T) {
 		{"a scope twice", alice, token(func(p *orgdomain.APITokenIssued) { p.Scopes = []string{"graphql", "graphql"} }), eventlog.ErrInvalid},
 		{"a token dead when made", alice, token(func(p *orgdomain.APITokenIssued) { p.ExpiresAt = new(start()) }), eventlog.ErrInvalid},
 		{"a part of a second", alice, token(func(p *orgdomain.APITokenIssued) { p.ExpiresAt = new(start().Add(time.Hour + time.Millisecond)) }), eventlog.ErrInvalid},
+		{"the year 10000, in UTC", alice, token(func(p *orgdomain.APITokenIssued) {
+			p.ExpiresAt = new(time.Date(9999, 12, 31, 23, 59, 59, 0, time.FixedZone("", -12*60*60)))
+		}), eventlog.ErrInvalid},
 		{"a token for someone else", bob, issued("new"), eventlog.ErrNotAllowed},
 		{"a token of one who isn't in it", bob, token(func(p *orgdomain.APITokenIssued) { p.User = bob }), eventlog.ErrReference},
 		{"a token of an organization there isn't", alice, token(func(p *orgdomain.APITokenIssued) { p.Organization = "b" }), eventlog.ErrReference},

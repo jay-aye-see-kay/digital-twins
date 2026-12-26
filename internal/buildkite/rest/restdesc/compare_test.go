@@ -134,9 +134,12 @@ func (c *comparison) operation(op Operation) {
 		c.differf("%s: x-scopes is %v (%t), and the page's %v (%t)", op.ID, op.Scopes, op.HasScopes, scopes, says)
 	}
 	page, _, _ := strings.Cut(op.Page, "#")
-	open := strings.Contains(c.docs.Whole(op.Page), "endpoints are unauthenticated") || strings.Contains(c.docs.Own(page+"#"), "does not require authentication")
+	open := strings.Contains(c.docs.Whole(op.Page), "endpoints are unauthenticated") || strings.Contains(c.docs.Own(page+"#"), "does not require authentication") || c.docs.Tokenless(op.Page)
 	if open != op.Public() {
 		c.differf("%s: needs no token on the page %t, and its security is %v", op.ID, open, op.Node["security"])
+	}
+	if says := strings.Contains(c.docs.Own(op.Page), "don't count towards your organization's REST API rate limit"); says != op.Uncounted() {
+		c.differf("%s: counts against no limit on the page %t, and its x-uncounted is %t", op.ID, says, op.Uncounted())
 	}
 	if scoped(op) && !slices.Contains(c.desc.Messages(op, "404"), noOrg) {
 		c.differf("%s: its 404 lacks %s", op.ID, noOrg)

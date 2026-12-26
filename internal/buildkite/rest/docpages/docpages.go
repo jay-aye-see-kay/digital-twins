@@ -198,6 +198,21 @@ func (d *Docs) Endpoints() []Endpoint {
 	return out
 }
 
+// Tokenless says whether a section has a curl example, and none of them sends a
+// token.
+func (d *Docs) Tokenless(page string) bool {
+	calls := 0
+	for _, block := range shellRE.FindAllStringSubmatch(d.Own(page), -1) {
+		for _, call := range curlRE.Split(block[1], -1)[1:] {
+			if strings.Contains(call, "Authorization:") {
+				return false
+			}
+			calls++
+		}
+	}
+	return calls > 0
+}
+
 // tableEndpoint is a row of a table of endpoints. The overview's rows link to
 // the endpoint's page, and have the whole path; the Test Scheduler page's have
 // it from the base the page gives.

@@ -14,9 +14,10 @@ type operation struct {
 	docs   string // Buildkite's documentation of it
 	// scopes are those a token needs, all of them. None is that the page says none,
 	// or doesn't say.
-	scopes []string
-	public bool // needs no token
-	served bool // listed in served.txt
+	scopes    []string
+	public    bool // needs no token
+	uncounted bool // counts against no rate limit
+	served    bool // listed in served.txt
 }
 
 // router matches a request's path against the templates: a literal segment
