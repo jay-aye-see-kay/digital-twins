@@ -547,7 +547,7 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	if orgdomain.IsActions(ev.Actor) {
-		if err := p.checkJobReport(run); err != nil {
+		if err := p.checkJobReport(a.rs.checks(), run); err != nil {
 			return err
 		}
 	} else if p.Runner != nil {

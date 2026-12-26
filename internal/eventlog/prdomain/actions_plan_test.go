@@ -2,6 +2,8 @@ package prdomain_test
 
 import (
 	"bytes"
+	"cmp"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -21,7 +23,7 @@ func job(text string) prdomain.PlannedJob {
 	key, rest, _ := strings.Cut(text, ":")
 	j := prdomain.PlannedJob{Key: key, Name: key, Labels: []string{"ubuntu-latest"}}
 	if base, _, matrix := strings.Cut(key, "/"); matrix {
-		j.Key = base
+		j.Key, j.MatrixName = base, base+"/${{ matrix.x }}"
 	}
 	for f := range strings.FieldsSeq(rest) {
 		if when, ok := strings.CutPrefix(f, "?"); ok {
@@ -83,6 +85,10 @@ func TestPlan(t *testing.T) {
 		{"timed out", plan("a", "b: a"), ends{"a": timedOut}, "a [b]", failure},
 		{"a cancelled job", plan("a", "b"), ends{"a": cancelled}, "a b", cancelled},
 		{"every job skipped", plan("a: ?never", "b: a", "c: ?failure"), nil, "[a] [b] [c]", skipped},
+		{"a matrix that needs a build", plan("a", "m/1: a", "m/2: a", "z: m"), nil, "a m/1 m/2 z", success},
+		{"a matrix skipped", plan("a", "m/1: a", "m/2: a", "z: m", "r: m ?always"), ends{"a": failure}, "a [m/${{ matrix.x }}] [z] r", failure},
+		{"a matrix of one skipped", plan("a", "m/1: a ?failure"), nil, "a [m/${{ matrix.x }}]", success},
+		{"only a matrix, skipped", plan("m/1: ?never", "m/2: ?never"), nil, "[m/${{ matrix.x }}]", skipped},
 		{"a matrix, one failing", plan("m/1", "m/2", "z: m"), ends{"m/2": failure}, "m/1 m/2 [z]", failure},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -110,7 +116,7 @@ func playPlan(t *testing.T, p prdomain.Plan, ends map[string]prdomain.CheckConcl
 				t.Errorf("after %v: %s %q, with jobs to come", names, status, conclusion)
 			}
 		default:
-			if status != prdomain.CheckCompleted || len(jobs) != len(p) {
+			if status != prdomain.CheckCompleted {
 				t.Errorf("at the end: %s with %d jobs of %d", status, len(jobs), len(p))
 			}
 			return strings.Join(names, " "), conclusion
@@ -118,7 +124,7 @@ func playPlan(t *testing.T, p prdomain.Plan, ends map[string]prdomain.CheckConcl
 		switch {
 		case ok && skipped:
 			jobs[next] = prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSkipped}
-			names = append(names, "["+p[next-1].Name+"]")
+			names = append(names, "["+cmp.Or(p[next-1].MatrixName, p[next-1].Name)+"]")
 		case ok:
 			jobs[next] = prdomain.SuiteRun{Status: prdomain.CheckQueued}
 			names, waiting = append(names, p[next-1].Name), append(waiting, next)
@@ -130,6 +136,79 @@ func playPlan(t *testing.T, p prdomain.Plan, ends map[string]prdomain.CheckConcl
 			jobs[waiting[0]] = prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: conclusion}
 			waiting = waiting[1:]
 		}
+	}
+}
+
+// A matrix cancelled before it is expanded is one job too, at its first place: the
+// run isn't left waiting for the others, and what needs it is asked. Nothing makes
+// one until runs can be cancelled.
+func TestPlanMatrixCancelledUnexpanded(t *testing.T) {
+	t.Parallel()
+	p := plan("a", "m/1: a", "m/2: a", "z: m")
+	made := prdomain.RunJobs{
+		1: {Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess},
+		2: {Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionCancelled},
+	}
+	if place, skipped, ok := p.Next(made); place != 4 || !skipped || !ok {
+		t.Errorf("next: %d, skipped %v, %v, want z skipped", place, skipped, ok)
+	}
+	made[4] = prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSkipped}
+	if _, _, ok := p.Next(made); ok {
+		t.Error("another job after the last")
+	}
+	if s, c := p.State(made); s != prdomain.CheckCompleted || c != prdomain.ConclusionCancelled {
+		t.Errorf("the run: %s %q", s, c)
+	}
+}
+
+// A run of a build and a matrix that needs it, whose raw name isn't told: queued as
+// planned when the build passes; and what would skip it, a report or the run's own
+// request, directly or through another skip, is refused by name with nothing
+// recorded, after which another report is taken.
+func TestMatrixWithoutItsName(t *testing.T) {
+	t.Parallel()
+	unnamed := func(jobs ...string) prdomain.Plan {
+		p := plan(jobs...)
+		for i := range p {
+			p[i].MatrixName = ""
+		}
+		return p
+	}
+	request := func(p prdomain.Plan) *suiteWorld {
+		x := newSuiteWorld()
+		run := actionsRun(x.sha, 0)
+		run.Jobs = p
+		x.w.Do("alice", run)
+		return x
+	}
+	for _, p := range []prdomain.Plan{unnamed("a", "m/1: a", "m/2: a"), unnamed("a", "b: a", "m/1: b", "m/2: b")} {
+		x := request(p)
+		log, err := x.w.Log()
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := log.Events()
+		report := func(c prdomain.CheckConclusion) error {
+			_, err := log.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, At: x.w.Now(), Payload: prdomain.CheckRunUpdated{
+				Repo: "acme/api", Run: before[len(before)-1].Seq, Conclusion: c, Runner: &prdomain.JobRunner{ID: 1, Name: "r", GroupName: "g"},
+			}})
+			return err
+		}
+		for _, c := range []prdomain.CheckConclusion{prdomain.ConclusionFailure, prdomain.ConclusionCancelled} {
+			if err := report(c); !errors.Is(err, prdomain.ErrCheckUnmodelled) || !strings.Contains(err.Error(), "matrix_name") {
+				t.Errorf("a build that ends %s: %v", c, err)
+			}
+			if n := len(log.Events()); n != len(before) {
+				t.Errorf("%d events recorded by a refused report", n-len(before))
+			}
+		}
+		if err := report(prdomain.ConclusionSuccess); err != nil {
+			t.Errorf("a build that passes: %v", err)
+		}
+	}
+	for _, p := range []prdomain.Plan{unnamed("m/1: ?never", "m/2: ?never"), unnamed("a: ?never", "m/1: a", "m/2: a")} {
+		x := request(p)
+		wantErr(t, "a matrix skipped at once", x.w.Err(), prdomain.ErrCheckUnmodelled)
 	}
 }
 
@@ -175,12 +254,13 @@ func TestPlanStale(t *testing.T) {
 	}
 }
 
-// ciChain has a run of build, then ship and report (always) on main.
+// ciChain has a run of build, then ship, a matrix, and report (always) on main,
+// whose build fails.
 func ciChain(t *testing.T) (x *suiteWorld, suite int64) {
 	t.Helper()
 	x = newSuiteWorld()
 	run := x.w.Repo("acme/api").Workflow(ciPath, "CI").By("alice").
-		PlansJobs(job("build"), job("ship: build"), job("report: ship ?always")).RunTitled(x.sha, "push", "Initial commit")
+		PlansJobs(job("build"), job("ship/1: build"), job("ship/2: build"), job("report: ship ?always")).RunTitled(x.sha, "push", "Initial commit")
 	run.Job("build").Starts().Fails()
 	run.Job("report").Starts().Succeeds()
 	x.w.Check(t)
@@ -245,7 +325,7 @@ func TestRunToldOrLeftToTheTwin(t *testing.T) { //nolint:funlen // one log, told
 		r, _ := d.CheckRun("acme/api", id)
 		got = append(got, fmt.Sprint(r.Name, " ", r.Conclusion))
 	}
-	if want := []string{"build failure", "ship skipped", "report success"}; !slices.Equal(got, want) {
+	if want := []string{"build failure", "ship/${{ matrix.x }} skipped", "report success"}; !slices.Equal(got, want) {
 		t.Errorf("jobs %v, want %v", got, want)
 	}
 }

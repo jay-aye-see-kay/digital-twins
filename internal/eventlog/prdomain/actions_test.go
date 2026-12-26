@@ -101,16 +101,19 @@ func TestWorkflowRunRequested(t *testing.T) { //nolint:funlen // one table
 			prdomain.PlannedJob{Key: "m", Name: "m (1)", Labels: on, Needs: []string{"a"}},
 			prdomain.PlannedJob{Key: "m", Name: "m (2)", Labels: on},
 		), eventlog.ErrInvalid},
-		{"a matrix that can be skipped", "alice", plan(
+		{"a matrix that can be skipped, without its name", "alice", plan(
 			prdomain.PlannedJob{Key: "a", Name: "a", Labels: on},
 			prdomain.PlannedJob{Key: "m", Name: "m (1)", Labels: on, Needs: []string{"a"}},
 			prdomain.PlannedJob{Key: "m", Name: "m (2)", Labels: on, Needs: []string{"a"}},
-		), prdomain.ErrCheckUnmodelled},
-		{"a matrix that can't", "alice", plan(
-			prdomain.PlannedJob{Key: "a", Name: "a", Labels: on},
-			prdomain.PlannedJob{Key: "m", Name: "m (1)", Labels: on, Needs: []string{"a"}, When: prdomain.WhenAlways},
-			prdomain.PlannedJob{Key: "m", Name: "m (2)", Labels: on, Needs: []string{"a"}, When: prdomain.WhenAlways},
 		), nil},
+		{"a matrix of two names", "alice", plan(
+			prdomain.PlannedJob{Key: "m", Name: "m (1)", Labels: on, MatrixName: "m (${{ matrix.x }})"},
+			prdomain.PlannedJob{Key: "m", Name: "m (2)", Labels: on},
+		), eventlog.ErrInvalid},
+		{"a job named as another's matrix", "alice", plan(
+			prdomain.PlannedJob{Key: "m", Name: "m (1)", Labels: on, MatrixName: "m"},
+			prdomain.PlannedJob{Key: "n", Name: "m", Labels: on},
+		), prdomain.ErrCheckUnmodelled},
 		{"needs later in the file", "alice", plan(
 			prdomain.PlannedJob{Key: "b", Name: "b", Labels: on, Needs: []string{"a"}},
 			prdomain.PlannedJob{Key: "a", Name: "a", Labels: on},

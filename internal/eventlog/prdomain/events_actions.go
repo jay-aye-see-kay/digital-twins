@@ -219,7 +219,7 @@ func (rs *repoState) nextJob(suite int64) (CheckRunCreated, bool) {
 	}
 	run := CheckRunCreated{Repo: rs.fullName, HeadSHA: s.sha, Name: s.plan[place-1].Name, Status: CheckQueued, CheckSuite: suite, Job: place}
 	if skipped {
-		run.Status, run.Conclusion = CheckCompleted, ConclusionSkipped
+		run.Name, run.Status, run.Conclusion = s.plan.skippedName(place), CheckCompleted, ConclusionSkipped
 	}
 	return run, true
 }
@@ -243,7 +243,7 @@ func (cs *checkState) jobs(s *checkSuite, at *time.Time) RunJobs {
 func (d *Domain) runsPlanned() {
 	d.running = slices.DeleteFunc(d.running, func(r runningRun) bool {
 		s := r.rs.check.suite[r.suite]
-		return len(r.rs.check.jobs(s, nil)) == len(s.plan)
+		return s.plan.planned(r.rs.check.jobs(s, nil))
 	})
 }
 
@@ -255,7 +255,7 @@ func (p CheckRunCreated) checkJobMade(rs *repoState) error {
 	if s == nil || !s.isActions() {
 		return fmt.Errorf("%w: GitHub Actions' check suite %d", eventlog.ErrReference, p.CheckSuite)
 	}
-	if p.Job < 1 || p.Job > len(s.plan) || s.plan[p.Job-1].Name != p.Name {
+	if p.Job < 1 || p.Job > len(s.plan) || p.Name != s.plan[p.Job-1].Name && p.Name != s.plan.skippedName(p.Job) {
 		return fmt.Errorf("%w: job %d, %q, isn't in the plan of the workflow run", eventlog.ErrInvalid, p.Job, p.Name)
 	}
 	next, ok := rs.nextJob(p.CheckSuite)
@@ -267,8 +267,19 @@ func (p CheckRunCreated) checkJobMade(rs *repoState) error {
 }
 
 // checkJobReport checks what a runner says of a job: that it started, and on
-// which runner, its steps, and how it ended, once.
-func (p CheckRunUpdated) checkJobReport(run *checkRun) error {
+// which runner, its steps, and how it ended, once; and that the twin can make the
+// jobs its end brings on.
+func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun) error {
+	if err := p.checkReported(run); err != nil || p.Conclusion == "" {
+		return err
+	}
+	s := cs.suite[run.suite]
+	jobs := cs.jobs(s, nil)
+	jobs[run.job] = SuiteRun{Status: CheckCompleted, Conclusion: p.Conclusion}
+	return s.plan.checkSkips(jobs)
+}
+
+func (p CheckRunUpdated) checkReported(run *checkRun) error {
 	starts := run.status == CheckQueued && (p.Status == CheckInProgress || p.Conclusion != "")
 	switch {
 	case run.status == CheckCompleted:

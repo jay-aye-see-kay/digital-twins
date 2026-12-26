@@ -86,11 +86,11 @@ func workflowPlan(ctx context.Context, q projection.Querier, suite int64) (prdom
 	return queryAll(ctx, q, func(rows *sql.Rows) (prdomain.PlannedJob, error) {
 		var j prdomain.PlannedJob
 		var labels, needs string
-		if err := rows.Scan(&j.Key, &j.Name, &labels, &needs, &j.When, &j.ContinueOnError); err != nil {
+		if err := rows.Scan(&j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.ContinueOnError); err != nil {
 			return j, scanErr(err)
 		}
 		return j, errors.Join(unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
-	}, `SELECT job_key, name, labels, needs, runs_when, continue_on_error FROM workflow_plan_jobs WHERE suite_id = ? ORDER BY pos`, suite)
+	}, `SELECT job_key, name, matrix_name, labels, needs, runs_when, continue_on_error FROM workflow_plan_jobs WHERE suite_id = ? ORDER BY pos`, suite)
 }
 
 // runJobs are a workflow run's jobs as read now, by their place in its plan.

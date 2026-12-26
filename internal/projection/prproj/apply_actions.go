@@ -66,6 +66,7 @@ func actionsTables() []string {
 		pos INTEGER NOT NULL,
 		job_key TEXT NOT NULL,
 		name TEXT NOT NULL,
+		matrix_name TEXT NOT NULL,
 		labels TEXT NOT NULL,
 		needs TEXT NOT NULL,
 		runs_when TEXT NOT NULL,
@@ -131,8 +132,8 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 		if err != nil {
 			return fmt.Errorf("%w: job %q's needs: %w", projection.ErrApply, j.Name, err)
 		}
-		if err := exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, labels, needs, runs_when, continue_on_error)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, suite, i+1, j.Key, j.Name, string(labels), string(needs), string(j.When), b2i(j.ContinueOnError)); err != nil {
+		if err := exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, labels, needs, runs_when, continue_on_error)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, i+1, j.Key, j.Name, j.MatrixName, string(labels), string(needs), string(j.When), b2i(j.ContinueOnError)); err != nil {
 			return err
 		}
 	}

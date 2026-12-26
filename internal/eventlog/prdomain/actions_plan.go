@@ -2,6 +2,7 @@ package prdomain
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 
@@ -41,6 +42,12 @@ type PlannedJob struct {
 	Key string `json:"key"`
 	// Name is what GitHub shows, and the job's check run's name.
 	Name string `json:"name"`
+	// MatrixName is the name of a matrix's jobs before the matrix is expanded,
+	// with its ${{ matrix.x }} as the file has it: the same for each job of the
+	// key. A matrix GitHub skips is never expanded, and is one job of this name.
+	// Left out for a job of no matrix; a matrix that has to be skipped and lacks
+	// it is refused then (checkSkips).
+	MatrixName string `json:"matrix_name,omitempty"`
 	// Labels are its runs-on.
 	Labels []string `json:"labels"`
 	// Needs are the keys of the jobs that have to be over first.
@@ -69,12 +76,18 @@ const (
 	jobStale
 )
 
-// resultOf is what the plan's i'th job, from 0, counts as. A failure under continue_on_error counts as
-// a success, for its run (documented) and for the jobs that need it (believed).
-// A job that timed out failed (believed, A2).
+// resultOf is what the plan's i'th job, from 0, counts as. A failure under
+// continue_on_error counts as a success, for its run (documented) and for the
+// jobs that need it (believed). A job that timed out failed (believed, A2). A
+// matrix that ended before it was expanded, skipped or cancelled, is one job, at the
+// place of its first, and the places of the others count as it does: an expanded
+// one's jobs are all made before any can end.
 func (p Plan) resultOf(i int, made RunJobs) jobResult {
 	run, ok := made[i+1]
-	if !ok || run.Status != CheckCompleted {
+	if !ok {
+		run = made[p.first(p[i].Key)+1]
+	}
+	if run.Status != CheckCompleted {
 		return jobUnfinished
 	}
 	switch run.Conclusion { //nolint:exhaustive // a job can have no other (jobConclusionGiven)
@@ -134,12 +147,60 @@ func runs(when JobWhen, ancestors []jobResult) bool {
 // is none. A job exists only from then on (A6).
 func (p Plan) Next(made RunJobs) (place int, skipped, ok bool) {
 	for i, j := range p {
-		if _, exists := made[i+1]; exists || !p.over(j.Needs, made) {
+		if _, exists := made[i+1]; exists || p.resultOf(i, made) != jobUnfinished || !p.over(j.Needs, made) {
 			continue
 		}
 		return i + 1, !runs(j.When, p.ancestors(j, made)), true
 	}
 	return 0, false, false
+}
+
+// first is where the first job of a key is, from 0.
+func (p Plan) first(key string) int {
+	return slices.IndexFunc(p, func(j PlannedJob) bool { return j.Key == key })
+}
+
+// planned says GitHub has made every job of the plan that it will.
+func (p Plan) planned(made RunJobs) bool {
+	for i := range p {
+		if _, ok := made[i+1]; !ok && p.resultOf(i, made) == jobUnfinished {
+			return false
+		}
+	}
+	return true
+}
+
+// skippedName is the name of the job at a place, from 1, when it is skipped: a
+// matrix's before it is expanded. It is "" for a matrix of several jobs that
+// doesn't say.
+func (p Plan) skippedName(place int) string {
+	job := p[place-1]
+	several := slices.ContainsFunc(p[place:], func(j PlannedJob) bool { return j.Key == job.Key })
+	if job.MatrixName != "" || several {
+		return job.MatrixName
+	}
+	return job.Name
+}
+
+// checkSkips refuses by name what would have GitHub skip a matrix whose name isn't
+// told, given the jobs as they would then be. It makes what follows from them as
+// the twin will: only a skip can bring on another skip with no new report, so
+// nothing is left to go wrong once the event is recorded.
+func (p Plan) checkSkips(made RunJobs) error {
+	made = maps.Clone(made)
+	for {
+		place, skipped, ok := p.Next(made)
+		switch {
+		case !ok:
+			return nil
+		case !skipped:
+			made[place] = SuiteRun{Status: CheckQueued}
+		case p.skippedName(place) == "":
+			return unmodelled("skipping the matrix %q, which GitHub makes one job, without its matrix_name", p[place-1].Key)
+		default:
+			made[place] = SuiteRun{Status: CheckCompleted, Conclusion: ConclusionSkipped}
+		}
+	}
 }
 
 // over says every job of the keys has completed.
@@ -225,7 +286,7 @@ func (p Plan) check() error {
 	if len(p) == 0 {
 		return unmodelled("a workflow run without a job")
 	}
-	first, names := map[string]PlannedJob{}, map[string]bool{}
+	first, names, matrices := map[string]PlannedJob{}, map[string]bool{}, map[string]string{}
 	for _, j := range p {
 		switch {
 		case !jobKey.MatchString(j.Key):
@@ -244,30 +305,28 @@ func (p Plan) check() error {
 		default:
 			return fmt.Errorf("%w: job %q runs when %q", eventlog.ErrInvalid, j.Name, j.When)
 		}
-		if f, matrix := first[j.Key]; matrix && (f.When != j.When || !slices.Equal(f.Needs, j.Needs)) {
-			return fmt.Errorf("%w: the jobs of %q need different things: they are one matrix", eventlog.ErrInvalid, j.Key)
-		} else if matrix && j.mayBeSkipped() {
-			// GitHub makes one job of it then, with the name before the matrix
-			// is expanded, which the plan doesn't have.
-			return unmodelled("%q, a matrix of several jobs that can be skipped (A21)", j.Key)
+		if f, matrix := first[j.Key]; matrix && (f.When != j.When || f.MatrixName != j.MatrixName || !slices.Equal(f.Needs, j.Needs)) {
+			return fmt.Errorf("%w: the jobs of %q differ in needs, when or matrix_name: they are one matrix", eventlog.ErrInvalid, j.Key)
 		} else if !matrix {
 			first[j.Key] = j
 		}
 		names[j.Name] = true
+		if j.MatrixName != "" {
+			matrices[j.MatrixName] = j.Key
+		}
 	}
-	return p.checkNeeds(first)
-}
-
-// mayBeSkipped says whether anything could have GitHub skip the job.
-func (j PlannedJob) mayBeSkipped() bool {
-	switch j.When {
-	case WhenAlways, WhenNotCancelled:
-		return false
-	case WhenFailure, WhenNever:
-		return true
-	case WhenSuccess:
+	for _, j := range p {
+		if key, ok := matrices[j.Name]; ok && key != j.Key {
+			return unmodelled("two jobs named %q in one workflow run (A10)", j.Name)
+		}
+		if key, ok := matrices[j.MatrixName]; ok && key != j.Key {
+			return unmodelled("two jobs named %q in one workflow run (A10)", j.MatrixName)
+		}
 	}
-	return len(j.Needs) > 0
+	if err := p.checkNeeds(first); err != nil {
+		return err
+	}
+	return p.checkSkips(RunJobs{})
 }
 
 // checkNeeds refuses a need of a job that isn't there, and jobs that need each

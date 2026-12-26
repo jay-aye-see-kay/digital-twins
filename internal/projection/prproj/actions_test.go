@@ -103,6 +103,46 @@ func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by 
 	checkDomainAgreement(t, events, []string{"acme/api"})
 }
 
+// TestSkippedMatrixAsRequired: a matrix that was skipped is one check run under its
+// raw name, so a branch that requires one of its jobs waits for it for good, and one
+// that requires the raw name doesn't; the run is over, as the projection and the
+// domain both read it.
+func TestSkippedMatrixAsRequired(t *testing.T) {
+	t.Parallel()
+	const raw = "test (${{ matrix.os }})"
+	for required, want := range map[string]string{"test (linux)": prproj.MergeStateBlocked, raw: prproj.MergeStateUnstable} {
+		w := gateStory()
+		api := w.Repo("acme/api")
+		api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: required})
+		run := api.Workflow(".github/workflows/ci.yml", "CI").By("bob").PlansJobs(
+			prdomain.PlannedJob{Key: "build", ContinueOnError: true},
+			prdomain.PlannedJob{Key: "test", Name: "test (linux)", MatrixName: raw, Needs: []string{"build"}},
+			prdomain.PlannedJob{Key: "test", Name: "test (mac)", MatrixName: raw, Needs: []string{"build"}},
+		).Run(api.RefSHA("feature"), "pull_request")
+		run.Job("build").Completes(prdomain.ConclusionCancelled)
+		events := mustEvents(t, w)
+		tw := newTwin(t)
+		r := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
+		tw.replay(events, nil)
+		id := repoID(t, tw, "acme/api")
+		if s := mustSuite(t, r, "bob", id, run.SuiteID()); s.Status != prdomain.CheckCompleted || s.Conclusion != prdomain.ConclusionCancelled || s.LatestRunsCount != 2 {
+			t.Errorf("the run's suite: %+v", s)
+		}
+		if state, err := r.CheckSuiteState(t.Context(), run.SuiteID()); err != nil || state.Status != prdomain.CheckCompleted {
+			t.Errorf("the suite as webhooks read it: %+v, %v", state, err)
+		}
+		p, err := r.Pull(t.Context(), "bob", "acme/api", 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Unstable: the build that failed isn't required.
+		if p.MergeState() != want {
+			t.Errorf("%s required: %s, want %s", required, p.MergeState(), want)
+		}
+		checkDomainAgreement(t, events, []string{"acme/api"})
+	}
+}
+
 // TestWorkflowJobRead: a run's number, plan, branch and who triggered it; a job's
 // labels from the plan, its runner and start from the report that starts it, and a
 // skipped job's times, all of one second.
