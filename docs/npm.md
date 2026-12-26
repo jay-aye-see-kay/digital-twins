@@ -1,6 +1,6 @@
 # npm twin
 
-> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Nothing of the twin is built; the half of npm's protocol that it shares with the GitHub twin is.
+> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Nothing of the twin is built; the half of npm's protocol that it shares with the GitHub twin is, and what it shares with every twin.
 
 [Card 312](../tasks/done/312-design-npm-twin.md) asked for it, and the cards that build it are [npm cards](../tasks/backlog/npm-cards.md). It isn't GitHub's npm registry, which is [in the GitHub twin](packages.md#the-npm-registry).
 
@@ -23,7 +23,7 @@ How sure each rule is:
 
 The owner accepted the direction. These are taken as recommended, but for the [three that are his](#what-is-the-owners).
 
-**1. In this repository, a binary of its own, a log of its own.** `npm-twin` beside the other two, its packages under `internal/npm`, on [the engine](server.md#the-engine). As [Buildkite's first two decisions](buildkite.md#decisions-to-make), for the same reasons. The lint rule that keeps twins apart gets a third.
+**1. In this repository, a binary of its own, a log of its own.** `npm-twin` beside the other two, its packages under `internal/npm`, on [the engine](server.md#the-engine). As [Buildkite's first two decisions](buildkite.md#decisions-to-make), for the same reasons. The lint rule that keeps twins apart has a third.
 
 **2. Two origins, as npm has.** `registry.npmjs.org` and `api.npmjs.org` are two listeners with an address flag each, since a client is told each host by itself. `/_twin` is on the registry's: no package's name starts with `_` [C].
 
@@ -360,10 +360,19 @@ Built: `internal/npmdoc`, which both twins may import, and which a lint rule let
 
 ### What a third twin shares
 
-Not built, and read on 2026-12-27.
+Built, and used by both twins: what npm's stands on is in [the engine](server.md#the-engine).
 
-- **From `internal/github/registry/registry.go`**, to `internal/engine/origin`: `Decide`, `Answer`, the two steps, and the streaming of a blob. `Front`'s count of requests, request ID and fault rule stay GitHub's.
-- **From Buildkite's twin**, a third user makes these shared: the buffered answer, the routing past `/_twin`, the reader and checker of a description (`rest/restdesc`), the command's clock flags and shutdown, the story builder's cursor.
+| Piece | Where | For npm's twin |
+| --- | --- | --- |
+| Deciding while holding the twin, and streaming without it; a stored blob as an answer | `origin.Origin.Run`, `Blob`, `Whole` ([answering](server.md#answering)) | A tarball, which npm serves itself (O078), and a publish's body. GitHub's count of requests, request ID and faults (`registry.Origin.Front`) stay GitHub's |
+| An answer held in memory | `origin.Origin.Holding`, `origin.Buffer` | Everything small, on both origins |
+| `/_twin` beside an API | `control.Beside` | The registry's origin. `control.ReadBody` holds 32 MB at most and reads all of it first, so it can't be around a publish |
+| Signed addresses | `signed.Key` | None planned |
+| Flags of the seed and the clock, and the stop | `command.Seeded`, `command.Serve` ([a twin's command](server.md#a-twins-command)) | Two `Server`s, one for each origin |
+| A story's log and cursor | `storyline.Line` | Under its builder |
+| A description, and bodies held against it | `internal/restdesc` | Both files: npm's, and [ours](#the-description) |
+
+- **The lint rule** lets `internal/npm` and `cmd/npm-twin` import the engine, `npmdoc` and `restdesc`, and no twin.
 - **What npm's evidence says of GitHub's twin**: nothing is changed by it. GitHub's packuments remain K13's question, as GitHub isn't npm.
 
 ## The description

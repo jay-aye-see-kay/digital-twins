@@ -10,10 +10,10 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
 
@@ -44,7 +44,7 @@ func (h *handler) tokenRoute(w http.ResponseWriter, r *http.Request) {
 
 // token exchanges the caller's credential for a registry token with the scopes
 // they ask for: all of them, or none.
-func (h *handler) token(r *http.Request) (registry.Answer, error) {
+func (h *handler) token(r *http.Request) (origin.Answer, error) {
 	secret, cred, err := h.signIn(r)
 	switch {
 	case errors.Is(err, auth.ErrBadCredentials):
@@ -60,7 +60,7 @@ func (h *handler) token(r *http.Request) (registry.Answer, error) {
 		return declined("a token for the scope " + unknown), nil
 	}
 	for _, a := range asked {
-		refused, err := registry.Answer(denied), error(nil) // what can't be a package's name is no package's
+		refused, err := origin.Answer(denied), error(nil) // what can't be a package's name is no package's
 		var ok bool
 		if a.name, ok = packageName(a.repository); ok {
 			refused, err = h.may(r.Context(), cred, a.scope)
@@ -154,7 +154,7 @@ func parseScope(asked string) (name string, s scope, ok bool) {
 
 // may is whether the credential may have the scope: nil, or the refusal. Who may
 // push may pull what they push, even before the package is there.
-func (h *handler) may(ctx context.Context, c auth.Credential, s scope) (registry.Answer, error) {
+func (h *handler) may(ctx context.Context, c auth.Credential, s scope) (origin.Answer, error) {
 	action := pkgproj.Pull
 	if s.push {
 		action = pkgproj.Publish
@@ -170,7 +170,7 @@ func packageName(name string) (pkgdomain.Name, bool) {
 
 // refusal is how an answer of Authorise's is said: nil if it allows it. What
 // can't be read is in the same words as what isn't there.
-func refusal(err error) (registry.Answer, error) {
+func refusal(err error) (origin.Answer, error) {
 	switch {
 	case err == nil:
 		return nil, nil //nolint:nilnil // no refusal
@@ -184,7 +184,7 @@ func refusal(err error) (registry.Answer, error) {
 }
 
 // base answers GET /v2/, which is how a client asks whether it is signed in.
-func (h *handler) base(r *http.Request) (registry.Answer, error) {
+func (h *handler) base(r *http.Request) (origin.Answer, error) {
 	_, _, refused, err := h.bearer(r, h.challenge(r, anyRepository, pull))
 	if err != nil || refused != nil {
 		return refused, err
@@ -198,7 +198,7 @@ func (h *handler) base(r *http.Request) (registry.Answer, error) {
 // catalog refuses to list every repository, in GitHub's words for a request with no
 // token and for one with an anonymous token to pull (captured: registries 024 and
 // 025). What any other token gets isn't known (K11).
-func (h *handler) catalog(r *http.Request) (registry.Answer, error) {
+func (h *handler) catalog(r *http.Request) (origin.Answer, error) {
 	challenge := h.challenge(r, anyRepository, pull)
 	authorization := r.Header.Get("Authorization")
 	if authorization == "" {
@@ -216,7 +216,7 @@ func (h *handler) catalog(r *http.Request) (registry.Answer, error) {
 // access is who a request on a repository is from, or the answer if they may not
 // do it. Call it in every Decide, and again in an upload's last: a token that was
 // revoked and a package made private stop a client that is signed in.
-func (h *handler) access(r *http.Request, repository string, a pkgproj.Action) (auth.Credential, registry.Answer, error) {
+func (h *handler) access(r *http.Request, repository string, a pkgproj.Action) (auth.Credential, origin.Answer, error) {
 	actions := pull
 	if a != pkgproj.Pull {
 		actions = pull + "," + push // the token specification's
@@ -244,7 +244,7 @@ func (h *handler) access(r *http.Request, repository string, a pkgproj.Action) (
 // bearer is what the request's registry token stands for, and whose it is now.
 // With none it is refused with the challenge, and one whose credential has ended
 // is one that nobody issued (believed, K9).
-func (h *handler) bearer(r *http.Request, challenge registry.Answer) (grant, auth.Credential, registry.Answer, error) {
+func (h *handler) bearer(r *http.Request, challenge origin.Answer) (grant, auth.Credential, origin.Answer, error) {
 	scheme, token, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	if !strings.EqualFold(scheme, "bearer") {
 		return grant{}, auth.Credential{}, challenge, nil
@@ -269,11 +269,11 @@ func (h *handler) bearer(r *http.Request, challenge registry.Answer) (grant, aut
 }
 
 // challenge is the 401 that says where to get a token, and for what.
-func (h *handler) challenge(r *http.Request, repository, actions string) registry.Answer {
+func (h *handler) challenge(r *http.Request, repository, actions string) origin.Answer {
 	return h.challengeSaying(r, repository, actions, "authentication required")
 }
 
-func (h *handler) challengeSaying(r *http.Request, repository, actions, message string) registry.Answer {
+func (h *handler) challengeSaying(r *http.Request, repository, actions, message string) origin.Answer {
 	name := (&url.URL{Path: repository}).EscapedPath() // no quote ends the string
 	header := fmt.Sprintf(`Bearer realm="%s/token",service="%s",scope="repository:%s:%s"`, h.origin.URL(r), service, name, actions)
 	return func(w http.ResponseWriter, _ *http.Request) {
@@ -300,7 +300,7 @@ func invalidToken(w http.ResponseWriter, _ *http.Request) {
 }
 
 // bare is an answer without the two headers that some of ghcr's lack.
-func bare(answer registry.Answer) registry.Answer {
+func bare(answer origin.Answer) origin.Answer {
 	return func(w http.ResponseWriter, r *http.Request) {
 		withoutTwoHeaders(w)
 		answer(w, r)

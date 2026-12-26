@@ -66,7 +66,7 @@ func (r *RepoRef) signature() prdomain.GitSignature {
 	if !ok {
 		r.w.failf("no account %q to make an object as", r.actor)
 	}
-	return prdomain.GitSignature{Name: id.Name, Email: id.Email, Date: r.w.cursor.UTC().Format(time.RFC3339)}
+	return prdomain.GitSignature{Name: id.Name, Email: id.Email, Date: r.w.line.Now().UTC().Format(time.RFC3339)}
 }
 
 // object emits an object event and returns the SHA of the object it

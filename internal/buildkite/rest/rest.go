@@ -26,6 +26,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -67,7 +68,7 @@ type Handler struct {
 // New returns the REST handler. apiURL, if not empty, is the origin that the
 // addresses in bodies and Link headers are rooted at.
 func New(clock Clock, read Readers, limits *ratelimit.Limiter, writer Writer, apiURL string) (*Handler, error) {
-	h := &Handler{clock: clock, read: read, limits: limits, routes: newRouter(operations), apiURL: strings.TrimRight(apiURL, "/")}
+	h := &Handler{clock: clock, read: read, limits: limits, routes: newRouter(operations), apiURL: apiURL}
 	disagree := func(w http.ResponseWriter, r *http.Request) {
 		failed(r.Context(), w, r, fmt.Errorf("%w: %s %s", ErrRouting, r.Method, r.URL.EscapedPath()))
 	}
@@ -92,7 +93,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	path := r.URL.EscapedPath()
 	op, ok := h.routes.match(r.Method, path)
-	x := &exchange{op: op, api: h.origin(r), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header()}
+	x := &exchange{op: op, api: origin.URL(r, h.apiURL), path: op.plain(path), query: r.URL.Query(), sent: r.Body, header: w.Header()}
 	ctx := context.WithValue(r.Context(), exchangeKey{}, x)
 	r = r.WithContext(ctx)
 	err := x.fail(http.StatusNotFound, msgNotFound)
@@ -156,19 +157,6 @@ func (x *exchange) checkQuery(raw string) error {
 		return x.notImplemented("no page has these query parameters here: " + strings.Join(unknown, ", "))
 	}
 	return nil
-}
-
-// origin is where the API's addresses are rooted: Buildkite's are at
-// api.buildkite.com, and a client that follows one has to come back to the twin.
-func (h *Handler) origin(r *http.Request) string {
-	if h.apiURL != "" {
-		return h.apiURL
-	}
-	scheme := "http"
-	if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
-		scheme = "https"
-	}
-	return (&url.URL{Scheme: scheme, Host: r.Host}).String()
 }
 
 // failed answers the error that stopped a request: a refusal described on the

@@ -1,24 +1,21 @@
 package story
 
 import (
-	"bytes"
-	"errors"
-	"fmt"
 	"io"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // ErrStory means the story can't be told: a step was refused by the log's
 // validation (the error also wraps the log's own sentinel), or the builder
 // was used wrongly. The message names the step.
-var ErrStory = errors.New("invalid story")
+var ErrStory = storyline.ErrStory
 
-// DefaultStep is how far the cursor moves after each event, as the default
-// fixed-step clock does.
-const DefaultStep = time.Second
+// DefaultStep is how far the cursor moves after each event.
+const DefaultStep = storyline.DefaultStep
 
 // TB is the part of testing.TB that Check needs, so this package doesn't
 // import testing.
@@ -28,24 +25,26 @@ type TB interface {
 }
 
 // Option configures New.
-type Option func(*World)
+type Option func(*config)
+
+type config struct {
+	factory eventlog.Factory
+	step    time.Duration
+}
 
 // WithFactory sets the domains the story is validated against. The default is
 // the twin's (domains.All); a story that uses another domain's events passes
 // the factory that builds all of them, as the twin does.
-func WithFactory(f eventlog.Factory) Option { return func(w *World) { w.factory = f } }
+func WithFactory(f eventlog.Factory) Option { return func(c *config) { c.factory = f } }
 
 // WithStep sets the step, as World.Step does.
-func WithStep(d time.Duration) Option { return func(w *World) { w.step = d } }
+func WithStep(d time.Duration) Option { return func(c *config) { c.step = d } }
 
 // World is a story being told. Create one with New. It isn't safe for
 // concurrent use.
 type World struct {
 	factory eventlog.Factory
-	log     *eventlog.Log
-	cursor  time.Time
-	step    time.Duration
-	err     error
+	line    *storyline.Line
 	pending creation
 }
 
@@ -57,23 +56,12 @@ type creation interface {
 // New starts a story whose first event is at start: whole seconds in UTC, or
 // the story fails (see Err).
 func New(start time.Time, opts ...Option) *World {
-	w := &World{factory: domains.All, cursor: start, step: DefaultStep}
+	c := config{factory: domains.All, step: DefaultStep}
 	for _, o := range opts {
-		o(w)
+		o(&c)
 	}
-	if start.IsZero() {
-		w.fail(fmt.Errorf("%w: no start time", ErrStory))
-		return w
-	}
-	l, err := eventlog.New(nil, w.factory)
-	if err != nil {
-		w.fail(fmt.Errorf("%w: %w", ErrStory, err))
-		return w
-	}
-	w.log = l
-	if w.step < 0 {
-		w.fail(fmt.Errorf("%w: negative step %s", ErrStory, w.step))
-	}
+	w := &World{factory: c.factory, line: storyline.New(start, c.factory)}
+	w.line.Step(c.step)
 	return w
 }
 
@@ -81,7 +69,7 @@ func New(start time.Time, opts ...Option) *World {
 // creation first, so it includes that event's refusal.
 func (w *World) Err() error {
 	w.settle()
-	return w.err
+	return w.line.Err() //nolint:wrapcheck // the story's own failure
 }
 
 // Check fails the test now if the story failed.
@@ -92,18 +80,12 @@ func (w *World) Check(t TB) {
 	}
 }
 
-func (w *World) fail(err error) {
-	if w.err == nil {
-		w.err = err
-	}
-}
+func (w *World) fail(err error) { w.line.Fail(err) }
 
 // failf records a misuse of the builder.
-func (w *World) failf(format string, args ...any) {
-	w.fail(fmt.Errorf("%w: %s", ErrStory, fmt.Sprintf(format, args...)))
-}
+func (w *World) failf(format string, args ...any) { w.line.Failf(format, args...) }
 
-func (w *World) ok() bool { return w.err == nil }
+func (w *World) ok() bool { return w.line.Err() == nil }
 
 // settle emits the held-back creation, if there is one.
 func (w *World) settle() {
@@ -139,17 +121,7 @@ func (w *World) emit(actor string, p eventlog.Payload) {
 // number is the database ID of what it created). It returns the zero event
 // once the story has failed.
 func (w *World) emitEvent(actor string, p eventlog.Payload) eventlog.Event {
-	if !w.ok() {
-		return eventlog.Event{}
-	}
-	at := w.cursor
-	ev, err := w.log.Append(eventlog.Draft{Actor: actor, At: at, Payload: p})
-	if err != nil {
-		w.fail(fmt.Errorf("%w: %s by %q at %s: %w", ErrStory, p.EventType(), actor, at.Format(time.RFC3339), err))
-		return eventlog.Event{}
-	}
-	w.cursor = at.Add(w.step)
-	return ev
+	return w.line.Append(actor, p)
 }
 
 // Do appends any event as actor, at the cursor, through the same validation
@@ -171,11 +143,7 @@ func (w *World) At(t time.Time) *World {
 // Wait moves the cursor forward by d.
 func (w *World) Wait(d time.Duration) *World {
 	w.settle()
-	if d < 0 {
-		w.failf("Wait(%s): the story can't go back in time", d)
-		return w
-	}
-	w.setCursor(w.cursor.Add(d))
+	w.line.Wait(d)
 	return w
 }
 
@@ -183,37 +151,25 @@ func (w *World) Wait(d time.Duration) *World {
 // the same second.
 func (w *World) Step(d time.Duration) *World {
 	w.settle()
-	if d < 0 {
-		w.failf("Step(%s): a negative step", d)
-		return w
-	}
-	w.step = d
+	w.line.Step(d)
 	return w
 }
 
 // Now is the time of the next event.
 func (w *World) Now() time.Time {
 	w.settle()
-	return w.cursor
+	return w.line.Now()
 }
 
 // setCursor moves the cursor without settling: a handle's At is part of
 // configuring the creation it holds back.
-func (w *World) setCursor(t time.Time) {
-	if t.IsZero() {
-		w.failf("At: no time")
-		return
-	}
-	w.cursor = t
-}
+func (w *World) setCursor(t time.Time) { w.line.At(t) }
 
 // Log is the event log the story has built, for a test that wants to read or
 // extend it. It is nil with the error if the story failed.
 func (w *World) Log() (*eventlog.Log, error) {
-	if err := w.Err(); err != nil {
-		return nil, err
-	}
-	return w.log, nil
+	w.settle()
+	return w.line.Log() //nolint:wrapcheck // the story's own failure
 }
 
 // Events are the story's events, in order, with sequence numbers.
@@ -228,21 +184,12 @@ func (w *World) Events() ([]eventlog.Event, error) {
 // Save writes the story as seed JSONL, one event per line. The same story
 // always gives the same bytes.
 func (w *World) Save(out io.Writer) error {
-	l, err := w.Log()
-	if err != nil {
-		return err
-	}
-	if err := l.Save(out); err != nil {
-		return fmt.Errorf("save story: %w", err)
-	}
-	return nil
+	w.settle()
+	return w.line.Save(out) //nolint:wrapcheck // the story's own failure
 }
 
 // JSONL is the story as seed JSONL.
 func (w *World) JSONL() ([]byte, error) {
-	var b bytes.Buffer
-	if err := w.Save(&b); err != nil {
-		return nil, err
-	}
-	return b.Bytes(), nil
+	w.settle()
+	return w.line.JSONL() //nolint:wrapcheck // the story's own failure
 }
