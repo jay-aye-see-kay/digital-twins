@@ -1,6 +1,6 @@
 # GitHub Actions domain
 
-> A proposal, nothing built: how the twin would model GitHub Actions. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
+> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), nothing built yet: how the twin would model GitHub Actions. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
 
 It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the log's [follow-ups and deadlines](event-log.md#an-event-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
 
@@ -18,7 +18,7 @@ How sure each rule is:
 
 ## Decisions to make
 
-Each is a proposal. The rest of the page is written as if all were accepted.
+Each was accepted as recommended on 2026-12-26.
 
 **1. The twin plays GitHub's half of Actions, never the runner's.** GitHub decides that a run exists, queues its jobs, skips those whose needs failed, and says when the run is over and how. A runner takes a job and reports steps and an outcome. The twin does the first by itself; somebody outside reports the second.
 

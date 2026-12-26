@@ -1,8 +1,10 @@
 # CI in both twins: a plan
 
-> A proposal, nothing built or decided: doing [GitHub Actions](actions.md) and a [Buildkite twin](buildkite.md) together. What the two really share, the link between the twins, every decision for the owner in one list, an order of work, what needs his hands, and what the documentation didn't settle.
+> Accepted by the owner on 2026-12-26, nothing built yet: doing [GitHub Actions](actions.md) and a [Buildkite twin](buildkite.md) together. What the two really share, the link between the twins, every decision for the owner in one list, an order of work, what needs his hands, and what the documentation didn't settle.
 
-Both designs are proposals, and neither has a capture behind it. This page adds nothing to either model: it says where they meet.
+The owner accepted every recommendation in [the list](#decisions) on 2026-12-26: both twins side by side, runs started by a pushed workflow as on GitHub, and everything built as believed from documentation and from what public repositories show. The first uses are backends beside Buildkite and GitHub: build logs for analytics, GitHub Apps that react to events and CI, review bots. So webhooks, logs and job tokens come before breadth, and long or heavy real pipelines aren't a goal.
+
+Neither design has a capture behind it. This page adds nothing to either model: it says where they meet.
 
 ## The overlap
 
@@ -112,7 +114,7 @@ Up to four at once. **A*n*** is a card of [Actions' list](../tasks/backlog/actio
 
 ### What would change in the Actions cards
 
-Not edited; for the owner to accept first.
+Accepted with the plan; each is written into its card as that is numbered.
 
 - **Card 3** gains "after E2", and its rules go where E2 puts GitHub's.
 - **A new card after 5**, "runner rules": `/_twin/runners` for Actions' jobs, on E3. **Card 11's** "done when" could then use a rule in place of card 5's test runner.
@@ -140,7 +142,7 @@ Not edited; for the owner to accept first.
 | Writing both twins' capture plans by role, and rehearsing them on the twins |     |
 | Pinning Buildkite's `schema.graphql`, if its licence allows                 |     |
 
-**Needs a yes, not hands**: a probe that reads, anonymously, the statuses and check runs Buildkite left on public GitHub repositories. It is traffic to GitHub from no account.
+**Agreed on 2026-12-26**: a probe that reads, anonymously, the statuses and check runs Buildkite left on public GitHub repositories. It is traffic to GitHub from no account.
 
 ## Open questions
 
