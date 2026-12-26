@@ -87,10 +87,11 @@ linters:
             - pkg: github.com/google/go-containerregistry
               desc: a registry client for tests only (docs/packages.md#libraries); the twin's types are image-spec's
 
-        # The engine imports no twin, and no twin another (docs/server.md#the-engine).
-        # A package the engine gains is added to its files and to what it, and
-        # Buildkite's twin, may import. $ ends a path that is allowed without what is
-        # under it: eventlog/orgdomain is GitHub's.
+        # The engine imports no twin, and no twin another (docs/server.md#the-engine): a
+        # twin's list is the engine, what a protocol or a description says (npmdoc,
+        # restdesc), and itself. A package the engine gains is added to its files and to
+        # each list. $ ends a path that is allowed without what is under it:
+        # eventlog/orgdomain is GitHub's.
         engine:
           list-mode: lax
           files:
@@ -102,6 +103,7 @@ linters:
             - "**/internal/msgpack/**"
             - "**/internal/projection/*.go"
             - "**/internal/readtrace/**"
+            - "**/internal/restdesc/**"
             - "**/internal/rng/**"
             - "**/internal/seedfile/**"
             - "!**/internal/projection/*_test.go" # tested with GitHub's domains
@@ -114,6 +116,7 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/msgpack
             - github.com/jay-aye-see-kay/digital-twins/internal/projection$
             - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
+            - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
             - github.com/jay-aye-see-kay/digital-twins/internal/seedfile
           deny:
@@ -133,13 +136,40 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/eventlog$
             - github.com/jay-aye-see-kay/digital-twins/internal/genfile
             - github.com/jay-aye-see-kay/digital-twins/internal/msgpack
+            - github.com/jay-aye-see-kay/digital-twins/internal/npmdoc
             - github.com/jay-aye-see-kay/digital-twins/internal/projection$
             - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
+            - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
             - github.com/jay-aye-see-kay/digital-twins/internal/seedfile
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins
-              desc: Buildkite's twin stands on the engine alone; what it shares with GitHub's belongs there
+              desc: Buildkite's twin stands on the engine alone; what it shares with another belongs there
+
+        # The twin of npm's own registry (docs/npm.md), not GitHub's npm registry.
+        npm:
+          list-mode: lax
+          files:
+            - "**/internal/npm/**"
+            - "**/cmd/npm-twin/**"
+          allow:
+            - github.com/jay-aye-see-kay/digital-twins/internal/blob
+            - github.com/jay-aye-see-kay/digital-twins/internal/clock
+            - github.com/jay-aye-see-kay/digital-twins/internal/engine
+            - github.com/jay-aye-see-kay/digital-twins/internal/eventlog$
+            - github.com/jay-aye-see-kay/digital-twins/internal/genfile
+            - github.com/jay-aye-see-kay/digital-twins/internal/msgpack
+            - github.com/jay-aye-see-kay/digital-twins/internal/npm$
+            - github.com/jay-aye-see-kay/digital-twins/internal/npm/
+            - github.com/jay-aye-see-kay/digital-twins/internal/npmdoc
+            - github.com/jay-aye-see-kay/digital-twins/internal/projection$
+            - github.com/jay-aye-see-kay/digital-twins/internal/readtrace
+            - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
+            - github.com/jay-aye-see-kay/digital-twins/internal/rng
+            - github.com/jay-aye-see-kay/digital-twins/internal/seedfile
+          deny:
+            - pkg: github.com/jay-aye-see-kay/digital-twins
+              desc: npm's twin stands on the engine and npmdoc; what it shares with another belongs there
 
         # What npm's protocol says is for GitHub's twin and for npm's, so it is
         # neither's (docs/npm.md#npms-documents).
@@ -154,13 +184,20 @@ linters:
             - pkg: github.com/jay-aye-see-kay/digital-twins
               desc: npm's documents import no twin; a registry's rules and words are its twin's
 
+        # GitHub's twin is all that is in no other's list. npm$ and npm/ leave npmdoc be.
         github:
           files:
             - $all
             - "!**/internal/buildkite/**"
             - "!**/cmd/buildkite-twin/**"
+            - "!**/internal/npm/**"
+            - "!**/cmd/npm-twin/**"
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins/internal/buildkite
+              desc: GitHub's twin knows no other; twins talk over HTTP (docs/buildkite.md#decisions-to-make)
+            - pkg: github.com/jay-aye-see-kay/digital-twins/internal/npm$
+              desc: GitHub's twin knows no other; twins talk over HTTP (docs/buildkite.md#decisions-to-make)
+            - pkg: github.com/jay-aye-see-kay/digital-twins/internal/npm/
               desc: GitHub's twin knows no other; twins talk over HTTP (docs/buildkite.md#decisions-to-make)
 
         # An example is copied out of this repository, and proves that the

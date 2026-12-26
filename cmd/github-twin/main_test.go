@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -32,7 +31,7 @@ func TestParseOptionsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := options{addr: "127.0.0.1:8080", clockMode: "step", clockStep: time.Second, randomSeed: 1}
+	want := options{addr: "127.0.0.1:8080", ClockMode: "step", ClockStep: time.Second, randomSeed: 1}
 	if o != want {
 		t.Errorf("defaults = %+v, want %+v", o, want)
 	}
@@ -52,7 +51,7 @@ func TestFlagsBeatEnvironmentWhichBeatsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := options{addr: ":1234", seedFile: "/env/seed.jsonl", clockMode: "manual", clockStart: "2030-01-01T00:00:00Z", clockStep: 0, randomSeed: 7, gitDir: "/env/git", blobDir: "/env/blobs", hookAllow: "app:3000",
+	want := options{addr: ":1234", SeedFile: "/env/seed.jsonl", ClockMode: "manual", ClockStart: "2030-01-01T00:00:00Z", ClockStep: 0, randomSeed: 7, gitDir: "/env/git", blobDir: "/env/blobs", hookAllow: "app:3000",
 		containerAddr: ":82", containerURL: "https://ghcr.io", npmAddr: ":83", npmURL: "http://npm.test", registryCert: "/env/cert.pem", registryKey: "/env/key.pem"}
 	if o != want {
 		t.Errorf("options = %+v, want %+v", o, want)
@@ -73,53 +72,6 @@ func TestBadOptions(t *testing.T) {
 	_, err := parseOptions([]string{"-h"}, env(nil), io.Discard)
 	if !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("-h: error = %v, want flag.ErrHelp so main exits cleanly", err)
-	}
-}
-
-func TestNewClock(t *testing.T) {
-	t.Parallel()
-
-	from := time.Date(2030, 6, 1, 0, 0, 0, 0, time.UTC)
-	explicit := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-
-	c, err := options{clockMode: "step", clockStep: 0}.newClock(from)
-	if err != nil || c.Mode() != clock.Step || c.StepSize() != 0 || !c.Now().Equal(from) {
-		t.Errorf("step clock = %v, %v; want it to start at the given time", c, err)
-	}
-	c, err = options{clockMode: "manual", clockStart: "2026-01-01T00:00:00Z"}.newClock(from)
-	if err != nil || c.Mode() != clock.Manual || !c.Now().Equal(explicit) {
-		t.Errorf("manual clock = %v, %v; want -clock-start to win", c, err)
-	}
-	if c, err = (options{clockMode: "wall", clockStart: "ignored"}).newClock(from); err != nil || c.Mode() != clock.Wall {
-		t.Errorf("wall clock = %v, %v", c, err)
-	}
-	for _, bad := range []options{
-		{clockMode: "sundial"},
-		{clockMode: "step", clockStart: "yesterday"},
-		{clockMode: "step", clockStart: "2026-01-01T00:00:00.5Z"},
-		{clockMode: "step", clockStart: "9999-12-31T23:59:59-12:00"},
-		{clockMode: "step", clockStep: 1500 * time.Millisecond},
-	} {
-		if _, err := bad.newClock(from); !errors.Is(err, ErrUsage) {
-			t.Errorf("%+v: error = %v, want ErrUsage", bad, err)
-		}
-	}
-}
-
-func TestSeedEnd(t *testing.T) {
-	t.Parallel()
-
-	got, err := seedEnd([]byte(`{"at":"2026-03-01T00:00:00Z"}` + "\n\n" + `{"at":"2026-02-01T00:00:00Z"}` + "\n"))
-	if want := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC); err != nil || !got.Equal(want) {
-		t.Errorf("seed end = %v, %v; want the latest at, %v", got, err, want)
-	}
-	if got, err = seedEnd(nil); err != nil || !got.Equal(defaultStart()) {
-		t.Errorf("an empty seed ends at %v, %v; want the default start", got, err)
-	}
-	for _, bad := range []string{"nope\n", `{"at":"yesterday"}` + "\n", "{}\n"} {
-		if _, err := seedEnd([]byte(bad)); err == nil || !strings.Contains(err.Error(), "line 1") {
-			t.Errorf("%q: error = %v, want one naming line 1", bad, err)
-		}
 	}
 }
 

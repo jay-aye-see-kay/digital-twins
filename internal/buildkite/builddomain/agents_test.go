@@ -99,7 +99,7 @@ func TestAnotherOrganizationsAgent(t *testing.T) {
 	t.Parallel()
 	const theirs = "agent:evil/ci-1"
 	ref := builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: 1, Job: new(0)}
-	file := builddomain.Text("x")
+	file := blob.Text("x")
 	for state, events := range map[string][]eventlog.Payload{
 		"scheduled": {builddomain.JobAccepted{JobRef: ref}},
 		"accepted":  {builddomain.JobStarted{JobRef: ref}},
@@ -212,7 +212,7 @@ func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 	invalid := eventlog.ErrInvalid
 	ref := builddomain.JobRef{Organization: "acme", Pipeline: "p", Build: 1, Job: new(0)}
 	large := strings.Repeat("a", blob.InlineMax+1)
-	text := builddomain.Text("hi")
+	text := blob.Text("hi")
 	wrong := text
 	wrong.Digest = digest.FromString("ho")
 	file := func(change func(a *builddomain.ArtifactUploaded)) builddomain.ArtifactUploaded {
@@ -223,8 +223,8 @@ func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 	sum := strings.Repeat("a", 40)
 	for _, c := range []refusal{
 		{"a log of a user's", ann, builddomain.JobLogWritten{JobRef: ref, Log: text}, eventlog.ErrNotAllowed, "agents do"},
-		{"a log too large for its event", twin, builddomain.JobLogWritten{JobRef: ref, Log: builddomain.Text(large)}, eventlog.ErrReference, digest.FromString(large).String()},
-		{"at the end too", twin, builddomain.JobFinished{JobRef: ref, ExitStatus: new(0), Log: new(builddomain.Text(large))}, eventlog.ErrReference, "/_twin/blobs"},
+		{"a log too large for its event", twin, builddomain.JobLogWritten{JobRef: ref, Log: blob.Text(large)}, eventlog.ErrReference, digest.FromString(large).String()},
+		{"at the end too", twin, builddomain.JobFinished{JobRef: ref, ExitStatus: new(0), Log: new(blob.Text(large))}, eventlog.ErrReference, "/_twin/blobs"},
 		{"a log that isn't its digest's", twin, builddomain.JobLogWritten{JobRef: ref, Log: wrong}, invalid, "doesn't match"},
 		{"no log", twin, builddomain.JobLogWritten{JobRef: ref}, invalid, "no log"},
 		{"a file with no name", twin, file(func(a *builddomain.ArtifactUploaded) { a.Path = "/" }), invalid, "names a file"},
@@ -244,7 +244,7 @@ func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 		{"new, of no sum", twin, file(func(a *builddomain.ArtifactUploaded) {
 			a.Content, a.State, a.Size = nil, builddomain.ArtifactNew, new(int64(3))
 		}), invalid, "sha1sum"},
-		{"a missing file", twin, file(func(a *builddomain.ArtifactUploaded) { a.Content, a.SHA1Sum = new(builddomain.Text(large)), sum }), eventlog.ErrReference, "blob not found"},
+		{"a missing file", twin, file(func(a *builddomain.ArtifactUploaded) { a.Content, a.SHA1Sum = new(blob.Text(large)), sum }), eventlog.ErrReference, "blob not found"},
 		{"deleted, but which", ann, builddomain.ArtifactDeleted{JobRef: ref}, invalid, "isn't said"},
 		{"deleted, and there is none", ann, builddomain.ArtifactDeleted{JobRef: ref, Artifact: new(1)}, eventlog.ErrReference, "no artifact 1"},
 		{"deleted twice", ann, builddomain.ArtifactDeleted{JobRef: ref, Artifact: new(0)}, invalid, "is deleted"},
@@ -263,25 +263,25 @@ func TestLogsAndArtifactsThatCantBe(t *testing.T) {
 func TestContent(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
-		content builddomain.Content
+		content blob.Content
 		want    string
 	}{
-		{builddomain.Text("--- a\n\x1b[31m\"é\"\x1b[0m\r\n"), `"--- a\n\u001b[31m\"é\"\u001b[0m\r\n"`},
-		{builddomain.Text(""), `""`},
-		{builddomain.Content{Ref: blob.NewRef([]byte("\xff"))}, `{"digest":"sha256:a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89","size":1,"data":"/w=="}`},
-		{builddomain.Text(strings.Repeat("a", blob.InlineMax+1)), fmt.Sprintf(`{"digest":%q,"size":65537}`, digest.FromString(strings.Repeat("a", blob.InlineMax+1)))},
+		{blob.Text("--- a\n\x1b[31m\"é\"\x1b[0m\r\n"), `"--- a\n\u001b[31m\"é\"\u001b[0m\r\n"`},
+		{blob.Text(""), `""`},
+		{blob.Content{Ref: blob.NewRef([]byte("\xff"))}, `{"digest":"sha256:a8100ae6aa1940d0b663bb31cd466142ebbdbd5187131b92d93818987832eb89","size":1,"data":"/w=="}`},
+		{blob.Text(strings.Repeat("a", blob.InlineMax+1)), fmt.Sprintf(`{"digest":%q,"size":65537}`, digest.FromString(strings.Repeat("a", blob.InlineMax+1)))},
 	} {
 		got, err := json.Marshal(c.content)
 		if err != nil || string(got) != c.want {
 			t.Errorf("%s, %v; want %s", got, err, c.want)
 		}
-		var back builddomain.Content
+		var back blob.Content
 		if err := json.Unmarshal(got, &back); err != nil || back.Digest != c.content.Digest || back.Size != c.content.Size || !slices.Equal(back.Data, c.content.Data) {
 			t.Errorf("read back: %+v, %v", back, err)
 		}
 	}
 	for _, bad := range []string{`{"digest":"x","sise":1}`, `7`, `["a"]`, `"a`} {
-		if err := json.Unmarshal([]byte(bad), new(builddomain.Content)); err == nil {
+		if err := json.Unmarshal([]byte(bad), new(blob.Content)); err == nil {
 			t.Errorf("%s is a content", bad)
 		}
 	}

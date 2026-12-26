@@ -8,10 +8,10 @@ import (
 	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/pkgproj"
 )
@@ -25,7 +25,7 @@ const maxTagBody = 4 << 10
 
 // publish answers the PUT of a package.
 func (h *handler) publish(w http.ResponseWriter, r *http.Request, a asked) {
-	h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 		on, refused, err := h.enter(r, a, pkgproj.Publish)
 		if err != nil || refused != nil {
 			return refused, err
@@ -36,7 +36,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, a asked) {
 		}
 		return func(w http.ResponseWriter, r *http.Request) {
 			p, err := ReadPublish(r.Body, store, on.name)
-			h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+			h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 				if err != nil {
 					return writeRefusal(err)
 				}
@@ -48,7 +48,7 @@ func (h *handler) publish(w http.ResponseWriter, r *http.Request, a asked) {
 
 // record appends a publish whose tarball is in the store. It stays there if the
 // publish is refused now, as nothing deletes a blob.
-func (h *handler) record(r *http.Request, a asked, p Publish) (registry.Answer, error) {
+func (h *handler) record(r *http.Request, a asked, p Publish) (origin.Answer, error) {
 	on, refused, err := h.enter(r, a, pkgproj.Publish)
 	if err != nil || refused != nil {
 		return refused, err
@@ -89,7 +89,7 @@ func (h *handler) checkAccess(on entry, raw json.RawMessage) error {
 // setTag answers the PUT of a dist-tag, whose body is the version as a JSON
 // string.
 func (h *handler) setTag(w http.ResponseWriter, r *http.Request, a asked, tag string) {
-	h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 		if _, refused, err := h.enter(r, a, pkgproj.Publish); err != nil || refused != nil {
 			return refused, err
 		}
@@ -100,7 +100,7 @@ func (h *handler) setTag(w http.ResponseWriter, r *http.Request, a asked, tag st
 				failure(http.StatusBadRequest, "a dist-tag's body is a version, as a JSON string")(w, r) // (twin)
 				return
 			}
-			h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+			h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 				return h.tag(r, a, func(n pkgdomain.Name) eventlog.Payload {
 					return pkgdomain.NPMTagSet{Package: n.String(), Tag: tag, Version: *version}
 				}, "version "+*version)
@@ -111,7 +111,7 @@ func (h *handler) setTag(w http.ResponseWriter, r *http.Request, a asked, tag st
 
 // removeTag answers the DELETE of a dist-tag.
 func (h *handler) removeTag(w http.ResponseWriter, r *http.Request, a asked, tag string) {
-	h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 		return h.tag(r, a, func(n pkgdomain.Name) eventlog.Payload {
 			return pkgdomain.NPMTagRemoved{Package: n.String(), Tag: tag}
 		}, "dist-tag "+tag)
@@ -120,7 +120,7 @@ func (h *handler) removeTag(w http.ResponseWriter, r *http.Request, a asked, tag
 
 // tag appends a change of a package's dist-tags. needs is what the package has to
 // have for it.
-func (h *handler) tag(r *http.Request, a asked, change func(pkgdomain.Name) eventlog.Payload, needs string) (registry.Answer, error) {
+func (h *handler) tag(r *http.Request, a asked, change func(pkgdomain.Name) eventlog.Payload, needs string) (origin.Answer, error) {
 	on, refused, err := h.enter(r, a, pkgproj.Publish)
 	if err != nil || refused != nil {
 		return refused, err
@@ -143,7 +143,7 @@ func (h *handler) tag(r *http.Request, a asked, change func(pkgdomain.Name) even
 // unscoped refuses a publish to a name with no scope, which no package of
 // GitHub's has.
 func (h *handler) unscoped(w http.ResponseWriter, r *http.Request) {
-	h.origin.Run(w, r, func(r *http.Request) (registry.Answer, error) {
+	h.origin.Run(w, r, func(r *http.Request) (origin.Answer, error) {
 		cred, refused, err := h.bearer(r)
 		if errors.Is(err, auth.ErrBadCredentials) {
 			return badToken, nil
@@ -160,7 +160,7 @@ func (h *handler) unscoped(w http.ResponseWriter, r *http.Request) {
 
 // badName refuses a publish to a name that no package may have. The rule is
 // GitHub's guide's, and the words are the twin's (K14).
-func badName(a asked) registry.Answer {
+func badName(a asked) origin.Answer {
 	return failure(http.StatusBadRequest, fmt.Sprintf("@%s/%s can't be an npm package's name: it takes lowercase letters, digits, - _ and .", a.owner, a.name))
 }
 
@@ -172,7 +172,7 @@ func mayNotWrite(w http.ResponseWriter, _ *http.Request) {
 
 // writeRefusal is how a write that was let in is refused, or the twin's own
 // failure. The statuses are HTTP's, and the words are the twin's (K14).
-func writeRefusal(err error) (registry.Answer, error) {
+func writeRefusal(err error) (origin.Answer, error) {
 	switch {
 	case errors.Is(err, pkgdomain.ErrDeclined):
 		return failure(http.StatusNotImplemented, err.Error()), nil
@@ -190,7 +190,7 @@ func writeRefusal(err error) (registry.Answer, error) {
 
 // done is the answer to a write that was recorded. npm's client reads only its
 // status, and what it and the body are is K40.
-func done(status int) registry.Answer {
+func done(status int) origin.Answer {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", npmdoc.MediaFull)
 		w.WriteHeader(status)

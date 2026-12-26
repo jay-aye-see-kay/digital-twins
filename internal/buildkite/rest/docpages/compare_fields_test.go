@@ -1,4 +1,4 @@
-package restdesc
+package docpages_test
 
 import (
 	"maps"
@@ -119,7 +119,7 @@ func (c *comparison) parameters(op Operation) {
 	case op.Method == http.MethodHead:
 		expected = c.bullets(op.Page)
 	}
-	if paginated && str(jsonSchema(c.desc.Response(op, "200")), "type") != "array" {
+	if paginated && str(c.desc.Answer(op, "200"), "type") != "array" {
 		c.differf("%s: a paginated list, and its answer isn't one", op.ID)
 	}
 	c.same(op.ID+": its headers", sortedKeys(headers), expected)
@@ -212,7 +212,7 @@ func unshown() map[string]string {
 // an update, where it is the setting's and not the request's) and its maximum.
 func (c *comparison) body(op Operation) {
 	fields, required := c.documentedBody(op)
-	name, schema, _ := (&checker{schemas: c.desc.Schemas()}).resolve("", op.Body())
+	name, schema := c.desc.Component(op.Body())
 	if len(fields) == 0 {
 		if schema != nil {
 			c.differf("%s: takes a %s, and the page has no body", op.ID, name)
@@ -298,7 +298,7 @@ func (c *comparison) requestField(schema, field string, prop Node, text string) 
 		}
 		return
 	}
-	_, resolved, _ := (&checker{schemas: c.desc.Schemas()}).resolve("", prop)
+	_, resolved := c.desc.Component(prop)
 	want := unshown()[field]
 	if strings.Contains(text, "<code>true</code>") || strings.Contains(text, "<code>false</code>") {
 		want = "boolean"
@@ -409,7 +409,7 @@ func (c *comparison) open() {
 
 // hasPath says whether a schema has a field, or one within it.
 func (c *comparison) hasPath(schema Node, path []string) bool {
-	_, schema, _ = (&checker{schemas: c.desc.Schemas()}).resolve("", schema)
+	_, schema = c.desc.Component(schema)
 	properties, _ := schema["properties"].(Node)
 	prop, ok := properties[path[0]].(Node)
 	return ok && (len(path) == 1 || c.hasPath(prop, path[1:]))
@@ -437,7 +437,7 @@ func (c *comparison) answerField(schema, field string, prop Node, inTable bool) 
 		c.differf("%s: nullable is %t, on the pages %t, and marked believed %t", at, nullable, !unsaid, got)
 	}
 	if !shown.value {
-		_, resolved, _ := (&checker{schemas: c.desc.Schemas()}).resolve("", prop)
+		_, resolved := c.desc.Component(prop)
 		if got, want := str(resolved, "type"), c.believedType(schema, field); got != want {
 			c.differf("%s: %q, want %q", at, got, want)
 		}
@@ -514,7 +514,7 @@ func (c *comparison) reached() (answers, requests map[string]bool) {
 				walk(schema)
 			}
 		}
-		if name, _, _ := (&checker{}).resolve("", op.Body()); name != "" {
+		if name, _ := c.desc.Component(op.Body()); name != "" {
 			requests[name] = true
 		}
 	}

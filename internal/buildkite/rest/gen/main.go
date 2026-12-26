@@ -15,8 +15,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/restdesc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/genfile"
+	"github.com/jay-aye-see-kay/digital-twins/internal/restdesc"
 )
 
 func main() {

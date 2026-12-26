@@ -1,13 +1,12 @@
 package container
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/signed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/pkgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -15,7 +14,7 @@ import (
 // in memory, gone with the process, and not in the log. Use them only while
 // holding the twin.
 type tokens struct {
-	key    []byte
+	key    signed.Key
 	grants map[string]grant
 }
 
@@ -35,18 +34,18 @@ type scope struct {
 
 // newTokens draws a key of its own from the seed.
 func newTokens(random *rng.Source) *tokens {
-	return &tokens{key: registry.Key(random, "container registry tokens"), grants: map[string]grant{}}
+	return &tokens{key: signed.NewKey(random, "container registry tokens", base64.RawURLEncoding), grants: map[string]grant{}}
 }
 
 // issue is the token for a grant: an HMAC of it, so the same seed and the same
 // request give the same token, whatever was asked in between.
 func (t *tokens) issue(g grant) string {
-	mac := hmac.New(sha256.New, t.key)
-	_, _ = fmt.Fprintf(mac, "%q", g.credential) // a hash's Write never fails
+	var text strings.Builder
+	_, _ = fmt.Fprintf(&text, "%q", g.credential) // a Builder's Write never fails
 	for _, s := range g.scopes {
-		_, _ = fmt.Fprintf(mac, " %q %t %t", s.name, s.pull, s.push)
+		_, _ = fmt.Fprintf(&text, " %q %t %t", s.name, s.pull, s.push)
 	}
-	token := base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+	token := t.key.Sign(text.String())
 	t.grants[token] = g
 	return token
 }

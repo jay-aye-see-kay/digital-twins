@@ -272,7 +272,7 @@ func (j *JobRef) ID() int64 {
 // it succeeded and the ones after queued, at the cursor: a step keeps the
 // start time an earlier report gave it.
 func (j *JobRef) stepsAt(state prdomain.CheckStatus, conclusion prdomain.CheckConclusion, last int) []prdomain.CheckStep {
-	at := j.run.wf.repo.w.cursor
+	at := j.run.wf.repo.w.line.Now()
 	out := make([]prdomain.CheckStep, len(j.steps))
 	for i, name := range j.steps {
 		s := prdomain.CheckStep{Name: name, Number: i + 1, Status: prdomain.CheckQueued}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/faultdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/registry"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
@@ -134,8 +135,8 @@ func TestASlowPullHoldsNothingUp(t *testing.T) {
 	d := digest.FromBytes(want)
 	f := newFixture(t, func(f *fixture) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			f.origin.Run(w, r, func(*http.Request) (registry.Answer, error) {
-				return registry.Blob(f.blobs, d, http.Header{"Content-Type": {"application/octet-stream"}})
+			f.origin.Run(w, r, func(*http.Request) (origin.Answer, error) {
+				return origin.Blob(f.blobs, d, http.Header{"Content-Type": {"application/octet-stream"}})
 			})
 		}
 	})
@@ -197,13 +198,13 @@ func TestASlowPushHoldsNothingUp(t *testing.T) {
 			if err := u.Commit(u.Digest()); err != nil {
 				t.Error(err)
 			}
-			f.origin.Run(w, r, func(*http.Request) (registry.Answer, error) {
+			f.origin.Run(w, r, func(*http.Request) (origin.Answer, error) {
 				ref, err := f.blobs.Ref(u.Digest())
 				return func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(ref.Data) }, err //nolint:wrapcheck // a test's own
 			})
 		}
 		return func(w http.ResponseWriter, r *http.Request) {
-			f.origin.Run(w, r, func(*http.Request) (registry.Answer, error) { return receive, nil })
+			f.origin.Run(w, r, func(*http.Request) (origin.Answer, error) { return receive, nil })
 		}
 	})
 
@@ -227,17 +228,17 @@ var errTrouble = errors.New("trouble")
 func TestADecisionThatFails(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		decide registry.Decide
+		decide origin.Decide
 		want   string
 	}{
-		"an error": {func(*http.Request) (registry.Answer, error) { return nil, errTrouble }, "twin error: trouble"},
+		"an error": {func(*http.Request) (origin.Answer, error) { return nil, errTrouble }, "twin error: trouble"},
 		//nolint:nilnil // the mistake being tested
-		"no answer": {func(*http.Request) (registry.Answer, error) { return nil, nil }, "twin error: " + registry.ErrNoAnswer.Error()},
-		"reading the body": {func(r *http.Request) (registry.Answer, error) {
+		"no answer": {func(*http.Request) (origin.Answer, error) { return nil, nil }, "twin error: " + origin.ErrNoAnswer.Error()},
+		"reading the body": {func(r *http.Request) (origin.Answer, error) {
 			_, err := io.ReadAll(r.Body)
 			return nil, err //nolint:wrapcheck // a test's own
-		}, "twin error: " + registry.ErrBody.Error()},
-		"a broken twin": {func(*http.Request) (registry.Answer, error) {
+		}, "twin error: " + origin.ErrBody.Error()},
+		"a broken twin": {func(*http.Request) (origin.Answer, error) {
 			return nil, fmt.Errorf("%w: %w", twin.ErrBroken, errTrouble)
 		}, "twin broken: "},
 	} {

@@ -135,7 +135,7 @@ func (p JobStarted) apply(d *Domain, _ eventlog.Event) {
 type JobLogWritten struct {
 	JobRef
 
-	Log Content `json:"log"`
+	Log blob.Content `json:"log"`
 }
 
 // EventType implements eventlog.Payload.
@@ -162,7 +162,7 @@ func (p JobLogWritten) apply(d *Domain, _ eventlog.Event) {
 }
 
 // checkLog refuses what a job can't add to its log.
-func (d *Domain) checkLog(j *job, log Content) error {
+func (d *Domain) checkLog(j *job, log blob.Content) error {
 	if err := d.checkContent(log); err != nil {
 		return err
 	}
@@ -183,7 +183,7 @@ type JobFinished struct {
 	Signal       string `json:"signal,omitempty"`
 	SignalReason string `json:"signal_reason,omitempty"`
 	// Log is what the job wrote that wasn't told before: all of its log, if nothing was.
-	Log *Content `json:"log,omitempty"`
+	Log *blob.Content `json:"log,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
