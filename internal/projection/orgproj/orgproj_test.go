@@ -180,7 +180,7 @@ func story() []step {
 			{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
 			{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}},
 			{orgdomain.HarnessActor, orgdomain.TokenRevoked{Token: "bob-token"}},
-		}, profileSteps())
+		}, []step{{"alice", orgdomain.WorkflowPermissionsSet{Repo: "acme/api", Approve: new(false)}}}, profileSteps())
 }
 
 // membershipSteps are story's invitation and membership writes (card 076):

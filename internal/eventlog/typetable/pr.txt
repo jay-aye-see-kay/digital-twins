@@ -176,3 +176,5 @@ workflow_enabled                          | safe | silent: GitHub documents no w
 workflow_run_cancel_requested             | safe | silent: no action of workflow_run's says that a run was asked to stop. The jobs it ends, and so the run, are announced by the check run events the twin makes next (docs/actions.md#cancelling)
 # Card 317: GitHub documents no webhook for a run's logs being deleted.
 workflow_run_logs_deleted                 | safe | silent: GitHub documents no webhook for it
+# Card 325: a job's token is a credential, which nobody is told of.
+job_token_issued                          | safe | silent: GitHub documents no webhook for it

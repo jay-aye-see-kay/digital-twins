@@ -21,6 +21,7 @@ flowchart LR
 | No token | the client address | 60 an hour | 0 (anonymous GraphQL is a 403) |
 | A user's token | the user | 5000 | 5000 points |
 | The App's bot | the bot (the twin's token names no installation) | 5000 (believed) | 5000 (believed) |
+| A GitHub Actions [job's token](actions.md#job-tokens) | the repository, all its jobs together | 1000 (documented) | 1000 (documented) |
 
 `GET /rate_limit` lists GitHub's resources in GitHub's order: 15 for a user, 5 for an anonymous caller (`code_search`, an alias of `core`, then `core`, `graphql`, `integration_manifest`, `search`). `search`, `source_import`, `code_scanning_autofix`, `dependency_snapshots`, `dependency_sbom` and a user's `code_search` reset each minute, the rest each hour. `core`, `graphql` and `search` are spent: a search (`GET /search/users`, `GET /search/repositories`) costs 1 on `search`, not `core` (captured: `X-RateLimit-Resource: search`, 30 a minute for a token and 10 anonymously). An installation's limits are believed from GitHub's docs: no capture has an App persona yet.
 

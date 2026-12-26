@@ -44,7 +44,7 @@ func prDomain(t *testing.T, w *story.World) *prdomain.Domain {
 		t.Fatal(err)
 	}
 	for _, ev := range events {
-		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, At: ev.At, Payload: ev.Payload}); err != nil {
+		if _, err := l.Append(eventlog.Draft{Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, At: ev.At, Payload: ev.Payload}); err != nil {
 			t.Fatal(err)
 		}
 	}

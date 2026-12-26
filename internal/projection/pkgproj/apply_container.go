@@ -1,6 +1,7 @@
 package pkgproj
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -63,21 +64,24 @@ func applyManifestPushed(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p p
 		}
 	}
 	// The domain has refused a repository the label may not link to.
-	if source, ok := contents.SourceRepo(); ok {
-		return linkPublished(ctx, tx, n, source)
-	}
-	return nil
+	source, _ := contents.SourceRepo()
+	return linkPublished(ctx, tx, ev, n, source)
 }
 
 // insertVersion adds a version that isn't there, and the package if it is the
-// first, which is private. created is whether it wasn't.
+// first, which is private unless a job published it (pkgdomain.NewVisibility). created is whether it wasn't.
 func insertVersion(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdomain.Name, name, description, license string) (created bool, err error) {
 	id := packageArgs(n)
 	publisher := orgdomain.Fold(ev.Actor)
-	if _, err := exec(ctx, tx, `INSERT INTO packages (id, owner_id, type, name, publisher_id, created_at, updated_at)
-		VALUES (?, (SELECT id FROM actors WHERE login_key = ?), ?, ?, (SELECT id FROM actors WHERE login_key = ?), ?, ?)
+	repo, public, err := jobRepo(ctx, tx, ev)
+	if err != nil {
+		return false, err
+	}
+	visibility := string(pkgdomain.NewVisibility(repo != "", public))
+	if _, err := exec(ctx, tx, `INSERT INTO packages (id, owner_id, type, name, publisher_id, visibility, created_at, updated_at)
+		VALUES (?, (SELECT id FROM actors WHERE login_key = ?), ?, ?, (SELECT id FROM actors WHERE login_key = ?), ?, ?, ?)
 		ON CONFLICT (owner_id, type, name) WHERE deleted_at IS NULL DO NOTHING`,
-		ev.Seq, id[0], id[1], id[2], publisher, ts(ev), ts(ev)); err != nil {
+		ev.Seq, id[0], id[1], id[2], publisher, visibility, ts(ev), ts(ev)); err != nil {
 		return false, err
 	}
 	rows, err := exec(ctx, tx, `INSERT INTO package_versions (id, package_id, name, description, license, publisher_id, created_at, updated_at)
@@ -99,8 +103,16 @@ func setTag(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdomain.Name
 
 // linkPublished links a package that never was to the repository its publish
 // names, if that is there, and gives it that repository's access, unless its
-// organisation turned that off or somebody has been given access already.
-func linkPublished(ctx context.Context, tx *sql.Tx, n pkgdomain.Name, source string) error {
+// organisation turned that off or somebody has been given access already. What a job
+// publishes is linked to its own repository, whatever it names.
+func linkPublished(ctx context.Context, tx *sql.Tx, ev eventlog.Event, n pkgdomain.Name, source string) error {
+	own, _, err := jobRepo(ctx, tx, ev)
+	if err != nil {
+		return err
+	}
+	if source = cmp.Or(own, source); source == "" {
+		return nil
+	}
 	settings, err := orgSettings(ctx, tx, n.Owner)
 	if err != nil {
 		return err
@@ -112,6 +124,20 @@ func linkPublished(ctx context.Context, tx *sql.Tx, n pkgdomain.Name, source str
 		WHERE id = `+packageIDOf+` AND linked = 0 AND EXISTS (SELECT 1 FROM repos WHERE full_name_key = ?)`,
 		slices.Concat([]any{repo, settings.InheritAccess}, packageArgs(n), []any{repo})...)
 	return err
+}
+
+// jobRepo is the repository of the job whose token caused an event, and whether that is
+// public; "" if none did.
+func jobRepo(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (fullName string, public bool, err error) {
+	if ev.Job == 0 {
+		return "", false, nil
+	}
+	err = tx.QueryRowContext(ctx, `SELECT r.full_name_key, r.visibility = 'public' FROM installation_tokens it
+		JOIN installation_token_repos tr ON tr.token = it.token JOIN repos r ON r.id = tr.repo_id WHERE it.job_id = ?`, ev.Job).Scan(&fullName, &public)
+	if err != nil {
+		return "", false, fmt.Errorf("%w: the repository of job %d: %w", projection.ErrDatabase, ev.Job, err)
+	}
+	return fullName, public, nil
 }
 
 func insertManifest(ctx context.Context, tx *sql.Tx, version int64, p pkgdomain.ContainerManifestPushed, contents pkgdomain.Contents) error {

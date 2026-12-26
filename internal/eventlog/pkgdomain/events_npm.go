@@ -120,7 +120,7 @@ func (p NPMVersionPublished) apply(d *Domain, ev eventlog.Event) {
 	pk.versions[p.Version] = version{id: ev.Seq}
 	if c, err := ReadNPM(p.Package, p.Version, p.Manifest); err == nil {
 		source, _ := c.SourceRepo()
-		d.linkPublished(pk, owner, source)
+		d.linkPublished(ev, pk, owner, source)
 	}
 }
 

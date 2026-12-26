@@ -240,6 +240,8 @@
 9 in    actions/workflow-runs
 9 in    actions/workflow-jobs
 9 in    op:actions/list-workflow-run-artifacts
+9 in    op:actions/*-github-actions-default-workflow-permissions-repository
+9 in    op:actions/*-github-actions-default-workflow-permissions-organization
 9 out   op:actions/get-workflow-usage     | billable time: GitHub is closing it down (docs/actions.md#size)
 9 out   op:actions/get-workflow-run-usage | billable time: GitHub is closing it down (docs/actions.md#size)
 9 later op:actions/get-reviews-for-run    | environments and deployments, a design of their own (docs/actions.md#later)

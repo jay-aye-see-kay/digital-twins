@@ -52,7 +52,8 @@ type CheckRun struct {
 	Output     CheckRunOutput
 	CreatedAt  time.Time
 	// WorkflowRunID is the workflow run a GitHub Actions job is in (card
-	// 146), 0 for another App's run: its web pages are the job's.
+	// 146), 0 for another App's run and for one a job made with its token: its web
+	// pages are the job's.
 	WorkflowRunID int64
 }
 
@@ -91,7 +92,7 @@ const checkRunColumns = `c.id, c.repo_id, c.suite_id, c.app_id, c.head_sha, c.na
 	c.started_at,
 	CASE WHEN ` + staleNow + ` THEN c.stale_at ELSE c.completed_at END,
 	c.details_url, c.external_id, c.output_title, c.output_summary, c.output_text, c.annotations_count, c.created_at,
-	COALESCE((SELECT wr.run_id FROM workflow_runs wr WHERE wr.suite_id = c.suite_id), 0)`
+	COALESCE((SELECT wr.run_id FROM workflow_runs wr WHERE wr.suite_id = c.suite_id AND c.job IS NOT NULL), 0)`
 
 type checkRunRow struct {
 	run                  CheckRun

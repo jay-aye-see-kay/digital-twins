@@ -390,6 +390,10 @@ func (r *Reader) InstallationRepos(ctx context.Context, bot Viewer, g *Grant, pa
 	if err != nil {
 		return projection.Paged[Repo]{}, "", fmt.Errorf("read installation: %w", err)
 	}
+	if g != nil && g.Job != 0 { // its own repository, by an installation nobody made
+		repos, err := r.VisibleRepos(ctx, bot, RepoQuery{Sort: SortID, Filter: RepoFilter{Only: g.Repos}, Page: page})
+		return repos, g.Selection, err
+	}
 	selections, err := queryAll(ctx, db, func(rows *sql.Rows) (string, error) {
 		var s string
 		return s, scanErr(rows.Scan(&s))

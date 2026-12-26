@@ -207,6 +207,26 @@ func (s *Store) walk(sha string) map[string]bool {
 	return seen
 }
 
+// Unreferenced are the commits reachable from a commit and from no ref of the repository,
+// sorted: what a ref made there would bring, whatever else the store holds.
+func (s *Store) Unreferenced(sha string) []string {
+	had := map[string]bool{}
+	for _, ref := range s.Refs() {
+		at, _ := s.Ref(ref)
+		if o, ok := s.Peel(at); ok {
+			maps.Copy(had, s.ancestors(o.SHA))
+		}
+	}
+	var out []string
+	for c := range s.ancestors(sha) {
+		if !had[c] {
+			out = append(out, c)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 // IsAncestor reports whether a is reachable from b (a commit is its own
 // ancestor).
 func (s *Store) IsAncestor(a, b string) bool { return s.ancestors(b)[a] }

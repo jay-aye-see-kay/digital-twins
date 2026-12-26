@@ -29,10 +29,10 @@ var ErrAppPermission = fmt.Errorf("%w: the App's installation doesn't grant this
 //
 // It is the installation's grant as it is at the event. What the request's
 // token was narrowed to is the API's to check, so a replay needs no token. A
-// person passes, and so does GitHub Actions' bot, which has no installation:
-// its job token's permissions aren't modelled.
+// person passes, and so does GitHub Actions' bot as a seed tells of it, with no job to
+// say whose token it was; a job's token has its own permissions (orgdomain.BotGrant).
 func (d *Domain) appGrant(ev eventlog.Event, repo string, anyOf ...string) error {
-	if !d.org.IsBot(ev.Actor) || orgdomain.IsActions(ev.Actor) {
+	if !d.org.IsBot(ev.Actor) || byActions(ev) {
 		return nil
 	}
 	for _, permission := range anyOf {

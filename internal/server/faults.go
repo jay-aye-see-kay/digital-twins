@@ -104,7 +104,7 @@ func (in *injector) meter(r *http.Request) (*budget.Meter, error) {
 	if err != nil {
 		c = auth.Credential{}
 	}
-	m, err := in.meters.For(r.Context(), r, c.Viewer)
+	m, err := in.meters.For(r.Context(), r, c)
 	if err != nil {
 		return nil, fmt.Errorf("fault caller: %w", err)
 	}

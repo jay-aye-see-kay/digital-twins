@@ -88,7 +88,7 @@ Built, and the same for containers and npm but where the table says: [in code](#
 | `internal`, to an organisation's member | read | [access] |
 | `public`, to anyone | read | [permissions] |
 
-- **Inheriting** is of access, **not of visibility** [access]: a public repository's package starts private. It is on when the package is linked as it is first published, unless the organisation turned that off, and off when linked later. A first link by a later publish turns it on too, unless somebody was given access before (believed). Turning it on or off overwrites the permissions there were [access]: on, the grants; off, the inherited access. While it is on, the package takes no grants [access].
+- **Inheriting** is of access, **not of visibility** [access]: a public repository's package starts private, unless [a workflow's job](actions.md#job-tokens) published it. It is on when the package is linked as it is first published, unless the organisation turned that off, and off when linked later. A first link by a later publish turns it on too, unless somebody was given access before (believed). Turning it on or off overwrites the permissions there were [access]: on, the grants; off, the inherited access. While it is on, the package takes no grants [access].
 - **Settings** (visibility, grants, inheriting, the link) are an administrator's [access]. Linking to a repository they can't write to is [K1](#open-questions), as a label is.
 - **Repository-scoped** packages, which always follow their repository, are Maven's and Gradle's [permissions], so neither registry here has them. Container and npm both have granular permissions.
 - **A new package** in a user's namespace is that user's to make. In an organisation, a member may, within the visibilities it allows [access]; all of them until it says otherwise (believed). As a package starts private, a member who may publish only others is [K21](#open-questions), and one who makes a package a visibility members may not publish is [K22](#open-questions). An owner may do either (believed). Anyone else is refused (believed).
@@ -100,7 +100,8 @@ Built, and the same for containers and npm but where the table says: [in code](#
 | --- | --- | --- |
 | None | Pull a public container. Not npm, whose installs need a token even when public | [permissions], [npm] |
 | Classic token | Role and scopes, over the registries and REST | documented |
-| Installation token | **Registries:** by its `packages` permission, a package that inherits from a repository it [reaches](server.md#apps), and any public one, to read (believed). A new package, one linked to nothing and one that is linked and doesn't inherit are [K5](#open-questions). **REST:** the integration 403 | the permission is in [spec]'s `app-permissions`; every `packages` operation there is `enabledForGitHubApps: false` |
+| Installation token | **Registries:** by its `packages` permission, a package that inherits from a repository it [reaches](server.md#apps), and any public one, to read (believed); a job's token, the next line, has more. A new package, one linked to nothing and one that is linked and doesn't inherit are [K5](#open-questions). **REST:** the integration 403 | the permission is in [spec]'s `app-permissions`; every `packages` operation there is `enabledForGitHubApps: false` |
+| Actions' `GITHUB_TOKEN`, [a job's token](actions.md#job-tokens) | By its `packages` permission, over the registries and REST: administers a package linked to its repository, inherited or not, and pulls any public one. It may publish a new one in its repository's account, which is then linked to the repository, whatever the package says of itself, with the repository's visibility and access. No event gives a repository access to a package it isn't linked to, so that one is as to a stranger | the page on [packages and Actions][actions-packages]: "repositories that publish packages using a workflow, and repositories that you have explicitly connected to packages, are automatically granted admin permission", "inherits the visibility and permissions model of the repository where the workflow is run". That deleting and restoring take `packages: write`, and that it reads over REST, are believed. A package that says it is another repository's is refused by name (K1) |
 | Fine-grained token | Nothing: "only supports … (classic)" [permissions]. The twin has [none yet](../tasks/backlog/fine-grained-tokens.md) | documented |
 
 What a viewer can't read answers as what doesn't exist: a 404 over REST, and each registry's own words below. A credential without the scope or permission is refused before the package is looked at, so that says nothing of it either, a public one included (believed). Two exceptions. A K5 refusal says that the package is there, which is the twin's. And whoever may publish a new package learns that a name is taken, by being refused it: asking for less, they learn nothing.
@@ -126,7 +127,7 @@ The rules are in `pkgdomain`: `Access.Role` for a user, `BotRole` for an install
 | Caller | Answer | Evidence |
 | --- | --- | --- |
 | Nobody, for a public package too | 401 `Requires authentication` | the status [spec] |
-| An App's installation, whatever its permissions | 403 `Resource not accessible by integration` | [spec] has every one `enabledForGitHubApps: false`; the words are the API's usual, believed |
+| An App's installation, whatever its permissions, but for [a job's token](#who-may-do-what) | 403 `Resource not accessible by integration` | [spec] has every one `enabledForGitHubApps: false`; the words are the API's usual, believed |
 | A classic token without `read:packages` | 403 `You need at least read:packages scope to list packages.`, or `to get a package.` | the status [spec]; the words are remembered, with no source read ([K26](#open-questions)) |
 | One with it, who can't read the package | 404 `Not Found`, as for a package, a version or an owner that isn't there. A list leaves it out | the 404 [spec], for a list of versions; the rest believed |
 | One who [can](#who-may-do-what): an owner, a member, a team's member or an outside collaborator, by the role each has | 200 | documented |
@@ -676,7 +677,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | K2 | What REST's `visibility` says of an `internal` package | refused by name |
 | K3 | Deleting the only version, or the last tagged one: allowed or not, and in what words. [delete] says only that a package with no versions "will no longer show" | refused by name |
 | K4 | Does the first publisher keep admin when the package inherits? | yes |
-| K5 | An installation's token on a package linked to nothing or that doesn't inherit, and publishing a new one; whether its App hears of a push to one that is linked and doesn't inherit; `GITHUB_TOKEN` on REST, which [delete] allows and [spec] doesn't | refused by name; `withheld` |
+| K5 | An installation's token on a package linked to nothing or that doesn't inherit, and publishing a new one; whether its App hears of a push to one that is linked and doesn't inherit | refused by name; `withheld` |
 | K6 | Does publishing the same thing again move `updated_at`, or send anything? | it doesn't move; `withheld` |
 | K7 | **Settled** ([blobs](#where-blobs-come-from)): 307, and `HEAD` answers itself. Left: whether its URL always lasts about as long, and what an expired one gets | the twin's has no end |
 | K8 | `/token`'s words for a bad credential, a missing scope and a role too low, and whether it gives a token for less than was asked instead; its answer to a `POST`, and to the action `delete` | `DENIED`, the usual words; 405; `delete` is refused by name |
@@ -722,7 +723,7 @@ The [`packages` story](base-world.md#packages) has a package of each kind.
 | NuGet, RubyGems | Protocols of their own (an XML and JSON feed, Ruby's marshalled indexes), on the same model |
 | `docker.pkg.github.com` | Replaced by the container registry, with its three `docker/conflicts` operations |
 | GraphQL's package objects | Its `PackageType` has every real type deprecated, and "You cannot use the GitHub Packages GraphQL API with registries that support granular permissions" [intro] |
-| Actions' `GITHUB_TOKEN` | Needs a workflow run to belong to, and the package's list of repositories whose workflows may use it |
+| A package's list of the repositories whose workflows may use it | For [a job's token](#who-may-do-what) of a repository that the package isn't linked to |
 | `npm login`, `whoami` | A token in `.npmrc` is the usual way in, and what CI does |
 
 ## Sources
@@ -740,6 +741,7 @@ All read 2026-12-23, and for [npm's model](#npms-model) the day after: [npm-cli]
 [runners]: https://docs.github.com/en/actions/reference/runners/self-hosted-runners
 [spec]: ../specs/github/pins.env
 [oci]: https://github.com/opencontainers/distribution-spec/blob/main/spec.md
+[actions-packages]: https://docs.github.com/en/packages/managing-github-packages-using-github-actions-workflows/publishing-and-installing-a-package-with-github-actions
 [token-spec]: https://github.com/distribution/distribution/blob/main/docs/content/spec/auth/token.md
 [distribution]: https://github.com/distribution/distribution/blob/v3.1.5/registry/api/errcode/register.go
 [ggcr]: https://github.com/google/go-containerregistry/blob/v0.22.1/pkg/name/registry.go

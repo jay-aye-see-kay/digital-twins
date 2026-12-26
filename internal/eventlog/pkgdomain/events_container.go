@@ -114,6 +114,6 @@ func (p ContainerManifestPushed) apply(d *Domain, ev eventlog.Event) {
 	// Check read the same bytes, so this doesn't fail.
 	if c, err := Read(p, d.blobs); err == nil {
 		source, _ := c.SourceRepo()
-		d.linkPublished(pk, owner, source)
+		d.linkPublished(ev, pk, owner, source)
 	}
 }

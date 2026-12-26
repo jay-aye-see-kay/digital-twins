@@ -22,6 +22,7 @@ import (
 //	GET  /_twin/webhooks  the deliveries Apps' webhooks are owed (outbox.Outbox.Routes)
 //	POST /_twin/webhooks/deliver  send what is due, and say whether all is settled
 //	POST /_twin/webhooks/wait  answer once all is settled, or an event has come
+//	POST /_twin/actions/token  give a running job of a workflow run its token (a job_token_issued event)
 type ownControl struct {
 	twin *twin.Twin
 }
@@ -36,6 +37,7 @@ func (c *ownControl) routes() control.Routes {
 		"/_twin/consistency": {http.MethodGet: control.Reads(c.consistency), http.MethodPost: control.Causes(s, wantConsistency, setConsistency)},
 		"/_twin/limits":      {http.MethodGet: control.Reads(c.limits), http.MethodPost: control.Causes(s, wantLimits, setLimits)},
 	}
+	out["/_twin/actions/token"] = map[string]http.HandlerFunc{http.MethodPost: c.jobToken}
 	maps.Copy(out, c.webhooks())
 	return out
 }

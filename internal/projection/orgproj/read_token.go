@@ -41,8 +41,10 @@ type Grant struct {
 	// empty for the installation itself (InstallationCredential).
 	Token string
 	// Installation is the installation's ID; Org its organisation's login,
-	// and App its App's slug.
+	// and App its App's slug. A GitHub Actions job's token has none: Job is the job's
+	// check run, 0 for any other token, and Org who owns its repository, maybe a user.
 	Installation int64
+	Job          int64
 	Org, App     string
 	// Selection is the installation's repository selection, "all" or
 	// "selected".
@@ -97,7 +99,7 @@ func (r *Reader) GrantCovers(ctx context.Context, g *Grant, repo Repo) (bool, er
 	if !g.Reaches(repo.Owner.Login, repo.ID) {
 		return false, nil
 	}
-	if g == nil || g.Selection != string(orgdomain.SelectionSelected) {
+	if g == nil || g.Job != 0 || g.Selection != string(orgdomain.SelectionSelected) {
 		return true, nil
 	}
 	in, err := r.AppInstallationFor(ctx, g.App, repo.FullName())
@@ -166,7 +168,7 @@ func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credenti
 		var x tokenRow
 		var scopes sql.NullString
 		if err := rows.Scan(&x.c.Viewer, &x.kind, &scopes, &x.c.ClientID, &x.inst, &x.expires, &x.permsT, &x.reposT,
-			&x.org, &x.app, &x.sel, &x.suspended); err != nil {
+			&x.org, &x.app, &x.sel, &x.suspended, &x.job, &x.ended); err != nil {
 			return x, scanErr(err)
 		}
 		if scopes.Valid {
@@ -178,7 +180,9 @@ func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credenti
 		}
 		return x, nil
 	}, `SELECT a.login, a.kind, t.scopes, t.oauth_client_id, i.id, it.expires_at, it.permissions_told, it.repos_told,
-			o.login, ap.slug, i.selection, i.suspended_at IS NOT NULL
+			COALESCE(o.login, (SELECT jo.login FROM installation_token_repos tr JOIN repos r ON r.id = tr.repo_id JOIN actors jo ON jo.id = r.owner_id
+				WHERE tr.token = it.token AND it.job_id IS NOT NULL)),
+			ap.slug, i.selection, i.suspended_at IS NOT NULL, it.job_id, COALESCE(it.ended, 0)
 		FROM tokens t JOIN actors a ON a.id = t.actor_id
 		LEFT JOIN installation_tokens it ON it.token = t.token
 		LEFT JOIN installations i ON i.id = it.installation_id
@@ -194,6 +198,10 @@ func (r *Reader) CredentialForToken(ctx context.Context, token string) (Credenti
 	x := rows[0]
 	if x.kind != KindBot {
 		return x.c, nil
+	}
+	if x.job.Valid {
+		x.c.Installation, err = x.jobGrant(ctx, db, token)
+		return x.c, err
 	}
 	if !x.inst.Valid {
 		return Credential{}, fmt.Errorf("%w: the token's installation", ErrNotFound)
@@ -219,6 +227,9 @@ type tokenRow struct {
 	sel     sql.NullString
 	// suspended is whether the installation is.
 	suspended bool
+	// job is whose token it is, for a GitHub Actions job's, and ended whether that is over.
+	job   sql.NullInt64
+	ended bool
 }
 
 // grant is a bot's token's grant: its installation, expiry, and the

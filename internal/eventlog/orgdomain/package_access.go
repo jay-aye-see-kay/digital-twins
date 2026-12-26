@@ -19,7 +19,7 @@ func (d *Domain) GrantedTo(login, fullName string) Permission {
 	if r == nil {
 		return None
 	}
-	return d.access(login, 0, r).Granted()
+	return d.access(login, through{}, r).Granted()
 }
 
 // TeamIDsOf are the IDs of the teams of an organisation that login is a member

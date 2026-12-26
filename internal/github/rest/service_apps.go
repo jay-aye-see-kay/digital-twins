@@ -505,20 +505,9 @@ func (s *service) tokenAsk(ctx context.Context, x *exchange, in orgproj.Installa
 	return repos, perms, nil
 }
 
-// tokenAlphabet is what an installation token's 36 characters after "ghs_"
-// are drawn from (GitHub's classic format, ghs_ and 36 letters and digits).
-const tokenAlphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-
 // newToken draws an installation token from the twin's seeded source, so a
 // run replays exactly from its seed and requests.
-func (s *service) newToken() string {
-	var b strings.Builder
-	b.WriteString("ghs_")
-	for range 36 {
-		b.WriteByte(tokenAlphabet[s.random.IntN(len(tokenAlphabet))])
-	}
-	return b.String()
-}
+func (s *service) newToken() string { return orgdomain.NewToken(s.random.IntN) }
 
 // tokenBody is the 201 of a token made: read back as the token's credential.
 func (s *service) tokenBody(ctx context.Context, x *exchange, bot, token string) (oas.AppsCreateInstallationAccessTokenRes, error) {

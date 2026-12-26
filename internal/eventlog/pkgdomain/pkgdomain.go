@@ -248,12 +248,18 @@ func (d *Domain) published(ev eventlog.Event, kind Kind, name string) (p *pkg, o
 	p = d.packages[key]
 	if p == nil {
 		p = &pkg{
-			versions: map[string]version{}, tags: map[string]string{}, visibility: Private, publisher: ev.Actor,
+			versions: map[string]version{}, tags: map[string]string{}, visibility: d.newVisibility(ev), publisher: ev.Actor,
 			users: map[int64]Role{}, teams: map[int64]Role{},
 		}
 		d.packages[key] = p
 	}
 	return p, key.owner
+}
+
+func (d *Domain) newVisibility(ev eventlog.Event) Visibility {
+	repo, ok := d.org.JobRepo(ev)
+	info, _ := d.org.Repo(repo)
+	return NewVisibility(ok, !info.Private)
 }
 
 // VersionTags are the versions of a package by name, each with its tags in byte
@@ -276,6 +282,13 @@ func (d *Domain) VersionTags(n Name) map[string][]string {
 // (docs/packages.md#open-questions, K1). One that names no repository there is
 // links nothing.
 func (d *Domain) checkSource(ev eventlog.Event, n Name, source string) error {
+	if repo, ok := d.org.JobRepo(ev); ok {
+		if source != "" && !d.org.RepoExists(source) {
+			source = ""
+		}
+		_, err := JobSource(repo, source)
+		return err
+	}
 	if source == "" || !d.org.RepoExists(source) {
 		return nil
 	}
@@ -284,7 +297,10 @@ func (d *Domain) checkSource(ev eventlog.Event, n Name, source string) error {
 
 // linkPublished links a package that never was to the repository its publish
 // names, "" for none.
-func (d *Domain) linkPublished(p *pkg, owner int64, source string) {
+func (d *Domain) linkPublished(ev eventlog.Event, p *pkg, owner int64, source string) {
+	if repo, ok := d.org.JobRepo(ev); ok {
+		source = repo
+	}
 	if !p.linked && source != "" {
 		d.link(p, source, len(p.users)+len(p.teams) == 0 && d.settingsOf(owner).InheritAccess)
 	}
