@@ -22,8 +22,8 @@ type Store struct {
 	loose     layered[Object]
 	derived   layered[Object]
 	unindexed []*Commit
-	// early are the commits that came before something behind them, whose generation
-	// isn't known yet.
+	// early are the commits that came before something behind them, whose line isn't
+	// known yet.
 	early []*Commit
 	// more finds commits that the store doesn't hold until they are asked for (FindMore).
 	more func(prefix string) []*Commit

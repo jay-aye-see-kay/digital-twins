@@ -74,7 +74,7 @@ func (s *Store) Index() {
 	early := s.early
 	s.early = nil
 	for _, c := range append(early, s.unindexed...) {
-		if s.generation(c.SHA); c.generation == 0 {
+		if s.lineOf(c); c.line == nil {
 			s.early = append(s.early, c)
 		}
 	}

@@ -86,7 +86,7 @@ func sameStore(kept, fresh *gitmodel.Store) error {
 	for _, sha := range fresh.Commits() {
 		a, _ := kept.Commit(sha)
 		b, _ := fresh.Commit(sha)
-		if !reflect.DeepEqual(a, b) {
+		if !reflect.DeepEqual(plain(a), plain(b)) {
 			return fmt.Errorf("%w: commit %+v, want %+v", errStores, a, b)
 		}
 		for o := range b.Objects {

@@ -18,7 +18,7 @@ import (
 func TestWalksMatchWholeHistories(t *testing.T) {
 	t.Parallel()
 	r := rng.New(333)
-	for range 60 {
+	for world := range 90 {
 		s := gitmodel.NewStore()
 		behind := map[string]map[string]bool{}
 		var shas []string
@@ -30,11 +30,15 @@ func TestWalksMatchWholeHistories(t *testing.T) {
 		}
 		var clone *gitmodel.Store
 		var had []string
-		for n := range 5 + r.IntN(40) {
+		for n := range 5 + r.IntN(40)*(1+world%3) {
 			who := gitmodel.Signature{Identity: gitmodel.Identity{Name: "a", Email: "a"}, When: time.Date(2025, 1, 1, 0, 0, r.IntN(30), 0, time.UTC)}
 			var parents []string
-			for range min(n, r.IntN(4)) { // none, one or several, anywhere behind
-				if p := shas[max(0, len(shas)-1-r.IntN(8))]; !slices.Contains(parents, p) {
+			of := r.IntN(4) // none, one or several, anywhere behind
+			if world%3 > 0 && r.IntN(12) > 0 {
+				of = 1 // long lines, that part and seldom meet
+			}
+			for range min(n, of) {
+				if p := shas[max(0, len(shas)-1-r.IntN(2+6*r.IntN(2)))]; !slices.Contains(parents, p) {
 					parents = append(parents, p)
 				}
 			}
