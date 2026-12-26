@@ -31,20 +31,21 @@ func issued(token string) orgdomain.APITokenIssued {
 	return orgdomain.APITokenIssued{Token: token, User: alice, Organization: acme, Description: "d", Scopes: []string{}}
 }
 
-// TestRefusals: what the log refuses, by the class of the reason.
-func TestRefusals(t *testing.T) {
-	t.Parallel()
+// refusal is an event of an actor's that the log refuses, by the class of the reason.
+type refusal struct {
+	name, actor string
+	p           eventlog.Payload
+	want        error
+}
+
+func refusals() []refusal {
 	const twin = eventlog.HarnessActor
 	token := func(change func(*orgdomain.APITokenIssued)) orgdomain.APITokenIssued {
 		p := issued("new")
 		change(&p)
 		return p
 	}
-	for _, c := range []struct {
-		name, actor string
-		p           eventlog.Payload
-		want        error
-	}{
+	return []refusal{
 		{"an address that isn't one", "x", orgdomain.UserCreated{Email: "x", Name: "X"}, eventlog.ErrInvalid},
 		{"no name", "x@y", orgdomain.UserCreated{Email: "x@y"}, eventlog.ErrInvalid},
 		{"an address in use, in another case", twin, orgdomain.UserCreated{Email: "Alice@ACME.test", Name: "A"}, eventlog.ErrExists},
@@ -86,7 +87,12 @@ func TestRefusals(t *testing.T) {
 		{"limits of nothing", twin, orgdomain.RateLimitsSet{Organization: "b", REST: new(1)}, eventlog.ErrReference},
 		{"no limit", twin, orgdomain.RateLimitsSet{Organization: acme}, eventlog.ErrInvalid},
 		{"a limit of none", twin, orgdomain.RateLimitsSet{Organization: acme, RESTUser: new(0)}, eventlog.ErrInvalid},
-	} {
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	t.Parallel()
+	for _, c := range refusals() {
 		w := world()
 		if err := w.Err(); err != nil {
 			t.Fatal(err)
