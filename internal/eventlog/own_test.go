@@ -33,8 +33,9 @@ func appendAll(t *testing.T, l *eventlog.Log, texts ...string) {
 }
 
 func refusals(l *eventlog.Log) string {
-	var out []string
-	for _, r := range l.Refused() {
+	all := l.Refused()
+	out := make([]string, 0, len(all))
+	for _, r := range all {
 		out = append(out, fmt.Sprintf("%d %s", r.After, r.Event.Payload.(note).Text)) //nolint:forcetypeassert // the test only appends notes
 	}
 	return strings.Join(out, ", ")

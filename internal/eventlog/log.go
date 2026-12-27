@@ -174,20 +174,9 @@ func (l *Log) Append(d Draft) (Event, error) {
 		return Event{}, err
 	}
 	if hasClock && at.After(now) {
-		if err := checkSchedulable(ev, now); err != nil {
+		if err := l.schedule(ev, now); err != nil {
 			return Event{}, err
 		}
-		schedule, i := l.withScheduled(ev)
-		if !l.rehearsed {
-			refused, err := l.dryRun(schedule[:i+1], i)
-			if err == nil {
-				err = refused[i]
-			}
-			if err != nil {
-				return Event{}, fmt.Errorf("%w: %s at %s would be refused when due: %w", ErrScheduled, ev.Type(), formatTime(ev.At), err)
-			}
-		}
-		l.scheduled = schedule
 		return ev, nil
 	}
 	ev.Seq = int64(len(l.events)) + 1
@@ -340,6 +329,25 @@ func (l *Log) now() (time.Time, bool) {
 		return time.Time{}, false
 	}
 	return l.clock.Now(), true
+}
+
+// schedule has an event wait for its time, if it would be taken then as things stand.
+func (l *Log) schedule(ev Event, now time.Time) error {
+	if err := checkSchedulable(ev, now); err != nil {
+		return err
+	}
+	schedule, i := l.withScheduled(ev)
+	if !l.rehearsed {
+		refused, err := l.dryRun(schedule[:i+1], i)
+		if err == nil {
+			err = refused[i]
+		}
+		if err != nil {
+			return fmt.Errorf("%w: %s at %s would be refused when due: %w", ErrScheduled, ev.Type(), formatTime(ev.At), err)
+		}
+	}
+	l.scheduled = schedule
+	return nil
 }
 
 // withScheduled returns the schedule with ev added, and where: in time order, after

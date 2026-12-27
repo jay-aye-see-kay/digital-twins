@@ -191,18 +191,28 @@ func Load(r io.Reader, clock Clock, build Factory, opts ...Option) (*Log, error)
 	if err := l.settle(first(l.scheduled)); err != nil {
 		return nil, err
 	}
-	if len(l.scheduled) > 0 {
-		refused, err := l.dryRun(l.scheduled, len(l.scheduled))
-		if err != nil {
-			return nil, err
-		}
-		for i := range l.scheduled {
-			if err := refused[i]; err != nil && !pendingMayDrop[i] {
-				return nil, fmt.Errorf("line %d: %w: it would be refused when due: %w", pendingLines[i], ErrScheduled, l.listMissing(err, l.scheduled[i:]))
-			}
-		}
+	if err := l.checkPending(pendingLines, pendingMayDrop); err != nil {
+		return nil, err
 	}
 	return l, nil
+}
+
+// checkPending refuses a loaded file for the first of its scheduled events that would be
+// refused when due and isn't marked. lines and mayDrop are of each.
+func (l *Log) checkPending(lines []int, mayDrop []bool) error {
+	if len(lines) == 0 {
+		return nil
+	}
+	refused, err := l.dryRun(l.scheduled, len(l.scheduled))
+	if err != nil {
+		return err
+	}
+	for i := range l.scheduled {
+		if err := refused[i]; err != nil && !mayDrop[i] {
+			return fmt.Errorf("line %d: %w: it would be refused when due: %w", lines[i], ErrScheduled, l.listMissing(err, l.scheduled[i:]))
+		}
+	}
+	return nil
 }
 
 // decodeRest is the events of the lines not read yet, without those that can't

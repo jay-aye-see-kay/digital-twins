@@ -40,18 +40,11 @@ func (f *forecast) released() {
 func (l *Log) dryRun(schedule []Event, known int) (map[int]error, error) {
 	refused := map[int]error{}
 	if len(schedule) == 1 {
-		sound := l.fatal == nil // Save asks of a broken log too
-		deadline, before := l.deadline(&schedule[0])
-		if sound && l.fatal != nil {
-			return nil, l.broken()
-		}
-		if !before || !deadline.At.Before(schedule[0].At) { // it is next, so the log itself can say
-			if err := l.takes(schedule[0]); err != nil {
-				refused[0] = err
-			} else if l.forecast != nil && len(l.forecast.ran) > known {
-				l.forecast = nil // it goes before what that has released
+		if why, sure, err := l.judgeNext(schedule[0], known); sure || err != nil {
+			if why != nil {
+				refused[0] = why
 			}
-			return refused, nil
+			return refused, err
 		}
 	}
 	f, err := l.forecastTo(known, schedule)
@@ -75,13 +68,25 @@ func (l *Log) dryRun(schedule []Event, known int) (map[int]error, error) {
 	return refused, nil
 }
 
-// takes is why the log refuses a scheduled event as the next, nil if it doesn't.
-func (l *Log) takes(ev Event) error {
-	if ev.Refused != "" {
-		return nil
+// judgeNext is why the log refuses the first event that is scheduled, nil if it doesn't. It is sure
+// if nothing comes before that one: the log's own domains then say, with no forecast.
+func (l *Log) judgeNext(ev Event, known int) (why error, sure bool, err error) {
+	sound := l.fatal == nil // Save asks of a broken log too
+	deadline, before := l.deadline(&ev)
+	if sound && l.fatal != nil {
+		return nil, false, l.broken()
 	}
-	ev.Seq = int64(len(l.events)) + 1
-	return l.check(ev)
+	if before && deadline.At.Before(ev.At) {
+		return nil, false, nil
+	}
+	if ev.Refused == "" {
+		ev.Seq = int64(len(l.events)) + 1
+		why = l.check(ev)
+	}
+	if why == nil && l.forecast != nil && len(l.forecast.ran) > known {
+		l.forecast = nil // it goes before what that has released
+	}
+	return why, true, nil
 }
 
 // run releases the next event that is scheduled, as Log.release will. What the last one

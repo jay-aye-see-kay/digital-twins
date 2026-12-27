@@ -71,7 +71,7 @@ import (
 var (
 	// ErrBroken means the twin can no longer follow its log (see the package
 	// comment). It wraps the cause.
-	ErrBroken = errors.New("the twin is broken (GET /_twin/events still gives its log, to start another from)")
+	ErrBroken = errors.New("the twin is broken")
 	// ErrConfig means a Config is missing something.
 	ErrConfig = errors.New("invalid twin config")
 	// ErrRecordedOnly means an event was appended from outside that only the twin
@@ -326,7 +326,7 @@ func (s *Shell) broken(err error) error {
 		s.reportedBroken = true
 		s.logger.Error("the twin is broken and will refuse requests until restarted", slog.String("cause", err.Error()))
 	}
-	return fmt.Errorf("%w: %w", ErrBroken, err)
+	return fmt.Errorf("%w: %w (GET /_twin/events still gives its log as it was before, to start another twin from)", ErrBroken, err)
 }
 
 // failure classifies an error from the log: one that means the log is

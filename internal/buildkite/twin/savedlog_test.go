@@ -42,17 +42,15 @@ func runningFrom(clk *clock.Clock, seed io.Reader, refusals eventlog.Refusals) (
 func TestASavedLogLoads(t *testing.T) {
 	t.Parallel()
 	const alice, bob, repository = "alice@acme.test", "bob@acme.test", "git@github.com:acme/api.git"
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	w := story.New(at).User(alice, "Alice").User(bob, "Bob")
-	w.Organization("acme", "Acme", alice).Admin(bob).Cluster("Linux", "small").
+	tokens, at := 0, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	w := story.New(at)
+	w.User(alice, "Alice").User(bob, "Bob").Organization("acme", "Acme", alice).Admin(bob).Cluster("Linux", "small").
 		Pipeline("One", "Linux", repository, retried)
 	seed, err := w.JSONL()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokens := 0
-	property := controltest.SavedLogs{
-		Runs: 30, Start: at.Add(time.Hour), Seed: seed, New: runningFrom,
+	property := controltest.SavedLogs{Runs: 30, Start: at.Add(time.Hour), Seed: seed, New: runningFrom,
 		Next: func(r *rng.Source, _ []eventlog.Event) (string, eventlog.Payload) {
 			name := []string{"One", "Two"}[r.IntN(2)]
 			slug := map[string]string{"One": "one", "Two": "two"}[name]
