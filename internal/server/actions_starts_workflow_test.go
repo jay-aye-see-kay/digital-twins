@@ -492,16 +492,7 @@ func TestRepairOfALogWithWorkflowFiles(t *testing.T) {
 	if err := load([]byte(saved)); saved == string(want) || err == nil {
 		t.Errorf("the log as v0.0.8 saved it: %v", err)
 	}
-	notes, err := os.ReadFile("../../docs/releases/v0.0.9.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, program, found := strings.Cut(string(notes), "jq -c '")
-	program, _, ends := strings.Cut(program, "' saved.jsonl > repaired.jsonl")
-	if !found || !ends {
-		t.Fatal("the release notes have no repair")
-	}
-	cmd := exec.CommandContext(t.Context(), jq, "-c", program) //nolint:gosec // the command under test
+	cmd := exec.CommandContext(t.Context(), jq, "-nc", publishedRepair(t)) //nolint:gosec // the command under test
 	cmd.Stdin = strings.NewReader(saved)
 	repaired, err := cmd.Output()
 	if err != nil {

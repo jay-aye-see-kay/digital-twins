@@ -1,77 +1,40 @@
 package main
 
 import (
-	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/doccmds"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/testinput"
 )
 
-// step is a twin that the README has its reader start from source, by its arguments, and
-// the script of what is then asked of it.
-type step struct {
-	args   []string
-	script string
-}
-
-// readme is the commands of the README's part about this twin.
-func readme(t *testing.T) []step {
+// do runs the commands of a document as they are written there, but for the ports, on a twin
+// started as it says, with npm kept to the twin, in a directory, and is what is printed.
+func do(t *testing.T, s doccmds.Step, made, dir string) string {
 	t.Helper()
-	text, err := os.ReadFile("../../README.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, part, found := strings.Cut(string(text), "\n## Running the npm twin\n")
-	if !found {
-		t.Fatal("the README has no part about running this twin")
-	}
-	part, _, _ = strings.Cut(part, "\n## ")
-	var steps []step
-	for line := range strings.Lines(part) {
-		command, indented := strings.CutPrefix(line, "    ")
-		if run, ok := strings.CutPrefix(command, "go run ./cmd/npm-twin "); ok {
-			steps = append(steps, step{args: strings.Fields(run)})
-		} else if indented && !strings.HasPrefix(command, "docker ") {
-			steps[len(steps)-1].script += command
+	if s.Before != "" {
+		if out, err := npmtest.New(t, "http://127.0.0.1:1", "").Run("bash", "-c", "cd '"+dir+"'\n"+doccmds.Prelude+s.Before); err != nil {
+			t.Fatalf("%v\n%s", err, out)
 		}
 	}
-	return steps
-}
-
-// do runs a step as it is written there, but for the ports, with npm kept to the twin, and
-// is what is printed.
-func (s step) do(t *testing.T) string {
-	t.Helper()
-	for i, arg := range s.args {
-		if strings.HasSuffix(arg, ".jsonl") {
-			s.args[i] = "../../" + arg
-		}
-	}
-	twin := serveCommand(t, s.args...)
+	twin := serveCommand(t, s.In(made, "../..")...)
+	defer twin.stop() // the next step's is another
 	at := func(origin string) string { return strings.TrimPrefix(origin, "http://") }
-	script := strings.NewReplacer("localhost:8084", at(twin.registry), "localhost:8085", at(twin.downloads)).Replace(s.script)
-	if script == s.script || strings.Contains(script, "localhost") {
-		t.Fatalf("these aren't the README's commands:\n%s", script)
+	script := strings.NewReplacer("localhost:8084", at(twin.registry), "localhost:8085", at(twin.downloads)).Replace(s.Script)
+	if script == s.Script || strings.Contains(script, "localhost") {
+		t.Fatalf("these aren't the document's commands:\n%s", script)
 	}
 	c := npmtest.New(t, twin.registry, "")
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
-	}
 	// go builds with this machine's caches, as the client's home is an empty one.
 	caches, err := exec.CommandContext(t.Context(), "go", "env", "GOCACHE", "GOMODCACHE").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
 	build, modules, _ := strings.Cut(strings.TrimSpace(string(caches)), "\n")
-	// Each answer on a line of its own, and a refusal ends the script.
-	prelude := "set -e\nexport GOCACHE='" + build + "' GOMODCACHE='" + modules + "' TMPDIR='" + t.TempDir() + "'\ncd '" + root + "'\n" +
-		"curl() { command curl --fail-with-body \"$@\"; echo; }\n"
-	out, err := c.Run("bash", "-c", prelude+script)
+	out, err := c.Run("bash", "-c", "export GOCACHE='"+build+"' GOMODCACHE='"+modules+"' TMPDIR='"+t.TempDir()+"'\ncd '"+dir+"'\n"+doccmds.Prelude+script)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -83,7 +46,11 @@ func TestREADME(t *testing.T) {
 	t.Parallel()
 	testinput.Built(t, "github.com/jay-aye-see-kay/digital-twins/examples/npm")
 	testinput.Files(t, "../../examples/npm/package")
-	steps := readme(t)
+	steps := doccmds.Read(t, "../../README.md", "## Running the npm twin", "npm-twin", "docker ")
+	root, err := filepath.Abs("../..") // npm runs in a directory of its own
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(steps) != 2 {
 		t.Fatalf("the README starts %d twins", len(steps))
 	}
@@ -100,14 +67,35 @@ func TestREADME(t *testing.T) {
 			"acme-charts 1.0.0\n  deprecated: Moved to @acme/charts\n", "@acme/billing 1.1.0\n  no counts: it is restricted\n",
 		},
 	} {
-		t.Run(strings.Fields(steps[i].script)[0], func(t *testing.T) {
+		t.Run(strings.Fields(steps[i].Script)[0], func(t *testing.T) {
 			t.Parallel()
-			printed := steps[i].do(t)
+			printed := do(t, steps[i], "", root)
 			for _, want := range wanted {
 				if !strings.Contains(printed, want) {
 					t.Errorf("no %q in\n%s", want, printed)
 				}
 			}
 		})
+	}
+}
+
+// TestAWorldOfYourOwn runs the commands of docs/your-own-world.md for this twin.
+func TestAWorldOfYourOwn(t *testing.T) {
+	t.Parallel()
+	steps := doccmds.Read(t, "../../docs/your-own-world.md", "## For the npm twin", "npm-twin")
+	if len(steps) != 2 {
+		t.Fatalf("the page starts %d twins", len(steps))
+	}
+	dir := t.TempDir()
+	for i, wanted := range [][]string{
+		{"+ @initech/hello@1.0.0", `{"start":"2026-01-06","end":"2026-01-08","package":"@initech/hello","downloads":[{"downloads":120,"day":"2026-01-06"},`},
+		{`"name":"@initech/hello"`},
+	} {
+		printed := do(t, steps[i], dir, dir)
+		for _, want := range wanted {
+			if !strings.Contains(printed, want) {
+				t.Errorf("step %d: no %s in\n%s", i+1, want, printed)
+			}
+		}
 	}
 }

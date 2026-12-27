@@ -149,7 +149,7 @@ func TestConsumerRunsBuildsByWebhook(t *testing.T) { //nolint:funlen // one stor
 // finds out as it catches up. Nothing is sent again.
 func TestConsumerMissesAWebhook(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld)
+	s := serveCommand(t, "-seed-file", exampleWorld, "-clock", "step")
 	s.harness("limits", generous)
 	b := s.started()
 	ended := make(chan backend.Result, 1)

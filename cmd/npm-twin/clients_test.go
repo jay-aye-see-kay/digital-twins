@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -22,6 +23,7 @@ var errOutside = errors.New("not the twin")
 type serving struct {
 	t                   *testing.T
 	registry, downloads string // the origins
+	stop                func() // before the test ends
 }
 
 // serveCommand runs the command with some arguments and waits until it listens.
@@ -40,12 +42,13 @@ func serveCommand(t *testing.T, args ...string) serving {
 		stop()
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	s.stop = sync.OnceFunc(func() {
 		stop()
 		if err := <-done; err != nil {
 			t.Error(err)
 		}
 	})
+	t.Cleanup(s.stop)
 	return s
 }
 

@@ -2,7 +2,7 @@
 
 > How the twin serves milestone 5 over both APIs: the operations, fields and mutations built so far, where each value comes from, who may read and write, what is believed and what is refused. [domain-checks.md](domain-checks.md) is the model.
 
-Checks and statuses are an API surface, independent of who produces them: nothing but the [GitHub Actions section](#github-actions) assumes GitHub Actions or any CI. A CI system (a future Buildkite twin, an Actions runner, a script) produces the same events by calling the same API a consumer reads. Nothing is captured yet: every rule below is **believed** from GitHub's pinned descriptions in `specs/github/` and its docs, until card 147 records them.
+Checks and statuses are an API surface, independent of who produces them: nothing but the [GitHub Actions section](#github-actions) assumes GitHub Actions or any CI. A CI system (Buildkite, an Actions runner, a script) produces the same events by calling the same API a consumer reads. Nothing is captured yet: every rule below is **believed** from GitHub's pinned descriptions in `specs/github/` and its docs, until card 147 records them.
 
 ```mermaid
 flowchart LR

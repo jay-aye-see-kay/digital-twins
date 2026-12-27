@@ -125,6 +125,7 @@ linters:
           allow:
             - github.com/jay-aye-see-kay/digital-twins/internal/blob
             - github.com/jay-aye-see-kay/digital-twins/internal/clock
+            - github.com/jay-aye-see-kay/digital-twins/internal/doccmds
             - github.com/jay-aye-see-kay/digital-twins/internal/engine
             - github.com/jay-aye-see-kay/digital-twins/internal/eventlog$
             - github.com/jay-aye-see-kay/digital-twins/internal/genfile
@@ -148,6 +149,7 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/blob
             - github.com/jay-aye-see-kay/digital-twins/internal/buildkite
             - github.com/jay-aye-see-kay/digital-twins/internal/clock
+            - github.com/jay-aye-see-kay/digital-twins/internal/doccmds
             - github.com/jay-aye-see-kay/digital-twins/internal/engine
             - github.com/jay-aye-see-kay/digital-twins/internal/eventlog$
             - github.com/jay-aye-see-kay/digital-twins/internal/genfile
@@ -174,6 +176,7 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/examples/npm # run by its tests
             - github.com/jay-aye-see-kay/digital-twins/internal/blob
             - github.com/jay-aye-see-kay/digital-twins/internal/clock
+            - github.com/jay-aye-see-kay/digital-twins/internal/doccmds
             - github.com/jay-aye-see-kay/digital-twins/internal/engine
             - github.com/jay-aye-see-kay/digital-twins/internal/eventlog$
             - github.com/jay-aye-see-kay/digital-twins/internal/genfile
@@ -212,6 +215,7 @@ linters:
             - "!**/cmd/buildkite-twin/**"
             - "!**/internal/npm/**"
             - "!**/cmd/npm-twin/**"
+            - "!**/cmd/catalogue/**" # it writes down the events of all three
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins/internal/buildkite
               desc: GitHub's twin knows no other; twins talk over HTTP (docs/buildkite.md#decisions-to-make)

@@ -72,7 +72,7 @@ It is the one delay that is on by default, because the order it gives (`created_
 
 An organisation's three default issue types are the same, 2 s after it (captured once: issues-rest) whatever the setting.
 
-**The exceptions.** The creation's own answer has the set-up times at once, because GitHub gives it when the set-up is done (captured: every 201 has `pushed_at` and `updated_at` after `created_at`; GraphQL's `createRepository` is believed the same). A read just after it, before the clock moves, has `created_at` for both.
+**The exceptions.** The creation's own answer has the set-up times at once, because GitHub gives it when the set-up is done (captured: every 201 has `pushed_at` and `updated_at` after `created_at`; GraphQL's `createRepository` is believed the same). A read just after it, before the clock moves, has `created_at` for both, and so has the `repository` webhook's `created`, on any clock (twin).
 
 The initial commit's date is part of its SHA, which has to be the one a later read has, so no read-time rule can hold it back: for `repo_setup_delay` seconds the commit reads as made in the future. Hiding the commit instead would make a new `auto_init` repository read as empty until the clock moves. A harness that minds sets 0.
 
