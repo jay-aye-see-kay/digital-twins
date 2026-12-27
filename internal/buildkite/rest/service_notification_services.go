@@ -16,6 +16,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -122,15 +124,15 @@ func (x *exchange) serviceBody(creating bool) (in serviceRequest, err error) {
 		return in, x.refuse([]fault{{Field: "provider", Words: "can't be changed"}})
 	}
 	if creating {
-		if faults := faultsOf(hookdomain.CheckProvider(*in.Provider)); len(faults) > 0 {
-			return in, x.refuse(faults)
-		}
+		return in, x.refused(refusal.Because(hookdomain.CheckProvider(*in.Provider)...), wrong{}) // as its event does first
 	}
 	return in, nil
 }
 
 // options are what a request says, twice: as an event names pipelines, clusters and
-// queues, and as the API does. scope is that which its UUIDs are of.
+// queues, and as the API does. scope is that which its UUIDs are of. What a UUID is that the
+// organisation hasn't has the empty name, which the domain refuses. The faults are of what
+// no event has.
 func (s *service) options(ctx context.Context, in serviceRequest, scope hookdomain.Scope, creating bool) (named, shown hookdomain.Options, faults []fault, err error) {
 	named, queues, faults := in.Settings.webhook(creating)
 	named.Description, named.Branches, named.Scope, named.BuildStates = in.Description, in.Branches, in.Scope, in.BuildStates
@@ -141,10 +143,7 @@ func (s *service) options(ctx context.Context, in serviceRequest, scope hookdoma
 	}
 	for _, uuid := range queues {
 		cluster, key, err := s.Read.Pipelines.QueueNamed(ctx, organization, uuid)
-		switch {
-		case errors.Is(err, orgproj.ErrNotFound):
-			faults = append(faults, fault{Field: "settings.cluster_queue_ids", Words: "must be of queues in the organization"})
-		case err != nil:
+		if err != nil && !errors.Is(err, orgproj.ErrNotFound) {
 			return named, shown, nil, fmt.Errorf("a service's queue: %w", err)
 		}
 		named.Queues, shown.Queues = append(named.Queues, hookdomain.QueueRef{Cluster: cluster, Queue: key}), append(shown.Queues, hookdomain.QueueRef{Queue: uuid})
@@ -155,10 +154,7 @@ func (s *service) options(ctx context.Context, in serviceRequest, scope hookdoma
 	list, listed := []string{}, append([]string{}, in.ScopeUUIDs...)
 	for _, uuid := range in.ScopeUUIDs {
 		name, err := s.target(ctx, organization, scope, uuid)
-		switch {
-		case errors.Is(err, orgproj.ErrNotFound):
-			faults = append(faults, fault{Field: "scope_uuids", Words: "must be of the organization, and of what the scope is about"})
-		case err != nil:
+		if err != nil && !errors.Is(err, orgproj.ErrNotFound) {
 			return named, shown, nil, fmt.Errorf("a service's scope: %w", err)
 		}
 		list = append(list, name)
@@ -224,20 +220,11 @@ func (s *service) NotificationServicesCreateNotificationService(ctx context.Cont
 	if in.Scope != nil {
 		scope = *in.Scope
 	}
-	named, shown, faults, err := s.options(ctx, in, scope, true)
+	named, _, faults, err := s.options(ctx, in, scope, true)
 	if err != nil {
 		return nil, err
 	}
-	all, err := s.Read.Hooks.Services(ctx, x.token.Organization.ID, projection.PageArgs{Size: 1})
-	if err != nil {
-		return nil, fmt.Errorf("how many there are: %w", err)
-	}
-	made := hookdomain.ServiceCreated{Organization: x.token.Organization.Slug, Provider: *in.Provider, Options: named}
-	faults = append(faults, faultsOf(append(made.Refusals(all.Total), hookdomain.Made(shown).Refusals(nil)...))...)
-	if len(faults) > 0 {
-		return nil, x.refuse(faults)
-	}
-	ev, err := s.append(ctx, made)
+	ev, err := s.appendUnless(ctx, wrong{before: faults}, hookdomain.ServiceCreated{Organization: x.token.Organization.Slug, Provider: *in.Provider, Options: named})
 	if err != nil {
 		return nil, err
 	}
@@ -256,7 +243,7 @@ func (s *service) NotificationServicesUpdateNotificationService(ctx context.Cont
 	if err != nil {
 		return nil, err
 	}
-	// As the API names what it is narrowed to, which is enough to say what is wrong.
+	// As the API names what it is narrowed to, which is enough to say what is another.
 	was := got.Service
 	was.Pipelines, was.Clusters, was.Queues = got.Targets.Pipelines, got.Targets.Clusters, []hookdomain.QueueRef{}
 	for _, uuid := range got.Targets.Queues {
@@ -271,15 +258,12 @@ func (s *service) NotificationServicesUpdateNotificationService(ctx context.Cont
 		return nil, err
 	}
 	now := was.With(shown)
-	if faults = append(faults, faultsOf(now.Refusals(&was))...); len(faults) > 0 {
-		return nil, x.refuse(faults)
-	}
 	if !now.Rescoped(was) { // and may be about what isn't there any more
 		named.Scope, named.Pipelines, named.Clusters = nil, nil, nil
 	}
-	if !reflect.DeepEqual(now, was) {
+	if len(faults) > 0 || !reflect.DeepEqual(now, was) {
 		ref := hookdomain.ServiceRef{Organization: x.token.Organization.Slug, Service: got.Number}
-		if _, err := s.append(ctx, hookdomain.ServiceUpdated{ServiceRef: ref, Options: named}); err != nil {
+		if _, err := s.appendUnless(ctx, wrong{before: faults}, hookdomain.ServiceUpdated{ServiceRef: ref, Options: named}); err != nil {
 			return nil, err
 		}
 	}
@@ -298,28 +282,23 @@ func (s *service) NotificationServicesDeleteNotificationService(ctx context.Cont
 // NotificationServicesEnableNotificationService turns a service on. One that is on
 // already stays so (believed), and records nothing.
 func (s *service) NotificationServicesEnableNotificationService(ctx context.Context, params oas.NotificationServicesEnableNotificationServiceParams) (*oas.NotificationService, error) {
-	return s.turn(ctx, params.UUID, true)
+	return s.turn(ctx, params.UUID, func(r hookdomain.ServiceRef) eventlog.Payload { return hookdomain.ServiceEnabled{ServiceRef: r} }, hookdomain.AlreadyEnabled)
 }
 
 func (s *service) NotificationServicesDisableNotificationService(ctx context.Context, params oas.NotificationServicesDisableNotificationServiceParams) (*oas.NotificationService, error) {
-	return s.turn(ctx, params.UUID, false)
+	return s.turn(ctx, params.UUID, func(r hookdomain.ServiceRef) eventlog.Payload { return hookdomain.ServiceDisabled{ServiceRef: r} }, hookdomain.AlreadyDisabled)
 }
 
-func (s *service) turn(ctx context.Context, uuid string, on bool) (*oas.NotificationService, error) {
+// turn is a service turned on or off. already is the domain's refusal of one that is so.
+func (s *service) turn(ctx context.Context, uuid string, event func(hookdomain.ServiceRef) eventlog.Payload, already refusal.Kind) (*oas.NotificationService, error) {
+	x := exchangeFrom(ctx)
 	got, err := s.notificationService(ctx, uuid)
 	if err != nil {
 		return nil, err
 	}
-	ref := hookdomain.ServiceRef{Organization: exchangeFrom(ctx).token.Organization.Slug, Service: got.Number}
-	switch {
-	case on == got.Enabled:
-	case on:
-		_, err = s.append(ctx, hookdomain.ServiceEnabled{ServiceRef: ref})
-	default:
-		_, err = s.append(ctx, hookdomain.ServiceDisabled{ServiceRef: ref})
-	}
-	if err != nil {
-		return nil, err
+	ref := hookdomain.ServiceRef{Organization: x.token.Organization.Slug, Service: got.Number}
+	if _, err := s.record(ctx, event(ref)); err != nil && !refusal.Has(err, already) {
+		return nil, x.refused(err, wrong{})
 	}
 	return s.answerNotificationService(ctx, uuid)
 }

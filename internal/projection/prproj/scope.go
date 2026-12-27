@@ -9,39 +9,16 @@ import (
 )
 
 // A system may work everything out again after every event, and most do. Those that a
-// large repository made slow look only where the event can have changed something: what
-// they skip is named here, so that an event type nobody thought of costs time, and not an
+// large repository made slow do less. After which types one runs at all is a column of the
+// event type table (typetable), which a new type has to fill. Of what one then looks at,
+// what it skips is named here, so that an event nobody thought of costs time, and not an
 // answer. TestNarrowSystemsMissNothing compares each database with one whose systems skip
-// nothing (everywhere), after each event of every story and of random worlds.
+// nothing, by either (everywhere), after each event of every story and of random worlds.
 
 type everywhereKey struct{}
 
 // everywhere is whether the systems are to skip nothing (Module.everywhere).
 func everywhere(ctx context.Context) bool { return ctx.Value(everywhereKey{}) != nil }
-
-// besidePulls is whether an event only says something of a commit or of an issue: it
-// changes no ref, no rule or ruleset, nobody's permission, and no pull request, its base,
-// files or reviews. So the rules and layers each branch gets and every reviewDecision stay
-// what they are.
-func besidePulls(p eventlog.Payload) bool {
-	switch p.(type) {
-	case prdomain.StatusPosted, prdomain.CheckRunCreated, prdomain.CheckRunUpdated, prdomain.CheckSuiteCreated,
-		prdomain.WorkflowRunRequested, prdomain.WorkflowRunRerequested, prdomain.WorkflowRunCancelRequested, prdomain.WorkflowRunDeleted,
-		prdomain.IssueCommentPosted, prdomain.IssueCommentEdited, prdomain.IssueCommentDeleted, prdomain.ReactionAdded, prdomain.ReactionRemoved:
-		return true
-	}
-	return false
-}
-
-// unlessBeside is a system that has nothing to do after an event besidePulls.
-func unlessBeside(run func(context.Context, *sql.Tx, eventlog.Event) error) func(context.Context, *sql.Tx, eventlog.Event) error {
-	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-		if besidePulls(ev.Payload) && !everywhere(ctx) {
-			return nil
-		}
-		return run(ctx, tx, ev)
-	}
-}
 
 // reportedOn is the commit whose checks an event changes, and false for an event that
 // reports on none, or on one that isn't known any more.
@@ -75,9 +52,6 @@ type gatePulls struct {
 // verdict that the move can have changed.
 func gatePullsOf(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo int64) (gatePulls, error) {
 	all := gatePulls{where: `(repo_id = ?2 OR head_repo_id = ?2)`, args: []any{repo}}
-	if everywhere(ctx) {
-		return all, nil
-	}
 	if sha, ok, err := reportedOn(ctx, tx, ev); err != nil || ok {
 		return gatePulls{where: `id IN (SELECT id FROM pulls WHERE repo_id = ?2 AND head_sha = ?3
 			UNION ALL SELECT id FROM pulls WHERE repo_id = ?2 AND before_head_sha = ?3)`, args: []any{repo, sha}}, err

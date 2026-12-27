@@ -3,7 +3,6 @@ package rest
 import (
 	"context"
 	"fmt"
-	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/buildproj"
@@ -116,12 +115,14 @@ func (x *exchange) agent(a buildproj.Agent, has *located) object {
 	return o
 }
 
+// agentRef is how an event names an agent. One that has gone has left its name to another,
+// so it has none, and the domain finds nobody by it.
 func (x *exchange) agentRef(a buildproj.Agent) builddomain.AgentRef {
-	return builddomain.AgentRef{Organization: x.token.Organization.Slug, Agent: a.Name}
-}
-
-func (s *service) paused(a buildproj.Agent) bool {
-	return a.PausedUntil != nil && s.Clock.Now().Before(*a.PausedUntil)
+	ref := builddomain.AgentRef{Organization: x.token.Organization.Slug}
+	if state := a.State(); state == buildproj.Connected || state == buildproj.Stopping {
+		ref.Agent = a.Name
+	}
+	return ref
 }
 
 func (s *service) AgentsPauseAgent(ctx context.Context, params oas.AgentsPauseAgentParams) error {
@@ -137,30 +138,16 @@ func (s *service) AgentsPauseAgent(ctx context.Context, params oas.AgentsPauseAg
 	if err := x.body(&in, reading{}); err != nil {
 		return err
 	}
-	switch t := in.TimeoutInMinutes; {
-	case t != nil && *t > builddomain.MaxPause:
-		return x.refuse([]fault{{Field: "timeout_in_minutes", Words: fmt.Sprintf("must be less than or equal to %d", builddomain.MaxPause)}})
-	case t != nil && *t < 1:
-		return x.refuse([]fault{{"timeout_in_minutes", "no page says what a pause of no time is", true}})
-	case a.State() != buildproj.Connected:
-		return x.fail(http.StatusUnprocessableEntity, "Only connected agents may be paused")
-	case s.paused(a):
-		return x.fail(http.StatusUnprocessableEntity, "Agent is already paused")
-	}
 	_, err = s.append(ctx, builddomain.AgentPaused{AgentRef: x.agentRef(a), Note: in.Note, TimeoutInMinutes: in.TimeoutInMinutes})
 	return err
 }
 
 func (s *service) AgentsResumeAgent(ctx context.Context, params oas.AgentsResumeAgentParams) error {
-	x := exchangeFrom(ctx)
 	a, err := s.agent(ctx, params.ID)
 	if err != nil {
 		return err
 	}
-	if state := a.State(); !s.paused(a) || state != buildproj.Connected && state != buildproj.Stopping {
-		return x.fail(http.StatusUnprocessableEntity, "Agent is not paused")
-	}
-	_, err = s.append(ctx, builddomain.AgentResumed{AgentRef: x.agentRef(a)})
+	_, err = s.append(ctx, builddomain.AgentResumed{AgentRef: exchangeFrom(ctx).agentRef(a)})
 	return err
 }
 
@@ -175,9 +162,6 @@ func (s *service) AgentsStopAgent(ctx context.Context, params oas.AgentsStopAgen
 	}{Force: true}
 	if err := x.body(&in, reading{}); err != nil {
 		return err
-	}
-	if a.State() != buildproj.Connected {
-		return x.fail(http.StatusBadRequest, "Can only stop connected agents")
 	}
 	_, err = s.append(ctx, builddomain.AgentStopping{AgentRef: x.agentRef(a), Force: in.Force})
 	return err

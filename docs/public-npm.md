@@ -97,7 +97,7 @@ Asked at 16:22 UTC on 2026-12-26.
 | No package: the registry's total, with no `package` member | 064 |
 | Several: a map by name, `null` for one that isn't there. A scoped one: 400 `scoped packages are not currently supported in bulk lookups`. Over 365 days: 400 `exceeded max days of 365 for bulk query`. 129 names: 400 `exceeded max bulk size of 128` | 073 to 075, 084, 085 |
 | One that isn't there, by itself: 404 `{"error":"package … not found"}` | 022 |
-| By version, `last-week` alone: another period is a 404 `{"error":"Not Found","statusCode":404}`. A package that isn't there is a 200 with `"downloads":{}` | 086 to 089 |
+| By version, `last-week` alone: another period is a 404 `{"error":"Not Found","statusCode":404}`. A package that isn't there is a 200 with `"downloads":{}`. The versions are in the order of their bytes: `1.0.1`, `1.0.10` | 086 to 089 |
 | **The versions' counts add up to the package's**, exactly, for both packages asked: 1,178,531,071 and 470,486 | 060, 076, 086, 087 |
 
 Every answer of this origin has a `Request-Id` and four headers of CORS, and those that may be cached an `Expires`, five minutes on. A search has two of the four, with `Access-Control-Allow-Headers: X-Requested-With`.

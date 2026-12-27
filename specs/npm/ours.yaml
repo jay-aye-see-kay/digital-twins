@@ -835,6 +835,7 @@ paths:
             Expires: { $ref: "#/components/headers/HTTPTime" }
             Last-Modified: { $ref: "#/components/headers/Last-Modified" }
           content: { application/json: { schema: { $ref: "#/components/schemas/Total" } } }
+        "400": { description: A period that isn't taken, x-believed: "As of one package (O069, O070)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /downloads/point/{period}/{package}:
     servers: [{ url: https://api.npmjs.org }]
@@ -865,6 +866,8 @@ paths:
                 date: { value: { error: invalid date }, x-seen: [70, 71] }
                 scoped: { value: { error: scoped packages are not currently supported in bulk lookups }, x-seen: 75 }
                 size: { value: { error: exceeded max bulk size of 128 }, x-seen: 85 }
+                reversed: { value: { error: end date > start date }, x-believed: "As by day (O069)" }
+                days: { value: { error: exceeded max days of 365 for bulk query }, x-believed: "As by day (O084)" }
         "404":
           description: One name, that nobody has
           x-seen: 22
@@ -886,6 +889,7 @@ paths:
           description: Each day's count, with no package
           x-from: R1#output-1
           content: { application/json: { schema: { $ref: "#/components/schemas/TotalByDay" } } }
+        "400": { description: A period that isn't taken, x-believed: "As of one package (O069, O070)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /downloads/range/{period}/{package}:
     servers: [{ url: https://api.npmjs.org }]
@@ -915,6 +919,10 @@ paths:
               examples:
                 reversed: { value: { error: end date > start date }, x-seen: 69 }
                 days: { value: { error: exceeded max days of 365 for bulk query }, x-seen: 84 }
+                date: { value: { error: invalid date }, x-believed: "As of a point (O070, O071)" }
+                scoped: { value: { error: scoped packages are not currently supported in bulk lookups }, x-believed: "As of a point (O075)" }
+                size: { value: { error: exceeded max bulk size of 128 }, x-believed: "As of a point (O085)" }
+        "404": { description: "One name, that nobody has", x-believed: "As of a point (O022)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /versions/{package}/{period}:
     servers: [{ url: https://api.npmjs.org }]

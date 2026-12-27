@@ -21,6 +21,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -193,13 +194,15 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 // (apply_issue_subscription.go), as its issue events are.
 func (m *Module) Systems() []projection.System {
 	own := func(ev eventlog.Event) bool { _, ok := m.wiring.Handlers[ev.Type()]; return ok }
+	types := typetable.Must()
+	rules := types.Runs(func(r typetable.Row) bool { return r.Rules })
 	systems := []projection.System{
 		{Name: "forget_stores", Run: runForgetStores},
 		{Name: "initial_commits", Run: runInitialCommits},
 		{Name: "default_labels", Run: runDefaultLabels},
-		{Name: "repo_size", Run: runRepoSize},
-		{Name: "effective_rules", Run: ifOwn(own, unlessBeside(runEffectiveRules))},
-		{Name: "branch_layers", Run: unlessBeside(runBranchLayers)},
+		{Name: "repo_size", Runs: types.Runs(func(r typetable.Row) bool { return r.Size }), Run: runRepoSize},
+		{Name: "effective_rules", Runs: rules, Run: ifOwn(own, runEffectiveRules)},
+		{Name: "branch_layers", Runs: rules, Run: runBranchLayers},
 		{Name: "merge_queue", Run: ifOwn(own, runMergeQueues)},
 		{Name: "pull_git", Run: ifOwn(own, runPullGit)},
 		{Name: "code_owners", Run: ifOwn(own, runCodeOwners)},
@@ -207,10 +210,10 @@ func (m *Module) Systems() []projection.System {
 		{Name: "threads", Run: ifOwn(own, runThreads)},
 		{Name: "counts", Run: ifOwn(own, runCounts)},
 		{Name: "total_comments", Run: ifOwn(own, runTotalComments)},
-		{Name: "reviews", Run: unlessBeside(runReviews)},
+		{Name: "reviews", Runs: rules, Run: runReviews},
 		{Name: "updated_at", Run: runBumps(m.wiring.Bumps)},
 		{Name: "mergeable", Run: ifOwn(own, runMergeability)},
-		{Name: "checks_gate", Run: runChecksGate},
+		{Name: "checks_gate", Runs: types.Runs(func(r typetable.Row) bool { return r.Gate }), Run: runChecksGate},
 		{Name: "deleted_labels", Run: ifOwn(own, runDeletedLabels)},
 		{Name: "deleted_milestones", Run: ifOwn(own, runDeletedMilestones)},
 		{Name: "issue_types_cleared", Run: runIssueTypesCleared},
@@ -225,6 +228,7 @@ func (m *Module) Systems() []projection.System {
 		return systems
 	}
 	for i, s := range systems {
+		systems[i].Runs = nil
 		systems[i].Run = func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 			return s.Run(context.WithValue(ctx, everywhereKey{}, true), tx, ev)
 		}

@@ -20,6 +20,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 )
 
 // BuildsListBuilds lists the builds of what the token reaches, which is its
@@ -239,28 +240,16 @@ func (s *service) BuildsCreateBuild(ctx context.Context, params oas.BuildsCreate
 		}
 		made.Author, faults = author, append(faults, f...)
 	}
-	buildable, err := s.Read.Pipelines.Buildable(ctx, p.ID)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
-	}
-	var earlier []string
-	if buildable.Replaces() {
-		if earlier, err = s.Read.Builds.StatesOf(ctx, p.ID, in.Branch); err != nil {
-			return nil, err //nolint:wrapcheck // as above
-		}
-	}
-	refusals := made.Refusals(buildable, earlier)
-	if code, words := made.Unqualified(buildable, refusals); code != "" {
-		return nil, x.failWithCode(http.StatusUnprocessableEntity, code, words)
-	}
-	if faults = append(faultsOf(refusals), faults...); len(faults) > 0 { // those read here are the twin's own
-		return nil, x.refuse(faults)
-	}
-	ev, err := s.append(ctx, made)
+	ev, err := s.appendUnless(ctx, wrong{after: faults}, made)
 	if err != nil {
 		return nil, err
 	}
-	b, err := s.Read.Builds.ByID(ctx, ev.Seq)
+	return s.answerMade(ctx, ev.Seq)
+}
+
+// answerMade answers a write with the build that it made or changed.
+func (s *service) answerMade(ctx context.Context, id int64) (*oas.Build, error) {
+	b, err := s.Read.Builds.ByID(ctx, id)
 	if err != nil {
 		return nil, fmt.Errorf("read it back: %w", err)
 	}
@@ -294,17 +283,11 @@ func (s *service) BuildsCancelBuild(ctx context.Context, params oas.BuildsCancel
 	if err != nil {
 		return nil, err
 	}
-	if !builddomain.Cancelable(b.REST) { // the page has no words for it
-		return nil, x.fail(http.StatusUnprocessableEntity, "Only scheduled, running and failing builds can be canceled")
-	}
 	ref := builddomain.BuildRef{Organization: x.token.Organization.Slug, Pipeline: p.Slug, Build: b.Number}
 	if _, err := s.append(ctx, builddomain.BuildCanceled{BuildRef: ref}); err != nil {
 		return nil, err
 	}
-	if b, err = s.Read.Builds.ByID(ctx, b.ID); err != nil {
-		return nil, fmt.Errorf("read it back: %w", err)
-	}
-	return s.answerBuild(ctx, b, parts{jobs: true, pipeline: true})
+	return s.answerMade(ctx, b.ID)
 }
 
 // build is a pipeline's build with a number, or the 404. A text that isn't a number is
@@ -430,37 +413,15 @@ func build(at address, b buildproj.Build) object {
 // BuildsRebuildBuild makes a build again. Of what it would do to earlier builds of the
 // branch, and what else a build is refused for, it is as any that is asked for.
 func (s *service) BuildsRebuildBuild(ctx context.Context, params oas.BuildsRebuildBuildParams) (*oas.Build, error) {
-	x := exchangeFrom(ctx)
 	p, from, err := s.build(ctx, params.PipelineSlug, params.BuildNumber)
 	if err != nil {
 		return nil, err
 	}
-	buildable, err := s.Read.Pipelines.Buildable(ctx, p.ID)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
-	}
-	if buildable.Configuration, err = s.Read.Builds.Configuration(ctx, from.ID); err != nil {
-		return nil, err //nolint:wrapcheck // as above
-	}
-	var earlier []string
-	if buildable.Replaces() {
-		if earlier, err = s.Read.Builds.StatesOf(ctx, p.ID, from.Branch); err != nil {
-			return nil, err //nolint:wrapcheck // as above
-		}
-	}
-	again := builddomain.BuildCreated{Organization: x.token.Organization.Slug, Pipeline: p.Slug, RebuiltFrom: &from.Number}
-	if refusals := again.Rebuilt(builddomain.BuildCreated{Commit: from.Commit, Branch: from.Branch}).Refusals(buildable, earlier); len(refusals) > 0 {
-		return nil, x.refuse(faultsOf(refusals))
-	}
-	ev, err := s.append(ctx, again)
+	ev, err := s.append(ctx, builddomain.BuildCreated{Organization: exchangeFrom(ctx).token.Organization.Slug, Pipeline: p.Slug, RebuiltFrom: &from.Number})
 	if err != nil {
 		return nil, err
 	}
-	b, err := s.Read.Builds.ByID(ctx, ev.Seq)
-	if err != nil {
-		return nil, fmt.Errorf("read it back: %w", err)
-	}
-	return s.answerBuild(ctx, b, parts{jobs: true, pipeline: true})
+	return s.answerMade(ctx, ev.Seq)
 }
 
 // failures are what jobs can be retried together for, as the page has them, in its order.
@@ -502,23 +463,18 @@ func (s *service) BuildsRetryFailedJobsForBuild(ctx context.Context, params oas.
 		return nil, x.fail(http.StatusBadRequest, "Invalid states: one of them is empty. Valid states are "+strings.Join(failures(), ", ")+".")
 	case len(unknown) > 0:
 		return nil, x.fail(http.StatusBadRequest, "Invalid states: "+strings.Join(unknown, ", ")+". Valid states are "+strings.Join(failures(), ", ")+".")
-	case s.past(b):
-		return nil, x.fail(http.StatusUnprocessableEntity, builddomain.WordsRetryPast)
-	case b.Canceled:
-		return nil, x.fail(http.StatusUnprocessableEntity, builddomain.WordsRetryCanceled)
 	}
-	failed, err := s.retriable(ctx, p, b, kinds)
+	ref := builddomain.BuildRef{Organization: x.token.Organization.Slug, Pipeline: p.Slug, Build: b.Number}
+	failed, err := s.retriable(ctx, ref, b, kinds)
 	if err != nil {
 		return nil, err
 	}
-	if len(failed) > 0 {
-		ref := builddomain.BuildRef{Organization: x.token.Organization.Slug, Pipeline: p.Slug, Build: b.Number}
-		if _, err := s.append(ctx, builddomain.JobsRetried{BuildRef: ref, Jobs: failed}); err != nil {
-			return nil, err
-		}
-		if b, err = s.Read.Builds.ByID(ctx, b.ID); err != nil {
-			return nil, fmt.Errorf("read it back: %w", err)
-		}
+	// It is asked for none too: a build none of whose jobs can be retried is refused.
+	if _, err := s.record(ctx, builddomain.JobsRetried{BuildRef: ref, Jobs: failed}); err != nil && !refusal.Has(err, builddomain.NothingToRetry) {
+		return nil, x.refused(err, wrong{})
+	}
+	if b, err = s.Read.Builds.ByID(ctx, b.ID); err != nil {
+		return nil, fmt.Errorf("read it back: %w", err)
 	}
 	bodies, err := s.builds(ctx, []buildproj.Build{b}, parts{jobs: true, pipeline: true})
 	if err != nil {
@@ -543,9 +499,10 @@ func kindsOf(text string) (kinds, unknown []string) {
 	return kinds, unknown
 }
 
-// retriable are the numbers of a build's jobs that failed in some of these ways and can be
-// retried.
-func (s *service) retriable(ctx context.Context, p pipeproj.Pipeline, b buildproj.Build, kinds []string) ([]int, error) {
+// retriable are the numbers of a build's jobs that failed in some of these ways and that
+// the domain would have retried, but for how many jobs a build has at most: that refuses
+// all of them.
+func (s *service) retriable(ctx context.Context, ref builddomain.BuildRef, b buildproj.Build, kinds []string) ([]int, error) {
 	all, err := s.Read.Builds.JobsOf(ctx, []int64{b.ID}, false, false)
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is
@@ -555,17 +512,12 @@ func (s *service) retriable(ctx context.Context, p pipeproj.Pipeline, b buildpro
 		if !slices.ContainsFunc(kinds, func(kind string) bool { return failedAs(j, kind) }) {
 			continue
 		}
-		facts := s.facts(located{pipeline: p, build: b, job: j})
-		facts.Jobs += len(out)
-		if why := facts.QuotaRefusal(); why != nil {
-			return nil, exchangeFrom(ctx).fail(why.Status, why.Words)
-		}
-		if facts.RetryRefusal() == nil {
+		switch err := s.judge(ctx, builddomain.JobRetried{BuildRef: ref, Job: &j.Number}); {
+		case err == nil, refusal.Has(err, builddomain.JobQuota):
 			out = append(out, j.Number)
+		case len(refusal.Of(err)) == 0:
+			return nil, fmt.Errorf("a job to retry: %w", err)
 		}
 	}
 	return out, nil
 }
-
-// past is whether a build has reached its maximum lifetime, over or not.
-func (s *service) past(b buildproj.Build) bool { return !s.Clock.Now().Before(b.MaxLifetimeAt) }

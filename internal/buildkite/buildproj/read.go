@@ -37,7 +37,6 @@ type Build struct {
 	CancelReason     *string
 	MaxLifetimeAt    time.Time
 	RebuiltFrom      *Origin // nil for a build that is no rebuild
-	JobsMade         int     // the retries too, and those that an upload replaced
 
 	State jobs.BuildState
 	REST  string // its state as REST has it
@@ -87,8 +86,6 @@ type Job struct {
 	UnblockedBy *orgproj.User
 	// Unblocker is who last unblocked a job of the build, as the job started if it has.
 	Unblocker *orgproj.User
-	// Manual is what its step says of retrying it by hand.
-	Manual steps.ManualRetry
 	// Attempt is how many jobs of its step were before it, and Source the last of them,
 	// or nil. RetriedIn is the UUID of the job that it was retried in itself, or nil, and
 	// RetryType how: by RetriedBy, or by itself.
@@ -207,7 +204,7 @@ func (r *Reader) ByID(ctx context.Context, id int64) (Build, error) {
 func (r *Reader) builds(ctx context.Context, c conditions, page projection.PageArgs) (projection.Paged[Build], error) {
 	return list(ctx, r, projection.Spec[Build]{
 		Select: `b.id, b.uuid, b.pipeline_id, b.number, b.sha, b.branch, b.message, b.source, b.env, b.meta_data, b.canceled_at IS NOT NULL, b.closed, b.cancel_reason,
-			b.lifetime, o.uuid, o.number, b.jobs_made, b.finishes, b.state, b.rest_state,
+			b.lifetime, o.uuid, o.number, b.finishes, b.state, b.rest_state,
 			b.created_at, b.started_at, b.failing_at, b.finished_at, ` + orgproj.UserColumns,
 		From:  `FROM builds b JOIN users u ON u.id = b.creator_id LEFT JOIN builds o ON o.id = b.rebuilt_from`,
 		Where: c.where, Args: c.args, ID: `b.id`, Descending: true, Page: page,
@@ -221,7 +218,7 @@ func (r *Reader) builds(ctx context.Context, c conditions, page projection.PageA
 			)
 			if err := scan(slices.Concat([]any{
 				&b.ID, &b.UUID, &b.PipelineID, &b.Number, &b.Commit, &b.Branch, &b.Message, &b.Source, &env, &metaData, &b.Canceled, &b.Closed, &b.CancelReason,
-				&lifetime, &from, &number, &b.JobsMade, &b.Finishes, &b.State, &b.REST,
+				&lifetime, &from, &number, &b.Finishes, &b.State, &b.REST,
 				orgproj.Time(&b.CreatedAt), pipeproj.MaybeTime(&b.StartedAt), pipeproj.MaybeTime(&b.FailingAt), pipeproj.MaybeTime(&b.FinishedAt),
 			}, orgproj.UserScan(&b.Creator))...); err != nil {
 				return b, err
@@ -243,7 +240,7 @@ const (
 	jobColumns = `j.id, j.uuid, j.build_id, j.number, j.step_uuid, j.kind, j.step_key, j.label, j.command, j.agents, j.artifact_paths, j.priority, j.skip_reason,
 		c.uuid, q.uuid, j.state, j.rest_state, j.soft_failed, j.unblockable, j.accepted_at IS NOT NULL, j.agent_id, j.exit_status, j.signal, j.signal_reason,
 		j.timeout, j.fields, j.unblocked_at, ` + userOf + `j.unblocked_by),
-		` + userOf + `iif(j.started_at IS NULL, (SELECT unblocker_id FROM builds WHERE id = j.build_id), j.unblocker_id)), j.retries, j.attempt, s.uuid, s.retry_type, ` + userOf + `s.retried_by),
+		` + userOf + `iif(j.started_at IS NULL, (SELECT unblocker_id FROM builds WHERE id = j.build_id), j.unblocker_id)), j.attempt, s.uuid, s.retry_type, ` + userOf + `s.retried_by),
 		j.retried_in, j.retry_type, ` + userOf + `j.retried_by), j.created_at, j.scheduled_at, j.runnable_at, j.started_at, j.finished_at`
 	// userOf is a user as maybeUser scans one, by the ID that comes after it.
 	userOf   = `(SELECT json_object('ID', id, 'UUID', uuid, 'Email', email, 'Name', name, 'CreatedAt', created_at) FROM users WHERE id = `
@@ -267,27 +264,25 @@ func (s maybeUser) Scan(v any) error {
 
 func scanJob(scan func(dest ...any) error) (Job, error) {
 	var (
-		j               Job
-		agents, retries string
-		fields          []byte
-		source, how     *string
-		by              *orgproj.User
-		retry           builddomain.Retries
+		j           Job
+		agents      string
+		fields      []byte
+		source, how *string
+		by          *orgproj.User
 	)
 	if err := scan(&j.ID, &j.UUID, &j.BuildID, &j.Number, &j.StepUUID, &j.Kind, &j.Key, &j.Label, &j.Command, &agents, &j.ArtifactPaths, &j.Priority, &j.SkipReason,
 		&j.Cluster, &j.Queue, &j.State, &j.REST, &j.SoftFailed, &j.Unblockable, &j.Taken, &j.Agent, &j.ExitStatus, &j.Signal, &j.SignalReason,
-		&j.Timeout, &fields, pipeproj.MaybeTime(&j.UnblockedAt), maybeUser{&j.UnblockedBy}, maybeUser{&j.Unblocker}, &retries, &j.Attempt, &source, &how, maybeUser{&by},
+		&j.Timeout, &fields, pipeproj.MaybeTime(&j.UnblockedAt), maybeUser{&j.UnblockedBy}, maybeUser{&j.Unblocker}, &j.Attempt, &source, &how, maybeUser{&by},
 		&j.RetriedIn, &j.RetryType, maybeUser{&j.RetriedBy}, orgproj.Time(&j.CreatedAt), orgproj.Time(&j.ScheduledAt), pipeproj.MaybeTime(&j.RunnableAt), pipeproj.MaybeTime(&j.StartedAt), pipeproj.MaybeTime(&j.FinishedAt)); err != nil {
 		return j, err
 	}
-	err := errors.Join(json.Unmarshal([]byte(agents), &j.Agents), json.Unmarshal([]byte(retries), &retry)) //nolint:musttag // as it was written
+	err := json.Unmarshal([]byte(agents), &j.Agents)
 	if fields != nil {
-		err = errors.Join(err, json.Unmarshal(fields, &j.Fields)) //nolint:musttag // as above
+		err = errors.Join(err, json.Unmarshal(fields, &j.Fields)) //nolint:musttag // as it was written
 	}
 	if err != nil {
 		return j, fmt.Errorf("%w: a job: %w", projection.ErrDatabase, err)
 	}
-	j.Manual = retry.Rule.Manual
 	if source != nil && how != nil {
 		j.Source = &RetrySource{UUID: *source, Type: *how, By: by}
 	}
@@ -419,35 +414,6 @@ func (r *Reader) Counts(ctx context.Context, pipelines []int64) (map[int64]Count
 		WHERE pipeline_id IN (SELECT value FROM json_each(?)) AND state IN ('scheduled', 'running', 'failing') GROUP BY pipeline_id`, pipeproj.IDs(pipelines))
 	if err != nil {
 		return nil, fmt.Errorf("counts: %w", err)
-	}
-	return out, nil
-}
-
-// Configuration is what a build's own steps were read from.
-func (r *Reader) Configuration(ctx context.Context, build int64) (string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return "", fmt.Errorf("a configuration: %w", err)
-	}
-	var out string
-	if _, err = projection.QueryAll(ctx, db, func(r *sql.Rows) (any, error) { return nil, r.Scan(&out) }, `SELECT configuration FROM builds WHERE id = ?`, build); err != nil {
-		return "", fmt.Errorf("a configuration: %w", err)
-	}
-	return out, nil
-}
-
-// StatesOf are the states, as REST has them, of a pipeline's builds of a branch.
-func (r *Reader) StatesOf(ctx context.Context, pipeline int64, branch string) ([]string, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("earlier builds: %w", err)
-	}
-	out, err := projection.QueryAll(ctx, db, func(r *sql.Rows) (string, error) {
-		var state string
-		return state, r.Scan(&state)
-	}, `SELECT DISTINCT rest_state FROM builds WHERE pipeline_id = ? AND branch = ?`, pipeline, branch)
-	if err != nil {
-		return nil, fmt.Errorf("earlier builds: %w", err)
 	}
 	return out, nil
 }

@@ -41,11 +41,11 @@ func (d *Domain) job(r JobRef) (*build, *job, error) {
 		return nil, nil, fmt.Errorf("%w: which job of build %d isn't said", eventlog.ErrInvalid, r.Build)
 	}
 	if *r.Job < 0 || *r.Job >= len(b.made) {
-		return nil, nil, fmt.Errorf("%w: build %d of %s has no job %d", eventlog.ErrReference, r.Build, r.Pipeline, *r.Job)
+		return nil, nil, missing(NoJob, "build %d of %s has no job %d", r.Build, r.Pipeline, *r.Job)
 	}
 	j := b.made[*r.Job]
 	if j == nil {
-		return nil, nil, fmt.Errorf("%w: job %d of build %d of %s was replaced by an upload", eventlog.ErrReference, *r.Job, r.Build, r.Pipeline)
+		return nil, nil, missing(NoJob, "job %d of build %d of %s was replaced by an upload", *r.Job, r.Build, r.Pipeline)
 	}
 	return b, j, nil
 }

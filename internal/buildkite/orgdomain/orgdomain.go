@@ -7,16 +7,16 @@
 package orgdomain
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // ErrNotImplemented means an event says what Buildkite allows and the twin doesn't
 // model yet. The message names it.
-var ErrNotImplemented = errors.New("not implemented by the twin")
+var ErrNotImplemented = refusal.ErrNotImplemented
 
 // AgentPrefix begins an actor that is an agent and no user: agent:acme/ci-1 is acme's
 // agent called ci-1 (builddomain.AgentActor).
