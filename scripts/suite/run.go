@@ -119,8 +119,11 @@ func (s *suite) key(p *testPackage, short bool) string {
 	if p.asksDocker {
 		_, _ = fmt.Fprintln(h, s.docker)
 	}
-	// Which language, and which GODEBUG settings, go.mod asks for.
-	_, _ = fmt.Fprintln(h, "go.mod", s.tree.state(filepath.Join(s.w.root, "go.mod"), false))
+	// Which language, and which GODEBUG settings, go.mod asks for; and both are read by a go
+	// that a test runs.
+	for _, name := range []string{"go.mod", "go.sum"} {
+		_, _ = fmt.Fprintln(h, name, s.tree.state(filepath.Join(s.w.root, name), false))
+	}
 	for _, line := range p.code {
 		_, _ = fmt.Fprintln(h, line)
 	}
@@ -305,12 +308,9 @@ func (s *suite) keep(p *testPackage, output string, seconds float64) {
 		if err != nil {
 			return err
 		}
-		var paths []string
-		for _, dir := range p.sources {
-			paths = append(paths, filepath.Join(s.w.root, dir))
-		}
+		paths := slices.Clone(p.sources)
 		for _, in := range inputs {
-			if in.held() {
+			if !in.looked() {
 				paths = append(paths, s.tree.path(in))
 			}
 		}

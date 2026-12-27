@@ -19,15 +19,36 @@ import (
 func Files(tb testing.TB, paths ...string) {
 	tb.Helper()
 	for _, path := range paths {
-		// Opening is what go test notes: it looks at a file's size and time, or
-		// at those of all a directory has, by itself.
-		f, err := os.Open(path) //nolint:gosec // G304: a path the test names
+		open(tb, path)
+		info, err := os.Stat(path)
 		if err != nil {
 			tb.Fatal(err)
 		}
-		if err := f.Close(); err != nil {
+		if !info.IsDir() {
+			continue
+		}
+		// Of a directory, scripts/test.sh keeps the names; each file by itself.
+		entries, err := os.ReadDir(path)
+		if err != nil {
 			tb.Fatal(err)
 		}
+		for _, e := range entries {
+			if e.Type().IsRegular() {
+				open(tb, filepath.Join(path, e.Name()))
+			}
+		}
+	}
+}
+
+// open has a path noted: go test and scripts/test.sh look at what was opened.
+func open(tb testing.TB, path string) {
+	tb.Helper()
+	f, err := os.Open(path) //nolint:gosec // G304: a path the test names
+	if err != nil {
+		tb.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		tb.Fatal(err)
 	}
 }
 

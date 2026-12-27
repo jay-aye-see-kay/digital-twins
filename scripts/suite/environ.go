@@ -69,6 +69,7 @@ func newWorld(ctx context.Context, caller []string) (*world, error) {
 		}
 	}
 	home := vars["HOME"]
+	vars["PATH"] = distinct(vars["PATH"], filepath.Join(goVars["GOROOT"], "bin"))
 	w.tmp = filepath.Clean(os.TempDir())
 	own, err := os.MkdirTemp(w.tmp, "suite-")
 	if err != nil {
@@ -104,6 +105,18 @@ func newWorld(ctx context.Context, caller []string) (*world, error) {
 	slices.Sort(w.keyed)
 	w.keyed = append(w.keyed, programs(vars["PATH"])...)
 	return w, nil
+}
+
+// distinct is PATH without what doesn't change what is found on it: a directory a second
+// time, which mise takes out, and Go's own, which go run and go test put first.
+func distinct(path, goBin string) string {
+	var dirs []string
+	for _, dir := range filepath.SplitList(path) {
+		if dir != goBin && !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+	}
+	return strings.Join(dirs, string(filepath.ListSeparator))
 }
 
 func (w *world) close() { _ = os.RemoveAll(w.own) }

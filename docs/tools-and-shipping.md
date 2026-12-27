@@ -76,8 +76,8 @@ Go's own cache can't do this. It keys a file that a test opens by its absolute p
 
 **The key** of a package has:
 
-- **Its code**: the content of every compiled package in its test binary, the standard library's and what is embedded included, by Go's build IDs, and `go.mod`.
-- **Every file it opened or looked at**, by its path from the checkout's root and its content, as the `testing` package logs them. Opening a directory stands for the files directly in it. Of a file outside the checkout too, but for temporary files, Go's caches and Nix's store.
+- **Its code**: the content of every compiled package in its test binary, the standard library's and what is embedded included, by Go's build IDs, and `go.mod` and `go.sum`.
+- **Every file it opened or looked at**, by its path from the checkout's root and its content, as the `testing` package logs them. Of a directory, the names in it. Of a file outside the checkout too, but for temporary files, Go's caches and Nix's store.
 - **The programs on `PATH`**: a directory of Nix's store by its name, another by the size and time of every file in it. For the packages that use a real docker, also what its daemon answers.
 - **The environment**, which is made for the tests: only the variables listed in [`environ.go`](../scripts/suite/environ.go) reach them (`TWIN_*`, `GIT_*`, `GO*` and the like), the home directory is an empty one, and git has no settings of the user's or the system's, as on the release gate's machine. A test that needs another variable adds it there.
 - **Its flags.** A package that never asks for `-short` has one result for both. For one that does, a pass without `-short` serves `check` as well, since the flag only ever leaves things out here; a pass with it doesn't serve `verify`.

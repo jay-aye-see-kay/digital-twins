@@ -32,7 +32,7 @@ type testPackage struct {
 	// code is a line for each package of the binary: its import path and the ID of what
 	// the compiler made of it.
 	code []string
-	// sources are the module's directories it is built from, and what they embed.
+	// sources are the module's files it is built from, and their directories.
 	sources []string
 	// asksShort is whether anything in the binary asks for -short. If nothing does, a pass
 	// with it is a pass without.
@@ -98,18 +98,25 @@ func (w *world) testPackage(all map[string]*built, short map[string]bool, binary
 		}
 		t.asksShort = t.asksShort || asks
 		t.asksDocker = t.asksDocker || strings.HasSuffix(name, "/dockertest")
-		if rel, ok := inside(w.root, p.Dir); ok && p != binary {
-			t.sources = append(t.sources, rel)
-			for _, f := range slices.Concat(p.EmbedFiles, p.TestEmbedFiles, p.XTestEmbedFiles) {
-				t.sources = append(t.sources, filepath.Join(rel, f))
+		if _, ok := inside(w.root, p.Dir); ok && p != binary {
+			t.sources = append(t.sources, p.Dir)
+			for _, f := range slices.Concat(p.GoFiles, p.TestGoFiles, p.XTestGoFiles, p.EmbedFiles, p.TestEmbedFiles, p.XTestEmbedFiles) {
+				t.sources = append(t.sources, p.file(f))
 			}
 		}
 	}
-	t.sources = append(t.sources, "go.mod")
+	t.sources = append(t.sources, filepath.Join(w.root, "go.mod"), filepath.Join(w.root, "go.sum"))
 	slices.Sort(t.sources)
 	t.sources = slices.Compact(t.sources)
 	slices.Sort(t.code)
 	return t, nil
+}
+
+func (p *built) file(name string) string {
+	if filepath.IsAbs(name) {
+		return name // the one go test writes
+	}
+	return filepath.Join(p.Dir, name)
 }
 
 // short finds a use of testing.Short, or of the flag behind it.
@@ -121,10 +128,7 @@ func (p *built) asksShort() (bool, error) {
 		return false, nil
 	}
 	for _, f := range slices.Concat(p.GoFiles, p.CgoFiles, p.TestGoFiles, p.XTestGoFiles) {
-		if !filepath.IsAbs(f) {
-			f = filepath.Join(p.Dir, f)
-		}
-		src, err := os.ReadFile(f) //nolint:gosec // G304: a file go list names
+		src, err := os.ReadFile(p.file(f))
 		if err != nil {
 			return false, fmt.Errorf("%w: %w", errSuite, err)
 		}

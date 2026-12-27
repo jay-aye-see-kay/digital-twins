@@ -23,8 +23,7 @@ exit $code
 `
 
 // auditAll runs packages one at a time and says what was read that no key has: files of the
-// checkout that neither the test binary opened, or a directory of which it opened, nor it
-// is built from.
+// checkout that the test binary neither opened nor is built from.
 func (s *suite) auditAll(ctx context.Context, todo []*testPackage) error {
 	var failed error
 	for _, p := range todo {
@@ -47,12 +46,13 @@ func (s *suite) auditAll(ctx context.Context, todo []*testPackage) error {
 		}
 		held := map[string]bool{}
 		for _, in := range inputs {
-			held[in.Path] = held[in.Path] || in.held()
+			held[s.tree.path(in)] = true
 		}
 		var unseen []string
 		for path := range strings.Lines(string(read)) {
-			rel, _ := inside(s.w.root, strings.TrimSuffix(path, "\n"))
-			if !held[rel] && !held[filepath.Dir(rel)] && !slices.Contains(p.sources, filepath.Dir(rel)) && !slices.Contains(p.sources, rel) {
+			path = strings.TrimSuffix(path, "\n")
+			if !held[path] && !slices.Contains(p.sources, path) {
+				rel, _ := inside(s.w.root, path)
 				unseen = append(unseen, rel)
 			}
 		}

@@ -37,7 +37,8 @@ func TestNoted(t *testing.T) {
 	for _, want := range []string{
 		"../../scripts/test.sh",
 		"../../scripts/capture",
-		root, // go.mod
+		"../../scripts/capture/lib.sh",
+		filepath.Join(root, "go.mod"),
 		filepath.Join(root, "cmd/fidelity"),
 		filepath.Join(root, "internal/fidelity/lab"),
 	} {

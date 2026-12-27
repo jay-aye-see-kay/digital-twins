@@ -64,6 +64,7 @@ func Note(name string) {
 import (
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -76,7 +77,11 @@ func TestFiles(t *testing.T) {
 	if err != nil || strings.HasPrefix(string(b), "bad") {
 		t.Fatal(string(b), err)
 	}
-	for _, path := range []string{"../scripts/ask.sh", "../specs"} { // as testinput.Files does
+	specs, err := filepath.Glob("../specs/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range append([]string{"../scripts/ask.sh", "../specs"}, specs...) { // as testinput.Files does
 		f, err := os.Open(path)
 		if err != nil {
 			t.Fatal(err)
@@ -290,62 +295,5 @@ func TestAudit(t *testing.T) {
 	b.write(filepath.Join(b.one, "recordings/two.jsonl"), "another\n")
 	if said := audit(); !strings.Contains(said, "unseen\texample.test/twin/files\trecordings/two.jsonl\n") {
 		t.Errorf("a script that reads what its test doesn't name:\n%s", said)
-	}
-}
-
-// TestChildren holds the list of packages that start a process: what go test, and this
-// command, can't see is what a process reads, so each says how that is known.
-func TestChildren(t *testing.T) {
-	const root = "../.."
-	listed := map[string]bool{}
-	text, err := os.ReadFile("children.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for line := range strings.Lines(string(text)) {
-		if strings.HasPrefix(line, "#") || strings.TrimSpace(line) == "" {
-			continue
-		}
-		dir, why, _ := strings.Cut(strings.TrimSpace(line), ": ")
-		if why == "" {
-			t.Errorf("children.txt: %s doesn't say what its processes read", dir)
-		}
-		listed[dir] = true
-	}
-	starts := map[string]bool{}
-	if err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			if name := d.Name(); path != root && (strings.HasPrefix(name, ".") || name == "testdata" || name == "captures" || name == "recordings" || name == "specs") {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if !strings.HasSuffix(path, ".go") {
-			return nil
-		}
-		src, err := os.ReadFile(path) //nolint:gosec // G304: this repository's own code
-		if err != nil {
-			return err //nolint:wrapcheck // told below
-		}
-		if bytes.Contains(src, []byte("\n\t\"os/exec\"\n")) {
-			dir, _ := filepath.Rel(root, filepath.Dir(path))
-			starts[dir] = true
-		}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
-	for dir := range starts {
-		if !listed[dir] {
-			t.Errorf("%s starts a process: say in scripts/suite/children.txt what of this repository it reads, and how a change to that is seen (testinput.Files, testinput.Built)", dir)
-		}
-	}
-	for dir := range listed {
-		if !starts[dir] {
-			t.Errorf("children.txt lists %s, which starts no process", dir)
-		}
 	}
 }

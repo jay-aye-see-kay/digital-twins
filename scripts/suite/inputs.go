@@ -21,15 +21,15 @@ func newHash() sum { return sum{sha256.New()} }
 func (s sum) sum() string { return hex.EncodeToString(s.Sum(nil)[:16]) }
 
 // input is a file or a directory a test asked the system about, and what it was: the
-// content of a file, or of every file directly in a directory.
+// content of a file, or the names in a directory.
 type input struct {
 	Path string `json:"path"`           // from the checkout's root, or absolute
 	Stat bool   `json:"stat,omitempty"` // only looked at: of a directory, that it is there
 	Was  string `json:"was"`
 }
 
-// held is whether the key has what a file, or each file of a directory, holds.
-func (in input) held() bool { return !in.Stat || in.Was != directory }
+// looked is whether a test only learnt that a directory is there.
+func (in input) looked() bool { return in.Stat && in.Was == directory }
 
 // What an input may be, beside a file.
 const (
@@ -110,11 +110,7 @@ func (t *tree) directory(path string) string {
 		if path == t.w.root && slices.Contains(notInputs, e.Name()) {
 			continue
 		}
-		was := directory
-		if !e.IsDir() {
-			was = t.state(filepath.Join(path, e.Name()), true)
-		}
-		_, _ = fmt.Fprintf(h, "%q %s\n", e.Name(), was)
+		_, _ = fmt.Fprintf(h, "%q %s\n", e.Name(), e.Type())
 	}
 	return "holds " + h.sum()
 }
@@ -162,9 +158,8 @@ func (t *tree) changed(inputs []input) []string {
 	return names
 }
 
-// touched is a file or directory of the checkout, among those given and what is directly in
-// them, that was written to since before; "" if none was. A file made and removed again in a
-// directory counts, as the directory was written to.
+// touched is a path of the checkout, among those given, that was written to since before; ""
+// if none was. A directory was if a name was added to it or taken from it, for a while too.
 func (t *tree) touched(paths []string) string {
 	for _, path := range paths {
 		if _, ok := inside(t.w.root, path); !ok {
@@ -177,22 +172,6 @@ func (t *tree) touched(paths []string) string {
 		}
 		if err != nil || signOf(info) != was {
 			return path
-		}
-		if !info.IsDir() {
-			continue
-		}
-		entries, err := os.ReadDir(path)
-		if err != nil {
-			return path
-		}
-		for _, e := range entries {
-			at := filepath.Join(path, e.Name())
-			if path == t.w.root && slices.Contains(notInputs, e.Name()) || e.IsDir() {
-				continue
-			}
-			if is, err := e.Info(); err != nil || t.before[at] != signOf(is) {
-				return at
-			}
 		}
 	}
 	return ""
