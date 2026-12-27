@@ -292,8 +292,8 @@ func TestPullViewerCanArchived(t *testing.T) { //nolint:tparallel // sweepPullVi
 }
 
 // TestPullViewerCanLocked (card 129): #7's and #3's conversations locked. A
-// viewer without write can't reply in a thread; their reaction is
-// NOT_IMPLEMENTED (the twin's reaction write ignores the lock).
+// viewer without write can't reply in a thread, and nobody can react
+// (documented, card 352).
 func TestPullViewerCanLocked(t *testing.T) { //nolint:tparallel // sweepPullViewer's group waits for its parallel personas, then reads their outcomes
 	t.Parallel()
 	got := sweepPullViewer(t, `{"actor":"`+world.Owner+`","type":"issue_locked","payload":{"repo":"acme/api","number":7}}
@@ -308,9 +308,11 @@ func TestPullViewerCanLocked(t *testing.T) { //nolint:tparallel // sweepPullView
 			if o := by[world.Alice]; !o.asked {
 				t.Errorf("%s for alice in a locked conversation: %+v", key, o)
 			}
-		case "PullRequest.viewerCanReact":
-			if o := by[world.Dana]; !o.ni {
-				t.Errorf("%s for dana in a locked conversation: %+v", key, o)
+		case "PullRequest.viewerCanReact", "PullRequestReview.viewerCanReact", "PullRequestReviewComment.viewerCanReact":
+			for _, login := range []string{world.Dana, world.Alice, world.Owner} {
+				if o := by[login]; o.ni || o.asked {
+					t.Errorf("%s for %s in a locked conversation: %+v", key, login, o)
+				}
 			}
 		}
 	}

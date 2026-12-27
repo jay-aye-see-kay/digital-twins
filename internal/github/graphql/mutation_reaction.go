@@ -80,7 +80,9 @@ func (r *Resolver) reactionResultOf(ctx context.Context, subjectID string, rc pr
 }
 
 // mayReact refuses a reaction, made or taken back, by a viewer blocked by the repository's
-// owner or by author (notBlocked).
+// owner or by author (notBlocked), and in a locked conversation, where GitHub's docs say
+// reactions are disabled for all users and nothing shows its answer (card 352, REST's
+// lockedReaction): NOT_IMPLEMENTED.
 func (r *Resolver) mayReact(ctx context.Context, mutation string, t reactTarget, author blocks.Blocker) error {
 	repo, err := r.reader.RepoByID(ctx, viewerOf(ctx), t.repoID)
 	if err != nil {
@@ -89,7 +91,17 @@ func (r *Resolver) mayReact(ctx context.Context, mutation string, t reactTarget,
 	if repo.Archived {
 		return nil // the domain refuses it
 	}
-	return r.notBlocked(ctx, lowerFirst(mutation), repo, author)
+	if err := r.notBlocked(ctx, lowerFirst(mutation), repo, author); err != nil {
+		return err
+	}
+	is, err := r.pulls.IssueByID(ctx, viewerOf(ctx), t.issueID)
+	if err != nil {
+		return fmt.Errorf("twin: the reaction's conversation: %w", err)
+	}
+	if is.Locked {
+		return notImplementedArg("Mutation." + lowerFirst(mutation) + ": GitHub's answer to a reaction made or taken back in a locked conversation (its docs: reactions are disabled there for all users)")
+	}
+	return nil
 }
 
 // AddReaction adds the viewer's reaction (captured: 091 to 095).

@@ -31,6 +31,7 @@ import (
 //     403 "Must have admin rights to Repository." (197), and one that is gone
 //     404 (199). Whether an admin may take back another's wasn't recorded:
 //     the domain lets only the actor.
+//   - In a locked conversation neither is implemented (lockedReaction, card 352).
 //
 // A reaction moves nothing's updated_at (captured, docs/domain-pull-requests.md#reactions).
 
@@ -154,14 +155,27 @@ func (s *service) reactionIssue(ctx context.Context, x *exchange, v auth.Viewer,
 	return is, x.reactable(ctx, is)
 }
 
+// lockedReaction names what the twin doesn't answer: GitHub's docs say that
+// "reactions and votes in a locked conversation are disabled for all users"
+// (Locking conversations, read 2026-12-27), and nothing shows the status or
+// the words of the refusal, for a reader or for someone with write.
+const lockedReaction = "a reaction made or taken back in a locked conversation (GitHub's docs: reactions are disabled there for all users)"
+
 // reactable is the checks before a reaction write on an issue: 410 for a
-// plain issue's where issues are off, 403 for an archived repository, and
-// the installation's (believed, as the issue writes').
+// plain issue's where issues are off, 403 for an archived repository, the
+// installation's (believed, as the issue writes'), and not implemented in a
+// locked conversation (lockedReaction).
 func (x *exchange) reactable(ctx context.Context, is prproj.Issue) error {
 	if err := x.issueWritable(is.Repository, is.Pull == nil); err != nil {
 		return err
 	}
-	return x.plainIssueWriteHidden(ctx, is)
+	if err := x.plainIssueWriteHidden(ctx, is); err != nil {
+		return err
+	}
+	if is.Locked {
+		return x.unrecorded(lockedReaction)()
+	}
+	return nil
 }
 
 // reactionComment is the issue a reaction write on one of its comments (an
