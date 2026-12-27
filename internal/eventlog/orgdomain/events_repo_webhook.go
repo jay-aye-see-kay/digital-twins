@@ -40,6 +40,15 @@ const DefaultWebhookEvent = "push"
 // (open question W96).
 var ErrWebhookArchived = errors.New("a webhook of an archived repository (open question W96)")
 
+// MaxWebhooksPerEvent is how many webhooks of one repository, or of one organisation, can
+// subscribe to an event: "you can only create up to 20 webhooks that subscribe to each
+// individual event type" (docs/webhooks.md, S17).
+const MaxWebhooksPerEvent = 20
+
+// ErrWebhookLimit means a webhook subscribes to an event that MaxWebhooksPerEvent others
+// do.
+var ErrWebhookLimit = errors.New("too many webhooks for one event")
+
 // RepoWebhookID is the database ID of the repository webhook made at sequence
 // seq. It is a child, as an App's is (AppWebhookID), so that no two webhooks
 // share an ID.
@@ -250,7 +259,46 @@ func (w *ownWebhooks) check(what string, id int64, set Webhook, events []string)
 			return fmt.Errorf("%w: %s with the same configuration as another and an event in common", eventlog.ErrExists, what)
 		}
 	}
+	if event := w.full(id, events); event != "" {
+		return fmt.Errorf("%w: %w: %s subscribed to %q, as %d others are", eventlog.ErrInvalid, ErrWebhookLimit, what, event, MaxWebhooksPerEvent)
+	}
 	return nil
+}
+
+// full is the first event of those given that MaxWebhooksPerEvent others than the webhook
+// with the ID are subscribed to, active or not (believed), or empty.
+func (w *ownWebhooks) full(id int64, events []string) string {
+	if len(*w) < MaxWebhooksPerEvent {
+		return ""
+	}
+	subscribed := map[string]int{}
+	for other, h := range *w {
+		if other == id {
+			continue
+		}
+		for _, name := range named(h.events) {
+			subscribed[name]++
+		}
+	}
+	for _, name := range named(events) {
+		if subscribed[name] >= MaxWebhooksPerEvent {
+			return name
+		}
+	}
+	return ""
+}
+
+// named are the events that a subscription is to, by name: all of them for
+// AnyWebhookEvent.
+func named(events []string) []string {
+	if !slices.Contains(events, AnyWebhookEvent) {
+		return events
+	}
+	var all []string
+	for _, e := range WebhookEvents() {
+		all = append(all, e.Name)
+	}
+	return all
 }
 
 // sameConfig reports whether two webhooks send the same request to the same

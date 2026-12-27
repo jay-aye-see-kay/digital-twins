@@ -26,8 +26,8 @@ import (
 )
 
 var (
-	// ErrRule means a rule of the twin's owes what can't be, or more calls than
-	// one event can have. It breaks the twin, as a failed tick does.
+	// ErrRule means a rule of the twin's owes what can't be. It breaks the twin, as a
+	// failed tick does.
 	ErrRule = errors.New("webhook rule")
 	// ErrAttempt means an attempt is recorded at a call that there isn't, or
 	// that wasn't to be sent. It fails the load of a log that has one.
@@ -135,6 +135,10 @@ type Call struct {
 // maxCalls is one more than an event can cause, so that IDs don't meet.
 const maxCalls = 1000
 
+// PastLimit begins the Reason of the call that stands for those an event owes past what it
+// can have IDs for.
+const PastLimit = "the twin numbers at most 999 deliveries of one event"
+
 // Config is what an outbox is made from.
 type Config struct {
 	// Clock is the twin's, required.
@@ -199,14 +203,23 @@ func (o *Outbox) Observe(ev eventlog.Event) error {
 		return err //nolint:wrapcheck // the twin's own rule says what failed, and the log which event
 	}
 	var made []Call
-	for _, c := range owed {
+	for i, c := range owed {
 		c.ID, c.Seq = ev.Seq*maxCalls+int64(len(made)+1), ev.Seq
-		if made, err = o.put(made, c); err != nil {
+		more, err := o.put(made, c)
+		if err != nil {
 			return err
 		}
-		if len(made) >= maxCalls {
-			return fmt.Errorf("%w: event %d (%s) owes %d deliveries or more", ErrRule, ev.Seq, ev.Type(), maxCalls)
+		// The last ID is for the rest, if there are more. How many somebody is owed follows
+		// from what the harness has set up, which mustn't break the twin.
+		if left := len(owed) - i; len(more) >= maxCalls || len(more) == maxCalls-1 && left > 1 {
+			rest := Call{ID: c.ID, Seq: c.Seq, URL: c.URL, InsecureSSL: c.InsecureSSL, Due: c.Due, About: c.About}
+			rest.Reason = fmt.Sprintf("%s: this one stands for the last %d of the %d that event %d owes, none of which is sent", PastLimit, left, len(owed), ev.Seq)
+			if made, err = o.put(made, rest); err != nil {
+				return err
+			}
+			break
 		}
+		made = more
 	}
 	o.calls = append(o.calls, made...)
 	return nil
