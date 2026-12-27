@@ -93,8 +93,19 @@ func (l *Log) followUp(next *Event) error {
 // time, so a log and its reload agree: a saved deadline is a line of its own
 // time, and never before it. The clock's now is the limit only when nothing else
 // comes (release).
+//
+// Where they are too many, an event first says which won't be made (Omitter).
 func (l *Log) wake(before time.Time, next *Event) error {
 	for {
+		if ev, ok := l.omitted(before, next); ok {
+			if err := l.admitOwn(ev); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := l.broken(); err != nil {
+			return err
+		}
 		ev, ok := l.deadline(next)
 		if !ok || !ev.At.Before(before) {
 			return l.broken()
@@ -132,6 +143,23 @@ func (l *Log) deadline(next *Event) (Event, bool) {
 		}
 	}
 	return soonest, found
+}
+
+// omitted is the event that says what is left out of the deadlines before a time (Omitter),
+// unnumbered. next is as for settle.
+func (l *Log) omitted(before time.Time, next *Event) (Event, bool) {
+	if len(l.events) == 0 {
+		return Event{}, false
+	}
+	at, skip := l.events[len(l.events)-1].At, l.skip(next)
+	for _, w := range l.wakers {
+		if o, may := w.(Omitter); may {
+			if d, ok := o.Omit(before, skip); ok {
+				return l.own(at, d), !l.stuck(at, d, skip)
+			}
+		}
+	}
+	return Event{}, false
 }
 
 // follow is the event the first domain that has one calls for, unnumbered.

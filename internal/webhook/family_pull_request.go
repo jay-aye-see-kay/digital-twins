@@ -348,6 +348,13 @@ func (t *Tick) owePulls(ctx context.Context, open []prproj.PullState, notices []
 			}
 		}
 	}
+	reached, err := t.mergedAnotherWay(ctx)
+	if err != nil {
+		return err
+	}
+	for _, pr := range reached {
+		notices = append(notices, pullOwed{pull: pr, notice: pullNotice(closed, AboutPull{Pull: pr.ID})})
+	}
 	asked, err := t.Pulls.OwnersAsked(ctx, t.Event.Seq)
 	if err != nil {
 		return fmt.Errorf("pull requests moved: %w", err)
@@ -362,6 +369,23 @@ func (t *Tick) owePulls(ctx context.Context, open []prproj.PullState, notices []
 		}
 	}
 	return t.oweInOrder(ctx, notices)
+}
+
+// mergedAnotherWay are the pull requests whose base took in their head by the event, which
+// isn't their merge.
+func (t *Tick) mergedAnotherWay(ctx context.Context) ([]prproj.PullState, error) {
+	merged, err := t.Pulls.PullStates(ctx, prproj.PullStateFilter{MergedBy: t.Event.Seq})
+	if err != nil {
+		return nil, fmt.Errorf("pull requests merged: %w", err)
+	}
+	var number []int
+	switch p := t.Event.Payload.(type) {
+	case prdomain.PRMerged:
+		number = []int{p.Number}
+	case prdomain.MergeGroupMerged:
+		number = p.Numbers
+	}
+	return slices.DeleteFunc(merged, func(pr prproj.PullState) bool { return slices.Contains(number, pr.Number) }), nil
 }
 
 // oweInOrder owes the notices, and after them one for each pull request that the

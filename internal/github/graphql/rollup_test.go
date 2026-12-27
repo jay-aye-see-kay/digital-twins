@@ -418,8 +418,9 @@ func TestCheckInstallationPermissions(t *testing.T) {
 	checkRun(f, "acme/api", head, "build", `,"status":"queued"`)
 	q := fmt.Sprintf(`{ repository(owner: "acme", name: "api") { object(oid: %q) { ... on Commit {
 		statusCheckRollup { state contexts(first: 100) { checkRunCount nodes { ... on CheckRun { name } } } } } } } }`, head)
-	f.ask(world.AppBot, q).wantError(t, "FORBIDDEN", `["repository","object","statusCheckRollup"]`, "Resource not accessible by integration")
 	f.ask("token:"+world.CIAppToken, q).want(t, `{"repository":{"object":{"statusCheckRollup":{"state":"FAILURE","contexts":{"checkRunCount":1,"nodes":[{},{},{"name":"build"}]}}}}}`)
+	f.makeAPIPrivate() // a public one asks for none of these (TestAppsReadPublicRepositories)
+	f.ask(world.AppBot, q).wantError(t, "FORBIDDEN", `["repository","object","statusCheckRollup"]`, "Resource not accessible by integration")
 }
 
 // TestCheckSuites (with card 141's suites): a commit's suites and their

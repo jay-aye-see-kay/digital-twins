@@ -38,7 +38,7 @@ Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by i
 
 [Concurrency groups](#concurrency) of runs and jobs, with `max-parallel`: which waits, `pending`, and which is cancelled.
 
-Not yet: schedules and the other events ([the cards](../tasks/backlog/actions-cards.md)). GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
+GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
 
 ## Decisions to make
 
@@ -131,6 +131,8 @@ flowchart LR
 | `workflow_run_logs_deleted` (`run`) | the same | Its [logs](#logs) deleted, and not the run |
 | `workflow_artifact_deleted` (`artifact`) | the same | One of its [artifacts](#artifacts) deleted |
 | `workflow_run_deleted` (`run`), `workflow_disabled`, `workflow_enabled` (`path`) | the same | As named |
+| `workflow_schedule_due` (`path`, `cron`, `timezone`), `workflow_schedules_left_out` (`until`, `schedules`) | `github-actions[bot]`, by the clock alone | A [schedule](#schedules)'s time; the run follows |
+| `workflow_runs_due` (`of`) | the same | The runs of an earlier event, [held back](consistency.md#workflow-runs), follow |
 | `workflow_dispatched` (`path`, `ref`, `inputs`, `return_run_details`) | the same, or a job with its token | [Run this workflow](#dispatches); the run follows |
 | `repository_dispatched` (`event_type`, `client_payload`) | A user with write, or an App or a job's token with `contents: write` | [An event of their own](#dispatches); the runs of the workflows that are for it follow |
 
@@ -161,7 +163,7 @@ flowchart LR
 
 ### Derived state
 
-**Jobs**, after every event of a run: a job whose needs have all completed is made then, queued if its `when` or [`if`](#conditions-a-plan-has-no-word-for) holds, else skipped, and what needs it is asked in turn. Before that it doesn't exist (O: made in the second its last need completed, or the next). Several at once are made in the plan's order (twin), in the second of what brought them on; the delay GitHub takes would be a [consistency setting](consistency.md). They come before [a merge](event-log.md#an-event-the-twin-makes) the same event allows (twin).
+**Jobs**, after every event of a run: a job whose needs have all completed is made then, queued if its `when` or [`if`](#conditions-a-plan-has-no-word-for) holds, else skipped, and what needs it is asked in turn. Before that it doesn't exist (O: made in the second its last need completed, or the next). Several at once are made in the plan's order (twin), in the second of what brought them on; the first ones can come later than their event, by [`workflow_run_delay`](consistency.md#workflow-runs). They come before [a merge](event-log.md#an-event-the-twin-makes) the same event allows (twin).
 
 | `when` | The job runs if |
 | --- | --- |
@@ -278,7 +280,7 @@ Built. For who can write (P for a deletion, believed for the switch, whose page 
 **A disabled workflow** (P but for what a line says)
 
 - **Nothing triggers it.** A run told of is refused, so a harness hears that GitHub would have made none (twin). The runs it has go on, and can be cancelled and deleted (I for the two). None is run again (P).
-- **It reads `disabled_manually`** (D), by its ID, its file, in the list and as `Workflow.state`, and `active` once enabled. `updated_at` moves with each (believed). Nothing brings about `disabled_inactivity`, which needs schedules, or `disabled_fork` (A33).
+- **It reads `disabled_manually`** (D), by its ID, its file, in the list and as `Workflow.state`, and `active` once enabled. `updated_at` moves with each (believed). Nothing brings about `disabled_inactivity`, of [a schedule](#schedules) without activity, or `disabled_fork` (A33).
 - **`deleted` wins** (believed, A31): one whose [file has gone](#which-workflows-there-are) reads `deleted`, turned off or not. If the file comes back it is as it was, still off. Turning a deleted one off or on is refused by name.
 - **One that never ran** can be turned off too, by its file on the default branch. So can a fork's, though its state before isn't known (A33): each operation says what the state is then (D).
 - **Turning it off twice** answers as the first time and records nothing (believed).
@@ -372,7 +374,7 @@ Built, over REST in both versions, for anyone who can read the repository. [`rep
 - **A matrix skipped or cancelled before it was expanded** has its labels as the file has them, `${{ matrix.os }}`, where they name the matrix (believed, as its name is so: A21), and else those its jobs run on (O). A plan told without `matrix_labels` has the ones all its jobs have in common, or none (twin).
 - **A workflow** is found by its ID or its file's name (D), in the case it has (believed); by a whole path it is refused. [Which there are](#which-workflows-there-are), and what each is called, is below. Its `html_url` is the file on the default branch and its `badge_url` has its name, after the description's examples, with their slips corrected (believed). Its times have milliseconds and the reader's time zone, as those examples and as [an invitation's](rest-organisation.md) (believed).
 - **`WorkflowRun.file`** of GraphQL has the workflow's path, a link to it at the run's commit, the repository as `owner/name`, and a page under the run's, `/workflow` (all believed). A run told of a commit without the file is refused by name, as a null would say that GitHub has none. Whether an App can push is refused too.
-- **Who**: a classic token needs `repo` for a private repository, else a 404 (D, P). An App needs `actions` at read (P). Each page adds that no permission is needed "if only public resources are requested", which the twin follows for [git data](domain-git.md#who-may-read-it) alone: its 403 to such an App on a public repository is probably not GitHub's ([backlog](../tasks/backlog/apps-public-reads.md)).
+- **Who**: a classic token needs `repo` for a private repository, else a 404 (D, P). An App needs `actions` at read (P), but [in a public repository](server.md#apps), where only an artifact's download asks for it.
 - Another App's check run is no job, a 404 (I).
 
 ### Which workflows there are
@@ -852,7 +854,7 @@ Two jobs of one name are planned, and [refused](#refusals) when the run is reque
 
 ## What a workflow file starts
 
-Built for `push`, `pull_request` and `merge_group` ([`actions_starts.go`](../internal/eventlog/prdomain/actions_starts.go), [`actions_triggers.go`](../internal/eventlog/prdomain/actions_triggers.go)). After each event the twin compares the refs, the pull requests and the merge queues with what they were, whatever event it was: a git push, a merge, a file written over the API, auto-merge or a queue's landing. Each trigger that comes of it looks at the workflow files of its commit, and each file that listens is a run: the same `workflow_run_requested`, [made by the twin](event-log.md#an-event-the-twin-makes) right after the event, at its time.
+Built for `push`, `pull_request` and `merge_group`, by the rules here, for [dispatches](#dispatches), and for [the other events](#other-events) ([`actions_starts.go`](../internal/eventlog/prdomain/actions_starts.go), [`actions_triggers.go`](../internal/eventlog/prdomain/actions_triggers.go)). After each event the twin compares the refs, the pull requests and the merge queues with what they were, whatever event it was: a git push, a merge, a file written over the API, auto-merge or a queue's landing. Each trigger that comes of it looks at the workflow files of its commit, and each file that listens is a run: the same `workflow_run_requested`, [made by the twin](event-log.md#an-event-the-twin-makes) right after the event, at its time.
 
 | Trigger | The run's commit and branch | The file is read from (P) | Its actor |
 | --- | --- | --- | --- |
@@ -973,7 +975,9 @@ curl localhost:8080/_twin/actions/dismiss -d '{"repo": "acme/api", "reason": "un
 | --- | --- | --- |
 | [The reader's](#why-a-file-isnt-read) and [the planner's](#why-a-file-isnt-planned) | as there | The file can't be read whole or planned, and its `on:` is for the trigger, or can't be read. One that **GitHub refuses** is listed for every push that has it: gh shows a failed run without a job for such a file (gh's source, from memory), and for which events, under what name and with which conclusion isn't known (A30) |
 | `approval-needed` | twin | GitHub makes the run and it waits to be approved: a first contribution from a fork, or a pull request by a job's token. `action_required` and an approval aren't modelled |
-| `event-unbuilt` | twin | [Another event](#other-events) |
+| `event-unbuilt` | twin | [An event](#other-events) that no run can be made for yet |
+| `schedule-unclear` | twin | A [schedule](#schedules) in a time zone that the twin doesn't know |
+| `schedules-too-many` | twin | What a schedule named while [the clock jumped](#schedules). No list is refused |
 | `event-unclear` | twin | What the event is for GitHub isn't documented, by its open question in [webhooks](webhooks.md#open-questions) |
 | `pattern-unclear`, `rename-unclear` | twin | [Above](#filters) |
 | `run-refused` | twin | What [the request](#refusals) refuses: two jobs of one name |
@@ -1061,13 +1065,37 @@ An event of somebody's own refuses nothing for what a workflow is: one that the 
 
 ### Other events
 
-Not built: `workflow_run`, `pull_request_target`, `schedule` and the rest of the page's 33 ([card 13](../tasks/backlog/actions-cards.md)). When one happens that a file on the default branch is for (a created ref's own file for `create`), the run is [listed by name](#a-run-that-isnt-started) as `event-unbuilt`: `pull_request_target`, `workflow_run` (`requested` and `completed`), `create`, `delete`, `issues`, `issue_comment`, `pull_request_review`, `pull_request_review_comment` (`edited` and `deleted`), `label`, `milestone`, `status`, `check_run`, `branch_protection_rule`. **These aren't seen, and aren't listed**: a `schedule` that comes due, `fork`, `watch`, `public`, `registry_package`, `check_suite`, a comment that comes with a review. Nor is what the twin doesn't model of the event itself: **a pull request that a push merges** (`git push origin feature:main`) stays open here, where GitHub marks it merged (M), so its `closed` workflows are neither started nor listed; and one whose head branch is deleted, which GitHub closes ([W24](webhooks.md#open-questions)), is listed for `closed` in neither.
+Every event of the page's that the twin has starts its runs ([`actions_triggers_other.go`](../internal/eventlog/prdomain/actions_triggers_other.go)), by what an event did: the same as its [webhook](webhooks.md#events), and by the same open questions. What a job does with [its own token](#job-tokens) starts none.
 
-A run for `pull_request_target` or a review is listed at the pull request's head: the two seen have the contributor's branch as `head_branch` and the fork as `head_repository` (O).
+| Event | The run's commit and branch (P, but where marked) | The file is read from | Its title, without a `run-name` (believed, A76) |
+| --- | --- | --- | --- |
+| `issues`, `issue_comment` | The default branch's last | The same commit | The issue's or pull request's |
+| `label`, `milestone`, `status`, `check_run`, `check_suite`, `branch_protection_rule`, `watch`, `fork`, `public`, `delete`, `schedule`, `workflow_run` | The default branch's last | The same commit | The workflow's name |
+| `create` | The branch's or tag's that was made | The same commit | The workflow's name |
+| `pull_request_target` | The head's; its branch (O). `github.sha` is the default branch's last | The default branch | The pull request's |
+| `pull_request_review`, `pull_request_review_comment` | The head's; its branch (O) | The test merge | The pull request's |
 
-For that card (P): `pull_request_target`, `schedule` and `workflow_run` run the default branch's file, at its tip.
+- **`watch` is a star** (P, "when the workflow's repository is starred"), and `fork` is in the repository that was forked. `public` is a private repository made public.
+- **`issues` has a run more when the issue's status moves**: opened, closed, reopened, and an assignment that changes it are `status_changed` too (P, "They also run an extra time"), so a workflow on `issues` without `types` runs twice for each. What a status is, and which change moves it, are [the twin's](domain-issues.md) (captured, but for the last).
+- **`issue_comment` is for issues and pull requests** (P): `github.event.issue.pull_request` is null for a plain issue. A pull request's labels, assignees and the rest are `pull_request`'s, and not `issues`'.
+- **`pull_request_target`** runs whoever contributes (P, "will always run, regardless of approval settings") and with a conflict (P), with a token that [can write](#job-tokens). `branches` and `paths` are asked of the pull request (P). Into a private repository from a fork it runs none, as [`pull_request`](#which-activities).
+- **A review** of a fork's pull request waits for [an approval](#a-run-that-isnt-started) as `pull_request` does (P). Each comment of a review is a `created` of its own (believed). With a conflict there is no test merge, and what runs isn't known: `event-unclear`.
+- **`check_run` and `check_suite`** are another App's, on a commit that no workflow run is of (P: they don't start "if the check suite's head SHA is associated with GitHub Actions"; that this means a run on the commit is believed). A repository with CI on `push` has such a run on every commit, so there they start nothing.
+- **`create` and `delete`** are one for each branch and tag, with `push`'s [limits](#filters) (P for tags). A renamed branch is `event-unclear` (W110), and a new repository's first branches and a merge queue's aren't seen.
+- **`workflow_run`** is `requested` (not of [a re-run](#re-running), P), `in_progress` as a runner takes the first job, and `completed`, whatever the conclusion (P). `workflows` are names, and `branches` the other run's (P). Its actor is who asked for the other run's attempt (believed). **Three in a row** at most (P, "You can't use `workflow_run` to chain together more than three levels of workflows"): `by_run` in `workflow_run_requested` says which run began it, and one told without it counts as the first.
+- **What `github.event` has** is in [`actions_payloads.go`](../internal/eventlog/prdomain/actions_payloads.go), part of the webhook's payload. A member that isn't there is unknown, and [a file that hangs on it](#what-the-twin-knows-of-a-run) isn't started, by name: `author_association`, `changes` but for a status', and the IDs of issues, say. That every member of [the schemas](webhooks.md#payloads) is one or the other is a test's (`TestPayloadsAreWhole`).
 
-- **A schedule** can owe thousands of runs when a test jumps a year. How many one move may make is capped, and a move over it refused (twin).
+**Listed by name** as `event-unbuilt`: `registry_package`, whose commit isn't known. **Not seen, so neither started nor listed**, as the twin doesn't have the event itself: `deployment`, `deployment_status`, `discussion`, `discussion_comment`, `gollum`, `image_version`, `page_build` and `release`; an issue's `field_added` and `field_removed`; what an assignee loses with [their access](webhooks.md#open-questions) (W205); a pull request whose head branch is deleted, which GitHub closes (W24).
+
+#### Schedules
+
+The clock brings a schedule on, by an event, `workflow_schedule_due`, that the run follows ([`actions_schedules.go`](../internal/eventlog/prdomain/actions_schedules.go), [`cron.go`](../internal/github/workflowfile/cron.go)). `next_due` in `GET /_twin/status` is when the next one is, and [a rule](#rules-that-run-jobs) runs its jobs.
+
+- **On the minute** (twin). GitHub "can be delayed", and "some queued jobs may be dropped" (P).
+- **Cron** is POSIX's, in UTC or the `timezone` given (P). Where a day of the month and one of the week are both given, either will do (POSIX). In an hour that the clocks skip it "advance[s] to the next valid time" (P); in one that comes twice it is the first (believed). Two times nearer than 5 minutes are one (P, "The shortest interval … is once every 5 minutes"; which is dropped, believed). A zone that the twin doesn't know is `schedule-unclear`, and its runs are missing.
+- **A schedule begins** as the default branch gets it, and is by whoever brought it there (P, of who changes the default branch, or the `cron` of one that was off). It ends with its line, its file, the workflow [turned off](#deleting-a-run-turning-a-workflow-off), the repository archived or deleted, or [the switch](#the-switch), and starts anew after that. Its actor needs no access any more (P, "removing a user from an organization will not prevent scheduled workflows").
+- **500 at most come of one move of the clock** (twin), of all repositories together: the latest. The rest are left out by an event, `workflow_schedules_left_out`, with each schedule and from when to when, before any of the others; `GET /_twin/actions` lists it as `schedules-too-many`. No list of runs is refused for it. To have every run, move the clock in shorter steps.
+- **Not built**: "In a public repository, scheduled workflows are automatically disabled when no repository activity has occurred in 60 days" (P). What activity is isn't said, so here they go on (A18).
 
 ## Refusals
 
@@ -1131,7 +1159,7 @@ By name, before anything is recorded, as elsewhere.
 | A15 | A runner's ID, name and group when GitHub hosts it | **O**: any ID, the name `GitHub Actions <ID>`, the group 0, `GitHub Actions` | Settled |
 | A16 | The words of the 409s and 403s for cancelling, re-running and dispatching | Open: they are writes | Capture. The code, with words labelled believed |
 | A17 | Prefixes of the node IDs of a job and a workflow file (C11 has the run's) | **O: a job's is its check run's, `CR_`**, and a run's `WFR_`, whose array starts with 2 where the others have 0. A file's is GraphQL's alone, which refuses anonymous callers | Capture, for the file's |
-| A18 | When a schedule fires late, and as whom it runs | P: it can be delayed or dropped under load, by how much isn't said. UTC, or the `timezone` given; at most every 5 minutes; off after 60 days without activity in a public repository. Its actor can be who last changed the `cron` of a deactivated one, or changed the default branch, and leaving the organisation doesn't stop it | On the minute. An actor who left the organisation still runs it, which was refused here |
+| A18 | When a schedule fires late, and as whom it runs | P: it can be delayed or dropped under load, by how much isn't said. UTC, or the `timezone` given; at most every 5 minutes; off after 60 days without activity in a public repository. Its actor can be who last changed the `cron` of a deactivated one, or changed the default branch, and leaving the organisation doesn't stop it | Capture, of when it is off and what turns it on. [On the minute](#schedules), and it goes on |
 | A19 | A dispatch's inputs: which are refused, and how | P: at most 25, of 65,535 characters; types `boolean`, `choice`, `number`, `environment`, `string`; `required` and `default`. What the API refuses, and its words, aren't said | [A70 and A71](#inputs) have what is left |
 | A20 | `updated_at` of a run: does each job's report move it? | **O: it does**: a finished run's is its last job's end, one in progress moves as jobs start | Settled |
 | A21 | What does a skipped or cancelled matrix of several jobs look like? | **O: one job**, named with its raw `${{ matrix.x }}` text. P: a job's `if` is asked before its matrix is applied. **Open**: its labels, when they name the matrix too | Capture. [As built](#derived-state), and as the file has them |
@@ -1183,6 +1211,8 @@ By name, before anything is recorded, as elsewhere.
 | A73 | Does the default branch's file need the trigger too? Can a workflow be dispatched whose file only another branch has, and that has run there? Of a branch and a tag of one name, which is it? | P: the file has to exist there; once it has run, any branch or tag will do. The two pages don't agree on one that only another branch has | Capture. No; yes; the branch |
 | A74 | Do a dispatched run's checks meet a required check of branch protection? Are they in the rollup, do they leave a pull request `UNSTABLE`, and do they hide an older run's? | P: they "do not appear in the pull request's checks section", nor satisfy a ruleset's | Capture, with an admin. No; yes; yes; no |
 | A75 | What does a reader's `repository_dispatch` answer? | D: 204, 404 and 422 | Capture. 404 |
+| A76 | What is the title of a run without a `run-name` for an event that is no push, pull request or dispatch? What is `github.event` of a schedule, but for `schedule`? Who is the actor of a run for `workflow_run`? | P: "event-specific information" | Capture. [As above](#other-events); the rest of a schedule's isn't known |
+| A77 | Does `check_run` start a workflow on a commit whose only workflow run was deleted, or is of another event? | P: "if the check suite's head SHA is associated with GitHub Actions" | Capture. By whether the commit has a run |
 
 **A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7, A12 and A23 to A25.
 
@@ -1203,3 +1233,4 @@ By name, before anything is recorded, as elsewhere.
 - **P**, read 2026-12-27 for [artifacts](#artifacts), under `docs.github.com/en`: `rest/actions/artifacts` (all of it); `actions/concepts/workflows-and-actions/workflow-artifacts`, `actions/tutorials/store-and-share-data`, `actions/how-tos/manage-workflow-runs/download-workflow-artifacts` and `…/remove-workflow-artifacts`; "Managing GitHub Actions settings for a repository" and "Configuring the retention period for checks, workflow runs, commit statuses, artifacts, and logs in your organization". gh's source is `pkg/cmd/run/download/download.go` and `pkg/cmd/run/shared/artifacts.go` of `cli/cli` at `v2.106.0`. The page of `actions/upload-artifact` itself wasn't read.
 - **P**, read 2026-12-27 for [concurrency](#concurrency), under `docs.github.com/en`: `actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency`, `actions/concepts/workflows-and-actions/concurrency`, `actions/reference/workflows-and-actions/workflow-syntax` (`concurrency`, `jobs.<job_id>.concurrency`, `strategy.max-parallel`), `…/contexts` (where each may be used), `…/reusing-workflow-configurations` ("Limitations", for a group of the caller's), `actions/reference/limits` (the queue, a run's time); `pull-requests/reference/status-checks` ("Check statuses and conclusions"); `rest/actions/concurrency-groups`.
 - **P**, read 2026-12-27 for [dispatches](#dispatches), under `docs.github.com/en`: `rest/actions/workflows` ("Create a workflow dispatch event", in both versions) and `rest/repos/repos` ("Create a repository dispatch event"); `actions/reference/workflows-and-actions/events-that-trigger-workflows` (`workflow_dispatch`, `repository_dispatch`), `…/workflow-syntax` (`on.workflow_dispatch`, `run-name`), `…/contexts` (`inputs`); `actions/how-tos/manage-workflow-runs/manually-run-a-workflow`, `actions/concepts/security/github_token`; "Webhook events and payloads" (both); "Troubleshooting required status checks". gh's source is `pkg/cmd/workflow/run/run.go` of `cli/cli` at `v2.106.0`.
+- **P**, read 2026-12-27 for [the other events](#other-events), under `docs.github.com/en`: `actions/reference/workflows-and-actions/events-that-trigger-workflows` (all of it), and "Managing GitHub Actions settings for a repository" (which events an approval is for).

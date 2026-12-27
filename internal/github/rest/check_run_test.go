@@ -244,7 +244,8 @@ func TestCheckRunRESTRefusalsAndStale(t *testing.T) {
 		wantStatus(t, r, c.status, c.message)
 	}
 	wantStatus(t, f.get("", "/repos/acme/ops/check-runs/"+fmt.Sprintf("%.0f", created["id"])), http.StatusNotFound, "Not Found")
-	wantStatus(t, f.get(world.AppBot, path), http.StatusForbidden, "Resource not accessible by integration")
+	wantStatus(t, f.get(world.AppBot, path), http.StatusOK, "") // public, so without checks:read
+	wantStatus(t, f.get(world.AppBot, "/repos/acme/ops/check-runs/1"), http.StatusForbidden, "Resource not accessible by integration")
 	wantStatus(t, f.get("", "/repos/acme/api/commits/no-such-ref/check-runs"), http.StatusUnprocessableEntity, msgNoCommitFound+"no-such-ref")
 	wantStatus(t, f.get("", "/repos/acme/api/check-suites/999999/check-runs"), http.StatusNotFound, "Not Found")
 	wantStatus(t, f.get("", checkRunsPath+"/999999/annotations"), http.StatusNotFound, "Not Found")

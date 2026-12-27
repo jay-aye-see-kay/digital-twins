@@ -3,6 +3,7 @@ package rest
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -122,8 +123,8 @@ func TestPlainIssueComments(t *testing.T) {
 }
 
 // TestPlainIssueCommentsNeedIssues: an installation token with
-// pull_requests=read alone reads a pull request's comments but not a plain
-// issue's (believed, docs/domain-issues.md#visibility).
+// pull_requests=read alone reads a private repository's pull request's comments but not a
+// plain issue's (believed, docs/domain-issues.md#visibility).
 func TestPlainIssueCommentsNeedIssues(t *testing.T) {
 	f := newBase(t)
 	jwt := f.jwt(f.clientID(t))
@@ -131,16 +132,27 @@ func TestPlainIssueCommentsNeedIssues(t *testing.T) {
 	r := f.send(http.MethodPost, jwt, "/app/installations/"+inst+"/access_tokens", `{"permissions":{"metadata":"read","pull_requests":"read"}}`)
 	wantStatus(t, r, http.StatusCreated, "")
 	tok := "token:" + fmt.Sprint(r.object(t)["token"])
-	wantStatus(t, f.get(tok, "/repos/acme/api/issues/3/comments"), http.StatusOK, "")
-	wantStatus(t, f.get(tok, "/repos/acme/api/issues/13/comments"), http.StatusForbidden, "Resource not accessible by integration")
-	plain := f.get(alice, "/repos/acme/api/issues/13/comments").list(t)[0]
-	wantStatus(t, f.get(tok, fmt.Sprintf("/repos/acme/api/issues/comments/%d", num(t, plain, "id"))), http.StatusForbidden, "Resource not accessible by integration")
-	for _, it := range f.get(tok, "/repos/acme/api/issues/comments?per_page=100").list(t) {
-		if strings.Contains(str(t, it, "html_url"), "/issues/") {
-			t.Errorf("the repository's comments, read with pull_requests alone, have a plain issue's: %v", it["html_url"])
+	// acme/api is public, and asks for no permission (documented); acme/ops isn't.
+	for _, c := range []struct {
+		repo   string
+		pull   int
+		plain  int
+		status int
+		says   string
+	}{{"acme/api", 3, 13, http.StatusOK, ""}, {"acme/ops", 1, 4, http.StatusForbidden, "Resource not accessible by integration"}} {
+		wantStatus(t, f.get(tok, fmt.Sprintf("/repos/%s/issues/%d/comments", c.repo, c.pull)), http.StatusOK, "")
+		wantStatus(t, f.get(tok, fmt.Sprintf("/repos/%s/issues/%d/comments", c.repo, c.plain)), c.status, c.says)
+		f.append(fmt.Sprintf(`{"actor":"owen","type":"issue_comment_posted","payload":{"repo":%q,"number":%d,"body":"On a plain issue."}}`, c.repo, c.plain))
+		plain := f.get("owen", fmt.Sprintf("/repos/%s/issues/%d/comments", c.repo, c.plain)).list(t)[0]
+		wantStatus(t, f.get(tok, fmt.Sprintf("/repos/%s/issues/comments/%d", c.repo, num(t, plain, "id"))), c.status, c.says)
+		listed := slices.ContainsFunc(f.get(tok, "/repos/"+c.repo+"/issues/comments?per_page=100").list(t), func(it map[string]any) bool {
+			return strings.Contains(str(t, it, "html_url"), "/issues/")
+		})
+		if listed != (c.status == http.StatusOK) {
+			t.Errorf("%s's comments, read with pull_requests alone, have a plain issue's: %t", c.repo, listed)
 		}
+		wantStatus(t, f.get(tok, fmt.Sprintf("/repos/%s/issues/%d", c.repo, c.plain)), c.status, c.says)
 	}
-	wantStatus(t, f.get(tok, "/repos/acme/api/issues/13"), http.StatusForbidden, "Resource not accessible by integration")
 }
 
 // fieldOf is one field of each object in a JSON list.

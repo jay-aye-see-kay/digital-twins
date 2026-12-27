@@ -7,15 +7,15 @@
 
 # Issue, comment, label and reaction reads, first served for pull requests
 # (docs/rest-pull-requests.md)
-issues/get                       | repo | =    | issues=read
-issues/list-for-repo             | repo | =    | issues=read
-issues/list-comments             | ""   | repo | issues=read; pull_requests=read
-issues/list-comments-for-repo    | repo | -    | issues=read; pull_requests=read
-issues/get-comment               | ""   | repo | issues=read; pull_requests=read
-issues/list-labels-for-repo      | repo | -    | issues=read; pull_requests=read
-issues/get-label                 | repo | =    | issues=read; pull_requests=read
-reactions/list-for-issue         | repo | -    | issues=read
-reactions/list-for-issue-comment | ""   | -    | issues=read
+issues/get                       | repo | =    | issues=read or public
+issues/list-for-repo             | repo | =    | issues=read or public
+issues/list-comments             | ""   | repo | issues=read; pull_requests=read or public
+issues/list-comments-for-repo    | repo | -    | issues=read; pull_requests=read or public
+issues/get-comment               | ""   | repo | issues=read; pull_requests=read or public
+issues/list-labels-for-repo      | repo | -    | issues=read; pull_requests=read or public
+issues/get-label                 | repo | =    | issues=read; pull_requests=read or public
+reactions/list-for-issue         | repo | -    | issues=read or public
+reactions/list-for-issue-comment | ""   | -    | issues=read or public
 
 # Issue and label search (card 098)
 # Scopes (issues-rest 340 to 344 and 666 to 670, both versions): the issue
@@ -121,14 +121,14 @@ Mutation.unminimizeComment  | comment_unminimized
 issues/create-label              | ""   | =    | issues=write; pull_requests=write | unmodelled | label_created
 issues/update-label              | ""   | -    | issues=write; pull_requests=write | unmodelled | label_changed
 issues/delete-label              | ""   | =    | issues=write; pull_requests=write | unmodelled | label_deleted
-issues/list-labels-on-issue      | repo | -    | issues=read; pull_requests=read
+issues/list-labels-on-issue      | repo | -    | issues=read; pull_requests=read or public
 issues/add-labels                | ""   | repo | issues=write; pull_requests=write | unmodelled | label_created, issue_labeled
 issues/set-labels                | ""   | -    | issues=write; pull_requests=write | unmodelled | label_created, issue_labeled, issue_unlabeled
 issues/remove-label              | ""   | =    | issues=write; pull_requests=write | unmodelled | issue_unlabeled
 issues/remove-all-labels         | ""   | -    | issues=write; pull_requests=write | unmodelled | issue_unlabeled
-issues/list-labels-for-milestone | repo | -    | issues=read; pull_requests=read
-issues/list-milestones           | repo | -    | issues=read; pull_requests=read
-issues/get-milestone             | repo | =    | issues=read; pull_requests=read
+issues/list-labels-for-milestone | repo | -    | issues=read; pull_requests=read or public
+issues/list-milestones           | repo | -    | issues=read; pull_requests=read or public
+issues/get-milestone             | repo | =    | issues=read; pull_requests=read or public
 issues/create-milestone          | ""   | =    | issues=write; pull_requests=write | unmodelled | milestone_created, milestone_changed
 issues/update-milestone          | ""   | -    | issues=write; pull_requests=write | unmodelled | milestone_changed
 issues/delete-milestone          | ""   | =    | issues=write; pull_requests=write | unmodelled | milestone_deleted
@@ -157,9 +157,9 @@ Mutation.clearLabelsFromLabelable  | issue_unlabeled
 # comments', over REST and GraphQL. The mutations' reactions also reach a
 # review's and a review comment's (addReaction on a review, pr-bumps 327),
 # which claims the type for the whole of that capture.
-issues/list-assignees                      | repo | -    | issues=read; pull_requests=read
-issues/check-user-can-be-assigned          | repo | =    | issues=read; pull_requests=read
-issues/check-user-can-be-assigned-to-issue | repo | =    | issues=read; pull_requests=read
+issues/list-assignees                      | repo | -    | issues=read; pull_requests=read or public
+issues/check-user-can-be-assigned          | repo | =    | issues=read; pull_requests=read or public
+issues/check-user-can-be-assigned-to-issue | repo | =    | issues=read; pull_requests=read or public
 issues/add-assignees                       | ""   | repo | issues=write; pull_requests=write | unmodelled | issue_assigned
 issues/remove-assignees                    | ""   | -    | issues=write; pull_requests=write | unmodelled | issue_unassigned
 reactions/create-for-issue                 | ""   | repo | issues=write; pull_requests=write | unmodelled | reaction_added
@@ -188,12 +188,12 @@ Mutation.removeReaction                    | reaction_removed
 issues/add-sub-issue                | ""   | = | issues=write | unmodelled | sub_issue_added
 issues/remove-sub-issue             | ""   | = | issues=write | unmodelled | sub_issue_removed
 issues/reprioritize-sub-issue       | ""   | - | issues=write | unmodelled | sub_issue_reprioritized
-issues/list-sub-issues              | ""   | - | issues=read
-issues/get-parent                   | ""   | = | issues=read
+issues/list-sub-issues              | ""   | - | issues=read or public
+issues/get-parent                   | ""   | = | issues=read or public
 issues/add-blocked-by-dependency    | repo | = | issues=write | unmodelled | blocked_by_added
 issues/remove-dependency-blocked-by | ""   | - | issues=write | unmodelled | blocked_by_removed
-issues/list-dependencies-blocked-by | ""   | - | issues=read
-issues/list-dependencies-blocking   | ""   | - | issues=read
+issues/list-dependencies-blocked-by | ""   | - | issues=read or public
+issues/list-dependencies-blocking   | ""   | - | issues=read or public
 Mutation.addSubIssue                | sub_issue_added
 Mutation.removeSubIssue             | sub_issue_removed
 Mutation.reprioritizeSubIssue       | sub_issue_reprioritized
@@ -207,7 +207,7 @@ Mutation.unpinIssue                 | issue_unpinned
 # Scopes: repo on a 200 and, where captured, on a 404 (issues-rest 207 to 220:
 # the single event's and the issue's lists' 404s send repo too; the
 # repository's list has no 404).
-issues/list-events              | repo | = | issues=read; pull_requests=read
-issues/get-event                | repo | = | issues=read; pull_requests=read
-issues/list-events-for-repo     | repo | - | issues=read; pull_requests=read
-issues/list-events-for-timeline | repo | = | issues=read; pull_requests=read
+issues/list-events              | repo | = | issues=read; pull_requests=read or public
+issues/get-event                | repo | = | issues=read; pull_requests=read or public
+issues/list-events-for-repo     | repo | - | issues=read; pull_requests=read or public
+issues/list-events-for-timeline | repo | = | issues=read; pull_requests=read or public

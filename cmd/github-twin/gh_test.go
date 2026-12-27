@@ -239,14 +239,13 @@ func (g *ghViewer) sees(repo string) bool {
 
 // A ghCase is a command and what it must do for a viewer: succeed (and pass
 // check), fail with "not implemented" naming only fields in notImplemented,
-// or fail with an expected error (substring in fails, exact in failsStderr).
+// or fail with an expected error (substring in fails).
 // A nonzero exitCode can instead be expected with clean stderr and checked stdout.
 type ghCase struct {
 	args           []string
 	check          func(g *ghViewer, stdout string)
 	notImplemented []string
 	fails          string
-	failsStderr    string
 	exitCode       int
 }
 
@@ -283,10 +282,6 @@ func (c ghCase) verify(g *ghViewer) {
 			if !slices.Contains(c.notImplemented, f) {
 				g.t.Errorf("%s: names %s as not implemented, want only %v", name, f, c.notImplemented)
 			}
-		}
-	case c.failsStderr != "":
-		if err == nil || stdout != "" || strings.TrimSpace(stderr) != c.failsStderr {
-			g.t.Errorf("%s: want only the error %q, got %v\nstdout: %s\nstderr: %s", name, c.failsStderr, err, stdout, stderr)
 		}
 	case c.fails != "":
 		if err == nil || !strings.Contains(stderr+stdout, c.fails) {
@@ -452,19 +447,17 @@ func cloneCases(g *ghViewer) []ghCase {
 	}}, private}
 }
 
-// withRollupRead keeps the normal command expectation except for Acme Reader:
-// that installation has neither checks:read nor statuses:read. Assert the
-// refusal at the rollup itself, without accepting errors from other fields.
-func withRollupRead(g *ghViewer, c ghCase, path string) ghCase {
+// withProjects keeps the normal command expectation except for an App: the default view asks
+// for the projects a pull request is in, which the twin can't say to one.
+func withProjects(g *ghViewer, c ghCase) ghCase {
 	if g.login == world.AppBot {
-		return ghCase{args: c.args, failsStderr: "GraphQL: " + byIntegration + " (" + path + ".statusCheckRollup.nodes.0.commit.statusCheckRollup)"}
+		return ghCase{args: c.args, notImplemented: []string{"PullRequest.projectItems"}}
 	}
 	return c
 }
 
 // pullCases: pr list, pr view and pr diff.
 func pullCases(g *ghViewer) []ghCase {
-	const pullPath = "repository.pullRequest"
 	opsList := ghCase{args: []string{"pr", "list", "-R", "acme/ops", "--json", "number"}, fails: hiddenOps}
 	if g.sees("acme/ops") {
 		opsList = ghCase{args: opsList.args}
@@ -477,12 +470,12 @@ func pullCases(g *ghViewer) []ghCase {
 		// pr view: metadata, the default view and --comments, and the check
 		// summary of #3, which has statuses on its head.
 		{args: []string{"pr", "view", "9", "-R", "acme/api", "--json", "number,commits,comments,autoMergeRequest,maintainerCanModify,headRepositoryOwner,reviewRequests,latestReviews,files,assignees,labels,milestone,reactionGroups"}, check: checkPull9},
-		withRollupRead(g, ghCase{args: []string{"pr", "view", "1", "-R", "acme/api"}, check: checkPullDefault}, pullPath),
-		withRollupRead(g, ghCase{args: []string{"pr", "view", "1", "-R", "acme/api", "--comments"}, check: checkPullComments}, pullPath),
-		withRollupRead(g, ghCase{args: []string{"pr", "view", "3", "-R", "acme/api", "--json", "statusCheckRollup"}, check: checkPullRollup}, pullPath),
+		withProjects(g, ghCase{args: []string{"pr", "view", "1", "-R", "acme/api"}, check: checkPullDefault}),
+		withProjects(g, ghCase{args: []string{"pr", "view", "1", "-R", "acme/api", "--comments"}, check: checkPullComments}),
+		{args: []string{"pr", "view", "3", "-R", "acme/api", "--json", "statusCheckRollup"}, check: checkPullRollup},
 		// Card 146: GitHub Actions' jobs on acme/api#11's head, each with its
 		// workflow's name.
-		withRollupRead(g, ghCase{args: []string{"pr", "view", "11", "-R", "acme/api", "--json", "statusCheckRollup"}, check: checkPullActions}, pullPath),
+		{args: []string{"pr", "view", "11", "-R", "acme/api", "--json", "statusCheckRollup"}, check: checkPullActions},
 		// Card 130b: the closing references gh's query reads.
 		{args: []string{"pr", "view", "1", "-R", "acme/api", "--json", "closingIssuesReferences"}},
 	}, diffCases()...)

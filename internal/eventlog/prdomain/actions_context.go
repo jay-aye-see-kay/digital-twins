@@ -1,7 +1,6 @@
 package prdomain
 
 import (
-	"fmt"
 	"strconv"
 	"strings"
 
@@ -27,6 +26,10 @@ const (
 	ctxBaseRef          = "base_ref"
 	payloadInstallation = "installation"
 	payloadEnterprise   = "enterprise"
+	payloadChanges      = "changes"
+	payloadReason       = "reason"
+	refBranch           = "branch" // as github.ref_type has it
+	refTag              = "tag"
 )
 
 func field(name string, v workflowplan.Value) workflowplan.Field {
@@ -37,7 +40,7 @@ func field(name string, v workflowplan.Value) workflowplan.Field {
 // `run_attempt` and `triggering_actor` are left out, as a re-run has the first attempt's plan.
 func (t trigger) context(path, name string, run int64, number int) map[string]workflowplan.Value {
 	if t.known == nil {
-		return nil // an event that starts nothing yet
+		return nil
 	}
 	out := t.known()
 	text := workflowplan.Text
@@ -100,11 +103,26 @@ func payloadUnknown(event string) []string {
 	case workflowfile.EventPush:
 		return []string{"after", ctxBaseRef, "before", "commits", "compare", "enterprise", payloadInstallation}
 	case workflowfile.EventPull:
-		return []string{"changes", "enterprise", payloadInstallation, "reason", "stack"}
+		return []string{payloadChanges, "enterprise", payloadInstallation, payloadReason, "stack"}
 	case workflowfile.EventDispatch, workflowfile.EventRepoDispatch:
 		return []string{payloadEnterprise, payloadInstallation}
 	}
-	return []string{payloadInstallation, "reason"}
+	return append([]string{payloadInstallation, payloadEnterprise}, map[string][]string{
+		workflowfile.EventMergeGroup: {payloadReason},
+		workflowfile.EventPullTarget: {payloadChanges, payloadReason, "stack"},
+		workflowfile.EventSchedule:   {"workflow"}, // remembered to be there
+		eventIssues:                  {payloadChanges, "issue_field", "issue_field_value", "type"},
+		eventIssueComment:            {payloadChanges},
+		eventReview:                  {payloadChanges},
+		eventReviewComment:           {payloadChanges},
+		eventLabel:                   {payloadChanges},
+		eventMilestone:               {payloadChanges},
+		eventRule:                    {payloadChanges},
+		eventCheckRun:                {"requested_action"},
+		eventCreate:                  {"description", "pusher_type"},
+		eventDelete:                  {"pusher_type"},
+		eventStatus:                  {"avatar_url", "branches", "commit", "created_at", "id", "name", "updated_at"},
+	}[event]...)
 }
 
 func (d *Domain) accountValue(login string) workflowplan.Value {
@@ -151,7 +169,7 @@ func labelValue(rs *repoState, name string) workflowplan.Value {
 	if l := rs.labels[fold(name)]; l != nil {
 		name = l.name
 	}
-	return workflowplan.Part(field("name", workflowplan.Text(name)))
+	return labelNamed(name)
 }
 
 func milestoneValue(rs *repoState, number int) workflowplan.Value {
@@ -209,13 +227,6 @@ func (d *Domain) pullValue(rs *repoState, pr *pull, base, head string) workflowp
 			headRepo = ""
 		}
 	}
-	labels, assignees := make([]workflowplan.Value, 0, len(pr.labels)), make([]workflowplan.Value, 0, len(pr.assignees))
-	for _, name := range sortedKeys(pr.labels) {
-		labels = append(labels, labelValue(rs, name))
-	}
-	for _, login := range sortedKeys(pr.assignees) {
-		assignees = append(assignees, d.accountValue(login))
-	}
 	owner, _, _ := orgdomain.SplitRepo(rs.fullName)
 	state := string(Open)
 	if pr.state != Open {
@@ -225,8 +236,8 @@ func (d *Domain) pullValue(rs *repoState, pr *pull, base, head string) workflowp
 		field("number", workflowplan.Number(float64(pr.number))), field("title", text(pr.title)), field("body", body),
 		field("draft", workflowplan.Bool(pr.draft)), field("state", text(state)), field("merged", workflowplan.Bool(pr.state == Merged)),
 		field("locked", workflowplan.Bool(pr.locked)), field("user", d.accountValue(pr.author)),
-		field("labels", workflowplan.List(labels...)), field("assignees", workflowplan.List(assignees...)), field("milestone", milestoneValue(rs, pr.milestone)),
-		field("html_url", text(fmt.Sprintf("https://github.com/%s/pull/%d", rs.fullName, pr.number))),
+		field("labels", d.labelsValue(rs, pr.issue)), field("assignees", d.assigneesValue(pr.issue)), field("milestone", milestoneValue(rs, pr.milestone)),
+		field("html_url", text(webURL(rs, "pull", int64(pr.number)))),
 		field("head", workflowplan.Part(field("ref", text(pr.head)), field("sha", text(head)), field("label", text(headOwnerOf(rs, pr)+":"+pr.head)), field("repo", d.repoValue(headRepo)))),
 		field("base", workflowplan.Part(field("ref", text(pr.base)), field("sha", text(base)), field("label", text(owner+":"+pr.base)), field("repo", d.repoValue(rs.fullName)))),
 	)

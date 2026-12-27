@@ -45,6 +45,12 @@
 // "allows_permissionless_access=true" (the docs don't name it), and one that
 // takes only the App's JWT is jwt.
 //
+// " or public" at the end of the cell says that the operation needs none of them for a
+// public repository: its page's "fine-grained access tokens" part ends with "This endpoint
+// can be used without authentication or the aforementioned permissions if only public
+// resources are requested" (documented, each page read 2026-12-27). It is no part of the
+// header.
+//
 // App is how a write treats an App: allowed, unmodelled, refused or own (the
 // [App] constants).
 //
@@ -140,6 +146,8 @@ type Permissions struct {
 	// Sets are permission names to levels, any one of which will do; no sets
 	// means no permission is needed.
 	Sets []map[string]string
+	// Public says that a public repository's is read without any of them.
+	Public bool
 }
 
 // Table is every row by its ID.
@@ -194,6 +202,8 @@ func (t Table) CheckOperations(methods map[string]string) error {
 			errs = append(errs, r.bad("not an operation in GitHub's REST description"))
 		case !read && r.App == "":
 			errs = append(errs, r.bad("a write (%s) must say how it treats an App and which events it appends", method))
+		case !read && r.Permissions.Public:
+			errs = append(errs, r.bad("a write (%s) needs its permission on a public repository too", method))
 		case read && r.App != "":
 			errs = append(errs, r.bad("a read (%s) has no App policy or events", method))
 		}
@@ -331,7 +341,8 @@ func setPermissions(r *Row, cell string) error {
 		r.Permissions = Permissions{Header: "allows_permissionless_access=true"}
 		return nil
 	}
-	r.Permissions = Permissions{Header: cell}
+	cell, public := strings.CutSuffix(cell, " or public")
+	r.Permissions = Permissions{Header: cell, Public: public}
 	for set := range strings.SplitSeq(cell, ";") {
 		m := map[string]string{}
 		for p := range strings.SplitSeq(set, ",") {

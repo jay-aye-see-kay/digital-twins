@@ -213,9 +213,9 @@ func isDispatch(event string) bool {
 // the two it is.
 func (d *Domain) refAsked(rs *repoState, ref string) (c *gitmodel.Commit, name, kind string, ok bool) {
 	name, isBranch := strings.CutPrefix(ref, gitmodel.HeadsPrefix)
-	kind = "branch"
+	kind = refBranch
 	if !isBranch {
-		kind = "tag"
+		kind = refTag
 		if name, ok = strings.CutPrefix(ref, gitmodel.TagsPrefix); !ok {
 			return nil, "", "", false
 		}
@@ -290,7 +290,7 @@ func (d *Domain) dispatched(ev eventlog.Event, p WorkflowDispatched) (trigger, w
 // knownOf is what `github` has of the ref that a dispatch runs on.
 func (d *Domain) knownOf(rs *repoState, c *gitmodel.Commit, name, kind string) map[string]workflowplan.Value {
 	known := map[string]workflowplan.Value{ctxSHA: workflowplan.Text(c.SHA), ctxRefType: workflowplan.Text(kind)}
-	if kind == "branch" {
+	if kind == refBranch {
 		known["ref_protected"] = workflowplan.Bool(len(d.layers(rs, name)) > 0)
 	}
 	return known
@@ -344,7 +344,7 @@ func (d *Domain) repositoryDispatched(ev eventlog.Event, p RepositoryDispatched)
 		if p.ClientPayload != nil {
 			sent, _ = workflowplan.FromJSON(string(p.ClientPayload)) // not known where it can't be told
 		}
-		return d.withEvent(rs, t.event, ev.Actor, d.knownOf(rs, tip, info.DefaultBranch, "branch"), p.Type,
+		return d.withEvent(rs, t.event, ev.Actor, d.knownOf(rs, tip, info.DefaultBranch, refBranch), p.Type,
 			field("branch", workflowplan.Text(info.DefaultBranch)), field("client_payload", sent))
 	}
 	return []trigger{t}

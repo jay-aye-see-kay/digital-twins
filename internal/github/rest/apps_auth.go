@@ -1,14 +1,13 @@
 package rest
 
 import (
-	"context"
 	"net/http"
-	"reflect"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // App authentication over REST (card 081, docs/server.md "Apps"): which
@@ -60,8 +59,10 @@ func (h *Handler) setPermissionHeader(hd http.Header, op string, c auth.Credenti
 
 // installationGate answers, before the operation runs, what an installation
 // token may not do: an operation its permissions don't cover is GitHub's
-// 403 "Resource not accessible by integration" (believed), but for a public
-// repository's contents (publicContents); a private
+// 403 "Resource not accessible by integration" (believed), but for what is read
+// of a public repository without one: the pages that say so are documented (optable's
+// Permissions.Public) and none is captured but that of repos/get, where a token read a
+// public repository it wasn't given (org-apps 010). A private
 // repository it doesn't reach (another account's than its installation's,
 // or outside the repositories it was narrowed to: orgproj.Grant.Reaches) is
 // a 404, as one it can't see, and a write to a public one the 403. A
@@ -84,16 +85,21 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 		return true
 	}
 	owner, name, ok := repoOfPath(x.op.path, path)
-	if !x.needs.Permits(g.Permissions) && (!ok || !h.publicContents(r.Context(), x, owner+"/"+name)) {
+	var repo orgproj.Repo
+	var err error
+	if ok {
+		// Read as the token (r's context has it): a private repository it doesn't
+		// reach is not found, which the operation answers as its own 404.
+		repo, err = h.reader.Repo(r.Context(), x.viewer, owner+"/"+name)
+		x.publicly = err == nil && !repo.Private() && h.table[x.op.id].Permissions.Public
+	}
+	if !x.needs.Permits(g.Permissions) && !x.publicly {
 		writeJSON(w, http.StatusForbidden, errorBody{Message: "Resource not accessible by integration", DocumentationURL: x.op.docs, Status: "403"})
 		return true
 	}
 	if !ok {
 		return false
 	}
-	// Read as the token (r's context has it): a private repository it doesn't
-	// reach is not found, which the operation answers as its own 404.
-	repo, err := h.reader.Repo(r.Context(), x.viewer, owner+"/"+name)
 	reaches := err == nil && g.Reaches(repo.Owner.Login, repo.ID)
 	if reaches && (conversationWrite(x.op.id) || mergeWrite(x.op.id)) {
 		if reaches, err = h.reader.GrantCovers(r.Context(), g, repo); err != nil {
@@ -123,22 +129,6 @@ func (h *Handler) installationGate(w http.ResponseWriter, r *http.Request, x *ex
 
 // contentsRead is what an installation token needs to read a repository's git data.
 var contentsRead = auth.Permissions{{"contents": "read"}} //nolint:gochecknoglobals // a constant set
-
-// publicContents says an operation reads the git data of a public repository, which
-// takes no permission: every one that asks for contents=read "can be used without
-// authentication or the aforementioned permissions if only public resources are
-// requested" (GitHub's REST documentation, read 2026-12-27, which says it of repos/get
-// too, and there an installation token read a public repository it wasn't given:
-// org-apps 010). The documentation says the same of reading issues, pull requests,
-// checks and statuses, which the twin refuses still
-// (tasks/backlog/apps-public-reads.md).
-func (h *Handler) publicContents(ctx context.Context, x *exchange, repo string) bool {
-	if !reflect.DeepEqual(x.needs, contentsRead) {
-		return false
-	}
-	found, err := h.reader.Repo(ctx, x.viewer, repo)
-	return err == nil && !found.Private()
-}
 
 // The review writes' operations named more than once.
 const (

@@ -59,15 +59,19 @@ func (d *Domain) pushTriggers(ev eventlog.Event, was runsBefore) []trigger {
 	if causedByAJob(ev.Actor) || len(was.refs) == 0 {
 		return nil
 	}
-	repos := slices.SortedFunc(maps.Keys(was.refs), func(a, b *repoState) int { return cmp.Compare(a.repoID, b.repoID) })
 	var out []trigger
-	for _, rs := range repos {
+	for _, rs := range byRepo(was.refs) {
 		if d.current(rs.fullName) != rs || !d.org.StartsRuns(rs.fullName) {
 			continue
 		}
 		out = append(out, d.pushesTo(ev, rs, was.refs[rs])...)
 	}
 	return out
+}
+
+// byRepo are the repositories of a map, the oldest first.
+func byRepo[V any](of map[*repoState]V) []*repoState {
+	return slices.SortedFunc(maps.Keys(of), func(a, b *repoState) int { return cmp.Compare(a.repoID, b.repoID) })
 }
 
 func (d *Domain) pushesTo(ev eventlog.Event, rs *repoState, was map[string]string) []trigger {
@@ -261,7 +265,7 @@ func (d *Domain) groupTriggers(was runsBefore) []trigger {
 			}
 			t.known = func() map[string]workflowplan.Value {
 				return d.withEvent(q.rs, t.event, t.actor, map[string]workflowplan.Value{
-					ctxSHA: workflowplan.Text(c.SHA), ctxRefType: workflowplan.Text("branch"),
+					ctxSHA: workflowplan.Text(c.SHA), ctxRefType: workflowplan.Text(refBranch),
 				}, t.activity, workflowplan.Field{Name: "merge_group", Value: workflowplan.Part(
 					field("head_sha", workflowplan.Text(c.SHA)), field("head_ref", workflowplan.Text(t.ref)),
 					field("base_sha", workflowplan.Text(e.Group.Parent)), field(ctxBaseRef, workflowplan.Text(gitmodel.HeadsPrefix+base)),
@@ -380,6 +384,17 @@ func (d *Domain) namedActivity(p eventlog.Payload, in pullIn, before pullBefore,
 	}
 }
 
+// mergesByName says the event is the merge of that very pull request.
+func mergesByName(p eventlog.Payload, in pullIn) bool {
+	switch p := p.(type) {
+	case PRMerged:
+		return fold(p.Repo) == fold(in.rs.fullName) && p.Number == in.pr.number
+	case MergeGroupMerged:
+		return fold(p.Repo) == fold(in.rs.fullName) && slices.Contains(p.Numbers, in.pr.number)
+	}
+	return false
+}
+
 func (d *Domain) reviewerFields(user, team string) []workflowplan.Field {
 	if team != "" {
 		return []workflowplan.Field{field("requested_team", workflowplan.Part(field("slug", workflowplan.Text(team))))}
@@ -394,6 +409,9 @@ func (d *Domain) movedActivity(ev eventlog.Event, in pullIn, before pullBefore, 
 	head := d.headSHA(in.rs, pr)
 	if stillOpen && head != before.head && head != "" {
 		add("synchronize", "", field("before", workflowplan.Text(before.head)), field("after", workflowplan.Text(head)))
+	}
+	if before.open && pr.state == Merged && !mergesByName(ev.Payload, in) {
+		add(string(Closed), "") // its base took in its head
 	}
 	if _, own := ev.Payload.(PREdited); stillOpen && !own && pr.base != before.base {
 		unknown := unknownRetarget
@@ -474,7 +492,7 @@ func (d *Domain) pullTriggers(ev eventlog.Event, was runsBefore) []trigger {
 		if why := d.needsApproval(a.pullIn, actor); why != "" && a.unknown == "" {
 			a.unknown = unknownApproval + why
 		}
-		if t, ok := d.pullTrigger(a, actor); ok {
+		if t, ok := d.pullTrigger(a, workflowfile.EventPull, actor); ok {
 			out = append(out, t)
 		}
 	}
@@ -488,7 +506,7 @@ func isDequeuing(p eventlog.Payload) bool {
 
 // pullTrigger is an activity as something workflows run for. ok is false where none does:
 // no workflow file is there, or "the pull request has a merge conflict".
-func (d *Domain) pullTrigger(a pullActivity, actor string) (trigger, bool) {
+func (d *Domain) pullTrigger(a pullActivity, event, actor string) (trigger, bool) {
 	g := d.git(a.rs)
 	base, ok := g.Tip(a.pr.base)
 	head, isCommit := g.Commit(d.headSHA(a.rs, a.pr))
@@ -506,22 +524,28 @@ func (d *Domain) pullTrigger(a pullActivity, actor string) (trigger, bool) {
 		from, ref = test, fmt.Sprintf("refs/pull/%d/merge", a.pr.number)
 	}
 	t := trigger{
-		rs: a.rs, event: workflowfile.EventPull, activity: a.activity, actor: actor, sha: head.SHA, branch: a.pr.head, message: head.Message,
+		rs: a.rs, event: event, activity: a.activity, actor: actor, sha: head.SHA, branch: a.pr.head, message: head.Message,
 		from: from, title: a.pr.title, ref: ref, unknown: a.unknown,
 	}
 	t.admits = d.pullAdmits(a.pullIn)
 	t.known = func() map[string]workflowplan.Value {
-		known := map[string]workflowplan.Value{
-			ctxBaseRef: workflowplan.Text(a.pr.base), "head_ref": workflowplan.Text(a.pr.head), ctxRefType: workflowplan.Text("branch"),
-		}
+		known := map[string]workflowplan.Value{ctxRefType: workflowplan.Text(refBranch)}
 		if merged {
 			known["sha"] = workflowplan.Text(base.SHA)
 		}
-		return d.withEvent(a.rs, workflowfile.EventPull, actor, known, a.activity, append([]workflowplan.Field{
-			field("number", workflowplan.Number(float64(a.pr.number))), field("pull_request", d.pullValue(a.rs, a.pr, base.SHA, head.SHA)),
-		}, a.more...)...)
+		return d.pullKnown(a, t.event, actor, known, base.SHA, head.SHA)
 	}
 	return t, true
+}
+
+// pullKnown adds to what is known what every event of a pull request has.
+func (d *Domain) pullKnown(a pullActivity, event, actor string, known map[string]workflowplan.Value, base, head string) map[string]workflowplan.Value {
+	known[ctxBaseRef], known["head_ref"] = workflowplan.Text(a.pr.base), workflowplan.Text(a.pr.head)
+	payload := []workflowplan.Field{field("pull_request", d.pullValue(a.rs, a.pr, base, head))}
+	if event != eventReview && event != eventReviewComment {
+		payload = append(payload, field("number", workflowplan.Number(float64(a.pr.number))))
+	}
+	return d.withEvent(a.rs, event, actor, known, a.activity, append(payload, a.more...)...)
 }
 
 // pullAdmits asks a trigger's filters about a pull request: the branch it is into, and the

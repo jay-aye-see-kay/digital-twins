@@ -170,6 +170,10 @@ workflow_run_deleted                      | safe | gate    | no size | no rules 
 # has waiting again can move a merge queue.
 workflow_dispatched                       | safe | no gate | no size | no rules | family
 repository_dispatched                     | safe | no gate | no size | no rules | family
+# Card 346: the run that follows is an event of its own.
+workflow_schedule_due                     | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it, but for its run's
+workflow_schedules_left_out               | safe | no gate | no size | no rules | silent: it is the twin's own: on GitHub what it left out ran
+workflow_runs_due                         | safe | no gate | no size | no rules | silent: it is the twin's own: GitHub says that the runs themselves are there
 workflow_run_rerequested                  | safe | gate    | no size | no rules | family
 workflow_disabled                         | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
 workflow_enabled                          | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it

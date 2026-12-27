@@ -17,12 +17,13 @@ const (
 )
 
 // rollupPermissionsFixture varies just the token grant, keeping the App,
-// repository reach and pull-request permission fixed.
+// repository reach and the other permissions fixed.
 func rollupPermissionsFixture(t *testing.T) *fixture {
 	t.Helper()
 	f := newBase(t)
 	f.append(`{"actor":"owen","type":"app_registered","payload":{"slug":"rollup-reader","name":"Rollup Reader","owner":"acme"}}
-{"actor":"owen","type":"app_installed","payload":{"app":"rollup-reader","org":"acme","repository_selection":"all","permissions":{"metadata":"read","pull_requests":"read","checks":"read","statuses":"read"}}}`)
+{"actor":"owen","type":"app_installed","payload":{"app":"rollup-reader","org":"acme","repository_selection":"all","permissions":{"metadata":"read","contents":"read","pull_requests":"read","checks":"read","statuses":"read"}}}`)
+	f.makeAPIPrivate() // a public one asks for none of these (TestAppsReadPublicRepositories)
 	in := f.installationOn("rollup-reader")
 	for _, tc := range []struct{ token, extra string }{
 		{"both", `,"checks":"read","statuses":"read"`},
@@ -30,7 +31,7 @@ func rollupPermissionsFixture(t *testing.T) *fixture {
 		{"statuses-only", `,"statuses":"read"`},
 		{"neither", ""},
 	} {
-		f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":%q,"login":"rollup-reader[bot]","installation":%d,"repositories":["api"],"permissions":{"pull_requests":"read"%s}}}`, tc.token, in, tc.extra))
+		f.append(fmt.Sprintf(`{"actor":"twin","type":"token_issued","payload":{"token":%q,"login":"rollup-reader[bot]","installation":%d,"repositories":["api"],"permissions":{"contents":"read","pull_requests":"read"%s}}}`, tc.token, in, tc.extra))
 	}
 	return f
 }

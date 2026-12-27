@@ -23,6 +23,7 @@ const (
 	EventRepoDispatch = eventRepoDispatch
 	EventPull         = eventPull
 	EventPullTarget   = eventPullTarget
+	EventSchedule     = eventSchedule
 	EventMergeGroup   = "merge_group"
 )
 

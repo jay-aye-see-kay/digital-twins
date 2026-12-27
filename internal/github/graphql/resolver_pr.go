@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/exec"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/graphql/model"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/reviewwrite"
@@ -869,11 +868,13 @@ func (r *Resolver) issueCommentNode(ctx context.Context, n int64) (model.Node, i
 	if err != nil {
 		return nil, 0, fmt.Errorf("issue comment: %w", err)
 	}
-	if g := auth.CredentialFrom(ctx).Installation; !c.IsPull() && g != nil && g.Permissions[permIssues] == "" {
+	if !c.IsPull() {
 		// A plain issue's comment, to a token whose pull_requests=read
 		// covers only pull requests' (believed, as REST's
 		// plainIssuesHidden; docs/domain-issues.md#visibility).
-		return nil, 0, fmt.Errorf("issue comment: %w", prproj.ErrNotFound)
+		if err := r.requirePermissions(ctx, c.RepoID, needIssues); err != nil {
+			return nil, 0, fmt.Errorf("issue comment: %w", prproj.ErrNotFound)
+		}
 	}
 	return issueCommentModel(c), c.RepoID, nil
 }

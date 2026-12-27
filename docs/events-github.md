@@ -1070,7 +1070,7 @@ Has `repo`, `number` (a number).
 
 A run of a workflow on a commit, whoever told of it. ([source](../internal/eventlog/prdomain/events_actions.go))
 
-Has `repo`, `path`, `name`, `event`, `sha`, `branch`, `title`, `jobs` (a list of [PlannedJob](#plannedjob)). May have `run_number` (a number), `concurrency` ([Concurrency](#concurrency)).
+Has `repo`, `path`, `name`, `event`, `sha`, `branch`, `title`, `jobs` (a list of [PlannedJob](#plannedjob)). May have `run_number` (a number), `concurrency` ([Concurrency](#concurrency)), `by_run` (a number).
 
 ```json
 {"actor":"alice","type":"workflow_run_requested","payload":{"repo":"acme/api","path":".github/workflows/ci.yml","name":"CI","event":"push","sha":"81f247fffe28f6494c643e17bcad14d14fc88a81","branch":"rework-routes","title":"Serve /metrics","jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"lint","name":"lint","labels":["ubuntu-latest"]}]}}
@@ -1135,6 +1135,24 @@ Has `repo`, `path`, `ref`. May have `inputs` (an object of texts), `return_run_d
 Someone with write, or an App or a job's token with contents at write, sending the repository an event of a type of their own. ([source](../internal/eventlog/prdomain/events_actions_dispatch.go))
 
 Has `repo`, `event_type`. May have `client_payload` (any JSON).
+
+### `workflow_schedule_due`
+
+GitHub starting a workflow at a time that its file on the default branch names. ([source](../internal/eventlog/prdomain/actions_schedules.go))
+
+Has `repo`, `path`, `cron`. May have `timezone`.
+
+### `workflow_schedules_left_out`
+
+The twin not starting what these schedules named up to a time. ([source](../internal/eventlog/prdomain/actions_schedules.go))
+
+Has `until` (a time), `schedules` (a list of [LeftOutSchedule](#leftoutschedule)).
+
+### `workflow_runs_due`
+
+GitHub getting to the workflow runs of an event. ([source](../internal/eventlog/prdomain/actions_held.go))
+
+Has `of` (a number).
 
 ### `pr_enqueued`
 
@@ -1438,7 +1456,7 @@ Has nothing: `{}`.
 
 Changes the settings. ([source](../internal/eventlog/consistdomain/consistdomain.go))
 
-May have `updated_at_delay` (a number), `mergeable_delay` (a number), `mergeable_push_delay` (a number), `push_visibility_delay` (a number), `search_delay` (a number), `issue_lists_exclude_pulls` (true or false), `anonymous_cache` (a number), `webhook_delay` (a number), `events_delay` (a number), `repo_setup_delay` (a number).
+May have `updated_at_delay` (a number), `mergeable_delay` (a number), `mergeable_push_delay` (a number), `push_visibility_delay` (a number), `search_delay` (a number), `issue_lists_exclude_pulls` (true or false), `anonymous_cache` (a number), `webhook_delay` (a number), `events_delay` (a number), `repo_setup_delay` (a number), `workflow_run_delay` (a number).
 
 ## Webhook deliveries
 
@@ -1673,6 +1691,12 @@ Has `conclusion` (`"action_required"` or `"cancelled"` or `"failure"` or `"neutr
 The runner a job was assigned to.
 
 Has `id` (a number), `name`, `group_id` (a number), `group_name`.
+
+### LeftOutSchedule
+
+A schedule with the first of its times that is left out.
+
+Has `repo`, `path`, `cron`, `from` (a time). May have `timezone`.
 
 ### Person
 

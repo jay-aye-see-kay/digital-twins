@@ -420,6 +420,7 @@ func (x *exchange) contentsRefusals(path, sha, branch, change string) refusals {
 				return x.fail(http.StatusUnprocessableEntity, invalidRequest+`"sha" wasn't supplied.`)
 			}},
 			{err: prdomain.ErrBranchMissing, answer: func() error { return x.fail(http.StatusNotFound, "Branch "+branch+" not found") }},
+			{err: prdomain.ErrNotSetUp, detail: func(err error) error { return x.notImplemented(prdomain.NotSetUpCase(err)) }},
 			{err: prdomain.ErrContentsUnmodelled, answer: func() error {
 				return x.notImplemented("a contents write to a directory, an empty repository's other branch, or a SHA for a file that isn't there")
 			}},
