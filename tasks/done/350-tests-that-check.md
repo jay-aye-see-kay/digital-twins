@@ -50,7 +50,7 @@ The four rows that the review showed to be faults when turned were right on main
 
 ### 3, 4, 5, 6, 8, 9, 10
 
-| | Now | Its fault |
+|  | Now | Its fault |
 | --- | --- | --- |
 | 3 | The feed is read as frank too, once his repository is private | Fails |
 | 4 | A subtest's name must be a string of its package; the two that are made are listed | A renamed one fails |
@@ -64,12 +64,12 @@ The four rows that the review showed to be faults when turned were right on main
 
 User CPU seconds, one after the other on the same machine:
 
-| | Before | After |
-| --- | --- | --- |
-| `prproj` alone | 47.7 | 55.7 |
-| `shards/still` alone (`stepping` is alike) | 47.6 | 42.2 |
-| `shards/worlds` alone | 32.5 | 33.3 |
-| The agreement suite, all of it | 463 | 461 and 475 |
+|                                            | Before | After       |
+| ------------------------------------------ | ------ | ----------- |
+| `prproj` alone                             | 47.7   | 55.7        |
+| `shards/still` alone (`stepping` is alike) | 47.6   | 42.2        |
+| `shards/worlds` alone                      | 32.5   | 33.3        |
+| The agreement suite, all of it             | 463    | 461 and 475 |
 
 `prproj`'s four together are about 2 s cheaper, as the rebuilds run fewer systems.
 
