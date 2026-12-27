@@ -798,7 +798,7 @@ func checkReaction(pr *issue, s Subject, id int64, content Content) error {
 }
 
 func (p ReactionAdded) check(d *Domain, ev eventlog.Event) error {
-	_, pr, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	pr, err := d.reactionAccess(ev, p.Repo, p.Number)
 	if err != nil {
 		return err
 	}
@@ -828,7 +828,7 @@ type ReactionRemoved struct {
 func (ReactionRemoved) EventType() eventlog.Type { return TypeReactionRemoved }
 
 func (p ReactionRemoved) check(d *Domain, ev eventlog.Event) error {
-	_, pr, err := d.issueAccess(ev, p.Repo, p.Number, orgdomain.Read)
+	pr, err := d.reactionAccess(ev, p.Repo, p.Number)
 	if err != nil {
 		return err
 	}

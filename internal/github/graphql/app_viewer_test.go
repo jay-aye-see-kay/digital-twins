@@ -259,3 +259,105 @@ func TestAppFindsItsOwn(t *testing.T) {
 		}
 	}
 }
+
+// reactor is an App with issues:write and pull_requests:write, on acme/shop.
+const reactor = `{"actor":"owen","type":"app_registered","payload":{"slug":"reactor","name":"Reactor","owner":"acme","url":"https://acme.test/reactor","permissions":{"issues":"write","pull_requests":"write","metadata":"read"}}}
+{"actor":"owen","type":"app_installed","payload":{"app":"reactor","org":"acme","repository_selection":"selected","repositories":["shop"],"permissions":{"issues":"write","pull_requests":"write","metadata":"read"}}}
+{"actor":"twin","type":"token_issued","payload":{"token":"reactor-token","login":"reactor[bot]"}}`
+
+// TestAppReactions (card 353): viewerCanReact says to an App what
+// addReaction then does, on a pull request, a conversation comment, a review
+// and a review comment: the pull request's own and the comment's take
+// issues, the review's and the review comment's pull_requests; a plain
+// issue's isn't implemented, nor is a locked conversation's. An accepted
+// reaction is the bot's, which then takes it back
+// (docs/app-writers.md#reactions; believed).
+func TestAppReactions(t *testing.T) {
+	t.Parallel()
+	const q = `{ repository(owner: "acme", name: "shop") { issue(number: 2) { id }
+		pullRequest(number: 1) { id comments(first: 1) { nodes { id } } reviews(first: 1) { nodes { id comments(first: 1) { nodes { id } } } } } } }`
+	type subject struct{ name, typ string }
+	pull, comment, review, reviewComment, plain := subject{"pull", "PullRequest"}, subject{"comment", "IssueComment"}, subject{"review", "PullRequestReview"},
+		subject{"reviewComment", "PullRequestReviewComment"}, subject{"issue", "Issue"}
+	for _, c := range []struct {
+		name, token string
+		then        string
+		want        map[subject]string
+	}{
+		{"issues and pull_requests", "reactor", "", map[subject]string{pull: "yes", comment: "yes", review: "yes", reviewComment: "yes", plain: "not implemented: Mutation.addReaction on a plain issue by an App's installation token"}},
+		{"issues alone", "filer", "", map[subject]string{pull: "yes", comment: "yes", review: "no", reviewComment: "no", plain: "not implemented: Mutation.addReaction on a plain issue by an App's installation token"}},
+		{"pull_requests alone", world.Gate, "", map[subject]string{pull: "no", comment: "no", review: "yes", reviewComment: "yes", plain: "no"}},
+		{"a reader", world.Watcher, "", map[subject]string{pull: "no", comment: "no", review: "no", reviewComment: "no", plain: "no"}},
+		{"locked", "reactor", `{"actor":"owen","type":"issue_locked","payload":{"repo":"acme/shop","number":1}}`, map[subject]string{
+			pull: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation", comment: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation",
+			review: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation", reviewComment: "not implemented: Mutation.addReaction with an App's installation token on a locked conversation",
+		}},
+		{"archived", "reactor", `{"actor":"owen","type":"repo_archived","payload":{"repo":"acme/shop"}}`, map[subject]string{pull: "no", comment: "no", review: "no", reviewComment: "no"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f, apps := newAppWriters(t)
+			f.append(filer)
+			f.append(reactor)
+			repo := obj(obj(f.ask(world.Owner, q).Data)["repository"])
+			pr := obj(repo["pullRequest"])
+			rv := obj(arr(obj(pr["reviews"])["nodes"])[0])
+			nodes := map[subject]string{
+				plain: str(obj(repo["issue"])["id"]), pull: str(pr["id"]), comment: str(obj(arr(obj(pr["comments"])["nodes"])[0])["id"]),
+				review: str(rv["id"]), reviewComment: str(obj(arr(obj(rv["comments"])["nodes"])[0])["id"]),
+			}
+			if c.then != "" {
+				f.append(c.then)
+			}
+			token := "token:" + c.token + "-token"
+			if c.token == world.Gate || c.token == world.Watcher {
+				token = "token:" + apps.Token(c.token, world.Org, apptest.Ask{}).Token
+			}
+			for s, want := range c.want {
+				reactAsApp(t, f, token, c.token, s.name, s.typ, nodes[s], want, c.token == "filer" && s == pull)
+			}
+		})
+	}
+}
+
+// reactAsApp asks an App's viewerCanReact of a node and then reacts, which
+// both answer as want: an accepted reaction is the bot's, the same again
+// appends nothing, and it is taken back. unread says the token reacts to
+// what it can't read, so can't ask: with issues alone, a pull request.
+func reactAsApp(t *testing.T, f *fixture, token, slug, name, typ, id, want string, unread bool) {
+	t.Helper()
+	asked := f.ask(token, fmt.Sprintf(`{ node(id: %q) { ... on %s { viewerCanReact } } }`, id, typ))
+	said := commentOutcome(t, asked, obj(obj(asked.Data)["node"])["viewerCanReact"] == true)
+	var tried reply
+	evs := twintest.Appended(t, f.tw, func() {
+		tried = f.ask(token, fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: EYES}) { reaction { content user { login } } } }`, id))
+	})
+	did := commentOutcome(t, tried, true)
+	if unread {
+		said = did
+	}
+	if said != did || did != want {
+		t.Errorf("%s: viewerCanReact says %q, addReaction did %q, want %q", name, said, did, want)
+	}
+	if did != "yes" {
+		if len(evs) != 0 {
+			t.Errorf("%s: a refusal appended %+v", name, evs)
+		}
+		return
+	}
+	// The bot's, which Reaction.user, a User, can't hold; its group's reactors can.
+	read := f.ask(world.Owner, fmt.Sprintf(`{ node(id: %q) { ... on Reactable { reactionGroups { reactors(first: 1) { nodes { __typename ... on Bot { login } } } } } } }`, id))
+	groups := arr(obj(obj(read.Data)["node"])["reactionGroups"])
+	if len(evs) != 1 || evs[0].Actor != slug+"[bot]" || obj(obj(obj(tried.Data)["addReaction"])["reaction"])["user"] != nil ||
+		len(groups) != 8 || jsonString(t, obj(groups[7])["reactors"]) != `{"nodes":[{"__typename":"Bot","login":"`+slug+`"}]}` {
+		t.Errorf("%s: appended %+v, answered %s, read %s", name, evs, tried.Raw, read.Raw)
+	}
+	twintest.WantNothingAppended(t, f.tw, func() {
+		if again := f.ask(token, fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: EYES}) { clientMutationId } }`, id)); again.Errors != nil {
+			t.Errorf("%s again: %s", name, again.Raw)
+		}
+	})
+	if back := f.ask(token, fmt.Sprintf(`mutation { removeReaction(input: {subjectId: %q, content: EYES}) { reaction { content } } }`, id)); back.Errors != nil {
+		t.Errorf("%s taken back: %s", name, back.Raw)
+	}
+}

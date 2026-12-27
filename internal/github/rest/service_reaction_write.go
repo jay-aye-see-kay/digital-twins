@@ -39,6 +39,9 @@ const (
 	opReactionsCreateForIssue        = "reactions/create-for-issue"
 	opReactionsCreateForIssueComment = "reactions/create-for-issue-comment"
 	opReactionsCreateForReviewCmt    = "reactions/create-for-pull-request-review-comment"
+	opReactionsDeleteForIssue        = "reactions/delete-for-issue"
+	opReactionsDeleteForIssueComment = "reactions/delete-for-issue-comment"
+	opReactionsDeleteForReviewCmt    = "reactions/delete-for-pull-request-comment"
 )
 
 // reactionContents are the eight emoji in the order GitHub's schema error
@@ -157,19 +160,28 @@ func (s *service) reactionIssue(ctx context.Context, x *exchange, v auth.Viewer,
 
 // lockedReaction names what the twin doesn't answer: GitHub's docs say that
 // "reactions and votes in a locked conversation are disabled for all users"
-// (Locking conversations, read 2026-12-27), and nothing shows the status or
+// (Locking conversations, read 2026-12-28), and nothing shows the status or
 // the words of the refusal, for a reader or for someone with write.
 const lockedReaction = "a reaction made or taken back in a locked conversation (GitHub's docs: reactions are disabled there for all users)"
 
 // reactable is the checks before a reaction write on an issue: 410 for a
-// plain issue's where issues are off, 403 for an archived repository, the
-// installation's (believed, as the issue writes'), and not implemented in a
-// locked conversation (lockedReaction).
+// plain issue's where issues are off, 403 for an archived repository, and
+// not implemented in a locked conversation (lockedReaction). An App's token,
+// whose grant and reach installationGate has checked, reacts on a pull
+// request alone: on a plain issue it is not implemented, as its comment
+// there, and in a locked conversation in an App's own words
+// (docs/app-writers.md#reactions; believed).
 func (x *exchange) reactable(ctx context.Context, is prproj.Issue) error {
 	if err := x.issueWritable(is.Repository, is.Pull == nil); err != nil {
 		return err
 	}
 	if err := x.plainIssueWriteHidden(ctx, is); err != nil {
+		return err
+	}
+	if x.cred.Installation != nil && is.Pull == nil {
+		return x.notImplemented("a reaction on a plain issue by an App's installation token")
+	}
+	if err := x.appWrite("", is.Locked); err != nil {
 		return err
 	}
 	if is.Locked {

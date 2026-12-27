@@ -29,7 +29,7 @@ The owner asked for reactions to be driven over HTTP as a client would, and comp
 
 ## Outcome
 
-Done 2026-12-27, offline: no capture was possible, so everything new is documented or believed, with its source in [the domain doc](../../docs/domain-issues.md#what-was-checked-of-reactions).
+Done 2026-12-28, offline: no capture was possible, so everything new is documented or believed, with its source in [the domain doc](../../docs/domain-issues.md#what-was-checked-of-reactions).
 
 **The audit.** The built twin on the base world, driven with curl as a client does: every REST reaction operation it serves, on a plain issue, a pull request, their comments and a review comment, in both orders of create and delete, as a writer, a member who reads, an outsider, the owner, an anonymous caller and an App's token; `addReaction` and `removeReaction` on all five reactables; the lists with `content`, `per_page` and `Link`; `reactions`, `reactionGroups`, `reactors`, `viewerHasReacted` and `viewerCanReact`; the rollup on every REST body that GitHub's description gives one; `updated_at` before and after; the events feed and the event type table for a delivery. Compared with the pinned REST description (the fifteen `reactions/*` operations it has, its 276 webhooks) and the GraphQL schema.
 

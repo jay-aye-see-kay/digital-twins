@@ -289,8 +289,11 @@ var mutationWrites = map[string]mutationWrite{ //nolint:gochecknoglobals // a co
 	"addAssigneesToAssignable":      {auth.BotUnmodelled, issuesOrPullsWrite},
 	"removeAssigneesFromAssignable": {auth.BotUnmodelled, issuesOrPullsWrite},
 	"replaceActorsForAssignable":    {auth.BotUnmodelled, issuesOrPullsWrite},
-	"addReaction":                   {auth.BotUnmodelled, issuesOrPullsWrite},
-	"removeReaction":                {auth.BotUnmodelled, issuesOrPullsWrite},
+	// An App reacts on a pull request (card 353): issues for the pull request
+	// and its conversation comments, pull_requests for a review and a review
+	// comment, which appMayReact tells apart.
+	addReaction:      {auth.BotAllowed, issuesOrPullsWrite},
+	"removeReaction": {auth.BotAllowed, issuesOrPullsWrite},
 	// Card 097: sub-issues, dependencies and pins, as REST's rows for
 	// the same writes (a plain issue's: issues=write).
 	"addSubIssue":          {auth.BotUnmodelled, issuesWrite},

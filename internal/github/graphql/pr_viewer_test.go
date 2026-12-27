@@ -227,7 +227,7 @@ func askAndTry(t *testing.T, f *fixture, viewer string, ids pullViewerIDs, c ask
 // which acme/api doesn't allow; the bot is NOT_IMPLEMENTED throughout, but
 // for subscribing, which an App's token can't, and the writes to reviews,
 // review comments and threads, a merge and an update of the branch, open to
-// Apps, which this one lacks the permission for.
+// Apps, and a reaction (card 353), which this one lacks the permission for.
 func TestPullViewerCanAskThenTry(t *testing.T) { //nolint:tparallel // sweepPullViewer's group waits for its parallel personas, then reads their outcomes
 	t.Parallel()
 	got := sweepPullViewer(t, "")
@@ -235,7 +235,7 @@ func TestPullViewerCanAskThenTry(t *testing.T) { //nolint:tparallel // sweepPull
 		var yes int
 		for login, o := range by {
 			switch {
-			case login == world.AppBot && (strings.HasPrefix(key, "PullRequestReview") && !strings.Contains(key, ".viewerCanReact@") ||
+			case login == world.AppBot && (strings.HasPrefix(key, "PullRequestReview") || strings.HasPrefix(key, "PullRequest.viewerCanReact@") ||
 				strings.HasPrefix(key, "PullRequest.viewerCanMergeAsAdmin@") || strings.HasPrefix(key, "PullRequest.viewerCanUpdateBranch@")):
 				if o.ni || o.asked { // it only reads: TestAppReviewViewerCan, TestAppThreadViewerCan and TestAppMergeViewerCan have the Apps that write
 					t.Errorf("%s: the bot's answer isn't false: %+v", key, o)
