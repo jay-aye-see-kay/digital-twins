@@ -60,12 +60,12 @@ func TestIssueViewerCan(t *testing.T) {
 	if r := f.ask("", `{ repository(owner: "acme", name: "api") { issue(number: 14) { viewerCanUpdate } } }`); r.Status != 403 || !strings.Contains(r.Raw, "API rate limit exceeded") {
 		t.Errorf("an anonymous ask: %d %s", r.Status, r.Raw)
 	}
-	// A locked conversation takes reactions from write only, as comments.
+	// A locked conversation takes reactions from nobody (documented, card 352).
 	f.append(`{"actor":"` + world.Owner + `","type":"issue_locked","payload":{"repo":"acme/api","number":14,"reason":"too heated"}}`)
 	f.ask(world.Erin, `{ repository(owner: "acme", name: "api") { issue(number: 14) { viewerCanReact } } }`).
 		want(t, `{"repository":{"issue":{"viewerCanReact":false}}}`)
 	f.ask(world.Alice, `{ repository(owner: "acme", name: "api") { issue(number: 14) { viewerCanReact } } }`).
-		want(t, `{"repository":{"issue":{"viewerCanReact":true}}}`)
+		want(t, `{"repository":{"issue":{"viewerCanReact":false}}}`)
 }
 
 // TestIssueViewerSubscription (card 101): the thread subscription the

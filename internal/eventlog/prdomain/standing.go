@@ -46,12 +46,18 @@ func (s Standing) Lock() bool { return s.writable() && s.Perm.AtLeast(orgdomain.
 // refused as for an issue they can't see; issues-graphql 166 and 167).
 func (s Standing) Delete() bool { return s.writable() && s.Perm.AtLeast(orgdomain.Admin) }
 
-// Comment is the rule for adding to the conversation, a comment or a
-// reaction: anyone signed in, unless the repository is archived or the
-// conversation is locked and the viewer lacks write (captured: charlie's
-// comment on a locked issue was refused, bravo's accepted; issues-rest 077
-// and 078). A reaction on a locked conversation is believed to follow a
-// comment.
+// Comment is the rule for adding a comment to the conversation: anyone
+// signed in, unless the repository is archived or the conversation is locked
+// and the viewer lacks write (captured: charlie's comment on a locked issue
+// was refused, bravo's accepted; issues-rest 077 and 078).
 func (s Standing) Comment() bool {
 	return s.writable() && (!s.Locked || s.Perm.AtLeast(orgdomain.Write))
 }
+
+// React is the rule for a reaction: anyone signed in, unless the repository
+// is archived or the conversation is locked, for whoever it is (documented:
+// "Reactions and votes in a locked conversation are disabled for all users",
+// GitHub's "Locking conversations", read 2026-12-27; no capture). The causes
+// don't check the lock: what GitHub answers isn't known, so the APIs refuse
+// the write by name before it is appended (card 352).
+func (s Standing) React() bool { return s.writable() && !s.Locked }

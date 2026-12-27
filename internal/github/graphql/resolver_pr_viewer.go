@@ -142,20 +142,13 @@ func cannotUpdate(ok bool, k pullStanding) []model.CommentCannotUpdateReason {
 
 // canReact is whether the viewer may react to something on the pull
 // request: anyone signed in who can read it, outside an archived
-// repository. A locked conversation, for a viewer without write, is not
-// implemented: the twin's reaction write takes it (the domain doesn't check
-// the lock), while GitHub's rule for comments would refuse it.
+// repository and a locked conversation (prdomain.Standing.React:
+// documented, card 352).
 func (k pullStanding) canReact(ctx context.Context) (bool, error) {
 	if err := k.gate(ctx); err != nil {
 		return false, err
 	}
-	if !k.writable() {
-		return false, nil
-	}
-	if k.Locked && !k.write() {
-		return false, viewerNI(ctx, "in a locked conversation for a viewer without write (the twin's reaction write ignores the lock)")
-	}
-	return true, nil
+	return k.React(), nil
 }
 
 // ViewerDidAuthor says the viewer opened the pull request.
