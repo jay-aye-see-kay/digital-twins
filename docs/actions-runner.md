@@ -31,7 +31,7 @@ sequenceDiagram
 | A tag pushed with git starts the runs of the files `on: push: tags:` | GitHub's | [Built](actions.md#what-a-workflow-file-starts) |
 | `github.ref`, `ref_name`, `ref_type` of a tag | GitHub's | [Built](actions.md#what-the-twin-knows-of-a-run) |
 | The job's token, by its `permissions` | GitHub's | [Built](actions.md#job-tokens) |
-| Handing a runner its job: the contexts and the token | GitHub's, by a protocol of its own | The token is built; [the contexts are the next card's](#what-the-twin-still-owes) |
+| Handing a runner its job: the contexts and the token | GitHub's, by a protocol of its own | [Built](actions.md#handing-a-job-to-a-runner), in the twin's own way |
 | Releases and their assets, over the API, with `contents: write` | GitHub's | Another card's, being built beside this |
 | Taking the job, checking out, running each step, reporting | The runner's | **Nothing did it** |
 | The run's end, its checks, the webhooks | GitHub's | Built |
@@ -101,9 +101,9 @@ The one stand-in, for `actions/checkout`, is there because nearly every workflow
 
 So `softprops/action-gh-release` and its like are refused by name until node actions are built, and a world has a mirror of them. A release workflow that works today uses `gh release create`, or the REST calls.
 
-### What the twin still owes
+### What the twin hands a runner
 
-GitHub hands a runner its job with the contexts worked out: `github`, `needs`, `matrix`, `strategy`, `inputs`. The twin works them out to plan a run, and keeps none. A runner that worked them out again would be a second implementation of GitHub's rules, outside the twin. So the twin gives them, in its own way, as it gives [the token](actions.md#job-tokens): `GET /_twin/actions/job`, which the next card builds.
+GitHub hands a runner its job with the contexts worked out: `github`, `needs`, `matrix`, `strategy`, `inputs`. The twin works them out to plan a run, and keeps none. A runner that worked them out again would be a second implementation of GitHub's rules, outside the twin. So the twin gives them, in its own way, as it gives [the token](actions.md#job-tokens): [`GET /_twin/actions/job`](actions.md#handing-a-job-to-a-runner).
 
 ## For the owner
 
