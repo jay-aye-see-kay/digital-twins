@@ -162,6 +162,13 @@ type Cloner interface {
 	CloneClock() Clock
 }
 
+// Holder is a Clock that moves by itself and can be held, which AppendBatch does to do
+// again what it rehearsed.
+type Holder interface {
+	// Hold keeps the clock, and its clones, at the present second until release.
+	Hold() (release func())
+}
+
 // MovableClock is a Clock the harness can move. Log.SetClock and
 // Log.AdvanceClock use it, and release what became due.
 type MovableClock interface {

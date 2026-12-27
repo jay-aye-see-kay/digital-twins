@@ -72,6 +72,7 @@ type Clock struct {
 	step time.Duration
 	now  time.Time        // Manual and Step: the current time. Wall: the last time read.
 	wall func() time.Time // Wall only: the source of real time.
+	held bool             // Wall only: it stays at now (Hold).
 }
 
 // NewManual returns a clock at start that moves only when the harness sets it.
@@ -124,12 +125,24 @@ func (c *Clock) StepSize() time.Duration { return c.step }
 // manual or step clock is unchanged by reading it; a wall clock remembers its
 // latest reading, so that a system clock corrected backwards can't move it back.
 func (c *Clock) Now() time.Time {
-	if c.mode == Wall {
+	if c.mode == Wall && !c.held {
 		if t := c.wall().UTC().Truncate(time.Second); t.After(c.now) {
 			c.now = t
 		}
 	}
 	return c.now
+}
+
+// Hold keeps a wall clock, and a copy made meanwhile, at the present second until release:
+// what is done as one is done at one time (eventlog.Log.AppendBatch). A clock that is held
+// already stays so until who held it first lets go, and one of the other modes stands still anyway.
+func (c *Clock) Hold() (release func()) {
+	if c.mode != Wall || c.held {
+		return func() {}
+	}
+	c.Now()
+	c.held = true
+	return func() { c.held = false }
 }
 
 // Advance moves a Step clock on by its step. It is what the event log calls
