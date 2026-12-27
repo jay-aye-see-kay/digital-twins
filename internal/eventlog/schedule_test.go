@@ -11,6 +11,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 // The real clock satisfies the log's Clock.
@@ -632,5 +633,59 @@ func TestScheduledReplayIsDeterministic(t *testing.T) {
 	}
 	if a, b := run(), run(); a != b {
 		t.Errorf("two runs differ:\n%s\n%s", a, b)
+	}
+}
+
+// TestTheScheduleIsInOrder: events scheduled in any order, one by one and in batches, some
+// refused, between moves of the clock that release some, wait in the order of their times,
+// and in the order they came where those are the same.
+func TestTheScheduleIsInOrder(t *testing.T) {
+	t.Parallel()
+	r := rng.New(1)
+	clk, err := clock.NewManual(start())
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := eventlog.New(clk, noteFactory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want, released []eventlog.Event
+	for n := range 600 {
+		drafts := make([]eventlog.Draft, 1+r.IntN(4))
+		refused := false
+		for i := range drafts {
+			drafts[i] = eventlog.Draft{Actor: "a", At: clk.Now().Add(time.Duration(1+r.IntN(40)) * time.Second), Payload: note{Text: fmt.Sprintf("%d.%d", n, i)}}
+			if r.IntN(12) == 0 {
+				drafts[i].Payload, refused = note{Text: "banned"}, true
+			}
+		}
+		if len(drafts) == 1 {
+			_, err = l.Append(drafts[0])
+		} else {
+			_, _, err = l.AppendBatch(drafts)
+		}
+		if (err != nil) != refused {
+			t.Fatalf("round %d: %v", n, err)
+		}
+		if !refused {
+			for _, d := range drafts {
+				want = append(want, eventlog.Event{At: d.At, Actor: d.Actor, Payload: d.Payload})
+			}
+			slices.SortStableFunc(want, func(a, b eventlog.Event) int { return a.At.Compare(b.At) })
+		}
+		if r.IntN(3) == 0 {
+			if _, err := l.AdvanceClock(time.Duration(r.IntN(15)) * time.Second); err != nil {
+				t.Fatal(err)
+			}
+			for len(want) > 0 && !want[0].At.After(clk.Now()) {
+				want[0].Seq = int64(len(released) + 1)
+				released, want = append(released, want[0]), want[1:]
+			}
+		}
+		pending, dropped, own := l.Counts()
+		if !slices.Equal(l.Pending(), want) || !slices.Equal(l.Events(), released) || pending != len(want) || dropped+own != 0 {
+			t.Fatalf("round %d: %d wait and %d are recorded, want\n%v\nand %d:\n%v", n, pending, l.Len(), want, len(released), l.Pending())
+		}
 	}
 }

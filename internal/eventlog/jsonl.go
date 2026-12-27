@@ -56,7 +56,7 @@ type wire struct {
 // their world back. Any of its scheduled events may then be dropped, if that can't be
 // told.
 func (l *Log) Save(w io.Writer) error {
-	var refused map[int]error
+	var refused []error
 	unknown := false
 	if n := len(l.scheduled); n > 0 {
 		var err error
@@ -104,7 +104,7 @@ func (l *Log) Save(w io.Writer) error {
 }
 
 // foreseen is the dry run of all that is scheduled, n events, for who saves them.
-func (l *Log) foreseen(n int) (refused map[int]error, err error) {
+func (l *Log) foreseen(n int) (refused []error, err error) {
 	defer l.guard(&err)
 	if l.halfDone() {
 		return nil, l.fatal
