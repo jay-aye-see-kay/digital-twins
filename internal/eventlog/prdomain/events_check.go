@@ -294,6 +294,10 @@ type checkRun struct {
 	// was told to stop, by a cancelled run or by a failure in its matrix.
 	job               int
 	started, stopping time.Time
+	// maker is the place of the job that made this check run with its token, 0 for a job
+	// itself and for another App's, and replaced that its run runs that job again.
+	maker    int
+	replaced bool
 	// queued is when it was, after it was pending perhaps. entered is that it came into its
 	// concurrency group, and superseded that another there is to end it.
 	queued              time.Time
@@ -572,6 +576,9 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	run := &checkRun{
 		app: k.app, suite: suite, name: p.Name, status: status,
 		conclusion: p.Conclusion, created: ev.At, queued: ev.At, actions: p.Actions, job: p.Job,
+	}
+	if maker := cs.runs[ev.Job]; maker != nil {
+		run.maker = maker.job
 	}
 	cs.runs[ev.Seq] = run
 	cs.names[nameKey{suite, p.Name}]++

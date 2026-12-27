@@ -433,7 +433,10 @@ func (s *service) AppsCreateInstallationAccessToken(ctx context.Context, req oas
 			return nil, unprocessable(msgTokenPermissions)()
 		}
 	}
-	token := s.newToken()
+	token, err := s.random.Token(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("a new token: %w", err)
+	}
 	expires := s.clock.Now().Add(installationTokenLife).Truncate(time.Second)
 	bot := a.Slug + orgdomain.BotSuffix
 	issued := orgdomain.TokenIssued{Token: token, Login: bot, Installation: in.ID, Repositories: repos, Permissions: perms, ExpiresAt: &expires}
@@ -504,10 +507,6 @@ func (s *service) tokenAsk(ctx context.Context, x *exchange, in orgproj.Installa
 	}
 	return repos, perms, nil
 }
-
-// newToken draws an installation token from the twin's seeded source, so a
-// run replays exactly from its seed and requests.
-func (s *service) newToken() string { return orgdomain.NewToken(s.random.IntN) }
 
 // tokenBody is the 201 of a token made: read back as the token's credential.
 func (s *service) tokenBody(ctx context.Context, x *exchange, bot, token string) (oas.AppsCreateInstallationAccessTokenRes, error) {

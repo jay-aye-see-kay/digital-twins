@@ -180,12 +180,12 @@ func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (m
 	_, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) {
 		var suite int64
 		var j prdomain.PlannedJob
-		var labels, needs string
+		var raw, labels, needs string
 		var permissions, group sql.NullString
-		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.If, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes, &permissions, &j.MaxParallel, &group); err != nil {
+		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &raw, &labels, &needs, &j.When, &j.If, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes, &permissions, &j.MaxParallel, &group); err != nil {
 			return struct{}{}, scanErr(err)
 		}
-		err := errors.Join(unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
+		err := errors.Join(unmarshalList(raw, &j.MatrixLabels), unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
 		var groupErr error
 		j.Concurrency, groupErr = scanConcurrency(group)
 		err = errors.Join(err, groupErr)
@@ -194,7 +194,7 @@ func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (m
 		}
 		out[suite] = append(out[suite], j)
 		return struct{}{}, err
-	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency FROM workflow_plan_jobs
+	}, `SELECT suite_id, job_key, name, matrix_name, matrix_labels, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency FROM workflow_plan_jobs
 		WHERE suite_id IN `+inList+` ORDER BY suite_id, pos`, idList(suites))
 	return out, err
 }
@@ -228,8 +228,8 @@ type Job struct {
 	// earlier one did.
 	Attempt int
 	Copied  bool
-	// Labels are what it runs on, from its run's plan. They are nil if what GitHub
-	// shows isn't known (prdomain.Plan.LabelsOf), and empty if it has none.
+	// Labels are what it runs on, from its run's plan (prdomain.Plan.LabelsOf): empty if it
+	// has none.
 	Labels []string
 	// Runner is nil until a report starts it.
 	Runner *prdomain.JobRunner
@@ -291,9 +291,7 @@ func (e *env) workflowJobs(ctx context.Context, suite int64, checks []CheckRun) 
 		}
 		j := at[check]
 		j.HeadBranch, j.Attempt, j.Copied = optional(branch), attempt, copied
-		if labels, ok := run.Plan.LabelsOf(place, j.Name); ok {
-			j.Labels = append([]string{}, labels...)
-		}
+		j.Labels = append([]string{}, run.Plan.LabelsOf(place, j.Name)...)
 		if id.Valid {
 			j.Runner = &prdomain.JobRunner{ID: id.Int64, Name: name.String, GroupID: groupID.Int64, GroupName: group.String}
 		}

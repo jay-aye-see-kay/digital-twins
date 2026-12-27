@@ -63,7 +63,7 @@ Stop it, and start it again:
 
     go run ./cmd/github-twin -seed-file merged.jsonl
 
-The pull request is merged, by the same IDs and at the same time:
+The pull request is merged, by the same IDs and at the same time. The twin's clock starts at the last event; [to go on from where it was](server.md#a-saved-log), say so with `-clock-start`:
 
     curl -s -H 'Authorization: Bearer ada-token' localhost:8080/repos/initech/web/pulls/1
 

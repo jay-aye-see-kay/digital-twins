@@ -401,3 +401,22 @@ func TestRunsFollowed(t *testing.T) {
 	x.w.Do("alice", orgdomain.RepoDeleted{Repo: "acme/api"})
 	x.w.Check(t)
 }
+
+// TestLabelsOf: a matrix that is over before it was expanded has the labels as the file has
+// them, or if nobody told those what its jobs have in common. A job of its own has its own.
+func TestLabelsOf(t *testing.T) {
+	t.Parallel()
+	p := plan("a", "m/1: a", "m/2: a")
+	p[1].Labels, p[2].Labels = []string{"x64", "linux"}, []string{"mac", "x64"}
+	whole := p[1].MatrixName
+	if got := p.LabelsOf(2, whole); !slices.Equal(got, []string{"x64"}) {
+		t.Errorf("in common: %q", got)
+	}
+	p[1].MatrixLabels = []string{"${{ matrix.os }}", "x64"}
+	p[2].MatrixLabels = p[1].MatrixLabels
+	for name, want := range map[string][]string{whole: p[1].MatrixLabels, p[1].Name: {"x64", "linux"}} {
+		if got := p.LabelsOf(2, name); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}

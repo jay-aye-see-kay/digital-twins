@@ -362,7 +362,7 @@ func TestCheckWebhooksWithheld(t *testing.T) {
 	}{
 		{"a run born complete", func() {
 			run = h.run(h.token, fmt.Sprintf(`{"name":"review","head_sha":%q,"conclusion":"success"}`, h.tip(branch)))
-		}, slices.Concat(all("check_run created"), all("check_run completed W6"), all("check_suite completed"))},
+		}, slices.Concat(all("check_run created"), all("check_run completed"), all("check_suite completed"))},
 		{"completed again", func() { h.as(h.token, http.MethodPatch, checkRuns+"/"+run, `{"conclusion":"neutral"}`) },
 			slices.Concat(all("check_run completed W35"), all("check_suite completed W35"))},
 		{"a report on it", func() {
@@ -389,7 +389,7 @@ func TestCheckWebhooksWithheld(t *testing.T) {
 		}, all("check_run created")},
 		{"its job fails, and the one that needs it is skipped", func() {
 			tell(t, h.f, fmt.Sprintf(`{"actor":"github-actions[bot]","type":"check_run_updated","payload":{"repo":"acme/ledger","run":%d,"conclusion":"failure","runner":{"id":1,"name":"r","group_id":1,"group_name":"g"}}}`, h.f.twin.Status().Seq)) // the job made last
-		}, slices.Concat(all("check_run completed"), all("check_run created"), all("check_run completed W6"), all("check_suite completed"))},
+		}, slices.Concat(all("check_run completed"), all("check_run created"), all("check_run completed"), all("check_suite completed"))},
 	} {
 		if got := checkNames(h.told(step.do)); !slices.Equal(got, step.want) {
 			t.Errorf("%s: %q\nwant %q", step.name, got, step.want)

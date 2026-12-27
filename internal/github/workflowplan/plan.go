@@ -37,6 +37,9 @@ type Job struct {
 	Key        string `json:"key"`
 	Name       string `json:"name"`
 	MatrixName string `json:"matrix_name,omitempty"`
+	// MatrixLabels are the labels as the file has them, where they name the matrix, for a
+	// matrix that ends before it is expanded.
+	MatrixLabels []string `json:"matrix_labels,omitempty"`
 	// Matrix has the values of its matrix that are the job's, as GitHub writes them, by their
 	// names: `os`, and `os.name` for one inside another.
 	Matrix map[string]string `json:"matrix,omitempty"`
@@ -241,9 +244,15 @@ func (p *planner) job(j workflowfile.Job) []Job {
 		}
 		return nil
 	}
-	if never && !readsMatrix(j.RunsOn) {
-		// It is one job, and nothing of its matrix shows.
+	if readsMatrix(j.RunsOn) {
+		base.MatrixLabels = j.RunsOn.Labels
+	}
+	if never { // it is one job, and its matrix shows as the file has it
 		base.Name = base.MatrixName
+		if base.MatrixLabels != nil && j.RunsOn.Group == "" {
+			base.Labels = base.MatrixLabels
+			return []Job{base}
+		}
 		base.Labels, ok = p.labels(at+".runs-on", j.RunsOn, e)
 		if !ok {
 			return nil

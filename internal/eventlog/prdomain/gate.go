@@ -91,18 +91,21 @@ type GateReport struct {
 	// bot posted a status; "" for a status a user posted.
 	App   string
 	State GateState
-	// Older says the run is of a workflow run that isn't its workflow's newest on the
-	// commit. It meets no requirement and fails none: "required status checks only evaluate
-	// the latest check suite for each workflow" (documented). Like any that isn't required, it
-	// can leave the head unstable, as the rollup shows it still (believed).
+	// Older says the run is in the check suite of a workflow run that isn't its workflow's
+	// newest on the commit, a job of it or a check run that a job made with its token. It
+	// meets no requirement and fails none: "required status checks only evaluate the latest
+	// check suite for each workflow" (documented). Like any that isn't required, it can leave
+	// the head unstable, as the rollup shows it still (believed).
 	//
-	// So is a run for an event whose checks aren't evaluated for a pull request, whichever is
-	// the newest: one that was dispatched, say (EventsOfChecks).
+	// So is one of a run for an event whose checks aren't evaluated for a pull request,
+	// whichever is the newest: one that was dispatched, say (EventsOfChecks). And so is a
+	// check run whose job its run runs again, until that makes it anew (believed, A53).
 	Older bool
-	// Workflow and Suite are a GitHub Actions job's: its workflow's file and its run's
-	// suite, for WithMissing.
+	// Workflow and Suite are of what is in a workflow run's suite: its workflow's file and
+	// the suite, for WithMissing. ID is a check run's.
 	Workflow string
 	Suite    int64
+	ID       int64
 }
 
 // GateRequirement is a context a rule requires: App is the slug,
@@ -390,29 +393,34 @@ func (rs *repoState) reported(sha string, at time.Time) []GateReport {
 			newest[s.workflow] = max(newest[s.workflow], id)
 		}
 	}
-	report := func(suite int64, run *checkRun, older bool) {
+	report := func(suite, id int64) {
+		run := cs.runs[id]
 		status, conclusion := run.status, run.conclusion
-		workflow := ""
-		if run.job != 0 {
-			workflow = cs.suite[suite].workflow
-		}
+		workflow := cs.suite[suite].workflow
+		older := workflow != "" && (newest[workflow] != suite || run.replaced)
 		if status != CheckCompleted && run.staleAt(at) {
 			status, conclusion = CheckCompleted, ConclusionStale
 		}
-		out = append(out, GateReport{Context: run.name, Run: true, App: run.app, State: RunGateState(status, conclusion), Older: older, Workflow: workflow, Suite: suite})
+		out = append(out, GateReport{Context: run.name, Run: true, App: run.app, State: RunGateState(status, conclusion), Older: older, Workflow: workflow, Suite: suite, ID: id})
 	}
 	for suite, s := range cs.suite {
 		if s.sha != sha {
 			continue
 		}
-		seen := map[string]bool{}
+		// A job and a check run that a job made can share a name, and both are read.
+		type key struct {
+			name string
+			job  bool
+		}
+		seen := map[key]bool{}
 		for _, id := range slices.Backward(s.runs) {
 			run := cs.runs[id]
-			if seen[run.name] || run.job != 0 && s.jobs[run.job] != id { // of an attempt before
+			k := key{run.name, run.job != 0}
+			if seen[k] || k.job && s.jobs[run.job] != id { // of an attempt before
 				continue
 			}
-			seen[run.name] = true
-			report(suite, run, run.job != 0 && newest[s.workflow] != suite)
+			seen[k] = true
+			report(suite, id)
 		}
 	}
 	return out

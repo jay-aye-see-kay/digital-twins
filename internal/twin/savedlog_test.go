@@ -2,12 +2,15 @@ package twin_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -22,6 +25,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -41,6 +45,7 @@ func savedWorld(t *testing.T, start time.Time, hook string) (seed []byte, sha st
 	}
 	acme := w.Org("acme", "alice")
 	acme.Member("bob")
+	acme.App("ci", "CI").Install(map[string]string{"checks": "write"})
 	for _, name := range []string{"api", "queued", "checked"} {
 		acme.Repo(name).AutoInit().Collaborator("bob", orgdomain.Write)
 		repo := w.Repo("acme/" + name).By("alice")
@@ -182,6 +187,42 @@ func aRule(r *rng.Source) eventlog.Payload {
 	return runners.Scripted[prdomain.JobOutcome]{Rule: rule}
 }
 
+// mintTokens has the twin draw the token of an App's installation, as an App's request does,
+// and one of each job that runs and has none, as a runner's does.
+func mintTokens(ctx context.Context, tw *twin.Twin) ([]string, error) {
+	var minted []string
+	if err := tw.Exclusive(func() error {
+		token, err := tw.Draws().Token(ctx)
+		if err != nil {
+			return err //nolint:wrapcheck // for the test to see
+		}
+		minted = append(minted, token)
+		_, err = tw.Writer().Append(orgproj.Credential{Viewer: eventlog.HarnessActor}, orgdomain.TokenIssued{Token: token, Login: "ci[bot]"})
+		return err //nolint:wrapcheck // as above
+	}); err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
+	running := map[int64]bool{}
+	for _, ev := range tw.EventsAfter(0) {
+		if job, ok := ev.Payload.(prdomain.CheckRunUpdated); ok {
+			running[job.Run] = job.Status == prdomain.CheckInProgress
+		}
+	}
+	for _, job := range slices.Sorted(maps.Keys(running)) {
+		if !running[job] {
+			continue
+		}
+		g, _, err := tw.JobToken(ctx, job, "")
+		switch {
+		case err == nil:
+			minted = append(minted, g.Token)
+		case !errors.Is(err, prdomain.ErrJobNotRunning) && !errors.Is(err, eventlog.ErrExists):
+			return nil, err //nolint:wrapcheck // as above
+		}
+	}
+	return minted, nil
+}
+
 // TestASavedLogLoads is the property over what GitHub's twin makes itself too: merges
 // (auto-merge), workflow runs started from files, the queueing of their jobs, the landing and timing out of merge groups, the
 // limits of a workflow run, what runner rules have reported, and, in a run more, attempts at webhook deliveries.
@@ -204,7 +245,7 @@ func TestASavedLogLoads(t *testing.T) {
 			if err != nil {
 				return controltest.Running{}, fmt.Errorf("new: %w", err)
 			}
-			return controltest.Running{Shell: tw.Shell}, nil
+			return controltest.Running{Shell: tw.Shell, Mint: func() ([]string, error) { return mintTokens(t.Context(), tw) }}, nil
 		},
 		Next: h.next,
 	}
@@ -223,7 +264,7 @@ func TestASavedLogLoads(t *testing.T) {
 		return controltest.Running{Shell: tw.Shell, Work: func() error {
 			_, err := tw.Deliver(t.Context(), twin.DeliverOptions{})
 			return err //nolint:wrapcheck // for the test to see
-		}}, nil
+		}, Mint: func() ([]string, error) { return mintTokens(t.Context(), tw) }}, nil
 	}
 	property.Test(t)
 	for _, typ := range []eventlog.Type{

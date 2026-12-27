@@ -56,18 +56,25 @@ func (p WorkflowRunsSet) apply(d *Domain, ev eventlog.Event) {
 		d.repos[fold(p.Repo)].startsRuns = &p.Start
 	}
 	if !p.Start && d.dismissRuns != nil {
-		d.dismissRuns(ev, "", 0, "")
+		d.dismissRuns(ev, WorkflowRunsDismissed{})
 	}
 }
 
 // WorkflowRunsDismissed is the harness saying that workflow runs which the twin couldn't
 // start (docs/actions.md#a-run-that-isnt-started) don't matter to it: nothing says any more
 // that they are missing, and no merge waits for them. They are a repository's, of the event
-// with the sequence Seq unless that is 0, and of the workflow file Path unless it is "".
+// with the sequence Seq unless that is 0, of the workflow file Path unless it is "", and
+// those that weren't started for the reason of the name Reason, and for no other, unless it
+// is "".
+//
+// Standing true is of those to come too, for a Path or a Reason, until the same with
+// Standing false ends it.
 type WorkflowRunsDismissed struct {
-	Repo string `json:"repo"`
-	Seq  int64  `json:"seq,omitempty"`
-	Path string `json:"path,omitempty"`
+	Repo     string `json:"repo"`
+	Seq      int64  `json:"seq,omitempty"`
+	Path     string `json:"path,omitempty"`
+	Reason   string `json:"reason,omitempty"`
+	Standing *bool  `json:"standing,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -83,23 +90,26 @@ func (p WorkflowRunsDismissed) check(d *Domain, ev eventlog.Event) error {
 	if _, err := d.repo(p.Repo); err != nil {
 		return err
 	}
-	if d.notStarted != nil && d.notStarted(p.Repo, p.Seq, p.Path) == 0 {
-		return fmt.Errorf("%w: a workflow run of %s that wasn't started, of event %d (0 for any) and file %q (none for any)", eventlog.ErrReference, p.Repo, p.Seq, p.Path)
+	if p.Standing != nil && (p.Seq != 0 || p.Path == "" && p.Reason == "") {
+		return fmt.Errorf("%w: a standing dismissal is of a path, a reason or both, and of no event: to have a repository start no runs at all, say so with a %s", eventlog.ErrInvalid, TypeWorkflowRunsSet)
 	}
-	return nil
+	if d.notStarted == nil {
+		return nil
+	}
+	return d.notStarted(p)
 }
 
 func (p WorkflowRunsDismissed) apply(d *Domain, ev eventlog.Event) {
 	if d.dismissRuns != nil {
-		d.dismissRuns(ev, p.Repo, p.Seq, p.Path)
+		d.dismissRuns(ev, p)
 	}
 }
 
 // KnowRunsNotStarted gives the domain what it asks of the workflow runs that couldn't be
-// started, which the pull request domain keeps: how many a dismissal is of, and to forget
-// them. repo "" is every repository that starts none any more.
-func (d *Domain) KnowRunsNotStarted(count func(repo string, seq int64, path string) int, dismiss func(ev eventlog.Event, repo string, seq int64, path string)) {
-	d.notStarted, d.dismissRuns = count, dismiss
+// started, which the pull request domain keeps: whether there is what a dismissal is of, and
+// to forget them. One without a repository is of every one that starts none any more.
+func (d *Domain) KnowRunsNotStarted(check func(p WorkflowRunsDismissed) error, dismiss func(ev eventlog.Event, p WorkflowRunsDismissed)) {
+	d.notStarted, d.dismissRuns = check, dismiss
 }
 
 // StartsRuns says whether the twin starts workflow runs in a repository by itself.

@@ -646,7 +646,7 @@ Has `start` (true or false). May have `repo`.
 
 The harness saying that workflow runs which the twin couldn't start (docs/actions.md#a-run-that-isnt-started) don't matter to it: nothing says any more that they are missing, and no merge waits for them. ([source](../internal/eventlog/orgdomain/events_workflow_runs.go))
 
-Has `repo`. May have `seq` (a number), `path`.
+Has `repo`. May have `seq` (a number), `path`, `reason`, `standing` (true or false).
 
 ## Git, issues, pull requests, checks and Actions
 
@@ -1684,7 +1684,7 @@ May have `name`, `email`, `date` (a time).
 
 A job of a workflow run, as the run's request plans it.
 
-Has `key`, `name`. May have `matrix_name`, `matrix` (an object of texts), `labels` (a list), `needs` (a list), `when` (`"success"` or `"always"` or `"failure"` or `"not_cancelled"` or `"never"`), `if`, `continue_on_error` (true or false), `fail_fast` (true or false), `timeout_minutes` (a number), `max_parallel` (a number), `concurrency` ([Concurrency](#concurrency)), `permissions` (an object of texts).
+Has `key`, `name`. May have `matrix_name`, `matrix_labels` (a list), `matrix` (an object of texts), `labels` (a list), `needs` (a list), `when` (`"success"` or `"always"` or `"failure"` or `"not_cancelled"` or `"never"`), `if`, `continue_on_error` (true or false), `fail_fast` (true or false), `timeout_minutes` (a number), `max_parallel` (a number), `concurrency` ([Concurrency](#concurrency)), `permissions` (an object of texts).
 
 ### ProtectionRule
 

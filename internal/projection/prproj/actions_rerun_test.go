@@ -117,7 +117,83 @@ func TestNewestRunInQueue(t *testing.T) {
 	then("AWAITING_CHECKS")
 	newer.Job("ci").Succeeds()
 	then("MERGEABLE")
+	checkQueueStates(t, w, want)
+}
 
+// reporting is a job that may make check runs, which the test has it do (reports).
+func reporting() prdomain.PlannedJob {
+	return prdomain.PlannedJob{Key: "report", Permissions: map[string]string{"checks": "write"}}
+}
+
+// reports has the job of a run take its token, make the check "ci" with it, and end.
+func reports(run *story.WorkflowRunRef, repo, sha, token string, c prdomain.CheckConclusion) {
+	run.Job("report").Starts().Token(token).Does(prdomain.CheckRunCreated{Repo: repo, HeadSHA: sha, Name: "ci", Conclusion: c}).Succeeds()
+}
+
+// TestTokenCheckGate: the check run that a job makes with its token is read as the jobs of its
+// run are, by the domain and the projection alike: of the newest run of its workflow, and not
+// once its job is run again.
+func TestTokenCheckGate(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api")
+	api.By("alice").RequireChecks("main", false, prdomain.RequiredCheck{Context: "ci"})
+	sha := api.RefSHA("feature")
+	run := func(event string) *story.WorkflowRunRef {
+		return api.Workflow(ciFile, "CI").By("bob").PlansJobs(reporting(), prdomain.PlannedJob{Key: "other"}).Run(sha, event)
+	}
+	var older, newer *story.WorkflowRunRef
+	does := func(what func()) func(*story.World) { return func(*story.World) { what() } }
+	checkGateSteps(t, w, []gateStep{
+		{"a dispatched run's", does(func() {
+			r := run("workflow_dispatch")
+			reports(r, "acme/api", sha, "t1", prdomain.ConclusionSuccess)
+			r.Job("other").Succeeds()
+		}), prproj.MergeStateBlocked},
+		{"a push's", does(func() {
+			older = run("push")
+			reports(older, "acme/api", sha, "t2", prdomain.ConclusionSuccess)
+			older.Job("other").Succeeds()
+		}), prproj.MergeStateClean},
+		{"a newer run", does(func() { newer = run("pull_request") }), prproj.MergeStateBlocked},
+		{"whose own fails", does(func() {
+			reports(newer, "acme/api", sha, "t3", prdomain.ConclusionFailure)
+			newer.Job("other").Succeeds()
+		}), prproj.MergeStateBlocked},
+		{"its job is run again", does(func() { newer.RerunJob("bob", "report") }), prproj.MergeStateBlocked},
+		{"and makes it anew", does(func() { reports(newer, "acme/api", sha, "t4", prdomain.ConclusionSuccess) }), prproj.MergeStateClean},
+		{"another job is run again", does(func() { newer.RerunJob("bob", "other").Job("other").Succeeds() }), prproj.MergeStateClean},
+		{"all are", does(func() { newer.Rerun("bob"); newer.Job("other").Succeeds() }), prproj.MergeStateBlocked},
+		{"the newer is deleted", does(func() { newer.Job("report").Succeeds(); newer.Delete("alice") }), prproj.MergeStateClean},
+		{"and the older", does(func() { older.Delete("alice") }), prproj.MergeStateBlocked},
+	})
+}
+
+// TestTokenCheckInQueue: the same of a merge queue's group.
+func TestTokenCheckInQueue(t *testing.T) {
+	t.Parallel()
+	w, r := queueWorld()
+	r.By("alice").Ruleset("queue", queueRuleset(gitmodel.Squash, 2))
+	r.Queue("main").Enqueue(1)
+	group := domainQueue(t, w)[0].Group
+	ci := w.Repo(queueRepo).By("bob").Workflow(ciFile, "CI").PlansJobs(reporting()).On(prdomain.QueueBranch("main", 1, group.Parent))
+	want := map[int]string{}
+	then := func(state string) { want[len(mustEvents(t, w))] = "#1 on main " + state }
+	reports(ci.RunTitled(group.Commit, "workflow_dispatch", "By hand"), queueRepo, group.Commit, "t1", prdomain.ConclusionSuccess)
+	then("AWAITING_CHECKS")
+	reports(ci.RunTitled(group.Commit, "merge_group", "Merge #1"), queueRepo, group.Commit, "t2", prdomain.ConclusionSuccess)
+	then("MERGEABLE")
+	newer := ci.RunTitled(group.Commit, "merge_group", "Merge #1")
+	then("AWAITING_CHECKS")
+	reports(newer, queueRepo, group.Commit, "t3", prdomain.ConclusionSuccess)
+	then("MERGEABLE")
+	checkQueueStates(t, w, want)
+}
+
+// checkQueueStates replays a story and compares the queue's first entry after some of its
+// events, by how many there are.
+func checkQueueStates(t *testing.T, w *story.World, want map[int]string) {
+	t.Helper()
 	tw := newTwin(t)
 	moved := tw.movesQueues()
 	tw.replay(mustEvents(t, w), func(i int, ev eventlog.Event) {
@@ -146,17 +222,7 @@ func TestRerunInQueue(t *testing.T) {
 	want[len(mustEvents(t, w))-1], want[len(mustEvents(t, w))] = "#1 on main AWAITING_CHECKS", "#1 on main AWAITING_CHECKS"
 	run.Job("ci").Succeeds()
 	want[len(mustEvents(t, w))] = "#1 on main MERGEABLE"
-
-	tw := newTwin(t)
-	moved := tw.movesQueues()
-	tw.replay(mustEvents(t, w), func(i int, ev eventlog.Event) {
-		moved(ev)
-		if state, ok := want[i+1]; ok {
-			if got := tw.checkQueue(fmt.Sprint("event ", i+1)); got != state {
-				t.Errorf("after event %d (%s): %s, want %s", i+1, ev.Type(), got, state)
-			}
-		}
-	})
+	checkQueueStates(t, w, want)
 }
 
 // TestRerunRead: a run and its jobs in each of its attempts. A copied job keeps its times,

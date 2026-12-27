@@ -27,10 +27,9 @@ const (
 
 // Why the twin can't make a check_run or check_suite delivery.
 const (
-	checkBornComplete = "whether a check run created already completed sends completed as well as created isn't documented (open question W6)"
-	checkOwnSuite     = "whether a suite its App makes itself, by asking or by its first run, sends it requested isn't documented (open question W13)"
-	checkAgain        = "whether a check run or suite that had completed is announced again as a run of it completes isn't documented (open question W35)"
-	checkNoSuite      = "whether a branch made or moved other than by a push, at a commit the App has no suite for, makes one isn't documented, and here it doesn't (open question W36)"
+	checkOwnSuite = "whether a suite its App makes itself, by asking or by its first run, sends it requested isn't documented (open question W13)"
+	checkAgain    = "whether a check run or suite that had completed is announced again as a run of it completes isn't documented (open question W35)"
+	checkNoSuite  = "whether a branch made or moved other than by a push, at a commit the App has no suite for, makes one isn't documented, and here it doesn't (open question W36)"
 )
 
 // checkRun is the check_run event. created and completed go to every App that
@@ -54,7 +53,9 @@ func checkRun() Family {
 			if run.Status != prdomain.CheckCompleted {
 				return nil
 			}
-			return t.Owe(ctx, Notice{Action: completed, To: to, Withheld: checkBornComplete})
+			// "A check run was completed, and a conclusion is available", as it is created
+			// (believed, W6), as a skipped job's workflow_job says so.
+			return t.Owe(ctx, Notice{Action: completed, To: to, About: AboutCheck{ID: run.ID}})
 		}),
 		prdomain.TypeCheckRunUpdated: before(func(ctx context.Context, t *Tick, p prdomain.CheckRunUpdated) (After, error) {
 			was, err := t.checkRunState(ctx, p.Run)

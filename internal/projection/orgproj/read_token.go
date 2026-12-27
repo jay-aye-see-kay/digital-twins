@@ -154,6 +154,19 @@ func (r *Reader) ViewerForToken(ctx context.Context, token string) (Viewer, erro
 	return c.Viewer, err
 }
 
+// TokenTaken says whether a token was ever issued with the string, revoked since or not.
+func (r *Reader) TokenTaken(ctx context.Context, token string) (bool, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return false, fmt.Errorf("read token: %w", err)
+	}
+	var taken bool
+	if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tokens WHERE token = ?)`, token).Scan(&taken); err != nil {
+		return false, fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	return taken, nil
+}
+
 // CredentialForToken is the token's holder and grant, or ErrNotFound for a
 // token nobody issued, one revoked, and a bot's token whose installation is
 // gone (uninstalled, or never there). An expired token is returned with its
