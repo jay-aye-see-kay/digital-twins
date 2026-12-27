@@ -66,7 +66,8 @@ func gateTables() []string {
 	}
 }
 
-// gateScope is the repository an event can change the gate in: a status or
+// gateScope is the repository an event can change the gate in, and whether this one does, of
+// the types that the event type table (typetable) has the gate run after: a status or
 // a run on a commit, or its deletion or re-run, a branch's rule, a ruleset, another default branch, a
 // branch moved or renamed, a pull request opened, reopened, retargeted or merged
 // (whose merge moves its base), and a review thread published, resolved,
@@ -111,8 +112,8 @@ func gateScope(ev eventlog.Event) (string, bool) {
 	case prdomain.ReviewThreadUnresolved:
 		return p.Repo, true
 	}
-	if repo, _, ok := prdomain.MovedBranchOf(ev.Payload); ok {
-		return repo, true
+	if repo, _, ok := prdomain.MovedBranchOf(ev.Payload); repo != "" {
+		return repo, ok // of a tag there is no branch
 	}
 	return layerScope(ev)
 }
@@ -138,17 +139,33 @@ func layerScope(ev eventlog.Event) (string, bool) {
 	return "", false
 }
 
+// gateIn are the pull requests whose gate an event can change, if there are any.
+func gateIn(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (in gatePulls, ok bool, err error) {
+	if everywhere(ctx) {
+		return gatePulls{where: `TRUE`}, true, nil
+	}
+	repo, ok := gateScope(ev)
+	if repo == "" {
+		return in, false, fmt.Errorf("%w: the event type table has the gate run after %s, and gateScope doesn't say in which repository", ErrPayload, ev.Type())
+	}
+	if !ok {
+		return in, false, nil
+	}
+	repoID, err := repoIDOf(ctx, tx, repo)
+	if err != nil {
+		return in, false, err
+	}
+	in, err = gatePullsOf(ctx, tx, ev, repoID)
+	return in, true, err
+}
+
 // runChecksGate is the gate system: for each open pull request in the
 // event's scope, the gate on its head, and while a push is on its way to it
 // (lag.go) the gate on the older test merge's head and base. Rule edits and
 // reports can still change either verdict without moving the test merges.
 func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	repo, ok := gateScope(ev)
-	if !ok {
-		return nil
-	}
-	repoID, err := repoIDOf(ctx, tx, repo)
-	if err != nil {
+	in, ok, err := gateIn(ctx, tx, ev)
+	if err != nil || !ok {
 		return err
 	}
 	type openPull struct {
@@ -157,10 +174,6 @@ func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		head, beforeHead, beforeBase sql.NullString
 	}
 	now := ts(ev)
-	in, err := gatePullsOf(ctx, tx, ev, repoID)
-	if err != nil {
-		return err
-	}
 	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (openPull, error) {
 		var x openPull
 		return x, scanErr(r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.beforeHead, &x.beforeBase))

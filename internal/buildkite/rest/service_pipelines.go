@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/http"
 	"reflect"
 	"strings"
 
@@ -53,7 +52,11 @@ func (s *service) PipelinesListPipelines(ctx context.Context, _ oas.PipelinesLis
 }
 
 func (s *service) PipelinesGetPipeline(ctx context.Context, params oas.PipelinesGetPipelineParams) (*oas.Pipeline, error) {
-	return s.answerPipeline(ctx, params.PipelineSlug)
+	p, err := s.pipeline(ctx, params.PipelineSlug)
+	if err != nil {
+		return nil, err
+	}
+	return s.showPipeline(ctx, p)
 }
 
 // pipelineRequest is the body of a pipeline's creation and of its update.
@@ -70,30 +73,31 @@ type pipelineRequest struct {
 }
 
 // faults are what is wrong with the request but isn't the event's to say: a feature
-// that an organisation of the twin's doesn't have, and a cluster that isn't there. The
-// cluster's name is what an event has for its ID.
-func (s *service) faults(ctx context.Context, in pipelineRequest) (faults []fault, cluster pipedomain.Nullable[string], err error) {
+// that an organisation of the twin's doesn't have.
+func (in pipelineRequest) faults() (own wrong) {
 	if in.CloneMirrorURL != nil && strings.TrimSpace(*in.CloneMirrorURL) != "" {
 		// "Create and update requests reject clone_mirror_url values that are not blank
 		// when the feature is disabled", as it is.
-		faults = append(faults, fault{Field: "clone_mirror_url", Words: "can't be set, as clone mirrors aren't enabled for this organization"})
+		own.after = append(own.after, fault{Field: "clone_mirror_url", Words: "can't be set, as clone mirrors aren't enabled for this organization"})
 	}
 	if in.Visibility == "public" {
-		faults = append(faults, fault{"visibility", "a public pipeline isn't modelled", true})
+		own.after = append(own.after, fault{"visibility", "a public pipeline isn't modelled", true})
 	}
-	cluster.Given = in.ClusterID.Given
-	if in.ClusterID.Value == nil {
-		return faults, cluster, nil
+	return own
+}
+
+// clusterNamed is what an event has for a request's cluster_id: the cluster's name, which is
+// empty for one that isn't there. No cluster has that name, so the domain refuses it.
+func (s *service) clusterNamed(ctx context.Context, id pipedomain.Nullable[string]) (pipedomain.Nullable[string], error) {
+	if id.Value == nil {
+		return id, nil
 	}
-	c, err := s.Read.Pipelines.Cluster(ctx, exchangeFrom(ctx).token.Organization.ID, *in.ClusterID.Value)
-	switch {
-	case errors.Is(err, orgproj.ErrNotFound):
-		return append(faults, fault{Field: "cluster_id", Words: "is not a cluster of this organization"}), cluster, nil
-	case err != nil:
-		return nil, cluster, fmt.Errorf("a pipeline's cluster: %w", err)
+	c, err := s.Read.Pipelines.Cluster(ctx, exchangeFrom(ctx).token.Organization.ID, *id.Value)
+	if err != nil && !errors.Is(err, orgproj.ErrNotFound) {
+		return id, fmt.Errorf("a pipeline's cluster: %w", err)
 	}
-	cluster.Value = &c.Name
-	return faults, cluster, nil
+	id.Value = &c.Name
+	return id, nil
 }
 
 // readOnlySettings are "ignored on create and update requests".
@@ -125,25 +129,16 @@ func (s *service) PipelinesCreatePipeline(ctx context.Context, _ oas.PipelinesCr
 	if in.Configuration != nil {
 		made.Configuration = *in.Configuration
 	}
-	faults, cluster, err := s.faults(ctx, in)
+	cluster, err := s.clusterNamed(ctx, in.ClusterID)
 	if err != nil {
 		return nil, err
 	}
-	if cluster.Value != nil {
-		made.Cluster = *cluster.Value
-	}
-	taken, err := s.Read.Pipelines.Taken(ctx, made.Organization, 0)
+	made.Cluster = *cluster.Value // which the body has to have
+	ev, err := s.appendUnless(ctx, in.faults(), made)
 	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
-	}
-	slug, refusals := made.Resolve(taken)
-	if faults = append(faultsOf(refusals), faults...); len(faults) > 0 {
-		return nil, x.refuse(faults)
-	}
-	if _, err := s.append(ctx, made); err != nil {
 		return nil, err
 	}
-	return s.answerPipeline(ctx, slug)
+	return s.answerPipeline(ctx, ev.Seq)
 }
 
 func (s *service) PipelinesUpdatePipeline(ctx context.Context, params oas.PipelinesUpdatePipelineParams) (*oas.Pipeline, error) {
@@ -172,55 +167,40 @@ func (s *service) PipelinesUpdatePipeline(ctx context.Context, params oas.Pipeli
 		repository = *in.Repository
 	}
 	change.ProviderSettings = settings(change.ProviderSettings, repository)
-	faults, cluster, err := s.faults(ctx, in)
+	if change.Cluster, err = s.clusterNamed(ctx, in.ClusterID); err != nil {
+		return nil, err
+	}
+	if reflect.DeepEqual(change, pipedomain.PipelineUpdated{Organization: change.Organization, Pipeline: change.Pipeline}) {
+		err = x.refused(s.judge(ctx, change), in.faults()) // it can be refused, and is nothing to record
+	} else {
+		_, err = s.appendUnless(ctx, in.faults(), change)
+	}
 	if err != nil {
 		return nil, err
 	}
-	change.Cluster = cluster
-	taken, err := s.Read.Pipelines.Taken(ctx, change.Organization, was.ID)
-	if err != nil {
-		return nil, err //nolint:wrapcheck // it says what it is
-	}
-	slug, refusals := change.Resolve(was.Name, was.ArchivedAt != nil, taken)
-	if faults = append(faultsOf(refusals), faults...); len(faults) > 0 {
-		return nil, x.refuse(faults)
-	}
-	if !reflect.DeepEqual(change, pipedomain.PipelineUpdated{Organization: change.Organization, Pipeline: change.Pipeline}) {
-		if _, err := s.append(ctx, change); err != nil {
-			return nil, err
-		}
-	}
-	return s.answerPipeline(ctx, slug)
+	return s.answerPipeline(ctx, was.ID)
 }
 
 func (s *service) PipelinesArchivePipeline(ctx context.Context, params oas.PipelinesArchivePipelineParams) (*oas.Pipeline, error) {
-	x := exchangeFrom(ctx)
 	p, err := s.pipeline(ctx, params.PipelineSlug)
 	if err != nil {
 		return nil, err
 	}
-	if p.ArchivedAt != nil { // when the page's refusal is made is believed
-		return nil, x.fail(http.StatusUnprocessableEntity, "Pipeline could not be archived.")
-	}
-	if _, err := s.append(ctx, pipedomain.PipelineArchived{Organization: x.token.Organization.Slug, Pipeline: p.Slug}); err != nil {
+	if _, err := s.append(ctx, pipedomain.PipelineArchived{Organization: exchangeFrom(ctx).token.Organization.Slug, Pipeline: p.Slug}); err != nil {
 		return nil, err
 	}
-	return s.answerPipeline(ctx, p.Slug)
+	return s.answerPipeline(ctx, p.ID)
 }
 
 func (s *service) PipelinesUnarchivePipeline(ctx context.Context, params oas.PipelinesUnarchivePipelineParams) (*oas.Pipeline, error) {
-	x := exchangeFrom(ctx)
 	p, err := s.pipeline(ctx, params.PipelineSlug)
 	if err != nil {
 		return nil, err
 	}
-	if p.ArchivedAt == nil { // as above
-		return nil, x.fail(http.StatusUnprocessableEntity, "Pipeline could not be unarchived.")
-	}
-	if _, err := s.append(ctx, pipedomain.PipelineUnarchived{Organization: x.token.Organization.Slug, Pipeline: p.Slug}); err != nil {
+	if _, err := s.append(ctx, pipedomain.PipelineUnarchived{Organization: exchangeFrom(ctx).token.Organization.Slug, Pipeline: p.Slug}); err != nil {
 		return nil, err
 	}
-	return s.answerPipeline(ctx, p.Slug)
+	return s.answerPipeline(ctx, p.ID)
 }
 
 func (s *service) PipelinesDeletePipeline(ctx context.Context, params oas.PipelinesDeletePipelineParams) error {
@@ -239,11 +219,16 @@ func (s *service) pipeline(ctx context.Context, slug string) (pipeproj.Pipeline,
 	return p, x.found(err, msgNoPipeline)
 }
 
-func (s *service) answerPipeline(ctx context.Context, slug string) (*oas.Pipeline, error) {
-	p, err := s.pipeline(ctx, slug)
+// answerPipeline answers a write with the pipeline as it then is.
+func (s *service) answerPipeline(ctx context.Context, id int64) (*oas.Pipeline, error) {
+	all, err := s.Read.Pipelines.ByID(ctx, []int64{id})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("read it back: %w", err)
 	}
+	return s.showPipeline(ctx, all[id])
+}
+
+func (s *service) showPipeline(ctx context.Context, p pipeproj.Pipeline) (*oas.Pipeline, error) {
 	counts, err := s.Read.Builds.Counts(ctx, []int64{p.ID})
 	if err != nil {
 		return nil, err //nolint:wrapcheck // it says what it is

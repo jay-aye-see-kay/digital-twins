@@ -157,15 +157,19 @@ Systems run after the event is applied, in module order and then the order a mod
 
 ### Systems that look narrowly
 
-A system may work everything out again after every event, and most do. Those of the pull request module that a large repository made slow look only where the event can have changed something, and `scope.go` has what they skip:
+A system may work everything out again after every event, and most do. One that a large repository or a long log made slow does less, in two ways that say two things:
 
-- **the checks gate**: a report reaches the pull requests whose head is its commit, a review or a new base its own, and a push those it is the head of. Those it is the base of can only have fallen behind, unless their commits must be signed;
-- **the rules and layers of branches, and `reviewDecision`**: nothing after a report or a comment (`besidePulls`);
-- **a pull request's commits and files**: nothing where the head and the merge base stay;
-- **the counts of comments and reviews**: those of the event's issue;
-- **the latest push**: the refs that were written, which triggers on their tables note (`touched_refs`), and **a repository's size** the blobs it has (`repo_blobs`).
+1. **The table says whether it runs.** The system lists every event type with whether it runs after it (`projection.System.Runs`), and `projection.New` refuses a type that isn't there (`ErrUndecided`), so whoever adds one decides.
+   - **GitHub's twin**, in the pull request module: `checks_gate`, `repo_size`, and together `effective_rules`, `branch_layers` and `reviews`, by the columns `gate`, `size` and `rules` of the [event type table](event-log.md#adding-an-event-type).
+   - **Buildkite's twin**: `build states`, by the table in [`buildproj/types.go`](../internal/buildkite/buildproj/types.go).
+   - The gate, the size and the build states also need a case for each type they run after, which says what it is about. Without it the first such event fails the tick.
+2. **Once it runs, the system says what it needn't look at.** An event it doesn't know has it look at everything, which costs time and no answer. [`scope.go`](../internal/projection/prproj/scope.go) has these of the pull request module:
+   - **the checks gate**: a report reaches the pull requests whose head is its commit, a review or a new base its own, and a push those it is the head of. Those it is the base of can only have fallen behind, unless their commits must be signed;
+   - **a pull request's commits and files**: nothing where the head and the merge base stay;
+   - **the counts of comments and reviews**: those of the event's issue;
+   - **the latest push**: the refs that were written, which triggers on their tables note (`touched_refs`), and **a repository's size** the blobs it has (`repo_blobs`).
 
-What is skipped is always listed, never what is done, so a new event type costs time and not an answer. `TestNarrowSystemsMissNothing` has a second projection beside the first whose systems skip nothing (`Module.everywhere`), and compares the two after every event of the stories, which have every type, of the merge queues' tests and of random worlds. A system that skips something new goes by `everywhere` too, and its tables into that test's list.
+`TestNarrowSystemsMissNothing` holds both. A second projection beside the first runs every system after every event and skips nothing (`Module.everywhere`), and the two are compared after every event of the stories, which have every type, of the merge queues' tests and of random worlds. So it finds a wrong `no` in the table too, wherever one of them has the event. A system that skips something new goes by `everywhere` too, and its tables into that test's list.
 
 ### updatedAt bump rules
 

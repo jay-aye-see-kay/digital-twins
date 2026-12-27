@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -43,14 +44,14 @@ type Options struct {
 	ProviderSettings Settings `json:"provider_settings,omitzero"`
 }
 
-func (o Options) refusals() []Refusal {
+func (o Options) refusals() []refusal.Reason {
 	all := checkColor(o.Color)
 	for _, timeout := range []struct {
 		field   string
 		minutes *int
 	}{{"default_command_step_timeout", o.DefaultCommandStepTimeout}, {"maximum_command_step_timeout", o.MaximumCommandStepTimeout}} {
 		if timeout.minutes != nil && (*timeout.minutes < 1 || *timeout.minutes > steps.MaxInteger) {
-			all = append(all, Refusal{timeout.field, fmt.Sprintf("no page says what becomes of less than a minute, or of more than %d", steps.MaxInteger), true})
+			all = append(all, refusal.Own(timeout.field, fmt.Sprintf("no page says what becomes of less than a minute, or of more than %d", steps.MaxInteger)))
 		}
 	}
 	return append(append(all, checkTags(o.Tags)...), o.ProviderSettings.check()...)
@@ -76,15 +77,22 @@ func (PipelineCreated) EventType() eventlog.Type { return TypePipelineCreated }
 func (p PipelineCreated) organization() string { return p.Organization }
 
 func (p PipelineCreated) check(d *Domain) error {
-	if _, err := d.cluster(p.Organization, p.Cluster); err != nil {
-		return err
-	}
 	_, refusals := p.Resolve(d.taken(p.Organization, ""))
-	return Refused(refusals)
+	return refusal.Because(append(refusals, d.checkCluster(p.Organization, p.Cluster)...)...)
+}
+
+// checkCluster refuses a pipeline's cluster that isn't there.
+func (d *Domain) checkCluster(organization, name string) []refusal.Reason {
+	if d.clusters[clusterName{organization, name}] != nil {
+		return nil
+	}
+	missing := noCluster(organization, name)
+	missing.Field = "cluster_id"
+	return []refusal.Reason{missing}
 }
 
 // Resolve is the pipeline's slug, or why it can't be made.
-func (p PipelineCreated) Resolve(taken Taken) (slug string, refusals []Refusal) {
+func (p PipelineCreated) Resolve(taken Taken) (slug string, refusals []refusal.Reason) {
 	refusals = checkName(p.Name, taken)
 	if len(refusals) == 0 {
 		slug, refusals = resolveSlug(p.Slug, p.Name, taken)
@@ -106,12 +114,12 @@ func (p PipelineCreated) apply(d *Domain) {
 // checkName refuses a name that another pipeline has: "Any attempt to create a new
 // pipeline with a name that matches an existing pipeline's name results in an error".
 // Another name that comes to the same slug is no such case.
-func checkName(name string, taken Taken) []Refusal {
+func checkName(name string, taken Taken) []refusal.Reason {
 	switch {
 	case strings.TrimSpace(name) == "":
-		return []Refusal{{Field: fieldName, Words: WordsBlank}}
+		return []refusal.Reason{{Field: fieldName, Words: WordsBlank}}
 	case taken.Names[name]:
-		return []Refusal{{Field: fieldName, Words: WordsTaken}}
+		return []refusal.Reason{{Field: fieldName, Words: WordsTaken}}
 	}
 	return nil
 }
@@ -119,11 +127,11 @@ func checkName(name string, taken Taken) []Refusal {
 // msgNoConfiguration is what the page quotes for one that is missing or blank.
 const msgNoConfiguration = "Step configuration is missing, expected `steps: { yaml: \"...\" }`"
 
-func checkConfiguration(text string) []Refusal {
+func checkConfiguration(text string) []refusal.Reason {
 	_, reasons := steps.Read([]byte(text))
-	all := make([]Refusal, len(reasons))
+	all := make([]refusal.Reason, len(reasons))
 	for i, r := range reasons {
-		all[i] = Refusal{Field: "configuration", Words: r.String(), Twin: r.Reason.Whose() == steps.Twin}
+		all[i] = refusal.Reason{Field: "configuration", Words: r.String(), Twin: r.Reason.Whose() == steps.Twin}
 		switch {
 		case r.Reason == steps.Blank:
 			all[i].Words = msgNoConfiguration
@@ -158,20 +166,18 @@ func (p PipelineUpdated) check(d *Domain) error {
 	if err != nil {
 		return err
 	}
-	if p.Cluster.Value != nil {
-		if _, err := d.cluster(p.Organization, *p.Cluster.Value); err != nil {
-			return err
-		}
-	}
 	_, refusals := p.Resolve(was.name, was.Archived, d.taken(p.Organization, p.Pipeline))
-	return Refused(refusals)
+	if p.Cluster.Value != nil {
+		refusals = append(refusals, d.checkCluster(p.Organization, *p.Cluster.Value)...)
+	}
+	return refusal.Because(refusals...)
 }
 
 // Resolve is the pipeline's slug after the update, or why it can't be changed so.
 // name is what it is called now, and archived whether it is.
-func (p PipelineUpdated) Resolve(name string, archived bool, taken Taken) (slug string, refusals []Refusal) {
+func (p PipelineUpdated) Resolve(name string, archived bool, taken Taken) (slug string, refusals []refusal.Reason) {
 	if archived { // "Archived pipelines are read-only"
-		return "", []Refusal{{Field: "pipeline", Words: "is archived, and archived pipelines are read-only"}}
+		return "", []refusal.Reason{{Field: "pipeline", Words: "is archived, and archived pipelines are read-only"}}
 	}
 	slug = p.Pipeline
 	renamed := p.Name != nil && *p.Name != name
@@ -230,7 +236,7 @@ func (p PipelineArchived) organization() string { return p.Organization }
 func (p PipelineArchived) check(d *Domain) error {
 	was, err := d.pipeline(p.Organization, p.Pipeline)
 	if err == nil && was.Archived {
-		return fmt.Errorf("%w: pipeline %q is already archived", eventlog.ErrInvalid, p.Pipeline)
+		return refusal.Because(refusal.Reason{Kind: AlreadyArchived, Words: fmt.Sprintf("pipeline %q is already archived", p.Pipeline)})
 	}
 	return err
 }
@@ -253,7 +259,7 @@ func (p PipelineUnarchived) organization() string { return p.Organization }
 func (p PipelineUnarchived) check(d *Domain) error {
 	was, err := d.pipeline(p.Organization, p.Pipeline)
 	if err == nil && !was.Archived {
-		return fmt.Errorf("%w: pipeline %q is not archived", eventlog.ErrInvalid, p.Pipeline)
+		return refusal.Because(refusal.Reason{Kind: NotArchived, Words: fmt.Sprintf("pipeline %q is not archived", p.Pipeline)})
 	}
 	return err
 }

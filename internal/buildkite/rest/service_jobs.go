@@ -190,26 +190,15 @@ func (s *service) jobOfBuildID(ctx context.Context, slug, build, job string) (l 
 	return l, l.build.UUID == build && l.pipeline.Slug == slug, nil
 }
 
-// facts are what decides what can be done with a job now.
-func (s *service) facts(l located) builddomain.JobFacts {
-	return builddomain.JobFacts{
-		Kind: l.job.Kind, State: l.job.State, Exit: l.job.ExitStatus, Unblockable: l.job.Unblockable, Retried: l.job.RetriedIn != nil, Manual: l.job.Manual,
-		BuildCanceled: l.build.Canceled, Past: s.past(l.build), Jobs: l.build.JobsMade,
-	}
-}
-
-// change does something to the job of the path, unless it can't be done, and answers with
-// the job as it then is or, of one that is retried, with the job that is made.
-func (s *service) change(ctx context.Context, refusal func(builddomain.JobFacts) *builddomain.JobRefusal, event func(located) (eventlog.Payload, error)) (*oas.Job, error) {
+// change does something to the job of the path, and answers with the job as it then is or,
+// of one that is retried, with the job that is made.
+func (s *service) change(ctx context.Context, event func(located, builddomain.JobRef) (eventlog.Payload, error)) (*oas.Job, error) {
 	x := exchangeFrom(ctx)
 	l, err := s.job(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if why := refusal(s.facts(l)); why != nil {
-		return nil, x.fail(why.Status, why.Words)
-	}
-	p, err := event(l)
+	p, err := event(l, l.ref(x.token.Organization.Slug))
 	if err != nil {
 		return nil, err
 	}
@@ -234,8 +223,8 @@ func (s *service) JobsRetryJobInBuild(ctx context.Context, _ oas.JobsRetryJobInB
 }
 
 func (s *service) retry(ctx context.Context) (*oas.Job, error) {
-	return s.change(ctx, builddomain.JobFacts.RetryRefusal, func(l located) (eventlog.Payload, error) {
-		return builddomain.JobRetried{JobRef: l.ref(exchangeFrom(ctx).token.Organization.Slug)}, nil
+	return s.change(ctx, func(_ located, ref builddomain.JobRef) (eventlog.Payload, error) {
+		return builddomain.JobRetried{JobRef: ref}, nil
 	})
 }
 
@@ -248,8 +237,8 @@ func (s *service) JobsCancelJobInBuild(ctx context.Context, _ oas.JobsCancelJobI
 }
 
 func (s *service) cancelJob(ctx context.Context) (*oas.Job, error) {
-	return s.change(ctx, builddomain.JobFacts.CancelRefusal, func(l located) (eventlog.Payload, error) {
-		return builddomain.JobCanceled{JobRef: l.ref(exchangeFrom(ctx).token.Organization.Slug)}, nil
+	return s.change(ctx, func(_ located, ref builddomain.JobRef) (eventlog.Payload, error) {
+		return builddomain.JobCanceled{JobRef: ref}, nil
 	})
 }
 
@@ -263,7 +252,11 @@ func (s *service) JobsUnblockJobInBuild(ctx context.Context, _ oas.JobsUnblockJo
 
 func (s *service) unblock(ctx context.Context) (*oas.Job, error) {
 	x := exchangeFrom(ctx)
-	return s.change(ctx, builddomain.JobFacts.UnblockRefusal, func(l located) (eventlog.Payload, error) {
+	return s.change(ctx, func(l located, ref builddomain.JobRef) (eventlog.Payload, error) {
+		p := builddomain.JobUnblocked{JobRef: ref}
+		if err := s.stands(ctx, p); err != nil {
+			return nil, err
+		}
 		var in struct {
 			Unblocker string `json:"unblocker"`
 			Fields    kept   `json:"fields"`
@@ -271,7 +264,6 @@ func (s *service) unblock(ctx context.Context) (*oas.Job, error) {
 		if err := x.body(&in, reading{}); err != nil {
 			return nil, err
 		}
-		p := builddomain.JobUnblocked{JobRef: l.ref(x.token.Organization.Slug)}
 		if in.Unblocker != "" {
 			who, err := s.Read.Who.MemberByID(ctx, x.token.Organization.ID, in.Unblocker)
 			if err != nil {
@@ -288,11 +280,7 @@ func (s *service) unblock(ctx context.Context) (*oas.Job, error) {
 		if len(given) > 0 {
 			p.Fields = given
 		}
-		if len(faults) == 0 { // or a value that was refused would be missing
-			_, refusals := builddomain.FillFields(l.job.Fields, given)
-			faults = faultsOf(refusals)
-		}
-		if len(faults) > 0 {
+		if len(faults) > 0 { // and by themselves, as to the domain such a value would be missing
 			return nil, x.refuse(faults)
 		}
 		return p, nil

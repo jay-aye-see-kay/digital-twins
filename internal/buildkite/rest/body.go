@@ -179,7 +179,7 @@ func (x *exchange) refuse(faults []fault) error {
 		return x.notImplemented(strings.Join(ours, "; "))
 	}
 	if bodies[x.op.id].listed {
-		body := refusal{Message: msgInvalid}
+		body := problemBody{Message: msgInvalid}
 		for _, f := range theirs {
 			body.Errors = append(body.Errors, fieldError{f.Field, f.Words})
 		}

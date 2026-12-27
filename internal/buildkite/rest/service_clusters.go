@@ -3,13 +3,11 @@ package rest
 import (
 	"context"
 	"fmt"
-	"net/http"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipeproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/rest/oas"
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 func (s *service) ClustersListClusters(ctx context.Context, _ oas.ClustersListClustersParams) ([]oas.Cluster, error) {
@@ -86,21 +84,14 @@ func (s *service) QueuesCreateQueue(ctx context.Context, params oas.QueuesCreate
 	if err := x.body(&in, reading{unmodelled: []string{"hostedAgents"}}); err != nil {
 		return nil, err
 	}
-	taken, err := s.Read.Pipelines.HasQueue(ctx, c.ID, in.Key)
-	if err != nil {
-		return nil, fmt.Errorf("a queue's key: %w", err)
-	}
 	made := pipedomain.QueueCreated{
 		Organization: x.token.Organization.Slug, Cluster: c.Name, Key: in.Key, Description: in.Description, RetryAgentAffinity: in.RetryAgentAffinity,
 	}
-	faults := faultsOf(made.Refusals(taken))
+	var own wrong
 	if in.UseGitHubAppToken {
-		faults = append(faults, fault{"use_github_app_token", "it needs a connection to a GitHub App, which the twin doesn't model", true})
+		own.after = []fault{{"use_github_app_token", "it needs a connection to a GitHub App, which the twin doesn't model", true}}
 	}
-	if len(faults) > 0 {
-		return nil, x.refuse(faults)
-	}
-	ev, err := s.append(ctx, made)
+	ev, err := s.appendUnless(ctx, own, made)
 	if err != nil {
 		return nil, err
 	}
@@ -127,9 +118,6 @@ func (s *service) QueuesPauseQueue(ctx context.Context, params oas.QueuesPauseQu
 	if in.Note == nil {
 		in.Note = in.DispatchPausedNote
 	}
-	if q.Paused != nil {
-		return nil, x.fail(http.StatusUnprocessableEntity, "Cluster queue is already paused")
-	}
 	if _, err := s.append(ctx, pipedomain.QueueDispatchPaused{Organization: x.token.Organization.Slug, Cluster: c.Name, Queue: q.Key, Note: in.Note}); err != nil {
 		return nil, err
 	}
@@ -142,22 +130,10 @@ func (s *service) QueuesResumeQueue(ctx context.Context, params oas.QueuesResume
 	if err != nil {
 		return nil, err
 	}
-	if q.Paused == nil {
-		return nil, x.fail(http.StatusUnprocessableEntity, "Cluster queue is not paused")
-	}
 	if _, err := s.append(ctx, pipedomain.QueueDispatchResumed{Organization: x.token.Organization.Slug, Cluster: c.Name, Queue: q.Key}); err != nil {
 		return nil, err
 	}
 	return s.answerQueue(ctx, c, q.UUID)
-}
-
-// append appends an event by the token's user.
-func (s *service) append(ctx context.Context, p eventlog.Payload) (eventlog.Event, error) {
-	ev, err := s.Writer.Append(exchangeFrom(ctx).token.User.Email, p)
-	if err != nil {
-		return ev, fmt.Errorf("append: %w", err)
-	}
-	return ev, nil
 }
 
 // cluster is the token's organisation's cluster with an ID, or the 404.
@@ -221,12 +197,4 @@ func (x *exchange) queue(c pipeproj.Cluster, q pipeproj.Queue) object {
 		o["dispatch_paused_at"], o["dispatch_paused_note"] = millis(q.Paused.At), q.Paused.Note
 	}
 	return o
-}
-
-func faultsOf(refusals []pipedomain.Refusal) []fault {
-	out := make([]fault, len(refusals))
-	for i, r := range refusals {
-		out[i] = fault(r)
-	}
-	return out
 }

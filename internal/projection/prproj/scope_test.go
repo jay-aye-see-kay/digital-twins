@@ -1,6 +1,8 @@
 package prproj_test
 
 import (
+	"bytes"
+	"encoding/hex"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
@@ -158,5 +161,45 @@ func TestNarrowGateUnderAPush(t *testing.T) {
 		if !was[want] {
 			t.Errorf("the gate never was %q, but %v", want, was)
 		}
+	}
+}
+
+// TestSizeOfWhatGitPushes: a file that git brings with a ref, on a new branch or on one
+// that moves, counts in its repository's size at once.
+func TestSizeOfWhatGitPushes(t *testing.T) {
+	t.Parallel()
+	w, api, _ := askedWorld(prdomain.ProtectionRule{})
+	by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}
+	pushed := func(kb int, parent string) (sha string, objects []prdomain.PushedObject) {
+		blob := gitmodel.NewObject("blob", bytes.Repeat([]byte("x"), kb<<10))
+		id, err := hex.DecodeString(blob.SHA)
+		if err != nil {
+			t.Fatal(err)
+		}
+		tree := gitmodel.NewObject("tree", append([]byte("100644 big.txt\x00"), id...))
+		c := gitmodel.NewObject("commit", gitmodel.CommitObject{Tree: tree.SHA, Parents: []string{parent}, Author: by, Committer: by, Message: "Big\n"}.Encode())
+		return c.SHA, []prdomain.PushedObject{prdomain.NewPushedObject(blob), prdomain.NewPushedObject(tree), prdomain.NewPushedObject(c)}
+	}
+	first, objects := pushed(10, api.RefSHA("main"))
+	w.Do("bob", prdomain.RefCreated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "big", SHA: first, Objects: objects})
+	second, objects := pushed(20, first)
+	w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "big", SHA: second, Objects: objects})
+	events, err := w.Events()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := newTwin(t)
+	compare := tw.besideEverywhere("git's pushes")
+	sizes := map[eventlog.Type]int{}
+	tw.replay(events, func(_ int, ev eventlog.Event) {
+		var size int
+		if err := tw.db().QueryRowContext(t.Context(), `SELECT COALESCE(MAX(size), 0) FROM repos WHERE full_name_key = 'acme/api'`).Scan(&size); err != nil {
+			t.Fatal(err)
+		}
+		sizes[ev.Type()] = size
+	})
+	compare()
+	if made, moved := sizes[prdomain.TypeRefCreated], sizes[prdomain.TypeRefUpdated]; made < 10 || moved < made+20 {
+		t.Errorf("%d KB with the branch, and %d once it moved", made, moved)
 	}
 }

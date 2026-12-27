@@ -46,6 +46,8 @@ type Clock interface {
 // the email address, checked and applied before it returns.
 type Writer interface {
 	Append(user string, p eventlog.Payload) (eventlog.Event, error)
+	// Judge is what Append would say now, and records nothing.
+	Judge(user string, p eventlog.Payload) error
 }
 
 // Readers read the projections.
@@ -244,7 +246,7 @@ func failed(ctx context.Context, w http.ResponseWriter, _ *http.Request, err err
 		writeJSON(w, p.status, p.body)
 		return
 	}
-	writeJSON(w, http.StatusInternalServerError, refusal{Message: "twin error: " + err.Error()})
+	writeJSON(w, http.StatusInternalServerError, problemBody{Message: "twin error: " + err.Error()})
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

@@ -145,7 +145,7 @@ func (s *service) linkArtifact(ctx context.Context) (*oas.ArtifactDownload, erro
 	case builddomain.ArtifactGone:
 		return nil, x.fail(http.StatusGone, "Artifact has been deleted")
 	case builddomain.ArtifactExpired:
-		x.problem = problem{http.StatusGone, refusal{Message: "Artifact has expired", ExpiredAt: millis(a.ExpiresAt())}}
+		x.problem = problem{http.StatusGone, problemBody{Message: "Artifact has expired", ExpiredAt: millis(a.ExpiresAt())}}
 		return nil, ErrProblem
 	case builddomain.ArtifactNew, builddomain.ArtifactError:
 		return nil, x.notImplemented("downloading an artifact whose state is `" + string(a.State) + "`, of which no page says what is answered")

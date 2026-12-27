@@ -13,7 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
-// deriveStates works out again the build that an event is about.
+// deriveStates works out again the build that an event is about, of a type that derives says.
 func deriveStates(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	c := change{at: ev.At}
 	var ref builddomain.BuildRef
@@ -49,7 +49,7 @@ func deriveStates(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	case builddomain.AgentStopping:
 		return deriveAgents(ctx, tx, p.AgentRef, c)
 	default:
-		return nil
+		return fmt.Errorf("%w: derives has %s change a build, and deriveStates doesn't say which", projection.ErrApply, ev.Type())
 	}
 	var id int64
 	if err := tx.QueryRowContext(ctx, `SELECT `+buildID, named(ref)...).Scan(&id); err != nil {
