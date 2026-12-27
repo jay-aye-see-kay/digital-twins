@@ -12,6 +12,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
@@ -126,7 +127,10 @@ func TestSeedSavesToTheSameBytes(t *testing.T) {
 			if err := tw.Save(&saved); err != nil {
 				t.Fatal(err)
 			}
-			if !bytes.Equal(saved.Bytes(), seed) {
+			if now, err := command.SeedEnd(saved.Bytes()); err != nil || !now.Equal(tw.ReadClock().Now) {
+				t.Errorf("from %s: it would go on at %s, %v", start, now, err)
+			}
+			if controltest.Events(saved.String()) != string(seed) {
 				t.Errorf("from %s: saved\n%s\nwant\n%s", start, saved.Bytes(), seed)
 			}
 		}

@@ -120,8 +120,8 @@ func TestEventsRoundTripAsASeed(t *testing.T) {
 	if r.status != http.StatusOK || r.header.Get("Content-Type") != "application/x-ndjson" {
 		t.Fatalf("%d %q", r.status, r.header.Get("Content-Type"))
 	}
-	if n := strings.Count(r.body, "\n"); n != 12 { // 10 recorded, 2 scheduled
-		t.Errorf("%d lines, want 12:\n%s", n, r.body)
+	if n := strings.Count(r.body, "\n"); n != 13 { // 10 recorded, where the clock stood, 2 scheduled
+		t.Errorf("%d lines, want 13:\n%s", n, r.body)
 	}
 	// The output is a valid seed, and loads to the same events.
 	clk, err := clock.NewStep(start().Add(time.Second), time.Second)

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -335,7 +336,7 @@ func TestLogsWithABlockBefore(t *testing.T) {
 	t.Parallel()
 	s := newBlockScene(t)
 	now := s.f.twin.ReadClock().Now
-	base := strings.TrimSpace(s.saved())
+	base := strings.TrimSpace(controltest.Events(s.saved()))
 	next := strings.Count(base, "\n") + 2
 	log := func(lines ...string) string {
 		out := append(make([]string, 0, 1+len(lines)), base)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
@@ -202,7 +203,7 @@ func TestConsumerPushesAgain(t *testing.T) { //nolint:funlen,gocognit // one sto
 		t.Fatal(err)
 	}
 	var same strings.Builder
-	if err := errors.Join(again.Save(&same), again.Close()); err != nil || same.String() != saved {
+	if err := errors.Join(again.Save(&same), again.Close()); err != nil || controltest.Events(same.String()) != controltest.Events(saved) {
 		t.Errorf("the saved log loads as another (%v)", err)
 	}
 }

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/seedfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -362,9 +363,9 @@ func TestWebhookPayloadsNameTheTwin(t *testing.T) {
 	}
 }
 
-// TestASavedLogGoesOnFromItsClock: a log has no word of where its twin's clock was, so loaded
-// alone it goes on at its last event, though that was scheduled for later. Started where
-// /_twin/status said it was, it goes on as the one that saved it (docs/server.md#a-saved-log).
+// TestASavedLogGoesOnFromItsClock: a log says where its twin's clock was, so loaded alone it
+// goes on as the one that saved it, with what was scheduled still to come. -clock-start beats
+// it, and a log without that line goes on at its last event (docs/server.md#a-saved-log).
 func TestASavedLogGoesOnFromItsClock(t *testing.T) { //nolint:funlen // three twins, compared
 	t.Parallel()
 	serve := func(args ...string) (ask func(method, path, body string) string) {
@@ -412,20 +413,29 @@ func TestASavedLogGoesOnFromItsClock(t *testing.T) { //nolint:funlen // three tw
 	if err := os.WriteFile(saved, []byte(first(http.MethodGet, "/_twin/events", "")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	var status struct {
-		Now string `json:"now"`
-	}
-	if err := json.Unmarshal([]byte(first(http.MethodGet, "/_twin/status", "")), &status); err != nil {
+	without := filepath.Join(t.TempDir(), "without.jsonl")
+	raw, err := os.ReadFile(saved)
+	if err != nil {
 		t.Fatal(err)
 	}
-	alone, there := serve("-seed-file", saved), serve("-seed-file", saved, "-clock-start", status.Now)
-	if got := at(alone); got != "2027-01-01T00:00:00Z" {
-		t.Errorf("alone it goes on at %s", got)
+	if err := os.WriteFile(without, []byte(controltest.Events(string(raw))), 0o600); err != nil {
+		t.Fatal(err)
 	}
-	if got, want := at(there), at(first); got != want {
+	const later = "2027-01-01T00:00:00Z"
+	alone, told, ended := serve("-seed-file", saved), serve("-seed-file", saved, "-clock-start", later), serve("-seed-file", without)
+	if got := alone(http.MethodGet, "/_twin/events", ""); got != string(raw) {
+		t.Error("the log saves as another")
+	}
+	if got, want := at(alone), at(first); got != want {
 		t.Errorf("it goes on at %s, and the one that saved it at %s", got, want)
 	}
-	if got, want := there(http.MethodGet, "/_twin/events", ""), first(http.MethodGet, "/_twin/events", ""); got != want {
+	if got, want := alone(http.MethodGet, "/_twin/events", ""), first(http.MethodGet, "/_twin/events", ""); got != want {
 		t.Error("the two logs differ")
+	}
+	if got := at(told); got != later {
+		t.Errorf("told to start at %s it goes on at %s", later, got)
+	}
+	if got := at(ended); got != later {
+		t.Errorf("with no word of its clock it goes on at %s", got)
 	}
 }
