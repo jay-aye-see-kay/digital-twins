@@ -30,10 +30,11 @@ fi
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$tag isn't vX.Y.Z"
 git rev-parse -q --verify "refs/tags/$tag" >/dev/null && die "$tag already exists"
 
+title=$(scripts/release/title.sh "$tag")
 if [ "${SKIP_GATE:-}" != 1 ]; then
   scripts/release/gate.sh
 fi
 
-git tag -a "$tag" -m "github-twin $tag" "$head"
+git tag -a "$tag" -m "$title" "$head"
 git push origin "refs/tags/$tag"
 echo "release: pushed $tag ($head); the workflow builds and publishes it"

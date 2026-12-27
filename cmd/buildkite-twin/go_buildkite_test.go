@@ -29,7 +29,7 @@ import (
 // the twin, run it with TWIN_GO_BUILDKITE_UPDATE=1 and read what changed.
 func TestGoBuildkite(t *testing.T) {
 	t.Parallel()
-	s := serveCommand(t, "-seed-file", exampleWorld)
+	s := serveCommand(t, "-seed-file", exampleWorld, "-clock", "step")
 	s.harness("limits", generous)
 	s.tell("owen@acme.test", "agent_connected", `{"organization":"acme","name":"ci-1","cluster":"Default cluster","tags":["os=linux"],"version":"3.1.0","hostname":"ci-1.test"}`)
 	c := newCalls(t, s)
@@ -515,7 +515,7 @@ func TestGoBuildkiteReadsWebhooks(t *testing.T) {
 		}
 	}))
 	defer hook.Close()
-	s := serveCommand(t, "-seed-file", exampleWorld)
+	s := serveCommand(t, "-seed-file", exampleWorld, "-clock", "step")
 	c := newCalls(t, s)
 	want := []string{
 		"agent.connected", "agent.disconnected", "agent.lost", "agent.stopped", "agent.stopping", "build.failing", "build.finished", "build.running", "build.scheduled",

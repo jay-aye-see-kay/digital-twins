@@ -37,7 +37,7 @@ func TestRun(t *testing.T) {
 	ready, done := make(chan string, 1), make(chan error, 1)
 	var log bytes.Buffer
 	go func() {
-		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-api-url", "http://bk:80/"}, func(k string) string { return env[k] }, &log, func(addr string) { ready <- addr })
+		done <- run(ctx, []string{"-addr", "127.0.0.1:0", "-api-url", "http://bk:80/", "-clock", "step"}, func(k string) string { return env[k] }, &log, func(addr string) { ready <- addr })
 	}()
 	var addr string
 	select {
@@ -84,7 +84,7 @@ func TestRun(t *testing.T) {
 func TestOptions(t *testing.T) {
 	t.Parallel()
 	for _, args := range [][]string{
-		{"extra"}, {"-clock", "sundial"}, {"-clock-step", "x"}, {"-clock-step", "-1s"}, {"-clock-start", "noon"}, {"-webhook-allow", "http://x"}, {"-clock-start", "9999-12-31T23:59:59-12:00"}, {"-clock", "manual", "-clock-start", "2026-01-01T00:00:00.5Z"},
+		{"extra"}, {"-clock", "sundial"}, {"-clock-start", "2026-01-01T00:00:00Z"}, {"-clock-step", "0s"}, {"-clock-step", "x"}, {"-clock-step", "-1s"}, {"-clock-start", "noon"}, {"-webhook-allow", "http://x"}, {"-clock-start", "9999-12-31T23:59:59-12:00"}, {"-clock", "manual", "-clock-start", "2026-01-01T00:00:00.5Z"},
 	} {
 		if err := run(t.Context(), args, none, io.Discard, nil); !errors.Is(err, ErrUsage) {
 			t.Errorf("%v: %v", args, err)
@@ -100,8 +100,16 @@ func TestOptions(t *testing.T) {
 	if err := run(t.Context(), []string{"-version"}, none, &out, nil); err != nil || out.String() != "buildkite-twin dev\n" {
 		t.Errorf("%q, %v", out.String(), err)
 	}
-	for mode, now := range map[string]string{"manual": "2026-01-01T00:00:00Z", "wall": ""} {
-		o, err := parseOptions([]string{"-clock", mode}, none, io.Discard)
+	for _, c := range []struct {
+		args      []string
+		mode, now string
+	}{
+		{nil, "wall", ""}, // so that a minute's limit ends
+		{[]string{"-clock", "wall"}, "wall", ""},
+		{[]string{"-clock", "manual"}, "manual", "2026-01-01T00:00:00Z"},
+		{[]string{"-clock", "step", "-clock-start", "2026-02-01T00:00:00Z"}, "step", "2026-02-01T00:00:00Z"},
+	} {
+		o, err := parseOptions(c.args, none, io.Discard)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -109,8 +117,8 @@ func TestOptions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := tw.ReadClock(); got.Mode.String() != mode || (now != "" && got.Now.Format(time.RFC3339) != now) {
-			t.Errorf("%s: %+v", mode, got)
+		if got := tw.ReadClock(); got.Mode.String() != c.mode || (c.now != "" && got.Now.Format(time.RFC3339) != c.now) {
+			t.Errorf("%s: %+v", c.args, got)
 		}
 		_ = tw.Close()
 	}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -449,6 +450,54 @@ func TestActionsRunGatesAutoMerge(t *testing.T) { //nolint:funlen // one workflo
 	}
 }
 
+// TestRepairOfWhatV008Saved runs the release notes' jq on a log that v0.0.8's own binary
+// saved, of its example world and what a harness did there: runs of Actions told the old way,
+// an App's check, a webhook's deliveries, a merge that a run of Actions' let through, a
+// workflow file, and what came after. It stops as the notes say; repaired it loads, with
+// every number as it was.
+func TestRepairOfWhatV008Saved(t *testing.T) {
+	t.Parallel()
+	jq, err := exec.LookPath("jq")
+	if err != nil {
+		t.Skip("jq isn't installed, and the release notes' repair needs it")
+	}
+	saved, err := os.ReadFile("testdata/saved-by-v0.0.8.jsonl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2025, 6, 5, 0, 0, 0, 0, time.UTC)
+	clk, err := clock.NewStep(now, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes, err := os.ReadFile("../../docs/releases/v0.0.9.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(saved)}); err == nil || !strings.Contains(string(notes), "github-twin: start the twin: "+err.Error()+"\n") {
+		t.Errorf("the notes don't say %v", err)
+	}
+	cmd := exec.CommandContext(t.Context(), jq, "-nc", publishedRepair(t)) //nolint:gosec // the command under test
+	cmd.Stdin = bytes.NewReader(saved)
+	repaired, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("jq: %v", err)
+	}
+	f := serveEventsAs(t, "", repaired, now)
+	if got, want := f.twin.Status().Seq, int64(bytes.Count(saved, []byte("\n"))); got != want {
+		t.Errorf("%d events of %d lines", got, want)
+	}
+	for path, want := range map[string]string{
+		"/repos/acme/web/pulls/1":            `"merged":true`,
+		"/repos/acme/web/issues/2":           `"title":"After the workflow"`,
+		"/repos/acme/web/commits/two/status": `"context":"build"`,
+	} {
+		if r := f.do(http.MethodGet, path, "fake-token-owen", ""); r.status != http.StatusOK || !strings.Contains(r.body, want) {
+			t.Errorf("%s: %d, no %s in %s", path, r.status, want, r.body)
+		}
+	}
+}
+
 // TestLogsWithActionsBefore checks what docs/releases/v0.0.9.md says of a log saved by
 // v0.0.8 from the base world: it stops at the first check of GitHub Actions', and with a
 // harmless event in place of each it loads with every line's number, and takes a run told
@@ -538,7 +587,7 @@ func TestRepairOfALogWithActions(t *testing.T) { //nolint:funlen // one log, ste
 	if _, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: strings.NewReader(saved)}); err == nil || !strings.Contains(err.Error(), `unknown field "workflow_run"`) {
 		t.Fatalf("the log as v0.0.8 saved it: %v", err)
 	}
-	cmd := exec.CommandContext(t.Context(), jq, "-nc", "--arg", "login", world.Alice, publishedRepair(t)) //nolint:gosec // the command under test
+	cmd := exec.CommandContext(t.Context(), jq, "-nc", publishedRepair(t)) //nolint:gosec // the command under test
 	cmd.Stdin = strings.NewReader(saved)
 	repaired, err := cmd.Output()
 	if err != nil {
@@ -557,7 +606,7 @@ func publishedRepair(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, program, found := strings.Cut(string(notes), "jq -nc --arg login alice '")
+	_, program, found := strings.Cut(string(notes), "jq -nc '")
 	program, _, ends := strings.Cut(program, "' saved.jsonl > repaired.jsonl")
 	if !found || !ends {
 		t.Fatal("the release notes have no repair")

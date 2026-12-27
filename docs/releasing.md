@@ -23,13 +23,13 @@ In `nix develop`, on main, with HEAD pushed:
     mise run release              # the next patch: v0.0.N+1 after the latest v0.0.N (v0.0.1 first)
     mise run release -- v0.0.7    # a given version
 
-`scripts/release/tag.sh` refuses a dirty tree, a branch other than main, a HEAD that isn't on `origin/main`, and a tag that exists. It runs the release gate, then makes an annotated tag and pushes it. `SKIP_GATE=1` skips the local gate (the workflow still runs it).
+`scripts/release/tag.sh` refuses a dirty tree, a branch other than main, a HEAD that isn't on `origin/main`, and a tag that exists. It runs the release gate, then makes an annotated tag and pushes it. The tag's message and the title of the release's page name every twin of `twins.txt`, by `scripts/release/title.sh`; `mise run t -- ./scripts/release` tries both, against a repository and a `nix` of its own. `SKIP_GATE=1` skips the local gate (the workflow still runs it).
 
 ## Upgrade notes
 
-A release that breaks something its users have (a seed, a saved log) gets a note in `docs/releases/<tag>.md`, committed before the tag. The workflow puts it at the top of the release's page, so its links must be absolute.
+A release has a note in `docs/releases/<tag>.md` if it breaks something its users have (a seed, a saved log, an answer), or has something new to say to them. Commit it before the tag: the workflow puts it at the top of the release's page, so its links must be absolute. Its reader is whoever uses a twin today, and has five minutes: what is new, what changes under them with what to do, how to repair what no longer loads, and what is refused.
 
-- [v0.0.9](releases/v0.0.9.md), not tagged yet, added to by the cards that break something: a story's seed file holds the story's events alone and needs `base.jsonl` beside it; the container registry gives a manifest only to a client that names its type; a block takes assignments and the blocker's own access and refuses forks, so a saved log with one may not load; a scheduled event that another spoils is taken and dropped when due, where it was a 422.
+- [v0.0.9](releases/v0.0.9.md), not tagged yet, added to by the cards that change something: GitHub Actions in `github-twin`, and two new twins; workflow files start runs, and a log that v0.0.8 saved needs [a repair](releases/v0.0.9.md#saved-logs-and-seeds), and perhaps [another](releases/v0.0.9-blocks.md) if somebody is blocked in it.
 - [v0.0.8](releases/v0.0.8.md): a seed that gives a member less than the base permission is refused; some answers changed, and a webhook subscribed to everything is told more.
 - [v0.0.7](releases/v0.0.7.md): nothing to repair; a merge can come out differently, and an App subscribed to everything is told more.
 - [v0.0.6](releases/v0.0.6.md): branch protection is enforced, so a seed's two old rule events become one, and a seeded push or merge is held to the rule.

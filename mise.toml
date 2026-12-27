@@ -28,7 +28,8 @@ run = [
 # (docs/npm.md), and
 # the seed files of the base world and the boundary stories (docs/base-world.md)
 # and of the example worlds of Buildkite and npm,
-# and the fidelity recordings normalised from captures/ (docs/fidelity.md).
+# and the fidelity recordings normalised from captures/ (docs/fidelity.md),
+# and the catalogues of the twins' events (docs/your-own-world.md).
 #
 # Each generator is a gen:* subtask. gen:rest, gen:graphql, gen:webhooks, gen:buildkite and gen:npm list their inputs
 # (and what they generate) as `sources`, and mise skips them while none has
@@ -50,6 +51,7 @@ depends = [
   "gen:world",
   "gen:recordings",
   "gen:scope",
+  "gen:events",
 ]
 
 # Verifies the pinned specs, fetching the REST descriptions if missing. Cheap,
@@ -158,6 +160,12 @@ run = ["go generate ./internal/npm/route/...", "mkdir -p .gen-stamps && touch .g
 # builder, the events, the normaliser), so these always run; they're quick.
 [tasks."gen:world"]
 run = "go generate ./internal/world/... ./internal/buildkite/world ./internal/npm/world"
+
+# The catalogues of each twin's events (docs/your-own-world.md), from their payloads' Go
+# types and the seeds. Always runs and writes only what changed.
+[tasks."gen:events"]
+depends = ["gen:world"]
+run = "go run ./cmd/catalogue"
 
 # The milestones' scope lists (docs/milestones-scope.md), from the pinned specs
 # and the rules in internal/scope. Always runs and writes only what changed.
