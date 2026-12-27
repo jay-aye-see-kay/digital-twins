@@ -43,6 +43,9 @@ type cast struct {
 	// rulesets are "owner/name#id", each ruleset made (card 231), a deleted one
 	// too, which reads as missing, with one missing number.
 	rulesets []string
+	// deployments are "owner/name#id", each deployment made (card 370), with
+	// one missing, and deploymentStatuses "owner/name#deployment/status".
+	deployments, deploymentStatuses []string
 }
 
 // missingCheckID is outside the IDs assigned by the agreement fixtures, a
@@ -63,8 +66,9 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 		teams: []string{missingTeam}, pulls: append([]string{}, missingPulls...),
 		checkRuns: []string{missingCheckRun, checkRunInMissingRepo}, checkSuites: e.checks.suiteSubjects(),
 		workflowRuns: []string{missingCheckRun, checkRunInMissingRepo}, jobs: []string{missingCheckRun, checkRunInMissingRepo},
-		workflows: []string{missingCheckRun, checkRunInMissingRepo},
-		rulesets:  []string{world.RepoAPI + "#" + missingCheckID}}
+		workflows:   []string{missingCheckRun, checkRunInMissingRepo},
+		rulesets:    []string{world.RepoAPI + "#" + missingCheckID},
+		deployments: []string{missingCheckRun, checkRunInMissingRepo}, deploymentStatuses: []string{missingCheckRun + "/" + missingCheckID}}
 	named := map[string]bool{}     // the workflow files that have run
 	numbers := map[string]int{}    // the last number of each repository: plain issues and pull requests share it
 	milestones := map[string]int{} // the last milestone number of each repository
@@ -85,6 +89,8 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 				To    string `json:"to"`  // a transferred issue's repository
 				SHA   string `json:"sha"`
 				Path  string `json:"path"` // a workflow's
+				// Deployment is the deployment a status is of.
+				Deployment int64 `json:"deployment"`
 			} `json:"payload"`
 		}
 		if err := json.Unmarshal([]byte(line), &ev); err != nil {
@@ -110,6 +116,10 @@ func readCast(e *env) cast { //nolint:funlen // a case for each kind of subject
 		case "milestone_created":
 			milestones[ev.Payload.Repo]++
 			c.milestones = append(c.milestones, fmt.Sprintf("%s#%d", ev.Payload.Repo, milestones[ev.Payload.Repo]))
+		case "deployment_created":
+			c.deployments = append(c.deployments, fmt.Sprintf("%s#%d", ev.Payload.Repo, ev.Seq))
+		case "deployment_status_created":
+			c.deploymentStatuses = append(c.deploymentStatuses, fmt.Sprintf("%s#%d/%d", ev.Payload.Repo, ev.Payload.Deployment, ev.Seq))
 		case "check_run_created":
 			c.checkRuns = append(c.checkRuns, fmt.Sprintf("%s#%d", ev.Payload.Repo, ids.Database(ev.Seq)))
 			if orgdomain.IsActions(ev.Actor) {

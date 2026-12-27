@@ -1,0 +1,26 @@
+# Deployments and environments (docs/domain-deployments.md).
+# One row per operation; optable.go says what each column means.
+#   REST read:  operationId | scopes | scopes on a 404 | App permissions
+#   REST write: the same, then | how it treats an App | events it appends
+#   Mutation:   Mutation.name | events it appends
+
+# Deployments and their statuses (card 370)
+# Scopes: believed, not captured: the operations' descriptions say "OAuth app
+# tokens and personal access tokens (classic) need the repo or repo_deployment
+# scope", of the writes, and repo_deployment is the classic scope of GitHub's
+# table of scopes for "deployment statuses for public and private repositories".
+# No 404 header.
+# Permissions: documented, each operation's "fine-grained access tokens" part:
+# "Deployments" repository permissions, write for a write and read for a read,
+# read 2026-12-28. No capture has an installation token.
+repos/create-deployment        | repo, repo_deployment | - | deployments=write | allowed | deployment_created
+repos/delete-deployment        | repo, repo_deployment | - | deployments=write | allowed | deployment_deleted
+repos/create-deployment-status | repo, repo_deployment | - | deployments=write | allowed | deployment_status_created
+repos/list-deployments         | repo, repo_deployment | - | deployments=read or public
+repos/get-deployment           | repo, repo_deployment | - | deployments=read or public
+repos/list-deployment-statuses | repo, repo_deployment | - | deployments=read or public
+repos/get-deployment-status    | repo, repo_deployment | - | deployments=read or public
+# The same events over GraphQL.
+Mutation.createDeployment       | deployment_created
+Mutation.createDeploymentStatus | deployment_status_created
+Mutation.deleteDeployment       | deployment_deleted

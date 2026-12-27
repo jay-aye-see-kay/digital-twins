@@ -60,6 +60,8 @@ func families() []Family {
 		checkSuite(),
 		workflowRun(), // after its jobs, and their check runs
 		status(),
+		deployment(),
+		deploymentStatus(),
 		branchProtectionRule(),
 		registryPackage(),
 		ownPackage(),

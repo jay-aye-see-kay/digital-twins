@@ -28,6 +28,12 @@ var checkRESTUnmatched = []reasoned{
 	{"actions/get-github-actions-default-workflow-permissions-organization", "as actions/get-github-actions-default-workflow-permissions-repository"},
 }
 
+// deploymentGQLUnmatched are card 370's lines of gqlUnmatched.
+var deploymentGQLUnmatched = []reasoned{
+	{"Deployment.state", "REST's deployment has no state: it is derived from the latest status, whether the environment is transient, and the time; TestDeployments in internal/github/graphql"},
+	{"Deployment.latestStatus", "REST's deployment doesn't hold its statuses; the deployment statuses entity compares them all, and TestDeployments in internal/github/graphql the latest"},
+}
+
 // checkGQLUnmatched are the check and status domain's lines of gqlUnmatched
 // (coverage_test.go).
 var checkGQLUnmatched = []reasoned{

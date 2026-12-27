@@ -169,6 +169,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [domain-pull-requests](docs/domain-pull-requests.md): reviews, threads, `updatedAt`, `mergeable`
 - [domain-git](docs/domain-git.md): objects, refs, commits, contents
 - [domain-checks](docs/domain-checks.md): statuses, check runs, suites, rollup
+- [domain-deployments](docs/domain-deployments.md): deployments and their statuses, what a deployment verifies, inactive deployments
 - [actions](docs/actions.md): workflow runs, jobs and workflow files: what is built, and the design of the rest
 - [buildkite](docs/buildkite.md): a second twin, of Buildkite: what is built, and the design of the rest
 - [npm](docs/npm.md): a third twin, of npm's own registry: what is built, and the design of the rest

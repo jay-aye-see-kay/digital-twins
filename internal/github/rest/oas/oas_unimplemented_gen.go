@@ -4747,6 +4747,83 @@ func (UnimplementedHandler) ReposCreateCommitStatus(ctx context.Context, req *Re
 	return r, ht.ErrNotImplemented
 }
 
+// ReposCreateDeployment implements repos/create-deployment operation.
+//
+// Deployments offer a few configurable parameters with certain defaults.
+//
+// The `ref` parameter can be any named branch, tag, or SHA. At GitHub we often deploy branches and
+// verify them before we merge a pull request.
+//
+// The `environment` parameter allows deployments to be issued to different runtime environments. Teams
+// often have multiple environments for verifying their applications, such as `production`, `staging`,
+// and `qa`. This parameter makes it easier to track which environments have requested deployments. The
+// default environment is `production`.
+//
+// The `auto_merge` parameter is used to ensure that the requested ref is not behind the repository's
+// default branch. If the ref is behind the default branch for the repository, we will attempt to merge
+// it for you. If the merge succeeds, the API will return a successful merge commit. If merge conflicts
+// prevent the merge from succeeding, the API will return a failure response.
+//
+// By default, [commit statuses] for every submitted context must be in a `success` state. The
+// `required_contexts` parameter allows you to specify a subset of contexts that must be `success`, or
+// to specify contexts that have not yet been submitted. You are not required to use commit statuses to
+// deploy. If you do not require any contexts or create any commit statuses, the deployment will always
+// succeed.
+//
+// The `payload` parameter is available for any extra information that a deployment system might need.
+// It is a JSON text field that will be passed on when a deployment event is dispatched.
+//
+// The `task` parameter is used by the deployment system to allow different execution paths. In the web
+// world this might be `deploy:migrations` to run schema changes on the system. In the compiled world
+// this could be a flag to compile an application with debugging enabled.
+//
+// Merged branch response:
+//
+// You will see this response when GitHub automatically merges the base branch into the topic branch
+// instead of creating a deployment. This auto-merge happens when:
+//
+//   - Auto-merge option is enabled in the repository
+//   - Topic branch does not include the latest changes on the base branch, which is `master` in the
+//     response example
+//   - There are no merge conflicts
+//
+// If there are no new commits in the base branch, a new request to create a deployment should give a
+// successful response.
+//
+// Merge conflict response:
+//
+// This error happens when the `auto_merge` option is enabled and when the default branch (in this case
+// `master`), can't be merged into the branch that's being deployed (in this case `topic-branch`), due
+// to merge conflicts.
+//
+// Failed commit status checks:
+//
+// This error happens when the `required_contexts` parameter indicates that one or more contexts need
+// to have a `success` status for the commit to be deployed, but one or more of the required contexts
+// do not have a state of `success`.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` or `repo_deployment` scope to
+// use this endpoint.
+//
+// POST /repos/{owner}/{repo}/deployments
+//
+// [commit statuses]: https://docs.github.com/rest/commits/statuses
+func (UnimplementedHandler) ReposCreateDeployment(ctx context.Context, req *ReposCreateDeploymentReq, params ReposCreateDeploymentParams) (r ReposCreateDeploymentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposCreateDeploymentStatus implements repos/create-deployment-status operation.
+//
+// Users with `push` access can create deployment statuses for a given deployment.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo_deployment` scope to use this
+// endpoint.
+//
+// POST /repos/{owner}/{repo}/deployments/{deployment_id}/statuses
+func (UnimplementedHandler) ReposCreateDeploymentStatus(ctx context.Context, req *ReposCreateDeploymentStatusReq, params ReposCreateDeploymentStatusParams) (r ReposCreateDeploymentStatusRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposCreateDispatchEvent implements repos/create-dispatch-event operation.
 //
 // You can use this endpoint to trigger a webhook event called `repository_dispatch` when you want
@@ -4955,6 +5032,31 @@ func (UnimplementedHandler) ReposDeleteBranchProtection(ctx context.Context, par
 //
 // [GitHub's products]: https://docs.github.com/github/getting-started-with-github/githubs-products
 func (UnimplementedHandler) ReposDeleteCommitSignatureProtection(ctx context.Context, params ReposDeleteCommitSignatureProtectionParams) (r ReposDeleteCommitSignatureProtectionRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposDeleteDeployment implements repos/delete-deployment operation.
+//
+// If the repository only has one deployment, you can delete the deployment regardless of its status.
+// If the repository has more than one deployment, you can only delete inactive deployments. This
+// ensures that repositories with multiple deployments will always have an active deployment.
+//
+// To set a deployment as inactive, you must:
+//
+//   - Create a new deployment that is active so that the system has a record of the current state, then
+//     delete the previously active deployment.
+//   - Mark the active deployment as inactive by adding any non-successful deployment status.
+//
+// For more information, see "[Create a deployment]" and "[Create a deployment status]."
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` or `repo_deployment` scope to
+// use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/deployments/{deployment_id}
+//
+// [Create a deployment]: https://docs.github.com/rest/deployments/deployments/#create-a-deployment
+// [Create a deployment status]: https://docs.github.com/rest/deployments/statuses#create-a-deployment-status
+func (UnimplementedHandler) ReposDeleteDeployment(ctx context.Context, params ReposDeleteDeploymentParams) (r ReposDeleteDeploymentRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
@@ -5369,6 +5471,24 @@ func (UnimplementedHandler) ReposGetContent(ctx context.Context, params ReposGet
 	return r, ht.ErrNotImplemented
 }
 
+// ReposGetDeployment implements repos/get-deployment operation.
+//
+// Get a deployment.
+//
+// GET /repos/{owner}/{repo}/deployments/{deployment_id}
+func (UnimplementedHandler) ReposGetDeployment(ctx context.Context, params ReposGetDeploymentParams) (r ReposGetDeploymentRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposGetDeploymentStatus implements repos/get-deployment-status operation.
+//
+// Users with pull access can view a deployment status for a deployment:.
+//
+// GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses/{status_id}
+func (UnimplementedHandler) ReposGetDeploymentStatus(ctx context.Context, params ReposGetDeploymentStatusParams) (r ReposGetDeploymentStatusRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ReposGetHashAlgorithm implements repos/get-hash-algorithm operation.
 //
 // Returns the hash algorithm used to store repository objects.
@@ -5663,6 +5783,24 @@ func (UnimplementedHandler) ReposListCommits(ctx context.Context, params ReposLi
 //
 // GET /repos/{owner}/{repo}/contributors
 func (UnimplementedHandler) ReposListContributors(ctx context.Context, params ReposListContributorsParams) (r ReposListContributorsRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListDeploymentStatuses implements repos/list-deployment-statuses operation.
+//
+// Users with pull access can view deployment statuses for a deployment:.
+//
+// GET /repos/{owner}/{repo}/deployments/{deployment_id}/statuses
+func (UnimplementedHandler) ReposListDeploymentStatuses(ctx context.Context, params ReposListDeploymentStatusesParams) (r ReposListDeploymentStatusesRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposListDeployments implements repos/list-deployments operation.
+//
+// Simple filtering of deployments is available via query parameters:.
+//
+// GET /repos/{owner}/{repo}/deployments
+func (UnimplementedHandler) ReposListDeployments(ctx context.Context, params ReposListDeploymentsParams) (r *ReposListDeploymentsOKHeaders, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

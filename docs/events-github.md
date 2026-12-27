@@ -1436,6 +1436,24 @@ Someone with write unpinning a pinned issue. ([source](../internal/eventlog/prdo
 
 Has `repo`, `number` (a number).
 
+### `deployment_created`
+
+Someone asking for a commit to be deployed to an environment. ([source](../internal/eventlog/prdomain/events_deployment.go))
+
+Has `repo`, `ref`, `sha`, `task`, `environment`. May have `description`, `payload` (any JSON), `transient_environment` (true or false), `production_environment` (true or false), `required_contexts` (a list), `auto_merge` (true or false).
+
+### `deployment_status_created`
+
+A deployment system saying how a deployment goes. ([source](../internal/eventlog/prdomain/events_deployment.go))
+
+Has `repo`, `deployment` (a number), `state` (`"error"` or `"failure"` or `"inactive"` or `"in_progress"` or `"queued"` or `"pending"` or `"success"`). May have `description`, `environment`, `environment_url`, `log_url`, `target_url`, `auto_inactive` (true or false).
+
+### `deployment_deleted`
+
+Someone deleting a deployment, with its statuses. ([source](../internal/eventlog/prdomain/events_deployment.go))
+
+Has `repo`, `deployment` (a number).
+
 ## Faults
 
 ### `fault_scripted`

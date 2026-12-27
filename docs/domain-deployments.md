@@ -1,0 +1,160 @@
+# GitHub deployments domain
+
+> What the twin models of GitHub's deployments and their statuses: the causes as events and who may cause them, what a deployment verifies of its commit, how a success makes earlier deployments inactive, the state GraphQL derives, REST against GraphQL, webhooks, what is refused by name, and the open questions. Environments are the next part of this domain, and aren't built.
+
+## How to read this
+
+**Nothing here is captured**: no recording has a deployment. Every rule is **believed** ([the labels](labels.md)), and says what it rests on:
+
+- **D**: GitHub's pinned specs in `specs/github/`, the REST description and the GraphQL schema with its descriptions.
+- **P**: a page of GitHub's documentation, read 2026-12-28 ([sources](#sources)).
+- **R**: reported, what people quote of GitHub's answers in public issues and pull requests ([sources](#sources)). It supports a rule and never proves it.
+- **(twin)**: the twin's own choice.
+
+What nothing settles is an open question, **DP*n***, [listed at the end](#open-questions): the twin refuses it by name, or does what its row says. The scope, operation by operation, is with [milestone 9](milestones-scope.md#milestone-9-actions), until the domain has a milestone of its own.
+
+## The model
+
+```mermaid
+erDiagram
+    REPOSITORY ||--o{ DEPLOYMENT : has
+    COMMIT ||--o{ DEPLOYMENT : "is deployed by"
+    DEPLOYMENT ||--o{ DEPLOYMENT_STATUS : "has, a history"
+    DEPLOYMENT }o--|| ENVIRONMENT : "to, by name"
+```
+
+A **deployment** is a request to deploy a commit to an environment: the ref it was asked by, the commit that ref named then, a task, an environment's name, a description, a payload, and whether the environment is transient or production. A **deployment status** is what a deployment system then says of it: a state, a description, a log URL and an environment URL. Statuses are immutable, and the newest is the deployment's.
+
+Nothing names a deployment system. Anyone with the right makes a deployment and reports on it the same way: a person, an App, or (later) a job of a workflow.
+
+An **environment** is, for now, only the name a deployment has. The environments API, protection rules and what a workflow's job does with them are [later](#later).
+
+### Causes
+
+| Event | Actor | What it says |
+| --- | --- | --- |
+| `deployment_created` (`ref`, `sha`, `task`, `environment`, `description`, `payload`, `transient_environment`, `production_environment`, `required_contexts`, `auto_merge`) | A user with write, or an App with `deployments: write` | Deploy this commit there. `required_contexts` and `auto_merge` are what the request asked GitHub to check first, and are kept so that a seed is refused as an API call is |
+| `deployment_status_created` (`deployment`, `state`, `description`, `environment`, `environment_url`, `log_url`, `target_url`, `auto_inactive`) | The same | How it goes |
+| the same, `state: inactive` | Who posted the success, made by the twin | [An earlier deployment made inactive](#inactive-deployments) |
+| `deployment_deleted` (`deployment`) | A user with write, or an App with `deployments: write` | Gone, with its statuses |
+
+- **IDs** are the event's sequence, for a deployment and for a status. Node IDs are `DE_` and `DES_` with `[0, repository, id]` (DP9).
+- **`ref` is what the request named, and `sha` the commit that was then** (D: "The SHA recorded at creation time"). A branch that moves on leaves the deployment where it was.
+- **Who may write**: "Users with push access can create deployment statuses" (D), taken for the three writes; an App needs Deployments at write, whatever its role (P). A reader who writes is 404 on a private repository, and on a public one refused by name (DP10), as [a status's](checks.md) is.
+- **Defaults** (D, the create bodies): task `deploy`, environment `production`, description `""`, `transient_environment` false, `production_environment` "true when environment is production and false otherwise", `auto_merge` true, `auto_inactive` true. An explicit `description: null` is null.
+- **A status's `environment`** renames the deployment's from then on: "If not defined, the environment of the previous status on the deployment will be used, if it exists. Otherwise, the environment of the deployment will be used" (D). `original_environment` stays.
+- **`log_url` is also `target_url`** ("Setting log_url will automatically set target_url to the same value", D), and a `target_url` given alone is the log URL too (believed).
+- **A status moves its deployment's `updated_at`** (believed). It moves nothing else: a deployment is a commit's, and bumps no pull request, issue or repository (believed, as a status).
+- **A description over 140 characters**, an empty task or environment, a ref named with `refs/`, `heads/` or `tags/` before it, and an abbreviated SHA are refused by name: what GitHub answers isn't known.
+
+### Required contexts
+
+"By default, commit statuses for every submitted context must be in a success state. The `required_contexts` parameter allows you to specify a subset of contexts that must be success" (D). The twin's rule, in `deploymentContexts` of [`events_deployment.go`](../internal/eventlog/prdomain/events_deployment.go):
+
+- **A commit's contexts** are the latest status of each context and each check run, a job of a workflow run among them (R: a deployment made by a job that is still running is refused, in four repositories). A status has its own state. A check run reads `pending` until it is over, then `success` if it passed, was skipped or is neutral, else `failure` (believed, as [required checks](domain-checks.md) read them; R has only `pending` and `success`). A run that a later attempt or a later run of its workflow replaced isn't one.
+- **With `required_contexts` left out**, every context must be `success`. A commit with none is deployed (D: "If you do not require any contexts or create any commit statuses, the deployment will always succeed").
+- **With `[]`**, nothing is verified (D).
+- **With names**, each named context must be `success`, matched ignoring case as statuses are. One the commit doesn't have is refused by name (DP3).
+- **The refusal** is 409 `Conflict: Commit status checks failed for <ref>.` with one error, `{"contexts": [{"context", "state"}, …], "resource": "Deployment", "field": "required_contexts", "code": "invalid"}`, listing every context of the commit, the successful ones too (R, two bodies quoted in full). They are in order of name (twin).
+- **Over GraphQL** the same refusal is NOT_IMPLEMENTED: its words there aren't known.
+
+### Auto-merge
+
+`auto_merge` "is used to ensure that the requested ref is not behind the repository's default branch. If the ref is behind the default branch for the repository, we will attempt to merge it for you" (D): a 202 `Auto-merged <default> into <ref> on deployment.` and no deployment, or a 409 for a conflict. **The twin makes no such merge.** A deployment of a commit that doesn't have the default branch's tip in its history, with `auto_merge` true or left out, is refused by name, before the contexts are looked at (R: the merge's 409 came first). `"auto_merge": false` deploys it. The merge commit's message, and what a SHA or a tag is merged into (R: `Conflict merging main into <sha>.`), aren't documented (DP1).
+
+### Inactive deployments
+
+"When you set the state of a deployment to success, then all prior non-transient, non-production environment deployments in the same repository with the same environment name will become inactive. To avoid this, you can set auto_inactive to false when creating the deployment status" (P), and `auto_inactive` "adds a new inactive status … An inactive status is only added to deployments that had a success state" (D).
+
+So a `success` with `auto_inactive` true or left out brings on, for each earlier deployment of the repository whose environment is the same now, that is neither transient nor production and whose latest status is `success`, a status `inactive`. Each is [an event the twin makes](event-log.md#an-event-the-twin-makes), by who posted the success, in the same second, oldest deployment first, with the description `""`. It is a status like any other: it has an ID, it is listed, and it is [announced](#webhooks).
+
+A production deployment is never made inactive this way, as the documentation says (R agrees: a repository whose 89 Pages deployments all stayed `success`). GitHub's own page of a repository's deployments shows one active deployment for an environment, which is another rule or another view (DP2).
+
+### Deleting
+
+"If the repository only has one deployment, you can delete the deployment regardless of its status. If the repository has more than one deployment, you can only delete inactive deployments … Mark the active deployment as inactive by adding any non-successful deployment status" (D). So **active** is a latest status of `success`, and any other status makes a deployment deletable.
+
+- The only deployment of its repository is deleted, whatever its state.
+- An active one among several is 422 `Validation Failed` with the one error `We cannot delete an active deployment unless it is the only deployment in a given environment.` (R; a list of strings, as the description's `validation-error-simple`).
+- **Refused by name**: one that has no status at all and isn't the only one (DP4), and an active one that is the only one of its environment and not of its repository, where the message and the documentation disagree (DP5).
+
+### Derived state
+
+GraphQL's `Deployment.state` (D, the enum's descriptions; the mapping believed):
+
+| State | When |
+| --- | --- |
+| `ACTIVE` | The latest status is `success` ("The deployment is currently active") |
+| `INACTIVE`, `DESTROYED` | It is `inactive`; `DESTROYED` for a transient environment ("An inactive transient deployment") |
+| `ERROR`, `FAILURE`, `IN_PROGRESS`, `QUEUED` | It is that |
+| `PENDING` | It is `pending`, or there is none |
+| `ABANDONED` | `PENDING` for 30 minutes since the deployment last changed ("The pending deployment was not updated after 30 minutes"). A visibility rule of the read: nothing is recorded |
+| `SUCCESS`, `WAITING` | Never: what tells `SUCCESS` from `ACTIVE` isn't said (DP6), and `WAITING` is a job's that waits for its environment |
+
+REST has no state of a deployment.
+
+## Reading it
+
+|  | REST | GraphQL |
+| --- | --- | --- |
+| A repository's deployments | `repos/list-deployments`, newest first (believed), by `sha`, `ref`, `task`, `environment`, each matched whole | `Repository.deployments(environments:, orderBy:)`, oldest first unless asked (D) |
+| A commit's | the same, `?sha=` | `Commit.deployments` |
+| One | `repos/get-deployment` | `node(id:)` |
+| Its statuses | `repos/list-deployment-statuses`, newest first (believed), `repos/get-deployment-status` | `Deployment.statuses`, oldest first (believed: it takes no order), `latestStatus`, `node(id:)` |
+
+- **`payload`** is the request's: an object, or a string as it was sent (believed). A deployment made without one has `{}` (D, the example). GraphQL's is JSON text, and a string payload's is the string.
+- **`Deployment.ref`** is the branch or tag the deployment was made by, "if the deployment was created by ref" (D): null for one made by a SHA, and for a ref since deleted (believed). REST's `ref` is always what the request named.
+- **`environment` and `latestEnvironment`** are both the latest status's (D says the same of each).
+- **Empty strings**: a status made without a description or a URL has `""` over REST, the bodies' defaults (D). GraphQL's `environmentUrl` and `logUrl` are then null (believed: they are `URI`s).
+- **`performed_via_github_app`** isn't served.
+- **Visibility** is the repository's. A private one needs a classic token's `repo` or `repo_deployment` (D, of the writes), and an App Deployments at read, which a public one doesn't (P).
+- **Mutations**: `createDeployment` (of a `refId`, so always a branch or a tag; its payload is JSON text of an object, `"{}"` unless told), `createDeploymentStatus` (`WAITING` refused by name) and `deleteDeployment`. A reader is FORBIDDEN, an ID that names nothing NOT_FOUND, and deleting an active deployment UNPROCESSABLE with REST's words (inferred). `CreateDeploymentPayload.autoMerged` is false.
+
+## Webhooks
+
+| Webhook event | Action | Cause |
+| --- | --- | --- |
+| `deployment` | `created` | `deployment_created` |
+| `deployment_status` | `created` | `deployment_status_created`, whatever the state, the twin's own `inactive` ones too (believed, DP7) |
+
+Both need Deployments at read (P). The payload has the deployment as REST's `GET` has it, and for a status the status; `workflow` and `workflow_run` are null, as no workflow made it. A status's `environment_url` and `log_url` are left out where it was made without one: the webhook's schema takes a URI alone (DP8). A deletion has no event (P).
+
+**The events feed** has none of this: GitHub's list of event types has no deployment (P).
+
+**Workflows** that are `on: deployment` or `on: deployment_status` aren't started, and nothing lists them as not started: [Actions' other events](actions.md#other-events) still counts both among the events the twin hasn't got. A [backlog idea](../tasks/backlog/deployment-workflow-triggers.md).
+
+## Later
+
+- **Environments**: `repos/get-all-environments` and the rest, protection rules, branch policies, and what a deployment or a job creates implicitly. The next cards.
+- **A job with `environment:`**: its deployment and statuses, reviewers and `waiting`, wait timers. With [Actions](actions.md#later).
+- **On a pull request**: `DeployedEvent` and `DeploymentEnvironmentChangedEvent` in its timeline, and `CheckRun.deployment`.
+- **Required deployments** of a branch's rule or a ruleset.
+
+## Open questions
+
+Each does what the last column says until a [capture](../tasks/backlog/capture-deployments.md) settles it.
+
+|  | Question | Until then |
+| --- | --- | --- |
+| DP1 | What does `auto_merge` do: the merge commit's message and author, a fast-forward, a SHA or a tag that is behind, and the 409's words for a conflict? | A deployment that would need a merge is refused by name |
+| DP2 | Is a production deployment's earlier success left as it is, as the documentation says, when a later one succeeds? | Yes |
+| DP3 | What answers a required context that the commit doesn't have ("or to specify contexts that have not yet been submitted")? | Refused by name |
+| DP4 | May a deployment with no status be deleted while there are others? | Refused by name |
+| DP5 | Is the deletion rule by repository (the documentation) or by environment (the message)? | Where they differ, refused by name |
+| DP6 | When does `Deployment.state` read `SUCCESS` and not `ACTIVE`? And is `ABANDONED` counted from the last status? | `ACTIVE`; yes |
+| DP7 | Is the `inactive` status that a success brings on announced as `deployment_status`, and whose is it? | Announced; who posted the success |
+| DP8 | Does a `deployment_status` payload have `""` or nothing for a URL the status hasn't got? | Nothing |
+| DP9 | The node ID prefixes of a deployment and a status | `DE_`, `DES_` |
+| DP10 | What answers a reader who writes a deployment on a public repository, a description over 140 characters, an empty task or environment, a ref with its prefix and an abbreviated SHA? | Refused by name |
+| DP11 | Which states of a check run does a deployment read as failed, and with what word in the 409? | Every conclusion but success, skipped and neutral is `failure` |
+| DP12 | Is a deployment's description `""` or null when the request names none? | `""`, the body's default |
+
+## Sources
+
+- **D**: `repos/create-deployment`, `repos/delete-deployment`, `repos/create-deployment-status` and the schemas `deployment` and `deployment-status` of the pinned REST description; `Deployment`, `DeploymentStatus`, `DeploymentState` and the three mutations' inputs of the pinned GraphQL schema.
+- **P**, read 2026-12-28: [deployments](https://docs.github.com/en/rest/deployments/deployments) ("Inactive deployments", each operation's "fine-grained access tokens"), [deployment statuses](https://docs.github.com/en/rest/deployments/statuses), [webhook events and payloads](https://docs.github.com/en/webhooks/webhook-events-and-payloads#deployment), [GitHub event types](https://docs.github.com/en/rest/using-the-rest-api/github-event-types).
+- **R**, found by GitHub's issue search on 2026-12-28:
+  - The 409's body in full: [drevops/vortex#1903](https://github.com/drevops/vortex/issues/1903) (seven contexts, one `pending`), [Princeton-CDH/cdh-ansible#25](https://github.com/Princeton-CDH/cdh-ansible/issues/25).
+  - A running job of the same commit refuses a deployment: [joyntshops/foundry-demo#39](https://github.com/joyntshops/foundry-demo/pull/39), [developerz-ai/wurk#647](https://github.com/developerz-ai/wurk/pull/647), [mitodl/ol-concourse#149](https://github.com/mitodl/ol-concourse/pull/149), [tejus3131/orbit#45](https://github.com/tejus3131/orbit/pull/45), which also has the merge's 409 coming first, for a SHA.
+  - `Conflict merging develop into refs/heads/master.`: [chrnorm/deployment-action#1](https://github.com/chrnorm/deployment-action/issues/1).
+  - The 422 of a deletion, and Pages deployments that all stay `success`: [rolecraft-sh/rolecraft#444](https://github.com/rolecraft-sh/rolecraft/pull/444).

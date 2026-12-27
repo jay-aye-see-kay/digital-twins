@@ -36,6 +36,8 @@ const (
 	permQueues = "merge_queues"
 	// permChecks is the checks permission (cards 142 and 143).
 	permChecks = "checks"
+	// permDeployments is what reads and writes deployments (card 370).
+	permDeployments = "deployments"
 )
 
 // The permission sets fields and types need.
@@ -48,6 +50,7 @@ var (
 	needStatuses       = auth.Permissions{{permStatuses: levelRead}}                                                  //nolint:gochecknoglobals // a constant set (card 139)
 	needChecks         = auth.Permissions{{permChecks: levelRead}}                                                    //nolint:gochecknoglobals // a constant set (card 142)
 	needQueue          = auth.Permissions{{permQueues: levelRead}, {permPulls: levelRead}, {permContents: levelRead}} //nolint:gochecknoglobals // a constant set (card 349)
+	needDeployments    = auth.Permissions{{permDeployments: levelRead}}                                               //nolint:gochecknoglobals // a constant set (card 370)
 	needRollup         = auth.Permissions{{permChecks: levelRead, permStatuses: levelRead}}                           //nolint:gochecknoglobals // a constant set (card 142)
 )
 
@@ -83,6 +86,10 @@ func fieldPermissions(coord string) auth.Permissions {
 	// repos/get-combined-status-for-ref.
 	case "Commit.status":
 		return needStatuses
+	// Card 370: a repository's and a commit's deployments, as REST's
+	// repos/list-deployments.
+	case "Repository.deployments", "Commit.deployments":
+		return needDeployments
 	// Card 142: a commit's suites, as REST's checks/list-suites-for-ref.
 	case "Commit.checkSuites":
 		return needChecks
@@ -125,6 +132,10 @@ func typePermissions(typeName string) auth.Permissions {
 		return needChecks
 	case strings.HasPrefix(typeName, "StatusCheckRollup"):
 		return needRollup
+	// Card 370: a deployment, its statuses and their connections
+	// deployments=read, as REST's deployment reads.
+	case strings.HasPrefix(typeName, "Deployment"):
+		return needDeployments
 	// Card 144: a branch's rule administration=read, as REST's
 	// repos/get-branch-protection (believed).
 	// Card 176: who its lists name too. RefUpdateRule needs nothing: it is

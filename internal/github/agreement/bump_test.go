@@ -594,6 +594,17 @@ func checkBumpCases() []bumpCase {
 		{name: "a status on the head", typ: "status_posted", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"alice","type":"status_posted","payload":{"repo":"acme/api","sha":%q,"state":"success","context":"ci/bump"}}`, pullHead(b))
 		}, want: nothing},
+		// A deployment is the commit's too, and its statuses its own (believed, card 370).
+		{name: "the head deployed", typ: "deployment_created", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"deployment_created","payload":{"repo":"acme/api","ref":%q,"sha":%q,"task":"deploy","environment":"bump","required_contexts":[],"auto_merge":false}}`, pullHead(b), pullHead(b))
+		}, want: nothing},
+		{name: "its deployment fails", typ: "deployment_status_created", event: func(b *bumpRun) string {
+			b.ids["deployment"], _ = strconv.ParseInt(b.lastSeq(), 10, 64)
+			return fmt.Sprintf(`{"actor":"alice","type":"deployment_status_created","payload":{"repo":"acme/api","deployment":%d,"state":"failure"}}`, b.ids["deployment"])
+		}, want: nothing},
+		{name: "its deployment deleted", typ: "deployment_deleted", event: func(b *bumpRun) string {
+			return fmt.Sprintf(`{"actor":"alice","type":"deployment_deleted","payload":{"repo":"acme/api","deployment":%d}}`, b.ids["deployment"])
+		}, want: nothing},
 		{name: "a suite on the head", typ: "check_suite_created", event: func(b *bumpRun) string {
 			return fmt.Sprintf(`{"actor":"acme-ci[bot]","type":"check_suite_created","payload":{"repo":"acme/api","head_sha":%q}}`, pullHead(b))
 		}, want: nothing},

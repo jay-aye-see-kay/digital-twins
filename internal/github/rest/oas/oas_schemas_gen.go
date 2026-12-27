@@ -8371,6 +8371,7 @@ func (*BasicError) reposCreateInOrgRes()                            {}
 func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
 func (*BasicError) reposDeleteCommitSignatureProtectionRes()        {}
+func (*BasicError) reposDeleteDeploymentRes()                       {}
 func (*BasicError) reposDeletePullRequestReviewProtectionRes()      {}
 func (*BasicError) reposDeleteWebhookRes()                          {}
 func (*BasicError) reposGetAccessRestrictionsRes()                  {}
@@ -8381,6 +8382,8 @@ func (*BasicError) reposGetBranchProtectionRes()                    {}
 func (*BasicError) reposGetCollaboratorPermissionLevelRes()         {}
 func (*BasicError) reposGetCombinedStatusForRefRes()                {}
 func (*BasicError) reposGetCommitSignatureProtectionRes()           {}
+func (*BasicError) reposGetDeploymentRes()                          {}
+func (*BasicError) reposGetDeploymentStatusRes()                    {}
 func (*BasicError) reposGetReadmeInDirectoryRes()                   {}
 func (*BasicError) reposGetReadmeRes()                              {}
 func (*BasicError) reposGetStatusChecksProtectionRes()              {}
@@ -8392,6 +8395,7 @@ func (*BasicError) reposListBranchesForHeadCommitRes()              {}
 func (*BasicError) reposListBranchesRes()                           {}
 func (*BasicError) reposListCollaboratorsRes()                      {}
 func (*BasicError) reposListCommitStatusesForRefRes()               {}
+func (*BasicError) reposListDeploymentStatusesRes()                 {}
 func (*BasicError) reposListForksRes()                              {}
 func (*BasicError) reposListIssueTypesRes()                         {}
 func (*BasicError) reposListPullRequestsAssociatedWithCommitRes()   {}
@@ -13554,6 +13558,558 @@ func (s *Contributor) SetName(val OptString) {
 // SetUserViewType sets the value of UserViewType.
 func (s *Contributor) SetUserViewType(val OptString) {
 	s.UserViewType = val
+}
+
+// A request for a specific ref(branch,sha,tag) to be deployed.
+// Ref: #/components/schemas/deployment
+type Deployment struct {
+	URL string `json:"url"`
+	// Unique identifier of the deployment.
+	ID     int64  `json:"id"`
+	NodeID string `json:"node_id"`
+	Sha    string `json:"sha"`
+	// The ref to deploy. This can be a branch, tag, or sha.
+	Ref string `json:"ref"`
+	// Parameter to specify a task to execute.
+	Task                string            `json:"task"`
+	Payload             DeploymentPayload `json:"payload"`
+	OriginalEnvironment OptString         `json:"original_environment"`
+	// Name for the target deployment environment.
+	Environment   string                `json:"environment"`
+	Description   NilString             `json:"description"`
+	Creator       NilNullableSimpleUser `json:"creator"`
+	CreatedAt     time.Time             `json:"created_at"`
+	UpdatedAt     time.Time             `json:"updated_at"`
+	StatusesURL   string                `json:"statuses_url"`
+	RepositoryURL string                `json:"repository_url"`
+	// Specifies if the given environment is will no longer exist at some point in the future. Default:
+	// false.
+	TransientEnvironment OptBool `json:"transient_environment"`
+	// Specifies if the given environment is one that end-users directly interact with. Default: false.
+	ProductionEnvironment OptBool `json:"production_environment"`
+}
+
+// GetURL returns the value of URL.
+func (s *Deployment) GetURL() string {
+	return s.URL
+}
+
+// GetID returns the value of ID.
+func (s *Deployment) GetID() int64 {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *Deployment) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetSha returns the value of Sha.
+func (s *Deployment) GetSha() string {
+	return s.Sha
+}
+
+// GetRef returns the value of Ref.
+func (s *Deployment) GetRef() string {
+	return s.Ref
+}
+
+// GetTask returns the value of Task.
+func (s *Deployment) GetTask() string {
+	return s.Task
+}
+
+// GetPayload returns the value of Payload.
+func (s *Deployment) GetPayload() DeploymentPayload {
+	return s.Payload
+}
+
+// GetOriginalEnvironment returns the value of OriginalEnvironment.
+func (s *Deployment) GetOriginalEnvironment() OptString {
+	return s.OriginalEnvironment
+}
+
+// GetEnvironment returns the value of Environment.
+func (s *Deployment) GetEnvironment() string {
+	return s.Environment
+}
+
+// GetDescription returns the value of Description.
+func (s *Deployment) GetDescription() NilString {
+	return s.Description
+}
+
+// GetCreator returns the value of Creator.
+func (s *Deployment) GetCreator() NilNullableSimpleUser {
+	return s.Creator
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Deployment) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *Deployment) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetStatusesURL returns the value of StatusesURL.
+func (s *Deployment) GetStatusesURL() string {
+	return s.StatusesURL
+}
+
+// GetRepositoryURL returns the value of RepositoryURL.
+func (s *Deployment) GetRepositoryURL() string {
+	return s.RepositoryURL
+}
+
+// GetTransientEnvironment returns the value of TransientEnvironment.
+func (s *Deployment) GetTransientEnvironment() OptBool {
+	return s.TransientEnvironment
+}
+
+// GetProductionEnvironment returns the value of ProductionEnvironment.
+func (s *Deployment) GetProductionEnvironment() OptBool {
+	return s.ProductionEnvironment
+}
+
+// SetURL sets the value of URL.
+func (s *Deployment) SetURL(val string) {
+	s.URL = val
+}
+
+// SetID sets the value of ID.
+func (s *Deployment) SetID(val int64) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *Deployment) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetSha sets the value of Sha.
+func (s *Deployment) SetSha(val string) {
+	s.Sha = val
+}
+
+// SetRef sets the value of Ref.
+func (s *Deployment) SetRef(val string) {
+	s.Ref = val
+}
+
+// SetTask sets the value of Task.
+func (s *Deployment) SetTask(val string) {
+	s.Task = val
+}
+
+// SetPayload sets the value of Payload.
+func (s *Deployment) SetPayload(val DeploymentPayload) {
+	s.Payload = val
+}
+
+// SetOriginalEnvironment sets the value of OriginalEnvironment.
+func (s *Deployment) SetOriginalEnvironment(val OptString) {
+	s.OriginalEnvironment = val
+}
+
+// SetEnvironment sets the value of Environment.
+func (s *Deployment) SetEnvironment(val string) {
+	s.Environment = val
+}
+
+// SetDescription sets the value of Description.
+func (s *Deployment) SetDescription(val NilString) {
+	s.Description = val
+}
+
+// SetCreator sets the value of Creator.
+func (s *Deployment) SetCreator(val NilNullableSimpleUser) {
+	s.Creator = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Deployment) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *Deployment) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetStatusesURL sets the value of StatusesURL.
+func (s *Deployment) SetStatusesURL(val string) {
+	s.StatusesURL = val
+}
+
+// SetRepositoryURL sets the value of RepositoryURL.
+func (s *Deployment) SetRepositoryURL(val string) {
+	s.RepositoryURL = val
+}
+
+// SetTransientEnvironment sets the value of TransientEnvironment.
+func (s *Deployment) SetTransientEnvironment(val OptBool) {
+	s.TransientEnvironment = val
+}
+
+// SetProductionEnvironment sets the value of ProductionEnvironment.
+func (s *Deployment) SetProductionEnvironment(val OptBool) {
+	s.ProductionEnvironment = val
+}
+
+func (*Deployment) reposCreateDeploymentRes() {}
+func (*Deployment) reposGetDeploymentRes()    {}
+
+// DeploymentPayload represents sum type.
+type DeploymentPayload struct {
+	// Type selects the active sum variant, switch on this field.
+	Type               DeploymentPayloadType
+	DeploymentPayload0 DeploymentPayload0
+	String             string
+}
+
+// DeploymentPayloadType is oneOf type of DeploymentPayload.
+type DeploymentPayloadType string
+
+// Possible values for DeploymentPayloadType.
+const (
+	DeploymentPayload0DeploymentPayload DeploymentPayloadType = "DeploymentPayload0"
+	StringDeploymentPayload             DeploymentPayloadType = "string"
+)
+
+// IsDeploymentPayload0 reports whether DeploymentPayload is DeploymentPayload0.
+func (s DeploymentPayload) IsDeploymentPayload0() bool {
+	return s.Type == DeploymentPayload0DeploymentPayload
+}
+
+// IsString reports whether DeploymentPayload is string.
+func (s DeploymentPayload) IsString() bool { return s.Type == StringDeploymentPayload }
+
+// SetDeploymentPayload0 sets DeploymentPayload to DeploymentPayload0.
+func (s *DeploymentPayload) SetDeploymentPayload0(v DeploymentPayload0) {
+	s.Type = DeploymentPayload0DeploymentPayload
+	s.DeploymentPayload0 = v
+}
+
+// GetDeploymentPayload0 returns DeploymentPayload0 and true boolean if DeploymentPayload is DeploymentPayload0.
+func (s DeploymentPayload) GetDeploymentPayload0() (v DeploymentPayload0, ok bool) {
+	if !s.IsDeploymentPayload0() {
+		return v, false
+	}
+	return s.DeploymentPayload0, true
+}
+
+// NewDeploymentPayload0DeploymentPayload returns new DeploymentPayload from DeploymentPayload0.
+func NewDeploymentPayload0DeploymentPayload(v DeploymentPayload0) DeploymentPayload {
+	var s DeploymentPayload
+	s.SetDeploymentPayload0(v)
+	return s
+}
+
+// SetString sets DeploymentPayload to string.
+func (s *DeploymentPayload) SetString(v string) {
+	s.Type = StringDeploymentPayload
+	s.String = v
+}
+
+// GetString returns string and true boolean if DeploymentPayload is string.
+func (s DeploymentPayload) GetString() (v string, ok bool) {
+	if !s.IsString() {
+		return v, false
+	}
+	return s.String, true
+}
+
+// NewStringDeploymentPayload returns new DeploymentPayload from string.
+func NewStringDeploymentPayload(v string) DeploymentPayload {
+	var s DeploymentPayload
+	s.SetString(v)
+	return s
+}
+
+type DeploymentPayload0 map[string]jx.Raw
+
+func (s *DeploymentPayload0) init() DeploymentPayload0 {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+// The status of a deployment.
+// Ref: #/components/schemas/deployment-status
+type DeploymentStatus struct {
+	URL    string `json:"url"`
+	ID     int64  `json:"id"`
+	NodeID string `json:"node_id"`
+	// The state of the status.
+	State   DeploymentStatusState `json:"state"`
+	Creator NilNullableSimpleUser `json:"creator"`
+	// A short description of the status.
+	Description string `json:"description"`
+	// The environment of the deployment that the status is for.
+	Environment OptString `json:"environment"`
+	// Closing down notice: the URL to associate with this status.
+	TargetURL     string    `json:"target_url"`
+	CreatedAt     time.Time `json:"created_at"`
+	UpdatedAt     time.Time `json:"updated_at"`
+	DeploymentURL string    `json:"deployment_url"`
+	RepositoryURL string    `json:"repository_url"`
+	// The URL for accessing your environment.
+	EnvironmentURL OptString `json:"environment_url"`
+	// The URL to associate with this status.
+	LogURL OptString `json:"log_url"`
+}
+
+// GetURL returns the value of URL.
+func (s *DeploymentStatus) GetURL() string {
+	return s.URL
+}
+
+// GetID returns the value of ID.
+func (s *DeploymentStatus) GetID() int64 {
+	return s.ID
+}
+
+// GetNodeID returns the value of NodeID.
+func (s *DeploymentStatus) GetNodeID() string {
+	return s.NodeID
+}
+
+// GetState returns the value of State.
+func (s *DeploymentStatus) GetState() DeploymentStatusState {
+	return s.State
+}
+
+// GetCreator returns the value of Creator.
+func (s *DeploymentStatus) GetCreator() NilNullableSimpleUser {
+	return s.Creator
+}
+
+// GetDescription returns the value of Description.
+func (s *DeploymentStatus) GetDescription() string {
+	return s.Description
+}
+
+// GetEnvironment returns the value of Environment.
+func (s *DeploymentStatus) GetEnvironment() OptString {
+	return s.Environment
+}
+
+// GetTargetURL returns the value of TargetURL.
+func (s *DeploymentStatus) GetTargetURL() string {
+	return s.TargetURL
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *DeploymentStatus) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *DeploymentStatus) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetDeploymentURL returns the value of DeploymentURL.
+func (s *DeploymentStatus) GetDeploymentURL() string {
+	return s.DeploymentURL
+}
+
+// GetRepositoryURL returns the value of RepositoryURL.
+func (s *DeploymentStatus) GetRepositoryURL() string {
+	return s.RepositoryURL
+}
+
+// GetEnvironmentURL returns the value of EnvironmentURL.
+func (s *DeploymentStatus) GetEnvironmentURL() OptString {
+	return s.EnvironmentURL
+}
+
+// GetLogURL returns the value of LogURL.
+func (s *DeploymentStatus) GetLogURL() OptString {
+	return s.LogURL
+}
+
+// SetURL sets the value of URL.
+func (s *DeploymentStatus) SetURL(val string) {
+	s.URL = val
+}
+
+// SetID sets the value of ID.
+func (s *DeploymentStatus) SetID(val int64) {
+	s.ID = val
+}
+
+// SetNodeID sets the value of NodeID.
+func (s *DeploymentStatus) SetNodeID(val string) {
+	s.NodeID = val
+}
+
+// SetState sets the value of State.
+func (s *DeploymentStatus) SetState(val DeploymentStatusState) {
+	s.State = val
+}
+
+// SetCreator sets the value of Creator.
+func (s *DeploymentStatus) SetCreator(val NilNullableSimpleUser) {
+	s.Creator = val
+}
+
+// SetDescription sets the value of Description.
+func (s *DeploymentStatus) SetDescription(val string) {
+	s.Description = val
+}
+
+// SetEnvironment sets the value of Environment.
+func (s *DeploymentStatus) SetEnvironment(val OptString) {
+	s.Environment = val
+}
+
+// SetTargetURL sets the value of TargetURL.
+func (s *DeploymentStatus) SetTargetURL(val string) {
+	s.TargetURL = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *DeploymentStatus) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *DeploymentStatus) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetDeploymentURL sets the value of DeploymentURL.
+func (s *DeploymentStatus) SetDeploymentURL(val string) {
+	s.DeploymentURL = val
+}
+
+// SetRepositoryURL sets the value of RepositoryURL.
+func (s *DeploymentStatus) SetRepositoryURL(val string) {
+	s.RepositoryURL = val
+}
+
+// SetEnvironmentURL sets the value of EnvironmentURL.
+func (s *DeploymentStatus) SetEnvironmentURL(val OptString) {
+	s.EnvironmentURL = val
+}
+
+// SetLogURL sets the value of LogURL.
+func (s *DeploymentStatus) SetLogURL(val OptString) {
+	s.LogURL = val
+}
+
+func (*DeploymentStatus) reposGetDeploymentStatusRes() {}
+
+// DeploymentStatusHeaders wraps DeploymentStatus with response headers.
+type DeploymentStatusHeaders struct {
+	Location OptString
+	Response DeploymentStatus
+}
+
+// GetLocation returns the value of Location.
+func (s *DeploymentStatusHeaders) GetLocation() OptString {
+	return s.Location
+}
+
+// GetResponse returns the value of Response.
+func (s *DeploymentStatusHeaders) GetResponse() DeploymentStatus {
+	return s.Response
+}
+
+// SetLocation sets the value of Location.
+func (s *DeploymentStatusHeaders) SetLocation(val OptString) {
+	s.Location = val
+}
+
+// SetResponse sets the value of Response.
+func (s *DeploymentStatusHeaders) SetResponse(val DeploymentStatus) {
+	s.Response = val
+}
+
+func (*DeploymentStatusHeaders) reposCreateDeploymentStatusRes() {}
+
+// The state of the status.
+type DeploymentStatusState string
+
+const (
+	DeploymentStatusStateError      DeploymentStatusState = "error"
+	DeploymentStatusStateFailure    DeploymentStatusState = "failure"
+	DeploymentStatusStateInactive   DeploymentStatusState = "inactive"
+	DeploymentStatusStatePending    DeploymentStatusState = "pending"
+	DeploymentStatusStateSuccess    DeploymentStatusState = "success"
+	DeploymentStatusStateQueued     DeploymentStatusState = "queued"
+	DeploymentStatusStateInProgress DeploymentStatusState = "in_progress"
+)
+
+// AllValues returns all DeploymentStatusState values.
+func (DeploymentStatusState) AllValues() []DeploymentStatusState {
+	return []DeploymentStatusState{
+		DeploymentStatusStateError,
+		DeploymentStatusStateFailure,
+		DeploymentStatusStateInactive,
+		DeploymentStatusStatePending,
+		DeploymentStatusStateSuccess,
+		DeploymentStatusStateQueued,
+		DeploymentStatusStateInProgress,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s DeploymentStatusState) MarshalText() ([]byte, error) {
+	switch s {
+	case DeploymentStatusStateError:
+		return []byte(s), nil
+	case DeploymentStatusStateFailure:
+		return []byte(s), nil
+	case DeploymentStatusStateInactive:
+		return []byte(s), nil
+	case DeploymentStatusStatePending:
+		return []byte(s), nil
+	case DeploymentStatusStateSuccess:
+		return []byte(s), nil
+	case DeploymentStatusStateQueued:
+		return []byte(s), nil
+	case DeploymentStatusStateInProgress:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *DeploymentStatusState) UnmarshalText(data []byte) error {
+	switch DeploymentStatusState(data) {
+	case DeploymentStatusStateError:
+		*s = DeploymentStatusStateError
+		return nil
+	case DeploymentStatusStateFailure:
+		*s = DeploymentStatusStateFailure
+		return nil
+	case DeploymentStatusStateInactive:
+		*s = DeploymentStatusStateInactive
+		return nil
+	case DeploymentStatusStatePending:
+		*s = DeploymentStatusStatePending
+		return nil
+	case DeploymentStatusStateSuccess:
+		*s = DeploymentStatusStateSuccess
+		return nil
+	case DeploymentStatusStateQueued:
+		*s = DeploymentStatusStateQueued
+		return nil
+	case DeploymentStatusStateInProgress:
+		*s = DeploymentStatusStateInProgress
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
 }
 
 // Diff Entry.
@@ -44863,6 +45419,52 @@ func (o OptReposAddCollaboratorReq) Or(d ReposAddCollaboratorReq) ReposAddCollab
 	return d
 }
 
+// NewOptReposCreateDeploymentReqPayload returns new OptReposCreateDeploymentReqPayload with value set to v.
+func NewOptReposCreateDeploymentReqPayload(v ReposCreateDeploymentReqPayload) OptReposCreateDeploymentReqPayload {
+	return OptReposCreateDeploymentReqPayload{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptReposCreateDeploymentReqPayload is optional ReposCreateDeploymentReqPayload.
+type OptReposCreateDeploymentReqPayload struct {
+	Value ReposCreateDeploymentReqPayload
+	Set   bool
+}
+
+// IsSet returns true if OptReposCreateDeploymentReqPayload was set.
+func (o OptReposCreateDeploymentReqPayload) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptReposCreateDeploymentReqPayload) Reset() {
+	var v ReposCreateDeploymentReqPayload
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptReposCreateDeploymentReqPayload) SetTo(v ReposCreateDeploymentReqPayload) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptReposCreateDeploymentReqPayload) Get() (v ReposCreateDeploymentReqPayload, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptReposCreateDeploymentReqPayload) Or(d ReposCreateDeploymentReqPayload) ReposCreateDeploymentReqPayload {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptReposCreateForAuthenticatedUserReqMergeCommitMessage returns new OptReposCreateForAuthenticatedUserReqMergeCommitMessage with value set to v.
 func NewOptReposCreateForAuthenticatedUserReqMergeCommitMessage(v ReposCreateForAuthenticatedUserReqMergeCommitMessage) OptReposCreateForAuthenticatedUserReqMergeCommitMessage {
 	return OptReposCreateForAuthenticatedUserReqMergeCommitMessage{
@@ -60775,6 +61377,401 @@ func (s *ReposCreateCommitStatusReqState) UnmarshalText(data []byte) error {
 	}
 }
 
+type ReposCreateDeploymentAccepted struct {
+	Message OptString `json:"message"`
+}
+
+// GetMessage returns the value of Message.
+func (s *ReposCreateDeploymentAccepted) GetMessage() OptString {
+	return s.Message
+}
+
+// SetMessage sets the value of Message.
+func (s *ReposCreateDeploymentAccepted) SetMessage(val OptString) {
+	s.Message = val
+}
+
+func (*ReposCreateDeploymentAccepted) reposCreateDeploymentRes() {}
+
+// ReposCreateDeploymentConflict is response for ReposCreateDeployment operation.
+type ReposCreateDeploymentConflict struct{}
+
+func (*ReposCreateDeploymentConflict) reposCreateDeploymentRes() {}
+
+type ReposCreateDeploymentReq struct {
+	// The ref to deploy. This can be a branch, tag, or SHA.
+	Ref string `json:"ref"`
+	// Specifies a task to execute (e.g., `deploy` or `deploy:migrations`).
+	Task OptString `json:"task"`
+	// Attempts to automatically merge the default branch into the requested ref, if it's behind the
+	// default branch.
+	AutoMerge OptBool `json:"auto_merge"`
+	// The [status] contexts to verify against commit status checks. If you omit this parameter, GitHub
+	// verifies all unique contexts before creating a deployment. To bypass checking entirely, pass an
+	// empty array. Defaults to all unique contexts.
+	//
+	// [status]: https://docs.github.com/rest/commits/statuses
+	RequiredContexts []string                           `json:"required_contexts"`
+	Payload          OptReposCreateDeploymentReqPayload `json:"payload"`
+	// Name for the target deployment environment (e.g., `production`, `staging`, `qa`).
+	Environment OptString `json:"environment"`
+	// Short description of the deployment.
+	Description OptNilString `json:"description"`
+	// Specifies if the given environment is specific to the deployment and will no longer exist at some
+	// point in the future. Default: `false`.
+	TransientEnvironment OptBool `json:"transient_environment"`
+	// Specifies if the given environment is one that end-users directly interact with. Default: `true`
+	// when `environment` is `production` and `false` otherwise.
+	ProductionEnvironment OptBool `json:"production_environment"`
+}
+
+// GetRef returns the value of Ref.
+func (s *ReposCreateDeploymentReq) GetRef() string {
+	return s.Ref
+}
+
+// GetTask returns the value of Task.
+func (s *ReposCreateDeploymentReq) GetTask() OptString {
+	return s.Task
+}
+
+// GetAutoMerge returns the value of AutoMerge.
+func (s *ReposCreateDeploymentReq) GetAutoMerge() OptBool {
+	return s.AutoMerge
+}
+
+// GetRequiredContexts returns the value of RequiredContexts.
+func (s *ReposCreateDeploymentReq) GetRequiredContexts() []string {
+	return s.RequiredContexts
+}
+
+// GetPayload returns the value of Payload.
+func (s *ReposCreateDeploymentReq) GetPayload() OptReposCreateDeploymentReqPayload {
+	return s.Payload
+}
+
+// GetEnvironment returns the value of Environment.
+func (s *ReposCreateDeploymentReq) GetEnvironment() OptString {
+	return s.Environment
+}
+
+// GetDescription returns the value of Description.
+func (s *ReposCreateDeploymentReq) GetDescription() OptNilString {
+	return s.Description
+}
+
+// GetTransientEnvironment returns the value of TransientEnvironment.
+func (s *ReposCreateDeploymentReq) GetTransientEnvironment() OptBool {
+	return s.TransientEnvironment
+}
+
+// GetProductionEnvironment returns the value of ProductionEnvironment.
+func (s *ReposCreateDeploymentReq) GetProductionEnvironment() OptBool {
+	return s.ProductionEnvironment
+}
+
+// SetRef sets the value of Ref.
+func (s *ReposCreateDeploymentReq) SetRef(val string) {
+	s.Ref = val
+}
+
+// SetTask sets the value of Task.
+func (s *ReposCreateDeploymentReq) SetTask(val OptString) {
+	s.Task = val
+}
+
+// SetAutoMerge sets the value of AutoMerge.
+func (s *ReposCreateDeploymentReq) SetAutoMerge(val OptBool) {
+	s.AutoMerge = val
+}
+
+// SetRequiredContexts sets the value of RequiredContexts.
+func (s *ReposCreateDeploymentReq) SetRequiredContexts(val []string) {
+	s.RequiredContexts = val
+}
+
+// SetPayload sets the value of Payload.
+func (s *ReposCreateDeploymentReq) SetPayload(val OptReposCreateDeploymentReqPayload) {
+	s.Payload = val
+}
+
+// SetEnvironment sets the value of Environment.
+func (s *ReposCreateDeploymentReq) SetEnvironment(val OptString) {
+	s.Environment = val
+}
+
+// SetDescription sets the value of Description.
+func (s *ReposCreateDeploymentReq) SetDescription(val OptNilString) {
+	s.Description = val
+}
+
+// SetTransientEnvironment sets the value of TransientEnvironment.
+func (s *ReposCreateDeploymentReq) SetTransientEnvironment(val OptBool) {
+	s.TransientEnvironment = val
+}
+
+// SetProductionEnvironment sets the value of ProductionEnvironment.
+func (s *ReposCreateDeploymentReq) SetProductionEnvironment(val OptBool) {
+	s.ProductionEnvironment = val
+}
+
+// ReposCreateDeploymentReqPayload represents sum type.
+type ReposCreateDeploymentReqPayload struct {
+	// Type selects the active sum variant, switch on this field.
+	Type                             ReposCreateDeploymentReqPayloadType
+	ReposCreateDeploymentReqPayload0 ReposCreateDeploymentReqPayload0
+	String                           string
+}
+
+// ReposCreateDeploymentReqPayloadType is oneOf type of ReposCreateDeploymentReqPayload.
+type ReposCreateDeploymentReqPayloadType string
+
+// Possible values for ReposCreateDeploymentReqPayloadType.
+const (
+	ReposCreateDeploymentReqPayload0ReposCreateDeploymentReqPayload ReposCreateDeploymentReqPayloadType = "ReposCreateDeploymentReqPayload0"
+	StringReposCreateDeploymentReqPayload                           ReposCreateDeploymentReqPayloadType = "string"
+)
+
+// IsReposCreateDeploymentReqPayload0 reports whether ReposCreateDeploymentReqPayload is ReposCreateDeploymentReqPayload0.
+func (s ReposCreateDeploymentReqPayload) IsReposCreateDeploymentReqPayload0() bool {
+	return s.Type == ReposCreateDeploymentReqPayload0ReposCreateDeploymentReqPayload
+}
+
+// IsString reports whether ReposCreateDeploymentReqPayload is string.
+func (s ReposCreateDeploymentReqPayload) IsString() bool {
+	return s.Type == StringReposCreateDeploymentReqPayload
+}
+
+// SetReposCreateDeploymentReqPayload0 sets ReposCreateDeploymentReqPayload to ReposCreateDeploymentReqPayload0.
+func (s *ReposCreateDeploymentReqPayload) SetReposCreateDeploymentReqPayload0(v ReposCreateDeploymentReqPayload0) {
+	s.Type = ReposCreateDeploymentReqPayload0ReposCreateDeploymentReqPayload
+	s.ReposCreateDeploymentReqPayload0 = v
+}
+
+// GetReposCreateDeploymentReqPayload0 returns ReposCreateDeploymentReqPayload0 and true boolean if ReposCreateDeploymentReqPayload is ReposCreateDeploymentReqPayload0.
+func (s ReposCreateDeploymentReqPayload) GetReposCreateDeploymentReqPayload0() (v ReposCreateDeploymentReqPayload0, ok bool) {
+	if !s.IsReposCreateDeploymentReqPayload0() {
+		return v, false
+	}
+	return s.ReposCreateDeploymentReqPayload0, true
+}
+
+// NewReposCreateDeploymentReqPayload0ReposCreateDeploymentReqPayload returns new ReposCreateDeploymentReqPayload from ReposCreateDeploymentReqPayload0.
+func NewReposCreateDeploymentReqPayload0ReposCreateDeploymentReqPayload(v ReposCreateDeploymentReqPayload0) ReposCreateDeploymentReqPayload {
+	var s ReposCreateDeploymentReqPayload
+	s.SetReposCreateDeploymentReqPayload0(v)
+	return s
+}
+
+// SetString sets ReposCreateDeploymentReqPayload to string.
+func (s *ReposCreateDeploymentReqPayload) SetString(v string) {
+	s.Type = StringReposCreateDeploymentReqPayload
+	s.String = v
+}
+
+// GetString returns string and true boolean if ReposCreateDeploymentReqPayload is string.
+func (s ReposCreateDeploymentReqPayload) GetString() (v string, ok bool) {
+	if !s.IsString() {
+		return v, false
+	}
+	return s.String, true
+}
+
+// NewStringReposCreateDeploymentReqPayload returns new ReposCreateDeploymentReqPayload from string.
+func NewStringReposCreateDeploymentReqPayload(v string) ReposCreateDeploymentReqPayload {
+	var s ReposCreateDeploymentReqPayload
+	s.SetString(v)
+	return s
+}
+
+type ReposCreateDeploymentReqPayload0 map[string]jx.Raw
+
+func (s *ReposCreateDeploymentReqPayload0) init() ReposCreateDeploymentReqPayload0 {
+	m := *s
+	if m == nil {
+		m = map[string]jx.Raw{}
+		*s = m
+	}
+	return m
+}
+
+type ReposCreateDeploymentStatusReq struct {
+	// The state of the status. When you set a transient deployment to `inactive`, the deployment will be
+	// shown as `destroyed` in GitHub.
+	State ReposCreateDeploymentStatusReqState `json:"state"`
+	// The target URL to associate with this status. This URL should contain output to keep the user
+	// updated while the task is running or serve as historical information for what happened in the
+	// deployment.
+	//
+	// 	[!NOTE] It's recommended to use the `log_url` parameter, which replaces `target_url`.
+	TargetURL OptString `json:"target_url"`
+	// The full URL of the deployment's output. This parameter replaces `target_url`. We will continue to
+	// accept `target_url` to support legacy uses, but we recommend replacing `target_url` with `log_url`.
+	// Setting `log_url` will automatically set `target_url` to the same value. Default: `""`.
+	LogURL OptString `json:"log_url"`
+	// A short description of the status. The maximum description length is 140 characters.
+	Description OptString `json:"description"`
+	// Name for the target deployment environment, which can be changed when setting a deploy status. For
+	// example, `production`, `staging`, or `qa`. If not defined, the environment of the previous status on
+	// the deployment will be used, if it exists. Otherwise, the environment of the deployment will be
+	// used.
+	Environment OptString `json:"environment"`
+	// Sets the URL for accessing your environment. Default: `""`.
+	EnvironmentURL OptString `json:"environment_url"`
+	// Adds a new `inactive` status to all prior non-transient, non-production environment deployments with
+	// the same repository and `environment` name as the created status's deployment. An `inactive` status
+	// is only added to deployments that had a `success` state. Default: `true`.
+	AutoInactive OptBool `json:"auto_inactive"`
+}
+
+// GetState returns the value of State.
+func (s *ReposCreateDeploymentStatusReq) GetState() ReposCreateDeploymentStatusReqState {
+	return s.State
+}
+
+// GetTargetURL returns the value of TargetURL.
+func (s *ReposCreateDeploymentStatusReq) GetTargetURL() OptString {
+	return s.TargetURL
+}
+
+// GetLogURL returns the value of LogURL.
+func (s *ReposCreateDeploymentStatusReq) GetLogURL() OptString {
+	return s.LogURL
+}
+
+// GetDescription returns the value of Description.
+func (s *ReposCreateDeploymentStatusReq) GetDescription() OptString {
+	return s.Description
+}
+
+// GetEnvironment returns the value of Environment.
+func (s *ReposCreateDeploymentStatusReq) GetEnvironment() OptString {
+	return s.Environment
+}
+
+// GetEnvironmentURL returns the value of EnvironmentURL.
+func (s *ReposCreateDeploymentStatusReq) GetEnvironmentURL() OptString {
+	return s.EnvironmentURL
+}
+
+// GetAutoInactive returns the value of AutoInactive.
+func (s *ReposCreateDeploymentStatusReq) GetAutoInactive() OptBool {
+	return s.AutoInactive
+}
+
+// SetState sets the value of State.
+func (s *ReposCreateDeploymentStatusReq) SetState(val ReposCreateDeploymentStatusReqState) {
+	s.State = val
+}
+
+// SetTargetURL sets the value of TargetURL.
+func (s *ReposCreateDeploymentStatusReq) SetTargetURL(val OptString) {
+	s.TargetURL = val
+}
+
+// SetLogURL sets the value of LogURL.
+func (s *ReposCreateDeploymentStatusReq) SetLogURL(val OptString) {
+	s.LogURL = val
+}
+
+// SetDescription sets the value of Description.
+func (s *ReposCreateDeploymentStatusReq) SetDescription(val OptString) {
+	s.Description = val
+}
+
+// SetEnvironment sets the value of Environment.
+func (s *ReposCreateDeploymentStatusReq) SetEnvironment(val OptString) {
+	s.Environment = val
+}
+
+// SetEnvironmentURL sets the value of EnvironmentURL.
+func (s *ReposCreateDeploymentStatusReq) SetEnvironmentURL(val OptString) {
+	s.EnvironmentURL = val
+}
+
+// SetAutoInactive sets the value of AutoInactive.
+func (s *ReposCreateDeploymentStatusReq) SetAutoInactive(val OptBool) {
+	s.AutoInactive = val
+}
+
+// The state of the status. When you set a transient deployment to `inactive`, the deployment will be
+// shown as `destroyed` in GitHub.
+type ReposCreateDeploymentStatusReqState string
+
+const (
+	ReposCreateDeploymentStatusReqStateError      ReposCreateDeploymentStatusReqState = "error"
+	ReposCreateDeploymentStatusReqStateFailure    ReposCreateDeploymentStatusReqState = "failure"
+	ReposCreateDeploymentStatusReqStateInactive   ReposCreateDeploymentStatusReqState = "inactive"
+	ReposCreateDeploymentStatusReqStateInProgress ReposCreateDeploymentStatusReqState = "in_progress"
+	ReposCreateDeploymentStatusReqStateQueued     ReposCreateDeploymentStatusReqState = "queued"
+	ReposCreateDeploymentStatusReqStatePending    ReposCreateDeploymentStatusReqState = "pending"
+	ReposCreateDeploymentStatusReqStateSuccess    ReposCreateDeploymentStatusReqState = "success"
+)
+
+// AllValues returns all ReposCreateDeploymentStatusReqState values.
+func (ReposCreateDeploymentStatusReqState) AllValues() []ReposCreateDeploymentStatusReqState {
+	return []ReposCreateDeploymentStatusReqState{
+		ReposCreateDeploymentStatusReqStateError,
+		ReposCreateDeploymentStatusReqStateFailure,
+		ReposCreateDeploymentStatusReqStateInactive,
+		ReposCreateDeploymentStatusReqStateInProgress,
+		ReposCreateDeploymentStatusReqStateQueued,
+		ReposCreateDeploymentStatusReqStatePending,
+		ReposCreateDeploymentStatusReqStateSuccess,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ReposCreateDeploymentStatusReqState) MarshalText() ([]byte, error) {
+	switch s {
+	case ReposCreateDeploymentStatusReqStateError:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStateFailure:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStateInactive:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStateInProgress:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStateQueued:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStatePending:
+		return []byte(s), nil
+	case ReposCreateDeploymentStatusReqStateSuccess:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ReposCreateDeploymentStatusReqState) UnmarshalText(data []byte) error {
+	switch ReposCreateDeploymentStatusReqState(data) {
+	case ReposCreateDeploymentStatusReqStateError:
+		*s = ReposCreateDeploymentStatusReqStateError
+		return nil
+	case ReposCreateDeploymentStatusReqStateFailure:
+		*s = ReposCreateDeploymentStatusReqStateFailure
+		return nil
+	case ReposCreateDeploymentStatusReqStateInactive:
+		*s = ReposCreateDeploymentStatusReqStateInactive
+		return nil
+	case ReposCreateDeploymentStatusReqStateInProgress:
+		*s = ReposCreateDeploymentStatusReqStateInProgress
+		return nil
+	case ReposCreateDeploymentStatusReqStateQueued:
+		*s = ReposCreateDeploymentStatusReqStateQueued
+		return nil
+	case ReposCreateDeploymentStatusReqStatePending:
+		*s = ReposCreateDeploymentStatusReqStatePending
+		return nil
+	case ReposCreateDeploymentStatusReqStateSuccess:
+		*s = ReposCreateDeploymentStatusReqStateSuccess
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
 // ReposCreateDispatchEventNoContent is response for ReposCreateDispatchEvent operation.
 type ReposCreateDispatchEventNoContent struct{}
 
@@ -62380,6 +63377,11 @@ type ReposDeleteConflict BasicError
 
 func (*ReposDeleteConflict) reposDeleteRes() {}
 
+// ReposDeleteDeploymentNoContent is response for ReposDeleteDeployment operation.
+type ReposDeleteDeploymentNoContent struct{}
+
+func (*ReposDeleteDeploymentNoContent) reposDeleteDeploymentRes() {}
+
 type ReposDeleteFileConflict BasicError
 
 func (*ReposDeleteFileConflict) reposDeleteFileRes() {}
@@ -62978,6 +63980,60 @@ func (s *ReposListContributorsOKHeaders) SetResponse(val []Contributor) {
 }
 
 func (*ReposListContributorsOKHeaders) reposListContributorsRes() {}
+
+// ReposListDeploymentStatusesOKHeaders wraps []DeploymentStatus with response headers.
+type ReposListDeploymentStatusesOKHeaders struct {
+	Link     OptString
+	Response []DeploymentStatus
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListDeploymentStatusesOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListDeploymentStatusesOKHeaders) GetResponse() []DeploymentStatus {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListDeploymentStatusesOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListDeploymentStatusesOKHeaders) SetResponse(val []DeploymentStatus) {
+	s.Response = val
+}
+
+func (*ReposListDeploymentStatusesOKHeaders) reposListDeploymentStatusesRes() {}
+
+// ReposListDeploymentsOKHeaders wraps []Deployment with response headers.
+type ReposListDeploymentsOKHeaders struct {
+	Link     OptString
+	Response []Deployment
+}
+
+// GetLink returns the value of Link.
+func (s *ReposListDeploymentsOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ReposListDeploymentsOKHeaders) GetResponse() []Deployment {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ReposListDeploymentsOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ReposListDeploymentsOKHeaders) SetResponse(val []Deployment) {
+	s.Response = val
+}
 
 type ReposListForAuthenticatedUserForbidden BasicError
 
@@ -73615,6 +74671,8 @@ func (*ValidationError) reposAddStatusCheckContextsRes()                        
 func (*ValidationError) reposAddTeamAccessRestrictionsRes()                     {}
 func (*ValidationError) reposAddUserAccessRestrictionsRes()                     {}
 func (*ValidationError) reposCompareCommitsRes()                                {}
+func (*ValidationError) reposCreateDeploymentRes()                              {}
+func (*ValidationError) reposCreateDeploymentStatusRes()                        {}
 func (*ValidationError) reposCreateDispatchEventRes()                           {}
 func (*ValidationError) reposCreateForAuthenticatedUserRes()                    {}
 func (*ValidationError) reposCreateForkRes()                                    {}
@@ -73906,6 +74964,7 @@ func (*ValidationErrorSimple) pullsDeletePendingReviewRes()              {}
 func (*ValidationErrorSimple) pullsDismissReviewRes()                    {}
 func (*ValidationErrorSimple) pullsSubmitReviewRes()                     {}
 func (*ValidationErrorSimple) pullsUpdateReviewRes()                     {}
+func (*ValidationErrorSimple) reposDeleteDeploymentRes()                 {}
 func (*ValidationErrorSimple) reposReplaceAllTopicsRes()                 {}
 func (*ValidationErrorSimple) reposUpdateBranchProtectionRes()           {}
 
