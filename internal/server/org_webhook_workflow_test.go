@@ -230,7 +230,7 @@ func TestOrganisationWebhookAudience(t *testing.T) {
 			tell(t, h.f, fmt.Sprintf(`{"actor":"reviewer[bot]","type":"check_run_created","payload":{"repo":"acme/ledger","head_sha":%q,"name":"lint","status":"completed","conclusion":"failure"}}`, h.tip("main")))
 			seq := h.f.twin.Status().Seq
 			tell(t, h.f, ownerEvent("check_run_rerequested", fmt.Sprintf(`{"repo":"acme/ledger","run":%d}`, seq)))
-		}, []string{"check_run created owed", "check_run completed withheld", "check_suite completed owed"}},
+		}, []string{"check_run created owed", "check_run completed owed", "check_suite completed owed"}},
 		// The organisation's own events, which no repository's webhook gets.
 		{"a user blocked", repo("user_blocked", `{"blocker":"acme","user":"frank"}`), []string{"star deleted withheld", "org_block blocked owed"}},
 		{"a team given a repository", repo("team_repo_added", `{"org":"acme","team":"platform","repo":"acme/ledger","permission":"read"}`), []string{"team added_to_repository owed", "team_add owed"}},

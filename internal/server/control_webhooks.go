@@ -42,12 +42,15 @@ type deliveryJSON struct {
 	Fault       *faultJSON `json:"fault,omitempty"`
 	// App and AppID are left out for a repository's or an organisation's own
 	// webhook, whose hook has which.
-	App     string `json:"app,omitempty"`
-	AppID   int64  `json:"app_id,omitempty"`
-	Event   string `json:"event"`
-	Action  string `json:"action,omitempty"`
-	State   string `json:"state"`
-	Reason  string `json:"reason,omitempty"`
+	App    string `json:"app,omitempty"`
+	AppID  int64  `json:"app_id,omitempty"`
+	Event  string `json:"event"`
+	Action string `json:"action,omitempty"`
+	State  string `json:"state"`
+	Reason string `json:"reason,omitempty"`
+	// Class is the reason of a withheld one in a word: the open question it waits for, or
+	// a class (webhook.Delivery.Class).
+	Class   string `json:"class,omitempty"`
 	Due     string `json:"due"`
 	Install *int64 `json:"installation_id"`
 	Repo    *int64 `json:"repository_id"`
@@ -109,7 +112,7 @@ type hookJSON struct {
 func deliveryBody(d webhook.Delivery, whole bool) deliveryJSON {
 	out := deliveryJSON{
 		ID: d.ID, GUID: d.GUID, Seq: d.Seq, RedeliveryOf: d.RedeliveryOf, DuplicateOf: d.DuplicateOf, App: d.AppSlug, AppID: d.App, Event: d.Event, Action: d.Action,
-		State: string(d.State), Reason: d.Reason, Due: projection.FormatTime(d.Due), Attempt: attemptBody(d.Attempt),
+		State: string(d.State), Reason: d.Reason, Class: d.Class(), Due: projection.FormatTime(d.Due), Attempt: attemptBody(d.Attempt),
 		Hook: hookJSON{ID: d.Hook.ID, URL: d.Hook.URL, ContentType: d.Hook.ContentType, InsecureSSL: d.Hook.InsecureSSL, Repo: d.HookRepo, Org: d.HookOrg},
 	}
 	if d.Fault != nil {

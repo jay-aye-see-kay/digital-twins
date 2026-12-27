@@ -50,8 +50,8 @@ type Domain struct {
 	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
 	noRuns bool
 	// notStarted and dismissRuns are KnowRunsNotStarted's.
-	notStarted  func(repo string, seq int64, path string) int
-	dismissRuns func(ev eventlog.Event, repo string, seq int64, path string)
+	notStarted  func(p WorkflowRunsDismissed) error
+	dismissRuns func(ev eventlog.Event, p WorkflowRunsDismissed)
 	last        time.Time // Last
 }
 

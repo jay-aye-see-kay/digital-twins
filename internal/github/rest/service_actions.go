@@ -88,7 +88,7 @@ func (s *service) ActionsGetJobForWorkflowRun(ctx context.Context, params oas.Ac
 	if err != nil {
 		return nil, actionsReadError(x, err)
 	}
-	return represented[oas.Job](x.workflowJobObj(r, job))
+	return represented[oas.Job](x.workflowJobObj(r, job), nil)
 }
 
 // ActionsGetWorkflow is GET /repos/{owner}/{repo}/actions/workflows/{workflow_id},

@@ -51,6 +51,7 @@ func emptyIsAbsent() []string {
 		"prdomain.JobOutcome.Steps",
 		"prdomain.PlannedJob.Labels",
 		"prdomain.PlannedJob.Matrix",
+		"prdomain.PlannedJob.MatrixLabels",
 		"prdomain.PlannedJob.Needs",
 		"prdomain.PushedCommit.Files",
 		"prdomain.RefCreated.Objects",

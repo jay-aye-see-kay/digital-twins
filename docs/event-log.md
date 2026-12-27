@@ -122,6 +122,8 @@ A step of 0 keeps every write in one second for tie tests; `DefaultStep` is 1 s.
 
 `internal/rng.Source` is the seeded random source (PCG, whose stream Go keeps stable). `Fork(name)` derives an independent stream from the seed and a name, so adding randomness in one part of the twin doesn't shift another. Pass it as a parameter; nothing else may import `math/rand` or `crypto/rand`.
 
+**What is drawn into the log is drawn for its event, not from a stream.** A stream begins again as a saved log is loaded, and would give what the log has already. So a token's string is of the fork named by the sequence number that will issue it (`twin.Draws.Token`), and drawn again while the log has it, as one whose lines were moved by hand may. IDs and Buildkite's UUIDs are made of the event alone. `controltest.SavedLogs` has each twin and the one loaded from its log mint after every load: the same, and never twice. What isn't in the log may repeat: an upload's session, `GET /zen`.
+
 Neither is safe for concurrent use; the server serialises them with the log.
 
 ## Adding an event type

@@ -217,9 +217,8 @@ func TestDispatchesToOtherApps(t *testing.T) {
 
 // TestDispatchedChecksAreNotRequired: isRequired, which gh pr checks asks, agrees with the
 // merge gate on a job that was dispatched: it isn't required, though it has the name and
-// passed. The pull request's own is, and stays so by its name once a newer run is there,
-// which the gate then reads. A dispatched run that waits for its group is
-// in the answer, `pending`.
+// passed. The pull request's own is, until a newer run is there, whose job is it then. A
+// dispatched run that waits for its group is in the answer, `pending`.
 func TestDispatchedChecksAreNotRequired(t *testing.T) { //nolint:funlen // one commit, step by step
 	t.Parallel()
 	j := newJobTokens(t, world.BaseJSONL(), jobTokensStart())
@@ -297,5 +296,5 @@ func TestDispatchedChecksAreNotRequired(t *testing.T) { //nolint:funlen // one c
 	want("its own passed", "CLEAN", "pull_request COMPLETEDSUCCESS true", "workflow_dispatch COMPLETEDSUCCESS false", "workflow_dispatch COMPLETEDSUCCESS false")
 	tell(t, j.f, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":".github/workflows/lane.yml","name":"Lane","event":"push","sha":%q,"branch":"change","title":"Newer","jobs":[%s]}}`,
 		world.RepoAPI, j.head(world.RepoAPI, "change"), job("build", "")))
-	want("a newer one is there", "BLOCKED", "pull_request COMPLETEDSUCCESS true", "push QUEUED true", "workflow_dispatch COMPLETEDSUCCESS false", "workflow_dispatch COMPLETEDSUCCESS false")
+	want("a newer one is there", "BLOCKED", "pull_request COMPLETEDSUCCESS false", "push QUEUED true", "workflow_dispatch COMPLETEDSUCCESS false", "workflow_dispatch COMPLETEDSUCCESS false")
 }

@@ -94,12 +94,10 @@ func TestConsumerRetriesFlakyJobs(t *testing.T) { //nolint:funlen // one story, 
 			continue
 		}
 		if d.State == "withheld" {
-			if !strings.Contains(d.Reason, "(docs/actions.md, open question A35)") && !strings.Contains(d.Reason, "W6") {
-				t.Errorf("%s %s is withheld as %s", d.Event, d.Action, d.Reason)
+			if d.Class != "A35" {
+				t.Errorf("%s %s is withheld as %s: %s", d.Event, d.Action, d.Class, d.Reason)
 			}
-			if d.Event == "workflow_job" || !strings.Contains(d.Reason, "W6") {
-				sent = append(sent, d.Event+" "+d.Action+" withheld")
-			}
+			sent = append(sent, d.Event+" "+d.Action+" withheld")
 			continue
 		}
 		if d.Event == "check_run" {

@@ -300,9 +300,9 @@ func anyDispatch(workflowfile.Trigger) (bool, error) { return true, nil }
 
 // trial is why startFile wouldn't start the run, nil if it would. Nothing is kept of it.
 func (d *Domain) trial(ev eventlog.Event, t trigger, at workflowAt) *NotStarted {
-	starting, notStarted := d.starting, t.rs.notStarted
-	defer func() { d.starting, t.rs.notStarted = starting, notStarted }()
-	d.starting, t.rs.notStarted = nil, nil
+	starting, notStarted, standing := d.starting, t.rs.notStarted, t.rs.standing
+	defer func() { d.starting, t.rs.notStarted, t.rs.standing = starting, notStarted, standing }()
+	d.starting, t.rs.notStarted, t.rs.standing = nil, nil, nil // whoever asks for a run minds
 	d.startFile(ev, t, at)
 	if len(t.rs.notStarted) == 0 {
 		return nil

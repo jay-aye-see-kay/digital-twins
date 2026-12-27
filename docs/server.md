@@ -12,10 +12,10 @@
 | `-addr` | `GITHUB_TWIN_ADDR` | `127.0.0.1:8080` | Listen address. The control plane has no authentication, so keep it on loopback unless the network is the test's own |
 | `-seed-file` | `GITHUB_TWIN_SEED_FILE` | none | JSONL events loaded at startup, all or nothing: a bad line fails startup with its line number. A seed whose first line is `{"extends":"<file>"}` is loaded after that file's events, found relative to its own ([how a story file is read](base-world.md#how-a-story-file-is-read)) |
 | `-clock` | `GITHUB_TWIN_CLOCK` | `step` | `step` (moves on per recorded event), `manual` (the harness moves it), or `wall` (real time, for an agent using the twin interactively) |
-| `-clock-start` | `GITHUB_TWIN_CLOCK_START` | the last event in the seed, else `2026-01-01T00:00:00Z` | Start of a step or manual clock. A wall clock ignores it. Start earlier than the seed's end to have its later events scheduled |
+| `-clock-start` | `GITHUB_TWIN_CLOCK_START` | the last event in the seed, else `2026-01-01T00:00:00Z` | Start of a step or manual clock. For [a saved log](#a-saved-log), the `now` of the twin that saved it. A wall clock ignores it. Start earlier than the seed's end to have its later events scheduled |
 | `-clock-step` | `GITHUB_TWIN_CLOCK_STEP` | `1s` | Step per recorded event, `0s` for same-second ties |
 | `-api-url` | `GITHUB_TWIN_API_URL` | the origin each request reached; in a webhook's payload, the address listened on | Origin API URLs in REST bodies and `Link` headers are rooted at, such as `http://twin:8080`, for a twin behind a proxy that rewrites the host ([REST organisation domain](rest-organisation.md#decisions)) |
-| `-random-seed` | `GITHUB_TWIN_RANDOM_SEED` | `1` | Seed of the random source, printed at startup |
+| `-random-seed` | `GITHUB_TWIN_RANDOM_SEED` | `1` | Seed of the random source, printed at startup. A twin of the same log and seed mints the same tokens next ([how](event-log.md#clock-and-randomness)) |
 | `-webhook-allow` | `GITHUB_TWIN_WEBHOOK_ALLOW` | none | Comma-separated `host[:port]` targets that [webhook deliveries](webhooks.md#outbound-access) may be sent to besides loopback, such as `app:3000` |
 | `-git-dir` | `GITHUB_TWIN_GIT_DIR` | a temporary directory, removed on exit | Where the bare repositories that [git clones](git.md) are served from are written; made if need be and kept when given |
 | `-blob-dir` | `GITHUB_TWIN_BLOB_DIR` | a temporary directory, removed on exit | Where the [blobs](packages.md#the-blob-store) that are too large for the event log are; made if need be and kept when given. Twins can share one |
@@ -23,7 +23,24 @@
 | `-container-url`, `-npm-url` | `GITHUB_TWIN_CONTAINER_URL`, `GITHUB_TWIN_NPM_URL` | the origin each request reached | Origin that what a registry's client follows is rooted at, such as `https://ghcr.io`: the container registry's is in the `realm` of its [challenge](packages.md#signing-in) and in a [blob's redirect](packages.md#where-blobs-come-from), and in the `Location` a [push](packages.md#pushing) goes on at. Nothing follows npm's yet |
 | `-registry-tls-cert`, `-registry-tls-key` | `GITHUB_TWIN_REGISTRY_TLS_CERT`, `GITHUB_TWIN_REGISTRY_TLS_KEY` | none: plain HTTP | PEM files of the certificate and key both registries serve HTTPS with. Both or neither. The twin [never makes one](packages.md#reaching-it) |
 
-A flag beats the environment, which beats the default. Nothing reads the wall clock except `-clock wall`: the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. The binary is `github-twin` (`cmd/github-twin`), named for the service so a Buildkite twin on the same engine is `buildkite-twin` ([backlog](../tasks/backlog/buildkite-twin.md)).
+A flag beats the environment, which beats the default. Nothing reads the wall clock except `-clock wall`: the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. [A saved log](#a-saved-log) replays what was recorded, and doesn't know where its twin's clock was. The binary is `github-twin` (`cmd/github-twin`), named for the service so a Buildkite twin on the same engine is `buildkite-twin` ([backlog](../tasks/backlog/buildkite-twin.md)).
+
+### A saved log
+
+`GET /_twin/events` is every event, and [always loads](event-log.md#decisions) to the same world. **It doesn't say where the clock was.** Loaded alone, a step or manual clock starts at the last line's time, so:
+
+- the next write is stamped a step earlier than it would have been, and a clock that was moved on is back: what had expired by it alone, as a token, isn't expired;
+- **an event that was scheduled has happened**, as its line is the last.
+
+To go on where the twin was, start there:
+
+```sh
+curl -s localhost:8080/_twin/events > saved.jsonl
+now=$(curl -s localhost:8080/_twin/status | jq -r .now)
+github-twin -seed-file saved.jsonl -clock-start "$now"
+```
+
+The two twins then answer alike and save the same bytes (`TestASavedLogGoesOnFromItsClock`), every twin's: the flags are the same. New tokens are none that the log has. What only requests move isn't in a log: the [rate-limit budgets](rate-limits.md) spent, how often a [fault rule](faults.md) matched, and a container upload that isn't finished.
 
 ## Pointing gh at the twin
 
@@ -326,7 +343,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | Endpoint |  |
 | --- | --- |
 | `GET /_twin/status` | `seq` (the last event recorded), `now`, `clock`, `pending` (how many events are scheduled) and `next_due` (when the first of them, or a [deadline](event-log.md#a-deadline), comes), `dropped` (count), `random_seed`, and `broken` (null, or why) |
-| `GET /_twin/events` | Every event, recorded then scheduled, as JSONL: a seed that rebuilds this twin, and [always loads](event-log.md#decisions). A scheduled event that something has since made invalid has `"may_drop":true` |
+| `GET /_twin/events` | Every event, recorded then scheduled, as JSONL: a seed that rebuilds this twin, and [always loads](event-log.md#decisions), [but for where its clock is](#a-saved-log). A scheduled event that something has since made invalid has `"may_drop":true` |
 | `POST /_twin/events` | Append JSONL events (blank lines skipped). A line is a saved-log line with `at` optional, so the clock stamps it, and `seq` and `may_drop` absent. Each goes through `Log.Append`, so a future `at` is scheduled: it is refused only for what is wrong with itself, not for another scheduled event |
 | `GET /_twin/clock` | `{"now", "mode", "step_seconds"}` |
 | `POST /_twin/clock` | `{"set": "<RFC 3339>"}` or `{"advance": "<duration>"}`, whole seconds, up to the year 9999; releases what became due and returns it in `dropped` if any were refused |
@@ -336,9 +353,9 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `DELETE /_twin/faults` | Clear the rules: a `faults_cleared` event |
 | `GET /_twin/consistency` | The [consistency settings](consistency.md) in force: `updated_at_delay`, `mergeable_delay`, `mergeable_push_delay`, `push_visibility_delay`, `search_delay`, `issue_lists_exclude_pulls`, `anonymous_cache`, `webhook_delay`, `events_delay`, `repo_setup_delay` |
 | `POST /_twin/consistency` | Change some of them (`at` optional): a `consistency_set` event, appended and answered as `POST /_twin/events` does |
-| `GET /_twin/actions` | Whether the twin [starts workflow runs](actions.md#the-switch) by itself (`start_runs`), the `repositories` the harness said something else of, and `not_started`: the [runs it couldn't start](actions.md#a-run-that-isnt-started), each with its event, file, commit, who refuses it the `reasons`, and the `checks` it would have. [Answers about checks say so too](checks.md#a-check-that-is-missing) |
+| `GET /_twin/actions` | Whether the twin [starts workflow runs](actions.md#the-switch) by itself (`start_runs`), the `repositories` the harness said something else of, and `not_started`: the [runs it couldn't start](actions.md#a-run-that-isnt-started), each with its event, file, commit, who refuses it, the `reasons`, and the `checks` it would have; and the `standing_dismissals`, each with how many runs it `dismissed`. [Answers about checks say so too](checks.md#a-check-that-is-missing) |
 | `POST /_twin/actions` | Turn that off or on: `{"start_runs": false}`, with a `repo` for one alone (`at` optional): a `workflow_runs_set` event, appended and answered as `POST /_twin/events` does |
-| `POST /_twin/actions/dismiss` | Forget [runs that weren't started](actions.md#a-run-that-isnt-started): `{"repo"}`, with a `seq` or a `path` for some: a `workflow_runs_dismissed` event. 422 if there is none |
+| `POST /_twin/actions/dismiss` | Forget [runs that weren't started](actions.md#a-run-that-isnt-started): `{"repo"}`, with a `seq`, a `path` or a `reason` for some, and `"standing": true` for those to come too: a `workflow_runs_dismissed` event. 422 if there is none |
 | `GET /_twin/limits` | GitHub's limits the harness may set: `invitation_rate_limit` (null, GitHub's 50 or 500 by organisation, until it is set) and `invitation_lifetime` in seconds (default 604800, 0 for never) ([rate limits](rate-limits.md#invitations)) |
 | `POST /_twin/limits` | Change one or both (`at` optional): an `invitation_limits_set` event, appended and answered as `POST /_twin/events` does |
 | `GET /_twin/webhooks` | The deliveries webhooks are owed, Apps', repositories' own and organisations' own, each with its request, or why the twin can't make it, and what the consumer answered ([webhooks](webhooks.md#driving-it)) |

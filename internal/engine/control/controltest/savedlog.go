@@ -22,6 +22,10 @@ type Running struct {
 	*engine.Shell
 
 	Work func() error
+	// Mint has the twin make what only it can, a token, an ID or a secret, and is what it
+	// made: never what it made before, in the log that it was loaded from too, and the same
+	// as another twin of that log.
+	Mint func() ([]string, error)
 }
 
 // SavedLogs is the property that a twin's saved log always loads, and gives the same
@@ -54,6 +58,7 @@ type pair struct {
 	a, b    Running
 	before  int // the events a had dropped as b was made
 	history []string
+	minted  map[string]bool
 }
 
 // Test runs it.
@@ -61,7 +66,7 @@ func (s SavedLogs) Test(t *testing.T) {
 	t.Helper()
 	var all seen
 	for n := range s.Runs {
-		p := &pair{SavedLogs: s, seen: &all, t: t, r: rng.New(uint64(n)), step: time.Duration(n%3) * time.Second}
+		p := &pair{SavedLogs: s, seen: &all, t: t, r: rng.New(uint64(n)), step: time.Duration(n%3) * time.Second, minted: map[string]bool{}}
 		p.run()
 	}
 	t.Logf("%+v", all)
@@ -93,6 +98,8 @@ func (p *pair) run() {
 		if p.r.IntN(5) == 0 {
 			p.reload(saved)
 			p.alike()
+			p.mint()
+			p.alike()
 		}
 	}
 }
@@ -105,6 +112,29 @@ func (p *pair) both(what string, do func(Running) string) {
 		p.fatalf("the twin answers\n%s\nand the loaded one\n%s", a, b)
 	} else if strings.HasPrefix(a, "refused") {
 		p.refused++
+	}
+}
+
+// mint has each twin make something new.
+func (p *pair) mint() {
+	p.t.Helper()
+	p.history = append(p.history, "mint")
+	a, err := p.a.Mint()
+	if err != nil {
+		p.fatalf("the twin mints: %v", err)
+	}
+	b, err := p.b.Mint()
+	if err != nil {
+		p.fatalf("the loaded one mints: %v", err)
+	}
+	if !slices.Equal(a, b) {
+		p.fatalf("the twin mints %q and the loaded one %q", a, b)
+	}
+	for _, made := range a {
+		if p.minted[made] {
+			p.fatalf("%q is minted again", made)
+		}
+		p.minted[made] = true
 	}
 }
 

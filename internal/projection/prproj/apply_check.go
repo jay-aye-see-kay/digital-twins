@@ -21,7 +21,7 @@ import (
 // (read_check.go), from stale_at and the read clock. Images and requested
 // actions stay in the events: no API reads them back.
 
-func checkTables() []string {
+func checkTables() []string { //nolint:funlen // tables
 	return []string{
 		`CREATE TABLE check_suites (
 		-- id is ids.Child of the event that made it (a run's create,
@@ -59,6 +59,10 @@ func checkTables() []string {
 		attempt INTEGER,
 		superseded INTEGER NOT NULL DEFAULT 0 CHECK (superseded IN (0, 1)),
 		copy_of INTEGER,
+		-- the place of the job that made it with its token, and whether that is run again
+		-- (prdomain.GateReport.Older)
+		maker INTEGER,
+		replaced INTEGER NOT NULL DEFAULT 0 CHECK (replaced IN (0, 1)),
 		unexpanded INTEGER NOT NULL DEFAULT 0 CHECK (unexpanded IN (0, 1)),
 		-- the outputs a job was told to have, a JSON object, NULL if nobody did. No API
 		-- reads them, and what they decide the domain does
@@ -166,10 +170,10 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 		}
 	}
 	if err := execOne(ctx, tx, `INSERT INTO check_runs (id, repo_id, suite_id, app_id, head_sha, name, job, attempt, unexpanded, status, conclusion,
-		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at)
-		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3 AND ?7 IS NOT NULL), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)`,
+		started_at, completed_at, details_url, external_id, output_title, output_summary, output_text, created_at, stale_at, maker)
+		VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT run_attempt FROM workflow_runs WHERE suite_id = ?3 AND ?7 IS NOT NULL), ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, (SELECT job FROM check_runs WHERE id = ?20))`,
 		ev.Seq, repo, suite, app, p.HeadSHA, p.Name, job, b2i(unexpanded), string(status), null(string(conclusion)),
-		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale); err != nil {
+		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale, ev.Job); err != nil {
 		return err
 	}
 	if err := annotate(ctx, tx, ev.Seq, ev.Seq, p.Output); err != nil || p.Job == 0 {

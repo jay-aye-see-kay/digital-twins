@@ -378,8 +378,8 @@ func TestRefusals(t *testing.T) {
 			"b: if: github.event_name == 'release', uses: ./.github/workflows/b.yml",
 			"c: needs: b, environment: e",
 			"d: if: false, needs: c, strategy: {max-parallel: 1, matrix: '${{ fromJSON(needs.c.outputs.m) }}'}",
+			"e: if: false, runs-on: '${{ matrix.os }}', strategy: {matrix: {os: '${{ fromJSON(vars.OS) }}'}}",
 		), nil},
-		"skipped, on labels of a matrix nobody knows": {jobs("a: if: false, runs-on: '${{ matrix.os }}', strategy: {matrix: {os: '${{ fromJSON(vars.OS) }}'}}"), []string{"jobs.a.strategy.matrix.os value-unknown"}},
 	} {
 		p, refusals := Of(mustRead(t, tt.text), pushed(t))
 		if got := reasons(refusals); !slices.Equal(got, tt.want) {
@@ -439,21 +439,23 @@ func groupText(c *Concurrency) string {
 	return out
 }
 
-// TestSkippedMatrix: a matrix that is certain to be skipped is one job with its raw name,
-// unless its labels tell its jobs apart.
+// TestSkippedMatrix: a matrix that is certain to be skipped is one job with its raw name, and
+// its raw labels where they name the matrix. One that may run has those beside its own.
 func TestSkippedMatrix(t *testing.T) {
 	p := mustPlan(t, jobs(
 		"a: if: false, name: 'on ${{ matrix.os }}', strategy: {matrix: {os: [x, y]}}",
 		"b: if: false, runs-on: '${{ matrix.os }}', strategy: {matrix: {os: [x, y]}}",
 		"c: if: false, uses: ./.github/workflows/b.yml, strategy: {matrix: {os: [x, y]}}",
+		"d: runs-on: [z, '${{ matrix.os }}'], strategy: {matrix: {os: [x]}}",
 	), pushed(t))
 	got, err := json.Marshal(p.Jobs)
 	if err != nil {
 		t.Fatal(err)
 	}
 	const want = `[{"key":"a","name":"on ${{ matrix.os }}","matrix_name":"on ${{ matrix.os }}","labels":["x"],"when":"never"},` +
-		`{"key":"b","name":"b (x)","matrix_name":"b","labels":["x"],"when":"never"},{"key":"b","name":"b (y)","matrix_name":"b","labels":["y"],"when":"never"},` +
-		`{"key":"c","name":"c","matrix_name":"c","when":"never"}]`
+		`{"key":"b","name":"b","matrix_name":"b","matrix_labels":["${{ matrix.os }}"],"labels":["${{ matrix.os }}"],"when":"never"},` +
+		`{"key":"c","name":"c","matrix_name":"c","when":"never"},` +
+		`{"key":"d","name":"d (x)","matrix_name":"d","matrix_labels":["z","${{ matrix.os }}"],"matrix":{"os":"x"},"labels":["z","x"],"when":"success"}]`
 	if string(got) != want {
 		t.Errorf("%s\nwant\n%s", got, want)
 	}
