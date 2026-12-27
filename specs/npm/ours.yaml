@@ -19,6 +19,10 @@ x-sources:
   C11: https://github.com/npm/cli/blob/v11.19.1/
   D12: https://docs.npmjs.com/adding-dist-tags-to-packages
   D17: https://docs.npmjs.com/about-registry-signatures
+  I1: https://github.com/npm/cli/issues/8976
+  I2: https://github.com/npm/cli/issues/4927
+  I4: https://github.com/npm/cli/issues/1637
+  I6: https://github.com/npm/cli/issues/4794
   R1: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/download-counts.md
   R2: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/responses/package-metadata.md
   R3: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/REGISTRY-API.md
@@ -108,6 +112,11 @@ paths:
                 - $ref: "#/components/schemas/Star"
       responses:
         default: { description: As npm's description has it }
+        "400": { description: "What can't be published: a body, a name, a tag, a restricted package with no scope", x-believed: "Reported with no more than Bad Request", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "402": { description: A restricted package of who doesn't pay, x-from: "C docs/lib/content/commands/npm-access.md", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "403": { description: "A version that is there, a package of another's, a name too like another, what the token may not do", x-from: I2, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: "A bad token, a scope of nobody's (I4), or a package that isn't to be seen", x-from: I1, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "413": { description: Too large, x-from: I6, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /{package}/{version}:
     parameters:
@@ -316,6 +325,10 @@ paths:
           x-differs: "npm's description has a map of packages to public or private"
           headers: { npm-notice: { $ref: "#/components/headers/npm-notice" } }
           content: { application/json: { schema: { $ref: "#/components/schemas/Visibility" }, examples: { public: { value: { public: true }, x-seen: 38 } } } }
+        "404":
+          description: No such package, or none that the caller may see
+          x-believed: "As most of the registry's 404s are"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
 
   /-/package/{package}/collaborators:
     parameters: [{ $ref: "#/components/parameters/escapedPackage" }]
@@ -331,6 +344,10 @@ paths:
           x-seen: 39
           x-differs: "npm's description has read-write in its example, which is what npm's client makes of it to show. It was write"
           content: { application/json: { schema: { $ref: "#/components/schemas/AccessByName" } } }
+        "404":
+          description: No such package, or none that the caller may see
+          x-believed: "As most of the registry's 404s are"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
 
   /-/org/{org}/package:
     parameters: [{ $ref: "#/components/parameters/org" }]
@@ -346,6 +363,10 @@ paths:
           x-seen: 42
           x-differs: "npm's description has read-write in its example, which is what npm's client makes of it to show. It was write"
           content: { application/json: { schema: { $ref: "#/components/schemas/AccessByName" } } }
+        "404":
+          description: No such organisation. The client then asks for a user's
+          x-believed: "As most of the registry's 404s are"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
 
   /-/user/{user}/package:
     parameters: [{ $ref: "#/components/parameters/user" }]
@@ -359,6 +380,10 @@ paths:
           description: Access by package
           x-seen: 41
           content: { application/json: { schema: { $ref: "#/components/schemas/AccessByName" } } }
+        "404":
+          description: No such user
+          x-believed: "As most of the registry's 404s are"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
 
   /-/package/{package}/access:
     parameters: [{ $ref: "#/components/parameters/escapedPackage" }]
