@@ -29,6 +29,10 @@ With the supplied seed, try:
     curl -s -X POST localhost:8080/_twin/clock -d '{"advance":"1h"}'
     curl -s localhost:8080/_twin/events                                         # the log, as a seed
 
+A repository's workflow files start their runs, and rules say how the jobs go ([how](docs/actions.md#rules-that-run-jobs)), so a push has its checks with nobody playing CI:
+
+    curl -s localhost:8080/_twin/runners -d '{"start_after":5,"run_for":90,"outcome":{"conclusion":"success","log":"ok\n"}}'
+
 It serves `git clone` too, at GitHub's paths, with a token as the password ([docs/git.md](docs/git.md)):
 
     git clone http://x-access-token:fake-token-alice@localhost:8080/acme/api.git

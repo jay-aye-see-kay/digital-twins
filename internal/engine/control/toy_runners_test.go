@@ -74,7 +74,11 @@ type fix struct {
 	Verdict string `json:"verdict"`
 }
 
-func (f fix) check() error {
+func checkFix(r runners.Rule[fix]) error {
+	if r.Outcome == nil {
+		return nil
+	}
+	f := *r.Outcome
 	if f.Verdict != "fixed" && f.Verdict != "broken" {
 		return fmt.Errorf("%w: verdict %q", eventlog.ErrInvalid, f.Verdict)
 	}
@@ -96,8 +100,15 @@ type repairs struct {
 }
 
 func newRepairs() []eventlog.Domain {
-	rules := runners.New(fix.check, blob.InlineOnly{})
-	return []eventlog.Domain{rules, &repairs{rules: rules, all: map[int64]*repair{}}}
+	rules := runners.New(checkFix, blob.InlineOnly{})
+	d := &repairs{rules: rules, all: map[int64]*repair{}}
+	rules.Why(func(due runners.Due[fix]) string {
+		if d.shut && !due.Ends {
+			return "the shop is shut"
+		}
+		return ""
+	})
+	return []eventlog.Domain{rules, d}
 }
 
 func (*repairs) Payloads() []eventlog.Payload { return repairPayloads() }
@@ -131,7 +142,7 @@ func (d *repairs) Apply(ev eventlog.Event) {
 	case repairAsked:
 		d.next = slices.DeleteFunc(d.next, func(n repairAsked) bool { return reflect.DeepEqual(n, p) })
 		d.all[ev.Seq] = &repair{p, "waiting"}
-		d.rules.Wait(ev.At, runners.Job{ID: repairID(ev.Seq), Names: []string{p.Door, p.Kind}, Labels: p.Tools, Priority: p.Priority})
+		d.rules.Wait(ev.At, runners.Job{ID: repairID(ev.Seq), Names: slices.DeleteFunc([]string{p.Door, p.Kind}, func(name string) bool { return name == "" }), Labels: p.Tools, Priority: p.Priority})
 	case repairBegun:
 		d.all[p.Repair].state = "begun"
 		d.rules.Start(ev.At, repairID(p.Repair))
@@ -536,7 +547,8 @@ func TestRunnerRulesThatMatch(t *testing.T) {
 		"10: 10 asked side", "10: 11 asked back",
 	)
 	// The third rule's window held the second try, which the second rule had.
-	w.want(200, `{"rules":[{"id":1,"at":"2026-01-01T00:00:00Z","name":"front","times":1,"run_for":1,"outcome":{"verdict":"broken"},"matched":2,"fired":1},`+
+	w.want(200, `{"jobs":[{"job":"10","names":["side","wooden"],"labels":[],"state":"waiting"},{"job":"11","names":["back","steel"],"labels":[],"state":"waiting"}],`+
+		`"rules":[{"id":1,"at":"2026-01-01T00:00:00Z","name":"front","times":1,"run_for":1,"outcome":{"verdict":"broken"},"matched":2,"fired":1},`+
 		`{"id":2,"at":"2026-01-01T00:00:00Z","labels":["Ladder"],"run_for":2,"outcome":{"verdict":"fixed"},"matched":2,"fired":1},`+
 		`{"id":3,"at":"2026-01-01T00:00:00Z","name":"wood*","after":1,"times":1,"start_after":9,"matched":3,"fired":0}]}`, "GET", control.RunnersPath, "")
 }
@@ -601,7 +613,8 @@ func TestRunnersCleared(t *testing.T) {
 	w.post("repair_asked", `{"door":"front"}`)
 	w.advance("1s")
 	w.want(200, `runners_cleared`, "DELETE", control.RunnersPath, "")
-	w.want(200, `{"rules":[]}`, "GET", control.RunnersPath, "")
+	w.want(200, `{"jobs":[{"job":"2","names":["front"],"labels":[],"state":"running","rule":1,"next":"2026-01-01T00:00:35Z"},{"job":"4","names":["front"],"labels":[],"state":"waiting"}],"rules":[]}`,
+		"GET", control.RunnersPath, "")
 	w.post("repair_asked", `{"door":"front"}`)
 	w.advance("93s")
 	w.tells("0: 2 asked front", "5: 2 begun by rule 1", "6: 4 asked front", "7: 6 asked front", "35: 2 fixed")
@@ -654,6 +667,7 @@ func TestRunnerRuleHeldUp(t *testing.T) {
 	w.post("shop_shut", `{}`)
 	w.advance("60s")
 	w.want(200, `"next_due":null`, "GET", "/_twin/status", "")
+	w.want(200, `"state":"taken","rule":1,"next":"2026-01-01T00:00:05Z","held":"the shop is shut"}]`, "GET", control.RunnersPath, "")
 	w.post("shop_opened", `{}`)
 	w.advance("1h")
 	w.tells("0: 2 asked front", "60: 2 begun by rule 1", "90: 2 fixed")

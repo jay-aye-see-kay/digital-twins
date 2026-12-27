@@ -142,6 +142,31 @@ func stopped(r JobRef) JobFinished {
 	return JobFinished{JobRef: r, ExitStatus: new(ExitLost), Signal: "SIGTERM", SignalReason: ReasonCancel}
 }
 
+// checkRule refuses a rule whose outcome no job can have.
+func (d *Domain) checkRule(r runners.Rule[Outcome]) error {
+	if r.Outcome == nil {
+		return nil
+	}
+	return r.Outcome.check(d)
+}
+
+// whyNot says why Buildkite wouldn't have what is due of a job now (could).
+func (d *Domain) whyNot(due runners.Due[Outcome]) string {
+	from, ok := d.could(due)
+	b, j := d.byID(due.Job)
+	switch {
+	case ok && !from.After(due.At):
+		return ""
+	case j.now.State != jobs.Scheduled && j.now.State != jobs.Accepted:
+		return "the job is " + string(j.now.State)
+	case j.queue != "" && d.pipes.Dispatch(b.cluster).Queues[j.queue]:
+		return fmt.Sprintf("dispatch of queue %q is paused", j.queue)
+	case ok:
+		return "every agent that could take it is paused until " + from.Format(time.RFC3339)
+	}
+	return fmt.Sprintf("no agent %q that could take it is connected and free", due.Runner)
+}
+
 // Runners is the domain of the runner rules, which the log needs beside this one.
 func (d *Domain) Runners() *runners.Domain[Outcome] { return d.rules }
 

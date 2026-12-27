@@ -12,8 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -152,13 +154,37 @@ func (h *happenings) next(r *rng.Source, recorded []eventlog.Event) (string, eve
 		h.pushed++
 		return "bob", prdomain.RepositoryDispatched{Repo: "acme/api", Type: []string{"go", "stop"}[r.IntN(2)], ClientPayload: json.RawMessage(`{"n": "<` + strconv.Itoa(h.pushed) + `>"}`)}
 	default:
+		if r.IntN(3) > 0 {
+			return eventlog.HarnessActor, aRule(r)
+		}
 		return "alice", prdomain.PRClosed{Repo: "acme/" + []string{"api", "queued"}[r.IntN(2)], Number: number}
 	}
 }
 
+// aRule is a runner rule, or the end of all of them.
+func aRule(r *rng.Source) eventlog.Payload {
+	if r.IntN(5) == 0 {
+		return runners.Cleared{}
+	}
+	rule := runners.Rule[prdomain.JobOutcome]{StartAfter: int64(r.IntN(3) * 60), RunFor: new(int64(r.IntN(4) * 300)), Outcome: &prdomain.JobOutcome{
+		Conclusion: []prdomain.CheckConclusion{prdomain.ConclusionSuccess, prdomain.ConclusionSuccess, prdomain.ConclusionFailure}[r.IntN(3)],
+		Artifacts:  []prdomain.JobArtifact{{Name: "report", Files: map[string]string{"a": "b"}}}, // of two jobs of a run one fails
+		Log:        new(blob.Text("said\n")),
+	}}
+	switch r.IntN(4) {
+	case 0:
+		rule.Name = []string{"build", "test", "own", "group"}[r.IntN(4)]
+	case 1:
+		rule.Share = new(0.5)
+	case 2:
+		rule.Times = new(1 + r.IntN(3))
+	}
+	return runners.Scripted[prdomain.JobOutcome]{Rule: rule}
+}
+
 // TestASavedLogLoads is the property over what GitHub's twin makes itself too: merges
 // (auto-merge), workflow runs started from files, the queueing of their jobs, the landing and timing out of merge groups, the
-// limits of a workflow run, and, in a run more, attempts at webhook deliveries.
+// limits of a workflow run, what runner rules have reported, and, in a run more, attempts at webhook deliveries.
 func TestASavedLogLoads(t *testing.T) {
 	t.Parallel()
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -197,6 +223,7 @@ func TestASavedLogLoads(t *testing.T) {
 	property.Test(t)
 	for _, typ := range []eventlog.Type{
 		prdomain.TypePRMerged, prdomain.TypeMergeGroupMerged, prdomain.TypeMergeGroupTimedOut, prdomain.TypeCheckRunCreated, "webhook_delivery_attempted", prdomain.TypeHeadRefDeleted,
+		runners.TypeScripted, runners.TypeCleared, prdomain.TypeCheckRunUpdated,
 		prdomain.TypeWorkflowDispatched, prdomain.TypeRepositoryDispatched,
 	} {
 		if !h.made[typ] {

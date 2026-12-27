@@ -58,6 +58,9 @@ type PlannedJob struct {
 	// Left out for a job of no matrix; a matrix that has to be skipped and lacks
 	// it is refused then (checkFollowing).
 	MatrixName string `json:"matrix_name,omitempty"`
+	// Matrix has the values of its matrix that are the job's, by their names (os, os.name).
+	// Only a runner rule asks for them.
+	Matrix map[string]string `json:"matrix,omitempty"`
 	// Labels are its runs-on. Only a job GitHub skips may have none (observed); an
 	// event that would queue one without is refused (checkFollowing).
 	Labels []string `json:"labels,omitempty"`

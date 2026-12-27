@@ -174,6 +174,13 @@ func (c *client) tip(branch string) string {
 	return ref.Object.SHA
 }
 
+func (c *client) read(path string, into any) {
+	c.t.Helper()
+	if err := json.Unmarshal(c.do(world.Token(world.Alice), http.MethodGet, path, nil, http.StatusOK), into); err != nil {
+		c.t.Fatal(err)
+	}
+}
+
 func (c *client) do(token, method, path string, body any, want int) []byte {
 	c.t.Helper()
 	var sent bytes.Buffer
@@ -183,7 +190,9 @@ func (c *client) do(token, method, path string, body any, want int) []byte {
 		}
 	}
 	r := httptest.NewRequestWithContext(c.t.Context(), method, path, &sent)
-	r.Header.Set("Authorization", "Bearer "+token)
+	if token != "" {
+		r.Header.Set("Authorization", "Bearer "+token)
+	}
 	w := httptest.NewRecorder()
 	c.h.ServeHTTP(w, r)
 	if w.Code != want {

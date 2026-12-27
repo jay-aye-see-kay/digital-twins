@@ -334,15 +334,17 @@ type checkState struct {
 	// groups are the concurrency groups that something is in, by their names, case-folded:
 	// what came first holds it (actions_concurrency.go).
 	groups map[string][]GroupMember
-	// artifacts are those that workflow runs' jobs left, by ID.
+	// artifacts are those that workflow runs' jobs left, by ID, and taken the names they have:
+	// one is of one artifact.
 	artifacts map[int64]artifact
+	taken     map[artifact]bool
 }
 
 func (rs *repoState) checks() *checkState {
 	if rs.check == nil {
 		rs.check = &checkState{
 			runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{},
-			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{}, started: map[runKey]int64{}, groups: map[string][]GroupMember{}, artifacts: map[int64]artifact{},
+			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{}, started: map[runKey]int64{}, groups: map[string][]GroupMember{}, artifacts: map[int64]artifact{}, taken: map[artifact]bool{},
 		}
 	}
 	return rs.check
