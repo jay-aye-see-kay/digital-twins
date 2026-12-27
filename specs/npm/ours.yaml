@@ -23,12 +23,15 @@ x-sources:
   I2: https://github.com/npm/cli/issues/4927
   I4: https://github.com/npm/cli/issues/1637
   I6: https://github.com/npm/cli/issues/4794
+  I9: https://github.com/npm/cli/issues/9803
+  I10: https://github.com/npm/cli/issues/2581
   R1: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/download-counts.md
   R2: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/responses/package-metadata.md
   R3: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/REGISTRY-API.md
   R4: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/REPLICATE-API.md
   R5: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/hooks/endpoints.md
   R6: https://github.com/npm/registry/blob/ae49abf1bac0ec1a3f3f1fceea1cca6fe2dc00e1/docs/user/
+  S: https://github.com/npm/npm-registry-couchapp/blob/5a47400a769abe07528782a8c14aca067063592f/
 
 # The Content-Type of every JSON answer of an origin, but the abbreviated packument's.
 x-content-types:
@@ -112,11 +115,12 @@ paths:
                 - $ref: "#/components/schemas/Star"
       responses:
         default: { description: As npm's description has it }
-        "400": { description: "What can't be published: a body, a name, a tag, a restricted package with no scope", x-believed: "Reported with no more than Bad Request", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "400": { description: "What can't be published: a body, a name, a tag, a restricted package with no scope", x-believed: "Reported with no more than Bad Request. A deprecation that isn't a text has a success beside its error (I9)", content: { application/json: { schema: { anyOf: [{ $ref: "#/components/schemas/Error" }, { $ref: "#/components/schemas/NoSuccess" }] } } } }
         "402": { description: A restricted package of who doesn't pay, x-from: "C docs/lib/content/commands/npm-access.md", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "403": { description: "A version that is there, a package of another's, a name too like another, what the token may not do", x-from: I2, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "404": { description: "A bad token, a scope of nobody's (I4), or a package that isn't to be seen", x-from: I1, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
         "413": { description: Too large, x-from: I6, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "422": { description: "A packument sent back in which no deprecation is new. That this is when is inferred from the reports", x-from: I10, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
 
   /{package}/{version}:
     parameters:
@@ -261,14 +265,34 @@ paths:
         required: true
         content: { application/json: { schema: { type: string, description: "The version, as a JSON string" } } }
       responses:
-        default: { description: "Not described", x-unknown: "The client reads nothing of a success" }
+        "201":
+          description: Done
+          x-from: "S registry/updates.js"
+          content: { application/json: { schema: { $ref: "#/components/schemas/TagsUpdated" } } }
+        "400": { description: "A version that isn't there, or a tag that is a range", x-believed: "The words of the first are S's, whose status was 403. The second is npm's client's rule", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401":
+          description: No token, or a bad one
+          x-believed: "A 401 is reported, and no words of it (npm/cli#8547): those of whoami"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, examples: { nobody: { value: { error: Unauthorized }, x-believed: "Those of whoami" } } } }
+        "403": { description: "A package of another's, or what the token may not do", x-believed: "A 403 is reported, and no words of it (npm/registry-issue-archive#359): those of a publish", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: "No such package, or none that the caller may see", x-believed: "As the list of them has it (O020)", content: { application/json: { schema: { type: string, enum: [Not Found] } } } }
     delete:
       operationId: deleteDistTag
       summary: Remove a tag
       x-from: "C lib/commands/dist-tag.js"
       security: [{ token: [] }]
       responses:
-        default: { description: "Not described", x-unknown: "The client reads nothing of a success" }
+        "201":
+          description: Done
+          x-from: "S registry/updates.js"
+          content: { application/json: { schema: { $ref: "#/components/schemas/TagsUpdated" } } }
+        "400": { description: "latest, which a package has to have", x-believed: "A 400 is reported (npm/cli#8490). The words are S's, whose status was 403", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401":
+          description: No token, or a bad one
+          x-believed: "A 401 is reported, and no words of it (npm/cli#8547): those of whoami"
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, examples: { nobody: { value: { error: Unauthorized }, x-believed: "Those of whoami" } } } }
+        "403": { description: "A package of another's, or what the token may not do", x-believed: "A 403 is reported, and no words of it (npm/registry-issue-archive#359): those of a publish", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: "No such package, or none that the caller may see", x-believed: "As the list of them has it (O020)", content: { application/json: { schema: { type: string, enum: [Not Found] } } } }
 
   # ---- Search ----
 
@@ -1684,6 +1708,19 @@ components:
       properties:
         error: { type: string, x-seen: 88 }
         statusCode: { type: integer, enum: [404], x-seen: 88 }
+    NoSuccess:
+      type: object
+      x-from: I9
+      required: [success, error]
+      properties:
+        success: { type: boolean, x-from: I9 }
+        error: { type: string, x-from: I9 }
+    TagsUpdated:
+      type: object
+      x-from: "S registry/updates.js"
+      required: [ok]
+      properties:
+        ok: { type: string, x-from: "S registry/updates.js" }
     MethodNotAllowed:
       type: object
       x-seen: 16

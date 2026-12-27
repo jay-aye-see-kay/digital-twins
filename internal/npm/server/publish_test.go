@@ -367,7 +367,7 @@ func TestRefusedPublishes(t *testing.T) { //nolint:funlen // a table
 		{"a restricted package with no scope", "new", document(t, pack("new", "1.0.0"), "restricted"), 400, says("Can't restrict access to unscoped packages.")},
 		{"a name too like another", "react_dom", document(t, pack("react_dom", "1.0.0"), nil), 403, says("Package name too similar to existing package react-dom")},
 		{"a name with a capital", "React", document(t, pack("React", "1.0.0"), nil), 400, "no package can have the name"},
-		{"a tag that is a range", "@acme/web", document(t, web, nil, in("dist-tags", map[string]string{"1.x": "2.0.0"})), 400, `the tag \"1.x\"`},
+		{"a tag that is a range", "@acme/web", document(t, web, nil, in("dist-tags", map[string]string{"1.x": "2.0.0"})), 400, `\"1.x\" can't be in an address`},
 		{"a tag on another version", "@acme/web", document(t, web, nil, in("dist-tags", map[string]string{"latest": "2.0.0", "old": "1.0.0"})), 400, `\"old\" is on \"1.0.0\"`},
 		{"no version", "@acme/web", document(t, pack("@acme/web", "2"), nil), 400, "no semantic version"},
 		{"build metadata", "@acme/web", document(t, pack("@acme/web", "2.0.0+b"), nil), 501, "build metadata"},
@@ -382,7 +382,7 @@ func TestRefusedPublishes(t *testing.T) { //nolint:funlen // a table
 		{"a length that isn't the tarball's", "@acme/web", document(t, web, nil, attachment("length", 1)), 400, "its length says 1"},
 		{"no base64", "@acme/web", document(t, web, nil, attachment("data", "?")), 400, "isn't base64"},
 		{"no tarball", "@acme/web", document(t, web, nil, attachment("data", "AAAA"), attachment("length", 3)), 400, "it isn't gzip"},
-		{"a packument sent back", "@acme/web", `{"_id":"@acme/web","name":"@acme/web","versions":{}}`, 501, "npm deprecate"},
+		{"no version and no tarball", "@acme/web", `{"_id":"@acme/web","name":"@acme/web"}`, 400, "it has no versions"},
 		{"a star", "@acme/web", `{"_id":"@acme/web","users":{"bob":true}}`, 501, "a star"},
 		{"provenance", "@acme/web", document(t, web, nil, func(doc map[string]any) {
 			doc["_attachments"].(map[string]any)["@acme/web-2.0.0.sigstore"] = map[string]any{"data": "{}"} //nolint:forcetypeassert // likewise

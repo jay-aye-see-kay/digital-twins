@@ -75,7 +75,7 @@ func accounts() map[string]account {
 			"getTeamMembershipAsClient", "createTeamMembershipAsClient", "deleteTeamMembershipAsClient",
 			"getTeamPackageGrants", "createTeamPackageGrant", "deleteTeamPackageGrant",
 		},
-		{nobody: unauthorized, stranger: unauthorized}: {"createToken", "deleteToken"},
+		{nobody: unauthorized, stranger: unauthorized}: {"createToken", "deleteToken", setDistTag, "deleteDistTag"},
 		{nobody: bothMembers, stranger: bothMembers}: {
 			"getPackageVersionStatus", "getStageItems", "stagePackageVersion", "getStagePackageVersion",
 			"deleteStagePackageVersion", "approveStagePackageVersion", "getStagePackageTarball",

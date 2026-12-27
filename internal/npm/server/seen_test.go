@@ -57,7 +57,7 @@ func TestAnswersAsNpmWasSeenTo(t *testing.T) {
 			}
 		}
 	}
-	if want := []int{18, 19, 20, 21, 35, 36, 37, 40, 43, 44, 45, 46, 48, 79, 80, 81, 82, 91}; !slices.Equal(answered, want) {
+	if want := []int{16, 18, 19, 20, 21, 35, 36, 37, 40, 43, 44, 45, 46, 48, 79, 80, 81, 82, 91}; !slices.Equal(answered, want) {
 		t.Errorf("the twin answers %v, want %v", answered, want)
 	}
 }

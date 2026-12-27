@@ -2,15 +2,13 @@
 // fill, and the reads of them. A package's people come from orgproj's tables, so that
 // module is listed before it.
 //
-// A version is stored as the registry shows it, written once as it is published (Piece),
-// so that a packument is put together and never made again.
+// A version is stored as the registry shows it, written as it is published (Piece) and again
+// only if it is deprecated, so that a packument is put together and never made again.
 package pkgproj
 
 import (
 	"context"
-	"crypto/md5" //nolint:gosec // G501: the form of a revision, and nothing rests on it
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 
@@ -33,7 +31,9 @@ func New(tarballs *pkgdomain.Tarballs) Module { return Module{tarballs} }
 func (Module) Name() string { return "packages" }
 
 // Types implements projection.Module.
-func (Module) Types() []eventlog.Type { return []eventlog.Type{pkgdomain.TypeVersionPublished} }
+func (Module) Types() []eventlog.Type {
+	return []eventlog.Type{pkgdomain.TypeVersionPublished, pkgdomain.TypeDistTagSet, pkgdomain.TypeDistTagRemoved, pkgdomain.TypeVersionsDeprecated}
+}
 
 // Schema implements projection.Module. An id is the sequence of the event that made the
 // thing, and orders it. No answer shows one. changed is that of the last event that changed
@@ -89,10 +89,17 @@ func (Module) Systems() []projection.System { return nil }
 
 // Apply implements projection.Module.
 func (m Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-	if ev.Type() != pkgdomain.TypeVersionPublished {
-		return fmt.Errorf("%w: %s", projection.ErrNoModule, ev.Type())
+	switch ev.Type() {
+	case pkgdomain.TypeVersionPublished:
+		return projection.On(m.publish)(ctx, tx, ev)
+	case pkgdomain.TypeDistTagSet:
+		return projection.On(setTag)(ctx, tx, ev)
+	case pkgdomain.TypeDistTagRemoved:
+		return projection.On(removeTag)(ctx, tx, ev)
+	case pkgdomain.TypeVersionsDeprecated:
+		return projection.On(deprecate)(ctx, tx, ev)
 	}
-	return projection.On(m.publish)(ctx, tx, ev)
+	return fmt.Errorf("%w: %s", projection.ErrNoModule, ev.Type())
 }
 
 func exec(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
@@ -124,11 +131,7 @@ func (m Module) publish(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pk
 	if err != nil {
 		return err
 	}
-	full, err := piece(manifest)
-	if err != nil {
-		return err
-	}
-	short, err := piece(installed(manifest))
+	full, short, err := pieces(manifest)
 	if err != nil {
 		return err
 	}
@@ -138,8 +141,7 @@ func (m Module) publish(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pk
 		return err
 	}
 	for _, tag := range tags {
-		if err := exec(ctx, tx, `INSERT INTO dist_tags (package_id, name, version_id) VALUES (?, ?, ?)
-			ON CONFLICT (package_id, name) DO UPDATE SET version_id = excluded.version_id`, id, tag, ev.Seq); err != nil {
+		if err := putTag(ctx, tx, id, tag, p.Version); err != nil {
 			return err
 		}
 	}
@@ -148,23 +150,23 @@ func (m Module) publish(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pk
 
 // changePackage makes the package that a version is published to, or changes it.
 func changePackage(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdomain.VersionPublished) (id int64, isNew bool, err error) {
-	var had, rev string
-	var changes int64
-	err = tx.QueryRowContext(ctx, `SELECT id, access, rev, changes FROM packages WHERE name = ?`, p.Package).Scan(&id, &had, &rev, &changes)
+	var had string
+	err = tx.QueryRowContext(ctx, `SELECT access FROM packages WHERE name = ?`, p.Package).Scan(&had)
 	isNew = errors.Is(err, sql.ErrNoRows)
 	if err != nil && !isNew {
 		return 0, false, fmt.Errorf("%w: a package: %w", projection.ErrDatabase, err)
 	}
-	sum := md5.Sum(fmt.Appendf(nil, "%s %s %d", rev, p.Package, ev.Seq)) //nolint:gosec // G401: as above
-	rev = hex.EncodeToString(sum[:])
-	at, access := projection.FormatTime(ev.At), string(p.Becomes(pkgdomain.Access(had)))
+	access := string(p.Becomes(pkgdomain.Access(had)))
 	if !isNew {
-		return id, false, exec(ctx, tx, `UPDATE packages SET access = ?, modified_at = ?, rev = ?, changes = ?, changed = ? WHERE id = ?`,
-			access, at, rev, changes+1, ev.Seq, id)
+		if id, err = touch(ctx, tx, ev, p.Package); err != nil {
+			return 0, false, err
+		}
+		return id, false, exec(ctx, tx, `UPDATE packages SET access = ? WHERE id = ?`, access, id)
 	}
+	at := projection.FormatTime(ev.At)
 	name, _ := npmdoc.ParseName(p.Package)
 	if err := exec(ctx, tx, `INSERT INTO packages (id, name, scope, access, created_at, modified_at, rev, changes, changed) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`,
-		ev.Seq, p.Package, name.Scope, access, at, at, rev, ev.Seq); err != nil {
+		ev.Seq, p.Package, name.Scope, access, at, at, revision("", p.Package, 1, ev), ev.Seq); err != nil {
 		return 0, false, err
 	}
 	var developers sql.NullInt64

@@ -12,7 +12,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
-// TypeVersionPublished is the event of a publish.
+// TypeVersionPublished is the event of a publish. The others are in changes.go.
 const TypeVersionPublished eventlog.Type = "version_published"
 
 // The most that a publish may have. npm gives no size: it has refused a tarball of 229.9 MB
@@ -77,7 +77,7 @@ func (p VersionPublished) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	name, _ := npmdoc.ParseName(p.Package)
-	if there := d.packages[p.Package]; there != nil && there.versions[p.Version] {
+	if there := d.packages[p.Package]; there != nil && there.versions[p.Version] != nil {
 		return fmt.Errorf("%w: %w: %s@%s", eventlog.ErrExists, ErrPublished, p.Package, p.Version)
 	}
 	if other := d.Similar(name); other != "" {
@@ -121,8 +121,8 @@ func (p VersionPublished) checkVersion() error {
 		return fmt.Errorf("%w: %q is no semantic version", eventlog.ErrInvalid, p.Version)
 	}
 	for i, tag := range p.Tags {
-		if !npmdoc.ValidDistTag(tag) {
-			return fmt.Errorf("%w: the tag %q can't be in an address, or could be a range of versions", eventlog.ErrInvalid, tag)
+		if err := checkTag(tag); err != nil {
+			return err
 		}
 		if slices.Contains(p.Tags[:i], tag) {
 			return fmt.Errorf("%w: the tag %q is given twice", eventlog.ErrInvalid, tag)
@@ -192,7 +192,7 @@ func (p VersionPublished) apply(d *Domain, ev eventlog.Event) {
 	there := d.packages[p.Package]
 	if there == nil {
 		name, _ := npmdoc.ParseName(p.Package)
-		there = &pkg{name: name, users: map[string]bool{}, versions: map[string]bool{}}
+		there = &pkg{name: name, users: map[string]bool{}, versions: map[string]*version{}, tags: map[string]string{}}
 		if !d.who.IsOrg(name.Scope) {
 			there.users[ev.Actor] = true
 		}
@@ -202,6 +202,9 @@ func (p VersionPublished) apply(d *Domain, ev eventlog.Event) {
 		d.packages[p.Package] = there
 		d.who.PackageMade(name)
 	}
+	for _, tag := range p.Under(len(there.versions) == 0) {
+		there.tags[tag] = p.Version
+	}
 	there.access = p.Becomes(there.access)
-	there.versions[p.Version] = true
+	there.versions[p.Version] = &version{at: ev.At, deprecated: deprecation(p.Manifest)}
 }

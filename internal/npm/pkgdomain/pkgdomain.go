@@ -1,8 +1,8 @@
-// Package pkgdomain is the domain of packages on npm: their versions, who may publish
-// one, and who may read them. Its rules are in docs/npm.md, "Publishing" and "Who may do
-// what".
+// Package pkgdomain is the domain of packages on npm: their versions, the dist-tags on them
+// and which are deprecated, who may publish one, and who may read them. Its rules are in
+// docs/npm.md, "Publishing", "Dist-tags", "Deprecating" and "Who may do what".
 //
-// It judges a publish once, for an event of a seed and for a request alike: a refusal
+// It judges a change once, for an event of a seed and for a request alike: a refusal
 // wraps one of the errors below beside the log's own, and the registry's API has npm's
 // words for each.
 package pkgdomain
@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -18,7 +19,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
 
-// Why npm refuses a publish.
+// Why npm refuses a publish, a dist-tag or a deprecation.
 var (
 	// ErrName is a name that no package may have.
 	ErrName = errors.New("no package can have the name")
@@ -27,7 +28,7 @@ var (
 	// ErrUnseen is a package that the user can't see, or a new one in another's scope.
 	ErrUnseen = errors.New("not found, or not to be seen")
 	// ErrPermission is a package that the user can see, and not write.
-	ErrPermission = errors.New("no permission to publish")
+	ErrPermission = errors.New("no permission to change the package")
 	// ErrPlan is a restricted package of who doesn't pay.
 	ErrPlan = errors.New("a restricted package needs a paid plan")
 	// ErrUnscoped is a restricted package with no scope.
@@ -42,6 +43,15 @@ var (
 	ErrTarball = errors.New("the tarball can't be read")
 	// ErrManifest is a manifest that isn't its version's, or its tarball's.
 	ErrManifest = errors.New("the manifest doesn't fit")
+
+	// ErrTag is a dist-tag that no version can have.
+	ErrTag = errors.New("no version can have the dist-tag")
+	// ErrLatest is npmdoc.LatestTag being taken off, which every package has [R2].
+	ErrLatest = errors.New("a package has to have a latest")
+	// ErrNoVersion is a version that isn't the package's.
+	ErrNoVersion = errors.New("the package has no such version")
+	// ErrUnchanged is a dist-tag or a deprecation that leaves everything as it is.
+	ErrUnchanged = errors.New("it changes nothing")
 
 	// ErrNotImplemented means what npm may allow and the twin doesn't model yet.
 	ErrNotImplemented = orgdomain.ErrNotImplemented
@@ -70,7 +80,15 @@ type pkg struct {
 	access Access
 	// users may write it, where it isn't an organisation's: there, its teams say who.
 	users    map[string]bool
-	versions map[string]bool
+	versions map[string]*version
+	// tags are the versions that the dist-tags are on.
+	tags map[string]string
+}
+
+type version struct {
+	at time.Time // when it was published
+	// deprecated is what its deprecation says, "" for none.
+	deprecated string
 }
 
 var (
@@ -84,12 +102,21 @@ func New(who *orgdomain.Domain, tarballs *Tarballs) *Domain {
 	return &Domain{who: who, tarballs: tarballs, packages: map[string]*pkg{}, alike: map[string]string{}}
 }
 
+// change is what every event of this package is: its rules, and what it does.
+type change interface {
+	eventlog.Payload
+	check(d *Domain, ev eventlog.Event) error
+	apply(d *Domain, ev eventlog.Event)
+}
+
 // Payloads implements eventlog.Domain.
-func (*Domain) Payloads() []eventlog.Payload { return []eventlog.Payload{VersionPublished{}} }
+func (*Domain) Payloads() []eventlog.Payload {
+	return []eventlog.Payload{VersionPublished{}, DistTagSet{}, DistTagRemoved{}, VersionsDeprecated{}}
+}
 
 // Check implements eventlog.Domain.
 func (d *Domain) Check(ev eventlog.Event) error {
-	p, ok := ev.Payload.(VersionPublished)
+	p, ok := ev.Payload.(change)
 	if !ok {
 		return fmt.Errorf("%w: %s", eventlog.ErrUnknownType, ev.Type())
 	}
@@ -98,7 +125,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 
 // Apply implements eventlog.Domain.
 func (d *Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(VersionPublished); ok {
+	if p, ok := ev.Payload.(change); ok {
 		p.apply(d, ev)
 	}
 }
@@ -115,14 +142,8 @@ func (d *Domain) MayPublish(user, name string) error {
 	if !ok {
 		return fmt.Errorf("%w: %w: %q", eventlog.ErrInvalid, ErrName, name)
 	}
-	if p := d.packages[name]; p != nil {
-		switch can := d.permission(p, user); {
-		case can == orgdomain.ReadWrite:
-			return nil
-		case can == orgdomain.ReadOnly, p.access == Public:
-			return fmt.Errorf("%w: %w: %q, %s", eventlog.ErrNotAllowed, ErrPermission, user, name)
-		}
-		return fmt.Errorf("%w: %w: %q, %s", eventlog.ErrNotAllowed, ErrUnseen, user, name)
+	if d.packages[name] != nil {
+		return d.MayChange(user, name)
 	}
 	switch {
 	case n.Scope == "", n.Scope == user, d.who.RoleOf(n.Scope, user) != "":
@@ -131,6 +152,32 @@ func (d *Domain) MayPublish(user, name string) error {
 		return fmt.Errorf("%w: %w: %q", eventlog.ErrReference, ErrScope, n.Scope)
 	}
 	return fmt.Errorf("%w: %w: %q can't make a package in the scope %q", eventlog.ErrNotAllowed, ErrUnseen, user, n.Scope)
+}
+
+// MayChange is whether a user may move the dist-tags of a package that is there, and
+// deprecate its versions. The registry's API asks it as it does MayPublish. The error is
+// ErrUnseen or ErrPermission.
+func (d *Domain) MayChange(user, name string) error {
+	p := d.packages[name]
+	if p == nil {
+		return fmt.Errorf("%w: %w: %s", eventlog.ErrReference, ErrUnseen, name)
+	}
+	switch can := d.permission(p, user); {
+	case can == orgdomain.ReadWrite:
+		return nil
+	case can == orgdomain.ReadOnly, p.access == Public:
+		return fmt.Errorf("%w: %w: %q, %s", eventlog.ErrNotAllowed, ErrPermission, user, name)
+	}
+	return fmt.Errorf("%w: %w: %q, %s", eventlog.ErrNotAllowed, ErrUnseen, user, name)
+}
+
+// changed is the package that an event changes, if its actor may: the harness may do what
+// anybody may.
+func (d *Domain) changed(ev eventlog.Event, name string) (*pkg, error) {
+	if ev.Actor == eventlog.HarnessActor && d.packages[name] != nil {
+		return d.packages[name], nil
+	}
+	return d.packages[name], d.MayChange(ev.Actor, name)
 }
 
 // permission is what a user was given of a package, whoever else may read it.

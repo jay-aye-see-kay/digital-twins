@@ -74,6 +74,8 @@ func everyEvent(t *testing.T) []byte {
 		Publish("bob", npmpack.Package{Name: "@acme/web", Version: "1.0.0"}, story.Public)
 	acme.Team("last", "bob").Access("last", "@acme/web", orgdomain.ReadOnly)
 	w.Do("alice", orgdomain.TeamAccessRemoved{Org: "acme", Team: "last", Package: "@acme/web"})
+	w.Tag("dan", "@dans/web", "old", "1.0.0-rc.1").Tag("dan", "@dans/web", "old", "1.0.0").Untag("dan", "@dans/web", "next").
+		Deprecate("dan", "@dans/web", "<&> é", "1.0.0", "1.0.0-rc.1").Deprecate("dan", "@dans/web", "", "1.0.0")
 	seed, err := w.JSONL()
 	if err != nil {
 		t.Fatal(err)
@@ -165,7 +167,7 @@ func TestRebuildIsTheSame(t *testing.T) {
 }
 
 // TestASavedLogLoads is the property over npm's people, teams and tokens.
-func TestASavedLogLoads(t *testing.T) {
+func TestASavedLogLoads(t *testing.T) { //nolint:funlen // one list of events
 	t.Parallel()
 	w := story.New(newYear()).User("alice", "alice@acme.test").User("bob", "bob@acme.test")
 	w.Org("acme", "alice")
@@ -187,7 +189,15 @@ func TestASavedLogLoads(t *testing.T) {
 			who, other := []string{"alice", "bob"}[r.IntN(2)], []string{"bob", "carol"}[r.IntN(2)]
 			team := []string{"web", "docs"}[r.IntN(2)]
 			role := []orgdomain.Role{orgdomain.Owner, orgdomain.Admin, orgdomain.Developer}[r.IntN(3)]
-			switch r.IntN(16) {
+			name := []string{"@acme/web", "web"}[r.IntN(2)]
+			version := "1.0." + strconv.Itoa(r.IntN(3))
+			switch r.IntN(19) {
+			case 16:
+				return who, pkgdomain.DistTagSet{Package: name, Tag: []string{"next", "latest"}[r.IntN(2)], Version: version}
+			case 17:
+				return who, pkgdomain.DistTagRemoved{Package: name, Tag: "next"}
+			case 18:
+				return who, pkgdomain.VersionsDeprecated{Package: name, Versions: map[string]string{version: []string{"", "old", "<&>"}[r.IntN(3)]}}
 			case 12, 13, 14:
 				p := npmpack.Package{Name: []string{"@acme/web", "@carol/web", "web", "w-e-b"}[r.IntN(4)], Version: "1.0." + strconv.Itoa(r.IntN(3))}
 				packed, err := p.Pack("http://x.test")
