@@ -57,7 +57,12 @@ depends = [
 # Verifies the pinned specs, fetching the REST descriptions if missing. Cheap,
 # and it only writes what it fetches, so it always runs.
 [tasks."gen:specs"]
-run = ["./specs/github/refresh.sh", "./specs/buildkite/refresh.sh", "./specs/npm/refresh.sh"]
+run = [
+  "./specs/github/refresh.sh",
+  "./specs/buildkite/refresh.sh",
+  "./specs/npm/refresh.sh",
+  "./specs/slack/refresh.sh",
+]
 
 [tasks."gen:rest"]
 depends = ["gen:specs"]
