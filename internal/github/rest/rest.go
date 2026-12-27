@@ -147,7 +147,7 @@ func New(clock Clock, random Random, authn *auth.Authenticator, meters *budget.M
 // newAPI is New with the operations table. Only New and this package's tests
 // call it, so the binary always serves the table as it is written.
 func newAPI(clock Clock, random Random, authn *auth.Authenticator, meters *budget.Meters, reader *orgproj.Reader, pulls *prproj.Reader, writer Writer, apiURL string, table optable.Table, opts ...Option) (*Handler, error) {
-	h := &Handler{clock: clock, random: random, authn: authn, meters: meters, routes: newRouter(operations), reader: reader, pulls: pulls, table: table, apiURL: apiURL}
+	h := &Handler{clock: clock, random: random, authn: authn, meters: meters, routes: allRoutes(), reader: reader, pulls: pulls, table: table, apiURL: apiURL}
 	s := &service{reader: reader, pulls: pulls, writer: writer, clock: clock, random: random, table: table}
 	for _, o := range opts {
 		o(s)

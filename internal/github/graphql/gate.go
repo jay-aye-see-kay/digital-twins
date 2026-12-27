@@ -24,7 +24,8 @@ import (
 //go:embed fields.txt
 var fieldsTxt string
 
-func implementedFields() (map[string]bool, error) { return parseFields(fieldsTxt) }
+// implementedFields are the lines of it, which every handler shares: nothing changes them.
+var implementedFields = sync.OnceValues(func() (map[string]bool, error) { return parseFields(fieldsTxt) }) //nolint:gochecknoglobals // made once and never changed
 
 // parseFields reads fields.txt, and fails on a line listed twice: the file
 // is merged as a union of both sides' lines (.gitattributes), so two
