@@ -25,6 +25,8 @@ const (
 	cancelled = "cancelled"
 
 	yes = "true" // a flag, as a file and a variable have it
+
+	completed = "completed" // a job, or a step, that is over
 )
 
 // ranStep is a step as it is reported.
@@ -56,6 +58,7 @@ type running struct {
 	masks []string
 	// at is whose steps run now: the job's, or those of a composite action in one of them.
 	at      *frame
+	halt    *halt
 	stopped bool
 	scripts int
 	files   int
@@ -101,11 +104,13 @@ func (r *Runner) runJob(ctx context.Context, id int64) (took bool, err error) {
 		return false, err
 	}
 	r.Log.Info("took a job", "job", id, "name", h.Name, "repository", h.Repository, "run", h.Run.ID)
-	j := &running{r: r, h: h, dir: filepath.Join(r.Work, strconv.Itoa(r.jobs)), at: &frame{}, actions: map[string]string{}}
+	j := &running{r: r, h: h, dir: filepath.Join(r.Work, strconv.Itoa(r.jobs)), at: &frame{}, actions: map[string]string{}, halt: &halt{}}
+	unwatch := j.watch(ctx)
 	conclusion, outputs := j.run(ctx)
+	unwatch()
 	end := report{Repo: h.Repository, Run: id, Conclusion: conclusion, Outputs: outputs}
 	for i, s := range j.ran {
-		step := reportedStep{Name: s.name, Number: i + 1, Status: "completed", Conclusion: s.conclusion}
+		step := reportedStep{Name: s.name, Number: i + 1, Status: completed, Conclusion: s.conclusion}
 		if s.conclusion != skipped {
 			step.Log = t.logOf(ctx, j.mask(s.log.String()))
 		}
@@ -162,6 +167,11 @@ func (j *running) run(ctx context.Context) (conclusion string, outputs map[strin
 	}
 	j.runPosts(ctx)
 	end := j.begin("Complete job")
+	asked, _ := j.halt.state()
+	if asked {
+		fmt.Fprintln(&end.log, "Cleaning up orphan processes")
+		return cancelled, nil
+	}
 	if !j.at.failed {
 		outputs = map[string]string{}
 		for _, o := range j.job.Outputs {
@@ -266,8 +276,12 @@ func (j *running) scope(env pairs) workflowplan.Scope {
 	for _, p := range env {
 		vars = append(vars, field(p.name, text(p.value)))
 	}
+	asked, _ := j.halt.state()
 	status := success
-	if j.at.failed {
+	switch {
+	case asked:
+		status = cancelled
+	case j.at.failed:
 		status = failure
 	}
 	contexts["env"] = workflowplan.Map(vars...)
@@ -279,7 +293,7 @@ func (j *running) scope(env pairs) workflowplan.Scope {
 	)
 	// The one secret there is: the twin has no others, and one that isn't known is refused.
 	contexts["secrets"] = workflowplan.Part(field("GITHUB_TOKEN", text(j.token.Token)))
-	return workflowplan.Scope{Contexts: contexts, Status: map[string]bool{"success": !j.at.failed, "failure": j.at.failed, "cancelled": false}}
+	return workflowplan.Scope{Contexts: contexts, Status: map[string]bool{"success": !j.at.failed && !asked, "failure": j.at.failed, "cancelled": asked}}
 }
 
 // runnerOS and runnerArch are `runner.os` and `runner.arch`, of the values the page has.

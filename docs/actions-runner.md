@@ -170,6 +170,19 @@ By the pages (P), but where marked.
 - **`gh` needs nothing more** than `GH_HOST=github.localhost`, which the runner sets for every step with a `GH_CONFIG_DIR` of the job's (twin, by what [points gh at the twin](server.md#pointing-gh-at-the-twin)): it takes that host as plain HTTP, and knows the repository by the checkout's remote. On GitHub a step has no `GH_HOST`, and gh goes to github.com.
 - **git's and gh's own files are the job's** (twin): `GIT_CONFIG_GLOBAL` is a file of the job's, and the machine's own `GITHUB_TOKEN`, `GH_TOKEN`, their enterprise ones, `GH_HOST` and `GH_REPO` are taken out of what a step inherits.
 
+### A job that is stopped
+
+A run is cancelled, or a job of its matrix fails, while the runner has a job ([`halt.go`](../internal/jobrunner/halt.go)). The runner hears of it from the twin without polling, and does what the page on cancelling says of a runner (P):
+
+|  |  |
+| --- | --- |
+| The step that runs | Its `if` is asked again, as of a cancelled job. If it holds, as `always()` does, the step goes on. Else its process gets `SIGINT`, `SIGTERM` 7.5 seconds later, and is killed 2.5 seconds after that; the step is `cancelled`, with `##[error]The operation was canceled.` in its log (remembered) |
+| The steps after it | Those whose `if` holds, `always()` or `cancelled()`, run. The others are skipped. `job.status` is `cancelled` |
+| The job | `cancelled`, with no outputs |
+| After 5 minutes, or a forced cancel | [The twin ends the job](actions.md#cancelling). The runner stops what runs, and its report isn't taken |
+
+**The steps are told as each starts** (twin): those before it with their logs, and it `in_progress`, so a job that runs reads with its steps, and each has a time of its own on a clock that steps.
+
 ### What it doesn't do
 
 Each is refused by name: the step fails, and `##[error]not implemented by this runner: …` in its log says what.
@@ -189,8 +202,6 @@ Each is refused by name: the step fails, and `##[error]not implemented by this r
 - **The machine.** `ubuntu-latest` is whatever it runs on, with the tools that are there, as a self-hosted runner's is.
 - **A variable that isn't known is unset**, and a member of the event's file that the twin doesn't know is missing: a script reads nothing where GitHub has a value. `GITHUB_REF_PROTECTED` of a tag and `GITHUB_RETENTION_DAYS` are such.
 - **Masking** is of the token alone. `::add-mask::`, the other workflow commands and `::set-output` are written to the log as they are.
-- **A job that is cancelled, or out of its time, is noticed between steps**: the step that runs is finished first, and its report is then refused.
-- **No step is reported before the job ends**, so a job in progress reads without steps.
 - **The node** is the machine's, and not the version that the action names.
 
 ## For the owner

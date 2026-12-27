@@ -88,6 +88,7 @@ func nameOf(step fileStep) string {
 // step runs one step of the job, and reports it.
 func (j *running) step(ctx context.Context, i int, step fileStep) {
 	s := j.begin(nameOf(step))
+	j.progress(ctx)
 	outcome, conclusion := j.perform(ctx, s, step, true)
 	s.conclusion = conclusion
 	j.r.Log.Info("ran a step", "job", j.h.Job, "step", i+1, "name", s.name, "outcome", outcome)
@@ -131,8 +132,8 @@ func (j *running) flag(text scalar, env pairs) (bool, []workflowplan.Refusal) {
 
 // attempt runs a step and gives its outcome: success, failure or skipped.
 func (j *running) attempt(ctx context.Context, s *ranStep, step fileStep, outputs *workflowplan.Value, named bool) string {
-	// The job may have been ended meanwhile, by a cancel or by the clock.
-	if h, ok, _, err := j.r.twin().job(ctx, j.h.Job); err != nil || !ok || h.Status == "completed" {
+	// The job may have been ended meanwhile, by a forced cancel or by the clock.
+	if _, gone := j.halt.state(); gone {
 		j.stopped = true
 		return cancelled
 	}
@@ -159,34 +160,50 @@ func (j *running) attempt(ctx context.Context, s *ranStep, step fileStep, output
 	if !runs {
 		return skipped
 	}
-	if not := step.unbuilt(); len(not) > 0 {
-		j.refusef(s, "%s: a step with `%s`", ErrStep, strings.Join(not, "`, `"))
-		return failure
-	}
-	files := map[string]string{}
-	j.files++
-	for _, name := range []string{"GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"} {
-		files[name] = filepath.Join(j.temp, fmt.Sprintf("%s_%d", strings.ToLower(name), j.files))
-		if err := os.WriteFile(files[name], nil, 0o600); err != nil {
-			j.refusef(s, "%s", err)
-			return failure
-		}
-	}
-	environ := j.environ(scope, j.actionName(step), files, env)
-	var err error
-	if step.Uses != "" {
-		err = j.use(ctx, s, step, used{scope: scope, env: env, environ: environ, files: files, outputs: outputs})
-	} else {
-		err = j.script(ctx, s, step, scope, env, environ)
-	}
-	if err == nil {
-		err = j.readFiles(files, outputs)
-	}
-	if err != nil {
+	// Asked to stop, a step goes on if its `if` holds even so (documented).
+	spared, _ := j.scopeStopped(env).If(condition)
+	ctx, stop := j.halt.begin(ctx, spared)
+	defer stop()
+	err := j.carry(ctx, s, step, used{scope: scope, env: env, outputs: outputs})
+	switch asked, gone := j.halt.state(); {
+	case gone:
+		j.stopped = true
+		return cancelled
+	case asked && ctx.Err() != nil:
+		fmt.Fprintln(&s.log, "##[error]The operation was canceled.")
+		return cancelled
+	case err != nil:
 		j.refusef(s, "%s", err)
 		return failure
 	}
 	return success
+}
+
+// carry does what a step that runs does: its script or its action, with environment files
+// of its own, which it reads afterwards.
+func (j *running) carry(ctx context.Context, s *ranStep, step fileStep, u used) error {
+	if not := step.unbuilt(); len(not) > 0 {
+		return fmt.Errorf("%w: a step with `%s`", ErrStep, strings.Join(not, "`, `"))
+	}
+	u.files = map[string]string{}
+	j.files++
+	for _, name := range []string{"GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"} {
+		u.files[name] = filepath.Join(j.temp, fmt.Sprintf("%s_%d", strings.ToLower(name), j.files))
+		if err := os.WriteFile(u.files[name], nil, 0o600); err != nil {
+			return fmt.Errorf("%w: %w", ErrSetting, err)
+		}
+	}
+	u.environ = j.environ(u.scope, j.actionName(step), u.files, u.env)
+	var err error
+	if step.Uses != "" {
+		err = j.use(ctx, s, step, u)
+	} else {
+		err = j.script(ctx, s, step, u.scope, u.env, u.environ)
+	}
+	if err != nil {
+		return err
+	}
+	return j.readFiles(u.files, u.outputs)
 }
 
 // readFiles takes what a step wrote to its environment files.
@@ -297,6 +314,7 @@ func (j *running) execute(ctx context.Context, s *ranStep, dir string, environ [
 	}
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...) //nolint:gosec // G204: running a workflow's commands is what a runner is for
 	cmd.Dir, cmd.Env = dir, environ
+	cmd.Cancel, cmd.WaitDelay = func() error { return interrupt(cmd.Process) }, interruptFor+terminateFor
 	out, err := cmd.CombinedOutput()
 	s.log.WriteString(commands(string(out)))
 	if len(out) > 0 && out[len(out)-1] != '\n' {
@@ -304,6 +322,8 @@ func (j *running) execute(ctx context.Context, s *ranStep, dir string, environ [
 	}
 	var exit *exec.ExitError
 	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		return nil // the step was told to stop: its outcome is its caller's to say
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		return fmt.Errorf("%w after %d minutes", context.DeadlineExceeded, minutes)
 	case errors.As(err, &exit):

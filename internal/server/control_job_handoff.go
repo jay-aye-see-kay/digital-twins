@@ -17,10 +17,12 @@ import (
 // what GitHub gives a runner inside its own protocol, beside the token.
 
 type jobHandOffJSON struct {
-	Job             int64    `json:"job"`
-	Key             string   `json:"key"`
-	Name            string   `json:"name"`
-	Status          string   `json:"status"`
+	Job    int64  `json:"job"`
+	Key    string `json:"key"`
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	// Stopping is that its runner was asked to stop it.
+	Stopping        bool     `json:"stopping"`
 	Repository      string   `json:"repository"`
 	Labels          []string `json:"labels"`
 	TimeoutMinutes  int      `json:"timeout_minutes"`
@@ -54,7 +56,7 @@ func (c *ownControl) jobHandOff(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := jobHandOffJSON{
-		Job: h.Job, Key: h.Planned.Key, Name: h.Planned.Name, Status: string(h.Status), Repository: h.Repo,
+		Job: h.Job, Key: h.Planned.Key, Name: h.Planned.Name, Status: string(h.Status), Stopping: h.Stopping, Repository: h.Repo,
 		Labels: append([]string{}, h.Planned.Labels...), TimeoutMinutes: h.Planned.TimeoutMinutes, ContinueOnError: h.Planned.ContinueOnError,
 	}
 	if out.TimeoutMinutes == 0 {
