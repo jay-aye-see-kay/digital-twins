@@ -9,12 +9,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -37,7 +41,7 @@ func known() []eventlog.Type {
 func TestEveryEventTypeIsApplied(t *testing.T) {
 	t.Parallel()
 	var got []eventlog.Type
-	for _, m := range twin.Modules() {
+	for _, m := range twin.Modules(nil) {
 		got = append(got, m.Types()...)
 	}
 	slices.Sort(got)
@@ -46,8 +50,7 @@ func TestEveryEventTypeIsApplied(t *testing.T) {
 	}
 }
 
-// everyEvent is a story with an event of every type but those of a team's access, which
-// need a package, and with every option given. Two of them are in one second.
+// everyEvent is a story with an event of every type, and with every option given. Two of them are in one second.
 func everyEvent(t *testing.T) []byte {
 	t.Helper()
 	w := story.New(newYear()).Step(0).User("alice", "alice+<&>@acme.test").User("npm-cli_ops.2", "O'Åke@acme.test").Step(time.Second)
@@ -64,6 +67,13 @@ func everyEvent(t *testing.T) []byte {
 		Access: orgdomain.StageOnly, Orgs: []string{"acme"}, OrgAccess: orgdomain.ReadWrite, Bypass2FA: true, CIDR: []string{"10.0.0.0/8", "127.0.0.1/32"},
 		ExpiresAt: new(newYear().AddDate(0, 0, 60)),
 	})
+	w.Do("dan", orgdomain.UserCreated{Name: "dan", Email: "dan@acme.test", TwoFactor: orgdomain.AuthOnly, Paid: true}).
+		Do("dan", orgdomain.OrgCreated{Name: "dans", Paid: true}).
+		Publish("dan", npmpack.Package{Name: "@dans/web", Version: "1.0.0-rc.1", Fields: []npmdoc.Member{{Key: "description", Value: "<&> é"}}}, story.Restricted, story.Tagged("next")).
+		Publish("dan", npmpack.Package{Name: "@dans/web", Version: "1.0.0"}).
+		Publish("bob", npmpack.Package{Name: "@acme/web", Version: "1.0.0"}, story.Public)
+	acme.Team("last", "bob").Access("last", "@acme/web", orgdomain.ReadOnly)
+	w.Do("alice", orgdomain.TeamAccessRemoved{Org: "acme", Team: "last", Package: "@acme/web"})
 	seed, err := w.JSONL()
 	if err != nil {
 		t.Fatal(err)
@@ -72,7 +82,7 @@ func everyEvent(t *testing.T) []byte {
 	if err != nil {
 		t.Fatal(err)
 	}
-	told := map[eventlog.Type]bool{orgdomain.TypeTeamAccessSet: true, orgdomain.TypeTeamAccessRemoved: true}
+	told := map[eventlog.Type]bool{}
 	for _, ev := range l.Events() {
 		told[ev.Type()] = true
 	}
@@ -126,7 +136,7 @@ func TestRebuildIsTheSame(t *testing.T) {
 	}
 	dump := func(rebuild bool) string {
 		t.Helper()
-		p, err := projection.New(twin.Modules()...)
+		p, err := projection.New(twin.Modules(pkgdomain.NewTarballs(blob.InlineOnly{}))...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -177,7 +187,18 @@ func TestASavedLogLoads(t *testing.T) {
 			who, other := []string{"alice", "bob"}[r.IntN(2)], []string{"bob", "carol"}[r.IntN(2)]
 			team := []string{"web", "docs"}[r.IntN(2)]
 			role := []orgdomain.Role{orgdomain.Owner, orgdomain.Admin, orgdomain.Developer}[r.IntN(3)]
-			switch r.IntN(12) {
+			switch r.IntN(16) {
+			case 12, 13, 14:
+				p := npmpack.Package{Name: []string{"@acme/web", "@carol/web", "web", "w-e-b"}[r.IntN(4)], Version: "1.0." + strconv.Itoa(r.IntN(3))}
+				packed, err := p.Pack("http://x.test")
+				if err != nil {
+					t.Fatal(err)
+				}
+				return []string{who, "carol"}[r.IntN(2)], pkgdomain.VersionPublished{
+					Package: p.Name, Version: p.Version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball), Access: pkgdomain.Public,
+				}
+			case 15:
+				return who, orgdomain.TeamAccessSet{Org: "acme", Team: team, Package: "@acme/web", Permission: orgdomain.ReadOnly}
 			case 0:
 				return "carol", orgdomain.UserCreated{Name: "carol", Email: "carol@acme.test"}
 			case 1:

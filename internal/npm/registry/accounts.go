@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgproj"
-	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 )
 
 // account is how an operation that is for somebody refuses the rest: a body, or "" for
@@ -22,13 +21,11 @@ type account struct {
 	hides bool
 }
 
-func (a account) refuse(w http.ResponseWriter) {
+func (a account) refuse() answer {
 	if a.hides {
-		w.Header().Set("Npm-Notice", badToken)
-		write(w, http.StatusNotFound, a.stranger)
-		return
+		return with(http.Header{"Npm-Notice": {badToken}}, says(http.StatusNotFound, a.stranger))
 	}
-	write(w, http.StatusUnauthorized, a.stranger)
+	return says(http.StatusUnauthorized, a.stranger)
 }
 
 // badToken is the npm-notice beside a publish's 404 (docs/npm.md, I1), which npm's client
@@ -37,13 +34,12 @@ const badToken = "Access token expired or revoked. Please try logging in again."
 
 // elsewhere refuses a good token that is used from an address it isn't for. npm's client
 // says "Login is not allowed from your IP address" for the challenge.
-func (a account) elsewhere(w http.ResponseWriter) {
+func (a account) elsewhere() answer {
 	body := a.stranger
 	if a.hides {
 		body = unauthorized
 	}
-	w.Header().Set("WWW-Authenticate", "ipaddress")
-	write(w, http.StatusUnauthorized, body)
+	return with(http.Header{"Www-Authenticate": {"ipaddress"}}, says(http.StatusUnauthorized, body))
 }
 
 // The bodies of npm's refusals. Which are whose, and how sure each is: docs/npm.md, "Who may
@@ -93,36 +89,72 @@ func accounts() map[string]account {
 	return out
 }
 
-// identify finds whose token a request has, or refuses it. It says whether it refused.
-func (h *Handler) identify(w http.ResponseWriter, r *request, needed account) (bool, error) {
+// standing is what became of the token that a request has.
+type standing int
+
+const (
+	good      standing = iota
+	none               // no token
+	password           // a username and a password
+	stranger           // nobody's, or no longer anybody's
+	elsewhere          // not for the caller's address
+)
+
+// look finds whose token a request has, and what it is worth.
+func (h *Handler) look(r *request) (orgproj.Token, standing, error) {
 	scheme, value, _ := strings.Cut(r.Header.Get("Authorization"), " ")
 	switch { // the scheme in any case, as HTTP has it (believed)
 	case strings.EqualFold(scheme, "Basic"):
-		route.NotImplemented(w, r.Operation, "a username and password, or npm's _auth: use a token, as _authToken")
-		return true, nil
+		return orgproj.Token{}, password, nil
 	case !strings.EqualFold(scheme, "Bearer") || value == "":
-		write(w, http.StatusUnauthorized, needed.nobody)
-		return true, nil
+		return orgproj.Token{}, none, nil
 	}
-	token, err := h.Who.Token(r.Context(), value)
+	token, err := h.twin.Who().Token(r.Context(), value)
 	switch {
 	case errors.Is(err, orgproj.ErrNotFound):
-		needed.refuse(w)
-		return true, nil
+		return orgproj.Token{}, stranger, nil
 	case err != nil:
-		return false, fmt.Errorf("identify: %w", err)
-	case token.Expired(h.Clock.Now()):
-		needed.refuse(w)
-		return true, nil
+		return orgproj.Token{}, stranger, fmt.Errorf("identify: %w", err)
+	case token.Expired(h.twin.Clock().Now()):
+		return orgproj.Token{}, stranger, nil
 	}
 	from, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
-		return false, fmt.Errorf("the caller's address: %w", err)
+		return orgproj.Token{}, stranger, fmt.Errorf("the caller's address: %w", err)
 	}
 	if !token.From(from.Addr()) {
-		needed.elsewhere(w)
-		return true, nil
+		return orgproj.Token{}, elsewhere, nil
+	}
+	return token, good, nil
+}
+
+// identify finds whose token a request has, or refuses it.
+func (h *Handler) identify(r *request, needed account) (answer, error) {
+	token, is, err := h.look(r)
+	if err != nil {
+		return nil, err
+	}
+	switch is {
+	case password:
+		return notImplemented(r.Operation, "a username and password, or npm's _auth: use a token, as _authToken"), nil
+	case none:
+		return says(http.StatusUnauthorized, needed.nobody), nil
+	case stranger:
+		return needed.refuse(), nil
+	case elsewhere:
+		return needed.elsewhere(), nil
+	case good:
 	}
 	r.token = token
-	return false, nil
+	return nil, nil //nolint:nilnil // no refusal
+}
+
+// recognise finds whose token a request has where nobody is answered too: a token that
+// isn't good is nobody's there (believed), and so is a password.
+func (h *Handler) recognise(r *request) error {
+	token, is, err := h.look(r)
+	if is == good {
+		r.token = token
+	}
+	return err
 }

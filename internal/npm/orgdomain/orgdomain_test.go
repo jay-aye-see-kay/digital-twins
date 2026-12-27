@@ -53,9 +53,9 @@ func signUp(name string) step {
 func world(t *testing.T) *orgdomain.Domain {
 	t.Helper()
 	d := orgdomain.New()
-	d.PackagePublished(npmdoc.Name{Scope: acme, Name: "web"})
-	d.PackagePublished(npmdoc.Name{Scope: acme, Name: "docs"})
-	d.PackagePublished(npmdoc.Name{Name: "loose"})
+	d.PackageMade(npmdoc.Name{Scope: acme, Name: "web"})
+	d.PackageMade(npmdoc.Name{Scope: acme, Name: "docs"})
+	d.PackageMade(npmdoc.Name{Name: "loose"})
 	if err := tell(
 		t, d, signUp(owner), signUp(admin), signUp(dev), signUp(eve),
 		step{owner, orgdomain.OrgCreated{Name: acme}},

@@ -47,7 +47,7 @@ func TestEveryTwinIsReleased(t *testing.T) {
 	// A twin that serves too little to be of use to anybody yet, and what is to release it.
 	// It has neither an image nor a seed.
 	unreleased := map[string]string{
-		"npm-twin": "it says whose a token is and has no packages: npm card 8 (tasks/backlog/npm-cards.md) releases it",
+		"npm-twin": "it publishes and reads packages, with no dist-tags moved and no downloads yet: npm card 8 (tasks/backlog/npm-cards.md) releases it",
 	}
 	commands, err := filepath.Glob("cmd/*-twin")
 	if err != nil {
