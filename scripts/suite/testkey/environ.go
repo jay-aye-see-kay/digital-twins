@@ -49,6 +49,7 @@ type World struct {
 	Own    string   // a directory in tmp of this run's own
 	Env    []string // for go and for the tests
 	passes []string // directories with nothing in them that a result depends on
+	onPath []string // the directories of PATH
 	Keyed  []string // the lines of the key about it
 }
 
@@ -107,7 +108,7 @@ func NewWorld(ctx context.Context, caller []string) (*World, error) {
 		}
 	}
 	slices.Sort(w.Keyed)
-	w.Keyed = append(w.Keyed, programs(vars["PATH"])...)
+	w.Keyed = append(w.Keyed, w.programs(vars["PATH"])...)
 	return w, nil
 }
 
@@ -128,9 +129,10 @@ func (w *World) Close() { _ = os.RemoveAll(w.Own) }
 
 // programs says what is on PATH: a directory of Nix's store by its name, which its content
 // decides, and any other by the size and time of each file in it.
-func programs(path string) []string {
+func (w *World) programs(path string) []string {
 	var lines []string
 	for _, dir := range filepath.SplitList(path) {
+		w.onPath = append(w.onPath, filepath.Clean(dir))
 		if strings.HasPrefix(dir, "/nix/store/") {
 			continue // its name is in PATH, which is in the key
 		}

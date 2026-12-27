@@ -235,10 +235,12 @@ func (t *Tree) Opened(log []byte, dir string) ([]Input, error) {
 }
 
 // passing is whether a path outside the checkout is no input: a temporary file, the
-// kernel's, or one whose path says what is in it.
+// kernel's, one whose path says what is in it, or a program on PATH, which is in every key
+// by its size and time (programs). A machine can have gigabytes of those.
 func (w *World) passing(path string) bool {
-	return slices.ContainsFunc(w.passes, func(dir string) bool {
-		_, ok := inside(dir, path)
-		return ok
-	})
+	return slices.Contains(w.onPath, path) || slices.Contains(w.onPath, filepath.Dir(path)) ||
+		slices.ContainsFunc(w.passes, func(dir string) bool {
+			_, ok := inside(dir, path)
+			return ok
+		})
 }
