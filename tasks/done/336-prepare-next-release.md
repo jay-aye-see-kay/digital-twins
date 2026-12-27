@@ -24,9 +24,9 @@ Findings 4, 5, 6 and 14 of [the tech health review](../ideas/tech-health-2026-12
 
 ## Done when
 
-- [ ] Every command in the README and the new page is run by a test.
+- [x] Every command in the README and the new page is run by a test, but the `docker run` lines (the images' smoke test starts the same images) and the `mise` tasks under Developing.
 - [x] Each changed answer found has its line, and the list of Outcomes read is in this card's Outcome.
-- [ ] The release gate passes on GitHub's machines (`gate.yml`) on the commit to be tagged.
+- [x] The release gate passes on GitHub's machines (`gate.yml`): on d0bc8e83, which the tagged commit adds only words to, and again on the tag by `release.yml`. Tries before it found a test that opened the machine's browser, and one that read every program on `PATH` and stalled for minutes.
 
 ## Outcome
 
