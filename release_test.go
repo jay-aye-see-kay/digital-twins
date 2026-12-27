@@ -9,8 +9,7 @@ import (
 
 // TestEveryTwinIsReleased: scripts/release/twins.txt, which the release scripts and
 // workflows read, names every command that is a twin, by the name's end, with the seed
-// of its image, and each has what its image is made and tested with; but for one that
-// waits for its release, which the test names.
+// of its image, and each has what its image is made and tested with.
 func TestEveryTwinIsReleased(t *testing.T) {
 	t.Parallel()
 
@@ -44,23 +43,13 @@ func TestEveryTwinIsReleased(t *testing.T) {
 			t.Errorf("scripts/release/smoke-image.sh doesn't know %s's port and what to ask it", twin)
 		}
 	}
-	// A twin that serves too little to be of use to anybody yet, and what is to release it.
-	// It has neither an image nor a seed.
-	unreleased := map[string]string{
-		"npm-twin": "it publishes and reads packages, with no dist-tags moved and no downloads yet: npm card 8 (tasks/backlog/npm-cards.md) releases it",
-	}
 	commands, err := filepath.Glob("cmd/*-twin")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, dir := range commands {
-		twin := filepath.Base(dir)
-		if _, waits := unreleased[twin]; listed[twin] == waits {
-			t.Errorf("%s is listed in %s: %t, and waits for its release: %t", dir, file, listed[twin], waits)
+		if !listed[filepath.Base(dir)] {
+			t.Errorf("%s isn't listed in %s", dir, file)
 		}
-		delete(unreleased, twin)
-	}
-	if len(unreleased) > 0 {
-		t.Errorf("no commands: %v", unreleased)
 	}
 }
