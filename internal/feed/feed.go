@@ -80,14 +80,17 @@ type Item struct {
 	Repo int64
 }
 
-// Feed holds every item the log has caused. Like the projection, it belongs to
-// the twin's single writer.
+// Feed holds the items the log has caused that some feed can still show. Like the
+// projection, it belongs to the twin's single writer.
 type Feed struct {
 	stream   *webhook.Stream
 	world    webhook.World
 	renderer Renderer
 	settings *consistproj.Reader
-	items    []Item
+	// items are in the order of their IDs. At full of them, what no feed can show is
+	// let go of (trim).
+	items []Item
+	full  int
 	// floor is the feeds' window as the feed was made: an event before it can
 	// never be read, as the clock only moves forward, so no item is made of it.
 	floor time.Time
@@ -100,7 +103,7 @@ type Feed struct {
 // log loaded then has from before the window (Seen) is left out unrendered,
 // which is most of what loading an old log would otherwise render.
 func New(proj *projection.Projection, world webhook.World, r Renderer, now time.Time) (*Feed, error) {
-	f := &Feed{world: world, renderer: r, settings: consistproj.NewReader(proj), floor: now.Add(-Window)}
+	f := &Feed{world: world, renderer: r, settings: consistproj.NewReader(proj), full: Limit, floor: now.Add(-Window)}
 	var err error
 	if f.stream, err = webhook.NewStream(proj, world, sources(), f.hear); err != nil {
 		return nil, fmt.Errorf("events feed: %w", err)
@@ -154,14 +157,55 @@ func (f *Feed) hear(ctx context.Context, a webhook.Announced) error {
 	}
 	f.made++
 	at := a.Cause.At
-	f.items = append(f.items, Item{
+	f.add(Item{
 		ID: e.ID, Type: typ, At: at, Visible: at.Add(time.Duration(s.EventsDelay) * time.Second), Repo: a.Repo, Rendered: r,
 	})
 	return nil
 }
 
+// add is an item that was just caused.
+func (f *Feed) add(i Item) {
+	if f.items = append(f.items, i); len(f.items) >= f.full {
+		f.items = trim(f.items, i.At)
+		f.full = len(f.items) + Limit
+	}
+}
+
+// alike is what the feeds tell items apart by, but for their time: whose they are, and
+// what decides who may see them (rest's service.shows). Two that are alike are in the same
+// feeds, for the same viewers, whatever has become of the repository and the actor.
+type alike struct {
+	repo, org, actorID int64
+	actor              string // the flag is found by the login
+	public             bool
+}
+
+// trim leaves out the items that no feed can show at now or later: those from before the
+// window, and those with Limit newer ones alike that are there to be seen. The clock only
+// moves forward, so what is left out can't come back. An item that is still to come
+// (Visible) is kept, and counts for nothing until then.
+func trim(items []Item, now time.Time) []Item {
+	newer := map[alike]int{}
+	var kept []Item
+	for _, i := range slices.Backward(items) {
+		if i.At.Before(now.Add(-Window)) {
+			break // and so are the ones before it
+		}
+		a := alike{repo: i.Repo, org: i.Org, actorID: i.ActorID, actor: i.Actor, public: i.Public}
+		if newer[a] >= Limit {
+			continue
+		}
+		if !i.Visible.After(now) {
+			newer[a]++
+		}
+		kept = append(kept, i)
+	}
+	slices.Reverse(kept)
+	return kept
+}
+
 // Seen are the items a feed read at now may have, whoever reads it, newest
-// first. Their bodies are the feed's own: don't change them.
+// first, but for some that no feed would get to (trim). Their bodies are the feed's own: don't change them.
 func (f *Feed) Seen(now time.Time) []Item {
 	out := slices.DeleteFunc(slices.Clone(f.items), func(i Item) bool {
 		return i.Visible.After(now) || i.At.Before(now.Add(-Window))
