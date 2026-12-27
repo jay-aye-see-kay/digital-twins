@@ -80,3 +80,5 @@ What is still thousands is one replay of the log, of what is slow in GitHub's do
 - If a workflow run is refused and one started by the same push isn't, that one's title has the ID it would have had.
 
 Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: none but `gen:specs`.
+
+`mise run verify`, `mise run gen:check` and `mise run contracts` exit 0, with cards 338, 339 (its first part) and 341 merged in. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed.
