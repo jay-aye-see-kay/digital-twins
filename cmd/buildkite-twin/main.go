@@ -82,7 +82,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 // newTwin builds the twin from the options. The addresses in its webhooks are those of
 // the twin, which is listening on addr.
 func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*twin.Twin, error) {
-	cfg := twin.Config{Blobs: blobs, Rand: rng.New(randomSeed), Logger: command.Logger(stderr), Webhooks: rest.NewWebhookBodies(command.Origin(o.apiURL, addr)), WebhookAllow: o.hookAllow}
+	cfg := twin.Config{Blobs: blobs, Rand: rng.New(randomSeed), Logger: command.Logger(stderr), Refusals: command.Refusals(), Webhooks: rest.NewWebhookBodies(command.Origin(o.apiURL, addr)), WebhookAllow: o.hookAllow}
 	var seed []byte
 	var err error
 	if o.SeedFile != "" {

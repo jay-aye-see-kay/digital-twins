@@ -53,7 +53,7 @@ No check counts for a merge that wouldn't on GitHub, a loaded world works as the
 **For later cards**
 
 - **346, and whoever finds another run that can't be started**: `rs.miss` is where one is kept, and a new reason's name goes in `missingReasons`.
-- **334**: `Running.Mint` is needed by every `SavedLogs.New`; where the two meet, `New` has the refusals and `Mint`.
+- **A new twin's `SavedLogs.New`** gives a `Running` with `Mint`.
 - **Environments and approvals**: `reason` has their names already, `unplanned-environment` and `approval-needed`.
 - What a twin draws into the log is drawn for its event (`twin.Draws.Token`), not from the stream.
 - Findings 3, 11 and 13 have no card.
@@ -64,4 +64,4 @@ No check counts for a merge that wouldn't on GitHub, a loaded world works as the
 
 **Network**: two ordinary pages of `docs.github.com`, on required checks and on webhook payloads. No API, account or token.
 
-`mise run verify`, `mise run gen:check` and `mise run contracts` exit 0, with main and card 344 merged in. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed.
+`mise run verify`, `mise run gen:check` and `mise run contracts` exit 0, with main and cards 334, 339 and 344 merged in. With 334's refusals of the twin's own events, the saved and the loaded twin still mint alike. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed.

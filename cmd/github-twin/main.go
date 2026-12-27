@@ -120,7 +120,7 @@ func (o options) newTwin(stderr io.Writer, addr net.Addr, blobs *blob.Store) (*t
 	if err != nil {
 		return nil, fmt.Errorf("%w: -webhook-allow: %w", ErrUsage, err)
 	}
-	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow, Blobs: blobs}
+	cfg := twin.Config{Rand: rng.New(o.randomSeed), Logger: command.Logger(stderr), Refusals: command.Refusals(), Webhooks: rest.NewPayloads(command.Origin(o.apiURL, addr)), Feed: rest.NewFeedItems(), WebhookAllow: allow, Blobs: blobs}
 	start := command.StartWithNoSeed()
 	if o.SeedFile != "" {
 		// A seed that extends another (a story's file, over the base world's)

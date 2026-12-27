@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 )
 
 // operation is one operation in GitHub's REST API, from the generated route
@@ -38,6 +39,10 @@ type routeNode struct {
 func newRouteNode() *routeNode {
 	return &routeNode{literals: map[string]*routeNode{}, ops: map[string]operation{}, tail: map[string]operation{}, root: map[string]operation{}}
 }
+
+// allRoutes is the router of every operation, which every handler shares: nothing changes
+// it once it is made, and it takes 4 MB.
+var allRoutes = sync.OnceValue(func() *router { return newRouter(operations) }) //nolint:gochecknoglobals // made once and never changed
 
 func newRouter(ops []operation) *router {
 	r := &router{root: newRouteNode()}
@@ -196,6 +201,6 @@ func isParam(seg string) bool {
 // and whether GitHub has one: for a test that asks which operations it sent
 // (the agreement suite's writes check).
 func OperationID(method, path string) (string, bool) {
-	op, ok := newRouter(operations).match(method, path)
+	op, ok := allRoutes().match(method, path)
 	return op.id, ok
 }

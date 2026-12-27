@@ -441,19 +441,20 @@ func (d *Domain) ruled(due runners.Due[JobOutcome]) (CheckRunUpdated, error) {
 }
 
 // wakeRules offers what a runner rule has a job do next.
-func (d *Domain) wakeRules(offer func(time.Time, eventlog.Draft)) {
-	could := map[string]CheckRunUpdated{}
+func (d *Domain) wakeRules(offer func(time.Time, eventlog.Draft), skip eventlog.Skip) {
+	could := map[string]eventlog.Draft{}
 	now := d.org.Last()
 	if d.last.After(now) {
 		now = d.last
 	}
 	due, ok := d.runners.Next(now, func(due runners.Due[JobOutcome]) (time.Time, bool) {
 		up, err := d.ruled(due)
-		could[due.Job] = up
-		return due.At, err == nil
+		draft := eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: up}
+		could[due.Job] = draft
+		return due.At, err == nil && !skip(due.At, draft)
 	})
 	if ok {
-		offer(due.At, eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: could[due.Job]})
+		offer(due.At, could[due.Job])
 	}
 }
 

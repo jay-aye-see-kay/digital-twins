@@ -8,7 +8,8 @@
 //	POST /_twin/events    append JSONL events through the one append function
 //	GET  /_twin/clock     the clock
 //	POST /_twin/clock     {"set": "<time>"} or {"advance": "<duration>"}
-//	GET  /_twin/dropped   scheduled events refused when their time came
+//	GET  /_twin/dropped   scheduled events refused when their time came, and the
+//	                      twin's own that it refused
 //	GET  /_twin/blobs     the blobs the log names (blobs.go)
 //	GET  /_twin/blobs/{digest}  a blob's bytes, and PUT to store them
 //
@@ -229,13 +230,14 @@ type statusJSON struct {
 	Dropped    int       `json:"dropped"`
 	RandomSeed uint64    `json:"random_seed"`
 	Broken     *string   `json:"broken"`
+	RefusedOwn int       `json:"refused_own"`
 }
 
 func (c *control) status(w http.ResponseWriter, _ *http.Request) {
 	s := c.twin.Status()
 	out := statusJSON{
 		Seq: s.Seq, Now: projection.FormatTime(s.Clock.Now), Clock: clockBody(s.Clock),
-		Pending: s.Pending, Dropped: s.Dropped, RandomSeed: s.RandomSeed,
+		Pending: s.Pending, Dropped: s.Dropped, RandomSeed: s.RandomSeed, RefusedOwn: s.RefusedOwn,
 	}
 	if s.NextDue != nil {
 		out.NextDue = new(projection.FormatTime(*s.NextDue))
@@ -348,7 +350,20 @@ func droppedBody(dropped []eventlog.Dropped) []droppedJSON {
 }
 
 func (c *control) dropped(w http.ResponseWriter, _ *http.Request) {
+	refused := c.twin.RefusedOwn()
+	own := make([]refusedJSON, len(refused))
+	for i, r := range refused {
+		own[i] = refusedJSON{After: r.After, Event: r.Event}
+	}
 	WriteJSON(w, http.StatusOK, struct {
-		Dropped []droppedJSON `json:"dropped"`
-	}{droppedBody(c.twin.Dropped())})
+		Dropped    []droppedJSON `json:"dropped"`
+		RefusedOwn []refusedJSON `json:"refused_own"`
+	}{droppedBody(c.twin.Dropped()), own})
+}
+
+// refusedJSON is an event that the twin made itself and refused, which says why, and the
+// sequence number of the last event before it.
+type refusedJSON struct {
+	After int64          `json:"after"`
+	Event eventlog.Event `json:"event"`
 }

@@ -226,6 +226,7 @@ func mintTokens(ctx context.Context, tw *twin.Twin) ([]string, error) {
 // TestASavedLogLoads is the property over what GitHub's twin makes itself too: merges
 // (auto-merge), workflow runs started from files, the queueing of their jobs, the landing and timing out of merge groups, the
 // limits of a workflow run, what runner rules have reported, and, in a run more, attempts at webhook deliveries.
+// Then where some of what it makes itself is refused.
 func TestASavedLogLoads(t *testing.T) {
 	t.Parallel()
 	app := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -239,8 +240,8 @@ func TestASavedLogLoads(t *testing.T) {
 	h := &happenings{sha: sha, made: map[eventlog.Type]bool{}}
 	property := controltest.SavedLogs{
 		Runs: 10, Start: start.Add(time.Hour), Seed: seed,
-		New: func(clk *clock.Clock, seed io.Reader) (controltest.Running, error) {
-			tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed, From: image})
+		New: func(clk *clock.Clock, seed io.Reader, refusals eventlog.Refusals) (controltest.Running, error) {
+			tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed, From: image, Refusals: refusals})
 			if err != nil {
 				return controltest.Running{}, fmt.Errorf("new: %w", err)
 			}
@@ -250,9 +251,13 @@ func TestASavedLogLoads(t *testing.T) {
 	}
 	property.Test(t)
 
-	property.Runs = 1
-	property.New = func(clk *clock.Clock, seed io.Reader) (controltest.Running, error) {
-		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed, Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))})
+	// Where some of what it makes itself is refused, by nothing but the test.
+	property.Refuses = true
+	property.Test(t)
+
+	property.Runs, property.Refuses = 1, false
+	property.New = func(clk *clock.Clock, seed io.Reader, refusals eventlog.Refusals) (controltest.Running, error) {
+		tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed, Refusals: refusals, Webhooks: webhooktest.Checked(t, rest.NewPayloads("http://twin.test"))})
 		if err != nil {
 			return controltest.Running{}, fmt.Errorf("new: %w", err)
 		}

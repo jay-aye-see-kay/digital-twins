@@ -440,20 +440,20 @@ func (v *Validator) object(s *node, value map[string]any, p place) result {
 
 // listed is the line of a list for a property.
 func listed(list []omission, p place) (omission, bool) {
+	at := "." + p.path
 	for _, o := range list {
-		if o.pattern {
-			if ok, _ := path.Match(o.schema, p.schema); !ok {
-				continue
-			}
-		} else if o.schema != p.schema {
+		if !o.pattern && o.schema != p.schema {
 			continue
 		}
 		anywhere, deep := strings.CutPrefix(o.path, "*.")
 		// "*" is every field of the schema itself, and "a.b.*" of the object at a.b.
 		parent, every := strings.CutSuffix("."+o.path, ".*")
-		member, inside := strings.CutPrefix("."+p.path, parent+".")
-		if o.path == p.path || deep && strings.HasSuffix("."+p.path, "."+anywhere) || every && inside && !strings.Contains(member, ".") {
-			return o, true
+		member, inside := strings.CutPrefix(at, parent+".")
+		if o.path == p.path || deep && strings.HasSuffix(at, "."+anywhere) || every && inside && !strings.Contains(member, ".") {
+			// Last, as it costs the most and most lines are of another path.
+			if ok, _ := path.Match(o.schema, p.schema); ok || !o.pattern {
+				return o, true
+			}
 		}
 	}
 	return omission{}, false

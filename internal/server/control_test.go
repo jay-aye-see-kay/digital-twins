@@ -27,7 +27,7 @@ func TestStatus(t *testing.T) {
 	f := newStep(t)
 	r := f.do(http.MethodGet, "/_twin/status", "", "")
 	want := `{"seq":9,"now":"2026-01-01T00:01:00Z","clock":{"now":"2026-01-01T00:01:00Z","mode":"step","step_seconds":1},` +
-		`"pending":2,"next_due":"2026-01-01T01:01:00Z","dropped":0,"random_seed":1,"broken":null}`
+		`"pending":2,"next_due":"2026-01-01T01:01:00Z","dropped":0,"random_seed":1,"broken":null,"refused_own":0}`
 	if r.status != http.StatusOK || r.body != want {
 		t.Errorf("status: %d %s\nwant %s", r.status, r.body, want)
 	}
@@ -197,7 +197,7 @@ func TestDropped(t *testing.T) {
 	t.Parallel()
 
 	f := newManual(t)
-	if r := f.do(http.MethodGet, "/_twin/dropped", "", ""); r.status != 200 || r.body != `{"dropped":[]}` {
+	if r := f.do(http.MethodGet, "/_twin/dropped", "", ""); r.status != 200 || r.body != `{"dropped":[],"refused_own":[]}` {
 		t.Errorf("none yet: %d %s", r.status, r.body)
 	}
 	// Alice schedules a token for later; bob takes the name now. When alice's
@@ -217,7 +217,7 @@ func TestDropped(t *testing.T) {
 		t.Fatalf("clock move: %v: %s", err, r.body)
 	}
 	want := `{"dropped":[{"event":{"seq":0,"at":"2026-01-01T00:30:00Z","actor":"alice","type":"token_issued","payload":{"token":"shared","login":"alice","scopes":["repo"]}},` +
-		`"error":"scheduled event refused: event 11 (token_issued): already exists: token \"shared\""}]}`
+		`"error":"scheduled event refused: event 11 (token_issued): already exists: token \"shared\""}],"refused_own":[]}`
 	if r := f.do(http.MethodGet, "/_twin/dropped", "", ""); r.status != 200 || r.body != want {
 		t.Errorf("dropped: %d %s\nwant %s", r.status, r.body, want)
 	}

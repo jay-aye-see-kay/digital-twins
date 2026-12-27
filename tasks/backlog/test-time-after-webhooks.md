@@ -69,3 +69,13 @@ What a CPU profile of `internal/server` showed (394 s sampled), before the above
 - **Checking each payload against its schema is 5%** (`webhooktest.checked.Render`), half of it for the seed's deliveries, which every test of the `app-reviewer` story renders and checks again. The bodies differ between tests only by the server's origin, so a memo for the test binary, keyed by the event and the body with the origin taken out, would check each once. `Checked` would need to be told the origin.
 - **Payloads of the seed's deliveries** are rendered though they are `past` and never sent (`Tick.Owe` under `follow`, 7%). They are served by `GET /_twin/webhooks` and the deliveries API, so rendering them when first read would change no answer, but a rendering error would then surface at the read, not at the load: a decision, not a cleanup.
 - **`TestReviewerApp`** is 61 s of wall on its own: the whole example twice over, to show the second run leaves the same log, and three more runs of the binary for `TestReviewerAppNeedsItsChecks`. `replays-silently` is 10 to 12 s of each. It is the determinism claim, so it wasn't cut; the second run could be `testing.Short`-skipped in `check`.
+
+## What is left after card 339
+
+Taken on 2026-12-27, by profile, user seconds of a package's binary alone. [Card 339](../done/339-reuse-test-results.md) has what was taken.
+
+- **`internal/projection/prproj`, about 250 s**: 41% is `TestIncrementalAndRebuildAgree`, which rebuilds after every event by design. 8% is the spinning on one lock that modernc's memory allocator has for the process, which its two parallel subtests contend for.
+- **The agreement suite**: its harness still builds each twin from its seed. An image would save, and changes what the mutation gate runs.
+- **`internal/buildkite/rest/docpages`, 30 s**: `TestMistakesAreSeen` reads the whole description and all the pages again for each mistake. The mistakes that change neither could share one reading.
+- **`internal/fidelity`, 96 s**: 40% is normalising the same captures for several tests (`recordingBytes`), a third is the replay.
+- **Scheduling, in the product**: `Log.Append` of an event of a later time tries the whole log again on fresh domains (`dryRun`), and a batch does so twice for each event. It was 59% of `internal/fidelity` until the replay stopped doing it. The rehearsal log that a batch keeps could serve both ([finding 10](../ideas/tech-health-2026-12-27.md)).

@@ -321,11 +321,20 @@ func (d *Domain) preference(b *build, j *job) func(x, y *agent) int {
 }
 
 // ruled is the next thing that a runner rule has a job do.
-func (d *Domain) ruled() (time.Time, eventlog.Draft, bool) {
-	due, ok := d.rules.Next(d.now(), d.could)
+func (d *Domain) ruled(skip eventlog.Skip) (time.Time, eventlog.Draft, bool) {
+	due, ok := d.rules.Next(d.now(), func(due runners.Due[Outcome]) (time.Time, bool) {
+		from, could := d.could(due)
+		due.At = from
+		return from, could && !skip(from, d.does(due))
+	})
 	if !ok {
 		return time.Time{}, eventlog.Draft{}, false
 	}
+	return due.At, d.does(due), true
+}
+
+// does is the event that has a job do what is due of it, which it could.
+func (d *Domain) does(due runners.Due[Outcome]) eventlog.Draft {
 	b, j := d.byID(due.Job)
 	named, _ := d.refOf(b)
 	ref := JobRef{BuildRef: named, Job: &j.number}
@@ -358,7 +367,7 @@ func (d *Domain) ruled() (time.Time, eventlog.Draft, bool) {
 		}
 		draft.Payload = JobAccepted{ref}
 	}
-	return due.At, draft, true
+	return draft
 }
 
 // gone is a pipeline that was deleted, with all its jobs.

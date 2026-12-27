@@ -56,3 +56,11 @@ func TestSeedEnd(t *testing.T) {
 		}
 	}
 }
+
+// TestATestsTwinDoesntGoOn: a command's twin that a test runs breaks at a fault of its own.
+func TestATestsTwinDoesntGoOn(t *testing.T) {
+	t.Parallel()
+	if command.Refusals().GoOn {
+		t.Error("a test passes over an event that the twin made and refused")
+	}
+}

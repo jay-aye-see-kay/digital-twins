@@ -310,27 +310,27 @@ var _ eventlog.Follower = (*Domain)(nil)
 // (followRuns). Who can merge, and what holds it, is
 // PRMerged's check, asked of the enabler; whoever caused last doesn't matter. What
 // the merge queues do comes after (followQueues).
-func (d *Domain) Follow(last eventlog.Event) (eventlog.Draft, bool) {
-	if len(d.starting) > 0 {
-		if next, ok := d.allowed(last, d.starting[0].Actor, d.starting[0].Payload); ok {
-			return next, true
+func (d *Domain) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
+	for _, start := range d.starting {
+		if !skip(last.At, start) {
+			return start, true
 		}
 	}
-	if next, ok := d.landedDeletion(last); ok {
+	if next, ok := d.landedDeletion(last, skip); ok {
 		return next, true
 	}
-	if next, ok := d.followRuns(last); ok {
+	if next, ok := d.followRuns(last, skip); ok {
 		return next, true
 	}
 	for _, w := range d.waiting {
 		if d.current(w.rs.fullName) != w.rs {
 			continue // deleted
 		}
-		if next, ok := d.allowed(last, w.pr.auto.enabler, d.awaited(w)); ok {
+		if next, ok := d.allowed(last, w.pr.auto.enabler, d.awaited(w)); ok && !skip(last.At, next) {
 			return next, true
 		}
 	}
-	return d.followQueues(last)
+	return d.followQueues(last, skip)
 }
 
 // awaited is what auto-merge does once nothing holds the pull request.
