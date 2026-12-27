@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 )
 
 // TestControlPlane tells a story through /_twin alone, on the default clock, and
@@ -61,9 +62,11 @@ func TestControlPlane(t *testing.T) {
 	want(413, "", "POST", "/_twin/events", strings.Repeat("x", control.MaxBody+1))
 
 	saved := want(200, "rate_limits_set", "GET", "/_twin/events", "")
+	events := controltest.Events(saved)
 	f = serve(t, story.New(newYear()), step(newYear().Add(2*time.Hour)))
-	want(200, "", "POST", "/_twin/events", stripSeq(saved))
-	if again := want(200, "", "GET", "/_twin/events", ""); again != saved {
+	want(400, "clock_stood is for a line of a saved log", "POST", "/_twin/events", `{"at":"2026-01-01T01:00:00Z","actor":"twin","type":"clock_stood","payload":{}}`)
+	want(200, "", "POST", "/_twin/events", stripSeq(events))
+	if again := want(200, "", "GET", "/_twin/events", ""); controltest.Events(again) != events {
 		t.Errorf("appended again:\n%s\nwant\n%s", again, saved)
 	}
 }

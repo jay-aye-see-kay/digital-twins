@@ -55,7 +55,28 @@ type wire struct {
 // A broken log is saved too, as it was before what broke it: that is how somebody gets
 // their world back. Any of its scheduled events may then be dropped, if that can't be
 // told.
-func (l *Log) Save(w io.Writer) error {
+//
+// Where the clock stood isn't in it: SaveWithClock has that too.
+func (l *Log) Save(w io.Writer) error { return l.save(w, nil) }
+
+// SaveWithClock is Save with a line that says where the clock stands (Stood), for a load
+// to go on from there. It is where that time is among the others: behind the recorded
+// events and before the scheduled ones. It is left out where it says nothing new, as the
+// last line has that very time, and of a log without a clock. A broken log has none either:
+// time may be what broke it, and would again.
+func (l *Log) SaveWithClock(w io.Writer) error {
+	if now, ok := l.now(); ok && l.fatal == nil {
+		return l.save(w, &now)
+	}
+	return l.save(w, nil)
+}
+
+// SaveStanding is SaveWithClock for a story, which is told without a clock: whoever loads it
+// begins at the time given, and what is told of later is still to come.
+func (l *Log) SaveStanding(w io.Writer, at time.Time) error { return l.save(w, &at) }
+
+// save is Save, with where the clock stands unless that is nil.
+func (l *Log) save(w io.Writer, stands *time.Time) error {
 	var refused []error
 	unknown := false
 	if n := len(l.scheduled); n > 0 {
@@ -67,25 +88,19 @@ func (l *Log) Save(w io.Writer) error {
 			unknown = true
 		}
 	}
-	write := func(ev Event, mayDrop bool) error {
-		line, err := encodeEvent(ev, mayDrop)
-		if err != nil {
-			return err
-		}
-		if _, err := w.Write(append(line, '\n')); err != nil {
-			return fmt.Errorf("write event %d: %w", ev.Seq, err)
-		}
-		return nil
+	if stands != nil && l.endsAt(*stands) {
+		stands = nil
 	}
+	out := saver{w: w, stands: stands}
 	own := l.refused
 	for seq := range int64(len(l.events)) + 1 {
 		if seq > 0 {
-			if err := write(l.events[seq-1], false); err != nil {
+			if err := out.write(l.events[seq-1], false); err != nil {
 				return err
 			}
 		}
 		for ; len(own) > 0 && own[0].After == seq; own = own[1:] {
-			if err := write(own[0].Event, false); err != nil {
+			if err := out.write(own[0].Event, false); err != nil {
 				return err
 			}
 		}
@@ -96,11 +111,71 @@ func (l *Log) Save(w io.Writer) error {
 			seq++
 			ev.Seq = seq
 		}
-		if err := write(ev, ev.Refused == "" && (unknown || refused[i] != nil)); err != nil {
+		if err := out.write(ev, ev.Refused == "" && (unknown || refused[i] != nil)); err != nil {
 			return err
 		}
 	}
+	return out.stood()
+}
+
+// saver writes the lines of a saved log, in order.
+type saver struct {
+	w      io.Writer
+	stands *time.Time // where the clock stands, until that is written
+}
+
+// write writes an event, and before the first that is later than the clock where that stands.
+func (s *saver) write(ev Event, mayDrop bool) error {
+	if s.stands != nil && ev.At.After(*s.stands) {
+		if err := s.stood(); err != nil {
+			return err
+		}
+	}
+	line, err := encodeEvent(ev, mayDrop)
+	if err != nil {
+		return err
+	}
+	if _, err := s.w.Write(append(line, '\n')); err != nil {
+		return fmt.Errorf("write event %d: %w", ev.Seq, err)
+	}
 	return nil
+}
+
+// stood writes where the clock stands, if that is still to be written.
+func (s *saver) stood() error {
+	if s.stands == nil {
+		return nil
+	}
+	at := *s.stands
+	s.stands = nil
+	return s.write(Event{At: at, Actor: HarnessActor, Payload: clockStood{}}, false)
+}
+
+// clockStood is the payload of the line that says where the clock stood. It is no event: no
+// domain has it, Load reads it and keeps nothing of it, and nobody can append it.
+type clockStood struct{}
+
+const clockStoodType Type = "clock_stood"
+
+// EventType implements Payload.
+func (clockStood) EventType() Type { return clockStoodType }
+
+// Stood is the time that a line of a saved log says the clock stood at (SaveWithClock), and
+// whether it is that line, which an event's isn't. It is for who makes the clock that the
+// log is loaded with: Load is given one, and only checks that the line is in its place.
+func Stood(line []byte) (at time.Time, ok bool) {
+	if !bytes.Contains(line, []byte(clockStoodType)) { // most lines, which are read once more as events
+		return time.Time{}, false
+	}
+	var w struct {
+		At   string `json:"at"`
+		Type Type   `json:"type"`
+	}
+	if json.Unmarshal(line, &w) != nil || w.Type != clockStoodType {
+		return time.Time{}, false
+	}
+	at, err := time.Parse(timeFormat, w.At)
+	return at, err == nil
 }
 
 // foreseen is the dry run of all that is scheduled, n events, for who saves them.
@@ -142,6 +217,9 @@ func (l *Log) foreseen(n int) (refused []error, err error) {
 // It stays refused, and what the log would make of it now isn't asked before the end of
 // the file. A log that doesn't go on after such a refusal (Refusals) refuses the line.
 //
+// A line that says where the clock stood (SaveWithClock) is passed over, once: the clock
+// that Load is given is where whoever calls it wants the log to go on from.
+//
 // If the refused event names something kept beside the log that isn't there, the
 // error lists all such things of the whole file (Completer).
 //
@@ -160,9 +238,9 @@ func Load(r io.Reader, clock Clock, build Factory, opts ...Option) (*Log, error)
 	var pendingMayDrop []bool // and whether it is marked
 	var position int64        // the events read
 	br := bufio.NewReader(r)
-	for line := 1; ; line++ {
+	for line, atEOF := 1, false; !atEOF; line++ {
 		raw, err := br.ReadBytes('\n')
-		atEOF := errors.Is(err, io.EOF)
+		atEOF = errors.Is(err, io.EOF)
 		if err != nil && !atEOF {
 			return nil, fmt.Errorf("read line %d: %w", line, err)
 		}
@@ -173,14 +251,17 @@ func Load(r io.Reader, clock Clock, build Factory, opts ...Option) (*Log, error)
 			// A blank line, as editors and tools leave at the end of a file
 			// or between sections. It holds no event, so the "seq" position
 			// check, which counts events, is unaffected.
-			if atEOF {
-				break
-			}
 			continue
 		}
 		ev, mayDrop, derr := l.decodeLine(raw, true)
 		if derr != nil {
 			return nil, fmt.Errorf("line %d: %w", line, derr)
+		}
+		if ev.Type() == clockStoodType {
+			if err := l.passClock(ev, mayDrop); err != nil {
+				return nil, fmt.Errorf("line %d: %w", line, err)
+			}
+			continue
 		}
 		if ev.Refused == "" {
 			position++
@@ -192,11 +273,8 @@ func Load(r io.Reader, clock Clock, build Factory, opts ...Option) (*Log, error)
 		if scheduled {
 			pendingLines, pendingMayDrop = append(pendingLines, line), append(pendingMayDrop, mayDrop)
 		}
-		if atEOF {
-			break // the last line had no newline
-		}
 	}
-	l.loading = false
+	l.loading, l.stood = false, nil
 	if err := l.settle(first(l.scheduled)); err != nil {
 		return nil, err
 	}
@@ -204,6 +282,31 @@ func Load(r io.Reader, clock Clock, build Factory, opts ...Option) (*Log, error)
 		return nil, err
 	}
 	return l, nil
+}
+
+// passClock checks the line that says where the clock stood, and keeps its time for the
+// order of the lines after it.
+func (l *Log) passClock(ev Event, mayDrop bool) error {
+	if l.stood != nil {
+		return fmt.Errorf("%w: a second line says where the clock stood: a log has one", ErrInvalid)
+	}
+	if ev.Seq != 0 || ev.Actor != HarnessActor || ev.Installation != 0 || ev.Job != 0 || ev.Refused != "" || mayDrop {
+		return fmt.Errorf("%w: a line of %s has its time, the actor %q and an empty payload, and nothing else", ErrInvalid, clockStoodType, HarnessActor)
+	}
+	if err := l.inOrder(ev.At); err != nil {
+		return err
+	}
+	l.stood = &ev.At
+	return nil
+}
+
+// inOrder refuses the time of a line that is before that of the one before it.
+func (l *Log) inOrder(at time.Time) error {
+	if t, ok := l.latest(); ok && at.Before(t) {
+		return fmt.Errorf("%w: event at %s is before the previous event at %s",
+			ErrTimestamp, formatTime(at), formatTime(t))
+	}
+	return nil
 }
 
 // checkPending refuses a loaded file for the first of its scheduled events that would be
@@ -267,9 +370,8 @@ func (l *Log) admitOrSchedule(ev Event, mayDrop bool, position int64, now time.T
 	if ev.Seq != 0 && (ev.Seq != position || ev.Refused != "") {
 		return false, fmt.Errorf("%w: got %d, want %d", ErrSequence, ev.Seq, position)
 	}
-	if t, ok := l.latest(); ok && ev.At.Before(t) {
-		return false, fmt.Errorf("%w: event at %s is before the previous event at %s",
-			ErrTimestamp, formatTime(ev.At), formatTime(t))
+	if err := l.inOrder(ev.At); err != nil {
+		return false, err
 	}
 	if err := l.precheck(ev); err != nil {
 		return false, err
@@ -306,24 +408,39 @@ func (l *Log) admitOrSchedule(ev Event, mayDrop bool, position int64, now time.T
 	return true, nil
 }
 
-// latest is the time of the last line loaded, which is recorded, scheduled, dropped or refused.
-func (l *Log) latest() (time.Time, bool) {
+// latest is the time of the last line loaded, which is recorded, scheduled, dropped, refused,
+// or where the clock stood.
+func (l *Log) latest() (at time.Time, ok bool) {
+	see := func(t time.Time) {
+		if !ok || t.After(at) {
+			at, ok = t, true
+		}
+	}
 	if n := len(l.scheduled); n > 0 {
-		return l.scheduled[n-1].At, true
+		see(l.scheduled[n-1].At)
 	}
-	var at time.Time
-	recorded, dropped := len(l.events), len(l.dropped)
-	if recorded > 0 {
-		at = l.events[recorded-1].At
+	if n := len(l.events); n > 0 {
+		see(l.events[n-1].At)
 	}
-	if dropped > 0 && l.dropped[dropped-1].Event.At.After(at) {
-		at = l.dropped[dropped-1].Event.At
+	if n := len(l.dropped); n > 0 {
+		see(l.dropped[n-1].Event.At)
 	}
-	own := len(l.refused)
-	if own > 0 && l.refused[own-1].Event.At.After(at) {
-		at = l.refused[own-1].Event.At
+	if n := len(l.refused); n > 0 {
+		see(l.refused[n-1].Event.At)
 	}
-	return at, recorded+dropped+own > 0
+	if l.stood != nil {
+		see(*l.stood)
+	}
+	return at, ok
+}
+
+// endsAt says whether the last line that Save writes has that time.
+func (l *Log) endsAt(now time.Time) bool {
+	if len(l.scheduled) > 0 {
+		return l.scheduled[len(l.scheduled)-1].At.Equal(now)
+	}
+	recorded, own := len(l.events), len(l.refused)
+	return recorded > 0 && l.events[recorded-1].At.Equal(now) || own > 0 && l.refused[own-1].Event.At.Equal(now)
 }
 
 func encodeEvent(ev Event, mayDrop bool) ([]byte, error) {
@@ -368,6 +485,9 @@ func (l *Log) DecodeDraft(line []byte) (Draft, error) {
 	if ev.Seq != 0 {
 		return Draft{}, fmt.Errorf("%w: seq %d given; the log assigns sequence numbers", ErrDecode, ev.Seq)
 	}
+	if ev.Type() == clockStoodType {
+		return Draft{}, fmt.Errorf("%w: %s is for a line of a saved log, and says where its clock stood: leave the line out, and move this clock at /_twin/clock", ErrDecode, clockStoodType)
+	}
 	if ev.Refused != "" {
 		return Draft{}, fmt.Errorf("%w: refused is for a line of a saved log, and says that nothing happened: leave the line out", ErrDecode)
 	}
@@ -388,6 +508,9 @@ func (l *Log) decodeLine(line []byte, atRequired bool) (ev Event, mayDrop bool, 
 		return Event{}, false, fmt.Errorf("%w: may_drop is %s: it is true, or left out", ErrDecode, w.MayDrop)
 	}
 	reg, ok := l.types[w.Type]
+	if w.Type == clockStoodType {
+		reg, ok = registration{payload: reflect.TypeFor[clockStood]()}, true
+	}
 	if !ok {
 		return Event{}, false, fmt.Errorf("%w: %q", ErrUnknownType, w.Type)
 	}

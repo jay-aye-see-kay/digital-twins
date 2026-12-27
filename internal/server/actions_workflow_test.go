@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
@@ -561,7 +562,7 @@ func TestRepairOfALogWithActions(t *testing.T) { //nolint:funlen // one log, ste
 	}
 
 	now := h.f.twin.ReadClock().Now
-	lines := strings.Split(strings.TrimSpace(asV008(t, h.f.do(http.MethodGet, "/_twin/events", "", "").body)), "\n")
+	lines := strings.Split(strings.TrimSpace(asV008(t, controltest.Events(h.f.do(http.MethodGet, "/_twin/events", "", "").body))), "\n")
 	add := func(actor, typ string, delivery int64, more string) int64 {
 		seq := int64(len(lines) + 1)
 		lines = append(lines, fmt.Sprintf(`{"seq":%d,"at":%q,"actor":%q,"type":%q,"payload":{"delivery":%d%s}}`, seq, now.Format(time.RFC3339), actor, typ, delivery, more))
@@ -594,7 +595,7 @@ func TestRepairOfALogWithActions(t *testing.T) { //nolint:funlen // one log, ste
 		t.Fatalf("jq: %v", err)
 	}
 	f := serveEventsAs(t, h.f.srv.URL, repaired, now) // fails the test if it doesn't load
-	if again := f.do(http.MethodGet, "/_twin/events", "", "").body; strings.Count(again, "\n") != len(lines) || !strings.HasSuffix(again, kept+"\n") {
+	if again := controltest.Events(f.do(http.MethodGet, "/_twin/events", "", "").body); strings.Count(again, "\n") != len(lines) || !strings.HasSuffix(again, kept+"\n") {
 		t.Errorf("%d events of %d lines, or the last isn't %s", strings.Count(again, "\n"), len(lines), kept)
 	}
 }

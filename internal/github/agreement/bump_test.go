@@ -65,11 +65,10 @@ const emptyRuleset = `{"name":"trunk","enforcement":"active","include":["~DEFAUL
 // lastSeq is the sequence of the last event, as JSON.
 func (b *bumpRun) lastSeq() string {
 	b.t.Helper()
-	lines := strings.Split(strings.TrimSpace(b.en.control(http.MethodGet, "/_twin/events", "").raw), "\n")
 	var last struct {
 		Seq json.Number `json:"seq"`
 	}
-	if err := json.Unmarshal([]byte(lines[len(lines)-1]), &last); err != nil {
+	if err := json.Unmarshal([]byte(b.en.control(http.MethodGet, "/_twin/status", "").raw), &last); err != nil {
 		b.t.Fatal(err)
 	}
 	return last.Seq.String()

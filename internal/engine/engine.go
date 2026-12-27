@@ -495,14 +495,14 @@ func (s *Shell) ReadClock() ClockState {
 }
 
 // Save writes every event, recorded and scheduled, as JSONL: a seed that
-// rebuilds this twin's state. A broken twin's log is what it was before what broke it.
+// rebuilds this twin's state, and has where the clock stood (command.SeedEnd). A broken twin's log is what it was before what broke it.
 func (s *Shell) Save(w io.Writer) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.healthy(); err != nil && !errors.Is(err, ErrBroken) {
 		return err
 	}
-	if err := s.log.Save(w); err != nil {
+	if err := s.log.SaveWithClock(w); err != nil {
 		return fmt.Errorf("save events: %w", err)
 	}
 	return nil

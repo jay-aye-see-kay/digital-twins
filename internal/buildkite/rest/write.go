@@ -127,8 +127,14 @@ func (s *service) append(ctx context.Context, p eventlog.Payload) (eventlog.Even
 
 // record is append for an operation that a refusal of some kind isn't the end of: the error
 // is the domain's, for refusal.Has, and what isn't expected is refused's.
+//
+// Every write is through here, so an operation whose page has no body is held to that here.
 func (s *service) record(ctx context.Context, p eventlog.Payload) (eventlog.Event, error) {
-	return s.Writer.Append(exchangeFrom(ctx).token.User.Email, p) //nolint:wrapcheck // refused does
+	x := exchangeFrom(ctx)
+	if err := x.noBody(); err != nil {
+		return eventlog.Event{}, err
+	}
+	return s.Writer.Append(x.token.User.Email, p) //nolint:wrapcheck // refused does
 }
 
 // appendUnless is append unless the request itself is wrong. What the domain says of the
@@ -159,6 +165,9 @@ func (s *service) stands(ctx context.Context, p eventlog.Payload) error {
 // refused answers a domain's refusal of a write: the one place that does. A reason about
 // the whole write is the answer by itself, and those about fields are the body's faults.
 func (x *exchange) refused(err error, own wrong) error {
+	if errors.Is(err, ErrProblem) { // it is answered already
+		return err
+	}
 	reasons := refusal.Of(err)
 	if err != nil && len(reasons) == 0 {
 		return fmt.Errorf("append: %w", err)

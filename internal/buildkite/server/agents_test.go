@@ -196,11 +196,15 @@ func TestConsumerFollowsADynamicPipeline(t *testing.T) { //nolint:funlen // one 
 	// Of two uploads by one step "the later uploads are inserted earlier".
 	tell(0, "steps_uploaded", `,"definition":"[{\"command\":\"lint\",\"depends_on\":[]}]"`)
 	is("running up=running lint=scheduled test=waiting <nil>=waiting deploy=waiting last=waiting")
-	first, links := h.page(at + "/jobs?per_page=2")
+	page, links := h.page(at + "/jobs?per_page=2")
+	pages := []string{page}
 	tell(0, "steps_uploaded", `,"definition":"[{\"command\":\"new\"}]"`)
-	second, _ := h.page(strings.TrimPrefix(fmt.Sprint(links["next"]), h.url))
-	if first+"|"+second != "buildkite-agent pipeline upload lint|test <nil>" {
-		t.Errorf("pages of the jobs, with an upload between them: %s|%s", first, second)
+	for links["next"] != nil {
+		page, links = h.page(strings.TrimPrefix(fmt.Sprint(links["next"]), h.url))
+		pages = append(pages, page)
+	}
+	if got := strings.Join(pages, "|"); got != "buildkite-agent pipeline upload last|test <nil>|deploy lint|new" { // each once, the new one too
+		t.Errorf("pages of the jobs, with an upload after the first: %s", got)
 	}
 	tell(0, "job_finished", `,"exit_status":0,"log":"--- :pipeline: Uploaded\n"`)
 	is("running up=passed new=scheduled lint=scheduled test=scheduled <nil>=waiting deploy=waiting last=waiting")
@@ -261,7 +265,7 @@ func TestAnUploadThatReplaces(t *testing.T) {
 		h.tellEvent("twin", "job_finished", `{"organization":"acme","pipeline":"up","build":1,"exit_status":0,"job":`+job+`}`, http.StatusOK)
 	}
 	b := h.ask("builds/get-build", at, "reads", http.StatusOK).object(t)
-	if got, _ := h.page(at + "/jobs"); b["state"] != "passed" || got != "done up new runs taken skipped" {
+	if got, _ := h.page(at + "/jobs"); b["state"] != "passed" || got != "done up runs taken skipped new" {
 		t.Errorf("%v: %s", b["state"], got)
 	}
 }

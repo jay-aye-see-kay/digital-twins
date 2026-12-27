@@ -399,6 +399,7 @@ func TestRulesOvertaken(t *testing.T) {
 
 	// Of a deleted pipeline nothing is left for a later rule.
 	h.tell("builds/create-build", pipelines+"/first/builds", all, `{"commit":"HEAD","branch":"main"}`, http.StatusCreated)
+	h.ask("builds/cancel-build", pipelines+"/first/builds/1/cancel", all, http.StatusOK)
 	h.ask("pipelines/delete-pipeline", pipelines+"/first", all, http.StatusNoContent)
 	h.rule(`{"times":1}`)
 	if got := h.send(http.MethodGet, control.RunnersPath, "", "").raw; !strings.HasSuffix(got, `"times":1,"matched":0,"fired":0}]}`) {

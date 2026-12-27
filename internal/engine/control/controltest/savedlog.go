@@ -15,6 +15,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
@@ -263,6 +264,9 @@ func (p *pair) reload(saved []byte) {
 	p.history = append(p.history, "reload")
 	p.reloads++
 	p.marked += bytes.Count(saved, []byte(`"may_drop":true`))
+	if at, err := command.SeedEnd(saved); err != nil || !at.Equal(p.a.ReadClock().Now) {
+		p.fatalf("the saved log would go on at %s, and the twin is at %s (%v)", at, p.a.ReadClock().Now, err)
+	}
 	own := p.a.RefusedOwn()
 	p.refusedOwn += len(own)
 	for _, r := range own {

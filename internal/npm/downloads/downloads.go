@@ -182,6 +182,19 @@ func noDays(today countdomain.Day) string {
 	return "a period that is all before 2015-01-10, or all after tomorrow: what npm answers isn't known. Today is " + today.String() + " by the twin's clock"
 }
 
+// emptyName is why a list with a comma too many isn't answered: the evidence has null for a
+// name that is no package's (O073), and nothing of one that is empty.
+const emptyName = "a list with an empty name, as after a comma too many: nobody has seen what npm answers"
+
+// notSeen is the 501 of what nobody has seen npm answer.
+func (r request) notSeen(words string) answer {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Del("Expires")
+		w.Header().Del("Last-Modified")
+		route.NotImplemented(w, r.Operation, words)
+	}
+}
+
 // read is what a point and a range are both made of: the counts of all of npm or of one
 // package, alone, or of each of several, by name; or a refusal.
 func (h *Handler) read(r request) (one *counts, several []*counts, refused answer, err error) {
@@ -202,13 +215,11 @@ func (h *Handler) read(r request) (one *counts, several []*counts, refused answe
 	s, ok := r.kept(s)
 	switch {
 	case !ok:
-		return nil, nil, func(w http.ResponseWriter, _ *http.Request) {
-			w.Header().Del("Expires")
-			w.Header().Del("Last-Modified")
-			route.NotImplemented(w, r.Operation, noDays(r.today))
-		}, nil
+		return nil, nil, r.notSeen(noDays(r.today)), nil
 	case bulk && s.days() > mostDays:
 		return nil, nil, refuse(http.StatusBadRequest, tooLong), nil
+	case bulk && slices.Contains(names, ""):
+		return nil, nil, r.notSeen(emptyName), nil
 	case bulk:
 		for i, name := range names {
 			if slices.Contains(names[:i], name) {

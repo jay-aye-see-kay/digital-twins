@@ -186,7 +186,7 @@ func (h pipedFixture) shows(build map[string]any) {
 	wantFields(t, lint, map[string]any{"name": nil, "step_key": nil, "exit_status": 3.0, "soft_failed": true, "agent_query_rules": []any{"queue=big"}})
 	wantFields(t, slow, map[string]any{"broken_reason": "Too slow", "agent": nil, "finished_at": nil, "cluster_queue_id": nil})
 	wantFields(t, wait, map[string]any{"type": "waiter", "state": "passed", "web_url": nil})
-	wantFields(t, gate, map[string]any{"type": "manual", "label": "Deploy?", "step_key": "gate", "unblockable": true, "unblock_url": web + "#" + fmt.Sprint(gate["id"])})
+	wantFields(t, gate, map[string]any{"type": "manual", "label": "Deploy?", "step_key": "gate", "unblockable": true, "unblock_url": api + "/jobs/" + fmt.Sprint(gate["id"]) + "/unblock"})
 	wantFields(t, deploy, map[string]any{"runnable_at": nil, "started_at": nil, "exit_status": nil, "agent": nil})
 
 	// A job alone, by either address, is the build's.
@@ -276,6 +276,8 @@ func TestBadBuilds(t *testing.T) {
 		{"off", `{"commit":"a","branch":"dev"}`, 422, `{"message":"Branch builds are turned off for this pipeline","code":"branches_disabled"}`},
 		{"empty", `{"commit":"a","branch":"b"}`, 501, "`configuration`: it has no steps"},
 		{"ci", `{"commit":"a","branch":"b","env":{"A":{},"B":1},"meta_data":{"k":null}}`, 501, "`env.A`: no page says what becomes of null, a list or an object; `meta_data.k`: "},
+		{"ci", `{"commit":"a","branch":"b","env":{"":"x","A":"1","A=B":"y"},"meta_data":{"":""}}`, 501, "`env.`: no page says what becomes of a variable whose name is empty or has a =; `env.A=B`: "},
+		{"ci", `{"commit":"a","branch":"b","meta_data":{"":"","a=b":"kept"}}`, 501, "`meta_data.`: "},
 		{"ci", `{"commit":"a","branch":"b","pull_request_id":42}`, 501, "`pull_request_id`"},
 		{"ci", `{"commit":"a","branch":"b","author":{"name":"Eve","email":"eve@x.test"}}`, 501, "`author.email`"},
 		{"ci", `{"commit":"a","branch":"b","author":{"name":"Eve"}}`, 501, "`author.email`"},
@@ -397,7 +399,16 @@ func TestListBuilds(t *testing.T) { //nolint:funlen // a table
 		}
 	}
 	// A pipeline that goes takes its builds, and one that is renamed keeps them.
-	h.ask("pipelines/delete-pipeline", pipelines+"/first", all, http.StatusNoContent)
+	h.ask("pipelines/delete-pipeline", pipelines+"/first", "reads", http.StatusForbidden)
+	for _, pipeline := range []string{"first", "ci"} { // of which one that somebody may wait to hear of is refused over the API
+		first := map[string]string{"first": "build 2", "ci": "build 3"}[pipeline]
+		if got := h.ask("pipelines/delete-pipeline", pipelines+"/"+pipeline, all, http.StatusNotImplemented); !strings.Contains(got.raw, first+" of the pipeline isn't over") {
+			t.Errorf("deleting %s: %s", pipeline, got.raw)
+		}
+	}
+	if got := h.event(alice, "pipeline_deleted", `{"organization":"acme","pipeline":"first"}`); got.status != http.StatusOK {
+		t.Fatalf("%d %s", got.status, got.raw)
+	}
 	h.tell("pipelines/update-pipeline", ci, all, `{"name":"Checks"}`, http.StatusOK)
 	if got := h.names("builds/list-builds", "/v2/builds"); got != "checks#3 checks#2 checks#1" {
 		t.Errorf("after that: %s", got)

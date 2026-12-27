@@ -50,7 +50,7 @@ func TestControlPlane(t *testing.T) {
 
 	saved := want(200, "token_revoked", "GET", "/_twin/events", "")
 	f = load(t, []byte(saved), step(newYear().Add(2*time.Hour)))
-	if again := want(200, "", "GET", "/_twin/events", ""); again != saved {
+	if again := want(200, "", "GET", "/_twin/events", ""); controltest.Events(again) != controltest.Events(saved) {
 		t.Errorf("loaded again:\n%s\nwant\n%s", again, saved)
 	}
 }

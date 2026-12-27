@@ -316,6 +316,23 @@ func (r *Reader) JobsOf(ctx context.Context, builds []int64, atWork, retried boo
 	return out, nil
 }
 
+// UnderWay are the numbers of a pipeline's builds that aren't over (jobs.BuildState.Over), the
+// first first.
+func (r *Reader) UnderWay(ctx context.Context, pipeline int64) ([]int, error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("builds under way: %w", err)
+	}
+	out, err := projection.QueryAll(ctx, db, func(r *sql.Rows) (int, error) {
+		var n int
+		return n, r.Scan(&n)
+	}, `SELECT number FROM builds WHERE pipeline_id = ? AND state IN (?, ?, ?, ?) ORDER BY number`, pipeline, jobs.BuildScheduled, jobs.BuildRunning, jobs.BuildFailing, jobs.BuildCanceling)
+	if err != nil {
+		return nil, fmt.Errorf("builds under way: %w", err)
+	}
+	return out, nil
+}
+
 // JobFilter is what a list of jobs is narrowed by. What is empty asks for nothing.
 type JobFilter struct {
 	States []string // as REST has them
@@ -325,7 +342,8 @@ type JobFilter struct {
 
 const notRetried = ` AND j.retried_in IS NULL`
 
-// Jobs are a build's, in its order.
+// Jobs are a build's in the order that they were made in, and not in its own: an upload puts
+// jobs among those there are, where a walk by cursor may have passed.
 func (r *Reader) Jobs(ctx context.Context, build int64, f JobFilter, page projection.PageArgs) (projection.Paged[Job], error) {
 	c := conditions{[]string{`j.build_id = ?`}, []any{build}}
 	c.either(`j.rest_state`, f.States, false)
@@ -335,7 +353,7 @@ func (r *Reader) Jobs(ctx context.Context, build int64, f JobFilter, page projec
 	if f.Latest {
 		c.and(`j.retried_in IS NULL`)
 	}
-	return list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: c.where, Args: c.args, Key: `j.place`, ID: jobKey, Page: page, Scan: scanJob})
+	return list(ctx, r, projection.Spec[Job]{Select: jobColumns, From: fromJobs, Where: c.where, Args: c.args, Key: `j.number`, NumberKey: true, ID: jobKey, Page: page, Scan: scanJob})
 }
 
 // JobByID is the job with an ID, or orgproj.ErrNotFound.

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
@@ -66,7 +67,7 @@ func TestMonth(t *testing.T) {
 		t.Helper()
 		return timed(t, "over HTTP", func() *twin.Twin { return pushedOverHTTP(t, seed, end, pushes) })
 	}
-	if log = live(); load("its saved log", []byte(log), end.AddDate(1, 0, 0)) != log {
+	if log = live(); controltest.Events(load("its saved log", []byte(log), end.AddDate(1, 0, 0))) != controltest.Events(log) {
 		t.Error("the saved log loads as another")
 	}
 	if asked == "" && live() != log {

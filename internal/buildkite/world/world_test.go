@@ -17,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/world"
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/command"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -40,21 +41,25 @@ func TestBaseSeedIsCurrent(t *testing.T) {
 	}
 }
 
-// asker asks a twin of the committed seed, at the seed's end.
+// asker asks a twin of the committed seed, where its clock begins.
 func asker(t *testing.T) func(token, path string) (int, []byte) {
 	t.Helper()
 	seed := committed(t)
-	lines := bytes.Split(bytes.TrimSpace(seed), []byte("\n"))
-	var last struct {
-		At time.Time `json:"at"`
-	}
-	if err := json.Unmarshal(lines[len(lines)-1], &last); err != nil {
-		t.Fatal(err)
-	}
-	clk, err := clock.NewManual(last.At)
+	now, err := command.SeedEnd(seed)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return askerAt(t, now)
+}
+
+// askerAt is asker of a twin whose clock begins at another time.
+func askerAt(t *testing.T, now time.Time) func(token, path string) (int, []byte) {
+	t.Helper()
+	clk, err := clock.NewManual(now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := committed(t)
 	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(seed)})
 	if err != nil {
 		t.Fatal(err)
@@ -108,6 +113,29 @@ func TestBaseHasABuildInEachState(t *testing.T) {
 	for _, state := range []string{"scheduled", "running", "failing", "passed", "passed, blocked", "failed", "not_run", "canceling", "canceled"} {
 		if !there[state] {
 			t.Errorf("no build is %s", state)
+		}
+	}
+}
+
+// TestBaseHasNoBuildForEver: on the real time, which is the command's own, every build of the
+// example world is over.
+func TestBaseHasNoBuildForEver(t *testing.T) {
+	t.Parallel()
+	status, body := askerAt(t, time.Date(2026, time.December, 27, 0, 0, 0, 0, time.UTC))(world.AliceToken, "/v2/organizations/"+world.Org+"/builds?per_page=100")
+	var builds []struct {
+		State  string  `json:"state"`
+		WebURL string  `json:"web_url"`
+		Ended  *string `json:"finished_at"`
+	}
+	if err := json.Unmarshal(body, &builds); err != nil || status != http.StatusOK || len(builds) == 0 {
+		t.Fatalf("%d %s: %v", status, body, err)
+	}
+	for _, b := range builds {
+		if b.Ended == nil && b.State != "not_run" || slices.Contains([]string{"scheduled", "running", "failing", "canceling"}, b.State) {
+			t.Errorf("%s is %s for ever", b.WebURL, b.State)
+		}
+		if strings.Contains(b.WebURL, "/api/") {
+			t.Logf("%s: %s", b.WebURL, b.State)
 		}
 	}
 }

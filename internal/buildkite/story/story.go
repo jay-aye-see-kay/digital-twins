@@ -86,6 +86,13 @@ func (w *World) Step(d time.Duration) *World {
 	return w
 }
 
+// Stand has a twin of the world begin here: what is told from now on is still to come
+// (storyline.Line.Stand).
+func (w *World) Stand() *World {
+	w.line.Stand()
+	return w
+}
+
 // Err is the first failure, or nil.
 func (w *World) Err() error { return w.line.Err() } //nolint:wrapcheck // the story's own failure
 

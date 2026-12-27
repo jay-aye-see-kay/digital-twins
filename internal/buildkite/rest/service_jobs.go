@@ -328,14 +328,16 @@ func (s *service) command(ctx context.Context) (located, error) {
 // and an input's as its example of an unblocked one, and a wait's, which no page
 // shows, with what every job has.
 func (x *exchange) job(at address, j buildproj.Job, agents map[int64]buildproj.Agent) object {
-	page := at.web + "#" + j.UUID
+	page, api := at.web+"#"+j.UUID, at.api+"/jobs/"+j.UUID
 	o := object{"id": j.UUID, "graphql_id": ids.GraphQL(ids.Job, j.UUID), "step_key": j.Key, "state": j.REST, "web_url": nil}
 	switch j.Kind {
 	case steps.KindWait:
 		o["type"] = "waiter"
 		return o
 	case steps.KindBlock, steps.KindInput:
-		o["type"], o["unblockable"], o["unblock_url"] = "manual", j.Unblockable, page
+		// "The unblock_url property points to this endpoint", though the page's example has
+		// the job's own page (K71).
+		o["type"], o["unblockable"], o["unblock_url"] = "manual", j.Unblockable, api+"/unblock"
 		if j.Label != nil {
 			o["label"] = *j.Label
 		}
@@ -345,7 +347,6 @@ func (x *exchange) job(at address, j buildproj.Job, agents map[int64]buildproj.A
 		return o
 	case steps.KindCommand:
 	}
-	api := at.api + "/jobs/" + j.UUID
 	o["type"], o["name"], o["step"] = "script", j.Label, object{"id": j.StepUUID, "signature": nil}
 	o["priority"], o["agent_query_rules"] = object{"number": j.Priority}, j.Agents
 	o["build_url"], o["web_url"], o["log_url"], o["raw_log_url"], o["artifacts_url"] = at.api, page, api+"/log", api+"/log.txt", api+"/artifacts"

@@ -43,7 +43,8 @@ type Log struct {
 	// the file that is read says so: this log would have taken the event.
 	standing map[string]bool
 	onRefuse func(Refusal)
-	loading  bool // a file is being read, whose lines say what was refused
+	loading  bool       // a file is being read, whose lines say what was refused
+	stood    *time.Time // where it says the clock stood, while it is read (jsonl.go)
 
 	// forecast has released what is scheduled, nil until something asks (forecast.go).
 	forecast *forecast

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
-	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -78,7 +77,7 @@ func TestJobsOfAMatrixNeverExpanded(t *testing.T) { //nolint:funlen // one repos
 		t.Errorf("the webhooks tell of\n%s\nwant\n%s", got, want)
 	}
 	saved := j.f.do(http.MethodGet, "/_twin/events", "", "").body
-	if again := newJobTokens(t, []byte(saved), j.f.twin.ReadClock().Now.Add(time.Hour)); again.f.do(http.MethodGet, "/_twin/events", "", "").body != saved {
+	if again := newJobTokens(t, []byte(saved), j.f.twin.ReadClock().Now); again.f.do(http.MethodGet, "/_twin/events", "", "").body != saved {
 		t.Error("the saved log loads as another")
 	}
 }
