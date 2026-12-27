@@ -391,7 +391,147 @@ func (*Accepted) appsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) orgsRedeliverWebhookDeliveryRes()  {}
 func (*Accepted) reposRedeliverWebhookDeliveryRes() {}
 
+// ActionsAddSelectedRepoToOrgVariableConflict is response for ActionsAddSelectedRepoToOrgVariable operation.
+type ActionsAddSelectedRepoToOrgVariableConflict struct{}
+
+func (*ActionsAddSelectedRepoToOrgVariableConflict) actionsAddSelectedRepoToOrgVariableRes() {}
+
+// ActionsAddSelectedRepoToOrgVariableNoContent is response for ActionsAddSelectedRepoToOrgVariable operation.
+type ActionsAddSelectedRepoToOrgVariableNoContent struct{}
+
+func (*ActionsAddSelectedRepoToOrgVariableNoContent) actionsAddSelectedRepoToOrgVariableRes() {}
+
 type ActionsCanApprovePullRequestReviews bool
+
+type ActionsCreateOrgVariableReq struct {
+	// The name of the variable.
+	Name string `json:"name"`
+	// The value of the variable.
+	Value string `json:"value"`
+	// The type of repositories in the organization that can access the variable. `selected` means only the
+	// repositories specified by `selected_repository_ids` can access the variable.
+	Visibility ActionsCreateOrgVariableReqVisibility `json:"visibility"`
+	// An array of repository ids that can access the organization variable. You can only provide a list of
+	// repository ids when the `visibility` is set to `selected`.
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsCreateOrgVariableReq) GetName() string {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *ActionsCreateOrgVariableReq) GetValue() string {
+	return s.Value
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *ActionsCreateOrgVariableReq) GetVisibility() ActionsCreateOrgVariableReqVisibility {
+	return s.Visibility
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsCreateOrgVariableReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetName sets the value of Name.
+func (s *ActionsCreateOrgVariableReq) SetName(val string) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *ActionsCreateOrgVariableReq) SetValue(val string) {
+	s.Value = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *ActionsCreateOrgVariableReq) SetVisibility(val ActionsCreateOrgVariableReqVisibility) {
+	s.Visibility = val
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsCreateOrgVariableReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// The type of repositories in the organization that can access the variable. `selected` means only the
+// repositories specified by `selected_repository_ids` can access the variable.
+type ActionsCreateOrgVariableReqVisibility string
+
+const (
+	ActionsCreateOrgVariableReqVisibilityAll      ActionsCreateOrgVariableReqVisibility = "all"
+	ActionsCreateOrgVariableReqVisibilityPrivate  ActionsCreateOrgVariableReqVisibility = "private"
+	ActionsCreateOrgVariableReqVisibilitySelected ActionsCreateOrgVariableReqVisibility = "selected"
+)
+
+// AllValues returns all ActionsCreateOrgVariableReqVisibility values.
+func (ActionsCreateOrgVariableReqVisibility) AllValues() []ActionsCreateOrgVariableReqVisibility {
+	return []ActionsCreateOrgVariableReqVisibility{
+		ActionsCreateOrgVariableReqVisibilityAll,
+		ActionsCreateOrgVariableReqVisibilityPrivate,
+		ActionsCreateOrgVariableReqVisibilitySelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActionsCreateOrgVariableReqVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case ActionsCreateOrgVariableReqVisibilityAll:
+		return []byte(s), nil
+	case ActionsCreateOrgVariableReqVisibilityPrivate:
+		return []byte(s), nil
+	case ActionsCreateOrgVariableReqVisibilitySelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActionsCreateOrgVariableReqVisibility) UnmarshalText(data []byte) error {
+	switch ActionsCreateOrgVariableReqVisibility(data) {
+	case ActionsCreateOrgVariableReqVisibilityAll:
+		*s = ActionsCreateOrgVariableReqVisibilityAll
+		return nil
+	case ActionsCreateOrgVariableReqVisibilityPrivate:
+		*s = ActionsCreateOrgVariableReqVisibilityPrivate
+		return nil
+	case ActionsCreateOrgVariableReqVisibilitySelected:
+		*s = ActionsCreateOrgVariableReqVisibilitySelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+type ActionsCreateRepoVariableReq struct {
+	// The name of the variable.
+	Name string `json:"name"`
+	// The value of the variable.
+	Value string `json:"value"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsCreateRepoVariableReq) GetName() string {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *ActionsCreateRepoVariableReq) GetValue() string {
+	return s.Value
+}
+
+// SetName sets the value of Name.
+func (s *ActionsCreateRepoVariableReq) SetName(val string) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *ActionsCreateRepoVariableReq) SetValue(val string) {
+	s.Value = val
+}
 
 // ActionsCreateWorkflowDispatchNoContent is response for ActionsCreateWorkflowDispatch operation.
 type ActionsCreateWorkflowDispatchNoContent struct{}
@@ -443,6 +583,12 @@ func (s *ActionsDefaultWorkflowPermissions) UnmarshalText(data []byte) error {
 
 // ActionsDeleteArtifactNoContent is response for ActionsDeleteArtifact operation.
 type ActionsDeleteArtifactNoContent struct{}
+
+// ActionsDeleteOrgVariableNoContent is response for ActionsDeleteOrgVariable operation.
+type ActionsDeleteOrgVariableNoContent struct{}
+
+// ActionsDeleteRepoVariableNoContent is response for ActionsDeleteRepoVariable operation.
+type ActionsDeleteRepoVariableNoContent struct{}
 
 type ActionsDeleteWorkflowRunLogsForbidden BasicError
 
@@ -724,6 +870,159 @@ func (s *ActionsListJobsForWorkflowRunOKHeaders) SetResponse(val ActionsListJobs
 	s.Response = val
 }
 
+type ActionsListOrgVariablesOK struct {
+	TotalCount int                           `json:"total_count"`
+	Variables  []OrganizationActionsVariable `json:"variables"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListOrgVariablesOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetVariables returns the value of Variables.
+func (s *ActionsListOrgVariablesOK) GetVariables() []OrganizationActionsVariable {
+	return s.Variables
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListOrgVariablesOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetVariables sets the value of Variables.
+func (s *ActionsListOrgVariablesOK) SetVariables(val []OrganizationActionsVariable) {
+	s.Variables = val
+}
+
+// ActionsListOrgVariablesOKHeaders wraps ActionsListOrgVariablesOK with response headers.
+type ActionsListOrgVariablesOKHeaders struct {
+	Link     OptString
+	Response ActionsListOrgVariablesOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListOrgVariablesOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListOrgVariablesOKHeaders) GetResponse() ActionsListOrgVariablesOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListOrgVariablesOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListOrgVariablesOKHeaders) SetResponse(val ActionsListOrgVariablesOK) {
+	s.Response = val
+}
+
+type ActionsListRepoOrganizationVariablesOK struct {
+	TotalCount int               `json:"total_count"`
+	Variables  []ActionsVariable `json:"variables"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListRepoOrganizationVariablesOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetVariables returns the value of Variables.
+func (s *ActionsListRepoOrganizationVariablesOK) GetVariables() []ActionsVariable {
+	return s.Variables
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListRepoOrganizationVariablesOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetVariables sets the value of Variables.
+func (s *ActionsListRepoOrganizationVariablesOK) SetVariables(val []ActionsVariable) {
+	s.Variables = val
+}
+
+// ActionsListRepoOrganizationVariablesOKHeaders wraps ActionsListRepoOrganizationVariablesOK with response headers.
+type ActionsListRepoOrganizationVariablesOKHeaders struct {
+	Link     OptString
+	Response ActionsListRepoOrganizationVariablesOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListRepoOrganizationVariablesOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListRepoOrganizationVariablesOKHeaders) GetResponse() ActionsListRepoOrganizationVariablesOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListRepoOrganizationVariablesOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListRepoOrganizationVariablesOKHeaders) SetResponse(val ActionsListRepoOrganizationVariablesOK) {
+	s.Response = val
+}
+
+type ActionsListRepoVariablesOK struct {
+	TotalCount int               `json:"total_count"`
+	Variables  []ActionsVariable `json:"variables"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListRepoVariablesOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetVariables returns the value of Variables.
+func (s *ActionsListRepoVariablesOK) GetVariables() []ActionsVariable {
+	return s.Variables
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListRepoVariablesOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetVariables sets the value of Variables.
+func (s *ActionsListRepoVariablesOK) SetVariables(val []ActionsVariable) {
+	s.Variables = val
+}
+
+// ActionsListRepoVariablesOKHeaders wraps ActionsListRepoVariablesOK with response headers.
+type ActionsListRepoVariablesOKHeaders struct {
+	Link     OptString
+	Response ActionsListRepoVariablesOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListRepoVariablesOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListRepoVariablesOKHeaders) GetResponse() ActionsListRepoVariablesOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListRepoVariablesOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListRepoVariablesOKHeaders) SetResponse(val ActionsListRepoVariablesOK) {
+	s.Response = val
+}
+
 type ActionsListRepoWorkflowsOK struct {
 	TotalCount int        `json:"total_count"`
 	Workflows  []Workflow `json:"workflows"`
@@ -774,6 +1073,38 @@ func (s *ActionsListRepoWorkflowsOKHeaders) SetLink(val OptString) {
 func (s *ActionsListRepoWorkflowsOKHeaders) SetResponse(val ActionsListRepoWorkflowsOK) {
 	s.Response = val
 }
+
+// ActionsListSelectedReposForOrgVariableConflict is response for ActionsListSelectedReposForOrgVariable operation.
+type ActionsListSelectedReposForOrgVariableConflict struct{}
+
+func (*ActionsListSelectedReposForOrgVariableConflict) actionsListSelectedReposForOrgVariableRes() {}
+
+type ActionsListSelectedReposForOrgVariableOK struct {
+	TotalCount   int                 `json:"total_count"`
+	Repositories []MinimalRepository `json:"repositories"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListSelectedReposForOrgVariableOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetRepositories returns the value of Repositories.
+func (s *ActionsListSelectedReposForOrgVariableOK) GetRepositories() []MinimalRepository {
+	return s.Repositories
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListSelectedReposForOrgVariableOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetRepositories sets the value of Repositories.
+func (s *ActionsListSelectedReposForOrgVariableOK) SetRepositories(val []MinimalRepository) {
+	s.Repositories = val
+}
+
+func (*ActionsListSelectedReposForOrgVariableOK) actionsListSelectedReposForOrgVariableRes() {}
 
 type ActionsListWorkflowRunArtifactsOK struct {
 	TotalCount int        `json:"total_count"`
@@ -987,6 +1318,18 @@ func (s *ActionsReRunWorkflowReq) SetEnableDebugLogging(val OptBool) {
 	s.EnableDebugLogging = val
 }
 
+// ActionsRemoveSelectedRepoFromOrgVariableConflict is response for ActionsRemoveSelectedRepoFromOrgVariable operation.
+type ActionsRemoveSelectedRepoFromOrgVariableConflict struct{}
+
+func (*ActionsRemoveSelectedRepoFromOrgVariableConflict) actionsRemoveSelectedRepoFromOrgVariableRes() {
+}
+
+// ActionsRemoveSelectedRepoFromOrgVariableNoContent is response for ActionsRemoveSelectedRepoFromOrgVariable operation.
+type ActionsRemoveSelectedRepoFromOrgVariableNoContent struct{}
+
+func (*ActionsRemoveSelectedRepoFromOrgVariableNoContent) actionsRemoveSelectedRepoFromOrgVariableRes() {
+}
+
 // Ref: #/components/schemas/actions-set-default-workflow-permissions
 type ActionsSetDefaultWorkflowPermissions struct {
 	DefaultWorkflowPermissions   OptActionsDefaultWorkflowPermissions   `json:"default_workflow_permissions"`
@@ -1026,6 +1369,220 @@ func (*ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryConflict) acti
 type ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent struct{}
 
 func (*ActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryNoContent) actionsSetGithubActionsDefaultWorkflowPermissionsRepositoryRes() {
+}
+
+// ActionsSetSelectedReposForOrgVariableConflict is response for ActionsSetSelectedReposForOrgVariable operation.
+type ActionsSetSelectedReposForOrgVariableConflict struct{}
+
+func (*ActionsSetSelectedReposForOrgVariableConflict) actionsSetSelectedReposForOrgVariableRes() {}
+
+// ActionsSetSelectedReposForOrgVariableNoContent is response for ActionsSetSelectedReposForOrgVariable operation.
+type ActionsSetSelectedReposForOrgVariableNoContent struct{}
+
+func (*ActionsSetSelectedReposForOrgVariableNoContent) actionsSetSelectedReposForOrgVariableRes() {}
+
+type ActionsSetSelectedReposForOrgVariableReq struct {
+	// The IDs of the repositories that can access the organization variable.
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedReposForOrgVariableReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsSetSelectedReposForOrgVariableReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// ActionsUpdateOrgVariableNoContent is response for ActionsUpdateOrgVariable operation.
+type ActionsUpdateOrgVariableNoContent struct{}
+
+type ActionsUpdateOrgVariableReq struct {
+	// The name of the variable.
+	Name OptString `json:"name"`
+	// The value of the variable.
+	Value OptString `json:"value"`
+	// The type of repositories in the organization that can access the variable. `selected` means only the
+	// repositories specified by `selected_repository_ids` can access the variable.
+	Visibility OptActionsUpdateOrgVariableReqVisibility `json:"visibility"`
+	// An array of repository ids that can access the organization variable. You can only provide a list of
+	// repository ids when the `visibility` is set to `selected`.
+	SelectedRepositoryIds []int `json:"selected_repository_ids"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsUpdateOrgVariableReq) GetName() OptString {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *ActionsUpdateOrgVariableReq) GetValue() OptString {
+	return s.Value
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *ActionsUpdateOrgVariableReq) GetVisibility() OptActionsUpdateOrgVariableReqVisibility {
+	return s.Visibility
+}
+
+// GetSelectedRepositoryIds returns the value of SelectedRepositoryIds.
+func (s *ActionsUpdateOrgVariableReq) GetSelectedRepositoryIds() []int {
+	return s.SelectedRepositoryIds
+}
+
+// SetName sets the value of Name.
+func (s *ActionsUpdateOrgVariableReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *ActionsUpdateOrgVariableReq) SetValue(val OptString) {
+	s.Value = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *ActionsUpdateOrgVariableReq) SetVisibility(val OptActionsUpdateOrgVariableReqVisibility) {
+	s.Visibility = val
+}
+
+// SetSelectedRepositoryIds sets the value of SelectedRepositoryIds.
+func (s *ActionsUpdateOrgVariableReq) SetSelectedRepositoryIds(val []int) {
+	s.SelectedRepositoryIds = val
+}
+
+// The type of repositories in the organization that can access the variable. `selected` means only the
+// repositories specified by `selected_repository_ids` can access the variable.
+type ActionsUpdateOrgVariableReqVisibility string
+
+const (
+	ActionsUpdateOrgVariableReqVisibilityAll      ActionsUpdateOrgVariableReqVisibility = "all"
+	ActionsUpdateOrgVariableReqVisibilityPrivate  ActionsUpdateOrgVariableReqVisibility = "private"
+	ActionsUpdateOrgVariableReqVisibilitySelected ActionsUpdateOrgVariableReqVisibility = "selected"
+)
+
+// AllValues returns all ActionsUpdateOrgVariableReqVisibility values.
+func (ActionsUpdateOrgVariableReqVisibility) AllValues() []ActionsUpdateOrgVariableReqVisibility {
+	return []ActionsUpdateOrgVariableReqVisibility{
+		ActionsUpdateOrgVariableReqVisibilityAll,
+		ActionsUpdateOrgVariableReqVisibilityPrivate,
+		ActionsUpdateOrgVariableReqVisibilitySelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ActionsUpdateOrgVariableReqVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case ActionsUpdateOrgVariableReqVisibilityAll:
+		return []byte(s), nil
+	case ActionsUpdateOrgVariableReqVisibilityPrivate:
+		return []byte(s), nil
+	case ActionsUpdateOrgVariableReqVisibilitySelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ActionsUpdateOrgVariableReqVisibility) UnmarshalText(data []byte) error {
+	switch ActionsUpdateOrgVariableReqVisibility(data) {
+	case ActionsUpdateOrgVariableReqVisibilityAll:
+		*s = ActionsUpdateOrgVariableReqVisibilityAll
+		return nil
+	case ActionsUpdateOrgVariableReqVisibilityPrivate:
+		*s = ActionsUpdateOrgVariableReqVisibilityPrivate
+		return nil
+	case ActionsUpdateOrgVariableReqVisibilitySelected:
+		*s = ActionsUpdateOrgVariableReqVisibilitySelected
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ActionsUpdateRepoVariableNoContent is response for ActionsUpdateRepoVariable operation.
+type ActionsUpdateRepoVariableNoContent struct{}
+
+type ActionsUpdateRepoVariableReq struct {
+	// The name of the variable.
+	Name OptString `json:"name"`
+	// The value of the variable.
+	Value OptString `json:"value"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsUpdateRepoVariableReq) GetName() OptString {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *ActionsUpdateRepoVariableReq) GetValue() OptString {
+	return s.Value
+}
+
+// SetName sets the value of Name.
+func (s *ActionsUpdateRepoVariableReq) SetName(val OptString) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *ActionsUpdateRepoVariableReq) SetValue(val OptString) {
+	s.Value = val
+}
+
+// Ref: #/components/schemas/actions-variable
+type ActionsVariable struct {
+	// The name of the variable.
+	Name string `json:"name"`
+	// The value of the variable.
+	Value string `json:"value"`
+	// The date and time at which the variable was created, in ISO 8601 format':' YYYY-MM-DDTHH:MM:SSZ.
+	CreatedAt time.Time `json:"created_at"`
+	// The date and time at which the variable was last updated, in ISO 8601 format':'
+	// YYYY-MM-DDTHH:MM:SSZ.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// GetName returns the value of Name.
+func (s *ActionsVariable) GetName() string {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *ActionsVariable) GetValue() string {
+	return s.Value
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *ActionsVariable) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *ActionsVariable) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// SetName sets the value of Name.
+func (s *ActionsVariable) SetName(val string) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *ActionsVariable) SetValue(val string) {
+	s.Value = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *ActionsVariable) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *ActionsVariable) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
 }
 
 type ActivityCheckRepoIsStarredByAuthenticatedUserForbidden BasicError
@@ -32413,6 +32970,52 @@ func (o OptActionsSetDefaultWorkflowPermissions) Or(d ActionsSetDefaultWorkflowP
 	return d
 }
 
+// NewOptActionsUpdateOrgVariableReqVisibility returns new OptActionsUpdateOrgVariableReqVisibility with value set to v.
+func NewOptActionsUpdateOrgVariableReqVisibility(v ActionsUpdateOrgVariableReqVisibility) OptActionsUpdateOrgVariableReqVisibility {
+	return OptActionsUpdateOrgVariableReqVisibility{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptActionsUpdateOrgVariableReqVisibility is optional ActionsUpdateOrgVariableReqVisibility.
+type OptActionsUpdateOrgVariableReqVisibility struct {
+	Value ActionsUpdateOrgVariableReqVisibility
+	Set   bool
+}
+
+// IsSet returns true if OptActionsUpdateOrgVariableReqVisibility was set.
+func (o OptActionsUpdateOrgVariableReqVisibility) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptActionsUpdateOrgVariableReqVisibility) Reset() {
+	var v ActionsUpdateOrgVariableReqVisibility
+	o.Value = v
+	o.Set = false
+}
+
+// SetTo sets value to v.
+func (o *OptActionsUpdateOrgVariableReqVisibility) SetTo(v ActionsUpdateOrgVariableReqVisibility) {
+	o.Set = true
+	o.Value = v
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptActionsUpdateOrgVariableReqVisibility) Get() (v ActionsUpdateOrgVariableReqVisibility, ok bool) {
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptActionsUpdateOrgVariableReqVisibility) Or(d ActionsUpdateOrgVariableReqVisibility) ActionsUpdateOrgVariableReqVisibility {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
 // NewOptActivitySetRepoSubscriptionReq returns new OptActivitySetRepoSubscriptionReq with value set to v.
 func NewOptActivitySetRepoSubscriptionReq(v ActivitySetRepoSubscriptionReq) OptActivitySetRepoSubscriptionReq {
 	return OptActivitySetRepoSubscriptionReq{
@@ -48996,6 +49599,132 @@ func (s *OrgMembershipState) UnmarshalText(data []byte) error {
 		return nil
 	case OrgMembershipStatePending:
 		*s = OrgMembershipStatePending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// Organization variable for GitHub Actions.
+// Ref: #/components/schemas/organization-actions-variable
+type OrganizationActionsVariable struct {
+	// The name of the variable.
+	Name string `json:"name"`
+	// The value of the variable.
+	Value string `json:"value"`
+	// The date and time at which the variable was created, in ISO 8601 format':' YYYY-MM-DDTHH:MM:SSZ.
+	CreatedAt time.Time `json:"created_at"`
+	// The date and time at which the variable was last updated, in ISO 8601 format':'
+	// YYYY-MM-DDTHH:MM:SSZ.
+	UpdatedAt time.Time `json:"updated_at"`
+	// Visibility of a variable.
+	Visibility              OrganizationActionsVariableVisibility `json:"visibility"`
+	SelectedRepositoriesURL OptString                             `json:"selected_repositories_url"`
+}
+
+// GetName returns the value of Name.
+func (s *OrganizationActionsVariable) GetName() string {
+	return s.Name
+}
+
+// GetValue returns the value of Value.
+func (s *OrganizationActionsVariable) GetValue() string {
+	return s.Value
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *OrganizationActionsVariable) GetCreatedAt() time.Time {
+	return s.CreatedAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *OrganizationActionsVariable) GetUpdatedAt() time.Time {
+	return s.UpdatedAt
+}
+
+// GetVisibility returns the value of Visibility.
+func (s *OrganizationActionsVariable) GetVisibility() OrganizationActionsVariableVisibility {
+	return s.Visibility
+}
+
+// GetSelectedRepositoriesURL returns the value of SelectedRepositoriesURL.
+func (s *OrganizationActionsVariable) GetSelectedRepositoriesURL() OptString {
+	return s.SelectedRepositoriesURL
+}
+
+// SetName sets the value of Name.
+func (s *OrganizationActionsVariable) SetName(val string) {
+	s.Name = val
+}
+
+// SetValue sets the value of Value.
+func (s *OrganizationActionsVariable) SetValue(val string) {
+	s.Value = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *OrganizationActionsVariable) SetCreatedAt(val time.Time) {
+	s.CreatedAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *OrganizationActionsVariable) SetUpdatedAt(val time.Time) {
+	s.UpdatedAt = val
+}
+
+// SetVisibility sets the value of Visibility.
+func (s *OrganizationActionsVariable) SetVisibility(val OrganizationActionsVariableVisibility) {
+	s.Visibility = val
+}
+
+// SetSelectedRepositoriesURL sets the value of SelectedRepositoriesURL.
+func (s *OrganizationActionsVariable) SetSelectedRepositoriesURL(val OptString) {
+	s.SelectedRepositoriesURL = val
+}
+
+// Visibility of a variable.
+type OrganizationActionsVariableVisibility string
+
+const (
+	OrganizationActionsVariableVisibilityAll      OrganizationActionsVariableVisibility = "all"
+	OrganizationActionsVariableVisibilityPrivate  OrganizationActionsVariableVisibility = "private"
+	OrganizationActionsVariableVisibilitySelected OrganizationActionsVariableVisibility = "selected"
+)
+
+// AllValues returns all OrganizationActionsVariableVisibility values.
+func (OrganizationActionsVariableVisibility) AllValues() []OrganizationActionsVariableVisibility {
+	return []OrganizationActionsVariableVisibility{
+		OrganizationActionsVariableVisibilityAll,
+		OrganizationActionsVariableVisibilityPrivate,
+		OrganizationActionsVariableVisibilitySelected,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s OrganizationActionsVariableVisibility) MarshalText() ([]byte, error) {
+	switch s {
+	case OrganizationActionsVariableVisibilityAll:
+		return []byte(s), nil
+	case OrganizationActionsVariableVisibilityPrivate:
+		return []byte(s), nil
+	case OrganizationActionsVariableVisibilitySelected:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *OrganizationActionsVariableVisibility) UnmarshalText(data []byte) error {
+	switch OrganizationActionsVariableVisibility(data) {
+	case OrganizationActionsVariableVisibilityAll:
+		*s = OrganizationActionsVariableVisibilityAll
+		return nil
+	case OrganizationActionsVariableVisibilityPrivate:
+		*s = OrganizationActionsVariableVisibilityPrivate
+		return nil
+	case OrganizationActionsVariableVisibilitySelected:
+		*s = OrganizationActionsVariableVisibilitySelected
 		return nil
 	default:
 		return errors.Errorf("invalid value: %q", data)

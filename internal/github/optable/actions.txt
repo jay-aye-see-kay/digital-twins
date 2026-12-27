@@ -79,3 +79,26 @@ actions/set-github-actions-default-workflow-permissions-organization | admin:org
 actions/list-concurrency-groups-for-repository   | repo | - | actions=read or public
 actions/get-concurrency-group-for-repository     | repo | - | actions=read or public
 actions/list-concurrency-groups-for-workflow-run | repo | - | actions=read or public
+
+# Configuration variables (card 379, docs/actions-config.md#variables). Scopes: each
+# operation's page (documented, read 2026-12-28): "need the repo scope" for a
+# repository's, "need the admin:org scope" for an organisation's, and none is captured.
+# Permissions: "Permissions required for GitHub Apps", "Variables" of a repository and of an
+# organisation (documented, read 2026-12-28). The names an installation has them by are
+# remembered, from App manifests: the description's app-permissions has secrets and
+# organization_secrets and neither of these (V6).
+actions/list-repo-variables              | repo | - | actions_variables=read
+actions/get-repo-variable                | repo | - | actions_variables=read
+actions/create-repo-variable             | repo | - | actions_variables=write | allowed | actions_variable_created
+actions/update-repo-variable             | repo | - | actions_variables=write | allowed | actions_variable_updated
+actions/delete-repo-variable             | repo | - | actions_variables=write | allowed | actions_variable_deleted
+actions/list-repo-organization-variables | repo | - | actions_variables=read
+actions/list-org-variables                    | admin:org | - | organization_actions_variables=read
+actions/get-org-variable                      | admin:org | - | organization_actions_variables=read
+actions/create-org-variable                   | admin:org | - | organization_actions_variables=write | allowed | actions_variable_created
+actions/update-org-variable                   | admin:org | - | organization_actions_variables=write | allowed | actions_variable_updated
+actions/delete-org-variable                   | admin:org | - | organization_actions_variables=write | allowed | actions_variable_deleted
+actions/list-selected-repos-for-org-variable  | admin:org | - | organization_actions_variables=read
+actions/set-selected-repos-for-org-variable   | admin:org | - | organization_actions_variables=write | allowed | actions_variable_updated
+actions/add-selected-repo-to-org-variable     | admin:org | - | organization_actions_variables=write | allowed | actions_variable_repository_added
+actions/remove-selected-repo-from-org-variable | admin:org | - | organization_actions_variables=write | allowed | actions_variable_repository_removed

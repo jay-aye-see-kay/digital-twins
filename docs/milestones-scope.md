@@ -31,10 +31,10 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
-| 9 Actions | 36 | 2 | 5 | 17 | 0 | 2 | 0 | 0 | 0 |
-| In no milestone yet | 0 | 0 | 636 | 0 | 0 | 0 | 0 | 0 | 131 |
+| 9 Actions | 51 | 2 | 10 | 17 | 0 | 2 | 0 | 0 | 0 |
+| In no milestone yet | 0 | 0 | 616 | 0 | 0 | 0 | 0 | 0 | 131 |
 
-- A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 636 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
+- A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 616 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
 - GraphQL fields are those of object types a rule names, plus every mutation. A field's milestone is the later of its type's and its return type's: `Repository.issues` is milestone 2's though `Repository` is milestone 1's, so each milestone's list is what its captures read and its implementation resolves. A field of an `in` type that returns a type no milestone models is `later`; a deprecated one is `out`. Fields of `out` types (Enterprise, audit entries, sponsors) are not listed one by one. Interfaces and unions are covered through the object types that implement them.
 - Milestone 1 is large because its `in` list holds everything an organisation or a user is: the repository as a container (`repos/repos`, 33 operations, and all its fields), teams, collaborators and invitations, stars and watches, App installations, social accounts and keys.
 
@@ -212,7 +212,9 @@ The model is [GitHub Actions](actions.md), whose cards are [listed](../tasks/bac
 | the default workflow permissions, of a repository and an organisation (4) | in | what [a job's token](actions.md#job-tokens) may do where the workflow doesn't say |
 | `repos/create-dispatch-event` | in | [an event of the caller's own](actions.md#dispatches), which starts workflows |
 | concurrency groups (3) | in | [who waits for whom](actions.md#concurrency-over-rest) |
-| the other settings, the retention of artifacts and logs among them, secrets, variables, runners, caches, OIDC, policies | in no milestone yet | slices after the first, or [last](actions.md#decisions-to-make) |
+| `actions/variables`, a repository's and an organisation's (15 of 20) | in | [configuration variables](actions-config.md#variables) |
+| an environment's variables (5) | later | once environments are built |
+| the other settings, the retention of artifacts and logs among them, secrets, runners, caches, OIDC, policies | in no milestone yet | slices after the first, or [last](actions.md#decisions-to-make) |
 
 GraphQL: `Workflow.runs` and its connection, `WorkflowRun.file` and `WorkflowRunFile`. The other fields of `Workflow` and `WorkflowRun` are milestone 5's.
 

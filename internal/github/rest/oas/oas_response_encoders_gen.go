@@ -12,6 +12,23 @@ import (
 	"github.com/ogen-go/ogen/uri"
 )
 
+func encodeActionsAddSelectedRepoToOrgVariableResponse(response ActionsAddSelectedRepoToOrgVariableRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *ActionsAddSelectedRepoToOrgVariableNoContent:
+		w.WriteHeader(204)
+
+		return nil
+
+	case *ActionsAddSelectedRepoToOrgVariableConflict:
+		w.WriteHeader(409)
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
 func encodeActionsCancelWorkflowRunResponse(response ActionsCancelWorkflowRunRes, w http.ResponseWriter) error {
 	switch response := response.(type) {
 	case *EmptyObject:
@@ -43,6 +60,32 @@ func encodeActionsCancelWorkflowRunResponse(response ActionsCancelWorkflowRunRes
 	}
 }
 
+func encodeActionsCreateOrgVariableResponse(response *EmptyObject, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(201)
+
+	e := new(jx.Encoder)
+	response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
+func encodeActionsCreateRepoVariableResponse(response *EmptyObject, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(201)
+
+	e := new(jx.Encoder)
+	response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
 func encodeActionsCreateWorkflowDispatchResponse(response ActionsCreateWorkflowDispatchRes, w http.ResponseWriter) error {
 	switch response := response.(type) {
 	case *WorkflowDispatchResponse:
@@ -68,6 +111,18 @@ func encodeActionsCreateWorkflowDispatchResponse(response ActionsCreateWorkflowD
 }
 
 func encodeActionsDeleteArtifactResponse(response *ActionsDeleteArtifactNoContent, w http.ResponseWriter) error {
+	w.WriteHeader(204)
+
+	return nil
+}
+
+func encodeActionsDeleteOrgVariableResponse(response *ActionsDeleteOrgVariableNoContent, w http.ResponseWriter) error {
+	w.WriteHeader(204)
+
+	return nil
+}
+
+func encodeActionsDeleteRepoVariableResponse(response *ActionsDeleteRepoVariableNoContent, w http.ResponseWriter) error {
 	w.WriteHeader(204)
 
 	return nil
@@ -401,6 +456,32 @@ func encodeActionsGetJobForWorkflowRunResponse(response *Job, w http.ResponseWri
 	return nil
 }
 
+func encodeActionsGetOrgVariableResponse(response *OrganizationActionsVariable, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
+func encodeActionsGetRepoVariableResponse(response *ActionsVariable, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
 func encodeActionsGetWorkflowResponse(response *Workflow, w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(200)
@@ -671,6 +752,105 @@ func encodeActionsListJobsForWorkflowRunAttemptResponse(response ActionsListJobs
 	}
 }
 
+func encodeActionsListOrgVariablesResponse(response *ActionsListOrgVariablesOKHeaders, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Access-Control-Expose-Headers", "Link")
+	// Encoding response headers.
+	{
+		h := uri.NewHeaderEncoder(w.Header())
+		// Encode "Link" header.
+		{
+			cfg := uri.HeaderParameterEncodingConfig{
+				Name:    "Link",
+				Explode: false,
+			}
+			if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+				if val, ok := response.Link.Get(); ok {
+					return e.EncodeValue(conv.StringToString(val))
+				}
+				return nil
+			}); err != nil {
+				return errors.Wrap(err, "encode Link header")
+			}
+		}
+	}
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	response.Response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
+func encodeActionsListRepoOrganizationVariablesResponse(response *ActionsListRepoOrganizationVariablesOKHeaders, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Access-Control-Expose-Headers", "Link")
+	// Encoding response headers.
+	{
+		h := uri.NewHeaderEncoder(w.Header())
+		// Encode "Link" header.
+		{
+			cfg := uri.HeaderParameterEncodingConfig{
+				Name:    "Link",
+				Explode: false,
+			}
+			if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+				if val, ok := response.Link.Get(); ok {
+					return e.EncodeValue(conv.StringToString(val))
+				}
+				return nil
+			}); err != nil {
+				return errors.Wrap(err, "encode Link header")
+			}
+		}
+	}
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	response.Response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
+func encodeActionsListRepoVariablesResponse(response *ActionsListRepoVariablesOKHeaders, w http.ResponseWriter) error {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Access-Control-Expose-Headers", "Link")
+	// Encoding response headers.
+	{
+		h := uri.NewHeaderEncoder(w.Header())
+		// Encode "Link" header.
+		{
+			cfg := uri.HeaderParameterEncodingConfig{
+				Name:    "Link",
+				Explode: false,
+			}
+			if err := h.EncodeParam(cfg, func(e uri.Encoder) error {
+				if val, ok := response.Link.Get(); ok {
+					return e.EncodeValue(conv.StringToString(val))
+				}
+				return nil
+			}); err != nil {
+				return errors.Wrap(err, "encode Link header")
+			}
+		}
+	}
+	w.WriteHeader(200)
+
+	e := new(jx.Encoder)
+	response.Response.Encode(e)
+	if _, err := e.WriteTo(w); err != nil {
+		return errors.Wrap(err, "write")
+	}
+
+	return nil
+}
+
 func encodeActionsListRepoWorkflowsResponse(response *ActionsListRepoWorkflowsOKHeaders, w http.ResponseWriter) error {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Access-Control-Expose-Headers", "Link")
@@ -702,6 +882,30 @@ func encodeActionsListRepoWorkflowsResponse(response *ActionsListRepoWorkflowsOK
 	}
 
 	return nil
+}
+
+func encodeActionsListSelectedReposForOrgVariableResponse(response ActionsListSelectedReposForOrgVariableRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *ActionsListSelectedReposForOrgVariableOK:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *ActionsListSelectedReposForOrgVariableConflict:
+		w.WriteHeader(409)
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
 }
 
 func encodeActionsListWorkflowRunArtifactsResponse(response *ActionsListWorkflowRunArtifactsOKHeaders, w http.ResponseWriter) error {
@@ -871,6 +1075,23 @@ func encodeActionsReRunWorkflowFailedJobsResponse(response *EmptyObject, w http.
 	return nil
 }
 
+func encodeActionsRemoveSelectedRepoFromOrgVariableResponse(response ActionsRemoveSelectedRepoFromOrgVariableRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *ActionsRemoveSelectedRepoFromOrgVariableNoContent:
+		w.WriteHeader(204)
+
+		return nil
+
+	case *ActionsRemoveSelectedRepoFromOrgVariableConflict:
+		w.WriteHeader(409)
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
 func encodeActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationResponse(response *ActionsSetGithubActionsDefaultWorkflowPermissionsOrganizationNoContent, w http.ResponseWriter) error {
 	w.WriteHeader(204)
 
@@ -892,6 +1113,35 @@ func encodeActionsSetGithubActionsDefaultWorkflowPermissionsRepositoryResponse(r
 	default:
 		return errors.Errorf("unexpected response type: %T", response)
 	}
+}
+
+func encodeActionsSetSelectedReposForOrgVariableResponse(response ActionsSetSelectedReposForOrgVariableRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *ActionsSetSelectedReposForOrgVariableNoContent:
+		w.WriteHeader(204)
+
+		return nil
+
+	case *ActionsSetSelectedReposForOrgVariableConflict:
+		w.WriteHeader(409)
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
+func encodeActionsUpdateOrgVariableResponse(response *ActionsUpdateOrgVariableNoContent, w http.ResponseWriter) error {
+	w.WriteHeader(204)
+
+	return nil
+}
+
+func encodeActionsUpdateRepoVariableResponse(response *ActionsUpdateRepoVariableNoContent, w http.ResponseWriter) error {
+	w.WriteHeader(204)
+
+	return nil
 }
 
 func encodeActivityCheckRepoIsStarredByAuthenticatedUserResponse(response ActivityCheckRepoIsStarredByAuthenticatedUserRes, w http.ResponseWriter) error {

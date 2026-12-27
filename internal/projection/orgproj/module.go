@@ -59,6 +59,7 @@ func features() []feature {
 		ownWebhookFeature(),
 		tokenFeature(),
 		workflowPermissionsFeature(),
+		actionsValuesFeature(),
 		teamFeature(),
 		membershipFeature(),
 		blockFeature(),

@@ -231,8 +231,8 @@
 
 # ---------------------------------------------------------------- milestone 9
 # Actions (card 296, docs/actions.md): workflow runs, their jobs, artifacts and
-# workflows. The rest of Actions (settings, secrets, runners, caches and concurrency
-# groups) is in no milestone yet.
+# workflows, and its configuration (card 379, docs/actions-config.md). The rest of
+# Actions is in no milestone yet.
 
 9 in    actions/workflows
 9 in    actions/workflow-runs
@@ -240,6 +240,8 @@
 9 in    actions/concurrency-groups
 9 in    actions/artifacts
 9 in    op:repos/create-dispatch-event
+9 in    actions/variables
+9 later op:actions/*-environment-variable* | an environment's variables, once environments are built (docs/actions-config.md#variables)
 9 in    op:actions/*-github-actions-default-workflow-permissions-repository
 9 in    op:actions/*-github-actions-default-workflow-permissions-organization
 9 out   op:actions/get-workflow-usage     | billable time: GitHub is closing it down (docs/actions.md#size)

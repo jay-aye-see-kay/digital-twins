@@ -64,6 +64,12 @@ app_uninstalled                           | safe | no gate | no size | rules    
 app_permissions_changed                   | safe | no gate | no size | no rules | silent: an App hears of new permissions as each installation accepts them
 # Card 325: what the token of a workflow's jobs may do by default.
 workflow_permissions_set                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+# Card 379: configuration variables of Actions, a repository's and an organisation's.
+actions_variable_created                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_variable_updated                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_variable_deleted                  | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_variable_repository_added         | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+actions_variable_repository_removed       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 token_issued                              | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 token_revoked                             | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 user_two_factor_set                       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it

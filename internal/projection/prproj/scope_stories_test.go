@@ -336,6 +336,7 @@ func theOrganisations() *story.World {
 	do("hooked[bot]", orgdomain.AppWebhookConfigured{App: "hooked", Secret: new("s3cret")})
 	do("alice", orgdomain.AppWebhookChanged{App: "hooked", Active: new(false), Events: events})
 	do("alice", orgdomain.WorkflowPermissionsSet{Repo: repo, Approve: new(false)})
+	actionsConfiguration(do, repo)
 	do(orgdomain.HarnessActor, orgdomain.WorkflowRunsSet{Repo: repo})
 	// A run that nobody could start, as nothing says what its check is called.
 	w.Do(orgdomain.HarnessActor, orgdomain.WorkflowRunsSet{Repo: repo, Start: true})
@@ -346,6 +347,16 @@ func theOrganisations() *story.World {
 }
 
 // gitsPushes has git bring files with a branch it makes, and with one that it moves.
+// actionsConfiguration is the configuration of Actions (docs/actions-config.md), which
+// none of the narrow systems reads.
+func actionsConfiguration(do func(string, eventlog.Payload), repo string) {
+	do("alice", orgdomain.ActionsVariableCreated{Org: "acme", Name: "TIER", Value: "1", Visibility: orgdomain.ActionsVisibilitySelected})
+	do("alice", orgdomain.ActionsVariableRepositoryAdded{Org: "acme", Name: "TIER", Repo: repo})
+	do("alice", orgdomain.ActionsVariableRepositoryRemoved{Org: "acme", Name: "TIER", Repo: repo})
+	do("alice", orgdomain.ActionsVariableUpdated{Org: "acme", Name: "TIER", Value: new("2")})
+	do("alice", orgdomain.ActionsVariableDeleted{Org: "acme", Name: "TIER"})
+}
+
 func gitsPushes() *story.World {
 	w, api, _ := askedWorld(prdomain.ProtectionRule{})
 	by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}

@@ -438,6 +438,36 @@ An administrator of a repository, or an owner of an organisation, choosing them.
 
 May have `repo`, `org`, `default_workflow_permissions`, `can_approve_pull_request_reviews` (true or false).
 
+### `actions_variable_created`
+
+Somebody who can write to a repository, or an owner of an organisation, making a variable. ([source](../internal/eventlog/orgdomain/events_actions_variable.go))
+
+Has `name`, `value`. May have `repo`, `org`, `visibility`, `selected_repositories` (a list).
+
+### `actions_variable_updated`
+
+Changes a variable: what isn't set stays. ([source](../internal/eventlog/orgdomain/events_actions_variable.go))
+
+Has `name`. May have `repo`, `org`, `new_name`, `value`, `visibility`, `selected_repositories` (a list).
+
+### `actions_variable_deleted`
+
+Deletes a variable. ([source](../internal/eventlog/orgdomain/events_actions_variable.go))
+
+Has `name`. May have `repo`, `org`.
+
+### `actions_variable_repository_added`
+
+An owner selecting one more repository for an organisation's variable whose visibility is "selected". ([source](../internal/eventlog/orgdomain/events_actions_variable.go))
+
+Has `org`, `name`, `repo`.
+
+### `actions_variable_repository_removed`
+
+The reverse. ([source](../internal/eventlog/orgdomain/events_actions_variable.go))
+
+Has `org`, `name`, `repo`.
+
 ### `team_created`
 
 An organisation member creating a team: an owner, or any member while members_can_create_teams is on. ([source](../internal/eventlog/orgdomain/events_team.go))

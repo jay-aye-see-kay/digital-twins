@@ -252,6 +252,12 @@ func membershipSteps() []step {
 func tokenSteps() []step {
 	return []step{
 		{"alice", orgdomain.WorkflowPermissionsSet{Org: "acme", Default: new("write"), Approve: new(true)}},
+		{"alice", orgdomain.ActionsVariableCreated{Repo: "acme/api", Name: "region", Value: "eu"}},
+		{"alice", orgdomain.ActionsVariableCreated{Org: "acme", Name: "TIER", Value: "one", Visibility: orgdomain.ActionsVisibilitySelected, SelectedRepositories: []string{"acme/api"}}},
+		{"alice", orgdomain.ActionsVariableRepositoryAdded{Org: "acme", Name: "tier", Repo: "acme/web"}},
+		{"alice", orgdomain.ActionsVariableRepositoryRemoved{Org: "acme", Name: "TIER", Repo: "acme/api"}},
+		{"alice", orgdomain.ActionsVariableUpdated{Org: "acme", Name: "TIER", NewName: new("LEVEL"), Value: new("two"), Visibility: new(orgdomain.ActionsVisibilityAll)}},
+		{"alice", orgdomain.ActionsVariableDeleted{Repo: "acme/api", Name: "REGION"}},
 		{"bob", orgdomain.TokenIssued{Token: "bob-token", Login: "bob", Scopes: []string{"repo"}}},
 		{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "alice-token", Login: "alice", Scopes: []string{"repo"}}},
 		{orgdomain.HarnessActor, orgdomain.TokenIssued{Token: "builder-token", Login: "builder[bot]"}},

@@ -194,3 +194,56 @@ func TestWorkflowPermissionsReadBack(t *testing.T) {
 		}
 	}
 }
+
+// TestVariablesReadBack (card 379): the configuration variables of a repository and of an
+// organisation, each write followed by the read that shows it, in each REST version.
+// GraphQL has none of it.
+func TestVariablesReadBack(t *testing.T) {
+	t.Parallel()
+	w := newActionsWriter(t)
+	w.en.appendEvents(`{"actor":"owen","type":"token_issued","payload":{"token":"owen-vars","login":"owen","scopes":["admin:org","repo"]}}`)
+	owner := world.Viewer{Kind: "an owner with admin:org", Login: world.Owner, Token: "owen-vars"}
+	repoID := num(obj(w.cl.get(owner, "/repos/"+world.RepoAPI).body)["id"])
+	for i, version := range []string{"2022-11-28", "2026-03-10"} {
+		name := fmt.Sprintf("TIER_%d", i)
+		send := func(method, path, body string, status int) {
+			t.Helper()
+			if r := w.cl.send(method, path, owner.Token, version, body); r.status != status {
+				t.Fatalf("%s %s: %d %s", method, path, r.status, r.raw)
+			}
+		}
+		value := func(path string) any { return obj(w.cl.get(owner, path).body)["value"] }
+		repo, org := "/repos/"+world.RepoAPI+"/actions/variables", "/orgs/"+world.Org+"/actions/variables"
+		send(http.MethodPost, repo, fmt.Sprintf(`{"name":%q,"value":"one"}`, name), http.StatusCreated)
+		send(http.MethodPatch, repo+"/"+name, `{"value":"two"}`, http.StatusNoContent)
+		if got := value(repo + "/" + name); got != "two" {
+			t.Errorf("%s: the repository's variable reads %v", version, got)
+		}
+		send(http.MethodDelete, repo+"/"+name, "", http.StatusNoContent)
+		if n := num(obj(w.cl.get(owner, repo).body)["total_count"]); n != 0 {
+			t.Errorf("%s: %v variables after the deletion", version, n)
+		}
+		send(http.MethodPost, org, fmt.Sprintf(`{"name":%q,"value":"one","visibility":"all"}`, name), http.StatusCreated)
+		send(http.MethodPatch, org+"/"+name, `{"value":"two","visibility":"selected"}`, http.StatusNoContent)
+		send(http.MethodPut, fmt.Sprintf("%s/%s/repositories/%.0f", org, name, repoID), "", http.StatusNoContent)
+		selected := func() float64 { return num(obj(w.cl.get(owner, org+"/"+name+"/repositories").body)["total_count"]) }
+		shared := func() float64 {
+			return num(obj(w.cl.get(owner, "/repos/"+world.RepoAPI+"/actions/organization-variables").body)["total_count"])
+		}
+		if value(org+"/"+name) != "two" || selected() != 1 || shared() != 1 {
+			t.Errorf("%s: the organisation's variable reads %v, for %v repositories, and the repository reads %v", version, value(org+"/"+name), selected(), shared())
+		}
+		send(http.MethodDelete, fmt.Sprintf("%s/%s/repositories/%.0f", org, name, repoID), "", http.StatusNoContent)
+		if selected() != 0 || shared() != 0 {
+			t.Errorf("%s: %v repositories selected after the removal, and the repository reads %v", version, selected(), shared())
+		}
+		send(http.MethodPut, org+"/"+name+"/repositories", fmt.Sprintf(`{"selected_repository_ids":[%.0f]}`, repoID), http.StatusNoContent)
+		if selected() != 1 {
+			t.Errorf("%s: %v repositories selected after the set", version, selected())
+		}
+		send(http.MethodDelete, org+"/"+name, "", http.StatusNoContent)
+		if n := num(obj(w.cl.get(owner, org).body)["total_count"]); n != 0 {
+			t.Errorf("%s: %v variables of the organisation after the deletion", version, n)
+		}
+	}
+}
