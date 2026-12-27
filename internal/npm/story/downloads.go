@@ -130,7 +130,7 @@ func (s Shape) Days(from string, days int) ([]int64, error) {
 // are over countdomain.MaxDays. So a package's year is an event for each release in it, and
 // one more. The days may be ahead of the event, and none before the package is.
 //
-// Downloads of several versions at once are told with Do, which has the weight of each.
+// Downloads of several versions at once are told with Adopted, which has the weight of each.
 func (w *World) Downloads(name, from string, days int, shape Shape) *World {
 	if w.Err() != nil {
 		return w
@@ -162,6 +162,50 @@ func (w *World) Downloads(name, from string, days int, shape Shape) *World {
 		run.Days = append(run.Days, n)
 	}
 	tell()
+	return w
+}
+
+// Stretch is whose downloads those of some days were, by weight: from one day until the next
+// stretch begins.
+type Stretch struct {
+	From string
+	Of   countdomain.Shares
+}
+
+// Adopted tells how often a package was downloaded on each of some days, the first being
+// that of the first stretch, when people take new versions up slowly: an event for each
+// stretch.
+func (w *World) Adopted(name string, days int, shape Shape, stretches ...Stretch) *World {
+	if w.Err() != nil {
+		return w
+	}
+	if len(stretches) == 0 {
+		w.line.Failf("downloads of %s: no stretch says whose they are", name)
+		return w
+	}
+	made, err := shape.Days(stretches[0].From, days)
+	if err != nil {
+		w.line.Fail(fmt.Errorf("downloads of %s: %w", name, err))
+		return w
+	}
+	first, _ := countdomain.ParseDay(stretches[0].From) // which Shape.Days has read
+	begins := make([]int, len(stretches), len(stretches)+1)
+	for i, s := range stretches {
+		day, err := countdomain.ParseDay(s.From)
+		if err != nil {
+			w.line.Fail(fmt.Errorf("%w: downloads of %s: %w", ErrStory, name, err))
+			return w
+		}
+		begins[i] = int(day - first)
+		if begins[i] >= days || i > 0 && begins[i] <= begins[i-1] {
+			w.line.Failf("downloads of %s: the stretch from %s isn't after the one before it, or is after the last day", name, s.From)
+			return w
+		}
+	}
+	begins = append(begins, days)
+	for i, s := range stretches {
+		w.Do(eventlog.HarnessActor, countdomain.DownloadsCounted{Package: name, From: s.From, Days: made[begins[i]:begins[i+1]], Versions: s.Of})
+	}
 	return w
 }
 

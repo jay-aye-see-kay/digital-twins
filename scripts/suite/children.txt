@@ -7,6 +7,8 @@
 cmd/buildkite-twin: go builds this package, examples/buildkite (Built) and testdata/bk (Files; its modules by the checksums in go.sum); the README's commands, which the test reads
 cmd/contracts: git, in repositories the test makes; main runs go test, which no test does
 cmd/github-twin: scripts/gh-differential.sh (Files), the packages it and the example build (Built); gh, git, curl and openssl against the test's own twin
+cmd/npm-twin: go builds examples/npm (Built); npm and curl, against the test's own twin, by the README's commands, which the test reads, on packages it makes and examples/npm/package (Files)
+examples/npm/release: npm, on the package it is given; it has no tests here, and cmd/npm-twin's run it
 internal/github/gitserve: git, in repositories the twin makes
 internal/github/registry/container/dockertest: nothing; the daemon's version is in the key of every package that uses it
 internal/gitmodel: git, in repositories the test makes

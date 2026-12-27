@@ -136,6 +136,31 @@ func TestWhatNobodyHas(t *testing.T) {
 	}
 }
 
+// A scoped name with its slash as it is, where npm's pages have it as %2f, is told so; and a
+// page's script may read any refusal of the twin's.
+func TestARefusalSaysWhatToDo(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ origin, path, hint string }{
+		{Downloads, "/versions/@acme/web/last-week", "getVersionDownloads takes the slash of a scoped name as %2f, /versions/@acme%2fweb/last-week"},
+		{Registry, "/-/package/@acme/web/dist-tags", "getDistTags takes the slash of a scoped name as %2f, /-/package/@acme%2fweb/dist-tags"},
+		{Registry, "/-/package/@acme/web/nothing", ""},
+		{Registry, "/-/nothing/@acme", ""},
+	} {
+		w := httptest.NewRecorder()
+		New(c.origin).ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, c.path, nil))
+		var body refusal
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if _, hint, _ := strings.Cut(body.Error, " that the twin knows"); strings.TrimPrefix(hint, ": ") != c.hint {
+			t.Errorf("%s: %s", c.path, body.Error)
+		}
+		if got := w.Header().Get("Access-Control-Allow-Origin"); w.Code != http.StatusNotImplemented || got != "*" {
+			t.Errorf("%s: %d, to be read by %q", c.path, w.Code, got)
+		}
+	}
+}
+
 // Every address that npm put in an answer leads to an endpoint, so that a client that
 // follows one is told what isn't implemented.
 func TestAddressesInAnswersHaveAnEndpoint(t *testing.T) {

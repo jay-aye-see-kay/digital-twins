@@ -171,6 +171,7 @@ linters:
             - "**/internal/npm/**"
             - "**/cmd/npm-twin/**"
           allow:
+            - github.com/jay-aye-see-kay/digital-twins/examples/npm # run by its tests
             - github.com/jay-aye-see-kay/digital-twins/internal/blob
             - github.com/jay-aye-see-kay/digital-twins/internal/clock
             - github.com/jay-aye-see-kay/digital-twins/internal/engine
@@ -271,6 +272,10 @@ linters:
       # A body's keys are the description's, spelled out where the body is built. A
       # misspelt one doesn't fit its schema (rep.go), so no constant is needed.
       - path: internal/buildkite/rest/service.*\.go$
+        linters: [goconst]
+      # A world of releases has their versions as npm writes them. One that is misspelt
+      # isn't there, and its story fails.
+      - path: internal/npm/world/world\.go$
         linters: [goconst]
       # A build's jobs in a row, by their states: "waiting waiting".
       - path: internal/buildkite/(jobs|server)/.*_test\.go$

@@ -29,6 +29,8 @@ type Package struct {
 	Name, Version string
 	// Fields are the package.json's after its name and version, in order.
 	Fields []npmdoc.Member
+	// Readme is its README.md, which npm's client puts in the manifest too, or "".
+	Readme string
 	// Files are beside the package.json.
 	Files []File
 }
@@ -49,7 +51,12 @@ func (p Package) Pack(registry string) (Packed, error) {
 	if err != nil {
 		return Packed{}, err
 	}
-	data, err := Tarball(append([]File{{"package.json", string(packageJSON) + "\n"}}, p.Files...)...)
+	files := []File{{"package.json", string(packageJSON) + "\n"}}
+	if p.Readme != "" {
+		files = append(files, File{"README.md", p.Readme})
+		fields = append(fields, npmdoc.Member{Key: "readme", Value: p.Readme}, npmdoc.Member{Key: "readmeFilename", Value: "README.md"})
+	}
+	data, err := Tarball(append(files, p.Files...)...)
 	if err != nil {
 		return Packed{}, err
 	}
