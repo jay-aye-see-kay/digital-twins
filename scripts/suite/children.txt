@@ -14,9 +14,10 @@ internal/github/registry/container/dockertest: nothing; the daemon's version is 
 internal/gitmodel: git, in repositories the test makes
 internal/gitrepo: git, in repositories the test makes
 internal/gittest: nothing
+internal/jobrunner: the commands of a workflow's steps, and git for its checkout, in the job's own directories; its tests start none, and internal/server's run it
 internal/npm/spec: specs/npm/refresh.sh, in a copy of its directory (Files); npm, against the test's own server
 internal/npmdoc/npmtest: npm and node, in the test's own directories
-internal/server: this test binary again, which opens nothing the first doesn't; git and jq, in the test's own directories
+internal/server: this test binary again, which opens nothing the first doesn't; git and jq, and by internal/jobrunner bash, curl and tar, in the test's own directories
 internal/testinput: this test binary again, with go list; what it opens it only names
 internal/world: npm, in the test's own directories
 scripts/capture: the scripts and jq programs here and in config (Files)

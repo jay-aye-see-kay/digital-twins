@@ -64,6 +64,10 @@ func runners() []string {
 // Otherwise, the value of this property will be null".
 func inSteps() []string { return []string{"job", "token"} }
 
+// GitHubProperties are the properties of `github` that GitHub works out, and those that are
+// a step's: the rest are of a file on the runner.
+func GitHubProperties() []string { return append(properties(), inSteps()...) }
+
 // github is the `github` context. A property that isn't on the page isn't there, and so is
 // null.
 func (c Context) github() Value {
