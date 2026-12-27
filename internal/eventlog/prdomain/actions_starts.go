@@ -203,9 +203,13 @@ func repoMoved(p eventlog.Payload) (string, bool) {
 func (d *Domain) startRuns(ev eventlog.Event, was runsBefore) {
 	if p, ok := ev.Payload.(WorkflowRunRequested); ok && d.isStarting(ev) {
 		d.starting = d.starting[d.startingAt(ev)+1:]
-		d.state(p.Repo).checks().started[p.key()] = ids.Child(ev.Seq, 2)
+		cs := d.state(p.Repo).checks()
+		cs.started[p.key()] = ids.Child(ev.Seq, 2)
+		if s := cs.suite[ids.Child(ev.Seq, 1)]; s != nil {
+			s.hand = d.handed(ev)
+		}
 	} else {
-		d.starting = nil
+		d.starting, d.handing = nil, nil
 	}
 	if p, ok := ev.Payload.(WorkflowRunsDue); ok {
 		d.release(ev, p)
@@ -350,7 +354,8 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 		d.blocked(ev, t, path)
 		return
 	}
-	plan, unplanned := workflowplan.Of(w, known())
+	context := known()
+	plan, unplanned := workflowplan.Of(w, context)
 	if len(unplanned) > 0 {
 		none(unplanned[0].Reason.Whose(), texts(unplanned)...)
 		return
@@ -366,7 +371,9 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 		none(workflowfile.Twin, "run-refused: "+err.Error())
 		return
 	}
-	d.starting = append(d.starting, eventlog.Draft{Actor: t.actor, Payload: run})
+	draft := eventlog.Draft{Actor: t.actor, Payload: run}
+	d.starting = append(d.starting, draft)
+	d.handing = append(d.handing, handing{draft, &runHand{context: context, file: t.from.Files[path], from: t.from.SHA}})
 }
 
 // inputs is the run's `inputs`, which "is only available in … a workflow triggered by the

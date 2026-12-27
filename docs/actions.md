@@ -34,6 +34,8 @@ Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by i
 
 [The token of a job](#job-tokens), `GITHUB_TOKEN`: a harness gets one for a job that runs, and uses GitHub's APIs, git and the registries with it.
 
+[A job as a runner is handed it](#handing-a-job-to-a-runner): its workflow file and its contexts, for a runner that [really runs the steps](actions-runner.md).
+
 [The reader of workflow files](#reading-a-workflow-file), and [the planner](#planning-a-run-from-a-file), which has GitHub's expressions and matrices and gives a run's jobs.
 
 [Concurrency groups](#concurrency) of runs and jobs, with `max-parallel`: which waits, `pending`, and which is cancelled.
@@ -82,7 +84,7 @@ Each was accepted as recommended on 2026-12-26.
 
 1. Decision 4: should the twin start runs by itself, and by default?
 2. Decision 6: build re-runs on belief, or after sitting C?
-3. Is a separate program that executes workflows against the twin wanted at all? Nothing before slice 4 depends on the answer.
+3. Is a separate program that executes workflows against the twin wanted at all? Nothing before slice 4 depends on the answer. **Answered on 2026-12-28: it is**, and [which one](actions-runner.md) is decided there.
 
 ## Size
 
@@ -624,6 +626,57 @@ sequenceDiagram
 
 **Its rate limit** is [its repository's](rate-limits.md#whose-budget), 1,000 requests an hour (P).
 
+### Handing a job to a runner
+
+Built ([`actions_handoff.go`](../internal/eventlog/prdomain/actions_handoff.go), [`control_job_handoff.go`](../internal/server/control_job_handoff.go)). GitHub gives a runner its job with the steps to run and the contexts worked out, inside its own protocol, as it gives the token. The twin's own way (twin) is `GET /_twin/actions/job?job=292`, for whoever plays a runner, such as [the one beside the twin](actions-runner.md):
+
+```json
+{
+  "job": 292,
+  "key": "release",
+  "name": "release",
+  "status": "queued",
+  "repository": "acme/api",
+  "labels": ["ubuntu-latest"],
+  "timeout_minutes": 360,
+  "continue_on_error": false,
+  "run": { "id": 290, "number": 7, "attempt": 1 },
+  "workflow": {
+    "path": ".github/workflows/release.yml",
+    "sha": "…",
+    "text": "name: Release\non: …"
+  },
+  "contexts": {
+    "github": {
+      "ref": "refs/tags/v1.2.0",
+      "ref_name": "v1.2.0",
+      "ref_type": "tag",
+      "event": { "ref": "refs/tags/v1.2.0" }
+    },
+    "inputs": {},
+    "needs": { "build": { "result": "success", "outputs": { "file": "api.tgz" } } },
+    "matrix": null
+  },
+  "unknown": [
+    "/github/token",
+    "/github/api_url",
+    "/github/event/compare",
+    "/github/event/repository/*",
+    "/strategy"
+  ]
+}
+```
+
+- **The contexts are those the twin [planned the run with](#what-the-twin-knows-of-a-run)**, kept as it started the run, so a runner and the plan can't disagree. Beside them, what only a job has: `github.job`, its ID in the file (P), `github.run_attempt` and `github.triggering_actor`, who asked for this attempt (P), `needs` with each result and the outputs that were told, `matrix`, and `strategy` as the planner has it.
+- **What the twin doesn't know is named, and is never null**: `unknown` has a JSON pointer from `contexts` for each such place, and one that ends in `/*` for every property of a map that isn't in the JSON. A runner that reads one of them in an expression has to refuse it by name. A property that isn't known is left out of the JSON, so `github.event`, which a runner writes to the file at `GITHUB_EVENT_PATH`, lacks members that GitHub's has: the gap is [the payload's](#other-events).
+- **`github.token`** is among them: it is [asked for apart](#job-tokens). So are `api_url` and `graphql_url`, and `server_url` is GitHub's own, `https://github.com`, as the plan had it: a runner that is to reach the twin puts in the address it knows the twin by.
+- **A matrix's values are texts** (twin): the plan keeps them as GitHub writes them, so `matrix.node` of `[18, 20]` is `'20'`. An expression converts it back where it compares it with a number (P).
+- **`strategy` in a job without a matrix** isn't known, as [the planner](#planning-a-run-from-a-file) has it.
+- **The workflow file** is the text of the commit that the run was planned from, with that commit: the test merge's for a pull request. GitHub sends a runner the steps; here a runner reads those of `jobs.<key>` itself, as the twin [doesn't look into them](#what-becomes-of-each-attribute).
+- **It is a read**: no event, at any time of the job's life, and of its run's latest attempt only.
+- **A run that somebody told** with its plan has no contexts, as the file and the trigger were theirs: a 422, by name. So has a job of an attempt that isn't the latest.
+- **A saved log** hands the same: the twin works the contexts out again as it loads.
+
 ### Rules that run jobs
 
 A harness says once at [`/_twin/runners`](runners.md) how jobs go, or in a seed, and a push, a dispatch or a re-run then has its whole run by itself, on the twin's clock. The twin tells of each job what a runner would: a `check_run_updated` as it starts and one as it ends, by `github-actions[bot]`. So everything that reads a run, the checks, the merge gate and webhooks among them, is as if a runner had reported. Without a rule a job stays `queued`, as on GitHub with no runner. The rules are the twin's own; what of GitHub's they meet is labelled where it is described.
@@ -1126,7 +1179,7 @@ By name, before anything is recorded, as elsewhere.
 
 ## Where other things meet it
 
-- **A runner** that is [a rule](#rules-that-run-jobs) needs nothing. One that is a program needs four things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, and somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)). All are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
+- **A runner** that is [a rule](#rules-that-run-jobs) needs nothing. One that is a program needs five things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)), and, if it runs the steps, [the job's contexts](#handing-a-job-to-a-runner). All are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
 - **A Buildkite twin** reaches GitHub as any CI does: it hears `push` and `pull_request`, and reports statuses or an App's checks. It never uses anything on this page. [What the two share](ci-plan.md#the-overlap) is in the engine, and the plan of jobs isn't among it.
 - **The merge queue** lands on the checks of a workflow on `merge_group`, which [runs for each group](#what-a-workflow-file-starts).
 

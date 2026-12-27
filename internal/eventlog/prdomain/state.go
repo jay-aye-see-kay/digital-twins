@@ -32,6 +32,9 @@ type Domain struct {
 	// yet (actions_starts.go), and over those whose last job it ended.
 	starting []eventlog.Draft
 	over     []runningRun
+	// handing is what the twin knows of each run that it starts, for the runner of its jobs
+	// (actions_handoff.go).
+	handing []handing
 	// later are the runs that come later, by the events they are of (actions_held.go).
 	later []heldRuns
 	// onSchedule are the repositories with schedules.

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -105,4 +106,38 @@ func TestCommentAndReviewCommentReactions(t *testing.T) {
 	f.refused(t, http.MethodDelete, world.Bob, del, "", http.StatusForbidden)
 	wantStatus(t, f.send(http.MethodDelete, world.Dana, del, ""), http.StatusNoContent, "")
 	f.refused(t, http.MethodDelete, world.Dana, del, "", http.StatusNotFound)
+}
+
+// TestReactionInLockedConversation (card 352): GitHub's docs say reactions
+// are disabled for all users in a locked conversation, and nothing shows its
+// answer, so making one and taking one back are not implemented, by name,
+// for a reader and for someone with write, on the issue, its comment and a
+// pull request's review comment. The lists still read.
+func TestReactionInLockedConversation(t *testing.T) {
+	f := newBase(t)
+	c := f.send(http.MethodPost, world.Bob, "/repos/acme/api/issues/14/comments", `{"body":"React here"}`).object(t)
+	cp := fmt.Sprintf("/repos/acme/api/issues/comments/%v", c["id"])
+	mine := f.send(http.MethodPost, world.Erin, "/repos/acme/api/issues/14/reactions", `{"content":"+1"}`).object(t)
+	items := f.get(world.Bob, "/repos/acme/api/pulls/3/comments").list(t)
+	rp := fmt.Sprintf("/repos/acme/api/pulls/comments/%v", items[0]["id"])
+	for _, n := range []string{"14", "3"} {
+		wantStatus(t, f.send(http.MethodPut, world.Owner, "/repos/acme/api/issues/"+n+"/lock", ""), http.StatusNoContent, "")
+	}
+	const want = "not implemented: GitHub's answer to a reaction made or taken back in a locked conversation (GitHub's docs: reactions are disabled there for all users)"
+	twintest.WantNothingAppended(t, f.tw, func() {
+		for _, who := range []string{world.Erin, world.Alice, world.Owner} {
+			for _, path := range []string{"/repos/acme/api/issues/14/reactions", cp + "/reactions", "/repos/acme/api/issues/3/reactions", rp + "/reactions"} {
+				r := f.send(http.MethodPost, who, path, `{"content":"+1"}`)
+				wantStatus(t, r, http.StatusNotImplemented, want)
+			}
+		}
+		r := f.send(http.MethodDelete, world.Erin, fmt.Sprintf("/repos/acme/api/issues/14/reactions/%v", mine["id"]), "")
+		wantStatus(t, r, http.StatusNotImplemented, want)
+	})
+	if got := f.get(world.Erin, "/repos/acme/api/issues/14/reactions").list(t); len(got) != 1 {
+		t.Errorf("a locked issue's reactions: %d", len(got))
+	}
+	// Unlocked, it takes them again.
+	wantStatus(t, f.send(http.MethodDelete, world.Owner, "/repos/acme/api/issues/14/lock", ""), http.StatusNoContent, "")
+	wantStatus(t, f.send(http.MethodPost, world.Erin, "/repos/acme/api/issues/14/reactions", `{"content":"eyes"}`), http.StatusCreated, "")
 }

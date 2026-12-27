@@ -170,7 +170,7 @@ In `resolver_pr_viewer.go`, believed throughout: no capture selects one of these
 | `PullRequest.viewerCanUpdate`, `viewerCannotUpdateReasons` | the author or write |  |
 | `viewerCanClose` / `viewerCanReopen` | the author or write, open / closed and not merged, its head branch not deleted and present, no other open pull request on the same branches | reopening a head in a fork |
 | `viewerCanLabel`, `viewerCanAssign` | triage |  |
-| `viewerCanReact` (all four types) | signed in; a published review or comment | a locked conversation for a viewer without write (the twin's reaction write ignores the lock) |
+| `viewerCanReact` (all four types) | signed in; a published review or comment; not in a locked conversation, whoever asks ([documented](domain-issues.md#assignees-and-reactions)) |  |
 | `viewerCanSubscribe` | signed in, not an App |  |
 | `viewerCanEnableAutoMerge` | the mutation would, with some method the repository and the rule allow; false once enabled (inferred) | where the mutation's answer isn't known, `includeStack` |
 | `viewerCanDisableAutoMerge` | the author or write, while it is enabled on an open pull request | `includeStack` |

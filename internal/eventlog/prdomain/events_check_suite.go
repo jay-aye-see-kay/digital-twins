@@ -145,6 +145,8 @@ type checkSuite struct {
 	// What comes next of it by itself (checkState.runChanged), nil for nothing.
 	next runStep
 	due  runDeadline
+	// hand is what the twin knew of the run as it started it, nil for one that somebody told.
+	hand *runHand
 }
 
 // state is the status and the conclusion of the workflow run it is, given its jobs.
