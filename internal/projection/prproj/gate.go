@@ -3,6 +3,7 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -426,6 +427,10 @@ func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now 
 		older              bool
 		workflow           string // of a workflow run's job
 	}
+	events, err := json.Marshal(prdomain.EventsOfChecks())
+	if err != nil {
+		return nil, fmt.Errorf("events of checks: %w", err)
+	}
 	runs, err := queryAll(ctx, q, func(rows *sql.Rows) (run, error) {
 		var x run
 		return x, scanErr(rows.Scan(&x.suite, &x.name, &x.status, &x.conclusion, &x.slug, &x.older, &x.workflow))
@@ -434,9 +439,9 @@ func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now 
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'stale' ELSE c.conclusion END,
 			a.slug,
 			c.job IS NOT NULL AND c.suite_id NOT IN (SELECT max(s.id) FROM check_suites s JOIN workflow_runs wr ON wr.suite_id = s.id
-				WHERE s.repo_id = ?2 AND s.head_sha = ?3 GROUP BY wr.workflow_id),
+				WHERE s.repo_id = ?2 AND s.head_sha = ?3 AND wr.event IN (SELECT value FROM json_each(?4)) GROUP BY wr.workflow_id),
 			CASE WHEN c.job IS NOT NULL THEN COALESCE((SELECT w.path FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.suite_id = c.suite_id), '') ELSE '' END
-		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 AND c.superseded = 0 ORDER BY c.id DESC`, now, repoID, sha)
+		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 AND c.superseded = 0 ORDER BY c.id DESC`, now, repoID, sha, string(events))
 	if err != nil {
 		return nil, err
 	}

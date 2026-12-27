@@ -113,6 +113,12 @@ func (t *Twin) MayPublish(user, name string) error {
 	return t.rules.MayPublish(user, name) //nolint:wrapcheck // the domain's own, for the API to say
 }
 
+// MayChange is the first question that the log asks of a dist-tag and of a deprecation
+// (pkgdomain.Domain.MayChange), likewise.
+func (t *Twin) MayChange(user, name string) error {
+	return t.rules.MayChange(user, name) //nolint:wrapcheck // the domain's own, for the API to say
+}
+
 // Similar is the package that a new one's name is too like (pkgdomain.Domain.Similar), or
 // "". Only use it inside Exclusive.
 func (t *Twin) Similar(name string) string {

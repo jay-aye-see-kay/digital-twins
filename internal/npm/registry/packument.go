@@ -29,8 +29,11 @@ const maxHeld = 256 << 20
 
 // Members of a packument, and of a publish.
 const (
+	idKey    = "_id"
 	nameKey  = "name"
+	revKey   = "_rev"
 	distTags = "dist-tags"
+	versions = "versions"
 )
 
 // varies is every packument's and every version's Vary.
@@ -233,7 +236,7 @@ func (d *document) around(p pkgproj.Package, tags []pkgproj.Tag, maintainers jso
 	var err error
 	if d.head[full], d.tail[full], err = split(
 		npmdoc.Object{
-			{Key: "_id", Value: p.Name}, {Key: "_rev", Value: strconv.FormatInt(p.Changes, 10) + "-" + p.Hash}, {Key: nameKey, Value: p.Name},
+			{Key: idKey, Value: p.Name}, {Key: revKey, Value: strconv.FormatInt(p.Changes, 10) + "-" + p.Hash}, {Key: nameKey, Value: p.Name},
 			{Key: distTags, Value: tagged(tags)},
 		},
 		slices.Concat(npmdoc.Object{{Key: "time", Value: times}}, about, npmdoc.Object{
@@ -257,7 +260,7 @@ const (
 
 // split is a JSON object with versions in the middle of it, in two.
 func split(before, after npmdoc.Object) (head, tail string, err error) {
-	b, err := npmdoc.Encode(append(before, npmdoc.Member{Key: "versions", Value: npmdoc.Object{}}))
+	b, err := npmdoc.Encode(append(before, npmdoc.Member{Key: versions, Value: npmdoc.Object{}}))
 	if err != nil {
 		return "", "", err //nolint:wrapcheck // it says what it is
 	}

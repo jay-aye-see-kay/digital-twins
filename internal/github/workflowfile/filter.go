@@ -18,10 +18,12 @@ var ErrPattern = errors.New("pattern-unclear")
 
 // Event names the ones that the twin starts runs for.
 const (
-	EventPush       = "push"
-	EventPull       = eventPull
-	EventPullTarget = eventPullTarget
-	EventMergeGroup = "merge_group"
+	EventPush         = "push"
+	EventDispatch     = eventDispatch
+	EventRepoDispatch = eventRepoDispatch
+	EventPull         = eventPull
+	EventPullTarget   = eventPullTarget
+	EventMergeGroup   = "merge_group"
 )
 
 // HasType says that the trigger is for an activity of its event. One that names none is for

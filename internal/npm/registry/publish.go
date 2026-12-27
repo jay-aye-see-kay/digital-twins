@@ -26,38 +26,59 @@ import (
 // goes round it.
 const maxRest = pkgdomain.MaxManifest + 64<<10
 
+// maxPackument is the most of a body with no tarball in it: a whole packument, sent back.
+// It is the twin's own. A package of a thousand versions may have 20 MB.
+const maxPackument = 256 << 20
+
+// publish is a PUT of a package, which is a publish, or a deprecation if there is no
+// tarball in it (deprecate.go). Which it is shows once all of it has come, so what is
+// refused before that is what neither may.
 func (h *Handler) publish(w http.ResponseWriter, r *request) {
 	h.origin.Run(w, r.Request, func(held *http.Request) (answer, error) {
-		refused, err := h.enter(&request{Request: held, Match: r.Match})
+		req := &request{Request: held, Match: r.Match}
+		refused, err := h.enter(req, either)
 		if err != nil {
 			return nil, err
 		}
 		if refused != nil {
 			return drained(refused), nil
 		}
+		unpublishable, err := h.enter(req, publishing)
+		if err != nil {
+			return nil, err
+		}
 		store, err := h.twin.Blobs()
 		if err != nil {
 			return nil, fmt.Errorf("npm publish: %w", err)
 		}
 		return func(w http.ResponseWriter, body *http.Request) {
-			p, bad := h.read(body.Body, store, r)
+			c, bad := h.read(body.Body, store, r, unpublishable)
 			_, _ = io.Copy(io.Discard, body.Body)                            // what a refusal left of it
 			h.origin.Run(w, body, func(held *http.Request) (answer, error) { //nolint:contextcheck // the request has it
 				req := &request{Request: held, Match: r.Match}
-				if refused, err := h.enter(req); err != nil || refused != nil {
+				to := publishing
+				if c.packument != nil {
+					to = changing
+				}
+				if refused, err := h.enter(req, to); err != nil || refused != nil {
 					return refused, err
 				}
 				if bad != nil {
 					return bad()
 				}
-				if err := h.twin.Append(req.token.User, p); err != nil {
-					return h.refusal(err, p)
+				if c.packument != nil {
+					return h.deprecate(req, c.packument)
 				}
-				return says(http.StatusOK, `{"success":true}`), nil
+				if err := h.twin.Append(req.token.User, c.version); err != nil {
+					return h.refusal(err, subject{name: c.version.Package, version: c.version.Version})
+				}
+				return says(http.StatusOK, succeeded), nil
 			})
 		}, nil
 	})
 }
+
+const succeeded = `{"success":true}` // [A]
 
 // drained is an answer that is given once all of the request's body has come: npm's client
 // sends a whole publish before it looks for one.
@@ -68,36 +89,50 @@ func drained(a answer) answer {
 	}
 }
 
-// enter is whether a request may publish to its package, whatever it publishes: nil for
-// yes. Its token is the caller's from then on.
-func (h *Handler) enter(r *request) (answer, error) {
+// act is what somebody would do to a package.
+type act int
+
+const (
+	either     act = iota // publishing or changing, as isn't known yet
+	publishing            // a version
+	changing              // its dist-tags, or what is deprecated
+)
+
+// enter is whether a request may do something to its package, whatever else it says: nil
+// for yes. Its token is the caller's from then on.
+func (h *Handler) enter(r *request, to act) (answer, error) {
 	if refused, err := h.admit(r); err != nil || refused != nil {
 		return refused, err
 	}
-	name := r.Params["package"]
-	if err := h.twin.MayPublish(r.token.User, name); err != nil {
-		return h.refusal(err, pkgdomain.VersionPublished{Package: name})
+	name, may := r.Params["package"], h.twin.MayPublish
+	if to == changing {
+		may = h.twin.MayChange
+	}
+	if err := may(r.token.User, name); err != nil {
+		return h.refusal(err, subject{name: name, tag: r.Params["tag"]})
 	}
 	n, _ := npmdoc.ParseName(name)
 	over := r.token.Over(n)
 	switch {
-	case over == orgdomain.StageOnly:
-		return wrong(http.StatusForbidden, msgStageOnly)
-	case over != orgdomain.ReadWrite:
+	case over != orgdomain.ReadWrite && over != orgdomain.StageOnly:
 		return wrong(http.StatusForbidden, msgToken)
-	case r.token.Bypass2FA:
+	case to == either:
+		return nil, nil //nolint:nilnil // no refusal
+	case to == publishing && over == orgdomain.StageOnly: // it may do the rest [D1]
+		return wrong(http.StatusForbidden, msgStageOnly)
+	case r.token.Bypass2FA, to == changing && r.token.TwoFactor != orgdomain.AuthAndWrites: // [D8] [C]
 		return nil, nil //nolint:nilnil // no refusal
 	case r.token.TwoFactor == orgdomain.NoTwoFactor:
 		return wrong(http.StatusForbidden, msgTwoFactor)
 	case r.Header.Get("Npm-Otp") != "":
-		return notImplemented(r.Operation, "a one-time password (npm-otp): publish with a token that has bypass_2fa"), nil
+		return notImplemented(r.Operation, "a one-time password (npm-otp): use a token that has bypass_2fa"), nil
 	}
 	a, err := wrong(http.StatusUnauthorized, msgOTP)
 	return with(http.Header{"Www-Authenticate": {"OTP"}}, a), err
 }
 
-// The words of a publish's refusals. Which are npm's, and who says so: docs/npm.md, "What
-// a publish is refused with".
+// The words of refusals. Which are npm's, and who says so: docs/npm.md, "What a publish is
+// refused with", "Dist-tags" and "Deprecating".
 const (
 	msgStageOnly  = "E_STAGE_REQUIRED: this token can't publish a version directly. Run npm stage publish, and have the version approved." // the code [A]; the rest (twin)
 	msgToken      = "You may not perform that action with these credentials."                                                              //nolint:gosec // G101: words, and no credential
@@ -110,6 +145,9 @@ const (
 	msgPublished  = "You cannot publish over the previously published versions: %s."
 	msgSimilar    = "Package name too similar to existing package %s"
 	msgUnscoped   = "Can't restrict access to unscoped packages."
+	msgLatest     = `must have a "latest" dist-tag`
+	msgNoVersion  = "tag points to invalid version: %s"
+	msgUnchanged  = "Unprocessable Entity"
 )
 
 // wrong is a refusal in the shape that npm's has: its client reads error.
@@ -117,9 +155,15 @@ func wrong(status int, words string) (answer, error) {
 	return saysJSON(status, npmdoc.Object{{Key: "error", Value: words}})
 }
 
+// subject is what a refusal is of: a package, and a version or a dist-tag of it.
+type subject struct{ name, version, tag string }
+
 // refusal is how npm says what a domain refused, the one place that does. What is nobody's
 // refusal is the twin's own failure.
-func (h *Handler) refusal(err error, p pkgdomain.VersionPublished) (answer, error) {
+func (h *Handler) refusal(err error, of subject) (answer, error) {
+	if of.tag != "" && errors.Is(err, pkgdomain.ErrUnseen) { // as the list of them has it (O020)
+		return says(http.StatusNotFound, notFoundText), nil
+	}
 	for _, r := range []struct {
 		is     error
 		status int
@@ -127,10 +171,13 @@ func (h *Handler) refusal(err error, p pkgdomain.VersionPublished) (answer, erro
 	}{
 		{pkgdomain.ErrUnseen, http.StatusNotFound, "Not found"},
 		{pkgdomain.ErrScope, http.StatusNotFound, msgScope},
-		{pkgdomain.ErrPermission, http.StatusForbidden, fmt.Sprintf(msgPermission, p.Package)},
+		{pkgdomain.ErrPermission, http.StatusForbidden, fmt.Sprintf(msgPermission, of.name)},
 		{pkgdomain.ErrPlan, http.StatusPaymentRequired, msgPlan},
-		{pkgdomain.ErrPublished, http.StatusForbidden, fmt.Sprintf(msgPublished, p.Version)},
+		{pkgdomain.ErrPublished, http.StatusForbidden, fmt.Sprintf(msgPublished, of.version)},
 		{pkgdomain.ErrUnscoped, http.StatusBadRequest, msgUnscoped},
+		{pkgdomain.ErrLatest, http.StatusBadRequest, msgLatest},
+		{pkgdomain.ErrNoVersion, http.StatusBadRequest, fmt.Sprintf(msgNoVersion, of.tag)},
+		{pkgdomain.ErrUnchanged, http.StatusUnprocessableEntity, msgUnchanged},
 		{pkgdomain.ErrTooLarge, http.StatusRequestEntityTooLarge, msgTooLarge},
 	} {
 		if errors.Is(err, r.is) {
@@ -139,7 +186,7 @@ func (h *Handler) refusal(err error, p pkgdomain.VersionPublished) (answer, erro
 	}
 	switch {
 	case errors.Is(err, pkgdomain.ErrSimilar):
-		return wrong(http.StatusForbidden, fmt.Sprintf(msgSimilar, h.twin.Similar(p.Package)))
+		return wrong(http.StatusForbidden, fmt.Sprintf(msgSimilar, h.twin.Similar(of.name)))
 	case errors.Is(err, pkgdomain.ErrNotImplemented):
 		return wrong(http.StatusNotImplemented, "not implemented: publish: "+err.Error())
 	case errors.Is(err, eventlog.ErrInvalid): // a name, a version, a tag, a manifest or a tarball: words of the twin's
@@ -161,11 +208,18 @@ func invalid(format string, args ...any) badBody {
 	return bad(http.StatusBadRequest, "Bad Request: "+format, args...)
 }
 
-// read reads the body of a publish, and stores its tarball. What it refuses leaves nothing
-// in the store. It takes as long as the client does, so it isn't called holding the twin.
-func (h *Handler) read(body io.Reader, store *blob.Store, r *request) (pkgdomain.VersionPublished, badBody) {
-	none := pkgdomain.VersionPublished{}
-	doc, refused := npmdoc.Read(body, store, npmdoc.Limits{Attachments: 1, Attachment: pkgdomain.MaxTarball, Rest: maxRest, Text: npmdoc.Provenance})
+// content is what a body has: a version, or a packument with no tarball beside it.
+type content struct {
+	version   pkgdomain.VersionPublished
+	packument *npmdoc.Document
+}
+
+// read reads a body, and stores its tarball, unless the caller can't publish one. What it
+// refuses leaves nothing in the store. It takes as long as the client does, so it isn't
+// called holding the twin.
+func (h *Handler) read(body io.Reader, store *blob.Store, r *request, unpublishable answer) (content, badBody) {
+	none := content{}
+	doc, refused := npmdoc.Read(body, store, npmdoc.Limits{Attachments: 1, Attachment: pkgdomain.MaxTarball, Rest: maxPackument, Text: npmdoc.Provenance})
 	if refused != nil {
 		return none, unreadable(*refused, r)
 	}
@@ -174,14 +228,23 @@ func (h *Handler) read(body io.Reader, store *blob.Store, r *request) (pkgdomain
 		return func() (answer, error) { return notImplemented(r.Operation, what), nil }
 	}
 	if len(doc.Attachments) == 0 || !doc.Attachments[0].HasData() {
-		if doc.Members["users"] != nil && doc.Members["versions"] == nil {
+		switch {
+		case doc.Members[versions] != nil:
+			return content{packument: doc}, nil
+		case doc.Members["users"] != nil:
 			return none, unserved("a star")
 		}
-		return none, unserved("a packument with no tarball, as npm deprecate sends")
+		return none, invalid("it has no versions")
+	}
+	if unpublishable != nil {
+		return none, func() (answer, error) { return unpublishable, nil }
 	}
 	tarball := doc.Attachments[0]
 	if len(doc.Attachments) > 1 || npmdoc.Provenance(tarball.Name) {
 		return none, unserved(withProvenance)
+	}
+	if rest(doc) > maxRest {
+		return none, bad(http.StatusRequestEntityTooLarge, "%s", msgTooLarge)
 	}
 	p, wrong := published(doc, r.Params["package"])
 	if wrong != nil {
@@ -198,7 +261,16 @@ func (h *Handler) read(body io.Reader, store *blob.Store, r *request) (pkgdomain
 	if _, err := h.twin.Tarballs().Read(p.Tarball); err != nil && !errors.Is(err, eventlog.ErrInvalid) {
 		return none, failed(err)
 	}
-	return p, nil
+	return content{version: p}, nil
+}
+
+// rest is how large a document is without its attachments.
+func rest(doc *npmdoc.Document) int {
+	n := 0
+	for key, value := range doc.Members {
+		n += len(key) + len(value)
+	}
+	return n
 }
 
 const withProvenance = "a publish with provenance"
@@ -211,16 +283,16 @@ func failed(err error) badBody {
 // published is the event of a document, but for its tarball.
 func published(doc *npmdoc.Document, to string) (pkgdomain.VersionPublished, badBody) {
 	var (
-		p        pkgdomain.VersionPublished
-		name     string
-		access   *pkgdomain.Access
-		versions map[string]json.RawMessage
-		tags     map[string]string
+		p      pkgdomain.VersionPublished
+		name   string
+		access *pkgdomain.Access
+		all    map[string]json.RawMessage
+		tags   map[string]string
 	)
 	for _, m := range []struct {
 		key  string
 		into any
-	}{{nameKey, &name}, {"versions", &versions}, {distTags, &tags}, {"access", &access}} {
+	}{{nameKey, &name}, {versions, &all}, {distTags, &tags}, {"access", &access}} {
 		if refused := doc.Member(m.key, m.into); refused != nil {
 			return p, invalid("its %s: %v", refused.Member, refused.Err)
 		}
@@ -228,11 +300,11 @@ func published(doc *npmdoc.Document, to string) (pkgdomain.VersionPublished, bad
 	switch {
 	case name != to:
 		return p, invalid("it is of %q, and was sent to %s", name, to)
-	case len(versions) != 1:
-		return p, invalid("a publish is of one version, and this has %d", len(versions))
+	case len(all) != 1:
+		return p, invalid("a publish is of one version, and this has %d", len(all))
 	}
 	p.Package = name
-	for p.Version, p.Manifest = range versions { // the one
+	for p.Version, p.Manifest = range all { // the one
 	}
 	for _, tag := range slices.Sorted(maps.Keys(tags)) {
 		if tags[tag] != p.Version { // "must be the version being uploaded" [A]

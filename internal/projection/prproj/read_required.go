@@ -3,9 +3,11 @@ package prproj
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
@@ -58,4 +60,17 @@ func (r RequiredChecks) HasRun(run CheckRun) bool {
 		}
 	}
 	return false
+}
+
+// MeetsRequired says whether a run, that the viewer has read, can meet a required check at
+// all: not the job of a workflow run for an event whose checks aren't evaluated for a pull
+// request, as one that was dispatched (prdomain.EventsOfChecks). One of an older run can, by
+// its name: the merge gate reads the newest alone (believed, A36).
+func (r *Reader) MeetsRequired(ctx context.Context, v Viewer, run CheckRun) (bool, error) {
+	e, err := r.checkEnv(ctx, v, run.RepoID)
+	if err != nil {
+		return false, err
+	}
+	events, err := queryAll(ctx, e.db, scanOne[string], `SELECT wr.event FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ? AND c.job IS NOT NULL`, run.ID)
+	return len(events) == 0 || slices.Contains(prdomain.EventsOfChecks(), events[0]), err
 }

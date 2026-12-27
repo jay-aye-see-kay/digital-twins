@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -136,4 +137,77 @@ func rerunsWithGh(g *ghViewer, id string, in func(...string) []string, latest fu
 	latest("queued")
 	attempt(4)
 	ghCase{args: in("run", "cancel", id, "--force")}.verify(g)
+}
+
+// TestConsumerDispatchesWithGh drives the real CLI against a local twin: `gh workflow run`
+// starts a workflow by its name, its file and its ID, with fields and with JSON, on the
+// default branch and on another, and prints where the run is; and says why it can't.
+//
+// Source: https://cli.github.com/manual/gh_workflow_run. Nothing is captured.
+func TestConsumerDispatchesWithGh(t *testing.T) { //nolint:funlen // one repository, command by command
+	t.Parallel()
+	gh, git := ghTools(t)
+	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "manual")
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the twin: %v\n%s", err, stderr)
+		}
+	})
+	issueGhTokens(t, addr)
+	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
+	const file = `name: Greet
+run-name: ${{ inputs.greeting }}, ${{ inputs.name }}${{ inputs.loud && '!' || '' }}
+on:
+  workflow_dispatch:
+    inputs:
+      name: {required: true}
+      greeting: {type: choice, options: [hello, bye], default: hello}
+      loud: {type: boolean}
+jobs: {greet: {runs-on: ubuntu-latest, steps: [{run: make}]}}
+`
+	for path, text := range map[string]string{"greet.yml": file, "push.yml": "name: Push\non: push\njobs: {a: {runs-on: x, steps: [{run: a}]}}\n"} {
+		g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"owen","type":"file_committed","payload":{"repo":%q,"branch":"main","path":%q,"message":"Add","content_base64":%q}}`,
+			world.RepoAPI, ".github/workflows/"+path, base64.StdEncoding.EncodeToString([]byte(text))))
+	}
+	var main struct{ Object struct{ SHA string } }
+	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
+	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"ref_created","payload":{"repo":%q,"ref":"refs/heads/greetings","sha":%q}}`, world.RepoAPI, main.Object.SHA))
+	var workflow struct{ ID int64 }
+	g.restJSON("/repos/"+world.RepoAPI+"/actions/workflows/greet.yml", &workflow)
+	g.stdin = `{"name":"json","greeting":"bye","loud":"true"}` // for --json, which reads it
+	in := func(args ...string) []string {
+		return append(append([]string{"workflow", "run"}, args...), "-R", world.RepoAPI)
+	}
+	for _, c := range []struct {
+		args          []string
+		title, branch string
+	}{
+		{[]string{"Greet", "-f", "name=mona"}, "hello, mona", "main"},
+		{[]string{"greet.yml", "-f", "name=mona", "-F", "greeting=bye", "-f", "loud=true"}, "bye, mona!", "main"},
+		{[]string{"greet.yml", "--json"}, "bye, json!", "main"},
+		{[]string{strconv.FormatInt(workflow.ID, 10), "-f", "name=hubot", "--ref", "greetings"}, "hello, hubot", "greetings"},
+	} {
+		ghCase{args: in(c.args...), check: func(g *ghViewer, out string) {
+			ghCase{args: []string{"run", "list", "-R", world.RepoAPI, "--limit", "1", "--json", "databaseId,displayTitle,event,headBranch,status,url,workflowName"}, check: func(g *ghViewer, list string) {
+				got := decode[[]struct {
+					DatabaseID                                                 int64
+					DisplayTitle, Event, HeadBranch, Status, URL, WorkflowName string
+				}](g, list)[0]
+				if got.DisplayTitle != c.title || got.HeadBranch != c.branch || got.Event != "workflow_dispatch" || got.Status != "queued" || got.WorkflowName != "Greet" {
+					g.t.Errorf("gh workflow run %v started %+v", c.args, got)
+				}
+				if url := strings.TrimSpace(out); url != got.URL {
+					g.t.Errorf("gh workflow run %v prints %q, and the run is at %s", c.args, url, got.URL)
+				}
+			}}.verify(g)
+		}}.verify(g)
+	}
+	ghCase{args: in("greet.yml"), fails: "Required input 'name' not provided"}.verify(g)
+	ghCase{args: in("greet.yml", "-f", "name=x", "-f", "nam=x"), fails: `Unexpected inputs provided: ["nam"]`}.verify(g)
+	ghCase{args: in("greet.yml", "-f", "name=x", "--ref", "nope"), fails: "No ref found for: nope"}.verify(g)
+	ghCase{args: in("push.yml"), fails: "Workflow does not have 'workflow_dispatch' trigger"}.verify(g)
+	ghCase{args: in("none.yml"), fails: "workflow none.yml not found on the default branch"}.verify(g)
+	ghCase{args: []string{"workflow", "disable", "greet.yml", "-R", world.RepoAPI}}.verify(g)
+	ghCase{args: in("Greet", "-f", "name=x"), fails: "could not find any workflows named Greet"}.verify(g)
+	ghCase{args: in("greet.yml", "-f", "name=x"), fails: "Cannot trigger a 'workflow_dispatch' on a disabled workflow"}.verify(g)
 }

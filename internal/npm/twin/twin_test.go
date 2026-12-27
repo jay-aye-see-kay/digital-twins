@@ -82,6 +82,8 @@ func everyEvent(t *testing.T) []byte {
 		Downloads("@acme/web", "2026-01-01", 400, story.Daily(1200).Weekends(0.3).Growing(1.5).Noise(1)).
 		Do(orgdomain.Anonymous, countdomain.TarballDownloaded{Package: "@acme/web", Version: "1.0.0"}).
 		Do("dan", countdomain.TarballDownloaded{Package: "@acme/web", Version: "1.0.0"})
+	w.Tag("dan", "@dans/web", "old", "1.0.0-rc.1").Tag("dan", "@dans/web", "old", "1.0.0").Untag("dan", "@dans/web", "next").
+		Deprecate("dan", "@dans/web", "<&> é", "1.0.0", "1.0.0-rc.1").Deprecate("dan", "@dans/web", "", "1.0.0")
 	seed, err := w.JSONL()
 	if err != nil {
 		t.Fatal(err)
@@ -195,14 +197,22 @@ func TestASavedLogLoads(t *testing.T) { //nolint:funlen // a case for each event
 			who, other := []string{"alice", "bob"}[r.IntN(2)], []string{"bob", "carol"}[r.IntN(2)]
 			team := []string{"web", "docs"}[r.IntN(2)]
 			role := []orgdomain.Role{orgdomain.Owner, orgdomain.Admin, orgdomain.Developer}[r.IntN(3)]
-			switch r.IntN(20) {
-			case 16, 17:
-				return []string{who, orgdomain.Anonymous, "carol"}[r.IntN(3)], countdomain.TarballDownloaded{Package: "@acme/web", Version: "1.0." + strconv.Itoa(r.IntN(3))}
+			name := []string{"@acme/web", "web"}[r.IntN(2)]
+			version := "1.0." + strconv.Itoa(r.IntN(3))
+			switch r.IntN(23) {
+			case 16:
+				return who, pkgdomain.DistTagSet{Package: name, Tag: []string{"next", "latest"}[r.IntN(2)], Version: version}
+			case 17:
+				return who, pkgdomain.DistTagRemoved{Package: name, Tag: "next"}
 			case 18:
+				return who, pkgdomain.VersionsDeprecated{Package: name, Versions: map[string]string{version: []string{"", "old", "<&>"}[r.IntN(3)]}}
+			case 19, 20:
+				return []string{who, orgdomain.Anonymous, "carol"}[r.IntN(3)], countdomain.TarballDownloaded{Package: "@acme/web", Version: "1.0." + strconv.Itoa(r.IntN(3))}
+			case 21:
 				return eventlog.HarnessActor, countdomain.DownloadsCounted{
 					Package: "@acme/web", From: "2026-01-01", Days: []int64{int64(r.IntN(9)), 5}, Versions: countdomain.Shares{"1.0.0": 2, "1.0." + strconv.Itoa(r.IntN(3)): 1},
 				}
-			case 19:
+			case 22:
 				return eventlog.HarnessActor, countdomain.ConsistencySet{DownloadsDelay: new(int64(r.IntN(3) * 3600))}
 			case 12, 13, 14:
 				p := npmpack.Package{Name: []string{"@acme/web", "@carol/web", "web", "w-e-b"}[r.IntN(4)], Version: "1.0." + strconv.Itoa(r.IntN(3))}

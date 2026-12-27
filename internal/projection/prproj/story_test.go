@@ -110,6 +110,7 @@ func tellStory(step time.Duration) *story.World { //nolint:funlen // one story, 
 	tellCheckSuites(tellCheckRuns(acme, api, scratch), api)
 	tellWorkflowRuns(api, scratch)
 	scratch.Delete()
+	tellDispatches(w, acme)
 	return w
 }
 
@@ -494,4 +495,24 @@ func tellArtifacts(api *story.RepoRef) {
 	reports.Job("build").Artifacts(told("<one/>"), prdomain.JobArtifact{Name: "site", Files: map[string]string{"a/index.html": "a", "b": ""}}).Fails()
 	reports.Rerun("alice").Job("build").Artifacts(told("<two/>")).Succeeds()
 	reports.DeleteArtifact("alice", "report")
+}
+
+// tellDispatches has a workflow run by hand on a pull request's head whose base requires its
+// job, before and after the pull request's own run, and by an event of somebody's own (card
+// 338): the oracle asks the domain and the projection which of them the gate reads.
+func tellDispatches(w *story.World, acme *story.Org) {
+	acme.Repo("by-hand").AutoInit()
+	w.Wait(orgdomain.SetupTime)
+	repo := w.Repo("acme/by-hand").By("alice")
+	const text = "name: Hand\non: {pull_request: , repository_dispatch: , workflow_dispatch: {inputs: {n: {type: number, default: 1}}}}\njobs: {build: {runs-on: x, steps: [{run: make}]}}\n"
+	repo.Branch("main").Push(story.Commit("Add a workflow").File(".github/workflows/hand.yml", text))
+	repo.RequireChecks("main", false, prdomain.RequiredCheck{Context: "build"})
+	repo.Branch("topic").From("main").Push(story.Commit("Change").File("x.txt", "x\n"))
+	hand := repo.Workflow(".github/workflows/hand.yml", "Hand")
+	hand.Dispatch("refs/heads/topic", nil).Job("build").Starts().Succeeds()
+	repo.OpenPR("alice", "Change").Head("topic")
+	hand.Dispatch("refs/heads/topic", map[string]string{"n": "2"}).Job("build").Starts().Succeeds()
+	hand.Started(repo.RefSHA("topic"), "pull_request").Job("build").Starts().Succeeds()
+	hand.Dispatch("refs/heads/topic", nil).Job("build").Starts().Fails()
+	w.Do("alice", prdomain.RepositoryDispatched{Repo: "acme/by-hand", Type: "nightly", ClientPayload: []byte(`{"deep":{"n":1}}`)})
 }

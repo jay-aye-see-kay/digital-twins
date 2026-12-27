@@ -206,6 +206,13 @@ func BenchmarkPackument(b *testing.B) {
 	short := f.ask(http.MethodGet, "/web", "Accept", shortForm)
 	b.Logf("%d bytes, and %d for an install", len(full.raw), len(short.raw))
 	version := 0
+	// say sends the package back as npm's client does, as it was but for a member of those
+	// versions whose number has a beginning.
+	say := func(number string) int {
+		version++
+		at := `"version":"` + number
+		return f.send(http.MethodPut, "/web", "Bearer alice-ci", strings.ReplaceAll(full.raw, at, fmt.Sprintf(`"deprecated":"%d",`, version)+at)).status
+	}
 	for _, c := range []struct {
 		name string
 		do   func() int
@@ -226,6 +233,13 @@ func BenchmarkPackument(b *testing.B) {
 			f.ask(http.MethodHead, "/web")
 			return got.status
 		}},
+		{"move a tag and HEAD", func() int {
+			version++
+			f.send(http.MethodPut, tagsOf("web")+"/next", "Bearer alice-ci", fmt.Sprintf(`"1.0.%d"`, version%1000))
+			return f.ask(http.MethodHead, "/web").status
+		}},
+		{"deprecate one", func() int { return say("1.0.500") }},
+		{"deprecate all", func() int { return say("1.0.") }},
 	} {
 		b.Run(c.name, func(b *testing.B) {
 			for b.Loop() {

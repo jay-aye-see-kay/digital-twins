@@ -5,6 +5,10 @@ type ActionsCancelWorkflowRunRes interface {
 	actionsCancelWorkflowRunRes()
 }
 
+type ActionsCreateWorkflowDispatchRes interface {
+	actionsCreateWorkflowDispatchRes()
+}
+
 type ActionsDeleteWorkflowRunLogsRes interface {
 	actionsDeleteWorkflowRunLogsRes()
 }
@@ -759,6 +763,10 @@ type ReposCompareCommitsRes interface {
 
 type ReposCreateCommitSignatureProtectionRes interface {
 	reposCreateCommitSignatureProtectionRes()
+}
+
+type ReposCreateDispatchEventRes interface {
+	reposCreateDispatchEventRes()
 }
 
 type ReposCreateForAuthenticatedUserRes interface {

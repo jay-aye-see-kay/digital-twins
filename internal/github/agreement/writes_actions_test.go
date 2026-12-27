@@ -149,6 +149,30 @@ func TestActionsRerunsReadBackAcrossAPIs(t *testing.T) {
 	}
 }
 
+// TestDispatchesReadBackAcrossAPIs (card 338): the run that each of the two dispatches starts
+// reads the same in both APIs, in each REST version.
+func TestDispatchesReadBackAcrossAPIs(t *testing.T) {
+	t.Parallel()
+	w := newActionsWriter(t)
+	// on: [workflow_dispatch, repository_dispatch], with one job.
+	w.en.appendEvents(fmt.Sprintf(`{"actor":"owen","type":"file_committed","payload":{"repo":%q,"branch":"main","path":".github/workflows/hand.yml","message":"By hand","content_base64":"b246IFt3b3JrZmxvd19kaXNwYXRjaCwgcmVwb3NpdG9yeV9kaXNwYXRjaF0Kam9iczoge2E6IHtydW5zLW9uOiB4LCBzdGVwczogW3tydW46IGF9XX19Cg=="}}`, world.RepoAPI))
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		for path, sent := range map[string]struct {
+			body string
+			want int
+		}{
+			"/actions/workflows/hand.yml/dispatches": {`{"ref":"main","return_run_details":true}`, http.StatusOK},
+			"/dispatches":                            {`{"event_type":"go"}`, http.StatusNoContent},
+		} {
+			if r := w.cl.send(http.MethodPost, "/repos/"+world.RepoAPI+path, w.owen.Token, version, sent.body); r.status != sent.want {
+				t.Fatalf("POST %s: %d %s", path, r.status, r.raw)
+			}
+			latest := obj(list(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/runs").body)["workflow_runs"])[0])
+			w.reads(int64(num(latest["id"])), "queued", nil)
+		}
+	}
+}
+
 // TestWorkflowPermissionsReadBack (card 325): what a workflow's token may do by default, set
 // of an organisation and then of a repository, in each REST version. GraphQL has none of it.
 func TestWorkflowPermissionsReadBack(t *testing.T) {

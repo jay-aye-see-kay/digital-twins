@@ -2,6 +2,7 @@ package twin_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -43,7 +44,7 @@ func savedWorld(t *testing.T, start time.Time, hook string) (seed []byte, sha st
 		repo := w.Repo("acme/" + name).By("alice")
 		w.Wait(orgdomain.SetupTime)
 		repo.Branch("main").Push(story.Commit("Workflows").
-			File(".github/workflows/own.yml", "on: [push, pull_request, merge_group]\nrun-name: '${{ github.run_id }} ${{ github.run_number }}'\njobs: {own: {runs-on: ubuntu-latest, timeout-minutes: 7, steps: [{run: make}]}}\n").
+			File(".github/workflows/own.yml", "on: {push: , pull_request: , merge_group: , repository_dispatch: {types: [go]}, workflow_dispatch: {inputs: {n: {type: number, default: 1}}}}\nrun-name: '${{ github.run_id }} ${{ github.run_number }} ${{ inputs.n }} ${{ github.event.client_payload.n }}'\njobs: {own: {runs-on: ubuntu-latest, timeout-minutes: 7, steps: [{run: make}]}}\n").
 			File(".github/workflows/group.yml", "on: {push: {branches: ['b*']}, pull_request: {types: [closed, synchronize]}}\nconcurrency: {group: shared, cancel-in-progress: \"${{ github.event_name == 'push' }}\"}\njobs: {group: {runs-on: x, concurrency: 'job-${{ github.ref }}', steps: [{run: make}]}}\n"))
 		for i := range pulls {
 			branch := "b" + strconv.Itoa(i)
@@ -100,7 +101,7 @@ func (*happenings) plan() prdomain.Plan {
 	}
 }
 
-func (h *happenings) next(r *rng.Source, recorded []eventlog.Event) (string, eventlog.Payload) {
+func (h *happenings) next(r *rng.Source, recorded []eventlog.Event) (string, eventlog.Payload) { //nolint:funlen // a case a happening
 	var run int64
 	for _, ev := range recorded {
 		h.made[ev.Type()] = true
@@ -109,7 +110,7 @@ func (h *happenings) next(r *rng.Source, recorded []eventlog.Event) (string, eve
 		}
 	}
 	number := 1 + r.IntN(pulls)
-	switch r.IntN(16) {
+	switch r.IntN(18) {
 	case 0:
 		h.tokens++
 		return "alice", orgdomain.TokenIssued{Token: "t" + strconv.Itoa(h.tokens-r.IntN(2)), Login: "alice", Scopes: []string{}}
@@ -141,6 +142,15 @@ func (h *happenings) next(r *rng.Source, recorded []eventlog.Event) (string, eve
 			Repo: "acme/" + []string{"api", "queued", "checked"}[r.IntN(3)], Branch: []string{"b0", "b1", "main"}[r.IntN(3)],
 			Commits: []prdomain.PushedCommit{story.Commit("Push").File("p.txt", strconv.Itoa(h.pushed)).Pushed()},
 		}
+	case 15:
+		h.pushed++
+		return "bob", prdomain.WorkflowDispatched{
+			Repo: "acme/api", Path: ".github/workflows/" + []string{"own.yml", "group.yml"}[r.IntN(2)], Ref: "refs/heads/" + []string{"b0", "main"}[r.IntN(2)],
+			Inputs: map[string]string{"n": strconv.Itoa(h.pushed)},
+		}
+	case 16:
+		h.pushed++
+		return "bob", prdomain.RepositoryDispatched{Repo: "acme/api", Type: []string{"go", "stop"}[r.IntN(2)], ClientPayload: json.RawMessage(`{"n": "<` + strconv.Itoa(h.pushed) + `>"}`)}
 	default:
 		return "alice", prdomain.PRClosed{Repo: "acme/" + []string{"api", "queued"}[r.IntN(2)], Number: number}
 	}
@@ -192,6 +202,7 @@ func TestASavedLogLoads(t *testing.T) {
 	property.Test(t)
 	for _, typ := range []eventlog.Type{
 		prdomain.TypePRMerged, prdomain.TypeMergeGroupMerged, prdomain.TypeMergeGroupTimedOut, prdomain.TypeCheckRunCreated, "webhook_delivery_attempted", prdomain.TypeHeadRefDeleted,
+		prdomain.TypeWorkflowDispatched, prdomain.TypeRepositoryDispatched,
 	} {
 		if !h.made[typ] {
 			t.Errorf("no run made a %s", typ)

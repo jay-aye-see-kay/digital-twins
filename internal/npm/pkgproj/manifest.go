@@ -77,7 +77,23 @@ func shown(p pkgdomain.VersionPublished, f facts) (npmdoc.Object, string, error)
 		}
 		o[i].Value = json.RawMessage(raw)
 	}
-	return first(o, "name", "version", "keywords", "author", "license", "_id", "maintainers", "contributors", "homepage", "bugs"), readme, nil
+	return arranged(o), readme, nil
+}
+
+// arranged is a manifest's members in the order that a packument has them.
+func arranged(o npmdoc.Object) npmdoc.Object {
+	sortMembers(o)
+	return first(o, "name", "version", "keywords", "author", "license", "_id", "maintainers", "contributors", "homepage", "bugs")
+}
+
+// saying is a manifest that shown made with a message of its deprecation, or without the
+// member for "": npm's registry took it off when it was public [S].
+func saying(o npmdoc.Object, message string) npmdoc.Object {
+	o = slices.DeleteFunc(o, func(m npmdoc.Member) bool { return m.Key == "deprecated" })
+	if message != "" {
+		o = append(o, npmdoc.Member{Key: "deprecated", Value: message})
+	}
+	return arranged(o)
 }
 
 func decode(raw json.RawMessage, into any) error {
@@ -139,6 +155,15 @@ func installed(full npmdoc.Object) npmdoc.Object {
 	out := pick(npmdoc.ForInstall(full, "funding"), "name", "version", "deprecated", "dependencies", "acceptDependencies", "optionalDependencies", "devDependencies",
 		"bundleDependencies", "peerDependencies", "peerDependenciesMeta", "bin", "dist", "engines", "hasInstallScript", "funding", "cpu", "os", "libc")
 	return out
+}
+
+// pieces are a manifest in each form of the packument.
+func pieces(manifest npmdoc.Object) (full, short Piece, err error) {
+	if full, err = piece(manifest); err != nil {
+		return full, short, err
+	}
+	short, err = piece(installed(manifest))
+	return full, short, err
 }
 
 // piece writes a manifest, and finds where its address goes.

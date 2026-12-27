@@ -30,8 +30,8 @@ func otherwise() map[string]string {
 // The twin answers a 501, to nobody too, until a card serves them.
 func unknown() []string {
 	return []string{
-		"createHook", "deleteDistTag", "deleteHook", "deleteTarball", "exchangeOidcToken", "getHook", "listHooks", "logout",
-		"putPackument", "setDistTag", "setProfile", "unpublishPackage", "updateHook",
+		"createHook", "deleteHook", "deleteTarball", "exchangeOidcToken", "getHook", "listHooks", "logout",
+		"putPackument", "setProfile", "unpublishPackage", "updateHook",
 	}
 }
 
@@ -123,7 +123,8 @@ func TestServedIsRouted(t *testing.T) {
 	t.Parallel()
 	h := New(nil, "")
 	paths := map[string]string{
-		"getRoot": "/", "ping": "/-/ping", "whoami": "/-/whoami",
+		"getDistTag": "/-/package/web/dist-tags/next",
+		"getRoot":    "/", "ping": "/-/ping", "whoami": "/-/whoami",
 		"getPackument": "/web", "getVersion": "/@acme/web/latest", "getTarball": "/web/-/web-1.0.0.tgz", "getDistTags": "/-/package/@acme%2fweb/dist-tags",
 		"getPackageVisibility": "/-/package/web/visibility", "getPackageCollaborators": "/-/package/web/collaborators",
 		"getUserPackages": "/-/user/alice/package", "getOrgPackages": "/-/org/acme/package",
@@ -133,7 +134,12 @@ func TestServedIsRouted(t *testing.T) {
 			t.Errorf("%s is %v", path, m)
 		}
 	}
-	if len(h.serves) != len(paths) {
+	for method, id := range map[string]string{http.MethodPut: "setDistTag", http.MethodDelete: "deleteDistTag"} {
+		if m, ok := h.routes.Match(method, "/-/package/@acme%2fweb/dist-tags/next"); !ok || m.ID != id || h.serves[id] == nil {
+			t.Errorf("%s is %v", method, m)
+		}
+	}
+	if len(h.serves) != len(paths)+2 {
 		t.Errorf("%d operations are served", len(h.serves))
 	}
 	if m, ok := h.routes.Match(http.MethodPut, "/@acme%2fweb"); !ok || m.ID != "publish" {

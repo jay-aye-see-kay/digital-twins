@@ -174,11 +174,19 @@ func latestOn(told []eventlog.Event, name string) func(countdomain.Day) string {
 	var moves []moved
 	first := true
 	for _, ev := range told {
-		if p, ok := ev.Payload.(pkgdomain.VersionPublished); ok && p.Package == name {
+		switch p := ev.Payload.(type) {
+		case pkgdomain.VersionPublished:
+			if p.Package != name {
+				continue
+			}
 			if slices.Contains(p.Under(first), npmdoc.LatestTag) {
 				moves = append(moves, moved{countdomain.DayOf(ev.At), p.Version})
 			}
 			first = false
+		case pkgdomain.DistTagSet:
+			if p.Package == name && p.Tag == npmdoc.LatestTag {
+				moves = append(moves, moved{countdomain.DayOf(ev.At), p.Version})
+			}
 		}
 	}
 	return func(day countdomain.Day) string {
