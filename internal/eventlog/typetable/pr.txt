@@ -169,6 +169,8 @@ workflow_run_deleted                      | safe | family
 # Card 313: a new attempt's jobs, copies too, are check run events of their own. A check it
 # has waiting again can move a merge queue.
 workflow_run_rerequested                  | safe | family
+workflow_dispatched                       | safe | family
+repository_dispatched                     | safe | family
 workflow_disabled                         | safe | silent: GitHub documents no webhook for it
 workflow_enabled                          | safe | silent: GitHub documents no webhook for it
 # Card 308: the jobs a request to stop ends are check run events of their own, and the

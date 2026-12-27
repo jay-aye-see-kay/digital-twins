@@ -123,6 +123,123 @@ func (s *Server) handleActionsCancelWorkflowRunRequest(args [3]string, argsEscap
 	}
 }
 
+// handleActionsCreateWorkflowDispatchRequest handles actions/create-workflow-dispatch operation.
+//
+// You can use this endpoint to manually trigger a GitHub Actions workflow run. You can replace
+// `workflow_id` with the workflow file name. For example, you could use `main.yaml`.
+//
+// You must configure your GitHub Actions workflow to run when the [workflow_dispatch webhook] event
+// occurs. The `inputs` are configured in the workflow file. For more information about how to
+// configure the `workflow_dispatch` event in the workflow file, see "[Events that trigger workflows]."
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// [workflow_dispatch webhook]: /developers/webhooks-and-events/webhook-events-and-payloads#workflow_dispatch
+// [Events that trigger workflows]: /actions/reference/events-that-trigger-workflows#workflow_dispatch
+//
+// POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches
+func (s *Server) handleActionsCreateWorkflowDispatchRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsCreateWorkflowDispatchOperation,
+			ID:   "actions/create-workflow-dispatch",
+		}
+	)
+	params, err := decodeActionsCreateWorkflowDispatchParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeActionsCreateWorkflowDispatchRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ActionsCreateWorkflowDispatchRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsCreateWorkflowDispatchOperation,
+			OperationSummary: "Create a workflow dispatch event",
+			OperationID:      "actions/create-workflow-dispatch",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "workflow_id",
+					In:   "path",
+				}: params.WorkflowID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ActionsCreateWorkflowDispatchParams
+			Response = ActionsCreateWorkflowDispatchRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsCreateWorkflowDispatchParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsCreateWorkflowDispatch(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsCreateWorkflowDispatch(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsCreateWorkflowDispatchResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsDeleteArtifactRequest handles actions/delete-artifact operation.
 //
 // Deletes an artifact for a workflow run. OAuth tokens and personal access tokens (classic) need the
@@ -28380,6 +28497,123 @@ func (s *Server) handleReposCreateCommitStatusRequest(args [3]string, argsEscape
 	}
 
 	if err := encodeReposCreateCommitStatusResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleReposCreateDispatchEventRequest handles repos/create-dispatch-event operation.
+//
+// You can use this endpoint to trigger a webhook event called `repository_dispatch` when you want
+// activity that happens outside of GitHub to trigger a GitHub Actions workflow or GitHub App webhook.
+// You must configure your GitHub Actions workflow or GitHub App to run when the `repository_dispatch`
+// event occurs. For an example `repository_dispatch` webhook payload, see "[RepositoryDispatchEvent]."
+//
+// The `client_payload` parameter is available for any extra information that your workflow might need.
+// This parameter is a JSON payload that will be passed on when the webhook event is dispatched. For
+// example, the `client_payload` can include a message that a user would like to send using a GitHub
+// Actions workflow. Or the `client_payload` can be used as a test to debug your workflow.
+//
+// This input example shows how you can use the `client_payload` as a test to debug your workflow.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// POST /repos/{owner}/{repo}/dispatches
+//
+// [RepositoryDispatchEvent]: https://docs.github.com/webhooks/event-payloads/#repository_dispatch
+func (s *Server) handleReposCreateDispatchEventRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ReposCreateDispatchEventOperation,
+			ID:   "repos/create-dispatch-event",
+		}
+	)
+	params, err := decodeReposCreateDispatchEventParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+	request, rawBody, close, err := s.decodeReposCreateDispatchEventRequest(r)
+	if err != nil {
+		err = &ogenerrors.DecodeRequestError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeRequest", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+	defer func() {
+		if err := close(); err != nil {
+			recordError("CloseRequest", err)
+		}
+	}()
+
+	var response ReposCreateDispatchEventRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ReposCreateDispatchEventOperation,
+			OperationSummary: "Create a repository dispatch event",
+			OperationID:      "repos/create-dispatch-event",
+			Body:             request,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = jx.Raw
+			Params   = ReposCreateDispatchEventParams
+			Response = ReposCreateDispatchEventRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackReposCreateDispatchEventParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ReposCreateDispatchEvent(ctx, request, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ReposCreateDispatchEvent(ctx, request, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeReposCreateDispatchEventResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

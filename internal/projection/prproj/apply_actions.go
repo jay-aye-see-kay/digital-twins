@@ -37,6 +37,9 @@ func actionsFeature() feature {
 			prdomain.TypeWorkflowRunRerequested:     handle(applyWorkflowRunRerequested),
 			prdomain.TypeWorkflowRunDeleted:         handle(applyWorkflowRunDeleted),
 			prdomain.TypeJobTokenIssued:             handle(applyJobTokenIssued),
+			// The run that a dispatch starts is an event of its own.
+			prdomain.TypeWorkflowDispatched:   handle(func(context.Context, *sql.Tx, eventlog.Event, prdomain.WorkflowDispatched) error { return nil }),
+			prdomain.TypeRepositoryDispatched: handle(func(context.Context, *sql.Tx, eventlog.Event, prdomain.RepositoryDispatched) error { return nil }),
 			prdomain.TypeWorkflowDisabled: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.WorkflowDisabled) error {
 				return switchWorkflow(ctx, tx, ev, p.Repo, p.Path, prdomain.WorkflowDisabledManually)
 			}),
@@ -50,6 +53,8 @@ func actionsFeature() feature {
 			prdomain.TypeWorkflowRunRerequested:     none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowRunDeleted:         none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeJobTokenIssued:             none(projection.Believed, "a credential, not something GitHub shows"),
+			prdomain.TypeWorkflowDispatched:         none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
+			prdomain.TypeRepositoryDispatched:       none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowDisabled:           none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
 			prdomain.TypeWorkflowEnabled:            none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
 		},

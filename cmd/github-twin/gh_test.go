@@ -135,6 +135,7 @@ type ghViewer struct {
 	token       string
 	dir         string
 	env         []string
+	stdin       string // of the commands to come
 }
 
 func newGhViewer(t *testing.T, gh, git, addr string, v world.Viewer) *ghViewer {
@@ -188,6 +189,7 @@ func (g *ghViewer) run(name string, args ...string) (stdout, stderr string, err 
 	}
 	cmd := exec.CommandContext(g.t.Context(), name, args...) //nolint:gosec // G204: the test's own gh and git, against its own twin
 	cmd.Env, cmd.Dir = g.env, filepath.Join(g.dir, "work")
+	cmd.Stdin = strings.NewReader(g.stdin)
 	var o, e bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &o, &e
 	err = cmd.Run()

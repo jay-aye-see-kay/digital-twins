@@ -7,6 +7,7 @@ package rest
 var omittedFieldsTable = map[Version]map[string][]string{
 	"2022-11-28": {
 		"actions/cancel-workflow-run":                                          {},
+		"actions/create-workflow-dispatch":                                     {},
 		"actions/delete-artifact":                                              {},
 		"actions/delete-workflow-run":                                          {},
 		"actions/delete-workflow-run-logs":                                     {},
@@ -277,6 +278,7 @@ var omittedFieldsTable = map[Version]map[string][]string{
 		"repos/compare-commits":                                                     {},
 		"repos/create-commit-signature-protection":                                  {},
 		"repos/create-commit-status":                                                {},
+		"repos/create-dispatch-event":                                               {},
 		"repos/create-for-authenticated-user":                                       {"anonymous_access_enabled", "code_of_conduct", "master_branch", "template_repository"},
 		"repos/create-fork":                                                         {"anonymous_access_enabled", "code_of_conduct", "master_branch", "template_repository"},
 		"repos/create-in-org":                                                       {"anonymous_access_enabled", "code_of_conduct", "master_branch", "template_repository"},
@@ -429,6 +431,7 @@ var omittedFieldsTable = map[Version]map[string][]string{
 	},
 	"2026-03-10": {
 		"actions/cancel-workflow-run":                                          {},
+		"actions/create-workflow-dispatch":                                     {},
 		"actions/delete-artifact":                                              {},
 		"actions/delete-workflow-run":                                          {},
 		"actions/delete-workflow-run-logs":                                     {},
@@ -699,6 +702,7 @@ var omittedFieldsTable = map[Version]map[string][]string{
 		"repos/compare-commits":                                                     {},
 		"repos/create-commit-signature-protection":                                  {},
 		"repos/create-commit-status":                                                {},
+		"repos/create-dispatch-event":                                               {},
 		"repos/create-for-authenticated-user":                                       {"anonymous_access_enabled", "code_of_conduct", "master_branch", "template_repository"},
 		"repos/create-fork":                                                         {"anonymous_access_enabled", "code_of_conduct", "master_branch", "template_repository"},
 		"repos/create-in-org":                                                       {"anonymous_access_enabled", "code_of_conduct", "master_branch", "template_repository"},

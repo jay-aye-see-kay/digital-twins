@@ -635,7 +635,7 @@ func TestMissingInTheGate(t *testing.T) {
 		t.Errorf("missing: %q", gate)
 	}
 	sha := s.api.RefSHA("x")
-	run := s.api.Workflow(".github/workflows/a.yml", "a").On("x").Plans("build").Run(sha, "workflow_dispatch")
+	run := s.api.Workflow(".github/workflows/a.yml", "a").On("x").Plans("build").Run(sha, "pull_request_review")
 	run.Job("build").Starts().Succeeds()
 	if gate := pullGate(t, s.World); gate != "" {
 		t.Errorf("a newer run of the workflow passed: %q", gate)

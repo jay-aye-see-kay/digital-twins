@@ -261,7 +261,7 @@ func (d *Domain) groupTriggers(was runsBefore) []trigger {
 			}
 			t.known = func() map[string]workflowplan.Value {
 				return d.withEvent(q.rs, t.event, t.actor, map[string]workflowplan.Value{
-					"sha": workflowplan.Text(c.SHA), ctxRefType: workflowplan.Text("branch"),
+					ctxSHA: workflowplan.Text(c.SHA), ctxRefType: workflowplan.Text("branch"),
 				}, t.activity, workflowplan.Field{Name: "merge_group", Value: workflowplan.Part(
 					field("head_sha", workflowplan.Text(c.SHA)), field("head_ref", workflowplan.Text(t.ref)),
 					field("base_sha", workflowplan.Text(e.Group.Parent)), field(ctxBaseRef, workflowplan.Text(gitmodel.HeadsPrefix+base)),

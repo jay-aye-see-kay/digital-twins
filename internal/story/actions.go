@@ -145,6 +145,17 @@ func (wf *WorkflowRef) Started(sha, event string) *WorkflowRunRef {
 	return ref
 }
 
+// Dispatch has the workflow's actor run it by hand on a branch or a tag, by its full name,
+// with the inputs given (prdomain.WorkflowDispatched), and is the run that the twin starts.
+func (wf *WorkflowRef) Dispatch(ref string, inputs map[string]string) *WorkflowRunRef {
+	out := &WorkflowRunRef{wf: wf}
+	ev := wf.repo.w.emitEvent(wf.actor, prdomain.WorkflowDispatched{Repo: wf.repo.name, Path: wf.path, Ref: ref, Inputs: inputs, ReturnRunDetails: true})
+	if ev.Seq != 0 {
+		out.suite = ids.Child(ev.Seq+1, 1) // the next event is the run's
+	}
+	return out
+}
+
 // StartsRuns turns the runs that the twin starts by itself from the repository's workflow
 // files off, or on (orgdomain.WorkflowRunsSet).
 func (r *RepoRef) StartsRuns(on bool) *RepoRef {

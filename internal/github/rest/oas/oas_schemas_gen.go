@@ -393,6 +393,11 @@ func (*Accepted) reposRedeliverWebhookDeliveryRes() {}
 
 type ActionsCanApprovePullRequestReviews bool
 
+// ActionsCreateWorkflowDispatchNoContent is response for ActionsCreateWorkflowDispatch operation.
+type ActionsCreateWorkflowDispatchNoContent struct{}
+
+func (*ActionsCreateWorkflowDispatchNoContent) actionsCreateWorkflowDispatchRes() {}
+
 // The default workflow permissions granted to the GITHUB_TOKEN when running workflows.
 // Ref: #/components/schemas/actions-default-workflow-permissions
 type ActionsDefaultWorkflowPermissions string
@@ -8359,6 +8364,7 @@ func (*BasicError) reactionsListForIssueCommentRes()                {}
 func (*BasicError) reactionsListForPullRequestReviewCommentRes()    {}
 func (*BasicError) reposAddCollaboratorRes()                        {}
 func (*BasicError) reposCreateCommitSignatureProtectionRes()        {}
+func (*BasicError) reposCreateDispatchEventRes()                    {}
 func (*BasicError) reposCreateInOrgRes()                            {}
 func (*BasicError) reposDeleteAdminBranchProtectionRes()            {}
 func (*BasicError) reposDeleteBranchProtectionRes()                 {}
@@ -60191,6 +60197,11 @@ func (s *ReposCreateCommitStatusReqState) UnmarshalText(data []byte) error {
 	}
 }
 
+// ReposCreateDispatchEventNoContent is response for ReposCreateDispatchEvent operation.
+type ReposCreateDispatchEventNoContent struct{}
+
+func (*ReposCreateDispatchEventNoContent) reposCreateDispatchEventRes() {}
+
 type ReposCreateForAuthenticatedUserApplicationJSONBadRequest BasicError
 
 func (*ReposCreateForAuthenticatedUserApplicationJSONBadRequest) reposCreateForAuthenticatedUserRes() {
@@ -73023,6 +73034,7 @@ func (*ValidationError) reposAddStatusCheckContextsRes()                        
 func (*ValidationError) reposAddTeamAccessRestrictionsRes()                     {}
 func (*ValidationError) reposAddUserAccessRestrictionsRes()                     {}
 func (*ValidationError) reposCompareCommitsRes()                                {}
+func (*ValidationError) reposCreateDispatchEventRes()                           {}
 func (*ValidationError) reposCreateForAuthenticatedUserRes()                    {}
 func (*ValidationError) reposCreateForkRes()                                    {}
 func (*ValidationError) reposCreateInOrgRes()                                   {}
@@ -73622,6 +73634,47 @@ func (s *Workflow) SetDeletedAt(val OptString) {
 	s.DeletedAt = val
 }
 
+// Response containing the workflow run ID and URLs.
+// Ref: #/components/schemas/workflow-dispatch-response
+type WorkflowDispatchResponse struct {
+	WorkflowRunID WorkflowRunID `json:"workflow_run_id"`
+	// The URL to the workflow run.
+	RunURL  string `json:"run_url"`
+	HTMLURL string `json:"html_url"`
+}
+
+// GetWorkflowRunID returns the value of WorkflowRunID.
+func (s *WorkflowDispatchResponse) GetWorkflowRunID() WorkflowRunID {
+	return s.WorkflowRunID
+}
+
+// GetRunURL returns the value of RunURL.
+func (s *WorkflowDispatchResponse) GetRunURL() string {
+	return s.RunURL
+}
+
+// GetHTMLURL returns the value of HTMLURL.
+func (s *WorkflowDispatchResponse) GetHTMLURL() string {
+	return s.HTMLURL
+}
+
+// SetWorkflowRunID sets the value of WorkflowRunID.
+func (s *WorkflowDispatchResponse) SetWorkflowRunID(val WorkflowRunID) {
+	s.WorkflowRunID = val
+}
+
+// SetRunURL sets the value of RunURL.
+func (s *WorkflowDispatchResponse) SetRunURL(val string) {
+	s.RunURL = val
+}
+
+// SetHTMLURL sets the value of HTMLURL.
+func (s *WorkflowDispatchResponse) SetHTMLURL(val string) {
+	s.HTMLURL = val
+}
+
+func (*WorkflowDispatchResponse) actionsCreateWorkflowDispatchRes() {}
+
 // An invocation of a workflow.
 // Ref: #/components/schemas/workflow-run
 type WorkflowRun struct {
@@ -74034,6 +74087,8 @@ func (s *WorkflowRun) SetHeadRepository(val MinimalRepository) {
 func (s *WorkflowRun) SetDisplayTitle(val string) {
 	s.DisplayTitle = val
 }
+
+type WorkflowRunID int64
 
 type WorkflowState string
 

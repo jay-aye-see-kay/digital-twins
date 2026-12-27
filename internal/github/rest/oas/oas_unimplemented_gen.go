@@ -25,6 +25,25 @@ func (UnimplementedHandler) ActionsCancelWorkflowRun(ctx context.Context, params
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsCreateWorkflowDispatch implements actions/create-workflow-dispatch operation.
+//
+// You can use this endpoint to manually trigger a GitHub Actions workflow run. You can replace
+// `workflow_id` with the workflow file name. For example, you could use `main.yaml`.
+//
+// You must configure your GitHub Actions workflow to run when the [workflow_dispatch webhook] event
+// occurs. The `inputs` are configured in the workflow file. For more information about how to
+// configure the `workflow_dispatch` event in the workflow file, see "[Events that trigger workflows]."
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// [workflow_dispatch webhook]: /developers/webhooks-and-events/webhook-events-and-payloads#workflow_dispatch
+// [Events that trigger workflows]: /actions/reference/events-that-trigger-workflows#workflow_dispatch
+//
+// POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches
+func (UnimplementedHandler) ActionsCreateWorkflowDispatch(ctx context.Context, req jx.Raw, params ActionsCreateWorkflowDispatchParams) (r ActionsCreateWorkflowDispatchRes, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsDeleteArtifact implements actions/delete-artifact operation.
 //
 // Deletes an artifact for a workflow run. OAuth tokens and personal access tokens (classic) need the
@@ -4665,6 +4684,29 @@ func (UnimplementedHandler) ReposCreateCommitSignatureProtection(ctx context.Con
 //
 // POST /repos/{owner}/{repo}/statuses/{sha}
 func (UnimplementedHandler) ReposCreateCommitStatus(ctx context.Context, req *ReposCreateCommitStatusReq, params ReposCreateCommitStatusParams) (r *StatusHeaders, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ReposCreateDispatchEvent implements repos/create-dispatch-event operation.
+//
+// You can use this endpoint to trigger a webhook event called `repository_dispatch` when you want
+// activity that happens outside of GitHub to trigger a GitHub Actions workflow or GitHub App webhook.
+// You must configure your GitHub Actions workflow or GitHub App to run when the `repository_dispatch`
+// event occurs. For an example `repository_dispatch` webhook payload, see "[RepositoryDispatchEvent]."
+//
+// The `client_payload` parameter is available for any extra information that your workflow might need.
+// This parameter is a JSON payload that will be passed on when the webhook event is dispatched. For
+// example, the `client_payload` can include a message that a user would like to send using a GitHub
+// Actions workflow. Or the `client_payload` can be used as a test to debug your workflow.
+//
+// This input example shows how you can use the `client_payload` as a test to debug your workflow.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// POST /repos/{owner}/{repo}/dispatches
+//
+// [RepositoryDispatchEvent]: https://docs.github.com/webhooks/event-payloads/#repository_dispatch
+func (UnimplementedHandler) ReposCreateDispatchEvent(ctx context.Context, req jx.Raw, params ReposCreateDispatchEventParams) (r ReposCreateDispatchEventRes, _ error) {
 	return r, ht.ErrNotImplemented
 }
 
