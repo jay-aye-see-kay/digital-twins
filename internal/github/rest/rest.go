@@ -27,6 +27,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/budget"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/edge"
@@ -107,6 +108,9 @@ func WithFeed(f Feed) Option { return func(s *service) { s.feed = f } }
 // serves. Without it those operations are not implemented, as for a twin that has no
 // blob store.
 func WithLogs(l joblog.Links) Option { return func(s *service) { s.logs = &l } }
+
+// WithArtifacts gives links to the artifacts of workflow runs, as WithLogs does to logs.
+func WithArtifacts(l artifact.Links) Option { return func(s *service) { s.artifacts = &l } }
 
 // Handler is the REST API as an http.Handler.
 type Handler struct {

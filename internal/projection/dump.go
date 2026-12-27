@@ -8,15 +8,17 @@ import (
 	"strings"
 )
 
-// Dump returns a canonical text dump of every table: tables by name, columns
+// Dump returns a canonical text dump of every table, or of those named: tables by name, columns
 // in schema order, rows sorted by all their columns. Two projections of the
 // same events give the same dump however they were built, which is how the
 // tests compare an incremental run with a rebuild.
-func (p *Projection) Dump(ctx context.Context) (string, error) {
-	tables, err := QueryAll(ctx, p.db, scanString,
-		`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
-	if err != nil {
-		return "", err
+func (p *Projection) Dump(ctx context.Context, tables ...string) (string, error) {
+	if len(tables) == 0 {
+		var err error
+		if tables, err = QueryAll(ctx, p.db, scanString,
+			`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`); err != nil {
+			return "", err
+		}
 	}
 	var b strings.Builder
 	for _, t := range tables {

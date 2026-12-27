@@ -41,10 +41,8 @@ const (
 	NameUnclear         Reason = "name-unclear"
 	TooMuch             Reason = "too-much"
 
-	// ConcurrencyUnplanned and those after it are of what a run can't be told yet.
-	ConcurrencyUnplanned Reason = "unplanned-concurrency"
+	// EnvironmentUnplanned and those after it are of what a run can't be told yet.
 	EnvironmentUnplanned Reason = "unplanned-environment"
-	MaxParallelUnplanned Reason = "unplanned-parallel"
 	RunnerGroupUnplanned Reason = "unplanned-group"
 	CallUnplanned        Reason = "unplanned-call"
 )
@@ -59,7 +57,7 @@ func Reasons() []Reason {
 		JobOutput, JobResult, RunnerOnly, ValueUnknown,
 		ExpressionMalformed, NameUnknown, ArgumentsWrong, CastUnclear, JSONInvalid, IfMixed, ValueUnusable,
 		MatchUnclear, ExcludeUnknown, MatrixEmpty, NameUnclear, TooMuch,
-		ConcurrencyUnplanned, EnvironmentUnplanned, MaxParallelUnplanned, RunnerGroupUnplanned, CallUnplanned,
+		EnvironmentUnplanned, RunnerGroupUnplanned, CallUnplanned,
 	)
 }
 

@@ -38,6 +38,7 @@ type WorkflowRef struct {
 	path, name string
 	actor      string
 	branch     string
+	group      *prdomain.Concurrency
 	plan       prdomain.Plan
 }
 
@@ -57,6 +58,12 @@ func (wf *WorkflowRef) By(actor string) *WorkflowRef {
 // for the branch whose tip its commit is.
 func (wf *WorkflowRef) On(branch string) *WorkflowRef {
 	wf.branch = branch
+	return wf
+}
+
+// In sets the concurrency group its runs come into from now on.
+func (wf *WorkflowRef) In(group prdomain.Concurrency) *WorkflowRef {
+	wf.group = &group
 	return wf
 }
 
@@ -92,7 +99,7 @@ type WorkflowRunRef struct {
 // Run has the workflow run on a commit for an event, with the title GitHub would
 // show without a run-name (prdomain.DefaultDisplayTitle).
 func (wf *WorkflowRef) Run(sha, event string) *WorkflowRunRef {
-	pd, ok := wf.repo.w.replayed("run " + wf.path + " of " + wf.repo.name + " in")
+	pd, ok := wf.repo.w.domain("run " + wf.path + " of " + wf.repo.name + " in")
 	if !ok {
 		return &WorkflowRunRef{wf: wf}
 	}
@@ -107,7 +114,7 @@ func (wf *WorkflowRef) Run(sha, event string) *WorkflowRunRef {
 // RunTitled has the workflow run on a commit for an event, shown with a
 // title (its run-name).
 func (wf *WorkflowRef) RunTitled(sha, event, title string) *WorkflowRunRef {
-	pd, ok := wf.repo.w.replayed("run " + wf.path + " of " + wf.repo.name + " in")
+	pd, ok := wf.repo.w.domain("run " + wf.path + " of " + wf.repo.name + " in")
 	if !ok {
 		return &WorkflowRunRef{wf: wf}
 	}
@@ -119,7 +126,7 @@ func (wf *WorkflowRef) RunTitled(sha, event, title string) *WorkflowRunRef {
 		}
 	}
 	ev := wf.repo.w.emitEvent(wf.actor, prdomain.WorkflowRunRequested{
-		Repo: wf.repo.name, Path: wf.path, Name: wf.name, Event: event, SHA: sha, Branch: branch, Title: title, Jobs: wf.plan,
+		Repo: wf.repo.name, Path: wf.path, Name: wf.name, Event: event, SHA: sha, Branch: branch, Title: title, Concurrency: wf.group, Jobs: wf.plan,
 	})
 	ref := &WorkflowRunRef{wf: wf}
 	if ev.Seq != 0 {
@@ -132,7 +139,7 @@ func (wf *WorkflowRef) RunTitled(sha, event, title string) *WorkflowRunRef {
 // commit, for an event: the latest of them. The story fails if there is none.
 func (wf *WorkflowRef) Started(sha, event string) *WorkflowRunRef {
 	ref := &WorkflowRunRef{wf: wf}
-	pd, ok := wf.repo.w.replayed("run " + wf.path + " of " + wf.repo.name + " in")
+	pd, ok := wf.repo.w.domain("run " + wf.path + " of " + wf.repo.name + " in")
 	if !ok {
 		return ref
 	}
@@ -209,6 +216,22 @@ func (r *WorkflowRunRef) DeleteLogs(by string) {
 	r.wf.repo.w.emit(by, prdomain.WorkflowRunLogsDeleted{Repo: r.wf.repo.name, Run: r.ID()})
 }
 
+// DeleteArtifact has someone delete an artifact of the run, the newest of its name.
+func (r *WorkflowRunRef) DeleteArtifact(by, name string) *WorkflowRunRef {
+	w := r.wf.repo.w
+	pd, ok := w.domain("artifact " + name + " of " + r.wf.path + " in")
+	if !ok {
+		return r
+	}
+	id, ok := pd.WorkflowArtifact(r.wf.repo.name, r.suite, name)
+	if !ok {
+		w.failf("DeleteArtifact: the run of %s has left no %q", r.wf.path, name)
+		return r
+	}
+	w.emit(by, prdomain.WorkflowArtifactDeleted{Repo: r.wf.repo.name, Artifact: id})
+	return r
+}
+
 // Disable has someone turn the workflow off, so that nothing triggers it, and Enable on.
 func (wf *WorkflowRef) Disable(by string) *WorkflowRef {
 	wf.repo.w.emit(by, prdomain.WorkflowDisabled{Repo: wf.repo.name, Path: wf.path})
@@ -236,6 +259,8 @@ type JobRef struct {
 	// one of them as the job ends. Neither is told if it is nil.
 	logs []string
 	log  *string
+	// artifacts are what it leaves as it ends.
+	artifacts []prdomain.JobArtifact
 	// last is the steps as last reported, whose start times later reports
 	// keep.
 	last []prdomain.CheckStep
@@ -280,11 +305,18 @@ func (j *JobRef) Log(text string) *JobRef {
 	return j
 }
 
+// Artifacts says what the job leaves, told as it ends (docs/actions.md#artifacts), such as a
+// test report: prdomain.JobArtifact{Name: "junit", Files: map[string]string{"junit.xml": …}}.
+func (j *JobRef) Artifacts(left ...prdomain.JobArtifact) *JobRef {
+	j.artifacts = append(j.artifacts, left...)
+	return j
+}
+
 // ID is the job's check run's database ID. The story fails if GitHub hasn't
 // queued or skipped the job.
 func (j *JobRef) ID() int64 {
 	w := j.run.wf.repo.w
-	pd, ok := w.replayed("job " + j.name + " of " + j.run.wf.path + " in")
+	pd, ok := w.domain("job " + j.name + " of " + j.run.wf.path + " in")
 	if !ok {
 		return 0
 	}
@@ -335,7 +367,7 @@ func (j *JobRef) report(status prdomain.CheckStatus, conclusion prdomain.CheckCo
 		Repo: j.run.wf.repo.name, Run: id, Status: status, Conclusion: conclusion, Steps: j.stepsAt(status, conclusion, last),
 	}
 	if conclusion != "" {
-		up.Outputs = j.outputs
+		up.Outputs, up.Artifacts = j.outputs, j.artifacts
 	}
 	if !j.started {
 		up.Runner = &prdomain.JobRunner{ID: 1, Name: runnerGroup + " 1", GroupName: runnerGroup}

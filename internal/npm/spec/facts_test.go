@@ -236,14 +236,23 @@ func leftOut() []string {
 // unseenAnswers are the answers that a source has and the evidence hasn't.
 func unseenAnswers() map[string]string {
 	return map[string]string{
-		"getDownloadsByDay 200":     "application/json TotalByDay",
-		"getUser 200":               "application/json User",
-		"login 200":                 "application/json LoginURLs",
-		"loginAsUser 201":           "application/json LoggedIn",
-		"loginAsUser 401":           "application/json NotOK",
-		"loginDone 200":             "application/json LoginDone",
-		"whoami 200":                "application/json Whoami",
-		"loginDone 202 Retry-After": "integer",
+		"getDownloadsByDay 200":       "application/json TotalByDay",
+		"getOrgPackages 404":          "application/json Error",
+		"getPackageCollaborators 404": "application/json Error",
+		"getPackageVisibility 404":    "application/json Error",
+		"getUserPackages 404":         "application/json Error",
+		"publish 400":                 "application/json Error",
+		"publish 402":                 "application/json Error",
+		"publish 403":                 "application/json Error",
+		"publish 404":                 "application/json Error",
+		"publish 413":                 "application/json Error",
+		"getUser 200":                 "application/json User",
+		"login 200":                   "application/json LoginURLs",
+		"loginAsUser 201":             "application/json LoggedIn",
+		"loginAsUser 401":             "application/json NotOK",
+		"loginDone 200":               "application/json LoginDone",
+		"whoami 200":                  "application/json Whoami",
+		"loginDone 202 Retry-After":   "integer",
 	}
 }
 

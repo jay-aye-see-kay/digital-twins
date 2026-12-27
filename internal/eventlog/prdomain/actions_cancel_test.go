@@ -107,7 +107,7 @@ func (a *actionsLog) wait(d time.Duration) {
 func (a *actionsLog) state() string {
 	a.t.Helper()
 	s := a.domain.CheckSuites("acme/api")[a.suite]
-	status, conclusion := s.Plan.State(s.Jobs, s.Stop)
+	status, conclusion := s.Plan.State(s.Jobs, s.Stop, s.Waits)
 	out := append(make([]string, 0, 1+len(s.Runs)), strings.TrimSpace(string(status)+" "+string(conclusion))+":")
 	for _, id := range s.Runs {
 		name, state := "", ""

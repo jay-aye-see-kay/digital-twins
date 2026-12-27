@@ -277,5 +277,6 @@ func testMergeTables() []string {
 		head_sha TEXT NOT NULL,
 		PRIMARY KEY (repo_id, sha)
 	) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX test_merges_by_tree ON test_merges (repo_id, tree_sha)`,
 	}
 }

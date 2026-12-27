@@ -62,7 +62,7 @@ A **push** (`commits_pushed`, a merge, a contents write) is also a cause here: f
 
 The twin plays GitHub's half of Actions and never a runner's. A story says that a workflow ran, with its jobs planned, and what its runner did: `w.Repo("acme/api").Workflow(".github/workflows/ci.yml", "CI").By("alice").Plans("build").Run(sha, "pull_request").Job("build").Succeeds()`. `/_twin/events` takes the same events, so a harness can play CI in real time; an API request acts as Actions only with [a job's token](actions.md#job-tokens), which can't report on a job. See [checks: GitHub Actions](checks.md#github-actions).
 
-**Refusals by name.** A user's token is `ErrCheckNeedsApp`, before anything about the repository; an App without `checks:write` on it `ErrCheckPermission`; another App's run `ErrCheckRunApp` (an unknown reference). What no capture or document settles is `ErrCheckUnmodelled`, wrapped in `ErrInvalid`: Actions' `waiting`, `requested` and `pending` statuses (even Actions': what a suite and the rollup read meanwhile isn't known), a suite's 1001st run of one name (GitHub deletes the oldest, believed), reopening a completed run (a `queued` or `in_progress` status with no conclusion), updating a run once it is stale, and annotations outside the documented shape (columns across lines, lines out of order, over-long text).
+**Refusals by name.** A user's token is `ErrCheckNeedsApp`, before anything about the repository; an App without `checks:write` on it `ErrCheckPermission`; another App's run `ErrCheckRunApp` (an unknown reference). What no capture or document settles is `ErrCheckUnmodelled`, wrapped in `ErrInvalid`: Actions' `waiting`, `requested` and `pending` statuses (even Actions', but for `pending`, which the twin itself gives a job that [waits for its turn](actions.md#concurrency)), a suite's 1001st run of one name (GitHub deletes the oldest, believed), reopening a completed run (a `queued` or `in_progress` status with no conclusion), updating a run once it is stale, and annotations outside the documented shape (columns across lines, lines out of order, over-long text).
 
 ## Derived state
 
@@ -109,7 +109,7 @@ REST lists page with `Link` and `per_page` up to 100, as elsewhere. Statuses com
 
 ## Not modelled
 
-A check suite for a branch made or moved by the refs API or a revert ([W36](webhooks.md#open-questions)). Actions itself: running workflows, reading workflow files (a run's file isn't checked to exist), logs, artifacts, job steps' timing beyond what a story gives, waiting jobs and `startup_failure`, and the rest of the Actions API: [what is built](actions.md#what-is-built). Deployments, a run's `deployment`. Commit statuses' 1000-per-context cleanup is a 422, not deletion; the 1000-runs-per-name rule deletes the oldest (believed) and is left as a refusal by name until captured.
+A check suite for a branch made or moved by the refs API or a revert ([W36](webhooks.md#open-questions)). Actions itself: running workflows, reading workflow files (a run's file isn't checked to exist), job steps' timing beyond what a story gives, waiting jobs and `startup_failure`, and the rest of the Actions API: [what is built](actions.md#what-is-built). Deployments, a run's `deployment`. Commit statuses' 1000-per-context cleanup is a 422, not deletion; the 1000-runs-per-name rule deletes the oldest (believed) and is left as a refusal by name until captured.
 
 ## Open questions
 

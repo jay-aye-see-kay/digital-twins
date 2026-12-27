@@ -3,6 +3,7 @@ package prdomain
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"regexp"
 	"slices"
@@ -43,7 +44,7 @@ const (
 )
 
 func actionsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, JobTokenIssued{}}
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}}
 }
 
 // Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
@@ -102,11 +103,10 @@ type WorkflowRunRequested struct {
 	// RunNumber is for replaying a real run's: greater than the workflow's last.
 	// Left out, it is one more than that.
 	RunNumber int `json:"run_number,omitempty"`
-	// Concurrency is the name of the group it waits for its turn in (the file's
-	// `concurrency`), "" for none. A run whose group has one that isn't over is refused:
-	// waiting for it, or ending it, isn't modelled.
-	Concurrency string `json:"concurrency,omitempty"`
-	Jobs        Plan   `json:"jobs"`
+	// Concurrency is the group it waits for its turn in (the file's `concurrency`), nil for
+	// none.
+	Concurrency *Concurrency `json:"concurrency,omitempty"`
+	Jobs        Plan         `json:"jobs"`
 }
 
 // EventType implements eventlog.Payload.
@@ -224,11 +224,7 @@ func (p WorkflowRunRequested) check(d *Domain, ev eventlog.Event) error {
 	if d.isStarting(ev) {
 		return nil
 	}
-	rs := d.state(p.Repo)
-	if other, busy := d.inGroup(rs, p.Concurrency); busy {
-		return unmodelled("a workflow run in the concurrency group %q, where %s isn't over", p.Concurrency, other)
-	}
-	return p.checkNotStarted(d, rs)
+	return p.checkNotStarted(d, d.state(p.Repo))
 }
 
 // checkRun is the check of a run whoever tells of it, the twin too.
@@ -267,6 +263,9 @@ func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
 		if p.RunNumber != 0 && p.RunNumber <= wf.maxRun {
 			return fmt.Errorf("%w: run number %d of %s, which has run %d", eventlog.ErrInvalid, p.RunNumber, p.Path, wf.maxRun)
 		}
+	}
+	if err := p.Concurrency.check("the run"); err != nil {
+		return err
 	}
 	return p.Jobs.check()
 }
@@ -315,7 +314,16 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 	cs.workflowRuns[run] = suite
 	rs.told(p)
 	d.running = append(d.running, runningRun{rs, suite})
-	d.runChanged(rs, suite, ev.At)
+	d.runComes(rs, suite, ev.At)
+}
+
+// runComes has a workflow run come into its group, if it has one, as it or another attempt of
+// it is requested, and works out what comes next of it.
+func (d *Domain) runComes(rs *repoState, suite int64, at time.Time) {
+	if s := rs.check.suite[suite]; s.group != nil {
+		d.comes(rs, GroupMember{Suite: suite}, *s.group, at)
+	}
+	d.runChanged(rs, suite, at)
 }
 
 // actionsWriter is who may change a repository's runs and workflows: who can write to
@@ -343,7 +351,7 @@ func (rs *repoState) workflowRun(id int64) (*checkSuite, error) {
 
 // runOver says a workflow run has completed.
 func (cs *checkState) runOver(s *checkSuite) bool {
-	status, _ := s.plan.State(cs.jobs(s), s.stop)
+	status, _ := s.state(cs.jobs(s))
 	return status == CheckCompleted
 }
 
@@ -404,14 +412,16 @@ func (p WorkflowRunDeleted) check(d *Domain, ev eventlog.Event) error {
 	return nil
 }
 
-func (p WorkflowRunDeleted) apply(d *Domain, _ eventlog.Event) {
+func (p WorkflowRunDeleted) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	cs := rs.checks()
 	suite := cs.workflowRuns[p.Run]
+	d.allLeave(rs, suite, ev.At)
 	for _, id := range cs.suite[suite].runs {
 		delete(cs.names, nameKey{suite, cs.runs[id].name})
 		delete(cs.runs, id)
 	}
+	maps.DeleteFunc(cs.artifacts, func(_ int64, a artifact) bool { return a.suite == suite })
 	delete(cs.suite, suite)
 	delete(cs.workflowRuns, p.Run)
 	d.forgetRun(rs, suite)
@@ -478,7 +488,8 @@ type runningRun struct {
 
 // followRuns is what GitHub Actions does next of a workflow run by itself, in the order
 // the runs were requested (Domain.Follow): it ends the queued jobs that are to stop, in
-// the plan's order, then queues, skips or cancels those whose needs are over.
+// the plan's order, then queues, skips or cancels those whose needs are over, and those whose
+// turn has come (actions_concurrency.go).
 func (d *Domain) followRuns(last eventlog.Event) (eventlog.Draft, bool) {
 	for _, r := range d.running {
 		s := r.rs.check.suite[r.suite]
@@ -512,6 +523,7 @@ func (d *Domain) runChanged(rs *repoState, suite int64, at time.Time) {
 	}
 	d.over = append(d.over, runningRun{rs, suite})
 	d.forgetRun(rs, suite)
+	d.leaves(rs, GroupMember{Suite: suite}, rs.check.suite[suite].group.name(), at)
 }
 
 func (d *Domain) forgetRun(rs *repoState, suite int64) {
@@ -542,6 +554,15 @@ func (p CheckRunCreated) checkJobMade(rs *repoState) error {
 // time, looks like a report and isn't held to the last: what it could queue without labels was
 // refused before (Plan.checkFollowing).
 func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo string, at time.Time) error {
+	twins := p.isTwins(cs.suite[run.suite], repo, at)
+	switch {
+	case twins && p.Conclusion == "": // a pending job's turn has come
+		return nil
+	case !twins && (p.Status == CheckPending || p.Concurrency != ""):
+		return fmt.Errorf("%w: GitHub Actions says itself when a job is pending and in which concurrency group", eventlog.ErrInvalid)
+	case !twins && run.status == CheckPending:
+		return fmt.Errorf("%w: job %d is pending, and no runner gets it before its turn", eventlog.ErrInvalid, p.Run)
+	}
 	if err := p.checkReported(run); err != nil {
 		return err
 	}
@@ -549,7 +570,7 @@ func (p CheckRunUpdated) checkJobReport(cs *checkState, run *checkRun, repo stri
 		return err
 	}
 	s := cs.suite[run.suite]
-	if p.isTwins(s, repo, at) {
+	if twins {
 		return nil
 	}
 	jobs := cs.jobs(s)

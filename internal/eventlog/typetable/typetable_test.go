@@ -28,7 +28,7 @@ func table(t *testing.T, files map[string]string) (Table, error) {
 
 func TestRows(t *testing.T) {
 	t.Parallel()
-	got, err := table(t, map[string]string{"typetable.txt": "# what they are\n\nthing_made   | safe | gate | no size | family\nthing_hidden | safe | gate | no size | silent: nobody is told: ever\n"})
+	got, err := table(t, map[string]string{"typetable.txt": "# what they are\n\nthing_made   | safe | gate | no size | rules | family\nthing_hidden | safe | gate | no size | rules | silent: nobody is told: ever\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,15 +59,15 @@ func TestBadRows(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		"a cell missing":      {map[string]string{"typetable.txt": "thing_made | safe\n"}, "typetable.txt:1: thing_made: a row is type | constants | gate | size | webhook"},
-		"a cell empty":        {map[string]string{"typetable.txt": "thing_made | | gate | size | family\n"}, "with no cell empty"},
-		"not safe":            {map[string]string{"typetable.txt": "thing_made | changes language | gate | size | family\n"}, `constants is "changes language", and can only be safe`},
+		"a cell missing":      {map[string]string{"typetable.txt": "thing_made | safe\n"}, "typetable.txt:1: thing_made: a row is type | constants | gate | size | rules | webhook"},
+		"a cell empty":        {map[string]string{"typetable.txt": "thing_made | | gate | size | rules | family\n"}, "with no cell empty"},
+		"not safe":            {map[string]string{"typetable.txt": "thing_made | changes language | gate | size | rules | family\n"}, `constants is "changes language", and can only be safe`},
 		"a decision missing":  {map[string]string{"typetable.txt": "thing_made | safe | family\n"}, "typetable.txt:1: thing_made: a row is type | constants | gate"},
-		"neither":             {map[string]string{"typetable.txt": "thing_made | safe | gate | yes | family\n"}, `size is "yes": say size, or no size`},
-		"an unknown webhook":  {map[string]string{"typetable.txt": "thing_made | safe | gate | no size | push\n"}, `webhook is "push": say family, or silent: and the reason`},
-		"silent, not why":     {map[string]string{"typetable.txt": "thing_made | safe | gate | no size | silent:\n"}, "thing_made: silent without a reason"},
-		"twice in a file":     {map[string]string{"typetable.txt": "thing_made | safe | gate | no size | family\n\nthing_made | safe | gate | no size | family\n"}, "typetable.txt:3: thing_made: listed twice (first at typetable.txt:1): remove one"},
-		"twice, in two files": {map[string]string{"a.txt": "thing_made | safe | gate | no size | family\n", "b.txt": "thing_made | safe | gate | no size | silent: x\n"}, "b.txt:1: thing_made: listed twice (first at a.txt:1)"},
+		"neither":             {map[string]string{"typetable.txt": "thing_made | safe | gate | yes | rules | family\n"}, `size is "yes": say size, or no size`},
+		"an unknown webhook":  {map[string]string{"typetable.txt": "thing_made | safe | gate | no size | rules | push\n"}, `webhook is "push": say family, or silent: and the reason`},
+		"silent, not why":     {map[string]string{"typetable.txt": "thing_made | safe | gate | no size | rules | silent:\n"}, "thing_made: silent without a reason"},
+		"twice in a file":     {map[string]string{"typetable.txt": "thing_made | safe | gate | no size | rules | family\n\nthing_made | safe | gate | no size | rules | family\n"}, "typetable.txt:3: thing_made: listed twice (first at typetable.txt:1): remove one"},
+		"twice, in two files": {map[string]string{"a.txt": "thing_made | safe | gate | no size | rules | family\n", "b.txt": "thing_made | safe | gate | no size | rules | silent: x\n"}, "b.txt:1: thing_made: listed twice (first at a.txt:1)"},
 	} {
 		if _, err := table(t, tc.files); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: %v, want %q", name, err, tc.want)
@@ -80,7 +80,7 @@ func TestCheckNamesWhatIsMissing(t *testing.T) {
 	if err := (Table{}).Check([]eventlog.Domain{things{}}); !errors.Is(err, ErrTable) || !strings.Contains(err.Error(), "event type thing_made has no row: add one to typetable.txt") {
 		t.Errorf("a type without a row: %v", err)
 	}
-	elsewhere, err := table(t, map[string]string{"org.txt": "thing_made | safe | gate | no size | family\n"})
+	elsewhere, err := table(t, map[string]string{"org.txt": "thing_made | safe | gate | no size | rules | family\n"})
 	if err != nil {
 		t.Fatal(err)
 	}

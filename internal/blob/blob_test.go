@@ -287,6 +287,42 @@ func TestBytes(t *testing.T) {
 	}
 }
 
+// A file is read where one likes, whether the blob is in its ref, stored or on offer.
+func TestFile(t *testing.T) {
+	t.Parallel()
+	s, _ := newStore(t)
+	over := append(bytes.Repeat([]byte("b"), blob.InlineMax), "end"...)
+	large := blob.NewRef(over)
+	end := func(src blob.Source, r blob.Ref) (string, error) {
+		f, err := src.File(r)
+		if err != nil {
+			return "", err //nolint:wrapcheck // a test's
+		}
+		part := make([]byte, 3)
+		_, err = f.ReadAt(part, r.Size-3)
+		return string(part), errors.Join(err, f.Close())
+	}
+	for _, src := range []blob.Source{s, blob.InlineOnly{}} {
+		if got, err := end(src, blob.NewRef([]byte("the end"))); err != nil || got != "end" {
+			t.Errorf("%T: inline %q, %v", src, got, err)
+		}
+		if _, err := src.File(large); !errors.Is(err, blob.ErrMissing) {
+			t.Errorf("%T: what isn't there: %v", src, err)
+		}
+	}
+	_, withdraw := s.Offer(over)
+	if got, err := end(s, large); err != nil || got != "end" {
+		t.Errorf("on offer: %q, %v", got, err)
+	}
+	withdraw()
+	if err := s.Put(large.Digest, large.Size, bytes.NewReader(over)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := end(s, large); err != nil || got != "end" {
+		t.Errorf("stored: %q, %v", got, err)
+	}
+}
+
 // A ref from the store is the one made from the bytes, and reads back from an
 // event as it was.
 func TestRef(t *testing.T) {

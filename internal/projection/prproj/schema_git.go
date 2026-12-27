@@ -28,7 +28,8 @@ func gitTables() []string {
 		seq INTEGER,
 		PRIMARY KEY (repo_id, sha)
 	) STRICT, WITHOUT ROWID`,
-		`CREATE INDEX git_commits_new ON git_commits (repo_id) WHERE seq IS NULL`,
+		`CREATE INDEX git_commits_new ON git_commits (seq) WHERE seq IS NULL`,
+		`CREATE INDEX git_commits_by_seq ON git_commits (repo_id, seq)`,
 		`CREATE TABLE git_parents (
 		repo_id INTEGER NOT NULL,
 		sha TEXT NOT NULL,
@@ -37,6 +38,13 @@ func gitTables() []string {
 		PRIMARY KEY (repo_id, sha, pos),
 		FOREIGN KEY (repo_id, sha) REFERENCES git_commits (repo_id, sha) ON DELETE CASCADE,
 		FOREIGN KEY (repo_id, parent_sha) REFERENCES git_commits (repo_id, sha) ON DELETE NO ACTION
+	) STRICT, WITHOUT ROWID`,
+		// Each blob that a file of the repository's commits is, with its size.
+		`CREATE TABLE repo_blobs (
+		repo_id INTEGER NOT NULL REFERENCES repos (id) ON DELETE CASCADE,
+		sha TEXT NOT NULL,
+		bytes INTEGER NOT NULL,
+		PRIMARY KEY (repo_id, sha)
 	) STRICT, WITHOUT ROWID`,
 		// A commit's whole tree: every file it has, not only the ones it changed.
 		`CREATE TABLE git_files (

@@ -34,7 +34,7 @@ func TestControlPlane(t *testing.T) {
 	}
 	const signUp = `{"actor":"ann","type":"user_created","payload":{"name":"ann","email":"ann@acme.test"}}` + "\n"
 	want(422, `line 2: event 2 (org_created): unknown reference: user \"bob\"`, "POST", "/_twin/events", signUp+`{"actor":"bob","type":"org_created","payload":{"name":"acme"}}`)
-	want(400, `unknown field \"paid\"`, "POST", "/_twin/events", `{"actor":"ann","type":"user_created","payload":{"name":"ann","email":"ann@acme.test","paid":true}}`)
+	want(400, `unknown field \"plan\"`, "POST", "/_twin/events", `{"actor":"ann","type":"user_created","payload":{"name":"ann","email":"ann@acme.test","plan":true}}`)
 	want(200, `"seq":0`, "GET", "/_twin/status", "")
 	want(200, `"type":"token_issued"`, "POST", "/_twin/events", signUp+
 		`{"actor":"ann","type":"org_created","payload":{"name":"acme"}}

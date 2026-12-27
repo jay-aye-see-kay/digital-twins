@@ -53,8 +53,7 @@ Findings 7, 8 and 9 of [the tech health review](../ideas/tech-health-2026-12-27.
 
 **For later cards**
 
-- **Merging `internal/eventlog/typetable`**: a row that the other side added has three cells, and the load refuses it by name until `gate` or `no gate`, and `size` or `no size`, are put after `safe`. Main has one, card 331's `workflow_artifact_deleted`, which is `no gate | no size`. If a union merge gives every row twice, take this card's files and add the other side's rows.
-- Card 333's branch conflicts in `prproj/module.go`, on the list of systems: keep its lines, and give `repo_size` and `checks_gate` their `Runs` from here.
+- **A branch with event types of its own** gets the type table's three new cells for each when it merges: `gate`, `size` and `rules`, or `no` before each, after `safe`. The load names a row that lacks them.
 - Npm's publish (337) has a sentinel for each rule and one table, agreed with this card. Each sentinel becomes a `refusal.Kind` when the two meet, and `orgdomain.ErrNotImplemented` of npm's can be `refusal.ErrNotImplemented`, as Buildkite's is.
 - A new write of Buildkite's: `s.append`, and a row in `answers` for each new kind.
 - A handler's reads of what only a check needed are gone: `pipeproj`'s `Taken`, `HasQueue` and `Reader.Buildable`, `buildproj`'s `StatesOf` and `Configuration`.
@@ -62,3 +61,13 @@ Findings 7, 8 and 9 of [the tech health review](../ideas/tech-health-2026-12-27.
 **Least sure**: that the two answers above are no worse than what was there, as no page speaks of either; and that asking the domain once for each failed job is quick enough in a build of thousands, which wasn't measured.
 
 `mise run verify`, `mise run gen:check` and `mise run contracts` exit 0. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: none but `gen:specs`.
+
+### Merged with cards 331, 332, 333 and 337
+
+- **Card 333's list of what three systems skip (`besidePulls`) is a third column, `rules`**, so whether a system runs is said in one place. What a system looks at once it runs stays its own, in `scope.go`: [which decides what](../../docs/projection.md#systems-that-look-narrowly).
+- **333's test now holds the table too.** Its second projection runs every system after every event, the gate over every open pull request and the size over every repository.
+- **It found a fault, from before this card**: a commit made over the API, and a branch or tag that `git push` creates or moves with new commits, didn't change the repository's `size` until some later push did. They do at once now (`size` of `commit_created`, `ref_created` and `ref_updated`; `TestSizeOfWhatGitPushes`). So GitHub's `size` and `diskUsage` differ from before after those three, and that alone.
+- `workflow_artifact_deleted` has its cells: none of the three systems but `rules` runs for it. Card 332 brought no event type.
+- Npm's errors are as card 337 left them.
+
+After the merge `mise run verify`, `mise run gen:check` and `mise run contracts` exit 0, and the fidelity total is as above.

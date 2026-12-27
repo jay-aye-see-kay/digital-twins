@@ -45,7 +45,7 @@ func TestNPMSaysWhoItIs(t *testing.T) {
 	}
 	// What the twin has yet to serve, npm's client prints by name.
 	c := npmtest.New(t, f.url, "bob-ci")
-	if out, err := c.Run("npm", "view", "web"); err == nil || !strings.Contains(out, "not implemented: getPackument (GET /{package})") {
-		t.Errorf("npm view: %v, %s", err, out)
+	if out, err := c.Run("npm", "search", "web"); err == nil || !strings.Contains(out, "not implemented: getsearch (GET /-/v1/search)") {
+		t.Errorf("npm search: %v, %s", err, out)
 	}
 }

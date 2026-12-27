@@ -5,6 +5,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
 )
 
 // AboutJob is what a workflow_job payload is about: the job, by its check run's ID.
@@ -27,7 +28,8 @@ const jobCopied = "whether a job that a re-run copies into its new attempt is an
 // workflowJob is the workflow_job event: queued as GitHub Actions makes a job,
 // in_progress as a runner's report starts it and completed as one ends it, each once,
 // as a finished job takes no more reports. A job that is skipped is made completed,
-// and is announced as that alone (docs/actions.md, open question A6). A report of
+// and is announced as that alone (docs/actions.md, open question A6). One that is pending is
+// queued once its turn has come: no action has that status (its schema, and A61). A report of
 // steps sends nothing: GitHub has no action for it. waiting is for an environment's
 // approval, which isn't modelled. Its sender is who triggered the attempt (A7).
 func workflowJob() Family {
@@ -40,31 +42,42 @@ func workflowJob() Family {
 				return t.oweJob(ctx, t.Event.Seq, p.CheckSuite, completed, jobCopied)
 			}
 			action := queued
-			if p.Conclusion != "" {
+			switch {
+			case p.Conclusion != "":
 				action = completed
+			case p.Status == prdomain.CheckPending:
+				return nil
 			}
 			return t.oweJob(ctx, t.Event.Seq, p.CheckSuite, action, "")
 		}),
-		prdomain.TypeCheckRunUpdated: after(func(ctx context.Context, t *Tick, p prdomain.CheckRunUpdated) error {
+		prdomain.TypeCheckRunUpdated: before(func(ctx context.Context, t *Tick, p prdomain.CheckRunUpdated) (After, error) {
 			job, err := t.checkRunState(ctx, p.Run)
 			if err != nil || !job.Job {
-				return err
+				return nil, err
 			}
-			if starts(p) {
-				withheld := ""
-				if completes(p) {
-					withheld = startNotTold
-				}
-				if err := t.oweJob(ctx, p.Run, job.SuiteID, inProgress, withheld); err != nil {
-					return err
-				}
-			}
-			if !completes(p) {
-				return nil
-			}
-			return t.oweJob(ctx, p.Run, job.SuiteID, completed, "")
+			return func(ctx context.Context) error { return t.oweReport(ctx, job, p) }, nil
 		}),
 	}}
+}
+
+// oweReport owes what a report on a job tells, which was as it says before.
+func (t *Tick) oweReport(ctx context.Context, job prproj.CheckRunState, p prdomain.CheckRunUpdated) error {
+	if job.Status == prdomain.CheckPending && p.Status == prdomain.CheckQueued {
+		return t.oweJob(ctx, p.Run, job.SuiteID, queued, "")
+	}
+	if starts(p) {
+		withheld := ""
+		if completes(p) {
+			withheld = startNotTold
+		}
+		if err := t.oweJob(ctx, p.Run, job.SuiteID, inProgress, withheld); err != nil {
+			return err
+		}
+	}
+	if !completes(p) {
+		return nil
+	}
+	return t.oweJob(ctx, p.Run, job.SuiteID, completed, "")
 }
 
 // starts reports whether a report on a job starts it: the one that gives it its

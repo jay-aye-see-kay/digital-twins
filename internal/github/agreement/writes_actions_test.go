@@ -106,6 +106,26 @@ func TestActionsDeletesReadBackAcrossAPIs(t *testing.T) {
 	}
 }
 
+// TestActionsArtifactDeletionReadsBack (card 331): an artifact deleted is gone from REST's
+// lists, and the run that left it reads the same in both APIs, in each REST version. GraphQL
+// has no artifacts.
+func TestActionsArtifactDeletionReadsBack(t *testing.T) {
+	t.Parallel()
+	w := newActionsWriter(t)
+	left := func() []any {
+		return list(obj(w.cl.get(w.owen, "/repos/"+world.RepoAPI+"/actions/artifacts").body)["artifacts"])
+	}
+	for _, version := range []string{"2022-11-28", "2026-03-10"} {
+		before := left()
+		first := obj(before[0])
+		w.send(http.MethodDelete, fmt.Sprintf("artifacts/%.0f", num(first["id"])), version, http.StatusNoContent)
+		if after := left(); len(after) != len(before)-1 {
+			t.Errorf("%d artifacts are left of %d", len(after), len(before))
+		}
+		entityAgrees(t, w.en, w.entities["workflow run"], fmt.Sprintf("%s#%.0f", world.RepoAPI, num(obj(first["workflow_run"])["id"])), w.viewers...)
+	}
+}
+
 // TestActionsRerunsReadBackAcrossAPIs (card 313): a run again, all of it, its cancelled
 // jobs and one job beside a copy, in each REST version: both APIs have the latest attempt.
 func TestActionsRerunsReadBackAcrossAPIs(t *testing.T) {

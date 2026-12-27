@@ -18,6 +18,13 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/cancel
 	ActionsCancelWorkflowRun(ctx context.Context, params ActionsCancelWorkflowRunParams) (ActionsCancelWorkflowRunRes, error)
+	// ActionsDeleteArtifact implements actions/delete-artifact operation.
+	//
+	// Deletes an artifact for a workflow run. OAuth tokens and personal access tokens (classic) need the
+	// `repo` scope to use this endpoint.
+	//
+	// DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}
+	ActionsDeleteArtifact(ctx context.Context, params ActionsDeleteArtifactParams) error
 	// ActionsDeleteWorkflowRun implements actions/delete-workflow-run operation.
 	//
 	// Deletes a specific workflow run.
@@ -46,6 +53,16 @@ type Handler interface {
 	//
 	// PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable
 	ActionsDisableWorkflow(ctx context.Context, params ActionsDisableWorkflowParams) error
+	// ActionsDownloadArtifact implements actions/download-artifact operation.
+	//
+	// Gets a redirect URL to download an archive for a repository. This URL expires after 1 minute. Look
+	// for `Location:` in the response header to find the URL for the download. The `:archive_format` must
+	// be `zip`.
+	//
+	// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}
+	ActionsDownloadArtifact(ctx context.Context, params ActionsDownloadArtifactParams) (ActionsDownloadArtifactRes, error)
 	// ActionsDownloadJobLogsForWorkflowRun implements actions/download-job-logs-for-workflow-run operation.
 	//
 	// Gets a redirect URL to download a plain text file of logs for a workflow job. This link expires
@@ -123,6 +140,37 @@ type Handler interface {
 	//
 	// POST /repos/{owner}/{repo}/actions/runs/{run_id}/force-cancel
 	ActionsForceCancelWorkflowRun(ctx context.Context, params ActionsForceCancelWorkflowRunParams) (ActionsForceCancelWorkflowRunRes, error)
+	// ActionsGetArtifact implements actions/get-artifact operation.
+	//
+	// Gets a specific artifact for a workflow run.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+	// scope to use this endpoint.
+	//
+	// GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}
+	ActionsGetArtifact(ctx context.Context, params ActionsGetArtifactParams) (*Artifact, error)
+	// ActionsGetConcurrencyGroupForRepository implements actions/get-concurrency-group-for-repository operation.
+	//
+	// Gets a specific concurrency group for a repository, including all instances in the group's queue.
+	// Returns 404 if the group is inactive or does not exist.
+	//
+	// Optionally, pass `ahead_of_run` or `ahead_of_job` to filter the results to only the items ahead of
+	// the specified workflow run or job in the queue, plus the specified item itself (returned as the last
+	// element). This is useful for determining what is blocking a particular run or job. Returns 422 if
+	// the specified run or job is not in this concurrency group.
+	//
+	// When using `ahead_of_run`, this matches workflow-level concurrency and any reusable-workflow leases
+	// held on behalf of that run. Job-level leases within the run are not considered to block the run as a
+	// whole. Use `ahead_of_job` to match job-level concurrency and reusable-workflow leases on the job's
+	// ancestor paths.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}
+	ActionsGetConcurrencyGroupForRepository(ctx context.Context, params ActionsGetConcurrencyGroupForRepositoryParams) (ActionsGetConcurrencyGroupForRepositoryRes, error)
 	// ActionsGetGithubActionsDefaultWorkflowPermissionsOrganization implements actions/get-github-actions-default-workflow-permissions-organization operation.
 	//
 	// Gets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in an
@@ -192,6 +240,48 @@ type Handler interface {
 	//
 	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}
 	ActionsGetWorkflowRunAttempt(ctx context.Context, params ActionsGetWorkflowRunAttemptParams) (*WorkflowRun, error)
+	// ActionsListArtifactsForRepo implements actions/list-artifacts-for-repo operation.
+	//
+	// Lists all artifacts for a repository.
+	//
+	// Anyone with read access to the repository can use this endpoint.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/artifacts
+	ActionsListArtifactsForRepo(ctx context.Context, params ActionsListArtifactsForRepoParams) (*ActionsListArtifactsForRepoOKHeaders, error)
+	// ActionsListConcurrencyGroupsForRepository implements actions/list-concurrency-groups-for-repository operation.
+	//
+	// Lists the active concurrency groups for a repository.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/concurrency_groups
+	ActionsListConcurrencyGroupsForRepository(ctx context.Context, params ActionsListConcurrencyGroupsForRepositoryParams) (ActionsListConcurrencyGroupsForRepositoryRes, error)
+	// ActionsListConcurrencyGroupsForWorkflowRun implements actions/list-concurrency-groups-for-workflow-run operation.
+	//
+	// Lists all concurrency groups associated with a workflow run or its jobs.
+	//
+	// The set of groups is derived from the run's configuration, so a group is included even when the run
+	// no longer has any items currently holding or waiting in it. In that case the `group_members` array
+	// will be empty. `total_count` reflects the number of groups the run participates in by configuration,
+	// not the number with active items.
+	//
+	// This differs from `GET /repos/{owner}/{repo}/actions/concurrency_groups/{group_name}`, which returns
+	// 404 when a group has no active items. That endpoint reports the live state of a group repo-wide,
+	// while this endpoint reports the groups associated with a specific run by configuration.
+	//
+	// Results are sorted by group name and support cursor-based pagination via `before` and `after`. The
+	// `after` cursor paginates forward only and does not emit a `rel="prev"` Link; use `before` to page
+	// backward from a forward page's `next` cursor.
+	//
+	// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+	// with a private repository.
+	//
+	// GET /repos/{owner}/{repo}/actions/runs/{run_id}/concurrency_groups
+	ActionsListConcurrencyGroupsForWorkflowRun(ctx context.Context, params ActionsListConcurrencyGroupsForWorkflowRunParams) (ActionsListConcurrencyGroupsForWorkflowRunRes, error)
 	// ActionsListJobsForWorkflowRun implements actions/list-jobs-for-workflow-run operation.
 	//
 	// Lists jobs for a workflow run. You can use parameters to narrow the list of results. For more

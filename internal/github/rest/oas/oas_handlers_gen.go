@@ -123,6 +123,99 @@ func (s *Server) handleActionsCancelWorkflowRunRequest(args [3]string, argsEscap
 	}
 }
 
+// handleActionsDeleteArtifactRequest handles actions/delete-artifact operation.
+//
+// Deletes an artifact for a workflow run. OAuth tokens and personal access tokens (classic) need the
+// `repo` scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}
+func (s *Server) handleActionsDeleteArtifactRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDeleteArtifactOperation,
+			ID:   "actions/delete-artifact",
+		}
+	)
+	params, err := decodeActionsDeleteArtifactParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsDeleteArtifactNoContent
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDeleteArtifactOperation,
+			OperationSummary: "Delete an artifact",
+			OperationID:      "actions/delete-artifact",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "artifact_id",
+					In:   "path",
+				}: params.ArtifactID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDeleteArtifactParams
+			Response = *ActionsDeleteArtifactNoContent
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDeleteArtifactParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				err = s.h.ActionsDeleteArtifact(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		err = s.h.ActionsDeleteArtifact(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDeleteArtifactResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsDeleteWorkflowRunRequest handles actions/delete-workflow-run operation.
 //
 // Deletes a specific workflow run.
@@ -401,6 +494,106 @@ func (s *Server) handleActionsDisableWorkflowRequest(args [3]string, argsEscaped
 	}
 
 	if err := encodeActionsDisableWorkflowResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsDownloadArtifactRequest handles actions/download-artifact operation.
+//
+// Gets a redirect URL to download an archive for a repository. This URL expires after 1 minute. Look
+// for `Location:` in the response header to find the URL for the download. The `:archive_format` must
+// be `zip`.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}
+func (s *Server) handleActionsDownloadArtifactRequest(args [4]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsDownloadArtifactOperation,
+			ID:   "actions/download-artifact",
+		}
+	)
+	params, err := decodeActionsDownloadArtifactParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsDownloadArtifactRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsDownloadArtifactOperation,
+			OperationSummary: "Download an artifact",
+			OperationID:      "actions/download-artifact",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "artifact_id",
+					In:   "path",
+				}: params.ArtifactID,
+				{
+					Name: "archive_format",
+					In:   "path",
+				}: params.ArchiveFormat,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsDownloadArtifactParams
+			Response = ActionsDownloadArtifactRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsDownloadArtifactParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsDownloadArtifact(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsDownloadArtifact(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsDownloadArtifactResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)
@@ -1010,6 +1203,217 @@ func (s *Server) handleActionsForceCancelWorkflowRunRequest(args [3]string, args
 	}
 }
 
+// handleActionsGetArtifactRequest handles actions/get-artifact operation.
+//
+// Gets a specific artifact for a workflow run.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}
+func (s *Server) handleActionsGetArtifactRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetArtifactOperation,
+			ID:   "actions/get-artifact",
+		}
+	)
+	params, err := decodeActionsGetArtifactParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *Artifact
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetArtifactOperation,
+			OperationSummary: "Get an artifact",
+			OperationID:      "actions/get-artifact",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "artifact_id",
+					In:   "path",
+				}: params.ArtifactID,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetArtifactParams
+			Response = *Artifact
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetArtifactParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetArtifact(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetArtifact(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetArtifactResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsGetConcurrencyGroupForRepositoryRequest handles actions/get-concurrency-group-for-repository operation.
+//
+// Gets a specific concurrency group for a repository, including all instances in the group's queue.
+// Returns 404 if the group is inactive or does not exist.
+//
+// Optionally, pass `ahead_of_run` or `ahead_of_job` to filter the results to only the items ahead of
+// the specified workflow run or job in the queue, plus the specified item itself (returned as the last
+// element). This is useful for determining what is blocking a particular run or job. Returns 422 if
+// the specified run or job is not in this concurrency group.
+//
+// When using `ahead_of_run`, this matches workflow-level concurrency and any reusable-workflow leases
+// held on behalf of that run. Job-level leases within the run are not considered to block the run as a
+// whole. Use `ahead_of_job` to match job-level concurrency and reusable-workflow leases on the job's
+// ancestor paths.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}
+func (s *Server) handleActionsGetConcurrencyGroupForRepositoryRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsGetConcurrencyGroupForRepositoryOperation,
+			ID:   "actions/get-concurrency-group-for-repository",
+		}
+	)
+	params, err := decodeActionsGetConcurrencyGroupForRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsGetConcurrencyGroupForRepositoryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsGetConcurrencyGroupForRepositoryOperation,
+			OperationSummary: "Get a concurrency group for a repository",
+			OperationID:      "actions/get-concurrency-group-for-repository",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "concurrency_group_name",
+					In:   "path",
+				}: params.ConcurrencyGroupName,
+				{
+					Name: "ahead_of_run",
+					In:   "query",
+				}: params.AheadOfRun,
+				{
+					Name: "ahead_of_job",
+					In:   "query",
+				}: params.AheadOfJob,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsGetConcurrencyGroupForRepositoryParams
+			Response = ActionsGetConcurrencyGroupForRepositoryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsGetConcurrencyGroupForRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsGetConcurrencyGroupForRepository(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsGetConcurrencyGroupForRepository(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsGetConcurrencyGroupForRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
 // handleActionsGetGithubActionsDefaultWorkflowPermissionsOrganizationRequest handles actions/get-github-actions-default-workflow-permissions-organization operation.
 //
 // Gets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in an
@@ -1587,6 +1991,330 @@ func (s *Server) handleActionsGetWorkflowRunAttemptRequest(args [4]string, argsE
 	}
 
 	if err := encodeActionsGetWorkflowRunAttemptResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListArtifactsForRepoRequest handles actions/list-artifacts-for-repo operation.
+//
+// Lists all artifacts for a repository.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/artifacts
+func (s *Server) handleActionsListArtifactsForRepoRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListArtifactsForRepoOperation,
+			ID:   "actions/list-artifacts-for-repo",
+		}
+	)
+	params, err := decodeActionsListArtifactsForRepoParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response *ActionsListArtifactsForRepoOKHeaders
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListArtifactsForRepoOperation,
+			OperationSummary: "List artifacts for a repository",
+			OperationID:      "actions/list-artifacts-for-repo",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "page",
+					In:   "query",
+				}: params.Page,
+				{
+					Name: "name",
+					In:   "query",
+				}: params.Name,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListArtifactsForRepoParams
+			Response = *ActionsListArtifactsForRepoOKHeaders
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListArtifactsForRepoParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListArtifactsForRepo(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListArtifactsForRepo(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListArtifactsForRepoResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListConcurrencyGroupsForRepositoryRequest handles actions/list-concurrency-groups-for-repository operation.
+//
+// Lists the active concurrency groups for a repository.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/concurrency_groups
+func (s *Server) handleActionsListConcurrencyGroupsForRepositoryRequest(args [2]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListConcurrencyGroupsForRepositoryOperation,
+			ID:   "actions/list-concurrency-groups-for-repository",
+		}
+	)
+	params, err := decodeActionsListConcurrencyGroupsForRepositoryParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsListConcurrencyGroupsForRepositoryRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListConcurrencyGroupsForRepositoryOperation,
+			OperationSummary: "List concurrency groups for a repository",
+			OperationID:      "actions/list-concurrency-groups-for-repository",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "after",
+					In:   "query",
+				}: params.After,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListConcurrencyGroupsForRepositoryParams
+			Response = ActionsListConcurrencyGroupsForRepositoryRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListConcurrencyGroupsForRepositoryParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListConcurrencyGroupsForRepository(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListConcurrencyGroupsForRepository(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListConcurrencyGroupsForRepositoryResponse(response, w); err != nil {
+		defer recordError("EncodeResponse", err)
+		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
+			s.cfg.ErrorHandler(ctx, w, r, err)
+		}
+		return
+	}
+}
+
+// handleActionsListConcurrencyGroupsForWorkflowRunRequest handles actions/list-concurrency-groups-for-workflow-run operation.
+//
+// Lists all concurrency groups associated with a workflow run or its jobs.
+//
+// The set of groups is derived from the run's configuration, so a group is included even when the run
+// no longer has any items currently holding or waiting in it. In that case the `group_members` array
+// will be empty. `total_count` reflects the number of groups the run participates in by configuration,
+// not the number with active items.
+//
+// This differs from `GET /repos/{owner}/{repo}/actions/concurrency_groups/{group_name}`, which returns
+// 404 when a group has no active items. That endpoint reports the live state of a group repo-wide,
+// while this endpoint reports the groups associated with a specific run by configuration.
+//
+// Results are sorted by group name and support cursor-based pagination via `before` and `after`. The
+// `after` cursor paginates forward only and does not emit a `rel="prev"` Link; use `before` to page
+// backward from a forward page's `next` cursor.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/runs/{run_id}/concurrency_groups
+func (s *Server) handleActionsListConcurrencyGroupsForWorkflowRunRequest(args [3]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {
+	statusWriter := &codeRecorder{ResponseWriter: w}
+	w = statusWriter
+	ctx := r.Context()
+
+	var (
+		err          error
+		opErrContext = ogenerrors.OperationContext{
+			Name: ActionsListConcurrencyGroupsForWorkflowRunOperation,
+			ID:   "actions/list-concurrency-groups-for-workflow-run",
+		}
+	)
+	params, err := decodeActionsListConcurrencyGroupsForWorkflowRunParams(args, argsEscaped, r)
+	if err != nil {
+		err = &ogenerrors.DecodeParamsError{
+			OperationContext: opErrContext,
+			Err:              err,
+		}
+		defer recordError("DecodeParams", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	var rawBody []byte
+
+	var response ActionsListConcurrencyGroupsForWorkflowRunRes
+	if m := s.cfg.Middleware; m != nil {
+		mreq := middleware.Request{
+			Context:          ctx,
+			OperationName:    ActionsListConcurrencyGroupsForWorkflowRunOperation,
+			OperationSummary: "List concurrency groups for a workflow run",
+			OperationID:      "actions/list-concurrency-groups-for-workflow-run",
+			Body:             nil,
+			RawBody:          rawBody,
+			Params: middleware.Parameters{
+				{
+					Name: "owner",
+					In:   "path",
+				}: params.Owner,
+				{
+					Name: "repo",
+					In:   "path",
+				}: params.Repo,
+				{
+					Name: "run_id",
+					In:   "path",
+				}: params.RunID,
+				{
+					Name: "per_page",
+					In:   "query",
+				}: params.PerPage,
+				{
+					Name: "before",
+					In:   "query",
+				}: params.Before,
+				{
+					Name: "after",
+					In:   "query",
+				}: params.After,
+			},
+			Raw: r,
+		}
+
+		type (
+			Request  = struct{}
+			Params   = ActionsListConcurrencyGroupsForWorkflowRunParams
+			Response = ActionsListConcurrencyGroupsForWorkflowRunRes
+		)
+		response, err = middleware.HookMiddleware[
+			Request,
+			Params,
+			Response,
+		](
+			m,
+			mreq,
+			unpackActionsListConcurrencyGroupsForWorkflowRunParams,
+			func(ctx context.Context, request Request, params Params) (response Response, err error) {
+				response, err = s.h.ActionsListConcurrencyGroupsForWorkflowRun(ctx, params)
+				return response, err
+			},
+		)
+	} else {
+		response, err = s.h.ActionsListConcurrencyGroupsForWorkflowRun(ctx, params)
+	}
+	if err != nil {
+		defer recordError("Internal", err)
+		s.cfg.ErrorHandler(ctx, w, r, err)
+		return
+	}
+
+	if err := encodeActionsListConcurrencyGroupsForWorkflowRunResponse(response, w); err != nil {
 		defer recordError("EncodeResponse", err)
 		if !errors.Is(err, ht.ErrInternalServerErrorResponse) {
 			s.cfg.ErrorHandler(ctx, w, r, err)

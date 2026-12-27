@@ -165,6 +165,17 @@ func (s *Store) Bytes(r Ref) ([]byte, error) {
 	return data, nil
 }
 
+// File implements Source.
+func (s *Store) File(r Ref) (File, error) {
+	if r.Inline() {
+		return inMemory(r.Data), nil
+	}
+	if data, ok := s.offer(r.Digest); ok {
+		return inMemory(data), nil
+	}
+	return s.Open(r.Digest)
+}
+
 // Offer names data for an event that is about to be appended, and until withdraw
 // is called has Check and Bytes answer for it as if it were stored, and Keep
 // store it. So a document too large for its event is stored if the event is

@@ -108,8 +108,8 @@ func playPlan(t *testing.T, p prdomain.Plan, ends map[string]prdomain.CheckConcl
 	jobs, waiting := prdomain.RunJobs{}, []int{}
 	var names []string
 	for {
-		status, conclusion := p.State(jobs, prdomain.StopNone)
-		next, born, ok := p.Next(jobs, prdomain.StopNone)
+		status, conclusion := p.State(jobs, prdomain.StopNone, false)
+		next, born, ok := p.Next(jobs, prdomain.StopNone, false)
 		switch {
 		case ok || len(waiting) > 0:
 			if status == prdomain.CheckCompleted || conclusion != "" {
@@ -189,7 +189,7 @@ func TestLongChainSkipped(t *testing.T) {
 	x.w.Do("alice", run)
 	x.w.Check(t)
 	for _, s := range domainOf(t, x.w).CheckSuites("acme/api") {
-		if status, conclusion := s.Plan.State(s.Jobs, s.Stop); len(s.Runs) != n || status != prdomain.CheckCompleted || conclusion != prdomain.ConclusionSkipped {
+		if status, conclusion := s.Plan.State(s.Jobs, s.Stop, s.Waits); len(s.Runs) != n || status != prdomain.CheckCompleted || conclusion != prdomain.ConclusionSkipped {
 			t.Errorf("%d jobs, %s %s", len(s.Runs), status, conclusion)
 		}
 	}
@@ -204,14 +204,14 @@ func TestPlanMatrixCancelledUnexpanded(t *testing.T) {
 		1: {Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSuccess},
 		2: {Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionCancelled, Unexpanded: true},
 	}
-	if place, born, ok := p.Next(made, prdomain.StopNone); place != 4 || born != prdomain.ConclusionSkipped || !ok {
+	if place, born, ok := p.Next(made, prdomain.StopNone, false); place != 4 || born != prdomain.ConclusionSkipped || !ok {
 		t.Errorf("next: %d, %q, %v, want z skipped", place, born, ok)
 	}
 	made[4] = prdomain.SuiteRun{Status: prdomain.CheckCompleted, Conclusion: prdomain.ConclusionSkipped}
-	if _, _, ok := p.Next(made, prdomain.StopNone); ok {
+	if _, _, ok := p.Next(made, prdomain.StopNone, false); ok {
 		t.Error("another job after the last")
 	}
-	if s, c := p.State(made, prdomain.StopNone); s != prdomain.CheckCompleted || c != prdomain.ConclusionCancelled {
+	if s, c := p.State(made, prdomain.StopNone, false); s != prdomain.CheckCompleted || c != prdomain.ConclusionCancelled {
 		t.Errorf("the run: %s %q", s, c)
 	}
 }
@@ -293,7 +293,7 @@ func TestPlanStatus(t *testing.T) {
 		{"run again, one copied", prdomain.RunJobs{1: copied}, queued},
 		{"run again, one copied and one ended", prdomain.RunJobs{1: copied, 2: ended}, running},
 	} {
-		if s, k := plan("a", "b", "c: a b").State(c.made, prdomain.StopNone); s != c.want || k != "" {
+		if s, k := plan("a", "b", "c: a b").State(c.made, prdomain.StopNone, false); s != c.want || k != "" {
 			t.Errorf("%s: %s %q, want %s", c.name, s, k, c.want)
 		}
 	}

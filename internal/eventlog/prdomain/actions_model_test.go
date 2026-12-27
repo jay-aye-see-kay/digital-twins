@@ -235,7 +235,7 @@ func randomPlan(r *rng.Source) prdomain.Plan {
 func (a *actionsLog) checkModel(m *modelRun, attempt int, did []string) {
 	a.t.Helper()
 	s := a.domain.CheckSuites("acme/api")[a.suite]
-	status, conclusion := s.Plan.State(s.Jobs, s.Stop)
+	status, conclusion := s.Plan.State(s.Jobs, s.Stop, s.Waits)
 	line := func(place int, phase, end string, mine, whole bool) string {
 		return fmt.Sprintf(" %d:%s/%s/%t/%t", place, phase, end, mine, whole)
 	}

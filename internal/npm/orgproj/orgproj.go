@@ -55,6 +55,7 @@ func (Module) Schema() []string {
 			id INTEGER PRIMARY KEY,
 			name TEXT NOT NULL UNIQUE,
 			email TEXT NOT NULL,
+			two_factor TEXT NOT NULL, -- '' for none
 			created_at TEXT NOT NULL
 		) STRICT`,
 		`CREATE TABLE orgs (
@@ -124,7 +125,8 @@ func exec(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
 }
 
 func applyUserCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.UserCreated) error {
-	return exec(ctx, tx, `INSERT INTO users (id, name, email, created_at) VALUES (?, ?, ?, ?)`, ev.Seq, p.Name, p.Email, projection.FormatTime(ev.At))
+	return exec(ctx, tx, `INSERT INTO users (id, name, email, two_factor, created_at) VALUES (?, ?, ?, ?, ?)`,
+		ev.Seq, p.Name, p.Email, string(p.TwoFactor), projection.FormatTime(ev.At))
 }
 
 func applyOrgCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.OrgCreated) error {

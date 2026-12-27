@@ -9,8 +9,24 @@ type ActionsDeleteWorkflowRunLogsRes interface {
 	actionsDeleteWorkflowRunLogsRes()
 }
 
+type ActionsDownloadArtifactRes interface {
+	actionsDownloadArtifactRes()
+}
+
 type ActionsForceCancelWorkflowRunRes interface {
 	actionsForceCancelWorkflowRunRes()
+}
+
+type ActionsGetConcurrencyGroupForRepositoryRes interface {
+	actionsGetConcurrencyGroupForRepositoryRes()
+}
+
+type ActionsListConcurrencyGroupsForRepositoryRes interface {
+	actionsListConcurrencyGroupsForRepositoryRes()
+}
+
+type ActionsListConcurrencyGroupsForWorkflowRunRes interface {
+	actionsListConcurrencyGroupsForWorkflowRunRes()
 }
 
 type ActionsListJobsForWorkflowRunAttemptRes interface {

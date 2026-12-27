@@ -27,14 +27,14 @@ func runPullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		return err
 	}
 	type openPull struct {
-		id, repoID     int64
-		base, head     string
-		frozenMergeBse sql.NullString
+		id, repoID                             int64
+		base, head                             string
+		frozenMergeBse, baseSHA, headSHA, over sql.NullString
 	}
 	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (openPull, error) {
 		var x openPull
-		return x, scanErr(r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.frozenMergeBse))
-	}, `SELECT id, repo_id, base_branch, head_branch, frozen_merge_base_sha FROM pulls
+		return x, scanErr(r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.frozenMergeBse, &x.baseSHA, &x.headSHA, &x.over))
+	}, `SELECT id, repo_id, base_branch, head_branch, frozen_merge_base_sha, base_sha, head_sha, merge_base_sha FROM pulls
 		WHERE `+pullIsOpen+` AND `+scope.where+` ORDER BY id`, scope.args...)
 	if err != nil {
 		return err
@@ -69,6 +69,12 @@ func runPullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		if tip, ok := store.Tip(p.base); ok {
 			baseSHA = tip.SHA
 		}
+		if err := recordMoves(ctx, tx, ev, p.id, store, mergeBase, head); err != nil {
+			return err
+		}
+		if p.baseSHA.Valid && p.headSHA.String == head && p.over.Valid && p.over.String == mergeBase && !everywhere(ctx) {
+			continue // the commits and files are those from the merge base to the head: a base that moved on leaves them
+		}
 		if err := writePullGit(ctx, tx, ev, p.id, store, baseSHA, mergeBase, head); err != nil {
 			return err
 		}
@@ -77,9 +83,6 @@ func runPullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 }
 
 func writePullGit(ctx context.Context, tx *sql.Tx, ev eventlog.Event, id int64, store *gitmodel.Store, baseSHA, mergeBase, head string) error {
-	if err := recordMoves(ctx, tx, ev, id, store, mergeBase, head); err != nil {
-		return err
-	}
 	commits := store.Between(mergeBase, head)
 	files := store.DiffRange(mergeBase, head)
 	var additions, deletions int
@@ -394,16 +397,17 @@ func runCounts(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	if !ok {
 		return nil
 	}
+	where, args := countedIssues(ctx, ev)
 	if t, ok := ev.Payload.(prdomain.IssueTransferred); ok { // card 092: the issue's new repository too
-		if err := countRepo(ctx, tx, t.To); err != nil {
+		if err := countRepo(ctx, tx, t.To, where, args); err != nil {
 			return err
 		}
 	}
-	return countRepo(ctx, tx, repo)
+	return countRepo(ctx, tx, repo, where, args)
 }
 
-// countRepo is runCounts for one repository.
-func countRepo(ctx context.Context, tx *sql.Tx, repo string) error {
+// countRepo is runCounts for one repository, and those of its issues for which where holds.
+func countRepo(ctx context.Context, tx *sql.Tx, repo, where string, args []any) error {
 	repoID, err := repoIDOf(ctx, tx, repo)
 	if err != nil {
 		return err
@@ -411,13 +415,13 @@ func countRepo(ctx context.Context, tx *sql.Tx, repo string) error {
 	if err := exec(ctx, tx, `UPDATE repos SET open_issues = (SELECT COUNT(*) FROM issues i WHERE i.repo_id = repos.id AND i.state = 'open') WHERE id = ?`, repoID); err != nil {
 		return err
 	}
-	if err := exec(ctx, tx, `UPDATE issues SET comment_count = (SELECT COUNT(*) FROM issue_comments c WHERE c.issue_id = issues.id) WHERE repo_id = ?`, repoID); err != nil {
+	if err := exec(ctx, tx, `UPDATE issues SET comment_count = (SELECT COUNT(*) FROM issue_comments c WHERE c.issue_id = issues.id) WHERE repo_id = ?1`+where, append([]any{repoID}, args...)...); err != nil {
 		return err
 	}
 	return exec(ctx, tx, `UPDATE pulls SET
 		review_comment_count = (SELECT COUNT(*) FROM review_comments c WHERE c.pull_id = pulls.id AND `+published+`),
 		review_count = (SELECT COUNT(*) FROM reviews r WHERE r.pull_id = pulls.id AND r.state <> 'pending')
-		WHERE repo_id = ?`, repoID)
+		WHERE repo_id = ?1`+where, append([]any{repoID}, args...)...)
 }
 
 // published is the condition that review comment c is published: a pending
