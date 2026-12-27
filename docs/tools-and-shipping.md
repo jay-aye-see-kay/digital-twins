@@ -52,6 +52,7 @@ Then read what changed in the file. A machine that can't fetch `bk`'s modules sk
 Measured on 2026-12-23, on a 10-core laptop, after agents' test runs were seen to keep every core busy.
 
 - **Tests run on 2 cores a binary** (`go test -cpu 2`): `mise run t -- <packages and flags>` for a narrow run, and [`scripts/test.sh`](../scripts/test.sh) for `check`, `verify` and the release gate. With every core, the tests contend for locks under the pure-Go SQLite: the same tests of `internal/server` took 19 s and 104 CPU-seconds, against 13 s and 28 on 2. Don't run a bare `go test ./...`.
+- **A test binary collects garbage late**: `GOGC=400` up to `GOMEMLIMIT=2560MiB`, set by `scripts/suite` and `mise run t`, for a tenth to a quarter less CPU time. A test that holds many twins at once is what fills that: close each before the next is made, as a subtest's cleanup does (`onScenes` in `internal/server`).
 - **What passed isn't run again**, in this checkout or another: [below](#tests-that-passed-arent-run-again).
 - **The recordings are replayed once.** `scripts/test.sh` runs `internal/fidelity` verbosely beside the other packages, on 4 cores since its replays run in parallel, and prints the report that `TestReplay` logs. That test fails on what `mise run fidelity` fails on, so neither `verify` nor the gate runs the command as well.
 - **Tests that only read share a world.** Building the base world is most of what a small test of `internal/github/rest` or `internal/github/graphql` costs, so `readBase(t)` gives the one world its package's reading tests all ask, and `newBase(t)` a world of the test's own. A test that writes, replaces the handler, or depends on what was asked before (budgets, random draws) takes `newBase`; `readBase` fails a test during which the shared world gained an event or its clock moved. In `internal/fidelity`, `replayed(scenario)` is the one replay of a recording against the twin as it is, shared the same way.
@@ -83,7 +84,7 @@ Go's own cache can't do this. It keys a file that a test opens by its absolute p
 - **The environment**, which is made for the tests: only the variables listed in [`environ.go`](../scripts/suite/environ.go) reach them (`TWIN_*`, `GIT_*`, `GO*` and the like), the home directory is an empty one, and git has no settings of the user's or the system's, as on the release gate's machine. A test that needs another variable adds it there.
 - **Its flags.** A package that never asks for `-short` has one result for both. For one that does, a pass without `-short` serves `check` as well, since the flag only ever leaves things out here; a pass with it doesn't serve `verify`.
 
-A result is kept only if nothing it depends on was written to while the tests ran. Failures aren't kept.
+A result is kept only if nothing it depends on was written to while the tests ran. Failures aren't kept. `scripts/test.sh` sets `TWIN_GH_REQUIRED=1` if nobody has, as it is in the key.
 
 **What the key can't see**, and how each is held:
 
