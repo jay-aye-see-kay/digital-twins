@@ -127,14 +127,17 @@ func NewOf(t *testing.T, modules func() []projection.Module) *Twin {
 }
 
 // Replay appends events (a story's) to the twin one by one, calling after for
-// each, with their own timestamps.
+// each, with their own timestamps. It fails if after wasn't, whose comparisons would then
+// have passed unmade.
 func (w *Twin) Replay(events []eventlog.Event, after func(i int, ev eventlog.Event)) {
 	w.T.Helper()
+	called := 0
 	if after != nil && len(events) > 0 {
 		last := events[0].Seq - 1
 		w.After = func(ev eventlog.Event) {
 			if ev.Seq > last {
 				last = ev.Seq
+				called++
 				after(int(ev.Seq-events[0].Seq), ev)
 			}
 		}
@@ -148,6 +151,9 @@ func (w *Twin) Replay(events []eventlog.Event, after func(i int, ev eventlog.Eve
 		if got.Seq != ev.Seq {
 			w.T.Fatalf("event %d got sequence %d", ev.Seq, got.Seq)
 		}
+	}
+	if after != nil && called != len(events) {
+		w.T.Fatalf("what was to be called after each of %d events was after %d", len(events), called)
 	}
 }
 

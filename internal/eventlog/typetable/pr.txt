@@ -5,53 +5,53 @@
 # The pull request domain's event types, reviewed for both groups of constants
 # (rest/constants.go's repoSafe says what was decided for open_issues, language,
 # size and license).
-label_created                             | safe | no gate | no size | rules    | family
-label_changed                             | safe | no gate | no size | rules    | family
-label_deleted                             | safe | no gate | no size | rules    | family
-milestone_created                         | safe | no gate | no size | rules    | family
-milestone_changed                         | safe | no gate | no size | rules    | family
+label_created                             | safe | no gate | no size | no rules | family
+label_changed                             | safe | no gate | no size | no rules | family
+label_deleted                             | safe | no gate | no size | no rules | family
+milestone_created                         | safe | no gate | no size | no rules | family
+milestone_changed                         | safe | no gate | no size | no rules | family
 commits_pushed                            | safe | gate    | size    | rules    | family
-issue_opened                              | safe | no gate | no size | rules    | family
-issue_edited                              | safe | no gate | no size | rules    | family
-issue_closed                              | safe | no gate | no size | rules    | family
-issue_reopened                            | safe | no gate | no size | rules    | family
+issue_opened                              | safe | no gate | no size | no rules | family
+issue_edited                              | safe | no gate | no size | no rules | family
+issue_closed                              | safe | no gate | no size | no rules | family
+issue_reopened                            | safe | no gate | no size | no rules | family
 pr_opened                                 | safe | gate    | size    | rules    | family
 pr_edited                                 | safe | gate    | no size | rules    | family
-pr_closed                                 | safe | no gate | no size | rules    | family
+pr_closed                                 | safe | no gate | no size | no rules | family
 pr_reopened                               | safe | gate    | size    | rules    | family
 pr_merged                                 | safe | gate    | size    | rules    | family
-pr_ready_for_review                       | safe | no gate | no size | rules    | family
-pr_converted_to_draft                     | safe | no gate | no size | rules    | family
-issue_labeled                             | safe | no gate | no size | rules    | family
-issue_unlabeled                           | safe | no gate | no size | rules    | family
-issue_milestoned                          | safe | no gate | no size | rules    | family
-issue_demilestoned                        | safe | no gate | no size | rules    | family
-issue_assigned                            | safe | no gate | no size | rules    | family
-issue_unassigned                          | safe | no gate | no size | rules    | family
-pr_review_requested                       | safe | no gate | no size | rules    | family
-pr_review_request_removed                 | safe | no gate | no size | rules    | family
-issue_locked                              | safe | no gate | no size | rules    | family
-issue_unlocked                            | safe | no gate | no size | rules    | family
+pr_ready_for_review                       | safe | no gate | no size | no rules | family
+pr_converted_to_draft                     | safe | no gate | no size | no rules | family
+issue_labeled                             | safe | no gate | no size | no rules | family
+issue_unlabeled                           | safe | no gate | no size | no rules | family
+issue_milestoned                          | safe | no gate | no size | no rules | family
+issue_demilestoned                        | safe | no gate | no size | no rules | family
+issue_assigned                            | safe | no gate | no size | no rules | family
+issue_unassigned                          | safe | no gate | no size | no rules | family
+pr_review_requested                       | safe | no gate | no size | no rules | family
+pr_review_request_removed                 | safe | no gate | no size | no rules | family
+issue_locked                              | safe | no gate | no size | no rules | family
+issue_unlocked                            | safe | no gate | no size | no rules | family
 head_ref_deleted                          | safe | gate    | no size | rules    | family
 issue_comment_posted                      | safe | no gate | no size | no rules | family
 issue_comment_edited                      | safe | no gate | no size | no rules | family
 issue_comment_deleted                     | safe | no gate | no size | no rules | family
 review_submitted                          | safe | gate    | no size | rules    | family
-review_started                            | safe | no gate | no size | rules    | silent: a pending review is seen by its author alone; its comments are announced when it is submitted
-review_deleted                            | safe | no gate | no size | rules    | silent: a pending review is seen by its author alone; its comments are announced when it is submitted
-review_comment_drafted                    | safe | no gate | no size | rules    | silent: a pending review is seen by its author alone; its comments are announced when it is submitted
+review_started                            | safe | no gate | no size | no rules | silent: a pending review is seen by its author alone; its comments are announced when it is submitted
+review_deleted                            | safe | no gate | no size | no rules | silent: a pending review is seen by its author alone; its comments are announced when it is submitted
+review_comment_drafted                    | safe | no gate | no size | no rules | silent: a pending review is seen by its author alone; its comments are announced when it is submitted
 review_dismissed                          | safe | no gate | no size | rules    | family
-review_edited                             | safe | no gate | no size | rules    | family
-review_thread_resolved                    | safe | gate    | no size | rules    | family
-review_thread_unresolved                  | safe | gate    | no size | rules    | family
-review_comment_edited                     | safe | no gate | no size | rules    | family
-review_comment_deleted                    | safe | gate    | no size | rules    | family
+review_edited                             | safe | no gate | no size | no rules | family
+review_thread_resolved                    | safe | gate    | no size | no rules | family
+review_thread_unresolved                  | safe | gate    | no size | no rules | family
+review_comment_edited                     | safe | no gate | no size | no rules | family
+review_comment_deleted                    | safe | gate    | no size | no rules | family
 reaction_added                            | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 reaction_removed                          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 
 # Card 125: a viewer's mark on a changed file is their own state.
-pr_file_viewed                            | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
-pr_file_unviewed                          | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
+pr_file_viewed                            | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+pr_file_unviewed                          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 
 # Card 139: a commit status is the commit's, not the repository's or
 # an account's.
@@ -63,13 +63,13 @@ check_run_created                         | safe | gate    | no size | no rules 
 check_run_updated                         | safe | gate    | no size | no rules | family
 
 # Card 186: a check run's button pressed changes nothing.
-check_run_action_requested                | safe | no gate | no size | rules    | family
+check_run_action_requested                | safe | no gate | no size | no rules | family
 
 # Card 141: suite commands change suites and preference rows.
 check_suite_created                       | safe | no gate | no size | no rules | family
-check_suite_rerequested                   | safe | no gate | no size | rules    | family
-check_run_rerequested                     | safe | no gate | no size | rules    | family
-check_suite_preferences_set               | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
+check_suite_rerequested                   | safe | no gate | no size | no rules | family
+check_run_rerequested                     | safe | no gate | no size | no rules | family
+check_suite_preferences_set               | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 
 # Card 166: a branch protection rule is rows of its own; which
 # branches it protects reads the projection.
@@ -84,24 +84,24 @@ repository_ruleset_edited                 | safe | gate    | no size | rules    
 repository_ruleset_deleted                | safe | gate    | no size | rules    | family
 
 # Card 091: a closed issue's reason and an issue's type are the issue's.
-issue_reason_changed                      | safe | no gate | no size | rules    | family
-issue_type_changed                        | safe | no gate | no size | rules    | family
+issue_reason_changed                      | safe | no gate | no size | no rules | family
+issue_type_changed                        | safe | no gate | no size | no rules | family
 
 # Card 092: an issue deleted or transferred is the issues' rows;
 # a transfer changes both repositories' open_issues, which read
 # the projection.
-issue_deleted                             | safe | no gate | no size | rules    | family
-issue_transferred                         | safe | no gate | no size | rules    | family
+issue_deleted                             | safe | no gate | no size | no rules | family
+issue_transferred                         | safe | no gate | no size | no rules | family
 
 # Card 094: a comment pinned or minimized changes nothing a
 # repository reads.
-issue_comment_pinned                      | safe | no gate | no size | rules    | family
-issue_comment_unpinned                    | safe | no gate | no size | rules    | family
-comment_minimized                         | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
-comment_unminimized                       | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
+issue_comment_pinned                      | safe | no gate | no size | no rules | family
+issue_comment_unpinned                    | safe | no gate | no size | no rules | family
+comment_minimized                         | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+comment_unminimized                       | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 
 # Card 095: a milestone deleted is a row of the projection.
-milestone_deleted                         | safe | no gate | no size | rules    | family
+milestone_deleted                         | safe | no gate | no size | no rules | family
 
 # Card 107: refs are the projection's git rows; a branch's moves
 # are the repository's pushed_at and size, which read it too.
@@ -111,10 +111,10 @@ ref_deleted                               | safe | no gate | no size | rules    
 
 # Card 108: objects made directly are rows no repository or
 # account body reads, but for a commit's files, which its size counts.
-blob_created                              | safe | no gate | no size | rules    | silent: an object no ref reaches yet
-tree_created                              | safe | no gate | no size | rules    | silent: an object no ref reaches yet
-commit_created                            | safe | no gate | size    | rules    | silent: an object no ref reaches yet
-tag_created                               | safe | no gate | no size | rules    | silent: an object no ref reaches yet
+blob_created                              | safe | no gate | no size | no rules | silent: an object no ref reaches yet
+tree_created                              | safe | no gate | no size | no rules | silent: an object no ref reaches yet
+commit_created                            | safe | no gate | size    | no rules | silent: an object no ref reaches yet
+tag_created                               | safe | no gate | no size | no rules | silent: an object no ref reaches yet
 
 # Card 110: a branch renamed or merged is the projection's git rows,
 # read as card 107's ref moves are.
@@ -131,34 +131,34 @@ commit_reverted                           | safe | no gate | size    | rules    
 # Card 111: a file committed or deleted is a push, read as card
 # 107's ref moves are (a LICENSE file still detects no license).
 file_committed                            | safe | gate    | size    | rules    | family
-file_deleted                              | safe | gate    | size    | rules    | family
+file_deleted                              | safe | gate    | no size | rules    | family
 branch_committed                          | safe | gate    | size    | rules    | family
 
 # Card 097: links and pins are rows between issues, which a
 # repository doesn't read (and none bumps an issue).
-sub_issue_added                           | safe | no gate | no size | rules    | family
-sub_issue_removed                         | safe | no gate | no size | rules    | family
-sub_issue_reprioritized                   | safe | no gate | no size | rules    | silent: `sub_issues` has no action for a sub-issue's place in its parent's list
-blocked_by_added                          | safe | no gate | no size | rules    | family
-blocked_by_removed                        | safe | no gate | no size | rules    | family
-issue_pinned                              | safe | no gate | no size | rules    | family
-issue_unpinned                            | safe | no gate | no size | rules    | family
+sub_issue_added                           | safe | no gate | no size | no rules | family
+sub_issue_removed                         | safe | no gate | no size | no rules | family
+sub_issue_reprioritized                   | safe | no gate | no size | no rules | silent: `sub_issues` has no action for a sub-issue's place in its parent's list
+blocked_by_added                          | safe | no gate | no size | no rules | family
+blocked_by_removed                        | safe | no gate | no size | no rules | family
+issue_pinned                              | safe | no gate | no size | no rules | family
+issue_unpinned                            | safe | no gate | no size | no rules | family
 
 # Card 101: a thread subscription is a row of its own, which no
 # repository or account body reads.
-issue_subscription_set                    | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
+issue_subscription_set                    | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 
 # Card 222: a pull request's auto-merge is its own.
-auto_merge_enabled                        | safe | no gate | no size | rules    | family
-auto_merge_disabled                       | safe | no gate | no size | rules    | family
+auto_merge_enabled                        | safe | no gate | no size | no rules | family
+auto_merge_disabled                       | safe | no gate | no size | no rules | family
 
 # Card 255: a merge queue's entries are its own, and its groups' branches
 # are git rows as any other.
-pr_enqueued                               | safe | no gate | no size | rules    | family
-pr_dequeued                               | safe | no gate | no size | rules    | family
+pr_enqueued                               | safe | no gate | no size | no rules | family
+pr_dequeued                               | safe | no gate | no size | no rules | family
 merge_group_merged                        | safe | gate    | size    | rules    | family
-merge_group_refused                       | safe | no gate | no size | rules    | family
-merge_group_timed_out                     | safe | no gate | no size | rules    | family
+merge_group_refused                       | safe | no gate | no size | no rules | family
+merge_group_timed_out                     | safe | no gate | no size | no rules | family
 
 # Card 296: a workflow run is a check suite and its plan. The jobs it brings
 # on are check_run_created events of their own.
@@ -175,13 +175,13 @@ workflow_schedule_due                     | safe | no gate | no size | no rules 
 workflow_schedules_left_out               | safe | no gate | no size | no rules | silent: it is the twin's own: on GitHub what it left out ran
 workflow_runs_due                         | safe | no gate | no size | no rules | silent: it is the twin's own: GitHub says that the runs themselves are there
 workflow_run_rerequested                  | safe | gate    | no size | no rules | family
-workflow_disabled                         | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
-workflow_enabled                          | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
+workflow_disabled                         | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+workflow_enabled                          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 # Card 308: the jobs a request to stop ends are check run events of their own, and the
 # last of them ends the run.
 workflow_run_cancel_requested             | safe | no gate | no size | no rules | silent: no action of workflow_run's says that a run was asked to stop. The jobs it ends, and so the run, are announced by the check run events the twin makes next (docs/actions.md#cancelling)
 # Card 317: GitHub documents no webhook for a run's logs being deleted.
-workflow_run_logs_deleted                 | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
-workflow_artifact_deleted                 | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
+workflow_run_logs_deleted                 | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
+workflow_artifact_deleted                 | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it
 # Card 325: a job's token is a credential, which nobody is told of.
-job_token_issued                          | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
+job_token_issued                          | safe | no gate | no size | no rules | silent: GitHub documents no webhook for it

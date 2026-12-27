@@ -169,7 +169,7 @@ A system may work everything out again after every event, and most do. One that 
    - **the counts of comments and reviews**: those of the event's issue;
    - **the latest push**: the refs that were written, which triggers on their tables note (`touched_refs`), and **a repository's size** the blobs it has (`repo_blobs`).
 
-`TestNarrowSystemsMissNothing` holds both. A second projection beside the first runs every system after every event and skips nothing (`Module.everywhere`), and the two are compared after every event of the stories, which have every type, of the merge queues' tests and of random worlds. So it finds a wrong `no` in the table too, wherever one of them has the event. A system that skips something new goes by `everywhere` too, and its tables into that test's list.
+`TestNarrowSystemsMissNothing` holds both. A second projection beside the first runs every system after every event and skips nothing (`Module.everywhere`), and the two are compared after every event of the stories, which have every type, of the merge queues' tests and of random worlds. So it finds a wrong `no` in the table too, but only where a story shows it, so the test asks for the stories: after some event of each type that says yes, its systems must have changed something, and no event of a type that says no may have touched what they read, unless `quiet` says why that changes nothing. Then it turns each yes to a no, and the comparison must fail. A new type's story goes in `scope_stories_test.go`, and what a system newly reads or writes in `watch_test.go`. A system that skips something new goes by `everywhere` too, and its tables into that test's list.
 
 ### updatedAt bump rules
 

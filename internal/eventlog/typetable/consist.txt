@@ -4,4 +4,4 @@
 
 # The consistency settings (card 023) delay only pull request fields, and
 # change nothing GitHub stores.
-consistency_set                           | safe | no gate | no size | rules    | silent: the harness's own, nothing on GitHub
+consistency_set                           | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub

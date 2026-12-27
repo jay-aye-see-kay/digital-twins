@@ -13,7 +13,8 @@ import (
 // event type table (typetable), which a new type has to fill. Of what one then looks at,
 // what it skips is named here, so that an event nobody thought of costs time, and not an
 // answer. TestNarrowSystemsMissNothing compares each database with one whose systems skip
-// nothing, by either (everywhere), after each event of every story and of random worlds.
+// nothing, by either (everywhere), after each event of every story and of random worlds, and
+// has each cell of the table seen to be right.
 
 type everywhereKey struct{}
 
