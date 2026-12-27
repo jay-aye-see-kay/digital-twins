@@ -9,7 +9,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -66,6 +65,7 @@ type outcome struct {
 	failed   []cell
 	alwaysOn []string // failures outside the matrix, which every tier runs
 	crashed  bool
+	shard    string // the only one that ran, or ""
 }
 
 // inCheck says whether -short at seed compares a cell, and sees what made it
@@ -74,42 +74,16 @@ type outcome struct {
 // failed only in a read check answers from its record isn't seen, unless the
 // canary runs it whole.
 func inCheck(c cell, seed uint64) bool {
-	switch {
-	case !c.p.verify:
-		return false
-	case c.p.step == 0:
-		return true
-	case c.skip:
-		return cellfile.Canary(seed, c.key)
-	}
-	return !c.missed
+	return inCheckAlways(c) || c.p.verify && c.skip && cellfile.Canary(seed, c.key)
+}
+
+// inCheckAlways is inCheck whatever the seed.
+func inCheckAlways(c cell) bool {
+	return c.p.verify && (c.p.step == 0 || !c.skip && !c.missed)
 }
 
 // failLine is a test go test reports failed.
 var failLine = regexp.MustCompile(`^\s*--- FAIL: (\S+) \(`)
-
-// cellsDir is the directory of a run's cell files, one per test package of
-// the agreement suite.
-func cellsDir(dir, id string) string { return filepath.Join(dir, id+".cells") }
-
-// readRecords calls f on each record of each cell file in a run's
-// directory: every package's, in the order of their names.
-func readRecords(dir string, f func(cellfile.Record) error) error {
-	files, err := filepath.Glob(filepath.Join(dir, "*.jsonl"))
-	if err != nil {
-		return fmt.Errorf("%w: %w", errScore, err)
-	}
-	if len(files) == 0 {
-		return fmt.Errorf("%w: %s holds no cell files: the run never started", errScore, dir)
-	}
-	slices.Sort(files)
-	for _, p := range files {
-		if err := readFile(p, f); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 // readFile calls f on each record of one package's cell file.
 func readFile(path string, f func(cellfile.Record) error) error {
@@ -146,53 +120,61 @@ func placeOf(r cellfile.Record) place {
 	return place{test: r.Test, step: r.Step, entity: r.Entity, viewer: r.Viewer, verify: r.Verify}
 }
 
-// readBaseline reads the unmutated run, and scores check at seeds 1 to
-// seeds besides the shipped one.
-func readBaseline(dir string, seeds int) (*baseline, outcome, error) {
-	b := &baseline{}
-	err := readRecords(cellsDir(dir, baselineID), func(r cellfile.Record) error {
-		switch r.Kind {
-		case cellfile.KindMeta:
-			b.shipped = r.ShippedSeed
-		case cellfile.KindCell:
-			b.cells = append(b.cells, cellOf(r))
-		}
+// settles is whether a shard's cells decide a mutant's scores by themselves: one
+// failed that every tier compares, check at every seed. No cell or test of
+// another shard can then change which tiers kill it.
+func settles(path string) (bool, error) {
+	settled := false
+	err := readFile(path, func(r cellfile.Record) error {
+		settled = settled || r.Kind == cellfile.KindCell && r.Failed && inCheckAlways(cellOf(r))
 		return nil
 	})
-	if err != nil {
-		return nil, outcome{}, err
-	}
-	for s := range uint64(max(seeds, 0)) {
-		b.seeds = append(b.seeds, s+1)
-	}
-	o, err := readOutcome(dir, baselineID)
-	return b, o, err
+	return settled, err
 }
 
-// readOutcome reads a run's failed cells and, from go test's output, the
-// failures outside the matrix.
-func readOutcome(dir, id string) (outcome, error) {
+// readTarget reads a target's runs: its failed cells and the failures outside
+// the matrix, with, for the unmutated twin, every cell.
+func readTarget(t *target, out string, b *baseline) (outcome, error) {
 	o := outcome{}
-	err := readRecords(cellsDir(dir, id), func(r cellfile.Record) error {
-		if r.Kind == cellfile.KindCell && r.Failed {
-			o.failed = append(o.failed, cellOf(r))
+	for _, run := range t.scored() {
+		err := readFile(run.cells(out), func(r cellfile.Record) error {
+			switch {
+			case r.Kind == cellfile.KindMeta:
+				b.shipped = r.ShippedSeed
+				return nil
+			case t.m.id == baselineID:
+				b.cells = append(b.cells, cellOf(r))
+			}
+			if r.Failed {
+				o.failed = append(o.failed, cellOf(r))
+			}
+			return nil
+		})
+		if err != nil {
+			return o, err
 		}
-		return nil
-	})
-	if err != nil {
-		return o, err
+		alwaysOn, crashed, err := readFailures(run.output(out))
+		if err != nil {
+			return o, fmt.Errorf("%w: %s: %w", errScore, t.m.id, err)
+		}
+		for _, name := range alwaysOn {
+			if !slices.Contains(o.alwaysOn, name) {
+				o.alwaysOn = append(o.alwaysOn, name)
+			}
+		}
+		o.crashed = o.crashed || crashed
 	}
-	fh, err := os.Open(filepath.Join(dir, id+".out")) //nolint:gosec // G304: the harness's own output directory
+	slices.Sort(o.alwaysOn)
+	return o, nil
+}
+
+func readFailures(path string) ([]string, bool, error) {
+	fh, err := os.Open(path) //nolint:gosec // G304: the harness's own output directory
 	if err != nil {
-		return o, fmt.Errorf("%w: %w", errScore, err)
+		return nil, false, fmt.Errorf("%w: %w", errScore, err)
 	}
 	defer func() { _ = fh.Close() }()
-	alwaysOn, crashed, err := failuresOutsideCells(fh)
-	if err != nil {
-		return o, fmt.Errorf("%w: %s: %w", errScore, id, err)
-	}
-	o.alwaysOn, o.crashed = alwaysOn, crashed
-	return o, nil
+	return failuresOutsideCells(fh)
 }
 
 // failuresOutsideCells reads go test's output: the failed tests that are
@@ -241,6 +223,7 @@ type row struct {
 	where                     string
 	alwaysOn                  []string
 	crashed                   bool
+	shard                     string // the only one that ran, as it settled the scores, or ""
 }
 
 // report is the scores of every mutant.
@@ -256,18 +239,25 @@ type report struct {
 	baseFail                   []string
 }
 
-func scoreDir(dir string, ms []mutant, seeds int) (*report, error) {
-	b, bo, err := readBaseline(dir, seeds)
-	if err != nil {
-		return nil, err
+func scoreTargets(ts []*target, out string, seeds int) (*report, error) {
+	b := &baseline{}
+	for s := range uint64(max(seeds, 0)) {
+		b.seeds = append(b.seeds, s+1)
 	}
-	outs := map[string]outcome{baselineID: bo}
-	for _, m := range ms {
-		o, err := readOutcome(dir, m.id)
+	outs := map[string]outcome{}
+	var ms []mutant
+	for _, t := range ts {
+		o, err := readTarget(t, out, b)
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", m.id, err)
+			return nil, fmt.Errorf("%s: %w", t.m.id, err)
 		}
-		outs[m.id] = o
+		if t.settled {
+			o.shard = t.m.shard
+		}
+		outs[t.m.id] = o
+		if t.m.id != baselineID {
+			ms = append(ms, t.m)
+		}
 	}
 	return score(b, ms, outs), nil
 }
@@ -321,7 +311,7 @@ func (r *report) costs() {
 // scoreOne is which tiers kill a mutant.
 func (b *baseline) scoreOne(m mutant, o outcome) row {
 	always := len(o.alwaysOn) > 0
-	r := row{m: m, alwaysOn: o.alwaysOn, crashed: o.crashed, where: where(o.failed)}
+	r := row{m: m, alwaysOn: o.alwaysOn, crashed: o.crashed, where: where(o.failed), shard: o.shard}
 	r.exhaustive = always || len(o.failed) > 0
 	r.verify = always || slices.ContainsFunc(o.failed, func(c cell) bool { return c.p.verify })
 	r.check = checkKills(o, always, b.shipped)
@@ -403,16 +393,17 @@ func (r *report) String() string {
 	fmt.Fprintf(&sb, "The exhaustive matrix is %d cells. Requests after a change, by tier (the base world, %d, runs whole in every tier):\n", len(r.b.cells), r.base)
 	fmt.Fprintf(&sb, "  exhaustive %d, verify %d, check at seed %d %d\n", r.exhaustiveCost, r.verifyCost, r.b.shipped, r.checkCost)
 	fmt.Fprintf(&sb, "After a change check compares verify's cells but the %d of %d whose read traces held, of which the canary compares %d at seed %d.\n\n", r.skipped, r.changed, r.canaries, r.b.shipped)
+	fmt.Fprintf(&sb, "ran: the packages that a mutant ran on, all of them or the one shard that settles its scores: a cell fails there that every tier compares, at every seed. The failing cells and the notes are of what ran.\n\n")
 	r.writeSums(&sb)
 	rows := slices.Clone(r.rows)
 	slices.SortStableFunc(rows, func(a, b row) int {
 		return cmp.Or(cmp.Compare(classOrder(a.m.class), classOrder(b.m.class)), cmp.Compare(a.m.id, b.m.id))
 	})
 	w := tabwriter.NewWriter(&sb, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintf(w, "mutant\tclass\texhaustive\tverify\tcheck s=%d\tcheck %d seeds\tfailing cells\n", r.b.shipped, n)
+	_, _ = fmt.Fprintf(w, "mutant\tclass\texhaustive\tverify\tcheck s=%d\tcheck %d seeds\tran\tfailing cells\n", r.b.shipped, n)
 	for _, x := range rows {
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%5.1f%%\t%s\n", x.m.id, x.m.class, mark(x.exhaustive), mark(x.verify), mark(x.check),
-			100*float64(x.checkKills)/float64(n), cmp.Or(x.where, "none"))
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%5.1f%%\t%s\t%s\n", x.m.id, x.m.class, mark(x.exhaustive), mark(x.verify), mark(x.check),
+			100*float64(x.checkKills)/float64(n), cmp.Or(x.shard, "all"), cmp.Or(x.where, "none"))
 	}
 	_ = w.Flush()
 	sb.WriteString("\nNotes:\n")

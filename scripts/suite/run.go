@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+
+	"github.com/jay-aye-see-kay/digital-twins/scripts/suite/testkey"
 )
 
 // group is how some of the packages are run: the settings that cost least
@@ -30,8 +32,8 @@ type group struct {
 
 // The fidelity package, the slowest, runs beside the others on 4 cores, and verbosely, so
 // the one replay of the recordings also prints its report.
-func groupOf(p *testPackage) group {
-	if p.dir == "internal/fidelity" {
+func groupOf(p *testkey.Package) group {
+	if p.Dir == "internal/fidelity" {
 		return group{args: []string{"-v", "-cpu=4"}, jobs: 1, report: true}
 	}
 	return group{args: []string{"-cpu=2"}, jobs: 4}
@@ -42,8 +44,8 @@ const timeout = 30 * time.Minute // of a test binary
 // suite is one run of this command.
 type suite struct {
 	options
-	w        *world
-	tree     *tree
+	w        *testkey.World
+	tree     *testkey.Tree
 	store    store
 	wall     *clock.Clock
 	docker   string
@@ -55,39 +57,39 @@ type suite struct {
 }
 
 func run(ctx context.Context, o options, caller []string, stdout, stderr io.Writer) error {
-	w, err := newWorld(ctx, caller)
+	w, err := testkey.NewWorld(ctx, caller)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errSuite, err)
 	}
-	defer w.close()
+	defer w.Close()
 	s := &suite{options: o, w: w, store: store{o.results}, wall: clock.NewWall(), out: stdout, err: stderr}
 	// The files are looked at before the compiler reads them, so that one written to after
 	// is known, whichever of the two it reached.
-	if s.tree, err = newTree(w); err != nil {
-		return err
+	if s.tree, err = testkey.NewTree(w); err != nil {
+		return fmt.Errorf("%w: %w", errSuite, err)
 	}
-	tests, err := w.list(ctx, o.packages)
+	tests, err := w.List(ctx, nil, o.packages)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errSuite, err)
 	}
-	if slices.ContainsFunc(tests, func(p *testPackage) bool { return p.asksDocker }) {
-		s.docker = w.daemon(ctx)
+	if slices.ContainsFunc(tests, func(p *testkey.Package) bool { return p.AsksDocker }) {
+		s.docker = w.Daemon(ctx)
 	}
 	s.store.trim(s.wall.Now())
 
-	var todo []*testPackage
+	var todo []*testkey.Package
 	var saved float64
 	for _, p := range tests {
 		r, why := s.passed(p)
 		if r == nil {
 			todo = append(todo, p)
 			if o.why {
-				_, _ = fmt.Fprintf(stdout, "runs\t%s\t%s\n", p.path, why)
+				_, _ = fmt.Fprintf(stdout, "runs\t%s\t%s\n", p.Path, why)
 			}
 			continue
 		}
 		saved += r.Seconds
-		_, _ = fmt.Fprintf(stdout, "ok  \t%s\t(cached: %.1fs, %s in %s)\n%s", p.path, r.Seconds, r.When.Local().Format("Jan 2 15:04"), filepath.Base(r.Where), r.Output) //nolint:gosmopolitan // for whoever is at this machine
+		_, _ = fmt.Fprintf(stdout, "ok  \t%s\t(cached: %.1fs, %s in %s)\n%s", p.Path, r.Seconds, r.When.Local().Format("Jan 2 15:04"), filepath.Base(r.Where), r.Output) //nolint:gosmopolitan // for whoever is at this machine
 	}
 	summary := fmt.Sprintf("suite: %d of %d test packages passed on this code before (%.0f s of tests), %d run", len(tests)-len(todo), len(tests), saved, len(todo))
 	if o.why {
@@ -109,43 +111,43 @@ func run(ctx context.Context, o options, caller []string, stdout, stderr io.Writ
 }
 
 // key is what decides a package's result, but for the files it opens.
-func (s *suite) key(p *testPackage, short bool) string {
-	h := newHash()
-	_, _ = fmt.Fprintf(h, "suite %s %s/%s\npackage %s\n", version, runtime.GOOS, runtime.GOARCH, p.path)
+func (s *suite) key(p *testkey.Package, short bool) string {
+	h := testkey.NewHash()
+	_, _ = fmt.Fprintf(h, "suite %s %s/%s\npackage %s\n", version, runtime.GOOS, runtime.GOARCH, p.Path)
 	_, _ = fmt.Fprint(h, wrapper)
-	_, _ = fmt.Fprintf(h, "args %q short %t\n", groupOf(p).args, short && p.asksShort)
-	for _, line := range s.w.keyed {
+	_, _ = fmt.Fprintf(h, "args %q short %t\n", groupOf(p).args, short && p.AsksShort)
+	for _, line := range s.w.Keyed {
 		_, _ = fmt.Fprintln(h, line)
 	}
-	if p.asksDocker {
+	if p.AsksDocker {
 		_, _ = fmt.Fprintln(h, s.docker)
 	}
 	// Which language, and which GODEBUG settings, go.mod asks for; and both are read by a go
 	// that a test runs.
 	for _, name := range []string{"go.mod", "go.sum"} {
-		_, _ = fmt.Fprintln(h, name, s.tree.state(filepath.Join(s.w.root, name), false))
+		_, _ = fmt.Fprintln(h, name, s.tree.State(filepath.Join(s.w.Root, name), false))
 	}
-	for _, line := range p.code {
+	for _, line := range p.Code {
 		_, _ = fmt.Fprintln(h, line)
 	}
-	return h.sum()
+	return h.Hex()
 }
 
 // passed is a result that p has had with everything it is made of and has opened as it is
 // now, or why there is none. All that runs with -short runs without, so a pass without it
 // is a pass with it (docs/tools-and-shipping.md#tests-that-passed-arent-run-again).
-func (s *suite) passed(p *testPackage) (*result, string) {
+func (s *suite) passed(p *testkey.Package) (*result, string) {
 	if s.fresh || s.audit {
 		return nil, "asked for"
 	}
 	keys := []string{s.key(p, false)}
-	if s.short && p.asksShort {
+	if s.short && p.AsksShort {
 		keys = append(keys, s.key(p, true))
 	}
 	why := "its code hasn't passed yet"
 	for _, key := range keys {
 		for i, r := range s.store.load(key) {
-			changed := s.tree.changed(r.Inputs)
+			changed := s.tree.Changed(r.Inputs)
 			if len(changed) == 0 {
 				s.store.used(key, s.wall.Now())
 				return &r, ""
@@ -174,11 +176,11 @@ export GOGC="${GOGC-400}" GOMEMLIMIT="${GOMEMLIMIT-2560MiB}"
 exec "$@" -test.testlogfile="$SUITE_LOGS${PWD#"$SUITE_ROOT"}/testlog"
 `
 
-func (s *suite) logs() string { return filepath.Join(s.w.own, "logs") }
+func (s *suite) logs() string { return filepath.Join(s.w.Own, "logs") }
 
 // runAll runs packages, those of each group side by side.
-func (s *suite) runAll(ctx context.Context, todo []*testPackage) error {
-	var rest, report []*testPackage
+func (s *suite) runAll(ctx context.Context, todo []*testkey.Package) error {
+	var rest, report []*testkey.Package
 	for _, p := range todo {
 		if groupOf(p).report {
 			report = append(report, p)
@@ -205,9 +207,9 @@ func (s *suite) runAll(ctx context.Context, todo []*testPackage) error {
 }
 
 // runGroup runs packages of one group and keeps each that passes.
-func (s *suite) runGroup(ctx context.Context, ps []*testPackage, wrap string, out io.Writer) error {
+func (s *suite) runGroup(ctx context.Context, ps []*testkey.Package, wrap string, out io.Writer) error {
 	g := groupOf(ps[0])
-	exe := filepath.Join(s.w.own, "wrapper-"+strconv.Itoa(len(g.args)))
+	exe := filepath.Join(s.w.Own, "wrapper-"+strconv.Itoa(len(g.args)))
 	if err := os.WriteFile(exe, []byte(wrap), 0o700); err != nil { //nolint:gosec // G306: it is run
 		return fmt.Errorf("%w: %w", errSuite, err)
 	}
@@ -215,16 +217,16 @@ func (s *suite) runGroup(ctx context.Context, ps []*testPackage, wrap string, ou
 	if s.short {
 		args = append(args, "-short")
 	}
-	byPath := map[string]*testPackage{}
+	byPath := map[string]*testkey.Package{}
 	for _, p := range ps {
-		byPath[p.path] = p
-		args = append(args, p.path)
-		if err := os.MkdirAll(filepath.Join(s.logs(), p.dir), 0o700); err != nil {
+		byPath[p.Path] = p
+		args = append(args, p.Path)
+		if err := os.MkdirAll(filepath.Join(s.logs(), p.Dir), 0o700); err != nil {
 			return fmt.Errorf("%w: %w", errSuite, err)
 		}
 	}
 	cmd := exec.CommandContext(ctx, "go", args...) //nolint:gosec // G204: go test, of the packages asked for
-	cmd.Dir, cmd.Env, cmd.Stderr = s.w.root, append(slices.Clone(s.w.env), logEnv+"="+s.logs(), rootEnv+"="+s.w.root), s.err
+	cmd.Dir, cmd.Env, cmd.Stderr = s.w.Root, append(slices.Clone(s.w.Env), logEnv+"="+s.logs(), rootEnv+"="+s.w.Root), s.err
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		return fmt.Errorf("%w: %w", errSuite, err)
@@ -301,31 +303,31 @@ func failures(said string) string {
 
 // keep notes that a package passed, unless something it is made of or opened was written to
 // while it ran: which of the two it saw isn't known.
-func (s *suite) keep(p *testPackage, output string, seconds float64) {
+func (s *suite) keep(p *testkey.Package, output string, seconds float64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	err := func() error {
-		log, err := os.ReadFile(filepath.Join(s.logs(), p.dir, "testlog"))
+		log, err := os.ReadFile(filepath.Join(s.logs(), p.Dir, "testlog"))
 		if err != nil {
 			return fmt.Errorf("%w: %w", errSuite, err)
 		}
-		inputs, err := s.tree.opened(log, p.dir)
+		inputs, err := s.tree.Opened(log, p.Dir)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %w", errSuite, err)
 		}
-		paths := slices.Clone(p.sources)
+		paths := slices.Clone(p.Sources)
 		for _, in := range inputs {
-			if !in.looked() {
-				paths = append(paths, s.tree.path(in))
+			if !in.Looked() {
+				paths = append(paths, s.tree.Path(in))
 			}
 		}
-		if at := s.tree.touched(paths); at != "" {
+		if at := s.tree.Touched(paths); at != "" {
 			return fmt.Errorf("%w: %s was written to meanwhile", errSuite, at)
 		}
-		return s.store.save(s.key(p, s.short), result{Inputs: inputs, Output: output, Seconds: seconds, When: s.wall.Now(), Where: s.w.root})
+		return s.store.save(s.key(p, s.short), result{Inputs: inputs, Output: output, Seconds: seconds, When: s.wall.Now(), Where: s.w.Root})
 	}()
 	if err != nil {
-		s.lost = append(s.lost, p.path+": "+err.Error())
+		s.lost = append(s.lost, p.Path+": "+err.Error())
 		return
 	}
 	s.kept++

@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/scripts/suite/testkey"
 )
 
 // version is of the key and of what is kept: another reads nothing of this one's.
@@ -21,11 +23,11 @@ const (
 
 // result is a package that passed.
 type result struct {
-	Inputs  []input   `json:"inputs"`
-	Output  string    `json:"output"` // what it printed, of the packages whose report is shown
-	Seconds float64   `json:"seconds"`
-	When    time.Time `json:"when"`
-	Where   string    `json:"where"`
+	Inputs  []testkey.Input `json:"inputs"`
+	Output  string          `json:"output"` // what it printed, of the packages whose report is shown
+	Seconds float64         `json:"seconds"`
+	When    time.Time       `json:"when"`
+	Where   string          `json:"where"`
 }
 
 // store is the directory of results: a file for each key.

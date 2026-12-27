@@ -1,8 +1,9 @@
-package main
+package testkey
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash"
 	"io"
@@ -14,22 +15,28 @@ import (
 	"time"
 )
 
-type sum struct{ hash.Hash }
+// ErrKey means that what a test's result depends on can't be told.
+var ErrKey = errors.New("a test's key")
 
-func newHash() sum { return sum{sha256.New()} }
+// Sum is the hash that keys are made with.
+type Sum struct{ hash.Hash }
 
-func (s sum) sum() string { return hex.EncodeToString(s.Sum(nil)[:16]) }
+// NewHash is an empty one.
+func NewHash() Sum { return Sum{sha256.New()} }
 
-// input is a file or a directory a test asked the system about, and what it was: the
+// Hex is the key of what was written.
+func (s Sum) Hex() string { return hex.EncodeToString(s.Sum(nil)[:16]) }
+
+// Input is a file or a directory a test asked the system about, and what it was: the
 // content of a file, or the names in a directory.
-type input struct {
+type Input struct {
 	Path string `json:"path"`           // from the checkout's root, or absolute
 	Stat bool   `json:"stat,omitempty"` // only looked at: of a directory, that it is there
 	Was  string `json:"was"`
 }
 
-// looked is whether a test only learnt that a directory is there.
-func (in input) looked() bool { return in.Stat && in.Was == directory }
+// Looked is whether a test only learnt that a directory is there.
+func (in Input) Looked() bool { return in.Stat && in.Was == directory }
 
 // What an input may be, beside a file.
 const (
@@ -51,20 +58,21 @@ type sign struct {
 
 func signOf(info fs.FileInfo) sign { return sign{info.Size(), info.Mode(), info.ModTime()} }
 
-// tree reads files, each once while it is as it was.
-type tree struct {
-	w       *world
+// Tree reads files, each once while it is as it was.
+type Tree struct {
+	w       *World
 	before  map[string]sign   // every file and directory of the checkout, before anything ran
 	content map[string]string // by path, for the files of before
 }
 
-func newTree(w *world) (*tree, error) {
-	t := &tree{w: w, before: map[string]sign{}, content: map[string]string{}}
-	err := filepath.WalkDir(w.root, func(path string, d fs.DirEntry, err error) error {
+// NewTree notes every file of the checkout as it is.
+func NewTree(w *World) (*Tree, error) {
+	t := &Tree{w: w, before: map[string]sign{}, content: map[string]string{}}
+	err := filepath.WalkDir(w.Root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if filepath.Dir(path) == w.root && slices.Contains(notInputs, d.Name()) {
+		if filepath.Dir(path) == w.Root && slices.Contains(notInputs, d.Name()) {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -78,13 +86,13 @@ func newTree(w *world) (*tree, error) {
 		return nil
 	})
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errSuite, err)
+		return nil, fmt.Errorf("%w: %w", ErrKey, err)
 	}
 	return t, nil
 }
 
-// state is what an input is now.
-func (t *tree) state(path string, stat bool) string {
+// State is what an input is now.
+func (t *Tree) State(path string, stat bool) string {
 	info, err := os.Stat(path)
 	switch {
 	case err != nil:
@@ -100,22 +108,22 @@ func (t *tree) state(path string, stat bool) string {
 	}
 }
 
-func (t *tree) directory(path string) string {
+func (t *Tree) directory(path string) string {
 	entries, err := os.ReadDir(path)
 	if err != nil {
 		return unreadable
 	}
-	h := newHash()
+	h := NewHash()
 	for _, e := range entries {
-		if path == t.w.root && slices.Contains(notInputs, e.Name()) {
+		if path == t.w.Root && slices.Contains(notInputs, e.Name()) {
 			continue
 		}
 		_, _ = fmt.Fprintf(h, "%q %s\n", e.Name(), e.Type())
 	}
-	return "holds " + h.sum()
+	return "holds " + h.Hex()
 }
 
-func (t *tree) file(path string, info fs.FileInfo) string {
+func (t *Tree) file(path string, info fs.FileInfo) string {
 	kept := t.before[path] == signOf(info)
 	if was, ok := t.content[path]; ok && kept {
 		return was
@@ -125,11 +133,11 @@ func (t *tree) file(path string, info fs.FileInfo) string {
 		return unreadable
 	}
 	defer func() { _ = f.Close() }()
-	h := newHash()
+	h := NewHash()
 	if _, err := io.Copy(h, f); err != nil {
 		return unreadable
 	}
-	is := h.sum()
+	is := h.Hex()
 	if info.Mode()&0o111 != 0 {
 		is += " runs"
 	}
@@ -139,30 +147,30 @@ func (t *tree) file(path string, info fs.FileInfo) string {
 	return is
 }
 
-// path is where an input is in this checkout.
-func (t *tree) path(in input) string {
+// Path is where an input is in this checkout.
+func (t *Tree) Path(in Input) string {
 	if filepath.IsAbs(in.Path) {
 		return in.Path
 	}
-	return filepath.Join(t.w.root, in.Path)
+	return filepath.Join(t.w.Root, in.Path)
 }
 
-// changed are the inputs that aren't what they were.
-func (t *tree) changed(inputs []input) []string {
+// Changed are the inputs that aren't what they were.
+func (t *Tree) Changed(inputs []Input) []string {
 	var names []string
 	for _, in := range inputs {
-		if t.state(t.path(in), in.Stat) != in.Was {
+		if t.State(t.Path(in), in.Stat) != in.Was {
 			names = append(names, in.Path)
 		}
 	}
 	return names
 }
 
-// touched is a path of the checkout, among those given, that was written to since before; ""
+// Touched is a path of the checkout, among those given, that was written to since before; ""
 // if none was. A directory was if a name was added to it or taken from it, for a while too.
-func (t *tree) touched(paths []string) string {
+func (t *Tree) Touched(paths []string) string {
 	for _, path := range paths {
-		if _, ok := inside(t.w.root, path); !ok {
+		if _, ok := inside(t.w.Root, path); !ok {
 			continue
 		}
 		info, err := os.Lstat(path)
@@ -177,20 +185,20 @@ func (t *tree) touched(paths []string) string {
 	return ""
 }
 
-// opened reads the log that the testing package writes for go test: what a test binary
+// Opened reads the log that the testing package writes for go test: what a test binary
 // asked of the system, in the package's directory. Temporary files are the test's own.
-func (t *tree) opened(log []byte, dir string) ([]input, error) {
+func (t *Tree) Opened(log []byte, dir string) ([]Input, error) {
 	text, ok := strings.CutPrefix(string(log), "# test log\n")
 	if !ok {
-		return nil, fmt.Errorf("%w: its log isn't one", errSuite)
+		return nil, fmt.Errorf("%w: its log isn't one", ErrKey)
 	}
-	at := filepath.Join(t.w.root, dir)
-	seen := map[input]bool{}
-	var inputs []input
+	at := filepath.Join(t.w.Root, dir)
+	seen := map[Input]bool{}
+	var inputs []Input
 	for line := range strings.Lines(text) {
 		op, name, ok := strings.Cut(strings.TrimSuffix(line, "\n"), " ")
 		if !ok {
-			return nil, fmt.Errorf("%w: its log has %q", errSuite, line)
+			return nil, fmt.Errorf("%w: its log has %q", ErrKey, line)
 		}
 		if op == "getenv" {
 			continue // the whole environment is in the key
@@ -203,8 +211,8 @@ func (t *tree) opened(log []byte, dir string) ([]input, error) {
 		case "chdir":
 			at = name
 		case "open", "stat":
-			in := input{Path: name, Stat: op == "stat"}
-			if rel, ok := inside(t.w.root, name); ok {
+			in := Input{Path: name, Stat: op == "stat"}
+			if rel, ok := inside(t.w.Root, name); ok {
 				if first, _, _ := strings.Cut(rel, "/"); slices.Contains(notInputs, first) {
 					continue
 				}
@@ -217,18 +225,18 @@ func (t *tree) opened(log []byte, dir string) ([]input, error) {
 				inputs = append(inputs, in)
 			}
 		default:
-			return nil, fmt.Errorf("%w: its log has %q", errSuite, line)
+			return nil, fmt.Errorf("%w: its log has %q", ErrKey, line)
 		}
 	}
 	for i := range inputs {
-		inputs[i].Was = t.state(t.path(inputs[i]), inputs[i].Stat)
+		inputs[i].Was = t.State(t.Path(inputs[i]), inputs[i].Stat)
 	}
 	return inputs, nil
 }
 
 // passing is whether a path outside the checkout is no input: a temporary file, the
 // kernel's, or one whose path says what is in it.
-func (w *world) passing(path string) bool {
+func (w *World) passing(path string) bool {
 	return slices.ContainsFunc(w.passes, func(dir string) bool {
 		_, ok := inside(dir, path)
 		return ok

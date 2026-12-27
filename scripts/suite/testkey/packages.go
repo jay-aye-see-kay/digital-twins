@@ -1,4 +1,4 @@
-package main
+package testkey
 
 import (
 	"bytes"
@@ -25,30 +25,30 @@ type built struct {
 	GoFiles, CgoFiles, TestGoFiles, XTestGoFiles []string
 }
 
-// testPackage is a package with tests, and what its binary is built from.
-type testPackage struct {
-	path string // the import path
-	dir  string // from the checkout's root, with slashes; "" is the root's
-	// code is a line for each package of the binary: its import path and the ID of what
+// Package is a package with tests, and what its binary is built from.
+type Package struct {
+	Path string // the import path
+	Dir  string // from the checkout's root, with slashes; "" is the root's
+	// Code is a line for each package of the binary: its import path and the ID of what
 	// the compiler made of it.
-	code []string
-	// sources are the module's files it is built from, and their directories.
-	sources []string
-	// asksShort is whether anything in the binary asks for -short. If nothing does, a pass
+	Code []string
+	// Sources are the module's files it is built from, and their directories.
+	Sources []string
+	// AsksShort is whether anything in the binary asks for -short. If nothing does, a pass
 	// with it is a pass without.
-	asksShort  bool
-	asksDocker bool
+	AsksShort  bool
+	AsksDocker bool
 }
 
-// list compiles what the tests are built from and says what came of it, by package.
-func (w *world) list(ctx context.Context, patterns []string) ([]*testPackage, error) {
+// List compiles what the tests are built from and says what came of it, by package.
+func (w *World) List(ctx context.Context, flags, patterns []string) ([]*Package, error) {
 	args := slices.Concat([]string{"list", "-test", "-deps", "-export", "-p", "4",
-		"-json=ImportPath,Dir,Name,BuildID,Standard,Imports,Deps,EmbedFiles,TestEmbedFiles,XTestEmbedFiles,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles"}, patterns)
+		"-json=ImportPath,Dir,Name,BuildID,Standard,Imports,Deps,EmbedFiles,TestEmbedFiles,XTestEmbedFiles,GoFiles,CgoFiles,TestGoFiles,XTestGoFiles"}, flags, patterns)
 	cmd := exec.CommandContext(ctx, "go", args...) //nolint:gosec // G204: go list, of the packages asked for
-	cmd.Dir, cmd.Env, cmd.Stderr = w.root, w.env, os.Stderr
+	cmd.Dir, cmd.Env, cmd.Stderr = w.Root, w.Env, os.Stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return nil, fmt.Errorf("%w: the tests don't build: go list: %w", errSuite, err)
+		return nil, fmt.Errorf("%w: the tests don't build: go list: %w", ErrKey, err)
 	}
 	all := map[string]*built{}
 	for dec := json.NewDecoder(bytes.NewReader(out)); ; {
@@ -57,12 +57,12 @@ func (w *world) list(ctx context.Context, patterns []string) ([]*testPackage, er
 		if err := dec.Decode(p); errors.Is(err, io.EOF) {
 			break
 		} else if err != nil {
-			return nil, fmt.Errorf("%w: go list: %w", errSuite, err)
+			return nil, fmt.Errorf("%w: go list: %w", ErrKey, err)
 		}
 		all[p.ImportPath] = p
 	}
 	short := map[string]bool{}
-	var tests []*testPackage
+	var tests []*Package
 	for path, p := range all {
 		if under, ok := strings.CutSuffix(path, ".test"); ok && p.Name == "main" {
 			t, err := w.testPackage(all, short, p, under)
@@ -72,19 +72,19 @@ func (w *world) list(ctx context.Context, patterns []string) ([]*testPackage, er
 			tests = append(tests, t)
 		}
 	}
-	slices.SortFunc(tests, func(a, b *testPackage) int { return strings.Compare(a.path, b.path) })
+	slices.SortFunc(tests, func(a, b *Package) int { return strings.Compare(a.Path, b.Path) })
 	return tests, nil
 }
 
-func (w *world) testPackage(all map[string]*built, short map[string]bool, binary *built, path string) (*testPackage, error) {
-	t := &testPackage{path: path, dir: strings.TrimPrefix(strings.TrimPrefix(path, w.module), "/")}
+func (w *World) testPackage(all map[string]*built, short map[string]bool, binary *built, path string) (*Package, error) {
+	t := &Package{Path: path, Dir: strings.TrimPrefix(strings.TrimPrefix(path, w.module), "/")}
 	for _, name := range append([]string{binary.ImportPath}, binary.Deps...) {
 		p := all[name]
 		if p == nil || p.BuildID == "" && name != "unsafe" {
-			return nil, fmt.Errorf("%w: go list doesn't say what %s, of %s's tests, is", errSuite, name, path)
+			return nil, fmt.Errorf("%w: go list doesn't say what %s, of %s's tests, is", ErrKey, name, path)
 		}
 		// The second half of a build ID is the hash of what was built.
-		t.code = append(t.code, name+" "+p.BuildID[strings.LastIndex(p.BuildID, "/")+1:])
+		t.Code = append(t.Code, name+" "+p.BuildID[strings.LastIndex(p.BuildID, "/")+1:])
 		if p.Standard {
 			continue
 		}
@@ -96,19 +96,19 @@ func (w *world) testPackage(all map[string]*built, short map[string]bool, binary
 			}
 			short[name] = asks
 		}
-		t.asksShort = t.asksShort || asks
-		t.asksDocker = t.asksDocker || strings.HasSuffix(name, "/dockertest")
-		if _, ok := inside(w.root, p.Dir); ok && p != binary {
-			t.sources = append(t.sources, p.Dir)
+		t.AsksShort = t.AsksShort || asks
+		t.AsksDocker = t.AsksDocker || strings.HasSuffix(name, "/dockertest")
+		if _, ok := inside(w.Root, p.Dir); ok && p != binary {
+			t.Sources = append(t.Sources, p.Dir)
 			for _, f := range slices.Concat(p.GoFiles, p.TestGoFiles, p.XTestGoFiles, p.EmbedFiles, p.TestEmbedFiles, p.XTestEmbedFiles) {
-				t.sources = append(t.sources, p.file(f))
+				t.Sources = append(t.Sources, p.file(f))
 			}
 		}
 	}
-	t.sources = append(t.sources, filepath.Join(w.root, "go.mod"), filepath.Join(w.root, "go.sum"))
-	slices.Sort(t.sources)
-	t.sources = slices.Compact(t.sources)
-	slices.Sort(t.code)
+	t.Sources = append(t.Sources, filepath.Join(w.Root, "go.mod"), filepath.Join(w.Root, "go.sum"))
+	slices.Sort(t.Sources)
+	t.Sources = slices.Compact(t.Sources)
+	slices.Sort(t.Code)
 	return t, nil
 }
 
@@ -130,7 +130,7 @@ func (p *built) asksShort() (bool, error) {
 	for _, f := range slices.Concat(p.GoFiles, p.CgoFiles, p.TestGoFiles, p.XTestGoFiles) {
 		src, err := os.ReadFile(p.file(f))
 		if err != nil {
-			return false, fmt.Errorf("%w: %w", errSuite, err)
+			return false, fmt.Errorf("%w: %w", ErrKey, err)
 		}
 		if short.Match(src) {
 			return true, nil

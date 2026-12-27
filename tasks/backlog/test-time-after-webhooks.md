@@ -55,7 +55,6 @@ In `prproj`, the one-core profile of the oracle, read with that warning, has not
 
 Not done, and why:
 
-- `internal/github/agreement`'s harness builds its twins as before: what its suite runs is the mutation gate's, and a card that changes it says so.
 - `internal/fidelity` builds its twins as before, in `replay.go`, which isn't a test's fixture. The registries' twins have a blob store, which an image can't serve (`npm` 43 + 14 s and `container` 25 + 3 s, most of it `npm` and the registry clients). `internal/world`'s `newTwin` and `packagesTwin` are one seed each for a handful of tests.
 - An image of a story with a webhook (`app-reviewer`, which most of `internal/server`'s webhook tests start from) would need the outbox's deliveries, which are rendered for one origin and one hook URL, both a test's own ports. The story is 9 events past the base world, so there is little left to take.
 
