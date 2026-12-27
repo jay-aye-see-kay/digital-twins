@@ -6,9 +6,11 @@ package hookdomain
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -30,6 +32,13 @@ var _ eventlog.Domain = (*Domain)(nil)
 func New(org *orgdomain.Domain, pipes *pipedomain.Domain) *Domain {
 	return &Domain{org: org, pipes: pipes, services: map[string][]*Service{}, attempted: map[int64]bool{}}
 }
+
+// The kinds of refusal that are rules of this domain's.
+const (
+	NoService       refusal.Kind = "no-service"
+	AlreadyEnabled  refusal.Kind = "already-enabled"
+	AlreadyDisabled refusal.Kind = "already-disabled"
+)
 
 // payload is an event of this domain.
 type payload interface {
@@ -83,7 +92,7 @@ func (d *Domain) service(ev eventlog.Event, r ServiceRef) (*Service, error) {
 	if s := d.find(r); s != nil {
 		return s, nil
 	}
-	return nil, fmt.Errorf("%w: %s has no notification service %d", eventlog.ErrReference, r.Organization, r.Service)
+	return nil, refusal.Because(refusal.Reason{Kind: NoService, Words: fmt.Sprintf("%s has no notification service %d", r.Organization, r.Service), As: eventlog.ErrReference})
 }
 
 func (d *Domain) find(r ServiceRef) *Service {
@@ -93,27 +102,31 @@ func (d *Domain) find(r ServiceRef) *Service {
 	return nil
 }
 
-// refer refuses options that name what the organisation hasn't.
-func (d *Domain) refer(organization string, o Options) error {
-	for _, slug := range o.Pipelines {
-		if _, _, err := d.pipes.Buildable(organization, slug); err != nil {
-			return err //nolint:wrapcheck // it says what it is
-		}
-	}
-	for _, name := range o.Clusters {
-		if err := d.pipes.RequireCluster(organization, name); err != nil {
-			return err //nolint:wrapcheck // as above
+// refer refuses options that name what the organisation hasn't, each by the field that the
+// API has it in.
+func (d *Domain) refer(organization string, o Options) (all []refusal.Reason) {
+	missing := func(field string, err error) {
+		for _, r := range refusal.Of(err) {
+			r.Field = field
+			all = append(all, r)
 		}
 	}
 	for _, q := range o.Queues {
-		if q.Queue == "" {
-			return fmt.Errorf("%w: a queue is named by its cluster and its key", eventlog.ErrInvalid)
+		if q.Queue == "" { // which Queue would take for the cluster's default one
+			missing(fieldQueues, refusal.Because(refusal.Reason{Kind: pipedomain.NoQueue, Words: "a queue is named by its cluster and its key", As: eventlog.ErrReference}))
+			continue
 		}
-		if _, _, err := d.pipes.Queue(organization, q.Cluster, q.Queue); err != nil {
-			return err //nolint:wrapcheck // as above
-		}
+		_, _, err := d.pipes.Queue(organization, q.Cluster, q.Queue)
+		missing(fieldQueues, err)
 	}
-	return nil
+	for _, slug := range o.Pipelines {
+		_, _, err := d.pipes.Buildable(organization, slug)
+		missing(fieldScope, err)
+	}
+	for _, name := range o.Clusters {
+		missing(fieldScope, d.pipes.RequireCluster(organization, name))
+	}
+	return all
 }
 
 // ServiceCreated is an administrator adding a webhook notification service.
@@ -140,11 +153,8 @@ func (p ServiceCreated) check(d *Domain, ev eventlog.Event) error {
 	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	if err := pipedomain.Refused(CheckProvider(p.Provider)); err != nil {
+	if err := refusal.Because(CheckProvider(p.Provider)...); err != nil {
 		return err //nolint:wrapcheck // as above
-	}
-	if err := d.refer(p.Organization, p.Options); err != nil {
-		return err
 	}
 	there := 0
 	for _, s := range d.services[p.Organization] {
@@ -152,7 +162,7 @@ func (p ServiceCreated) check(d *Domain, ev eventlog.Event) error {
 			there++
 		}
 	}
-	return pipedomain.Refused(append(p.Refusals(there), Made(p.Options).Refusals(nil)...)) //nolint:wrapcheck // as above
+	return refusal.Because(slices.Concat(d.refer(p.Organization, p.Options), checkLimit(there), Made(p.Options).refusals(nil))...) //nolint:wrapcheck // as above
 }
 
 func (p ServiceCreated) apply(d *Domain) {
@@ -174,10 +184,7 @@ func (p ServiceUpdated) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if err := d.refer(p.Organization, p.Options); err != nil {
-		return err
-	}
-	return pipedomain.Refused(was.With(p.Options).Refusals(was)) //nolint:wrapcheck // it says what it is
+	return refusal.Because(append(d.refer(p.Organization, p.Options), was.With(p.Options).refusals(was)...)...) //nolint:wrapcheck // it says what it is
 }
 
 func (p ServiceUpdated) apply(d *Domain) {
@@ -195,7 +202,7 @@ func (ServiceEnabled) EventType() eventlog.Type { return TypeServiceEnabled }
 func (p ServiceEnabled) check(d *Domain, ev eventlog.Event) error {
 	s, err := d.service(ev, p.ServiceRef)
 	if err == nil && s.Enabled {
-		return fmt.Errorf("%w: notification service %d is enabled", eventlog.ErrInvalid, p.Service)
+		return refusal.Because(refusal.Reason{Kind: AlreadyEnabled, Words: fmt.Sprintf("notification service %d is enabled", p.Service)}) //nolint:wrapcheck // it says what it is
 	}
 	return err
 }
@@ -212,7 +219,7 @@ func (ServiceDisabled) EventType() eventlog.Type { return TypeServiceDisabled }
 func (p ServiceDisabled) check(d *Domain, ev eventlog.Event) error {
 	s, err := d.service(ev, p.ServiceRef)
 	if err == nil && !s.Enabled {
-		return fmt.Errorf("%w: notification service %d is disabled", eventlog.ErrInvalid, p.Service)
+		return refusal.Because(refusal.Reason{Kind: AlreadyDisabled, Words: fmt.Sprintf("notification service %d is disabled", p.Service)}) //nolint:wrapcheck // it says what it is
 	}
 	return err
 }

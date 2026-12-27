@@ -3,14 +3,15 @@ package builddomain
 import (
 	"fmt"
 	"maps"
-	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -48,30 +49,30 @@ func (p JobUnblocked) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if err := b.facts(j, ev.At).UnblockRefusal().err(); err != nil {
+	if err := b.unblockable(j, ev.At); err != nil {
 		return err
 	}
 	_, refusals := FillFields(j.step.Block.Fields, p.Fields)
-	return pipedomain.Refused(refusals) //nolint:wrapcheck // as above
+	return refusal.Because(refusals...) //nolint:wrapcheck // as above
 }
 
 func (p JobUnblocked) apply(d *Domain, _ eventlog.Event) {
 	d.report(p.JobRef, func(_ *build, j *job) { j.report.Unblocked = true })
 }
 
-// UnblockRefusal is why a job can't be unblocked, or nil.
-func (f JobFacts) UnblockRefusal() *JobRefusal {
-	switch {
-	case f.Kind != steps.KindBlock && f.Kind != steps.KindInput:
-		return &JobRefusal{http.StatusBadRequest, "This job type cannot be unblocked"}
-	case f.Past:
-		return &JobRefusal{http.StatusBadRequest, "This job can't be unblocked because the build has reached its maximum lifetime"}
-	case f.BuildCanceled:
-		return &JobRefusal{http.StatusUnprocessableEntity, "Jobs from canceled builds cannot be unblocked"}
-	case f.State == jobs.Unblocked || f.State == jobs.UnblockedFailed:
-		return &JobRefusal{http.StatusUnprocessableEntity, "This job has already been unblocked"}
-	case !f.Unblockable: // "indicates whether it is able to be unblocked"
-		return &JobRefusal{http.StatusUnprocessableEntity, "This job can't be unblocked yet"}
+// unblockable refuses a job that can't be unblocked at a time.
+func (b *build) unblockable(j *job, at time.Time) error {
+	switch now := j.now; {
+	case j.step.Kind != steps.KindBlock && j.step.Kind != steps.KindInput:
+		return why(NotABlock, "This job type cannot be unblocked")
+	case b.past(at):
+		return why(UnblockPast, "This job can't be unblocked because the build has reached its maximum lifetime")
+	case b.told.Canceled:
+		return why(UnblockCanceled, "Jobs from canceled builds cannot be unblocked")
+	case now.State == jobs.Unblocked || now.State == jobs.UnblockedFailed:
+		return why(UnblockedAlready, "This job has already been unblocked")
+	case !now.Unblockable: // "indicates whether it is able to be unblocked"
+		return why(UnblockEarly, "This job can't be unblocked yet")
 	}
 	return nil
 }
@@ -80,8 +81,8 @@ func (f JobFacts) UnblockRefusal() *JobRefusal {
 // or why they can't be. A field that nothing was given for has its default (believed: it
 // is what the form has filled in), and otherwise, if it isn't required, an empty text:
 // "the metadata key will still be created".
-func FillFields(fields []steps.Field, given map[string]string) (map[string]string, []pipedomain.Refusal) {
-	var all []pipedomain.Refusal
+func FillFields(fields []steps.Field, given map[string]string) (map[string]string, []refusal.Reason) {
+	var all []refusal.Reason
 	out := map[string]string{}
 	for _, f := range fields {
 		value, ok := given[f.Key]
@@ -92,13 +93,13 @@ func FillFields(fields []steps.Field, given map[string]string) (map[string]strin
 			value = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(value)
 		}
 		if words, twins := refuseField(f, value); words != "" {
-			all = append(all, pipedomain.Refusal{Field: "fields." + f.Key, Words: words, Twin: twins})
+			all = append(all, refusal.Reason{Field: "fields." + f.Key, Words: words, Twin: twins})
 		}
 		out[f.Key] = value
 	}
 	for _, key := range slices.Sorted(maps.Keys(given)) {
 		if _, known := out[key]; !known {
-			all = append(all, pipedomain.Refusal{Field: "fields." + key, Words: "the step has no such field, and no page says what becomes of it", Twin: true})
+			all = append(all, refusal.Own("fields."+key, "the step has no such field, and no page says what becomes of it"))
 		}
 	}
 	return out, all

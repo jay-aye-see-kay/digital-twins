@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 )
 
 // The quotas of a build, "subject to default service quotas" (docs/buildkite.md, B6).
@@ -37,13 +38,13 @@ const (
 )
 
 // PlanSteps plans a build of a pipeline as it is, or says why there can be none.
-func PlanSteps(b pipedomain.Buildable) (Planned, []pipedomain.Refusal) {
+func PlanSteps(b pipedomain.Buildable) (Planned, []refusal.Reason) {
 	out, refusals := planDocument(fieldSteps, b.Configuration, b.Dispatch, 0, nil)
 	if len(refusals) > 0 && len(out.Steps) == 0 { // which a pipeline's own event refuses
 		return out, refusals
 	}
 	refuse := func(words string) {
-		refusals = append(refusals, pipedomain.Refusal{Field: fieldSteps, Words: words, Twin: true})
+		refusals = append(refusals, refusal.Own(fieldSteps, words))
 	}
 	switch {
 	case len(out.Steps) == 0:
@@ -60,23 +61,23 @@ func PlanSteps(b pipedomain.Buildable) (Planned, []pipedomain.Refusal) {
 
 // PlanUpload plans the steps that a job uploads to its build, whose jobs go where b
 // says, by the number of the job's step and that which the first new job will have.
-func PlanUpload(b pipedomain.Dispatch, definition string, uploader, first int) (Planned, []pipedomain.Refusal) {
+func PlanUpload(b pipedomain.Dispatch, definition string, uploader, first int) (Planned, []refusal.Reason) {
 	return planDocument(fieldDefinition, definition, b, first, &uploader)
 }
 
-func planDocument(field, text string, b pipedomain.Dispatch, first int, uploader *int) (Planned, []pipedomain.Refusal) {
+func planDocument(field, text string, b pipedomain.Dispatch, first int, uploader *int) (Planned, []refusal.Reason) {
 	read, reasons := steps.Read([]byte(text))
 	if len(reasons) > 0 {
-		return Planned{}, []pipedomain.Refusal{{Field: field, Words: reasons[0].String(), Twin: reasons[0].Reason.Whose() == steps.Twin}}
+		return Planned{}, []refusal.Reason{{Field: field, Words: reasons[0].String(), Twin: reasons[0].Reason.Whose() == steps.Twin}}
 	}
 	n := len(read.Steps)
 	out := Planned{Steps: read.Steps, Queues: make([]string, n), Rules: make([]jobs.Step, n), Env: keptEnv(read.Kept)}
-	var refusals []pipedomain.Refusal
+	var refusals []refusal.Reason
 	for i := range out.Steps {
 		s := &out.Steps[i]
 		if s.Kind == steps.KindCommand {
 			if why := out.defaults(i, read, b); why != "" {
-				refusals = append(refusals, pipedomain.Refusal{Field: field, Words: fmt.Sprintf("steps[%d]: %s", i, why), Twin: true})
+				refusals = append(refusals, refusal.Own(field, fmt.Sprintf("steps[%d]: %s", i, why)))
 			}
 		}
 		out.Rules[i] = jobs.Of(*s)

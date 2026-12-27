@@ -5,8 +5,8 @@ import (
 	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
-	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -44,7 +44,7 @@ func (p StepsUploaded) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: a build has %d uploads at most", eventlog.ErrInvalid, MaxUploads)
 	}
 	planned, refusals := PlanUpload(d.pipes.Dispatch(b.cluster), p.Definition, j.rule.Number, len(b.made))
-	if err := pipedomain.Refused(refusals); err != nil {
+	if err := refusal.Because(refusals...); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	if n := len(planned.Steps); n > MaxJobsOfUpload || len(b.made)+n > MaxJobs {

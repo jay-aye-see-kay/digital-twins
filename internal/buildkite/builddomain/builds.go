@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/jobs"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -108,11 +109,14 @@ func (p BuildCreated) check(d *Domain, ev eventlog.Event) error {
 	if b.Replaces() {
 		earlier = d.shown(id, p.Branch)
 	}
-	refusals := p.Refusals(b, earlier)
-	if code, words := p.Unqualified(b, refusals); code != "" {
-		return fmt.Errorf("%w: %s: %s", eventlog.ErrInvalid, code, words)
+	refusals := p.refusals(b, earlier)
+	if !slices.ContainsFunc(refusals, func(r refusal.Reason) bool { return !r.Twin }) {
+		// Buildkite's other reasons come before this one (believed), and it before the twin's.
+		if err := p.unqualified(b); err != nil {
+			return err
+		}
 	}
-	return pipedomain.Refused(refusals) //nolint:wrapcheck // as above
+	return refusal.Because(refusals...) //nolint:wrapcheck // as above
 }
 
 func (p BuildCreated) apply(d *Domain, ev eventlog.Event) {
@@ -134,53 +138,49 @@ func (p BuildCreated) apply(d *Domain, ev eventlog.Event) {
 	d.derive(made)
 }
 
-// Refusals is why there can be no such build of a pipeline as it is. earlier are the
+// refusals is why there can be no such build of a pipeline as it is. earlier are the
 // states, as REST has them, of its other builds of the branch, which are asked for only if
 // b.Replaces.
-func (p BuildCreated) Refusals(b pipedomain.Buildable, earlier []string) []pipedomain.Refusal {
-	var all []pipedomain.Refusal
+func (p BuildCreated) refusals(b pipedomain.Buildable, earlier []string) []refusal.Reason {
+	var all []refusal.Reason
 	for _, f := range [][2]string{{"commit", p.Commit}, {"branch", p.Branch}} {
 		if strings.TrimSpace(f[1]) == "" {
-			all = append(all, pipedomain.Refusal{Field: f[0], Words: pipedomain.WordsBlank})
+			all = append(all, refusal.Reason{Field: f[0], Words: pipedomain.WordsBlank})
 		}
 	}
 	if b.Archived { // "won't run new builds"
-		all = append(all, pipedomain.Refusal{Field: "pipeline", Words: "is archived, and archived pipelines don't run new builds"})
+		all = append(all, refusal.Reason{Field: "pipeline", Words: "is archived, and archived pipelines don't run new builds"})
 	}
 	if p.RebuiltFrom != nil && b.NoRebuilds {
-		all = append(all, pipedomain.Refusal{Field: "pipeline", Words: "doesn't allow its builds to be rebuilt"})
+		all = append(all, refusal.Reason{Field: "pipeline", Words: "doesn't allow its builds to be rebuilt"})
 	}
 	if b.Filtered && !p.IgnoreFilters {
-		all = append(all, pipedomain.Refusal{Field: "provider_settings.filter_enabled", Words: "a pipeline's condition for its builds isn't modelled", Twin: true})
+		all = append(all, refusal.Own("provider_settings.filter_enabled", "a pipeline's condition for its builds isn't modelled"))
 	}
 	if b.SkipQueued.For(p.Branch) && slices.Contains(earlier, string(jobs.BuildScheduled)) {
-		all = append(all, pipedomain.Refusal{Field: "skip_queued_branch_builds", Words: "an earlier build of the branch would be skipped, which isn't modelled", Twin: true})
+		all = append(all, refusal.Own("skip_queued_branch_builds", "an earlier build of the branch would be skipped, which isn't modelled"))
 	}
 	// "started, failing, blocked … whose blocked_state attribute is running"
 	if b.CancelRunning.For(p.Branch) && (slices.Contains(earlier, string(jobs.BuildRunning)) || slices.Contains(earlier, string(jobs.BuildFailing))) {
-		all = append(all, pipedomain.Refusal{Field: "cancel_running_branch_builds", Words: "an earlier build of the branch would be cancelled, which isn't modelled", Twin: true})
+		all = append(all, refusal.Own("cancel_running_branch_builds", "an earlier build of the branch would be cancelled, which isn't modelled"))
 	}
 	_, refusals := PlanSteps(b)
 	return append(all, refusals...)
 }
 
-// Unqualified is why a build "doesn't qualify to run", as the code that REST gives it
-// and words of the twin's, or two empty texts. It is asked with the Refusals: those of
-// Buildkite's come before it (believed), and it before the twin's own.
-func (p BuildCreated) Unqualified(b pipedomain.Buildable, refusals []pipedomain.Refusal) (code, words string) {
+// unqualified is why a build "doesn't qualify to run", by REST's code for it, or nil.
+func (p BuildCreated) unqualified(b pipedomain.Buildable) error {
 	switch {
-	case slices.ContainsFunc(refusals, func(r pipedomain.Refusal) bool { return !r.Twin }):
-		return "", ""
 	case p.IgnoreFilters: // "These codes aren't returned"
-		return "", ""
+		return nil
 	case p.Message != nil && skips(*p.Message):
-		return "ci_skip", "The commit message asks for no build"
+		return why(MessageSkips, "ci_skip: the message asks for no build")
 	case !b.BuildBranches:
-		return "branches_disabled", "Branch builds are turned off for this pipeline"
+		return why(BranchesDisabled, "branches_disabled: the pipeline builds no branches")
 	case !pipedomain.MatchBranch(b.Branches, p.Branch):
-		return "branch_mismatch", "The branch doesn't match the pipeline's branch filtering"
+		return why(BranchMismatch, "branch_mismatch: the pipeline's filter isn't for the branch")
 	}
-	return "", ""
+	return nil
 }
 
 // skips says whether a message has one of the four marks that say not to build it.
@@ -234,7 +234,7 @@ func (p BuildCanceled) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: reason %q", eventlog.ErrInvalid, p.Reason)
 	}
 	if !Cancelable(b.now.REST()) {
-		return fmt.Errorf("%w: a build that is %s can't be cancelled", eventlog.ErrInvalid, b.now.State)
+		return why(BuildOver, fmt.Sprintf("a build that is %s can't be cancelled", b.now.State))
 	}
 	return nil
 }

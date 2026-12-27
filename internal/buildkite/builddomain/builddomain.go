@@ -17,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/pipedomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/steps"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -165,6 +166,54 @@ func New(org *orgdomain.Domain, pipes *pipedomain.Domain, blobs blob.Source) *Do
 	return d
 }
 
+// The kinds of refusal that are rules of this domain's, by what is asked for.
+const (
+	NoBuild    refusal.Kind = "no-build"
+	NoJob      refusal.Kind = "no-job"
+	NoArtifact refusal.Kind = "no-artifact" // or one that is deleted
+	NoAgent    refusal.Kind = "no-agent"    // that is connected
+
+	// Why a build isn't made though nothing is wrong with what was asked: it "doesn't
+	// qualify to run".
+	MessageSkips     refusal.Kind = "message-skips"
+	BranchesDisabled refusal.Kind = "branches-disabled"
+	BranchMismatch   refusal.Kind = "branch-mismatch"
+
+	BuildOver refusal.Kind = "build-over" // or blocked: there is nothing to cancel
+
+	NotRetriable   refusal.Kind = "not-retriable" // what the job is, or how it ended
+	RetryPast      refusal.Kind = "retry-past-lifetime"
+	RetryCanceled  refusal.Kind = "retry-in-canceled-build"
+	RetriedAlready refusal.Kind = "already-retried"
+	RetryDisabled  refusal.Kind = "retry-disabled" // by its step
+	JobQuota       refusal.Kind = "job-quota"
+	NothingToRetry refusal.Kind = "nothing-to-retry"
+
+	NotABlock        refusal.Kind = "not-a-block"
+	UnblockPast      refusal.Kind = "unblock-past-lifetime"
+	UnblockCanceled  refusal.Kind = "unblock-in-canceled-build"
+	UnblockedAlready refusal.Kind = "already-unblocked"
+	UnblockEarly     refusal.Kind = "not-unblockable-yet"
+
+	CancelNoCommand  refusal.Kind = "cancel-no-command"
+	CancelingAlready refusal.Kind = "already-canceling"
+	NothingToCancel  refusal.Kind = "nothing-to-cancel"
+
+	AgentLeaving   refusal.Kind = "agent-stopping"
+	AgentHeld      refusal.Kind = "agent-paused"
+	AgentNotPaused refusal.Kind = "agent-not-paused"
+)
+
+// why is a refusal by a rule.
+func why(k refusal.Kind, words string) error {
+	return refusal.Because(refusal.Reason{Kind: k, Words: words}) //nolint:wrapcheck // it says what it is
+}
+
+// missing is the refusal of what names something that isn't there.
+func missing(k refusal.Kind, format string, args ...any) error {
+	return refusal.Because(refusal.Reason{Kind: k, Words: fmt.Sprintf(format, args...), As: eventlog.ErrReference}) //nolint:wrapcheck // as above
+}
+
 // payload is an event of this domain.
 type payload interface {
 	eventlog.Payload
@@ -229,7 +278,7 @@ func (d *Domain) build(r BuildRef) (*build, error) {
 	if all := d.builds[id]; r.Build >= 1 && r.Build <= len(all) {
 		return all[r.Build-1], nil
 	}
-	return nil, fmt.Errorf("%w: %s/%s has no build %d", eventlog.ErrReference, r.Organization, r.Pipeline, r.Build)
+	return nil, missing(NoBuild, "%s/%s has no build %d", r.Organization, r.Pipeline, r.Build)
 }
 
 // shown are the states, as REST has them, of a pipeline's builds of a branch.

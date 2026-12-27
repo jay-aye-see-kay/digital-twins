@@ -2,7 +2,6 @@ package builddomain
 
 import (
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -96,97 +95,60 @@ func (e Ending) matches(rule steps.RetryRule) bool {
 	return exit && one(rule.Signals, strings.TrimPrefix(strings.ToLower(e.Signal), "sig")) && one(rule.SignalReasons, e.Reason)
 }
 
-// JobFacts is what of a job and its build decides what somebody can do with it.
-type JobFacts struct {
-	Kind        steps.Kind
-	State       jobs.State
-	Exit        *int
-	Unblockable bool
-	Retried     bool // already
-	Manual      steps.ManualRetry
-	// BuildCanceled is that the build was, and Past that it has reached its maximum
-	// lifetime. Jobs is how many it has made.
-	BuildCanceled, Past bool
-	Jobs                int
-}
+// The words of these refusals are what REST answers. Those with no quotation marks beside
+// them are the twin's (docs/buildkite.md).
 
-// JobRefusal is why somebody can't do something with a job, as REST answers it. Those with
-// no quotation marks beside them are the twin's words (docs/buildkite.md).
-type JobRefusal struct {
-	Status int
-	Words  string
-}
-
-func (r *JobRefusal) err() error {
-	if r == nil {
-		return nil
-	}
-	return fmt.Errorf("%w: %s", eventlog.ErrInvalid, r.Words)
-}
-
-// The pages' words that a build's retries and a job's share.
-const (
-	WordsRetryPast     = "This job can't be retried because the build has reached its maximum lifetime"
-	WordsRetryCanceled = "Jobs from canceled builds cannot be retried"
-)
-
-// RetryRefusal is why a job can't be retried by hand, or nil.
-func (f JobFacts) RetryRefusal() *JobRefusal {
+// retriable refuses a job that can't be retried by hand at a time, when more jobs are to be
+// made before its own.
+func (b *build) retriable(j *job, at time.Time, more int) error {
 	const only = "Only failed, timed out or canceled jobs can be retried"
-	passed := f.State == jobs.Finished && (f.Exit == nil || *f.Exit == 0)
+	if j.step.Kind != steps.KindCommand {
+		return why(NotRetriable, only)
+	}
+	if err := b.retries(at); err != nil {
+		return err
+	}
+	manual := j.step.Command.Retry.Manual
+	passed := j.now.State == jobs.Finished && (j.report.Exit == nil || *j.report.Exit == 0)
 	switch {
-	case f.Kind != steps.KindCommand:
-		return &JobRefusal{http.StatusBadRequest, only}
-	case f.Past:
-		return &JobRefusal{http.StatusBadRequest, WordsRetryPast}
-	case f.BuildCanceled:
-		return &JobRefusal{http.StatusUnprocessableEntity, WordsRetryCanceled}
-	case f.Retried: // "You can only retry each job.id once"
-		return &JobRefusal{http.StatusBadRequest, "This job has already been retried"}
-	case !f.State.Ended(), passed && (f.Manual.PermitOnPassed == nil || !*f.Manual.PermitOnPassed):
-		return &JobRefusal{http.StatusBadRequest, only}
-	case !f.Manual.Allowed:
+	case j.retried: // "You can only retry each job.id once"
+		return why(RetriedAlready, "This job has already been retried")
+	case !j.now.State.Ended(), passed && (manual.PermitOnPassed == nil || !*manual.PermitOnPassed):
+		return why(NotRetriable, only)
+	case !manual.Allowed:
 		words := "This job's step doesn't allow it to be retried"
-		if f.Manual.Reason != "" {
-			words += ": " + f.Manual.Reason
+		if manual.Reason != "" {
+			words += ": " + manual.Reason
 		}
-		return &JobRefusal{http.StatusBadRequest, words}
-	}
-	return f.QuotaRefusal()
-}
-
-// QuotaRefusal is that the build has made as many jobs as it can, "including job retries",
-// or nil.
-func (f JobFacts) QuotaRefusal() *JobRefusal {
-	if f.Jobs < MaxJobs {
-		return nil
-	}
-	return &JobRefusal{http.StatusUnprocessableEntity, fmt.Sprintf("A build has %d jobs at most", MaxJobs)}
-}
-
-// CancelRefusal is why a job can't be cancelled, or nil.
-func (f JobFacts) CancelRefusal() *JobRefusal {
-	switch {
-	case f.Kind != steps.KindCommand:
-		return &JobRefusal{http.StatusUnprocessableEntity, "Only `command` jobs can be canceled"}
-	case f.State == jobs.Canceling:
-		return &JobRefusal{http.StatusUnprocessableEntity, "This job is already being canceled"}
-	case f.State != jobs.Scheduled && f.State != jobs.Accepted && f.State != jobs.Running:
-		return &JobRefusal{http.StatusUnprocessableEntity, "You can only cancel jobs that have started"}
+		return why(RetryDisabled, words)
+	case len(b.made)+more >= MaxJobs: // "including job retries"
+		return why(JobQuota, fmt.Sprintf("A build has %d jobs at most", MaxJobs))
 	}
 	return nil
 }
 
-// facts are a job's, at a time.
-func (b *build) facts(j *job, at time.Time) JobFacts {
-	f := JobFacts{
-		Kind: j.step.Kind, State: j.now.State, Exit: j.report.Exit, Unblockable: j.now.Unblockable, Retried: j.retried,
-		BuildCanceled: b.told.Canceled, Past: b.past(at), Jobs: len(b.made),
+// retries refuses a build none of whose jobs can be retried by hand.
+func (b *build) retries(at time.Time) error {
+	switch {
+	case b.past(at):
+		return why(RetryPast, "This job can't be retried because the build has reached its maximum lifetime")
+	case b.told.Canceled:
+		return why(RetryCanceled, "Jobs from canceled builds cannot be retried")
 	}
-	if j.step.Command != nil {
-		f.Manual = j.step.Command.Retry.Manual
+	return nil
+}
+
+// cancelable refuses a job that can't be cancelled.
+func (j *job) cancelable() error {
+	switch now := j.now.State; {
+	case j.step.Kind != steps.KindCommand:
+		return why(CancelNoCommand, "Only `command` jobs can be canceled")
+	case now == jobs.Canceling:
+		return why(CancelingAlready, "This job is already being canceled")
+	case now != jobs.Scheduled && now != jobs.Accepted && now != jobs.Running:
+		return why(NothingToCancel, "You can only cancel jobs that have started")
 	}
-	return f
+	return nil
 }
 
 // JobRetried is a job being retried: by a user, or, with Auto, by the twin as an
@@ -212,7 +174,7 @@ func (p JobRetried) check(d *Domain, ev eventlog.Event) error {
 	case err != nil:
 		return err
 	case !p.Auto:
-		return b.facts(j, ev.At).RetryRefusal().err()
+		return b.retriable(j, ev.At, 0)
 	case ev.Actor != eventlog.HarnessActor:
 		return ownAlone(ev)
 	case d.owed == nil || d.owed.job != j:
@@ -259,20 +221,25 @@ func (p JobsRetried) check(d *Domain, ev eventlog.Event) error {
 	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
+	b, err := d.build(p.BuildRef)
+	if err != nil {
+		return err
+	}
+	if err := b.retries(ev.At); err != nil {
+		return err
+	}
 	if len(p.Jobs) == 0 {
-		return fmt.Errorf("%w: which jobs of build %d isn't said", eventlog.ErrInvalid, p.Build)
+		return why(NothingToRetry, fmt.Sprintf("which jobs of build %d isn't said", p.Build))
 	}
 	for i, number := range p.Jobs {
-		b, j, err := d.job(JobRef{BuildRef: p.BuildRef, Job: &number})
+		_, j, err := d.job(JobRef{BuildRef: p.BuildRef, Job: &number})
 		if err != nil {
 			return err
 		}
 		if slices.Contains(p.Jobs[:i], number) {
 			return fmt.Errorf("%w: job %d is named twice", eventlog.ErrInvalid, number)
 		}
-		facts := b.facts(j, ev.At)
-		facts.Jobs += i
-		if err := facts.RetryRefusal().err(); err != nil {
+		if err := b.retriable(j, ev.At, i); err != nil {
 			return fmt.Errorf("job %d: %w", number, err)
 		}
 	}
@@ -342,11 +309,11 @@ func (p JobCanceled) check(d *Domain, ev eventlog.Event) error {
 	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
-	b, j, err := d.job(p.JobRef)
+	_, j, err := d.job(p.JobRef)
 	if err != nil {
 		return err
 	}
-	return b.facts(j, ev.At).CancelRefusal().err()
+	return j.cancelable()
 }
 
 func (p JobCanceled) apply(d *Domain, _ eventlog.Event) {

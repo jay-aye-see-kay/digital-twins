@@ -184,6 +184,24 @@ func (l *Log) Append(d Draft) (Event, error) {
 	return ev, nil
 }
 
+// Judge is what Append would say of a draft at the clock's now, whatever time the draft
+// has: nil, or why it is refused. Nothing is recorded but what was due already, and the
+// clock stays. It is for who has to know before they have all of a write.
+func (l *Log) Judge(d Draft) error {
+	if err := l.broken(); err != nil {
+		return err
+	}
+	now, ok := l.now()
+	if !ok {
+		return ErrNoClock
+	}
+	if _, err := l.release(now, secondAfter(now)); err != nil {
+		return err
+	}
+	ev := Event{Seq: int64(len(l.events)) + 1, At: now, Actor: d.Actor, Installation: d.Installation, Job: d.Job, Payload: d.Payload}
+	return l.check(ev)
+}
+
 // Release admits every scheduled event the clock has reached, in time order
 // (ties in the order they were scheduled), giving each the next sequence
 // number, and returns the events dropped on the way (also kept in Dropped). The
@@ -556,16 +574,8 @@ func (l *Log) admit(ev Event) error {
 	if want := int64(len(l.events)) + 1; ev.Seq != want {
 		return fmt.Errorf("%w: got %d, want %d", ErrSequence, ev.Seq, want)
 	}
-	if err := l.precheck(ev); err != nil {
+	if err := l.check(ev); err != nil {
 		return err
-	}
-	reg := l.types[ev.Type()]
-	if n := len(l.events); n > 0 && ev.At.Before(l.events[n-1].At) {
-		return fmt.Errorf("%w: event %d at %s is before event %d at %s",
-			ErrTimestamp, ev.Seq, formatTime(ev.At), l.events[n-1].Seq, formatTime(l.events[n-1].At))
-	}
-	if err := reg.domain.Check(ev); err != nil {
-		return fmt.Errorf("event %d (%s): %w", ev.Seq, ev.Type(), err)
 	}
 	for _, o := range l.observers {
 		if err := o.Observe(ev); err != nil {
@@ -574,7 +584,22 @@ func (l *Log) admit(ev Event) error {
 		}
 	}
 	l.events = append(l.events, ev)
-	reg.domain.Apply(ev)
+	l.types[ev.Type()].domain.Apply(ev)
+	return nil
+}
+
+// check is all that can refuse the next event.
+func (l *Log) check(ev Event) error {
+	if err := l.precheck(ev); err != nil {
+		return err
+	}
+	if n := len(l.events); n > 0 && ev.At.Before(l.events[n-1].At) {
+		return fmt.Errorf("%w: event %d at %s is before event %d at %s",
+			ErrTimestamp, ev.Seq, formatTime(ev.At), l.events[n-1].Seq, formatTime(l.events[n-1].At))
+	}
+	if err := l.types[ev.Type()].domain.Check(ev); err != nil {
+		return fmt.Errorf("event %d (%s): %w", ev.Seq, ev.Type(), err)
+	}
 	return nil
 }
 

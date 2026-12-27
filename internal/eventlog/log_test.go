@@ -419,6 +419,48 @@ func TestRejectedAppendDoesNotAdvanceTheClock(t *testing.T) {
 	}
 }
 
+// TestJudge: what Append would say, with nothing recorded and the clock where it was.
+func TestJudge(t *testing.T) {
+	t.Parallel()
+
+	l, d := newLog(t, time.Second)
+	appendNote(t, l, "first")
+	for _, c := range []struct {
+		draft eventlog.Draft
+		want  error
+	}{
+		{eventlog.Draft{Actor: "alice", Payload: note{Text: "fine"}}, nil},
+		{eventlog.Draft{Actor: "alice", Payload: note{Text: "banned"}}, errBanned},
+		{eventlog.Draft{Payload: note{}}, eventlog.ErrInvalid},
+		{eventlog.Draft{Actor: "alice"}, eventlog.ErrInvalid},
+	} {
+		if err := l.Judge(c.draft); !errors.Is(err, c.want) {
+			t.Errorf("%+v: %v, want %v", c.draft, err, c.want)
+		}
+	}
+	if l.Len() != 1 || len(d.applied) != 1 {
+		t.Errorf("judging recorded something: %d events, applied %v", l.Len(), d.applied)
+	}
+	if ev := appendNote(t, l, "second"); ev.Seq != 2 || !ev.At.Equal(start().Add(time.Second)) {
+		t.Errorf("the next is event %d at %s", ev.Seq, ev.At)
+	}
+	// What is due by now has happened to what is judged.
+	if _, err := l.Append(eventlog.Draft{Actor: "alice", At: start().Add(3 * time.Second), Payload: note{Text: "due"}}); err != nil {
+		t.Fatal(err)
+	}
+	appendNote(t, l, "third") // which moves the clock there
+	if err := l.Judge(eventlog.Draft{Actor: "alice", Payload: note{}}); err != nil || l.Len() != 4 {
+		t.Errorf("after the clock moved: %v, with %d events", err, l.Len())
+	}
+	unclocked, err := eventlog.New(nil, func() []eventlog.Domain { return []eventlog.Domain{&noteDomain{}} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := unclocked.Judge(eventlog.Draft{Actor: "alice", Payload: note{}}); !errors.Is(err, eventlog.ErrNoClock) {
+		t.Errorf("with no clock: %v", err)
+	}
+}
+
 type countObserver struct {
 	seen []int64
 	fail bool

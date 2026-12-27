@@ -51,6 +51,23 @@ func (h Held) Append(d eventlog.Draft) (eventlog.Event, error) {
 	return ev, nil
 }
 
+// Judge is what Append would answer to the draft now: nil, or its error. It records nothing
+// and doesn't step the clock. It is for a handler that has to answer for the state of
+// things before it has read all of a write, or together with what is wrong with the
+// request itself (docs/server.md, "Refusals").
+func (h Held) Judge(d eventlog.Draft) error {
+	if tr := h.Trace(); tr != nil {
+		tr.Incomplete("the request asked the domains")
+	}
+	if _, err := h.s.admits([]eventlog.Draft{d}); err != nil {
+		return fmt.Errorf("judge %s: %w", d.Payload.EventType(), err)
+	}
+	if err := h.s.log.Judge(d); err != nil {
+		return fmt.Errorf("judge %s: %w", d.Payload.EventType(), h.s.failure(err))
+	}
+	return nil
+}
+
 // AppendAll appends several events all or nothing (eventlog.Log.AppendBatch:
 // rehearsed first, so a refusal leaves the log and the clock as they were): one
 // request that the twin keeps as several causes. Every event is stamped with the
