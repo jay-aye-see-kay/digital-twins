@@ -1,4 +1,8 @@
-package main
+// Package testkey says what decides the result of a package's tests: what its binary is
+// built from, the environment and the programs it is given, and the content of the files it
+// opens (docs/tools-and-shipping.md#tests-that-passed-arent-run-again). scripts/suite and
+// scripts/mutants keep results by it.
+package testkey
 
 import (
 	"context"
@@ -36,21 +40,21 @@ func named(names []string, name string) bool {
 	})
 }
 
-// world is what every test of a run is given beside its code: an environment, a place for
+// World is what every test of a run is given beside its code: an environment, a place for
 // temporary files, and the programs on PATH.
-type world struct {
-	root   string   // the checkout
+type World struct {
+	Root   string   // the checkout
 	module string   // its module's path
 	tmp    string   // the tests' TMPDIR
-	own    string   // a directory in tmp of this run's own
-	env    []string // for go and for the tests
+	Own    string   // a directory in tmp of this run's own
+	Env    []string // for go and for the tests
 	passes []string // directories with nothing in them that a result depends on
-	keyed  []string // the lines of the key about it
+	Keyed  []string // the lines of the key about it
 }
 
-// newWorld makes the environment of the tests from the caller's. close it after.
-func newWorld(ctx context.Context, caller []string) (*world, error) {
-	w := &world{}
+// NewWorld makes the environment of the tests from the caller's. Close it after.
+func NewWorld(ctx context.Context, caller []string) (*World, error) {
+	w := &World{}
 	goVars := map[string]string{}
 	if err := output(ctx, caller, &goVars, "go", "env", "-json", "GOCACHE", "GOMODCACHE", "GOPATH", "GOROOT", "GOFLAGS", "GOPROXY", "GOSUMDB", "GOTOOLCHAIN"); err != nil {
 		return nil, err
@@ -59,7 +63,7 @@ func newWorld(ctx context.Context, caller []string) (*world, error) {
 	if err := output(ctx, caller, &m, "go", "list", "-m", "-json"); err != nil {
 		return nil, err
 	}
-	w.root, w.module = m.Dir, m.Path
+	w.Root, w.module = m.Dir, m.Path
 
 	vars := map[string]string{}
 	for _, kv := range caller {
@@ -73,9 +77,9 @@ func newWorld(ctx context.Context, caller []string) (*world, error) {
 	w.tmp = filepath.Clean(os.TempDir())
 	own, err := os.MkdirTemp(w.tmp, "suite-")
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", errSuite, err)
+		return nil, fmt.Errorf("%w: %w", ErrKey, err)
 	}
-	w.own = own
+	w.Own = own
 	w.passes = []string{w.tmp, "/dev", "/proc", "/sys", "/nix/store", goVars["GOCACHE"], goVars["GOMODCACHE"], goVars["GOROOT"]}
 	if at, err := filepath.EvalSymlinks(w.tmp); err == nil {
 		w.passes = append(w.passes, at)
@@ -94,16 +98,16 @@ func newWorld(ctx context.Context, caller []string) (*world, error) {
 	// test builds.
 	vars["GOFLAGS"] = strings.TrimSpace(goVars["GOFLAGS"] + " -trimpath -buildvcs=false")
 	if err := os.Mkdir(vars["HOME"], 0o700); err != nil {
-		return nil, fmt.Errorf("%w: %w", errSuite, err)
+		return nil, fmt.Errorf("%w: %w", ErrKey, err)
 	}
 	for name, value := range vars {
-		w.env = append(w.env, name+"="+value)
+		w.Env = append(w.Env, name+"="+value)
 		if !named(unkeyed, name) {
-			w.keyed = append(w.keyed, "env "+name+"="+strings.ReplaceAll(value, w.root, "$ROOT"))
+			w.Keyed = append(w.Keyed, "env "+name+"="+strings.ReplaceAll(value, w.Root, "$ROOT"))
 		}
 	}
-	slices.Sort(w.keyed)
-	w.keyed = append(w.keyed, programs(vars["PATH"])...)
+	slices.Sort(w.Keyed)
+	w.Keyed = append(w.Keyed, programs(vars["PATH"])...)
 	return w, nil
 }
 
@@ -119,7 +123,8 @@ func distinct(path, goBin string) string {
 	return strings.Join(dirs, string(filepath.ListSeparator))
 }
 
-func (w *world) close() { _ = os.RemoveAll(w.own) }
+// Close removes the run's own directory.
+func (w *World) Close() { _ = os.RemoveAll(w.Own) }
 
 // programs says what is on PATH: a directory of Nix's store by its name, which its content
 // decides, and any other by the size and time of each file in it.
@@ -134,7 +139,7 @@ func programs(path string) []string {
 			lines = append(lines, "no programs in "+dir)
 			continue
 		}
-		h := newHash()
+		h := NewHash()
 		for _, e := range entries {
 			info, err := os.Stat(filepath.Join(dir, e.Name()))
 			if err != nil {
@@ -142,15 +147,15 @@ func programs(path string) []string {
 			}
 			_, _ = fmt.Fprintln(h, e.Name(), info.Size(), info.Mode(), info.ModTime().UnixNano())
 		}
-		lines = append(lines, "programs in "+dir+" "+h.sum())
+		lines = append(lines, "programs in "+dir+" "+h.Hex())
 	}
 	return lines
 }
 
-// daemon is what docker says of its daemon, for the tests that ask one.
-func (w *world) daemon(ctx context.Context) string {
+// Daemon is what docker says of its daemon, for the tests that ask one.
+func (w *World) Daemon(ctx context.Context) string {
 	cmd := exec.CommandContext(ctx, "docker", "version", "--format", "{{.Client.Version}} {{.Server.Version}} {{.Server.Os}}")
-	cmd.Env = w.env
+	cmd.Env = w.Env
 	out, err := cmd.Output()
 	if err != nil {
 		return "docker: none answers"
@@ -164,10 +169,10 @@ func output(ctx context.Context, env []string, into any, name string, args ...st
 	cmd.Env, cmd.Stderr = env, os.Stderr
 	out, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("%w: %s %v: %w", errSuite, name, args, err)
+		return fmt.Errorf("%w: %s %v: %w", ErrKey, name, args, err)
 	}
 	if err := json.Unmarshal(out, into); err != nil {
-		return fmt.Errorf("%w: %s %v: %w", errSuite, name, args, err)
+		return fmt.Errorf("%w: %s %v: %w", ErrKey, name, args, err)
 	}
 	return nil
 }

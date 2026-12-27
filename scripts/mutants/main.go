@@ -4,26 +4,28 @@
 // It builds each mutant (mutants.go) with go test's -overlay, so the source
 // tree is never edited and mutants run side by side, and runs the agreement
 // suite's packages (internal/github/agreement/...: the whole-suite checks
-// and a package per shard) once per mutant over the exhaustive matrix
-// (-agreement.exhaustive), recording every comparison cell, a file per
-// package (-agreement.cells), with whether check skips it because its read
-// traces held (card 060). The unmutated twin runs too, as the baseline, which
-// must pass. Then it scores each tier offline: a tier kills a mutant if its
-// selection of the matrix holds a failed cell, or the mutant fails something
-// every tier runs (a step's own checks, another test, a base-world verdict).
-// Check's selection at a seed is the cells it doesn't skip and the canary's
-// at that seed (cellfile.Canary).
+// and a package per shard) over the exhaustive matrix (-agreement.exhaustive),
+// recording every comparison cell (-agreement.cells). Then it scores each tier
+// offline: a tier kills a mutant if its selection of the matrix holds a failed
+// cell, or the mutant fails something every tier runs. The unmutated twin runs
+// too, as the baseline, which must pass.
 //
-//	go run ./scripts/mutants [-j N] [-only id,id] [-score] [-out DIR] [-seeds N] [-scores FILE]
+// Two things aren't run. A mutant that names the shard that catches it
+// (mutant.shard) runs that one alone, if a cell fails there that every tier
+// compares at every seed: nothing another shard finds can change its scores.
+// And a package that has run on the same binary, environment and files has its
+// result (scripts/suite/testkey), so a second run costs what changed.
+//
+//	go run ./scripts/mutants [-j N] [-only id,id] [-fresh] [-whole] [-out DIR] [-seeds N] [-scores FILE]
 //
 // It prints the table, writes it to the scores file (checked in, so a fall
 // shows in review), and exits 1 if the gate fails. Run it from the
 // repository's root.
 //
-// It takes about 65 minutes on most of the machine's cores, so it runs
-// rarely: by the main session, every 10 to 20 cards, never per card and
-// never by a subagent (docs/mutation.md#the-rule-for-cards). It refuses to
-// start unless MUTANTS_I_AM_MAIN=1 is set, so a run is a deliberate choice.
+// It takes most of the machine, so it runs rarely: by the main session, never
+// per card and never by a subagent (docs/mutation.md#the-rule-for-cards). It
+// refuses to start unless MUTANTS_I_AM_MAIN=1 is set, so a run is a deliberate
+// choice.
 package main
 
 import (
@@ -32,23 +34,20 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
-	"sync"
 	"time"
-
-	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 )
 
 var (
 	errUsage    = errors.New("usage")
 	errMutant   = errors.New("mutant")
 	errGate     = errors.New("the mutation gate fails")
-	errNotMain  = errors.New("refusing to run: the gate takes about 65 minutes and only the main session runs it, every 10 to 20 cards, never a subagent (docs/mutation.md#the-rule-for-cards); set MUTANTS_I_AM_MAIN=1 to run it")
+	errNotMain  = errors.New("refusing to run: the gate takes most of the machine and only the main session runs it, every 10 to 20 cards, never a subagent (docs/mutation.md#the-rule-for-cards); set MUTANTS_I_AM_MAIN=1 to run it")
 	errNoRun    = errors.New("did not run")
 	errBaseline = errors.New("the unmutated twin fails the exhaustive matrix")
 )
@@ -56,57 +55,59 @@ var (
 // baselineID is the run with no mutation.
 const baselineID = "baseline"
 
+// suite is the agreement suite: its own package, with the whole-suite tests,
+// and a package per shard (internal/github/agreement/shards.go).
+const suite = "./internal/github/agreement/..."
+
 func main() {
-	out := flag.String("out", ".mutants", "directory for each run's cells and output")
-	jobs := flag.Int("j", max(1, runtime.NumCPU()/9), "runs at once (each is the suite's packages side by side, about 9 cores between them)")
-	only := flag.String("only", "", "comma-separated ids to run (baseline is \"baseline\"); the others' results are read from -out")
-	scoreOnly := flag.Bool("score", false, "run nothing: score what -out holds")
-	seeds := flag.Int("seeds", 200, "seeds to score check over")
-	scores := flag.String("scores", "scripts/mutants/scores.txt", "the checked-in scores file to write")
-	timeout := flag.Duration("timeout", time.Hour, "go test's -timeout for each run")
+	o := options{suite: suite, mutants: mutants(), log: os.Stdout}
+	flag.StringVar(&o.out, "out", ".mutants", "directory for each run's cells and output, and what they were made from")
+	flag.IntVar(&o.jobs, "j", max(1, runtime.NumCPU()/2), "packages at once, each about 2 cores and 2 to 3 GB")
+	only := flag.String("only", "", "comma-separated ids to run and score (the unmutated twin is \"baseline\"); the scores file isn't written")
+	flag.BoolVar(&o.fresh, "fresh", false, "run everything, whatever was kept")
+	flag.BoolVar(&o.whole, "whole", false, "run every package for every mutant, and in each find every cell's outcome afresh after every step")
+	flag.IntVar(&o.seeds, "seeds", 200, "seeds to score check over")
+	flag.StringVar(&o.scores, "scores", "scripts/mutants/scores.txt", "the checked-in scores file to write")
+	flag.DurationVar(&o.timeout, "timeout", time.Hour, "go test's -timeout for each package")
 	flag.Parse()
 	if os.Getenv("MUTANTS_I_AM_MAIN") != "1" {
 		fmt.Fprintln(os.Stderr, "mutants:", errNotMain)
 		os.Exit(2)
 	}
-	o := options{out: *out, jobs: *jobs, seeds: *seeds, scores: *scores, timeout: *timeout}
 	if *only != "" {
 		o.only = strings.Split(*only, ",")
 	}
-	if *scoreOnly {
-		o.only = []string{}
-	}
-	if err := run(context.Background(), o); err != nil {
+	if err := run(context.Background(), o, os.Environ()); err != nil {
 		fmt.Fprintln(os.Stderr, "mutants:", err)
 		os.Exit(1)
 	}
 }
 
 type options struct {
-	// packages are the suite's test packages, by the name each gives its
-	// cell file: every one must write one.
-	packages []string
-	out      string
-	jobs     int
-	only     []string // nil runs everything; empty runs nothing
-	seeds    int
-	scores   string
-	timeout  time.Duration
+	mutants      []mutant
+	suite        string // the packages' pattern
+	out          string
+	jobs         int
+	only         []string // nil is everything
+	fresh, whole bool
+	seeds        int
+	scores       string
+	timeout      time.Duration
+	log          io.Writer
 }
 
-func run(ctx context.Context, o options) error {
-	ms := mutants()
-	if err := checkMutants(ms); err != nil {
+func run(ctx context.Context, o options, env []string) error {
+	if err := checkMutants(o.mutants); err != nil {
 		return err
+	}
+	var err error
+	if o.out, err = filepath.Abs(o.out); err != nil {
+		return fmt.Errorf("%w: %w", errUsage, err)
 	}
 	if err := os.MkdirAll(o.out, 0o750); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
-	out, err := filepath.Abs(o.out)
-	if err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
-	}
-	todo := slices.Concat([]mutant{{id: baselineID}}, ms)
+	todo := slices.Concat([]mutant{{id: baselineID}}, o.mutants)
 	if o.only != nil {
 		for _, id := range o.only {
 			if !slices.ContainsFunc(todo, func(m mutant) bool { return m.id == id }) {
@@ -115,27 +116,27 @@ func run(ctx context.Context, o options) error {
 		}
 		todo = slices.DeleteFunc(todo, func(m mutant) bool { return !slices.Contains(o.only, m.id) })
 	}
-	if len(todo) > 0 {
-		if o.packages, err = suitePackages(ctx); err != nil {
-			return err
-		}
-	}
-	if err := runAll(ctx, o, out, todo); err != nil {
+	targets, err := runAll(ctx, o, env, todo)
+	if err != nil {
 		return err
 	}
-	rep, err := scoreDir(out, ms, o.seeds)
+	rep, err := scoreTargets(targets, o.out, o.seeds)
 	if err != nil {
 		return err
 	}
 	text := rep.String()
-	fmt.Print("\n" + text)
-	if err := os.WriteFile(o.scores, []byte(text), 0o600); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	_, _ = fmt.Fprint(o.log, "\n"+text)
+	if o.only == nil {
+		if err := os.WriteFile(o.scores, []byte(text), 0o600); err != nil {
+			return fmt.Errorf("%w: %w", errUsage, err)
+		}
 	}
 	if fails := rep.gate(); len(fails) > 0 {
 		return fmt.Errorf("%w:\n  %s", errGate, strings.Join(fails, "\n  "))
 	}
-	fmt.Println("\nThe gate passes.")
+	if o.only == nil {
+		_, _ = fmt.Fprintln(o.log, "\nThe gate passes.")
+	}
 	return nil
 }
 
@@ -157,98 +158,6 @@ func checkMutants(ms []mutant) error {
 		}
 	}
 	return nil
-}
-
-// runAll runs the agreement package for each of todo, jobs at a time.
-func runAll(ctx context.Context, o options, out string, todo []mutant) error {
-	if len(todo) == 0 {
-		return nil
-	}
-	wall := clock.NewWall()
-	start := wall.Now()
-	fmt.Printf("running %d of the agreement suite's exhaustive matrix, %d at a time, into %s\n", len(todo), o.jobs, out)
-	errs := make([]error, len(todo))
-	var wg sync.WaitGroup
-	sem := make(chan struct{}, o.jobs)
-	for i, m := range todo {
-		wg.Go(func() {
-			sem <- struct{}{}
-			defer func() { <-sem }()
-			began := wall.Now()
-			errs[i] = runOne(ctx, o, out, m)
-			status := "ran"
-			if errs[i] != nil {
-				status = errs[i].Error()
-			}
-			fmt.Printf("  %-34s %5.0fs  %s\n", m.id, wall.Now().Sub(began).Seconds(), status)
-		})
-	}
-	wg.Wait()
-	fmt.Printf("ran in %s\n", wall.Now().Sub(start).Round(time.Second))
-	return errors.Join(errs...)
-}
-
-// runOne runs the agreement suite's packages against one mutant (or the
-// baseline), writing each package's cells to DIR/<id>.cells/<package>.jsonl
-// and go test's output to DIR/<id>.out.
-func runOne(ctx context.Context, o options, out string, m mutant) error {
-	cells := cellsDir(out, m.id)
-	if err := os.RemoveAll(cells); err != nil {
-		return fmt.Errorf("%w: %w", errNoRun, err)
-	}
-	args := []string{"test", "-count=1", "-timeout=" + o.timeout.String()}
-	if m.file != "" {
-		ov, err := writeOverlay(out, m)
-		if err != nil {
-			return err
-		}
-		args = append(args, "-overlay="+ov)
-	}
-	args = append(args, suite, "-args", "-agreement.cells="+cells, "-agreement.exhaustive")
-	f, err := os.Create(filepath.Join(out, m.id+".out")) //nolint:gosec // G304: the harness's own output directory
-	if err != nil {
-		return fmt.Errorf("%w: %w", errNoRun, err)
-	}
-	defer func() { _ = f.Close() }()
-	cmd := exec.CommandContext(ctx, "go", args...) //nolint:gosec // G204: go test, with arguments the harness builds
-	cmd.Stdout, cmd.Stderr = f, f
-	runErr := cmd.Run()
-	for _, p := range o.packages {
-		if _, err := os.Stat(filepath.Join(cells, p+".jsonl")); err != nil {
-			return fmt.Errorf("%w: no cells from the package %s (did it build?): see %s", errNoRun, p, f.Name())
-		}
-	}
-	var exit *exec.ExitError
-	switch {
-	case runErr == nil, errors.As(runErr, &exit) && m.id != baselineID:
-		return nil // a mutant's tests failing is what a mutant is for
-	case errors.As(runErr, &exit):
-		return fmt.Errorf("%w: see %s", errBaseline, f.Name())
-	default:
-		return fmt.Errorf("%w: %w", errNoRun, runErr)
-	}
-}
-
-// suite is the agreement suite: its own package, with the whole-suite tests,
-// and a package per shard (internal/github/agreement/shards.go).
-const suite = "./internal/github/agreement/..."
-
-// suitePackages are the names of the suite's test packages, as each names
-// its cell file: the last element of its directory ("agreement", or the
-// shard's name).
-func suitePackages(ctx context.Context) ([]string, error) {
-	b, err := exec.CommandContext(ctx, "go", "list", "-f", "{{if .TestGoFiles}}{{.Dir}}{{end}}", suite).Output()
-	if err != nil {
-		return nil, fmt.Errorf("%w: go list %s: %w", errNoRun, suite, err)
-	}
-	var out []string
-	for dir := range strings.FieldsSeq(string(b)) {
-		out = append(out, filepath.Base(dir))
-	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("%w: go list %s lists no test packages", errNoRun, suite)
-	}
-	return out, nil
 }
 
 // writeOverlay writes the mutated file and go's overlay naming it, and

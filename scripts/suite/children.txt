@@ -21,5 +21,5 @@ internal/testinput: this test binary again, with go list; what it opens it only 
 internal/world: npm, in the test's own directories
 scripts/capture: the scripts and jq programs here and in config (Files)
 scripts/capture/plans: the scripts here, above and in config (Files), and the packages they build (Built)
-scripts/mutants: go test, which no test here does
+scripts/mutants: go, on a module the test makes
 scripts/suite: go, on modules the test makes

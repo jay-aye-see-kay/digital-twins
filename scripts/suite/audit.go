@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/scripts/suite/testkey"
 )
 
 // auditWrapper runs a test with every file's last reading set to 1970, and lists those that
@@ -25,14 +27,14 @@ exit $code
 
 // auditAll runs packages one at a time and says what was read that no key has: files of the
 // checkout that the test binary neither opened nor is built from.
-func (s *suite) auditAll(ctx context.Context, todo []*testPackage) error {
+func (s *suite) auditAll(ctx context.Context, todo []*testkey.Package) error {
 	var failed error
 	for _, p := range todo {
-		if err := s.runGroup(ctx, []*testPackage{p}, auditWrapper, s.out); err != nil {
+		if err := s.runGroup(ctx, []*testkey.Package{p}, auditWrapper, s.out); err != nil {
 			failed = err
 			continue
 		}
-		at := filepath.Join(s.logs(), p.dir)
+		at := filepath.Join(s.logs(), p.Dir)
 		read, err := os.ReadFile(filepath.Join(at, "read")) //nolint:gosec // G304: this command's own
 		if err != nil {
 			return fmt.Errorf("%w: %w", errSuite, err)
@@ -41,25 +43,25 @@ func (s *suite) auditAll(ctx context.Context, todo []*testPackage) error {
 		if err != nil {
 			return fmt.Errorf("%w: %w", errSuite, err)
 		}
-		inputs, err := s.tree.opened(log, p.dir)
+		inputs, err := s.tree.Opened(log, p.Dir)
 		if err != nil {
-			return err
+			return fmt.Errorf("%w: %w", errSuite, err)
 		}
 		held := map[string]bool{}
 		for _, in := range inputs {
-			held[s.tree.path(in)] = true
+			held[s.tree.Path(in)] = true
 		}
 		var unseen []string
 		for path := range strings.Lines(string(read)) {
 			path = strings.TrimSuffix(path, "\n")
-			if !held[path] && !slices.Contains(p.sources, path) {
-				rel, _ := inside(s.w.root, path)
+			if !held[path] && !slices.Contains(p.Sources, path) {
+				rel, _ := filepath.Rel(s.w.Root, path)
 				unseen = append(unseen, rel)
 			}
 		}
-		_, _ = fmt.Fprintf(s.out, "audit\t%s\t%d files read, %d unseen\n", p.path, strings.Count(string(read), "\n"), len(unseen))
+		_, _ = fmt.Fprintf(s.out, "audit\t%s\t%d files read, %d unseen\n", p.Path, strings.Count(string(read), "\n"), len(unseen))
 		for _, rel := range unseen {
-			_, _ = fmt.Fprintf(s.out, "unseen\t%s\t%s\n", p.path, rel)
+			_, _ = fmt.Fprintf(s.out, "unseen\t%s\t%s\n", p.Path, rel)
 		}
 	}
 	return failed
