@@ -981,7 +981,7 @@ curl localhost:8080/_twin/actions -d '{"repo": "acme/api", "start_runs": true}'
 ```
 
 - **It is an event**, `workflow_runs_set` (`start`, and `repo` or none), by the harness alone, so a seed and a saved log have it. It is about what comes after it, and turned off it [dismisses](#a-run-that-isnt-started) the runs that are missing.
-- **`no_workflow_runs` in `repo_created` and `repo_generated`** is the same word at a repository's making. It takes no event of its own, so [a log of v0.0.8](releases/v0.0.9.md#what-changes-under-you-in-github-twin) is repaired by it without moving an ID.
+- **`no_workflow_runs` in `repo_created` and `repo_generated`** is the same word at a repository's making. It takes no event of its own, so [a log of v0.0.8](releases/v0.0.9.md#saved-logs-and-seeds) is repaired by it without moving an ID.
 - **Runs can be told either way.** While it is on, one that the twin has started, of the same workflow, event, commit and branch, is refused with its ID: a harness that told all runs itself would have each twice.
 - **In a story**, `Repo(…).StartsRuns(false)`, and `Workflow(path, "").Started(sha, event)` is a run that the twin started, to play the runner of.
 

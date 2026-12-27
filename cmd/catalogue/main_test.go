@@ -25,7 +25,7 @@ func TestCataloguesAreCurrent(t *testing.T) {
 		t.Errorf("%d catalogues", len(docs))
 	}
 	for path, want := range docs {
-		if got, err := os.ReadFile(filepath.Join("../..", path)); err != nil || string(got) != string(want) {
+		if got, err := os.ReadFile(filepath.Join("../..", path)); err != nil || string(got) != string(want) { //nolint:gosec // G304: the documents this writes
 			t.Errorf("%s isn't what the payloads say (%v): run mise run gen", path, err)
 		}
 	}

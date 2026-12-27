@@ -23,7 +23,7 @@ func render(p eventlog.Payload, words map[reflect.Type]string, seeds ...string) 
 		t.Seeds = append(t.Seeds, []byte(s))
 	}
 	text, err := catalogue.Render("../..", t)
-	return string(text), err //nolint:wrapcheck // the error is what is tested
+	return string(text), err
 }
 
 func TestRender(t *testing.T) {

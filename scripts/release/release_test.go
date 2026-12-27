@@ -25,7 +25,7 @@ func run(t *testing.T, dir string, env []string, name string, args ...string) (s
 		"GIT_AUTHOR_NAME=a", "GIT_AUTHOR_EMAIL=a@x.test", "GIT_COMMITTER_NAME=a", "GIT_COMMITTER_EMAIL=a@x.test",
 	}, env...)...)
 	out, err := cmd.CombinedOutput()
-	return string(out), err //nolint:wrapcheck // for the test to see
+	return string(out), err
 }
 
 // TestTag runs tag.sh in a repository with a remote of its own: the tag's message names
@@ -54,7 +54,7 @@ func TestTag(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	git := func(args ...string) string { return must(run(t, repo, nil, "git", args...)) }
+	git := func(args ...string) { must(run(t, repo, nil, "git", args...)) }
 	must(run(t, dir, nil, "git", "init", "-q", "--bare", remote))
 	git("init", "-q", "-b", "main")
 	git("add", ".")

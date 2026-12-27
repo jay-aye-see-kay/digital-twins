@@ -95,7 +95,7 @@ func TestAWorldOfYourOwn(t *testing.T) {
 	}
 	lines := strings.SplitAfter(string(seed), "\n")
 	wrong := filepath.Join(dir, "wrong.jsonl")
-	if err := os.WriteFile(wrong, []byte(strings.Join(append(lines[:3:3], lines[4:]...), "")), 0o600); err != nil { // without the organisation
+	if err := os.WriteFile(wrong, []byte(strings.Join(append(lines[:3:3], lines[4:]...), "")), 0o600); err != nil { //nolint:gosec // G703: a directory of the test's; the line that is out makes the organisation
 		t.Fatal(err)
 	}
 	err = run(t.Context(), []string{"-seed-file", wrong, "-addr", "127.0.0.1:0"}, env(nil), io.Discard, nil)
@@ -112,12 +112,13 @@ func TestReleaseNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var printed string
+	var answers strings.Builder
 	for _, block := range strings.Split(string(text), "```sh\n")[1:] {
 		if block, _, _ = strings.Cut(block, "```"); strings.Contains(block, "localhost:8080") {
-			printed += doDocument(t, doccmds.Step{Args: []string{"-seed-file", "internal/world/base.jsonl"}, Script: block}, t.TempDir())
+			answers.WriteString(doDocument(t, doccmds.Step{Args: []string{"-seed-file", "internal/world/base.jsonl"}, Script: block}, t.TempDir()))
 		}
 	}
+	printed := answers.String()
 	for _, want := range []string{
 		`"type":"runner_scripted"`, `"payload":{"start":false}`, `"payload":{"repo":"acme/api","start":false}`,
 		`{"seq":303,"at":"2025-06-03T10:31:22Z","actor":"alice","type":"workflow_run_requested"`, `"run":304,"conclusion":"success"}}]}`,
