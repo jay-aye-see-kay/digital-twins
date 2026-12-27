@@ -82,7 +82,7 @@ Each was accepted as recommended on 2026-12-26.
 
 1. Decision 4: should the twin start runs by itself, and by default?
 2. Decision 6: build re-runs on belief, or after sitting C?
-3. Is a separate program that executes workflows against the twin wanted at all? Nothing before slice 4 depends on the answer.
+3. Is a separate program that executes workflows against the twin wanted at all? Nothing before slice 4 depends on the answer. **Answered on 2026-12-28: it is**, and [which one](actions-runner.md) is decided there.
 
 ## Size
 
