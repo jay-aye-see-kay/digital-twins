@@ -186,7 +186,7 @@ func (d *Domain) checkFileWrite(ev eventlog.Event, w fileWrite) error {
 	if ev.At.Before(a.info.SetUpAt) {
 		// As for a push (CommitsPushed.check): nothing is written before
 		// GitHub has set the repository up.
-		return fmt.Errorf("%w: a contents write to %s before GitHub finishes creating it", eventlog.ErrInvalid, w.repo)
+		return notSetUp("a contents write to", w.repo, ev, a)
 	}
 	id, ok := d.org.AccountID(ev.Actor)
 	if !ok {

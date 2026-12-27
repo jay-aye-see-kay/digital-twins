@@ -493,14 +493,25 @@ func checkPushTime(ev eventlog.Event, a access, empty bool, repo, branch string)
 		// (captured 2026-12-02, new-repos: the response's Date is after its
 		// pushed_at), so no push can come before; and one would be dated
 		// before an auto_init repository's initial commit.
-		return fmt.Errorf("%w: a push to %s at %s, before GitHub finishes creating it at %s (repo_setup_delay)",
-			eventlog.ErrInvalid, repo, ev.At.UTC().Format(time.RFC3339), a.info.SetUpAt.UTC().Format(time.RFC3339))
+		return notSetUp("a push to", repo, ev, a)
 	}
 	if a.info.Origin == nil && empty && branch != a.info.DefaultBranch {
 		return fmt.Errorf("%w: the first push to empty %s must be to its default branch %q", eventlog.ErrInvalid, repo, a.info.DefaultBranch)
 	}
 	return nil
 }
+
+// ErrNotSetUp is a write to a repository before GitHub has finished creating it. On GitHub
+// nobody can: the creation is answered later. Here it is a clock that stands still.
+var ErrNotSetUp = errors.New("the repository isn't set up yet")
+
+func notSetUp(what, repo string, ev eventlog.Event, a access) error {
+	return fmt.Errorf("%w: %w: %s %s at %s, before GitHub finishes creating it at %s: move the clock there (POST /_twin/clock), or have no set-up (POST /_twin/consistency with repo_setup_delay 0) before it is created",
+		eventlog.ErrInvalid, ErrNotSetUp, what, repo, ev.At.UTC().Format(time.RFC3339), a.info.SetUpAt.UTC().Format(time.RFC3339))
+}
+
+// NotSetUpCase is what an ErrNotSetUp is about, for an API to name in its refusal.
+func NotSetUpCase(err error) string { return caseOf(err, ErrNotSetUp) }
 
 // checkCommits checks what a push's commits carry: a message, valid files and
 // dates in whole seconds.

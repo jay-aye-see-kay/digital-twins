@@ -372,6 +372,21 @@ func (d *Domain) Apply(ev eventlog.Event) {
 	}
 }
 
+var _ eventlog.Taker = (*Domain)(nil)
+
+// TakesUntil implements eventlog.Taker: a repository's creation is answered once GitHub has
+// set it up (captured, new-repos; SetSetupDelay).
+func (d *Domain) TakesUntil(ev eventlog.Event) time.Time {
+	p, ok := ev.Payload.(RepoCreated)
+	if !ok {
+		return time.Time{}
+	}
+	if r := d.repos[fold(p.Owner+"/"+p.Name)]; r != nil {
+		return r.setUpAt
+	}
+	return time.Time{}
+}
+
 // OnApplied registers f to run once each of the domain's events is applied, for a domain
 // built on this one (prdomain.New) that something of it brings on.
 func (d *Domain) OnApplied(f func(eventlog.Event)) { d.applied = append(d.applied, f) }
