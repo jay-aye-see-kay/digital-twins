@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -34,7 +35,7 @@ func tellPinWorld() pinWorld {
 	first := web.RefSHA("main")
 	ran := func(app, sha, name string) { web.App(app).CheckRun(sha, name).Completes("success", nil) }
 
-	w.At(start().Add(time.Hour))
+	w.At(prtest.Start().Add(time.Hour))
 	ran("ci", first, "old")
 	ran("ci", first, "old and new")
 	ran("other", first, "moved")

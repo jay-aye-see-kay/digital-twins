@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 )
 
 // refsByRepo are every repository's refs, from the tables PushState reads.
@@ -138,7 +139,7 @@ func TestLatestPush(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, source := range map[string]func() ([]eventlog.Event, error){"story": tellStory(time.Second).Events, "lab": labWorld.Events} {
+	for name, source := range map[string]func() ([]eventlog.Event, error){"story": prtest.Story(time.Second).Events, "lab": labWorld.Events} {
 		events, err := source()
 		if err != nil {
 			t.Fatal(err)
@@ -166,7 +167,7 @@ func TestMovesRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, source := range map[string]func() ([]eventlog.Event, error){"story": tellStory(time.Second).Events, "lab": labWorld.Events} {
+	for name, source := range map[string]func() ([]eventlog.Event, error){"story": prtest.Story(time.Second).Events, "lab": labWorld.Events} {
 		events, err := source()
 		if err != nil {
 			t.Fatal(err)

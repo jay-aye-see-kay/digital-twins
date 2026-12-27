@@ -1,4 +1,4 @@
-package prproj_test
+package prtest
 
 import (
 	"time"
@@ -11,20 +11,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
-func start() time.Time { return time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC) }
+// Start is when the stories begin.
+func Start() time.Time { return time.Date(2026, 1, 5, 9, 0, 0, 0, time.UTC) }
 
 const (
 	greetV1 = "package main\n\nfunc greet() string {\n\treturn \"hi\"\n}\n// end\n"
 	greetV2 = "// Package main greets.\npackage main\n\nfunc greet() string {\n\treturn \"hello\"\n}\n// end\n"
 )
 
-// tellStory is a pull request world with at least one event of every type of
-// the domain, told with the builder (so every event passed validation): two
-// repositories, five people, an App's bot, pull requests that are merged,
-// closed and open, reviews of every state (pending ones too), threads that
-// are replied to, resolved and outdated, a file-level one, reactions, and a
-// force push. step is how far the
-// clock moves per event, 0 for same-second ties.
 // tellRefs makes, moves and deletes refs directly (card 107): a tag, a note
 // and a branch, the branch moved twice (the second time forced back); and
 // merges a branch into it and renames that one (card 110); and writes,
@@ -59,8 +53,14 @@ func tellRenames(w *story.World) {
 	api.Branch("rn-head-two").Push(story.Commit("After the rename").File("rn-head.txt", "head two\n"))
 }
 
-func tellStory(step time.Duration) *story.World { //nolint:funlen // one story, step by step
-	w := story.New(start(), story.WithStep(step), story.WithFactory(domains.All))
+// Story is a pull request world with at least one event of every type of
+// the domain, told with the builder (so every event passed validation): two
+// repositories, five people, an App's bot, pull requests that are merged,
+// closed and open, reviews of every state (pending ones too), threads that
+// are replied to, resolved and outdated, a file-level one, reactions, and a
+// force push. step is how far the clock moves per event, 0 for same-second ties.
+func Story(step time.Duration) *story.World { //nolint:funlen // one story, step by step
+	w := story.New(Start(), story.WithStep(step), story.WithFactory(domains.All))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
 		w.User(u)
 	}
@@ -107,7 +107,7 @@ func tellStory(step time.Duration) *story.World { //nolint:funlen // one story, 
 	tellRefs(w)
 	tellRenames(w)
 	tellStatuses(api, scratch)
-	tellRulesets(api)
+	TellRulesets(api)
 	tellCheckSuites(tellCheckRuns(acme, api, scratch), api)
 	tellWorkflowRuns(api, scratch)
 	scratch.Delete()
@@ -183,7 +183,7 @@ func tellStatuses(api, scratch *story.RepoRef) {
 	api.Status(tip, "lint").By("bob").Error()
 	scratch.Status(scratch.RefSHA("try"), "ci").By("bob").Failure()
 	// A wildcard rule beside main's own, and gone again.
-	api.By("alice").Protect("*", reviewing(2)).Protect("main", checking("lint")).Unprotect("*")
+	api.By("alice").Protect("*", Reviewing(2)).Protect("main", Checking("lint")).Unprotect("*")
 }
 
 // tellCheckRuns (card 140) installs the ci App, with checks write, and has it
@@ -538,4 +538,30 @@ func tellSchedules(w *story.World, acme *story.Org) {
 	repo.Branch("main").Push(story.Commit("Add CI").File(".github/workflows/ci.yml", "on: push\njobs: {build: {runs-on: x, steps: [{run: make}]}}\n"))
 	w.Wait(10 * time.Second)
 	w.Do(orgdomain.HarnessActor, consistdomain.ConsistencySet{WorkflowRunDelay: &none})
+}
+
+// TellRulesets makes one ruleset without rules, edits it, and makes and deletes
+// another.
+func TellRulesets(api *story.RepoRef) {
+	r := prdomain.Ruleset{
+		Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch, "refs/heads/release/*"}, Exclude: []string{"refs/heads/release/0.*"},
+		Bypass: []prdomain.BypassActor{{Role: orgdomain.Admin, Mode: prdomain.BypassAlways}},
+	}
+	api.By("alice").Ruleset("trunk", r)
+	r.Bypass = append(r.Bypass, prdomain.BypassActor{User: "bob", Mode: prdomain.BypassPullRequest}, prdomain.BypassActor{OrgAdmins: true, Mode: prdomain.BypassAlways})
+	api.Ruleset("trunk", r).Ruleset("brief", prdomain.Ruleset{Enforcement: prdomain.EnforcementDisabled, Include: []string{}}).DeleteRuleset("brief")
+}
+
+// Checking requires contexts of a branch.
+func Checking(contexts ...string) prdomain.ProtectionRule {
+	c := &prdomain.ChecksRule{}
+	for _, name := range contexts {
+		c.Required = append(c.Required, prdomain.RequiredCheck{Context: name})
+	}
+	return prdomain.ProtectionRule{Checks: c}
+}
+
+// Reviewing requires approvals of a branch.
+func Reviewing(approvals int) prdomain.ProtectionRule {
+	return prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: approvals}}
 }

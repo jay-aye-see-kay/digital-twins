@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -36,7 +37,7 @@ type suiteWorld struct {
 
 func tellSuiteWorld(t *testing.T) *suiteWorld {
 	t.Helper()
-	w := story.New(start())
+	w := story.New(prtest.Start())
 	for _, u := range []string{"alice", "bob", "carol"} {
 		w.User(u)
 	}
@@ -198,11 +199,11 @@ func TestSuiteStateFollowsRuns(t *testing.T) {
 	r, w = suiteReader(t, y)
 	api = repoID(t, w, "acme/api")
 	staleAt := y.manualAt.Add(prdomain.CheckRunStaleAfter)
-	w.now = staleAt.Add(-time.Second)
+	w.Now = staleAt.Add(-time.Second)
 	if s := mustSuite(t, r, "alice", api, y.manual.ID()); s.Status != prdomain.CheckInProgress {
 		t.Errorf("before 14 days: %s", s.Status)
 	}
-	w.now = staleAt.Add(time.Hour)
+	w.Now = staleAt.Add(time.Hour)
 	if s := mustSuite(t, r, "alice", api, y.manual.ID()); s.Status != prdomain.CheckCompleted || s.Conclusion != prdomain.ConclusionStale {
 		t.Errorf("after 14 days: %s %q", s.Status, s.Conclusion)
 	}

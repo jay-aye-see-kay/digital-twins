@@ -7,6 +7,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 )
 
 // TestViewedFiles: a changed file's viewed state is the viewer's own (card
@@ -16,7 +17,7 @@ import (
 // erin marks README.md, then bob's push changes greet.go.
 func TestViewedFiles(t *testing.T) {
 	t.Parallel()
-	events, err := tellStory(time.Second).Events()
+	events, err := prtest.Story(time.Second).Events()
 	if err != nil {
 		t.Fatal(err)
 	}

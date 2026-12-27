@@ -38,7 +38,7 @@ func (tl timeline) twinAt(now time.Time) *twin {
 	}
 	tw := newTwin(tl.t)
 	tw.replay(tl.events[:n], nil)
-	tw.now = now
+	tw.Now = now
 	return tw
 }
 

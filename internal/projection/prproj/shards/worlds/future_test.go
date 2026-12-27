@@ -1,4 +1,4 @@
-package prproj_test
+package worlds
 
 import (
 	"context"

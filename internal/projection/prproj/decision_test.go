@@ -9,6 +9,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -18,7 +19,7 @@ import (
 // ones, before the pull request is opened (the review-decision capture's
 // setup). The repository handle is alice's, to change permissions.
 func reviewWorld(rule bool) (*story.World, *story.PR, *story.Repo) {
-	w := story.New(start(), story.WithStep(time.Second))
+	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	for _, u := range []string{"alice", "bob", "carol", "dana"} {
 		w.User(u)
 	}
