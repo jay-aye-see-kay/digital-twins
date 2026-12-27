@@ -50,16 +50,33 @@ type running struct {
 	contexts map[string]json.RawMessage
 	github   map[string]json.RawMessage
 	unknown  []string
-	// env is what the steps before set through GITHUB_ENV, paths through GITHUB_PATH, and
-	// steps their outcomes and outputs, by ID.
-	env     pairs
-	paths   []string
-	steps   []workflowplan.Field
-	masks   []string
-	failed  bool
+	// env is what the steps before set through GITHUB_ENV, and paths through GITHUB_PATH.
+	env   pairs
+	paths []string
+	masks []string
+	// at is whose steps run now: the job's, or those of a composite action in one of them.
+	at      *frame
 	stopped bool
 	scripts int
+	files   int
 	ran     []*ranStep
+	// posts are what the actions that ran have to do as the job ends, and actions those
+	// that were fetched, by what a step uses.
+	posts   []post
+	actions map[string]string
+}
+
+// frame is a list of steps that run one after the other, with what they know of each other:
+// a job's, or a composite action's.
+type frame struct {
+	// steps are their outcomes and outputs, by ID, and failed that one of them failed.
+	steps  []workflowplan.Field
+	failed bool
+	// Of a composite action: its inputs, the env of the step that uses it, and itself.
+	inputs *workflowplan.Value
+	env    pairs
+	action *usedAction
+	depth  int
 }
 
 // runJob takes a job if it is the runner's, runs it and reports it. took is false for one
@@ -84,7 +101,7 @@ func (r *Runner) runJob(ctx context.Context, id int64) (took bool, err error) {
 		return false, err
 	}
 	r.Log.Info("took a job", "job", id, "name", h.Name, "repository", h.Repository, "run", h.Run.ID)
-	j := &running{r: r, h: h, dir: filepath.Join(r.Work, strconv.Itoa(r.jobs))}
+	j := &running{r: r, h: h, dir: filepath.Join(r.Work, strconv.Itoa(r.jobs)), at: &frame{}, actions: map[string]string{}}
 	conclusion, outputs := j.run(ctx)
 	end := report{Repo: h.Repository, Run: id, Conclusion: conclusion, Outputs: outputs}
 	for i, s := range j.ran {
@@ -143,21 +160,22 @@ func (j *running) run(ctx context.Context) (conclusion string, outputs map[strin
 			return cancelled, nil
 		}
 	}
+	j.runPosts(ctx)
 	end := j.begin("Complete job")
-	if !j.failed {
+	if !j.at.failed {
 		outputs = map[string]string{}
 		for _, o := range j.job.Outputs {
 			value, why := j.scope(nil).Text(o.value)
 			if why != nil {
 				j.refusef(end, "The output `%s` of the job can't be worked out: %s", o.name, why[0])
-				j.failed = true
+				j.at.failed = true
 				break
 			}
 			outputs[o.name] = value
 		}
 	}
 	fmt.Fprintln(&end.log, "Cleaning up orphan processes")
-	if j.failed {
+	if j.at.failed {
 		return failure, nil
 	}
 	return success, outputs
@@ -224,26 +242,36 @@ func (j *running) scope(env pairs) workflowplan.Scope {
 	field := func(name string, v workflowplan.Value) workflowplan.Field {
 		return workflowplan.Field{Name: name, Value: v}
 	}
-	github, _ := json.Marshal(j.github) //nolint:errchkjson // raw JSON, as it came
+	own, unknown := maps.Clone(j.github), slices.Clone(j.unknown)
+	if a := j.at.action; a != nil { // where a composite action is, and whose it is
+		for name, value := range map[string]string{"action_path": a.dir, "action_repository": a.repository, "action_ref": a.ref} {
+			own[name], _ = json.Marshal(value) //nolint:errchkjson // a text always encodes
+			unknown = slices.DeleteFunc(unknown, func(u string) bool { return u == "/github/"+name })
+		}
+	}
+	github, _ := json.Marshal(own) //nolint:errchkjson // raw JSON, as it came
 	all := map[string]json.RawMessage{}
 	maps.Copy(all, j.contexts)
 	all["github"] = github
 	whole, _ := json.Marshal(all) //nolint:errchkjson // the same
-	told, _ := workflowplan.Retold(string(whole), j.unknown)
+	told, _ := workflowplan.Retold(string(whole), unknown)
 	contexts := map[string]workflowplan.Value{}
 	for _, name := range []string{"github", "inputs", "needs", "matrix", "strategy"} {
 		contexts[name] = told.Property(name)
+	}
+	if j.at.inputs != nil {
+		contexts["inputs"] = *j.at.inputs
 	}
 	vars := make([]workflowplan.Field, 0, len(env))
 	for _, p := range env {
 		vars = append(vars, field(p.name, text(p.value)))
 	}
 	status := success
-	if j.failed {
+	if j.at.failed {
 		status = failure
 	}
 	contexts["env"] = workflowplan.Map(vars...)
-	contexts["steps"] = workflowplan.Map(j.steps...)
+	contexts["steps"] = workflowplan.Map(j.at.steps...)
 	contexts["job"] = workflowplan.Part(field("status", text(status)))
 	contexts["runner"] = workflowplan.Part(
 		field("name", text(j.r.Name)), field("os", text(runnerOS())), field("arch", text(runnerArch())),
@@ -251,7 +279,7 @@ func (j *running) scope(env pairs) workflowplan.Scope {
 	)
 	// The one secret there is: the twin has no others, and one that isn't known is refused.
 	contexts["secrets"] = workflowplan.Part(field("GITHUB_TOKEN", text(j.token.Token)))
-	return workflowplan.Scope{Contexts: contexts, Status: map[string]bool{"success": !j.failed, "failure": j.failed, "cancelled": false}}
+	return workflowplan.Scope{Contexts: contexts, Status: map[string]bool{"success": !j.at.failed, "failure": j.at.failed, "cancelled": false}}
 }
 
 // runnerOS and runnerArch are `runner.os` and `runner.arch`, of the values the page has.
@@ -313,6 +341,9 @@ func (j *running) environ(s workflowplan.Scope, action string, files map[string]
 	}
 	for name, file := range files {
 		set(name, file)
+	}
+	if a := j.at.action; a != nil {
+		set("GITHUB_ACTION_PATH", a.dir)
 	}
 	set("RUNNER_NAME", j.r.Name)
 	set("RUNNER_OS", runnerOS())

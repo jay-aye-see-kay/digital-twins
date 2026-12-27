@@ -19,8 +19,9 @@ import (
 // ErrStep is a step that the runner doesn't run, by name.
 var ErrStep = errors.New("not implemented by this runner")
 
-// stepEnv is the env of a step: the workflow's, the job's, what earlier steps set, and its
-// own, each worked out with those before it.
+// stepEnv is the env of a step: the workflow's, the job's, what earlier steps set, that of
+// the step that uses the composite action it is in, and its own, each worked out with those
+// before it.
 func (j *running) stepEnv(own pairs) (pairs, []workflowplan.Refusal) {
 	var env pairs
 	put := func(p pair) {
@@ -41,10 +42,10 @@ func (j *running) stepEnv(own pairs) (pairs, []workflowplan.Refusal) {
 			put(pair{p.name, value})
 		}
 	}
-	for _, p := range j.env {
+	for _, p := range append(slices.Clone(j.env), j.at.env...) {
 		put(p)
 	}
-	before := env
+	before := slices.Clone(env)
 	for _, p := range own {
 		value, why := j.scope(before).Text(p.value)
 		if why != nil {
@@ -74,32 +75,45 @@ func (j *running) actionName(step fileStep) string {
 	return "__run_" + strconv.Itoa(j.scripts)
 }
 
-// step runs one step of the job, and notes its outcome for those after it.
-func (j *running) step(ctx context.Context, i int, step fileStep) {
-	name := "Run " + string(step.Uses)
-	if step.Uses == "" {
-		name, _, _ = strings.Cut("Run "+strings.TrimSpace(string(step.Run)), "\n")
+// nameOf is what a step is called that doesn't say: `Run ` and its script's first line, or
+// its action.
+func nameOf(step fileStep) string {
+	if step.Uses != "" {
+		return "Run " + string(step.Uses)
 	}
-	s := j.begin(name)
+	name, _, _ := strings.Cut("Run "+strings.TrimSpace(string(step.Run)), "\n")
+	return name
+}
+
+// step runs one step of the job, and reports it.
+func (j *running) step(ctx context.Context, i int, step fileStep) {
+	s := j.begin(nameOf(step))
+	outcome, conclusion := j.perform(ctx, s, step, true)
+	s.conclusion = conclusion
+	j.r.Log.Info("ran a step", "job", j.h.Job, "step", i+1, "name", s.name, "outcome", outcome)
+}
+
+// perform runs a step of the steps that run now, a job's or a composite action's, and notes
+// its outcome for those after it. named says that the step's own name is the report's.
+func (j *running) perform(ctx context.Context, s *ranStep, step fileStep, named bool) (outcome, conclusion string) {
 	outputs := workflowplan.Map()
-	outcome := j.attempt(ctx, s, step, &outputs)
-	conclusion := outcome
+	outcome = j.attempt(ctx, s, step, &outputs, named)
+	conclusion = outcome
 	if outcome == failure {
 		if ok, _ := j.flag(step.ContinueOnError, nil); ok {
 			conclusion = success
 		} else {
-			j.failed = true
+			j.at.failed = true
 		}
 	}
-	s.conclusion = conclusion
 	if step.ID != "" {
-		j.steps = append(j.steps, workflowplan.Field{Name: string(step.ID), Value: workflowplan.Map(
+		j.at.steps = append(j.at.steps, workflowplan.Field{Name: string(step.ID), Value: workflowplan.Map(
 			workflowplan.Field{Name: "outcome", Value: workflowplan.Text(outcome)},
 			workflowplan.Field{Name: "conclusion", Value: workflowplan.Text(conclusion)},
 			workflowplan.Field{Name: "outputs", Value: outputs},
 		)})
 	}
-	j.r.Log.Info("ran a step", "job", j.h.Job, "step", i+1, "name", s.name, "outcome", outcome)
+	return outcome, conclusion
 }
 
 // flag is a flag of the file that may be an expression.
@@ -116,7 +130,7 @@ func (j *running) flag(text scalar, env pairs) (bool, []workflowplan.Refusal) {
 }
 
 // attempt runs a step and gives its outcome: success, failure or skipped.
-func (j *running) attempt(ctx context.Context, s *ranStep, step fileStep, outputs *workflowplan.Value) string {
+func (j *running) attempt(ctx context.Context, s *ranStep, step fileStep, outputs *workflowplan.Value, named bool) string {
 	// The job may have been ended meanwhile, by a cancel or by the clock.
 	if h, ok, _, err := j.r.twin().job(ctx, j.h.Job); err != nil || !ok || h.Status == "completed" {
 		j.stopped = true
@@ -128,7 +142,7 @@ func (j *running) attempt(ctx context.Context, s *ranStep, step fileStep, output
 		return failure
 	}
 	scope := j.scope(env)
-	if step.Name != "" {
+	if step.Name != "" && named {
 		if name, why := scope.Text(string(step.Name)); why == nil {
 			s.name = name
 		}
@@ -150,8 +164,9 @@ func (j *running) attempt(ctx context.Context, s *ranStep, step fileStep, output
 		return failure
 	}
 	files := map[string]string{}
+	j.files++
 	for _, name := range []string{"GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH", "GITHUB_STATE", "GITHUB_STEP_SUMMARY"} {
-		files[name] = filepath.Join(j.temp, fmt.Sprintf("%s_%d", strings.ToLower(name), len(j.ran)))
+		files[name] = filepath.Join(j.temp, fmt.Sprintf("%s_%d", strings.ToLower(name), j.files))
 		if err := os.WriteFile(files[name], nil, 0o600); err != nil {
 			j.refusef(s, "%s", err)
 			return failure
@@ -160,7 +175,7 @@ func (j *running) attempt(ctx context.Context, s *ranStep, step fileStep, output
 	environ := j.environ(scope, j.actionName(step), files, env)
 	var err error
 	if step.Uses != "" {
-		err = j.use(ctx, s, step, scope, environ)
+		err = j.use(ctx, s, step, used{scope: scope, env: env, environ: environ, files: files, outputs: outputs})
 	} else {
 		err = j.script(ctx, s, step, scope, env, environ)
 	}
@@ -180,11 +195,13 @@ func (j *running) readFiles(files map[string]string, outputs *workflowplan.Value
 	if err != nil {
 		return err
 	}
-	fields := make([]workflowplan.Field, 0, len(set))
-	for _, s := range slices.Backward(set) { // the last of a name holds, and a map keeps the first
-		fields = append(fields, workflowplan.Field{Name: s.name, Value: workflowplan.Text(s.value)})
+	if len(set) > 0 { // else what a composite action gave stands
+		fields := make([]workflowplan.Field, 0, len(set))
+		for _, s := range slices.Backward(set) { // the last of a name holds, and a map keeps the first
+			fields = append(fields, workflowplan.Field{Name: s.name, Value: workflowplan.Text(s.value)})
+		}
+		*outputs = workflowplan.Map(fields...)
 	}
-	*outputs = workflowplan.Map(fields...)
 	env, err := readPairs(files["GITHUB_ENV"])
 	if err != nil {
 		return err
@@ -251,7 +268,7 @@ func (j *running) script(ctx context.Context, s *ranStep, step fileStep, scope w
 	if !filepath.IsAbs(in) {
 		in = filepath.Join(j.workspace, in)
 	}
-	file := filepath.Join(j.temp, fmt.Sprintf("step_%d%s", len(j.ran), extension))
+	file := filepath.Join(j.temp, fmt.Sprintf("step_%d%s", j.files, extension))
 	if err := os.WriteFile(file, []byte(text), 0o700); err != nil { //nolint:gosec // G306: a script is run
 		return fmt.Errorf("%w: %w", ErrSetting, err)
 	}
@@ -299,10 +316,14 @@ func (j *running) execute(ctx context.Context, s *ranStep, dir string, environ [
 
 var errExit = errors.New("Process completed with exit code") //nolint:staticcheck // ST1005: the words of GitHub's runner
 
-var command = regexp.MustCompile(`(?m)^::(group|endgroup|error|warning|notice|debug)(?: [^:\n]*)?::(.*)$`)
+var (
+	command = regexp.MustCompile(`(?m)^::(group|endgroup|error|warning|notice)(?: [^:\n]*)?::(.*)$`)
+	debug   = regexp.MustCompile(`(?m)^::debug(?: [^:\n]*)?::.*\n?`)
+)
 
 // commands writes a step's workflow commands as a log has them: `::group::Build` as
-// `##[group]Build`, and so for endgroup, error, warning, notice and debug.
+// `##[group]Build`, and so for endgroup, error, warning and notice. A `::debug::` isn't
+// there: "you must create a secret named ACTIONS_STEP_DEBUG" to see one (documented).
 func commands(out string) string {
-	return command.ReplaceAllString(out, "##[$1]$2")
+	return command.ReplaceAllString(debug.ReplaceAllString(out, ""), "##[$1]$2")
 }

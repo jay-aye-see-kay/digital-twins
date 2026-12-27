@@ -37,8 +37,8 @@ func TestEnvironmentFiles(t *testing.T) {
 
 func TestWorkflowCommands(t *testing.T) {
 	t.Parallel()
-	got := commands("::group::Build it\nplain ::error::not at the start\n::endgroup::\n::error file=a.go,line=3::It broke\n::warning::Careful\n::add-mask::x\n::debug::d\n")
-	want := "##[group]Build it\nplain ::error::not at the start\n##[endgroup]\n##[error]It broke\n##[warning]Careful\n::add-mask::x\n##[debug]d\n"
+	got := commands("::group::Build it\nplain ::error::not at the start\n::endgroup::\n::error file=a.go,line=3::It broke\n::warning::Careful\n::add-mask::x\n::debug::d\nend\n")
+	want := "##[group]Build it\nplain ::error::not at the start\n##[endgroup]\n##[error]It broke\n##[warning]Careful\n::add-mask::x\nend\n"
 	if got != want {
 		t.Errorf("%q, want %q", got, want)
 	}

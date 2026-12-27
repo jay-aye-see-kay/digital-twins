@@ -90,17 +90,20 @@ A small program that takes queued jobs, runs their steps on the machine it is on
 
 ### `uses:`
 
-GitHub's runner fetches an action from the server it serves: `owner/repo@ref` as a tarball of that repository, `./path` from the workspace (P, [metadata syntax](#sources)). Ours does the same from the twin, so an action is real code, or isn't there:
+GitHub's runner fetches an action from the server it serves: `owner/repo@ref` as an archive of that repository, `./path` from the workspace (P, [metadata syntax](#sources)). Ours does the same from the twin, so an action is real code, or isn't there ([`actions.go`](../internal/jobrunner/actions.go)):
 
 | A step that uses | Runs |
 | --- | --- |
-| `./path`, or `owner/repo[/path]@ref` of a repository that the twin has | **Not built**: refused by name, as below. To come: its `action.yml`, `composite` first, whose `run:` steps are run as a job's are, then `node20` and `node24` with `node` on the machine |
-| `actions/checkout` | The runner's own checkout (twin): the commit fetched with real git and the job's token, by the inputs `ref`, `repository`, `path`, `fetch-depth`, `fetch-tags`, `persist-credentials` and `token`. Any other input is refused by name |
-| `docker://…`, an action that `runs.using: docker`, anything else that the twin doesn't have | Refused by name: the step fails, and its log says which action, and how to give the twin a copy |
+| `./path`, of the workspace | Its `action.yml`, as below. It needs a checkout before it (P) |
+| `owner/repo[/path]@ref`, of a repository that the twin has | The same, of the repository's tarball over the API (`GET /repos/{owner}/{repo}/tarball/{ref}`), once a job. What is public is fetched with no credential, as GitHub's runner has one of its own whatever the job's token may do; else with the job's token, which reaches its own repository |
+| `runs.using: composite` | Its steps, in the step that uses it, with `inputs`, a `steps` context and status functions of their own, `github.action_path` and `GITHUB_ACTION_PATH`, the env of the step that uses it, and its `outputs` worked out at the end. A script without a `shell` is refused, as the page says it must have one. Ten deep at most (twin) |
+| `runs.using: node20`, `node24` | `main` with the machine's `node`, whatever its version, and `post` as the job ends, the last first, as a step `Post …`, by `post-if` or always. Inputs are `INPUT_` and the name in capitals, a default too; `GITHUB_STATE` of `main` is `STATE_…` for `post` |
+| `actions/checkout`, where the twin has no such repository | The runner's own checkout (twin): the commit fetched with real git and the job's token, by the inputs `ref`, `repository`, `path`, `fetch-depth`, `fetch-tags`, `persist-credentials` and `token`. Any other input is refused by name |
+| `docker://…`, an action that `runs.using: docker`, one with `pre`, anything that the twin doesn't have | Refused by name: the step fails, and its log says which action, and to push a copy of it to the twin |
 
-The one stand-in, for `actions/checkout`, is there because nearly every workflow begins with it and it does one documented thing. It is the runner's, and never the twin's, and its log says that it ran in the action's place. Once actions of the twin's repositories run, a world that has a mirror of the real `actions/checkout` runs that.
-
-So `softprops/action-gh-release` and its like are refused by name until node actions are built, and a world has a mirror of them. A release workflow that works today uses `gh release create`, or the REST calls.
+- **An input that the action doesn't declare** is given all the same, with the warning of GitHub's runner (remembered), and one that is `required` and missing isn't refused: "Actions using `required: true` will not automatically return an error if the input is not specified" (P).
+- **The one stand-in**, for `actions/checkout`, is there because nearly every workflow begins with it and it does one documented thing. It is the runner's, and never the twin's, and its log says that it ran in the action's place. A world that has a mirror of the real `actions/checkout` runs that.
+- **A world's actions are its repositories.** `softprops/action-gh-release` and its like run once the twin has a copy: `git clone --mirror` of the real one, pushed to a public repository of that name. Until then they are refused by name, and a release workflow uses `gh release create`, or the REST calls. A JavaScript action reaches the twin if it honours the proxy variables, as GitHub's own toolkit does.
 
 ### What the twin hands a runner
 
@@ -160,7 +163,7 @@ By the pages (P), but where marked.
 | **The default variables** | `CI`, `GITHUB_ACTIONS`, `GITHUB_ACTION` (`__run`, `__run_2` for scripts without an `id`), each `GITHUB_…` of a property of `github` that is known, `GITHUB_WORKSPACE`, `GITHUB_EVENT_PATH`, and `RUNNER_NAME`, `_OS`, `_ARCH`, `_TEMP`, `_TOOL_CACHE` and `_ENVIRONMENT` |
 | **The environment files** | `GITHUB_OUTPUT`, `GITHUB_ENV` and `GITHUB_PATH`, with `name=value` and `name<<delimiter`. `GITHUB_STATE` and `GITHUB_STEP_SUMMARY` are there to be written, and nothing reads them |
 | **`jobs.<id>.outputs`** | Worked out as the job ends well, and reported, for [the jobs that need it](actions.md#outputs-of-a-job) |
-| **The log** | Each step's own: the script and its `shell` and `env` in a group, what it wrote, and `##[error]Process completed with exit code N.` (remembered). `::group::`, `::endgroup::`, `::error::`, `::warning::`, `::notice::` and `::debug::` become `##[…]`. The token is `***` |
+| **The log** | Each step's own: the script and its `shell` and `env` in a group, what it wrote, and `##[error]Process completed with exit code N.` (remembered). `::group::`, `::endgroup::`, `::error::`, `::warning::` and `::notice::` become `##[…]`, and a `::debug::` is left out, as without `ACTIONS_STEP_DEBUG`. The token is `***` |
 
 - **`GITHUB_TOKEN` isn't in a step's environment** unless the workflow puts it there, as on GitHub: `env: GH_TOKEN: ${{ github.token }}`.
 - **A step knows the twin as `github.localhost`** (twin), where GitHub is `github.com`: `GITHUB_SERVER_URL` and `github.server_url` are `http://github.localhost`, `GITHUB_API_URL` is `http://api.github.localhost`, and the checkout's remote is `http://github.localhost/acme/api`. A step's `HTTP_PROXY` and `http_proxy` are the twin, which answers for both names, and `NO_PROXY` is empty. So `curl "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases"`, git and gh reach the twin as they reach GitHub, by a name. A tool that ignores the proxy variables finds nothing at that name, and fails.
@@ -173,7 +176,7 @@ Each is refused by name: the step fails, and `##[error]not implemented by this r
 
 | What | Why |
 | --- | --- |
-| An action other than `actions/checkout`, `docker://…` | [Above](#uses) |
+| An action whose repository the twin hasn't got, but `actions/checkout`; one that runs by an image, or has `pre`; `docker://…` | [Above](#uses) |
 | An input of `actions/checkout` beyond `repository`, `ref`, `token`, `path`, `fetch-depth`, `fetch-tags`, `persist-credentials`, `clean`, `show-progress`, `set-safe-directory`: `submodules`, `lfs`, `sparse-checkout`, `filter`, `ssh-key` | Its stand-in does the one thing |
 | A checkout of a pull request's run | `github.sha` is its test merge, which [the twin doesn't know](actions.md#what-the-twin-knows-of-a-run) |
 | An expression that reads what isn't known: `vars`, a secret but `GITHUB_TOKEN`, `github.event.compare` | The twin has no variables or secrets yet, and its payloads [lack some members](actions.md#other-events) |
@@ -188,7 +191,7 @@ Each is refused by name: the step fails, and `##[error]not implemented by this r
 - **Masking** is of the token alone. `::add-mask::`, the other workflow commands and `::set-output` are written to the log as they are.
 - **A job that is cancelled, or out of its time, is noticed between steps**: the step that runs is finished first, and its report is then refused.
 - **No step is reported before the job ends**, so a job in progress reads without steps.
-- **`Post` steps** aren't run: nothing here has one.
+- **The node** is the machine's, and not the version that the action names.
 
 ## For the owner
 

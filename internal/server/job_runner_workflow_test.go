@@ -197,7 +197,7 @@ func TestRunnerRunsTheSteps(t *testing.T) { //nolint:funlen,gocognit // one run,
 			"##[error]Process completed with exit code 3.", "shell: bash --noprofile --norc -eo pipefail {0}", "the token is ***", "  GH_TOKEN: ***",
 		},
 		"verify": {
-			"##[error]not implemented by this runner: the action `softprops/action-gh-release@v2`", "after failure",
+			"##[error]not implemented by this runner: the twin has no such action `softprops/action-gh-release@v2`. A runner of GitHub's fetches an action from GitHub", "after failure",
 			"##[error]not implemented by this runner: an expression of the script: value-unknown: the twin doesn't know `secrets.NPM_TOKEN`",
 		},
 	} {
