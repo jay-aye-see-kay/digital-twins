@@ -27,7 +27,7 @@ const (
 // docs/domain-pull-requests.md "Review decision". A push first dismisses the
 // approvals it makes stale; then every pull request's reviewDecision is worked
 // out again from its reviews, what its base branch's layers ask and its reviewers'
-// permissions and teams. It runs for every event, the organisation domain's too,
+// permissions and teams. It runs after what the event type table says, the organisation domain's events too,
 // because a reviewer losing write or leaving a team, or an App's installation
 // changing, changes what their review counts for.
 func runReviews(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {

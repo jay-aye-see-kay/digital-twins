@@ -1,7 +1,6 @@
 package agreement
 
-// viewerGQLUnmatched and the lists after it are gqlUnmatched's lines for what several types
-// have alike, and for those that few of a domain's lines are of.
+// Reasons that several types' fields have alike.
 const (
 	inGraphQL  = " in internal/github/graphql"
 	noFlag     = "GraphQL only: what a write would do for the viewer, or whether they made it; REST has no such flag"
@@ -13,6 +12,8 @@ const (
 	otherLists = "the issues or pull requests that have it: a filter of the lists that the issue and pull request entities compare"
 )
 
+// commentGQLUnmatched, gitObjectGQLUnmatched and otherGQLUnmatched are gqlUnmatched's lines
+// (coverage_test.go) for issues, comments and reviews, for git's objects, and for the rest.
 var commentGQLUnmatched = []reasoned{
 	{"Issue.titleHTML", "GraphQL only: the title escaped; tested by TestIssueReadsGraphQL" + inGraphQL},
 	{"Issue.bodyUrl", webOnly + "; read by no test, nor captured"},
