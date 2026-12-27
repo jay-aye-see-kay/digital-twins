@@ -212,7 +212,7 @@ func (r *WorkflowRunRef) DeleteLogs(by string) {
 // DeleteArtifact has someone delete an artifact of the run, the newest of its name.
 func (r *WorkflowRunRef) DeleteArtifact(by, name string) *WorkflowRunRef {
 	w := r.wf.repo.w
-	pd, ok := w.replayed("artifact " + name + " of " + r.wf.path + " in")
+	pd, ok := w.domain("artifact " + name + " of " + r.wf.path + " in")
 	if !ok {
 		return r
 	}
