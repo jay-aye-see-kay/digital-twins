@@ -255,14 +255,14 @@ func (ir issueResolver) ViewerCanDelete(ctx context.Context, obj *model.Issue) (
 }
 
 // ViewerCanReact is whether the viewer may react: anyone signed in, except
-// that a locked conversation takes reactions from write and an archived
-// repository none, as a comment's (believed, card 094's rule).
+// that a locked conversation and an archived repository take none
+// (Standing.React: documented, card 352).
 func (ir issueResolver) ViewerCanReact(ctx context.Context, obj *model.Issue) (bool, error) {
 	s, is, err := ir.standingOf(ctx, obj)
 	if err != nil {
 		return false, err
 	}
-	return ir.r.unlessBlocked(ctx, s.Comment(), is.Repository)
+	return ir.r.unlessBlocked(ctx, s.React(), is.Repository)
 }
 
 // ViewerCanSetFields is false: the twin models no issue fields (with the
