@@ -108,8 +108,9 @@ func (d *doorbells) Apply(ev eventlog.Event) {
 	}
 }
 
-func (d *doorbells) Wake() (time.Time, eventlog.Draft, bool) {
-	return d.since.Add(patience), eventlog.Draft{Actor: eventlog.HarnessActor, Payload: bellMissed{Door: d.ringing}}, d.ringing != ""
+func (d *doorbells) Wake(skip eventlog.Skip) (time.Time, eventlog.Draft, bool) {
+	at, draft := d.since.Add(patience), eventlog.Draft{Actor: eventlog.HarnessActor, Payload: bellMissed{Door: d.ringing}}
+	return at, draft, d.ringing != "" && !skip(at, draft)
 }
 
 type doors struct{}

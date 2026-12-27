@@ -56,7 +56,7 @@ func TestControlPlane(t *testing.T) {
 	f.ask("access-token/get-current-token", "/v2/access-token", "t", http.StatusUnauthorized)
 
 	want(409, "", "POST", "/_twin/clock", `{"set":"2025-01-01T00:00:00Z"}`)
-	want(200, `{"dropped":[]}`, "GET", "/_twin/dropped", "")
+	want(200, `{"dropped":[],"refused_own":[]}`, "GET", "/_twin/dropped", "")
 	want(404, "no such control endpoint", "GET", "/_twin/faults", "")
 	want(413, "", "POST", "/_twin/events", strings.Repeat("x", control.MaxBody+1))
 

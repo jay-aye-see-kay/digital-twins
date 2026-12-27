@@ -134,12 +134,13 @@ const (
 )
 
 // next is the build's first deadline, and of several jobs' at one second the first job's in
-// the build.
-func (b *build) next() deadline {
+// the build. Those that skip says are left out, if it isn't nil.
+func (b *build) next(skip func(deadline) bool) deadline {
 	var first deadline
 	offer := func(at time.Time, what brings, j *job) {
-		if first.what == nothing || at.Before(first.at) || what < first.what && at.Equal(first.at) {
-			first = deadline{at, what, j}
+		one := deadline{at, what, j}
+		if (first.what == nothing || at.Before(first.at) || what < first.what && at.Equal(first.at)) && (skip == nil || !skip(one)) {
+			first = one
 		}
 	}
 	for _, j := range b.list {
@@ -158,6 +159,11 @@ func (b *build) next() deadline {
 		offer(b.lifetime, lifetime, nil)
 	}
 	return first
+}
+
+// draft is the deadline's event as Buildkite makes it.
+func (d deadline) draft(b BuildRef) eventlog.Draft {
+	return eventlog.Draft{Actor: eventlog.HarnessActor, Payload: d.event(b)}
 }
 
 // event is the deadline's, of a build by its name now.
@@ -221,7 +227,7 @@ func (l *line) Pop() any {
 func (d *Domain) derive(b *build) {
 	b.derive()
 	d.tell(b)
-	b.due = b.next()
+	b.due = b.next(nil)
 	switch waits := b.due.what != nothing; {
 	case b.place >= 0 && waits:
 		heap.Fix(&d.line, b.place)
@@ -236,9 +242,9 @@ var _ eventlog.Waker = (*Domain)(nil)
 
 // Wake implements eventlog.Waker. What a runner rule has a job do at a second comes before
 // what time brings on at it: a job that ends as its timeout does has made it (twin).
-func (d *Domain) Wake() (time.Time, eventlog.Draft, bool) {
-	at, draft, ok := d.deadline()
-	if due, does, rule := d.ruled(); rule && (!ok || !due.After(at)) {
+func (d *Domain) Wake(skip eventlog.Skip) (time.Time, eventlog.Draft, bool) {
+	at, draft, ok := d.deadline(skip)
+	if due, does, rule := d.ruled(skip); rule && (!ok || !due.After(at)) {
 		return due, does, true
 	}
 	return at, draft, ok
@@ -246,15 +252,35 @@ func (d *Domain) Wake() (time.Time, eventlog.Draft, bool) {
 
 // deadline is what time brings on next. Builds that went with their pipeline leave the line
 // here, as nothing else can tell them from the others.
-func (d *Domain) deadline() (time.Time, eventlog.Draft, bool) {
+func (d *Domain) deadline(skip eventlog.Skip) (time.Time, eventlog.Draft, bool) {
 	for len(d.line) > 0 {
 		b := d.line[0]
 		if ref, there := d.refOf(b); there {
-			return b.due.at, eventlog.Draft{Actor: eventlog.HarnessActor, Payload: b.due.event(ref)}, true
+			if draft := b.due.draft(ref); !skip(b.due.at, draft) {
+				return b.due.at, draft, true
+			}
+			return d.behind(skip)
 		}
 		heap.Pop(&d.line)
 	}
 	return time.Time{}, eventlog.Draft{}, false
+}
+
+// behind is the deadline that comes next once those that skip says are left out: a look at
+// every build, as the line has only the first of each.
+func (d *Domain) behind(skip eventlog.Skip) (at time.Time, next eventlog.Draft, ok bool) {
+	var first *build
+	for _, b := range d.line {
+		ref, there := d.refOf(b)
+		if !there {
+			continue
+		}
+		due := b.next(func(one deadline) bool { return skip(one.at, one.draft(ref)) })
+		if due.what != nothing && (!ok || due.at.Before(at) || due.at.Equal(at) && b.order < first.order) {
+			first, at, next, ok = b, due.at, due.draft(ref), true
+		}
+	}
+	return at, next, ok
 }
 
 // ownAlone refuses somebody who tells what only Buildkite does.

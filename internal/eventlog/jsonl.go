@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"reflect"
-	"slices"
 	"strings"
 	"time"
 )
@@ -21,12 +20,15 @@ var ErrDecode = errors.New("cannot decode event")
 //	{"seq":1,"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{...}}
 //
 // MayDrop is true, or isn't there: a scheduled event that is refused when due is
-// dropped, and doesn't fail the load (Save, Load).
+// dropped, and doesn't fail the load (Save, Load). Refused is why the log refused an event
+// it made itself (Event.Refused): the line says that, and not that the event happened, and
+// it has no number.
 type wire struct {
 	Seq int64  `json:"seq"`
 	At  string `json:"at"`
 	// MayDrop is raw, so that a false or a null is told from none.
 	MayDrop json.RawMessage `json:"may_drop,omitempty"`
+	Refused string          `json:"refused,omitempty"`
 	Actor   string          `json:"actor"`
 	// Installation is Event.Installation, left out when 0.
 	Installation int64 `json:"installation,omitempty"`
@@ -45,23 +47,57 @@ type wire struct {
 // live write has made it invalid, is marked "may_drop", so that Load doesn't take it
 // for a mistake. What it needed may be gone from the log, dropped before it, so the
 // log alone can't tell. That is found by a dry run, on domains of its own, when
-// anything is scheduled.
+// anything is scheduled (forecast.go).
+//
+// An event that the log made itself and refused (Refusal) has a line where it happened,
+// with "refused" and "seq" 0.
+//
+// A broken log is saved too, as it was before what broke it: that is how somebody gets
+// their world back. Any of its scheduled events may then be dropped, if that can't be
+// told.
 func (l *Log) Save(w io.Writer) error {
 	var refused map[int]error
+	unknown := false
 	if n := len(l.scheduled); n > 0 {
 		var err error
 		if refused, err = l.dryRun(l.scheduled, n); err != nil {
-			return fmt.Errorf("the scheduled events: %w", err)
+			if l.fatal == nil {
+				return fmt.Errorf("the scheduled events: %w", err)
+			}
+			unknown = true
 		}
 	}
-	for i, ev := range slices.Concat(l.events, l.scheduled) {
-		ev.Seq = int64(i) + 1
-		line, err := encodeEvent(ev, refused[i-len(l.events)] != nil)
+	write := func(ev Event, mayDrop bool) error {
+		line, err := encodeEvent(ev, mayDrop)
 		if err != nil {
 			return err
 		}
 		if _, err := w.Write(append(line, '\n')); err != nil {
 			return fmt.Errorf("write event %d: %w", ev.Seq, err)
+		}
+		return nil
+	}
+	own := l.refused
+	for seq := range int64(len(l.events)) + 1 {
+		if seq > 0 {
+			if err := write(l.events[seq-1], false); err != nil {
+				return err
+			}
+		}
+		for ; len(own) > 0 && own[0].After == seq; own = own[1:] {
+			if err := write(own[0].Event, false); err != nil {
+				return err
+			}
+		}
+	}
+	seq := int64(len(l.events))
+	for i, ev := range l.scheduled {
+		if ev.Refused == "" {
+			seq++
+			ev.Seq = seq
+		}
+		if err := write(ev, ev.Refused == "" && (unknown || refused[i] != nil)); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -93,6 +129,10 @@ func (l *Log) Save(w io.Writer) error {
 // here if the clock is past it (Dropped), and until then it is scheduled. One that is
 // valid after all is taken as any other.
 //
+// A line with "refused" (Save) says that the log refused an event it made itself there.
+// It stays refused, and what the log would make of it now isn't asked before the end of
+// the file. A log that doesn't go on after such a refusal (Refusals) refuses the line.
+//
 // If the refused event names something kept beside the log that isn't there, the
 // error lists all such things of the whole file (Completer).
 //
@@ -100,11 +140,12 @@ func (l *Log) Save(w io.Writer) error {
 // factory builds the log's domains, and may be called again for the dry run.
 //
 // The returned log has no observers; subscribe, then feed them Events.
-func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
-	l, err := New(clock, build)
+func Load(r io.Reader, clock Clock, build Factory, opts ...Option) (*Log, error) {
+	l, err := New(clock, build, opts...)
 	if err != nil {
 		return nil, err
 	}
+	l.loading = true
 	now, hasClock := l.now()
 	var pendingLines []int    // the line of each scheduled event
 	var pendingMayDrop []bool // and whether it is marked
@@ -132,7 +173,9 @@ func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
 		if derr != nil {
 			return nil, fmt.Errorf("line %d: %w", line, derr)
 		}
-		position++
+		if ev.Refused == "" {
+			position++
+		}
 		scheduled, aerr := l.admitOrSchedule(ev, mayDrop, position, now, hasClock)
 		if aerr != nil {
 			return nil, fmt.Errorf("line %d: %w", line, l.listMissing(aerr, append([]Event{ev}, l.decodeRest(br)...)))
@@ -144,21 +187,32 @@ func Load(r io.Reader, clock Clock, build Factory) (*Log, error) {
 			break // the last line had no newline
 		}
 	}
+	l.loading = false
 	if err := l.settle(first(l.scheduled)); err != nil {
 		return nil, err
 	}
-	if len(l.scheduled) > 0 {
-		refused, err := l.dryRun(l.scheduled, len(l.scheduled))
-		if err != nil {
-			return nil, err
-		}
-		for i := range l.scheduled {
-			if err := refused[i]; err != nil && !pendingMayDrop[i] {
-				return nil, fmt.Errorf("line %d: %w: it would be refused when due: %w", pendingLines[i], ErrScheduled, l.listMissing(err, l.scheduled[i:]))
-			}
-		}
+	if err := l.checkPending(pendingLines, pendingMayDrop); err != nil {
+		return nil, err
 	}
 	return l, nil
+}
+
+// checkPending refuses a loaded file for the first of its scheduled events that would be
+// refused when due and isn't marked. lines and mayDrop are of each.
+func (l *Log) checkPending(lines []int, mayDrop []bool) error {
+	if len(lines) == 0 {
+		return nil
+	}
+	refused, err := l.dryRun(l.scheduled, len(l.scheduled))
+	if err != nil {
+		return err
+	}
+	for i := range l.scheduled {
+		if err := refused[i]; err != nil && !mayDrop[i] {
+			return fmt.Errorf("line %d: %w: it would be refused when due: %w", lines[i], ErrScheduled, l.listMissing(err, l.scheduled[i:]))
+		}
+	}
+	return nil
 }
 
 // decodeRest is the events of the lines not read yet, without those that can't
@@ -201,7 +255,7 @@ func (l *Log) listMissing(cause error, events []Event) error {
 // It reports whether the event was scheduled rather than admitted, or dropped if it
 // may be.
 func (l *Log) admitOrSchedule(ev Event, mayDrop bool, position int64, now time.Time, hasClock bool) (bool, error) {
-	if ev.Seq != 0 && ev.Seq != position {
+	if ev.Seq != 0 && (ev.Seq != position || ev.Refused != "") {
 		return false, fmt.Errorf("%w: got %d, want %d", ErrSequence, ev.Seq, position)
 	}
 	if t, ok := l.latest(); ok && ev.At.Before(t) {
@@ -214,12 +268,18 @@ func (l *Log) admitOrSchedule(ev Event, mayDrop bool, position int64, now time.T
 	if _, no := ev.Payload.(Unscheduled); no && mayDrop {
 		return false, fmt.Errorf("%w: may_drop is for a scheduled event, and %s can't be one", ErrInvalid, ev.Type())
 	}
+	if mayDrop && ev.Refused != "" {
+		return false, fmt.Errorf("%w: a line has may_drop or refused, not both", ErrInvalid)
+	}
 	if !hasClock || !ev.At.After(now) {
 		if err := l.settle(&ev); err != nil {
 			return false, err
 		}
 		if err := l.wake(ev.At, &ev); err != nil {
 			return false, err
+		}
+		if ev.Refused != "" {
+			return false, l.record(ev)
 		}
 		ev.Seq = int64(len(l.events)) + 1
 		err := l.admit(ev)
@@ -237,7 +297,7 @@ func (l *Log) admitOrSchedule(ev Event, mayDrop bool, position int64, now time.T
 	return true, nil
 }
 
-// latest is the time of the last line loaded, which is recorded, scheduled or dropped.
+// latest is the time of the last line loaded, which is recorded, scheduled, dropped or refused.
 func (l *Log) latest() (time.Time, bool) {
 	if n := len(l.scheduled); n > 0 {
 		return l.scheduled[n-1].At, true
@@ -250,7 +310,11 @@ func (l *Log) latest() (time.Time, bool) {
 	if dropped > 0 && l.dropped[dropped-1].Event.At.After(at) {
 		at = l.dropped[dropped-1].Event.At
 	}
-	return at, recorded+dropped > 0
+	own := len(l.refused)
+	if own > 0 && l.refused[own-1].Event.At.After(at) {
+		at = l.refused[own-1].Event.At
+	}
+	return at, recorded+dropped+own > 0
 }
 
 func encodeEvent(ev Event, mayDrop bool) ([]byte, error) {
@@ -265,7 +329,7 @@ func encodeEvent(ev Event, mayDrop bool) ([]byte, error) {
 	if mayDrop {
 		mark = json.RawMessage("true")
 	}
-	line, err := json.Marshal(wire{Seq: ev.Seq, At: formatTime(ev.At), MayDrop: mark, Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, Type: ev.Type(), Payload: payload})
+	line, err := json.Marshal(wire{Seq: ev.Seq, At: formatTime(ev.At), MayDrop: mark, Refused: ev.Refused, Actor: ev.Actor, Installation: ev.Installation, Job: ev.Job, Type: ev.Type(), Payload: payload})
 	if err != nil {
 		return nil, fmt.Errorf("encode event %d: %w", ev.Seq, err)
 	}
@@ -286,7 +350,7 @@ func (e Event) MarshalJSON() ([]byte, error) { return encodeEvent(e, false) }
 // any live write), and "seq" must be absent or 0, because the log assigns
 // sequence numbers itself and a caller's guess would silently be ignored. So must
 // "may_drop": what is appended is judged now, and dropped when due if it then has to
-// be, marked or not.
+// be, marked or not. A line with "refused" is refused: it says what didn't happen.
 func (l *Log) DecodeDraft(line []byte) (Draft, error) {
 	ev, mayDrop, err := l.decodeLine(line, false)
 	if err != nil {
@@ -294,6 +358,9 @@ func (l *Log) DecodeDraft(line []byte) (Draft, error) {
 	}
 	if ev.Seq != 0 {
 		return Draft{}, fmt.Errorf("%w: seq %d given; the log assigns sequence numbers", ErrDecode, ev.Seq)
+	}
+	if ev.Refused != "" {
+		return Draft{}, fmt.Errorf("%w: refused is for a line of a saved log, and says that nothing happened: leave the line out", ErrDecode)
 	}
 	if mayDrop {
 		return Draft{}, fmt.Errorf("%w: may_drop is for a line of a seed", ErrDecode)
@@ -333,7 +400,7 @@ func (l *Log) decodeLine(line []byte, atRequired bool) (ev Event, mayDrop bool, 
 	if !ok {
 		return Event{}, false, fmt.Errorf("%w: %s is not a payload", ErrInvalid, reg.payload)
 	}
-	return Event{Seq: w.Seq, At: at, Actor: w.Actor, Installation: w.Installation, Job: w.Job, Payload: payload}, w.MayDrop != nil, nil
+	return Event{Seq: w.Seq, At: at, Actor: w.Actor, Installation: w.Installation, Job: w.Job, Refused: w.Refused, Payload: payload}, w.MayDrop != nil, nil
 }
 
 // strictUnmarshal rejects unknown fields and trailing data, so a misspelt

@@ -491,13 +491,14 @@ type runningRun struct {
 // the runs were requested (Domain.Follow): it ends the queued jobs that are to stop, in
 // the plan's order, then queues, skips or cancels those whose needs are over, and those whose
 // turn has come (actions_concurrency.go).
-func (d *Domain) followRuns(last eventlog.Event) (eventlog.Draft, bool) {
+func (d *Domain) followRuns(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
 	for _, r := range d.running {
 		s := r.rs.check.suite[r.suite]
-		if s.next == nil || d.current(r.rs.fullName) != r.rs {
-			continue // nothing to do, or deleted
+		if s.next == nil || !d.reportable(r.rs) {
+			continue // nothing to do, or not now
 		}
-		if next, ok := d.allowed(last, orgdomain.ActionsBot, s.next(r.rs.fullName)); ok {
+		next := eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: s.next(r.rs.fullName)}
+		if !skip(last.At, next) {
 			return next, true
 		}
 	}

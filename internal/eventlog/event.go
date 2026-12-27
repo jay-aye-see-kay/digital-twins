@@ -32,8 +32,9 @@ var (
 	// ErrScheduled wraps the reason a scheduled event was refused, when it was
 	// scheduled (a dry run found it can't be admitted) or when it came due.
 	ErrScheduled = errors.New("scheduled event refused")
-	// ErrBroken means an observer failed earlier, so the log refuses to move
-	// until it is rebuilt from its events.
+	// ErrBroken means an observer failed earlier, or a domain has a fault that
+	// nothing gets past (own.go), so the log refuses to move until it is rebuilt from
+	// its events, which are sound: Save still gives them.
 	ErrBroken = errors.New("event log is broken")
 	// ErrClockFixed means the log's clock can't be set or advanced by the log.
 	ErrClockFixed = errors.New("clock cannot be moved by the log")
@@ -108,6 +109,9 @@ type Event struct {
 	// job, by its check run's ID; 0 otherwise, for what a runner reports of it too. The
 	// domains bound what the event may do by the token's permissions.
 	Job int64
+	// Refused is why the log refused the event, for one that the twin made itself:
+	// it didn't happen, has no Seq, and is none of Log.Events (Log.Refused).
+	Refused string
 	// Payload is the cause. Its EventType is the event's type.
 	Payload Payload
 }
@@ -212,8 +216,17 @@ type Follower interface {
 	// that one, so a chain is made one event at a time. It must be decided by the
 	// events applied and nothing else, change no state, and return only a draft
 	// its own Check accepts. The draft's time is the log's to set: last's.
-	Follow(last Event) (Draft, bool)
+	//
+	// An event it is wrong about, which is refused all the same, is a fault of the
+	// twin's, and skip says so from then on: Follow passes over it, and answers with
+	// what is behind it.
+	Follow(last Event, skip Skip) (Draft, bool)
 }
+
+// Skip says whether the log has refused the event that a draft is, made at that time,
+// and still would: a Follower or a Waker that offers it all the same has the log broken,
+// as nothing behind it would ever happen, and nobody would know.
+type Skip func(at time.Time, d Draft) bool
 
 // Waker is a Domain in which time alone can bring on an event: something GitHub
 // does because nothing else happened first (the merge queue gives up on a group
@@ -226,6 +239,7 @@ type Waker interface {
 	// nothing to cancel. It must be decided by the events applied and nothing else,
 	// not even what time it is, change no state, and return only a draft its own
 	// Check accepts at that time, after which it isn't called for any more. The
-	// draft's At is ignored. A time already past means at once.
-	Wake() (at time.Time, d Draft, ok bool)
+	// draft's At is ignored. A time already past means at once. What skip says true
+	// of it passes over, as a Follower does.
+	Wake(skip Skip) (at time.Time, d Draft, ok bool)
 }

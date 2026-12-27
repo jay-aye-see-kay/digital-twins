@@ -186,7 +186,7 @@ func TestASavedLogLoads(t *testing.T) { //nolint:funlen // a case for each event
 	tokens := 0
 	controltest.SavedLogs{
 		Runs: 30, Start: newYear().Add(time.Hour), Seed: seed,
-		New: func(clk *clock.Clock, seed io.Reader) (controltest.Running, error) {
+		New: func(clk *clock.Clock, seed io.Reader, _ eventlog.Refusals) (controltest.Running, error) {
 			tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed})
 			if err != nil {
 				return controltest.Running{}, err //nolint:wrapcheck // for the test to see

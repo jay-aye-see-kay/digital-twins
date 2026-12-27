@@ -33,7 +33,7 @@ func (d *expiring) Apply(ev eventlog.Event) {
 	d.due = ev.At.Add(time.Minute)
 }
 
-func (d *expiring) Wake() (time.Time, eventlog.Draft, bool) {
+func (d *expiring) Wake(eventlog.Skip) (time.Time, eventlog.Draft, bool) {
 	return d.due, eventlog.Draft{Actor: orgdomain.HarnessActor, Payload: faultdomain.FaultsCleared{}}, d.on
 }
 

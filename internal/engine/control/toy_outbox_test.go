@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -261,6 +262,56 @@ func TestToyOutbox(t *testing.T) {
 
 	c.want(200, ``, "POST", "/_twin/events", ringFront) // left owed
 	replaysTheSame(t, tw, they)
+	listsAPage(c)
+}
+
+// listsAPage asks for some of the calls, of which there are 2001, 3001, 4001 (the chime's
+// second), 7001, one withheld and one owed. What is settled is said of them all.
+func listsAPage(c caller) {
+	c.t.Helper()
+	ids := func(query, contains string) (out []int64) {
+		c.t.Helper()
+		var page struct {
+			Deliveries []struct {
+				ID   int64   `json:"id"`
+				Body *string `json:"body"`
+			} `json:"deliveries"`
+		}
+		if err := json.Unmarshal([]byte(c.want(200, contains, "GET", "/_twin/webhooks"+query, "")), &page); err != nil {
+			c.t.Fatal(err)
+		}
+		for _, d := range page.Deliveries {
+			out = append(out, d.ID)
+		}
+		return out
+	}
+	all := ids("", `{"settled":false,"next_due":"`)
+	if len(all) != 6 {
+		c.t.Fatalf("the calls are %v", all)
+	}
+	for _, one := range []struct {
+		query, contains string
+		want            []int64
+	}{
+		{"?limit=2", fmt.Sprintf(`"next_after":%d}`, all[1]), all[:2]},
+		{fmt.Sprintf("?limit=2&after=%d", all[1]), fmt.Sprintf(`"next_after":%d}`, all[3]), all[2:4]},
+		{fmt.Sprintf("?limit=2&after=%d", all[3]), `]}`, all[4:]},
+		{fmt.Sprintf("?after=%d", all[5]), `{"settled":false,"next_due":"2026-`, nil},
+		{"?after=9223372036854775807", `"deliveries":[]}`, nil},
+		{"?after=1", ``, all},
+		{"?state=owed", `"state":"owed"`, all[5:]},
+		{"?state=owed,withheld&limit=1", `"next_after"`, all[4:5]},
+	} {
+		if got := ids(one.query, one.contains); !slices.Equal(got, one.want) {
+			c.t.Errorf("%s: %v, want %v", one.query, got, one.want)
+		}
+	}
+	if got := c.want(200, `"id":2001`, "GET", "/_twin/webhooks?bodies=false", ""); strings.Contains(got, `"body"`) {
+		c.t.Errorf("without bodies: %s", got)
+	}
+	for _, bad := range []string{"limit=0", "limit=x", "after=-1", "state=sent", "state=", "bodies=no", "page=2", "limit=1&limit=2"} {
+		c.want(400, `want after=ID, limit=n, state=owed,blocked or bodies=false`, "GET", "/_twin/webhooks?"+bad, "")
+	}
 }
 
 func stepFrom(t *testing.T, at time.Time) *clock.Clock {

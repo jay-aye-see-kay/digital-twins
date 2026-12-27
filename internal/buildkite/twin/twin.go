@@ -51,6 +51,9 @@ type Config struct {
 	Timers clock.Timers
 	// Logger gets the twin's own diagnostics. Nil discards them.
 	Logger *slog.Logger
+	// Refusals is what comes of an event that the twin makes itself and refuses
+	// (engine.Config). The command gives command.Refusals.
+	Refusals eventlog.Refusals
 }
 
 // Twin is the assembled twin. Create one with New.
@@ -95,7 +98,7 @@ func New(cfg Config) (*Twin, error) {
 	}
 	var err error
 	t.Shell, t.held, err = engine.New(engine.Config{
-		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, Logger: cfg.Logger,
+		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, Logger: cfg.Logger, Refusals: cfg.Refusals,
 		Domains: Domains(source), Blobs: cfg.Blobs,
 		Modules: Modules(),
 		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {

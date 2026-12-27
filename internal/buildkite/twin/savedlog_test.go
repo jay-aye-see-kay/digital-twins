@@ -25,8 +25,8 @@ import (
 // retried has a job that is retried by itself, and one that has little time.
 const retried = "steps: [{command: a, timeout_in_minutes: 1, retry: {automatic: {limit: 1}}}, {block: b}, {command: c}]"
 
-func runningFrom(clk *clock.Clock, seed io.Reader) (controltest.Running, error) {
-	tw, err := twin.New(twin.Config{Clock: clk, Rand: rng.New(1), Seed: seed, Webhooks: rest.NewWebhookBodies("http://bk.test")})
+func runningFrom(clk *clock.Clock, seed io.Reader, refusals eventlog.Refusals) (controltest.Running, error) {
+	tw, err := twin.New(twin.Config{Refusals: refusals, Clock: clk, Rand: rng.New(1), Seed: seed, Webhooks: rest.NewWebhookBodies("http://bk.test")})
 	if err != nil {
 		return controltest.Running{}, err //nolint:wrapcheck // for the test to see
 	}
@@ -37,21 +37,20 @@ func runningFrom(clk *clock.Clock, seed io.Reader) (controltest.Running, error) 
 }
 
 // TestASavedLogLoads is the property over Buildkite's tokens, clusters, pipelines,
-// builds and webhooks, which nobody answers.
+// builds and webhooks, which nobody answers: also where some of what it makes itself, jobs that
+// runner rules run, retries and what time does, is refused.
 func TestASavedLogLoads(t *testing.T) {
 	t.Parallel()
 	const alice, bob, repository = "alice@acme.test", "bob@acme.test", "git@github.com:acme/api.git"
-	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	w := story.New(at).User(alice, "Alice").User(bob, "Bob")
-	w.Organization("acme", "Acme", alice).Admin(bob).Cluster("Linux", "small").
+	tokens, at := 0, time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	w := story.New(at)
+	w.User(alice, "Alice").User(bob, "Bob").Organization("acme", "Acme", alice).Admin(bob).Cluster("Linux", "small").
 		Pipeline("One", "Linux", repository, retried)
 	seed, err := w.JSONL()
 	if err != nil {
 		t.Fatal(err)
 	}
-	tokens := 0
-	controltest.SavedLogs{
-		Runs: 30, Start: at.Add(time.Hour), Seed: seed, New: runningFrom,
+	property := controltest.SavedLogs{Runs: 30, Start: at.Add(time.Hour), Seed: seed, New: runningFrom,
 		Next: func(r *rng.Source, _ []eventlog.Event) (string, eventlog.Payload) {
 			name := []string{"One", "Two"}[r.IntN(2)]
 			slug := map[string]string{"One": "one", "Two": "two"}[name]
@@ -97,7 +96,10 @@ func TestASavedLogLoads(t *testing.T) {
 				return alice, builddomain.BuildCanceled{BuildRef: build}
 			}
 		},
-	}.Test(t)
+	}
+	property.Test(t)
+	property.Refuses = true
+	property.Test(t)
 }
 
 // someRule is one of a harness's, the end of all of them, or an agent for them.

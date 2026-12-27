@@ -33,6 +33,8 @@ func (l *Log) AppendBatch(drafts []Draft) ([]Event, int, error) {
 		return nil, i, err
 	}
 	events := make([]Event, 0, len(drafts))
+	l.rehearsed = true
+	defer func() { l.rehearsed = false }()
 	for i, d := range drafts {
 		ev, err := l.Append(d)
 		if err != nil {
@@ -50,8 +52,8 @@ func (l *Log) AppendBatch(drafts []Draft) ([]Event, int, error) {
 // costs its own drafts and the events recorded since the last batch, not a
 // replay of the whole log (review fixes for 091: that made a replay with many
 // batches quadratic). Its events are always a prefix of the log's: a refused
-// rehearsal has applied the drafts before the refused one, so it is thrown
-// away and the next batch builds a new one.
+// rehearsal that has recorded any of the drafts is thrown away, and the next batch
+// builds a new one. The log's forecast is the rehearsal's meanwhile (forecast.go).
 func (l *Log) rehearse(drafts []Draft) (int, error) {
 	var clock Clock
 	if l.clock != nil {
@@ -68,9 +70,16 @@ func (l *Log) rehearse(drafts []Draft) (int, error) {
 	r.clock = clock
 	r.scheduled = slices.Clone(l.scheduled)
 	r.dropped, r.made = nil, slices.Clone(l.made)
+	r.refusedAs(l)
+	r.forecast, l.forecast = l.forecast, nil
 	for i, d := range drafts {
 		if _, err := r.Append(d); err != nil {
-			l.rehearsal = nil
+			switch {
+			case len(r.events) > len(l.events) || r.fatal != nil:
+				l.rehearsal = nil
+			case sameEvents(r.scheduled, l.scheduled):
+				l.forecast, r.forecast = r.forecast, nil
+			}
 			return i, err
 		}
 	}
@@ -81,7 +90,7 @@ func (l *Log) rehearse(drafts []Draft) (int, error) {
 // applied, building it the first time.
 func (l *Log) caughtUpRehearsal() (*Log, error) {
 	if l.rehearsal == nil {
-		r, err := New(nil, l.build)
+		r, err := New(nil, l.build, WithRefusals(l.refusals))
 		if err != nil {
 			return nil, err
 		}
@@ -109,7 +118,9 @@ func (l *Log) keepRehearsal(start int) {
 	}
 	if len(r.events) != len(l.events) || !sameEvents(r.events[start:], l.events[start:]) || !sameEvents(r.scheduled, l.scheduled) {
 		l.rehearsal = nil
+		return
 	}
+	l.forecast, r.forecast = r.forecast, nil
 }
 
 func sameEvents(a, b []Event) bool {

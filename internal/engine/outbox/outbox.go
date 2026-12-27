@@ -83,6 +83,11 @@ const (
 	Dropped State = "dropped"
 )
 
+// states are all of them.
+func states() []State {
+	return []State{Owed, Past, Withheld, InFlight, Attempted, Blocked, Dropped}
+}
+
 // Header is one header of a call's request, spelt as it is sent.
 type Header struct{ Name, Value string }
 
@@ -214,25 +219,73 @@ func (o *Outbox) Calls() []Call { return slices.Clone(o.calls) }
 // Read is Calls for who doesn't hold the twin, with every body made. The twin isn't held
 // while they are.
 func (o *Outbox) Read() ([]Call, error) {
-	calls, err := o.current()
+	page, err := o.List(Query{})
+	if err == nil {
+		err = completeAll(page.Calls)
+	}
 	if err != nil {
 		return nil, err
 	}
-	for i := range calls {
-		if err := complete(&calls[i]); err != nil {
-			return nil, err
-		}
-	}
-	return calls, nil
+	return page.Calls, nil
 }
 
-func (o *Outbox) current() ([]Call, error) {
+// Query says which calls List gives: the zero value all.
+type Query struct {
+	// After leaves out those with this ID or a lower one, and Limit those after so many,
+	// 0 for no limit.
+	After int64
+	Limit int
+	// States are those to give, nil for any.
+	States []State
+}
+
+// Page is what a Query finds, oldest first.
+type Page struct {
+	// Calls are as Outbox.Calls gives them, so a past one's body may have to be made.
+	Calls []Call
+	// More is that Limit left some out.
+	More bool
+	// Settled and NextDue are the function Settled's, of all there are.
+	Settled bool
+	NextDue *time.Time
+}
+
+// List is the calls that the query is for, for who doesn't hold the twin.
+func (o *Outbox) List(q Query) (Page, error) {
 	o.held.Lock()
 	defer o.held.Unlock()
 	if err := o.healthy(); err != nil {
-		return nil, err
+		return Page{}, err
 	}
-	return o.Calls(), nil
+	var out Page
+	out.Settled, out.NextDue = Settled(o.calls)
+	if out.NextDue != nil {
+		out.NextDue = new(*out.NextDue) // it is the outbox's own
+	}
+	from, found := slices.BinarySearchFunc(o.calls, q.After, func(c Call, id int64) int { return cmp.Compare(c.ID, id) })
+	if found {
+		from++
+	}
+	for _, c := range o.calls[from:] {
+		if q.States != nil && !slices.Contains(q.States, c.State) {
+			continue
+		}
+		if q.Limit > 0 && len(out.Calls) == q.Limit {
+			out.More = true
+			break
+		}
+		out.Calls = append(out.Calls, c)
+	}
+	return out, nil
+}
+
+func completeAll(calls []Call) error {
+	for i := range calls {
+		if err := complete(&calls[i]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // complete has the call's body made, if it isn't yet.

@@ -11,9 +11,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"testing"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
 // ErrUsage means a flag or an environment variable has a bad value.
@@ -153,3 +155,8 @@ func Logger(w io.Writer) *slog.Logger {
 		return a
 	}}))
 }
+
+// Refusals has the twin of a command go on without an event that it made itself and
+// refused, and say so. In a test the command's twin breaks, as any other does there: a
+// test that a fault of the twin's passes by is no test of it.
+func Refusals() eventlog.Refusals { return eventlog.Refusals{GoOn: !testing.Testing()} }

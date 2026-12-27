@@ -82,13 +82,17 @@ func BenchmarkLoadWebhooks(b *testing.B) {
 	}
 }
 
-// BenchmarkListWebhooks lists them, whose bodies are made for it.
+// BenchmarkListWebhooks lists them, whose bodies are made for it, and a page of them.
 func BenchmarkListWebhooks(b *testing.B) {
 	h := big(b, thousand(b, "http://127.0.0.1:1/"))
-	for b.Loop() {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/_twin/webhooks", nil))
-		b.ReportMetric(float64(w.Body.Len())/1e6, "MB")
+	for name, query := range map[string]string{"all": "", "all without bodies": "?bodies=false", "a page": "?limit=100", "owed": "?state=owed"} {
+		b.Run(name, func(b *testing.B) {
+			for b.Loop() {
+				w := httptest.NewRecorder()
+				h.ServeHTTP(w, httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/_twin/webhooks"+query, nil))
+				b.ReportMetric(float64(w.Body.Len())/1e6, "MB")
+			}
+		})
 	}
 }
 

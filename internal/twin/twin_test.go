@@ -296,8 +296,9 @@ func TestBrokenTwinRefusesAndSaysSo(t *testing.T) {
 	if _, _, err := tw.AdvanceClock(time.Second); !errors.Is(err, ErrBroken) {
 		t.Errorf("advance: error = %v, want ErrBroken", err)
 	}
-	if err := tw.Save(&bytes.Buffer{}); !errors.Is(err, ErrBroken) {
-		t.Errorf("save: error = %v, want ErrBroken", err)
+	var saved bytes.Buffer // which is how somebody gets their world back
+	if err := tw.Save(&saved); err != nil || bytes.Count(saved.Bytes(), []byte("\n")) != 5+1 {
+		t.Errorf("save: %v\n%s", err, saved.String())
 	}
 	if s := tw.Status(); !errors.Is(s.Broken, ErrBroken) || s.Seq != 5 {
 		t.Errorf("status = %+v, want broken, with the event that failed not recorded", s)

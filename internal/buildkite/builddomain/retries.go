@@ -285,12 +285,13 @@ func (d *Domain) end(b *build, j *job, e Ending, at time.Time) {
 var _ eventlog.Follower = (*Domain)(nil)
 
 // Follow implements eventlog.Follower: the retry of the job that just ended.
-func (d *Domain) Follow(eventlog.Event) (eventlog.Draft, bool) {
+func (d *Domain) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
 	if d.owed == nil {
 		return eventlog.Draft{}, false
 	}
 	ref, there := d.refOf(d.owed.build)
-	return eventlog.Draft{Actor: eventlog.HarnessActor, Payload: JobRetried{JobRef: JobRef{BuildRef: ref, Job: &d.owed.job.number}, Auto: true}}, there
+	retry := eventlog.Draft{Actor: eventlog.HarnessActor, Payload: JobRetried{JobRef: JobRef{BuildRef: ref, Job: &d.owed.job.number}, Auto: true}}
+	return retry, there && !skip(last.At, retry)
 }
 
 // refOf is what names a build by now, if its pipeline is still there.
