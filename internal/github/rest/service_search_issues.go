@@ -80,6 +80,7 @@ func (s *service) SearchIssuesAndPullRequests(ctx context.Context, params oas.Se
 	if err := x.refuseMedia(); err != nil {
 		return nil, err
 	}
+	q.Facets = true
 	found, err := q.Find(ctx, s.pulls, v)
 	switch {
 	case errors.Is(err, prproj.ErrRollupState):

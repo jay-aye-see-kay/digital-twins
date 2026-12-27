@@ -268,7 +268,11 @@ func (r *Resolver) updatePull(ctx context.Context, mutation, id string, p prproj
 		return notImplementedArg("Mutation." + field + " with a change of maintainerCanModify")
 	case pullwrite.UpdateBaseRefused:
 		rf = baseRefusals(rf, field)
-	case pullwrite.UpdateEditRefused, pullwrite.UpdateFacetRefused, pullwrite.UpdateCloseRefused, pullwrite.UpdateReopenRefused:
+	case pullwrite.UpdateReopenRefused:
+		rf.invalid = func() error {
+			return notImplementedArg("Mutation." + field + ": GitHub's answer to " + pullwrite.ReopenInvalid)
+		}
+	case pullwrite.UpdateEditRefused, pullwrite.UpdateFacetRefused, pullwrite.UpdateCloseRefused:
 	}
 	return rf.refused("Mutation."+field, out.Refusal)
 }

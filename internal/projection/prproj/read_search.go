@@ -31,6 +31,15 @@ type SearchIssue struct {
 	TypeName string
 }
 
+// SearchAs is how a search reads its candidates.
+type SearchAs struct {
+	// Facets says that a pull request is found as an issue, as over REST, which
+	// shows one to a token with issues:read alone.
+	Facets bool
+	// ReviewRequests says to read who is asked to review.
+	ReviewRequests bool
+}
+
 // SearchableIssues is every issue and pull request in the repositories the
 // viewer can read that the index has caught up with, by ID. An issue enters
 // the index search_visible_at: the time it was opened plus the consistency
@@ -38,13 +47,20 @@ type SearchIssue struct {
 // read like the delayed updatedAt's, so a read before it doesn't find the
 // issue and one after does. Edits are searchable at once: the twin keeps no
 // earlier version of an issue to show instead.
-func (r *Reader) SearchableIssues(ctx context.Context, v Viewer, withReviewRequests bool) ([]SearchIssue, error) {
+//
+// An App's token finds nothing in a private repository that its permissions don't show
+// (docs/domain-issues.md#search): the search takes none itself.
+func (r *Reader) SearchableIssues(ctx context.Context, v Viewer, as SearchAs) ([]SearchIssue, error) {
 	e, err := r.env(ctx, v)
 	if err != nil {
 		return nil, err
 	}
+	shown := issuesShown(ctx, v)
+	if as.Facets {
+		shown = issueFacetsShown(ctx, v)
+	}
 	rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (issueRow, error) { return scanIssue(rows.Scan) },
-		`SELECT `+issueColumns+` `+issueFrom+` WHERE `+orgproj.RepoVisible+` AND i.search_visible_at <= `+projection.ReadNow+` ORDER BY i.id`,
+		`SELECT `+issueColumns+` `+issueFrom+` WHERE `+orgproj.RepoVisible+` AND `+shown+` AND i.search_visible_at <= `+projection.ReadNow+` ORDER BY i.id`,
 		orgproj.AccessKey(ctx, v))
 	if err != nil {
 		return nil, err
@@ -70,7 +86,7 @@ func (r *Reader) SearchableIssues(ctx context.Context, v Viewer, withReviewReque
 		return nil, err
 	}
 	var reviewers map[int64][]string
-	if withReviewRequests {
+	if as.ReviewRequests {
 		reviewers, err = e.requestedReviewersByPull(ctx, v)
 		if err != nil {
 			return nil, err

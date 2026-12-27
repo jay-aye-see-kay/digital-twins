@@ -152,7 +152,7 @@ func scanQueueEntry(scan func(dest ...any) error) (QueueEntry, error) {
 // run that couldn't be started.
 func (e *env) queueEntry(ctx context.Context, x QueueEntry) (_ QueueEntry, err error) {
 	if x.Group != nil {
-		e.r.NoteMissing(ctx, e.repos[x.RepoID].FullName(), x.Group.Commit)
+		e.r.NoteMissing(ctx, e.repos[x.RepoID], x.Group.Commit)
 	}
 	if x.State == prdomain.QueueMergeable && x.Group != nil {
 		g, missing, err := e.missingGate(ctx, x.RepoID, x.Branch, x.Group.Commit)

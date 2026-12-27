@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 )
 
 // ErrRunNotStarted means that a list would lack a workflow run, or a workflow, that GitHub
@@ -78,16 +79,23 @@ func (m *MissingRuns) Runs(mergeStates bool) []prdomain.NotStarted {
 
 // NoteMissing notes that an answer tells of the checks of a commit: what reads them does,
 // and whoever shows what was made of them.
-func (r *Reader) NoteMissing(ctx context.Context, repo, sha string) {
+func (r *Reader) NoteMissing(ctx context.Context, repo orgproj.Repo, sha string) {
 	r.noteMissing(ctx, repo, sha, false)
 }
 
-func (r *Reader) noteMissing(ctx context.Context, repo, sha string, pull bool) {
+func (r *Reader) noteMissing(ctx context.Context, repo orgproj.Repo, sha string, pull bool) {
 	m, ok := ctx.Value(missingRunsKey{}).(*MissingRuns)
 	if !ok {
 		return
 	}
-	for _, n := range r.runsNotStarted(repo) {
+	told, named := missingShown(ctx, repo, pull)
+	if !told {
+		return
+	}
+	for _, n := range r.runsNotStarted(repo.FullName()) {
+		if !named {
+			n.Path, n.Why = "", nil
+		}
 		switch {
 		case n.SHA != sha || n.None:
 		case pull:
@@ -96,6 +104,26 @@ func (r *Reader) noteMissing(ctx context.Context, repo, sha string, pull bool) {
 			m.found = append(m.found, n)
 		}
 	}
+}
+
+// missingShown says whether an App's token is told that a run is missing on a commit of a
+// repository, or on a pull request's head there, and whether the workflow file is named: of
+// a private one, only by a permission that shows the commit, and the file. The read may be
+// of something that is refused once it is found.
+func missingShown(ctx context.Context, repo orgproj.Repo, pull bool) (told, named bool) {
+	g := orgproj.CredentialFrom(ctx).Installation
+	if g == nil || !repo.Private() {
+		return true, true
+	}
+	held := func(names ...string) bool {
+		return slices.ContainsFunc(names, func(n string) bool { return g.Permissions[n] != "" })
+	}
+	if pull {
+		told = held(permPulls, "contents")
+		return told, told
+	}
+	named = held(permPulls, "contents", "checks", "actions")
+	return named || held("statuses"), named
 }
 
 // checkNoneMissing refuses a list of runs that one which couldn't be started would be in.

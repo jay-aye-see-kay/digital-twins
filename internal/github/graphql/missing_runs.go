@@ -20,10 +20,10 @@ type twinNotice struct {
 
 type missingRun struct {
 	Repo    string   `json:"repo"`
-	Path    string   `json:"path"`
+	Path    string   `json:"path,omitempty"` // left out where the token may not read it (prproj's missingShown)
 	Event   string   `json:"event"`
 	SHA     string   `json:"sha"`
-	Reasons []string `json:"reasons"`
+	Reasons []string `json:"reasons,omitempty"`
 }
 
 // sayMissing adds the notice of what the reads under ctx noted, if the server has them note

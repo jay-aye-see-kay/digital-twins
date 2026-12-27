@@ -541,7 +541,7 @@ func (r *Reader) MergeChecks(ctx context.Context, v Viewer, p Pull, layers []prd
 	if !head.Valid {
 		return MergeChecks{}, fmt.Errorf("%w: pull request %d has no head commit", ErrInconsistent, p.ID)
 	}
-	r.NoteMissing(ctx, e.repos[p.RepoID].FullName(), head.String)
+	r.NoteMissing(ctx, e.repos[p.RepoID], head.String)
 	gates, err := e.layerChecks(ctx, p.RepoID, layers, head.String)
 	return MergeChecks{Gates: gates, Behind: inHead.Valid && inHead.Int64 == 0}, err
 }

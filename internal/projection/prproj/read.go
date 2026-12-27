@@ -612,7 +612,7 @@ func (e *env) pull(ctx context.Context, x pullRow) (Pull, error) { //nolint:funl
 			return Pull{}, err
 		}
 		if missing {
-			e.r.noteMissing(ctx, p.Repository.FullName(), p.HeadSHA, true)
+			e.r.noteMissing(ctx, p.Repository, p.HeadSHA, true)
 			p.checksGate = g.GateKind()
 		}
 	}
@@ -867,7 +867,7 @@ func (r *Reader) PullsAcross(ctx context.Context, v Viewer, q PullQuery) (projec
 	if err != nil {
 		return projection.Paged[Pull]{}, err
 	}
-	return e.pulls(ctx, q, nil, nil)
+	return e.pulls(ctx, q, []string{issuesShown(ctx, v)}, nil)
 }
 
 // pulls is a page of the pull requests the query keeps, with the scope's

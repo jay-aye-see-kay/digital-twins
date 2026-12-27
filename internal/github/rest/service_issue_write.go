@@ -636,6 +636,7 @@ func (u *issueUpdate) pullRefusal(out pullwrite.UpdateOutcome) error {
 	case pullwrite.UpdateReopenRefused:
 		rf = u.stateRefusals()
 		rf.notAllowed = u.x.unrecorded("reopening a pull request it can't reopen")
+		rf.invalid = u.x.unrecorded(pullwrite.ReopenInvalid)
 		rf.exists = u.x.unrecorded("reopening a pull request another open one duplicates")
 	case pullwrite.Updated, pullwrite.UpdateBaseUnsupported, pullwrite.UpdateMaintainersUnsupported, pullwrite.UpdateBaseRefused: // it asks for neither
 	}

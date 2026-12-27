@@ -31,6 +31,23 @@ type IssueLinks struct {
 	BlockedBy, Blocking, TotalBlockedBy, TotalBlocking int
 }
 
+// LinkedIssue is the issue, or a pull request's, that something else names by its database
+// ID: ErrNotFound where the viewer isn't shown it, by their token's permissions too.
+func (r *Reader) LinkedIssue(ctx context.Context, v Viewer, issueID int64) (Issue, error) {
+	e, err := r.env(ctx, v)
+	if err != nil {
+		return Issue{}, err
+	}
+	found, err := e.visibleIssues(ctx, []int64{issueID})
+	if err != nil {
+		return Issue{}, err
+	}
+	if len(found) == 0 {
+		return Issue{}, fmt.Errorf("%w: issue %d", ErrNotFound, issueID)
+	}
+	return found[0], nil
+}
+
 // PercentCompleted is the share of the sub-issues that are closed, rounded
 // (believed: the captures have 1 of 1 and 1 of 2; 0 with none).
 func (l IssueLinks) PercentCompleted() int {
@@ -64,12 +81,13 @@ func (r *Reader) IssueLinks(ctx context.Context, v Viewer, issueID int64) (Issue
 }
 
 // visibleIssues reads the issues with these IDs, in the order given, that the
-// viewer can read.
+// viewer can read, by their token's permissions too (issuesShown): they are named by
+// something else, which may be in another repository.
 func (e *env) visibleIssues(ctx context.Context, issueIDs []int64) ([]Issue, error) {
 	var out []Issue
 	for _, id := range issueIDs {
 		rows, err := queryAll(ctx, e.db, func(rows *sql.Rows) (issueRow, error) { return scanIssue(rows.Scan) },
-			`SELECT `+issueColumns+` `+issueFrom+` WHERE `+orgproj.RepoVisible+` AND i.id = ?`, orgproj.AccessKey(ctx, e.v), id)
+			`SELECT `+issueColumns+` `+issueFrom+` WHERE `+orgproj.RepoVisible+` AND `+issuesShown(ctx, e.v)+` AND i.id = ?`, orgproj.AccessKey(ctx, e.v), id)
 		if err != nil {
 			return nil, err
 		}

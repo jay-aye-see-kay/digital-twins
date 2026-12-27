@@ -272,6 +272,10 @@ func (t issueTypeResolver) Issues(ctx context.Context, obj *model.IssueType, aft
 	if _, err := t.r.repoByNode(ctx, repositoryID, repoID); err != nil {
 		return nil, fail(err, fmt.Sprintf("Could not resolve to a Repository with the global id of '%s'.", repositoryID))
 	}
+	// The type may have been reached from a public repository, and this one be private.
+	if err := t.r.requirePermissions(ctx, repoID, needIssues); err != nil {
+		return nil, err
+	}
 	a := newIssueListArgs(first, last, after, before, labels, states, orderBy, filterBy)
 	return t.r.issueConnection(ctx, "IssueType.issues", prproj.IssueScope{RepoID: repoID}, a, func(q *prproj.PullQuery) { q.TypeID = typeID })
 }

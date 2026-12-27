@@ -143,6 +143,10 @@ func rejections4() []rejection {
 			pr.Close()
 			pr.By("alice").DeleteHeadBranch()
 		}, "bob", prdomain.PRReopened{Repo: "acme/api", Number: 1}, eventlog.ErrNotAllowed},
+		{"reopening one whose head reached its base while it was closed", func(w *story.World) {
+			w.Repo("acme/api").PR(1).By("bob").Close()
+			w.Do("alice", prdomain.BranchesMerged{Repo: "acme/api", Base: "main", Head: "feature"})
+		}, "bob", prdomain.PRReopened{Repo: "acme/api", Number: 1}, eventlog.ErrInvalid},
 		{"merging without write", nil, "carol", prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: gitmodel.Squash}, eventlog.ErrNotAllowed},
 		{"merging by an unknown method", nil, "alice", prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: "fast-forward"}, eventlog.ErrInvalid},
 		{"merging a draft", func(w *story.World) { w.Repo("acme/api").PR(1).By("bob").ConvertToDraft() }, "alice", prdomain.PRMerged{Repo: "acme/api", Number: 1, Method: gitmodel.Squash}, eventlog.ErrNotAllowed},

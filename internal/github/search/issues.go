@@ -48,7 +48,10 @@ type Issues struct {
 	in      []string
 	// Scopes are the repo:, org: and user: qualifiers, any of which an
 	// issue's repository must meet.
-	Scopes             []Scope
+	Scopes []Scope
+	// Facets says that a pull request is found as an issue, as over REST
+	// (prproj.SearchAs).
+	Facets             bool
 	filters            []func(prproj.SearchIssue) bool
 	statusFilters      []issueStatusFilter
 	usesReviewRequests bool // whether the projection needs to read current review requests
@@ -270,7 +273,7 @@ func hasFold(list []string, name string) bool {
 // other predicates match, so an unmodelled rollup outside the search
 // cannot fail the query.
 func (is *Issues) Find(ctx context.Context, r *prproj.Reader, v prproj.Viewer) ([]prproj.SearchIssue, error) {
-	all, err := r.SearchableIssues(ctx, v, is.usesReviewRequests)
+	all, err := r.SearchableIssues(ctx, v, prproj.SearchAs{Facets: is.Facets, ReviewRequests: is.usesReviewRequests})
 	if err != nil {
 		return nil, fmt.Errorf("read search candidates: %w", err)
 	}

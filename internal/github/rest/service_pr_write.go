@@ -133,7 +133,7 @@ func (x *exchange) pullUpdateRefusal(out pullwrite.UpdateOutcome) error {
 	case pullwrite.UpdateReopenRefused:
 		rf = refusals{
 			notAllowed: x.unrecorded("reopening a pull request it can't reopen (merged, its head or base branch gone, or by someone who may not)"),
-			invalid:    x.unrecorded("reopening a pull request it refuses"),
+			invalid:    x.unrecorded(pullwrite.ReopenInvalid),
 			reference:  x.unrecorded("reopening a pull request whose head branch is missing"),
 			exists:     x.unrecorded("reopening a pull request another open one duplicates"),
 		}
