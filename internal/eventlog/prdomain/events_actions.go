@@ -45,7 +45,7 @@ const (
 )
 
 func actionsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}, WorkflowDispatched{}, RepositoryDispatched{}, WorkflowScheduleDue{}, WorkflowSchedulesLeftOut{}}
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}, WorkflowDispatched{}, RepositoryDispatched{}, WorkflowScheduleDue{}, WorkflowSchedulesLeftOut{}, WorkflowRunsDue{}}
 }
 
 // Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
@@ -338,6 +338,7 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 	cs.workflowRuns[run] = suite
 	if !d.isStarting(ev) { // which is another than one that is missing for the same event
 		rs.told(p)
+		d.toldHeld(rs, p)
 	}
 	d.running = append(d.running, runningRun{rs, suite})
 	d.runComes(rs, suite, ev.At)

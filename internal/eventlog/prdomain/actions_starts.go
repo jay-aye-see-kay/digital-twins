@@ -207,6 +207,9 @@ func (d *Domain) startRuns(ev eventlog.Event, was runsBefore) {
 	} else {
 		d.starting = nil
 	}
+	if p, ok := ev.Payload.(WorkflowRunsDue); ok {
+		d.release(ev, p)
+	}
 	triggers := slices.Concat(d.pushTriggers(ev, was), d.pullTriggers(ev, was), d.groupTriggers(was), d.dispatchTriggers(ev), d.scheduleTriggers(ev), d.otherTriggers(ev, was))
 	for _, t := range triggers {
 		d.start(ev, t)
@@ -238,6 +241,10 @@ func (d *Domain) start(ev eventlog.Event, t trigger) {
 		}
 		if wf := t.rs.checks().workflow(at.path); wf != nil && wf.disabled {
 			continue // "A disabled workflow does not respond to its triggers."
+		}
+		if d.holds(t) {
+			d.hold(ev, t, at)
+			continue
 		}
 		d.startFile(ev, t, at)
 	}

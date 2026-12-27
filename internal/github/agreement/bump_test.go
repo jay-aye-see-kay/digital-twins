@@ -701,6 +701,9 @@ func actionsBumpCases() []bumpCase {
 			return fmt.Sprintf(`{"actor":"github-actions[bot]","type":"workflow_schedules_left_out","payload":{"until":%[1]q,"schedules":[{"repo":"acme/api","path":".github/workflows/often.yml","cron":"*/30 * * * *","from":%[1]q}]}}`, until)
 		}, want: nothing},
 		{name: "and deleted, as a template would give it on", typ: "file_deleted", event: fixed(`{"actor":"owen","type":"file_deleted","payload":{"repo":"acme/api","branch":"main","path":".github/workflows/often.yml","message":"Often no more","sha":"afb7c7e70704c945a145f0d58c0bfef44465e537"}}`), want: nothing},
+		{name: "the runs of a push held back", typ: "file_committed", setup: `{"actor":"twin","type":"consistency_set","payload":{"workflow_run_delay":60}}`, event: fixed(`{"actor":"owen","type":"file_committed","payload":{"repo":"acme/api","branch":"main","path":".github/workflows/held.yml","message":"Held","content_base64":"b246IHB1c2gKam9iczoge2E6IHtydW5zLW9uOiB1YnVudHUtbGF0ZXN0LCBzdGVwczogW3tydW46IGF9XX19Cg=="}}`), want: nothing},
+		{name: "and due", typ: "workflow_runs_due", wait: time.Minute, want: nothing},
+		{name: "and not held any more", typ: "consistency_set", event: fixed(`{"actor":"twin","type":"consistency_set","payload":{"workflow_run_delay":0}}`), want: nothing},
 	}
 }
 

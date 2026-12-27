@@ -143,6 +143,7 @@ flowchart LR
 | `workflow_artifact_deleted` (`artifact`) | the same | One of its [artifacts](#artifacts) deleted |
 | `workflow_run_deleted` (`run`), `workflow_disabled`, `workflow_enabled` (`path`) | the same | As named |
 | `workflow_schedule_due` (`path`, `cron`, `timezone`), `workflow_schedules_left_out` (`until`, `schedules`) | `github-actions[bot]`, by the clock alone | A [schedule](#schedules)'s time; the run follows |
+| `workflow_runs_due` (`of`) | the same | The runs of an earlier event, [held back](consistency.md#workflow-runs), follow |
 | `workflow_dispatched` (`path`, `ref`, `inputs`, `return_run_details`) | the same, or a job with its token | [Run this workflow](#dispatches); the run follows |
 | `repository_dispatched` (`event_type`, `client_payload`) | A user with write, or an App or a job's token with `contents: write` | [An event of their own](#dispatches); the runs of the workflows that are for it follow |
 
@@ -173,7 +174,7 @@ flowchart LR
 
 ### Derived state
 
-**Jobs**, after every event of a run: a job whose needs have all completed is made then, queued if its `when` or [`if`](#conditions-a-plan-has-no-word-for) holds, else skipped, and what needs it is asked in turn. Before that it doesn't exist (O: made in the second its last need completed, or the next). Several at once are made in the plan's order (twin), in the second of what brought them on; the delay GitHub takes would be a [consistency setting](consistency.md). They come before [a merge](event-log.md#an-event-the-twin-makes) the same event allows (twin).
+**Jobs**, after every event of a run: a job whose needs have all completed is made then, queued if its `when` or [`if`](#conditions-a-plan-has-no-word-for) holds, else skipped, and what needs it is asked in turn. Before that it doesn't exist (O: made in the second its last need completed, or the next). Several at once are made in the plan's order (twin), in the second of what brought them on; the first ones can come later than their event, by [`workflow_run_delay`](consistency.md#workflow-runs). They come before [a merge](event-log.md#an-event-the-twin-makes) the same event allows (twin).
 
 | `when` | The job runs if |
 | --- | --- |

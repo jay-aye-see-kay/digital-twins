@@ -100,6 +100,11 @@ type Settings struct {
 	// captured), because the order of those times is GitHub's in every
 	// recording. 0 makes them all created_at.
 	RepoSetupDelay int `json:"repo_setup_delay"`
+	// WorkflowRunDelay is how many seconds after a push, or whatever else starts
+	// them, the runs of workflow files come, with their checks (card 346): until
+	// then there are none. Fixed in the tick that starts them. A dispatch's and a
+	// schedule's come at once. 0 is at once.
+	WorkflowRunDelay int `json:"workflow_run_delay"`
 }
 
 // Default is the settings of a world nobody has set any of.
@@ -125,6 +130,8 @@ type ConsistencySet struct {
 	EventsDelay *int `json:"events_delay,omitempty"`
 	// RepoSetupDelay is Settings'.
 	RepoSetupDelay *int `json:"repo_setup_delay,omitempty"`
+	// WorkflowRunDelay is Settings'.
+	WorkflowRunDelay *int `json:"workflow_run_delay,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -155,6 +162,7 @@ func (c ConsistencySet) fields(s *Settings) []struct {
 		{"webhook_delay", c.WebhookDelay, &s.WebhookDelay},
 		{"events_delay", c.EventsDelay, &s.EventsDelay},
 		{"repo_setup_delay", c.RepoSetupDelay, &s.RepoSetupDelay},
+		{"workflow_run_delay", c.WorkflowRunDelay, &s.WorkflowRunDelay},
 	}
 }
 
@@ -189,13 +197,13 @@ func (c ConsistencySet) Validate() error {
 		}
 	}
 	if !given {
-		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache, webhook_delay, events_delay, repo_setup_delay and issue_lists_exclude_pulls", eventlog.ErrInvalid)
+		return fmt.Errorf("%w: consistency_set: give at least one of updated_at_delay, mergeable_delay, mergeable_push_delay, push_visibility_delay, search_delay, anonymous_cache, webhook_delay, events_delay, repo_setup_delay, workflow_run_delay and issue_lists_exclude_pulls", eventlog.ErrInvalid)
 	}
 	return nil
 }
 
 // Domain implements eventlog.Domain. A setting depends on nothing, so it
-// keeps no state, but tells the organisation domain the one its rules turn on.
+// keeps no state, but tells the organisation domain those that rules turn on.
 type Domain struct{ org *orgdomain.Domain }
 
 var _ eventlog.Domain = Domain{}
@@ -219,7 +227,11 @@ func (Domain) Check(ev eventlog.Event) error {
 
 // Apply implements eventlog.Domain.
 func (d Domain) Apply(ev eventlog.Event) {
-	if p, ok := ev.Payload.(ConsistencySet); ok && p.RepoSetupDelay != nil {
+	p, ok := ev.Payload.(ConsistencySet)
+	if ok && p.RepoSetupDelay != nil {
 		d.org.SetSetupDelay(time.Duration(*p.RepoSetupDelay) * time.Second)
+	}
+	if ok && p.WorkflowRunDelay != nil {
+		d.org.SetRunDelay(time.Duration(*p.WorkflowRunDelay) * time.Second)
 	}
 }

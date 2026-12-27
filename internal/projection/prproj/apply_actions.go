@@ -44,6 +44,7 @@ func actionsFeature() feature {
 			prdomain.TypeWorkflowSchedulesLeftOut: handle(func(context.Context, *sql.Tx, eventlog.Event, prdomain.WorkflowSchedulesLeftOut) error {
 				return nil
 			}),
+			prdomain.TypeWorkflowRunsDue: handle(func(context.Context, *sql.Tx, eventlog.Event, prdomain.WorkflowRunsDue) error { return nil }),
 			prdomain.TypeWorkflowDisabled: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.WorkflowDisabled) error {
 				return switchWorkflow(ctx, tx, ev, p.Repo, p.Path, prdomain.WorkflowDisabledManually)
 			}),
@@ -61,6 +62,7 @@ func actionsFeature() feature {
 			prdomain.TypeRepositoryDispatched:       none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowScheduleDue:        none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowSchedulesLeftOut:   none(projection.Believed, "the twin's own, which changes nothing that GitHub shows"),
+			prdomain.TypeWorkflowRunsDue:            none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeWorkflowDisabled:           none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
 			prdomain.TypeWorkflowEnabled:            none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
 		},

@@ -14,6 +14,7 @@ import (
 // and use its read methods.
 type Domain struct {
 	setupDelay    time.Duration // SetSetupDelay
+	runDelay      time.Duration // SetRunDelay
 	users         map[string]*user
 	orgs          map[string]*org
 	repos         map[string]*repo // by lowercase "owner/name"
@@ -255,6 +256,13 @@ const SetupTime = 2 * time.Second
 // each repository made from now on, SetupTime until it is called. The
 // consistency domain calls it (repo_setup_delay, docs/consistency.md).
 func (d *Domain) SetSetupDelay(delay time.Duration) { d.setupDelay = delay }
+
+// SetRunDelay sets how long after an event the workflow runs come that it starts, from the next
+// event on. The consistency domain calls it (workflow_run_delay).
+func (d *Domain) SetRunDelay(delay time.Duration) { d.runDelay = delay }
+
+// RunDelay is how long after an event the workflow runs come that it starts.
+func (d *Domain) RunDelay() time.Duration { return d.runDelay }
 
 type installation struct {
 	id          int64  // the sequence of its app_installed

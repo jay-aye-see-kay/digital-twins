@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -518,7 +519,8 @@ func tellDispatches(w *story.World, acme *story.Org) {
 	w.Do("alice", prdomain.RepositoryDispatched{Repo: "acme/by-hand", Type: "nightly", ClientPayload: []byte(`{"deep":{"n":1}}`)})
 }
 
-// tellSchedules has a schedule come due once, after what a clock moved past is left out.
+// tellSchedules has a schedule come due once, after what a clock moved past is left out, and the
+// runs of a push come late.
 func tellSchedules(w *story.World, acme *story.Org) {
 	acme.Repo("nightly").AutoInit()
 	w.Wait(orgdomain.SetupTime)
@@ -531,4 +533,9 @@ func tellSchedules(w *story.World, acme *story.Org) {
 	w.Do(orgdomain.ActionsBot, prdomain.WorkflowSchedulesLeftOut{Until: until, Schedules: []prdomain.LeftOutSchedule{{WorkflowScheduleDue: due, From: from}}})
 	w.At(until.Add(5*time.Minute)).Do(orgdomain.ActionsBot, due)
 	w.Do("alice", prdomain.WorkflowDisabled{Repo: "acme/nightly", Path: path})
+	late, none := 10, 0
+	w.Do(orgdomain.HarnessActor, consistdomain.ConsistencySet{WorkflowRunDelay: &late})
+	repo.Branch("main").Push(story.Commit("Add CI").File(".github/workflows/ci.yml", "on: push\njobs: {build: {runs-on: x, steps: [{run: make}]}}\n"))
+	w.Wait(10 * time.Second)
+	w.Do(orgdomain.HarnessActor, consistdomain.ConsistencySet{WorkflowRunDelay: &none})
 }
