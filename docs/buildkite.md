@@ -271,7 +271,7 @@ A job that waits is `blocked` if a block it waits for isn't opened, or an input 
 **In REST**
 
 - **A command's job** has every field of the pages' examples that isn't about parallel jobs or a matrix, and those as null. Its `scheduled_at` is that of the job that uploaded it, or that it is a retry of [B30]. `agent` is null until a job is taken. Then it is the agent, in the fields of the page's example, or left out if the harness took the job and named none.
-- **A block's or an input's** has the fields of the example of an unblocked one [B3], and **a wait's**, which no page shows, its ID, key, type and state. Both have no `web_url`.
+- **A block's or an input's** has the fields of the example of an unblocked one [B3], and **a wait's**, which no page shows, its ID, key, type and state. Both have no `web_url`. `unblock_url` is the address to [unblock](#unblocking) it at, on the twin, as the page's sentence has it. The page's example has the job's own page there (believed, K71).
 - **The pipeline in a build** has the fields of the list's example, without its steps.
 - **The lists of builds** are the newest first. `branch` takes `*`, `branch`, `commit` and `state` take `[]`, a part of a second in a time counts, and `state` asks for the build's own state: one that is blocked is `blocked`, not what is shown of it (believed, K36). A state, a time or a flag that can't be is a 501, as no page says. How deep is too deep for the page's 400 isn't given, so it isn't answered.
 - **A build's jobs** have a cursor, in the build's order (believed). Steps that are uploaded between two pages show up in the pages after them, and nothing is shown twice. A state, a `per_page` or a cursor that can't be is a 400, in the twin's words.
@@ -628,7 +628,7 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 - **A query is read as sent** (`x.query`), once it is known to be one: what can't be read, such as `branch=100%`, and a name that no page has for the operation are a 501 before a method runs (twin, K39). The names are the description's, and `x.page` and `x.link` do the lists that have pages.
 - **A path is taken as asked**: an empty segment is a 404, not a redirect to the path without it (believed).
 - **A write reads its body with `x.body`** ([below](#a-requests-body)) and appends one event as the token's user, with `s.append`. The domain alone judges it, by the rules a seed is held to, and `write.go` answers [its refusal](server.md#refusals): a kind of the domain's by its row in `answers`, or in `answersOf` where one operation's differs, and what is wrong with fields as the body's faults are. `s.appendUnless` tells what only the request says together with it, and `s.stands` asks before the body is read, as unblocking does.
-- **Addresses** of the API are at the origin the request reached, or `-api-url`, so that a client that follows one comes back. Those of Buildkite's own pages stay `https://buildkite.com`.
+- **Addresses** of the API are at the origin the request reached, or `-api-url`, so that a client that follows one comes back. Those of Buildkite's own pages stay `https://buildkite.com`: `TestAddressesStayOnTheTwin`, which `github-twin` and `npm-twin` have too, says which may lead out.
 - **Dates** have milliseconds, always `.000`, but in the access token's body, whose example has none (P).
 - **CORS**: the two headers the overview gives are on every answer. It writes the first as `Access-Controller-Allow-Origin`, taken as a slip for `Access-Control-` (believed).
 
@@ -1119,6 +1119,7 @@ In this order, each a slice with a design section of its own first:
 | K68 | A job that could be run and has to wait again, as an upload puts a wait before it or what it waits for is retried: is `job.scheduled` sent again once it can? And what is sent of one that an upload with `replace` takes away after it was announced? | P: "in a scheduled state and is waiting to run on an agent" [B20], and nothing of either | Capture, `hook`. Withheld; nothing, so it was announced, never ends, and is a 404 over REST |
 | K69 | Which agent gets a job that is retried, if its queue's affinity and the agents' priorities differ? | P: priority is "the primary factor in job assignment", and a retry goes to "the agent that has most recently finished a job" or, if the queue says so, to "any agent which is different" [B35] | Capture, `agent-token`. A different one first, then priority, then who finished last |
 | K70 | Which addresses take a build's ID where the pages have its number? | P: those of builds and artifacts require the number [B2] [B46], and the jobs' page says neither [B3]. `bk build download` asks for each job's log by the build's ID | Capture, `owner-token`. A job's log alone |
+| K71 | What is a block's `unblock_url`? | P: "the `unblock_url` property points to this endpoint", which is `PUT …/jobs/{job.id}/unblock`; but the example under it is `https://buildkite.com/my-great-org/my-pipeline/builds/1#{job.id}` [B3] | Capture, `owner-token`. The endpoint, by the build's address, as `log_url` |
 
 ## Sources
 

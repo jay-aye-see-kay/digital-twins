@@ -186,7 +186,7 @@ func (h pipedFixture) shows(build map[string]any) {
 	wantFields(t, lint, map[string]any{"name": nil, "step_key": nil, "exit_status": 3.0, "soft_failed": true, "agent_query_rules": []any{"queue=big"}})
 	wantFields(t, slow, map[string]any{"broken_reason": "Too slow", "agent": nil, "finished_at": nil, "cluster_queue_id": nil})
 	wantFields(t, wait, map[string]any{"type": "waiter", "state": "passed", "web_url": nil})
-	wantFields(t, gate, map[string]any{"type": "manual", "label": "Deploy?", "step_key": "gate", "unblockable": true, "unblock_url": web + "#" + fmt.Sprint(gate["id"])})
+	wantFields(t, gate, map[string]any{"type": "manual", "label": "Deploy?", "step_key": "gate", "unblockable": true, "unblock_url": api + "/jobs/" + fmt.Sprint(gate["id"]) + "/unblock"})
 	wantFields(t, deploy, map[string]any{"runnable_at": nil, "started_at": nil, "exit_status": nil, "agent": nil})
 
 	// A job alone, by either address, is the build's.
