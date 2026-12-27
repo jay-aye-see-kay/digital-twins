@@ -136,13 +136,23 @@ func CredentialFrom(ctx context.Context) Credential {
 // and M2). A read as anyone else (another viewer, or a bot known by login
 // only) reads as that login.
 func AccessKey(ctx context.Context, v Viewer) string {
-	if c := CredentialFrom(ctx); c.Installation != nil && key(string(c.Viewer)) == key(string(v)) {
-		if c.Installation.Token == "" {
-			return "installation " + strconv.FormatInt(c.Installation.Installation, 10)
+	if g := GrantOf(ctx, v); g != nil {
+		if g.Token == "" {
+			return "installation " + strconv.FormatInt(g.Installation, 10)
 		}
-		return "token " + c.Installation.Token
+		return "token " + g.Token
 	}
 	return key(string(v))
+}
+
+// GrantOf is the grant of the installation token that a read as the viewer is made with,
+// nil for a read as anyone else. AccessKey says which repositories it reaches; what it may
+// read of a private one is its permissions' to say.
+func GrantOf(ctx context.Context, v Viewer) *Grant {
+	if c := CredentialFrom(ctx); c.Installation != nil && key(string(c.Viewer)) == key(string(v)) {
+		return c.Installation
+	}
+	return nil
 }
 
 // ViewerForToken is who a bearer token acts as: the holder's login, as the

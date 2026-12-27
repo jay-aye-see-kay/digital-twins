@@ -32,20 +32,23 @@ const (
 	permPulls    = "pull_requests"
 	// permContents is the permission a repository's git data asks for (card 328).
 	permContents = "contents"
+	// permQueues is the merge queues permission (card 349).
+	permQueues = "merge_queues"
 	// permChecks is the checks permission (cards 142 and 143).
 	permChecks = "checks"
 )
 
 // The permission sets fields and types need.
 var (
-	needMembers        = auth.Permissions{{permMembers: levelRead}}                         //nolint:gochecknoglobals // a constant set
-	needPulls          = auth.Permissions{{permPulls: levelRead}}                           //nolint:gochecknoglobals // a constant set
-	needIssuesOrPulls  = auth.Permissions{{permIssues: levelRead}, {permPulls: levelRead}}  //nolint:gochecknoglobals // a constant set
-	needIssues         = auth.Permissions{{permIssues: levelRead}}                          //nolint:gochecknoglobals // a constant set (card 092)
-	needAdministration = auth.Permissions{{"administration": levelRead}}                    //nolint:gochecknoglobals // a constant set (card 085)
-	needStatuses       = auth.Permissions{{permStatuses: levelRead}}                        //nolint:gochecknoglobals // a constant set (card 139)
-	needChecks         = auth.Permissions{{permChecks: levelRead}}                          //nolint:gochecknoglobals // a constant set (card 142)
-	needRollup         = auth.Permissions{{permChecks: levelRead, permStatuses: levelRead}} //nolint:gochecknoglobals // a constant set (card 142)
+	needMembers        = auth.Permissions{{permMembers: levelRead}}                                                   //nolint:gochecknoglobals // a constant set
+	needPulls          = auth.Permissions{{permPulls: levelRead}}                                                     //nolint:gochecknoglobals // a constant set
+	needIssuesOrPulls  = auth.Permissions{{permIssues: levelRead}, {permPulls: levelRead}}                            //nolint:gochecknoglobals // a constant set
+	needIssues         = auth.Permissions{{permIssues: levelRead}}                                                    //nolint:gochecknoglobals // a constant set (card 092)
+	needAdministration = auth.Permissions{{"administration": levelRead}}                                              //nolint:gochecknoglobals // a constant set (card 085)
+	needStatuses       = auth.Permissions{{permStatuses: levelRead}}                                                  //nolint:gochecknoglobals // a constant set (card 139)
+	needChecks         = auth.Permissions{{permChecks: levelRead}}                                                    //nolint:gochecknoglobals // a constant set (card 142)
+	needQueue          = auth.Permissions{{permQueues: levelRead}, {permPulls: levelRead}, {permContents: levelRead}} //nolint:gochecknoglobals // a constant set (card 349)
+	needRollup         = auth.Permissions{{permChecks: levelRead, permStatuses: levelRead}}                           //nolint:gochecknoglobals // a constant set (card 142)
 )
 
 // fieldPermissions describes ordinary permission gates, where any one set will
@@ -87,6 +90,9 @@ func fieldPermissions(coord string) auth.Permissions {
 	// empty connection, as REST's protection reads (believed).
 	case "Ref.branchProtectionRule", "Repository.branchProtectionRules":
 		return needAdministration
+	// Card 349: a branch's merge queue, asked before a null says that it has none.
+	case "Repository.mergeQueue":
+		return needQueue
 	}
 	if contentsField(coord) {
 		return needContents
@@ -154,6 +160,11 @@ func typePermissions(typeName string) auth.Permissions {
 		return needIssues
 	case typeName == "Milestone", typeName == "MilestoneConnection", typeName == "MilestoneEdge":
 		return needIssuesOrPulls
+	// Card 349: a merge queue and what is in it, which are pull requests to be merged into
+	// a branch. Any permission that shows those will do, or the one for queues (believed:
+	// no page says what asks for that one). A ruleset's parameters are no queue.
+	case typeName == "MergeQueue", typeName == "MergeQueueConfiguration", strings.HasPrefix(typeName, "MergeQueueEntry"):
+		return needQueue
 	case contentsType(typeName):
 		return needContents
 	}

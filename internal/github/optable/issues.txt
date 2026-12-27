@@ -21,11 +21,12 @@ reactions/list-for-issue-comment | ""   | -    | issues=read or public
 # Scopes (issues-rest 340 to 344 and 666 to 670, both versions): the issue
 # search sends "" on its 200 and repo on a missing q's 422, the label search
 # repo on both its 200 and its 422. No 404 was captured.
-# Permissions: believed: GitHub's "Permissions required for GitHub Apps" gives
-# search no permission, and an installation's results hold only what its token
-# reaches (the read is as the token).
+# Permissions: documented (each page read 2026-12-27): the issue search "does not require
+# any permissions", and the label search takes "Metadata" (read). What an installation
+# finds is only what its token reaches (the read is as the token) and, of a private
+# repository's issues and pull requests, what its permissions show (card 349, believed).
 search/issues-and-pull-requests | ""   | - | permissionless
-search/labels                   | repo | - | permissionless
+search/labels                   | repo | - | metadata=read
 
 # Issue lists (card 093): the viewer's issues across repositories, and an
 # organisation's

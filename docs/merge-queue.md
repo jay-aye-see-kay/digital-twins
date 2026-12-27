@@ -238,7 +238,7 @@ There is no operation for a queue (D spec). It shows in the ruleset's rule and `
 
 | Field | Value |
 | --- | --- |
-| `Repository.mergeQueue(branch:)`, `PullRequest.mergeQueue` | The branch's, the default branch's without an argument (D schema); null without one. Every reader's (I) |
+| `Repository.mergeQueue(branch:)`, `PullRequest.mergeQueue` | The branch's, the default branch's without an argument (D schema); null without one. Every reader's (I), but an App's token needs one of `merge_queues`, `pull_requests` and `contents` for a private repository's, as a queue is of its pull requests and branches (believed: no page says what asks for the first) |
 | `isMergeQueueEnabled`, `isInMergeQueue` | Whether the base has a queue; whether this is in it |
 | `configuration` | The rule's parameters |
 | `entries` | By position |

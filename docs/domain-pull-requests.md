@@ -179,6 +179,7 @@ When a merged pull request's head branch is deleted (`head_ref_deleted`, however
 - **Which commit** (`merge_commit_sha`, `mergeCommit`, the `MergedEvent`'s) is the first on the base, along first parents, that has the head: the merge commit that brought it, or the head itself where the base was moved forward to it (believed, P31).
 - **It is a merged pull request like any other** from there: its commits, files and counts are those it had, it has `merged` and `closed` on its timeline, its `updatedAt` moves, it can't be reopened or merged, and pushing the base back changes nothing. Its webhook is `closed`, its workflows on `closed` run, and it leaves [a merge queue](merge-queue.md#what-takes-an-entry-out) as already merged.
 - **Its head branch stays**, whatever `delete_branch_on_merge` says (believed, P31). Deleting it by hand [retargets](#retargets) what is based on it.
+- **One that was closed stays closed**, and isn't reopened once its base has its head: there are no commits between them, which is refused by name as it is of a new pull request (believed, P31). With a new commit it can be.
 - **Reverting it** (`revertPullRequest`) is refused by name, as its merge commit may have brought more than its own changes.
 
 ## Pull requests from forks
@@ -810,4 +811,4 @@ Settled by captures, so not listed: P2 (reactions), P16 (changed files), and the
 - P28. What turning off Allow auto-merge or the merge method does to those waiting, and what the enabler losing write does.
 - P29. The reason for a new base by someone without write, which GitHub's docs say disables it. Does taking the rule away, or a new base without one, merge at once?
 - P30. Can an App enable or disable it, with which permissions, and who is then the merger? The schema's `enabler` is a `User`.
-- P31. [Merged another way](#merged-another-way): `merged_by`, `merge_commit_sha` and the `MergedEvent`'s commit and actor after a push of the head itself, of a merge commit with more commits after it, and of another pull request on top; whether `delete_branch_on_merge` deletes its head; the order of the webhooks; and what becomes of an open pull request whose head is pushed back to its base.
+- P31. [Merged another way](#merged-another-way): `merged_by`, `merge_commit_sha` and the `MergedEvent`'s commit and actor after a push of the head itself, of a merge commit with more commits after it, and of another pull request on top; whether `delete_branch_on_merge` deletes its head; the order of the webhooks; what becomes of an open pull request whose head is pushed back to its base; and what answers the reopening of a closed one whose head its base has.

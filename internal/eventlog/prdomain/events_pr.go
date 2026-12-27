@@ -105,18 +105,27 @@ func (p PROpened) check(d *Domain, ev eventlog.Event) error {
 	if !ok {
 		return fmt.Errorf("%w: head branch %q in %s", eventlog.ErrReference, p.Head, p.headRepo())
 	}
-	// Both histories, as the base has them once it fetches the head.
-	both := gitmodel.NewStore()
-	both.Fetch(g, base.SHA)
-	both.Fetch(headGit, head.SHA)
-	if mb, _ := both.MergeBase(base.SHA, head.SHA); len(both.Between(mb, head.SHA)) == 0 {
-		return fmt.Errorf("%w: no commits between %s and %s", eventlog.ErrInvalid, p.Base, p.Head)
+	both, err := commitsBetween(g, headGit, p.Base, p.Head, base.SHA, head.SHA)
+	if err != nil {
+		return err
 	}
 	if err := a.rs.checkNoOpenPull(p.Base, p.Head, headID, 0); err != nil {
 		return err
 	}
 	_, err = d.openingOwners(ev, a.rs, both, p, head.SHA)
 	return err
+}
+
+// commitsBetween refuses a pull request whose head has nothing that its base hasn't, to be
+// opened or reopened. It gives both histories, as the base has them once it fetches the head.
+func commitsBetween(baseGit, headGit *gitmodel.Store, base, head, baseSHA, headSHA string) (*gitmodel.Store, error) {
+	both := gitmodel.NewStore()
+	both.Fetch(baseGit, baseSHA)
+	both.Fetch(headGit, headSHA)
+	if mb, _ := both.MergeBase(baseSHA, headSHA); len(both.Between(mb, headSHA)) == 0 {
+		return nil, fmt.Errorf("%w: no commits between %s and %s", eventlog.ErrInvalid, base, head)
+	}
+	return both, nil
 }
 
 // headRepo is the repository the head branch is in.
@@ -357,15 +366,26 @@ func (p PRReopened) check(d *Domain, ev eventlog.Event) error {
 	// A closed pull request keeps its base's name when that branch is
 	// deleted (card 133c); with no base to follow it can't be reopened
 	// (believed, unrecorded).
-	if _, ok := d.git(a.rs).Tip(pr.base); !ok {
+	base, ok := d.git(a.rs).Tip(pr.base)
+	if !ok {
 		return fmt.Errorf("%w: #%d's base branch %q was deleted", eventlog.ErrNotAllowed, p.Number, pr.base)
 	}
-	if _, ok := d.headState(pr); pr.cross() && !ok {
+	headRepo, ok := d.headState(pr)
+	if pr.cross() && !ok {
 		return fmt.Errorf("%w: #%d's head repository %s was deleted", eventlog.ErrNotAllowed, p.Number, pr.headRepo)
 	}
 	head, ok := d.liveHead(a.rs, pr)
 	if !ok {
 		return fmt.Errorf("%w: head branch %q in %s", eventlog.ErrReference, pr.head, p.Repo)
+	}
+	headGit := d.git(a.rs)
+	if pr.cross() {
+		headGit = d.git(headRepo)
+	}
+	// One whose commits its base took in while it was closed would be open with nothing to
+	// merge (docs/domain-pull-requests.md#merged-another-way).
+	if _, err := commitsBetween(d.git(a.rs), headGit, pr.base, pr.head, base.SHA, head.SHA); err != nil {
+		return err
 	}
 	if err := a.rs.checkNoOpenPull(pr.base, pr.head, pr.headRepoID, p.Number); err != nil || pr.draft {
 		return err

@@ -133,7 +133,7 @@ func (r *Reader) UserIssueComments(ctx context.Context, v Viewer, login string, 
 		return projection.Paged[IssueComment]{}, err
 	}
 	type row struct{ id, repo int64 }
-	conds := []string{orgproj.RepoVisible, `c.author_id IN (SELECT id FROM actors WHERE login_key = ?)`}
+	conds := []string{orgproj.RepoVisible, issueFacetsShown(ctx, v), `c.author_id IN (SELECT id FROM actors WHERE login_key = ?)`}
 	args := []any{orgproj.AccessKey(ctx, v), key(login)}
 	if q.Since != nil {
 		conds, args = append(conds, `c.updated_at >= ?`), append(args, q.sinceArg())

@@ -28,6 +28,10 @@ func sayMissing(h http.Header, runs []prdomain.NotStarted) {
 			named = append(named, fmt.Sprintf("%d more", len(runs)-i))
 			break
 		}
+		if n.Path == "" { // which the token may not read (prproj's missingShown)
+			named = append(named, fmt.Sprintf("a workflow's for %s at %s", n.Event, n.SHA))
+			continue
+		}
 		path := (&url.URL{Path: n.Path}).EscapedPath() // a file may be called anything
 		named = append(named, fmt.Sprintf("%s for %s at %s", path, n.Event, n.SHA))
 	}

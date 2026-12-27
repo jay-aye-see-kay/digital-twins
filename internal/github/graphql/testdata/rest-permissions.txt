@@ -42,7 +42,6 @@ Submodule*                               | repos/get-content                    
 ReviewDismissedEvent.pullRequestCommit   | pulls/list-commits                      |
 *Event.*Commit                           | git/get-commit                          |
 *Event.commit                            | git/get-commit                          |
-MergeQueueEntry.*Commit                  | git/get-commit                          |
 # A ref's name, where REST gives it as default_branch, and in a pull request.
 Repository.defaultBranchRef              | repos/get                               |
 Ref.associatedPullRequests               | pulls/list                              |
@@ -102,7 +101,6 @@ UserContentEdit.*                        | -                                    
 Repository.pullRequest                   | pulls/get                               |
 Repository.pullRequests                  | pulls/list                              |
 User.pullRequests                        | pulls/list                              |
-MergeQueueEntry.pullRequest              | pulls/get                               |
 PullRequest*                             | pulls/get                               |
 ReviewRequest                            | pulls/list-requested-reviewers          |
 ReviewRequestConnection                  | pulls/list-requested-reviewers          |
@@ -112,7 +110,7 @@ ReviewRequestEdge                        | pulls/list-requested-reviewers       
 *Event.*                                 | -                                       | In a timeline, which has asked: node(id:) finds only a merge queue's, and asks for pull_requests (queueEventNode)
 
 # Merge queues
-Repository.mergeQueue                    | -                                       | An App has a permission for queues, merge_queues, and no page says what asks for it
+Repository.mergeQueue                    | -                                       | An App has a permission for queues, merge_queues, and no page says what asks for it: that one, pull_requests or contents
 MergeQueue*                              | -                                       | The same; a pull request in one asks for pull_requests
 
 # Checks, statuses and Actions

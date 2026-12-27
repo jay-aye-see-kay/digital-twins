@@ -58,6 +58,9 @@ type UpdateOutcome struct {
 	Facet       int
 }
 
+// ReopenInvalid is why a reopening is invalid: an open pull request isn't asked to reopen.
+const ReopenInvalid = "reopening a pull request with no commits between its branches"
+
 // Update updates p, a pull request the viewer has read, as ask says: every way of
 // changing its title, body, base or state is this command (REST's pulls/update and
 // issues/update, GraphQL's updatePullRequest, closePullRequest and reopenPullRequest).

@@ -67,6 +67,8 @@ Read this before trusting a green commit in a twin whose repositories have workf
 - **REST**: `X-Twin-Missing-Runs: .github/workflows/ci.yml for pull_request at 9f3c…; see GET /_twin/actions`, ten runs at most by name and then how many more. It is on a commit's check runs, check suites, statuses and combined status, a suite and its runs, and a pull request by its number.
 - **GraphQL**: `"extensions": {"twin": {"missing_runs": [{"repo", "path", "event", "sha", "reasons"}], "see": "GET /_twin/actions"}}`, where `statusCheckRollup`, `checkSuites`, a commit's `status`, a merge queue's entry or `mergeStateStatus` is selected.
 
+**An App's token** is told of a private repository only what its permissions show: nothing of a commit that it may not read, and without `contents`, `actions`, `checks` or `pull_requests` neither the file nor the reasons.
+
 A test that asserts on checks should assert that neither is there. **A required check that the missing run would have waits**, by name, as [the gate](#the-merge-gate) reads it: `BLOCKED`, "is expected", and auto-merge and a merge queue wait too. A webhook's payload has no such notice, and its pull request's merge state is worked out before the run of that very event is known to be missing. A list of pull requests has none, as it shows no checks.
 
 ## Required checks

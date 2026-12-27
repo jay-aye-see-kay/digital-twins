@@ -223,7 +223,7 @@ func eventURL(ev prproj.IssueEvent) (url, path string) {
 // it is a pull request (no Issue here).
 func (c *timelineConverter) issueByID(id int64) (*model.Issue, error) {
 	v := viewerOf(c.ctx)
-	is, err := c.r.pulls.IssueByID(c.ctx, v, id)
+	is, err := c.r.pulls.LinkedIssue(c.ctx, v, id)
 	if errors.Is(err, prproj.ErrNotFound) || (err == nil && is.IsPull()) {
 		return nil, nil //nolint:nilnil // null: gone or unreadable
 	}
@@ -417,7 +417,7 @@ func (labelResolver) IsDefault(_ context.Context, obj *model.Label) (bool, error
 // duplicate is the issue or pull request a close names as the original.
 func (c *timelineConverter) duplicate(id int64) (model.IssueOrPullRequest, error) {
 	v := viewerOf(c.ctx)
-	is, err := c.r.pulls.IssueByID(c.ctx, v, id)
+	is, err := c.r.pulls.LinkedIssue(c.ctx, v, id)
 	if errors.Is(err, prproj.ErrNotFound) {
 		return nil, nil //nolint:nilnil // gone or unreadable
 	}

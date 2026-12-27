@@ -287,7 +287,9 @@ func (r *Reader) IssuesIn(ctx context.Context, v Viewer, scope IssueScope, q Pul
 	filters, filterArgs := q.filters()
 	conds := []string{orgproj.RepoVisible}
 	args := []any{orgproj.AccessKey(ctx, v)}
-	if scope.Repo != "" {
+	if scope.Repo == "" {
+		conds = append(conds, issuesShown(ctx, v))
+	} else {
 		repoID, err := e.visibleRepo(ctx, scope.Repo)
 		if err != nil {
 			return projection.Paged[Issue]{}, err
