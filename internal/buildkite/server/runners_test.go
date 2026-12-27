@@ -34,6 +34,14 @@ func (h pipedFixture) rule(body string) {
 	}
 }
 
+// held checks how many of the jobs that a rule has can't be started, and why.
+func (h pipedFixture) held(why string, jobs int) {
+	h.t.Helper()
+	if got := h.send(http.MethodGet, control.RunnersPath, "", "").raw; strings.Count(got, `"held":`) < jobs || !strings.Contains(got, why) {
+		h.t.Errorf("want %d held up as %s: %s", jobs, why, got)
+	}
+}
+
 // ran is what the log says that runners did since an event, each a job's number, what, and
 // when: seconds after madeAt.
 func (h pipedFixture) ran(after int64) string {
@@ -239,6 +247,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	agent("other", "")
 	h.advance(5 * time.Second)
 	does("") // nobody by the name
+	h.held(`no agent \"ci-*\" that could take it is connected and free`, 5)
 	agent("ci-1", "")
 	does("1 accepted by ci-1 at 5, 1 started by ci-1 at 5")                                // the highest first, however long the others waited
 	if got := jobsOf(t, h.build(at))[1]["agent"].(map[string]any)["name"]; got != "ci-1" { //nolint:forcetypeassert // or it fails
@@ -282,6 +291,7 @@ func TestRulesAndAgents(t *testing.T) { //nolint:funlen // one story
 	put("ci-1", "stop", `{"force":false}`)
 	make1()
 	h.advance(59 * time.Second)
+	h.held("every agent that could take it is paused until 2026-01-01T02:02:33Z", 1)
 	does("0 accepted by ci-1 at 3675, 0 started by ci-1 at 3675, 0 ended 0 by ci-1 at 3685")
 	h.advance(time.Second)
 	does("0 accepted by ci-2 at 3735, 0 started by ci-2 at 3735")
@@ -311,6 +321,7 @@ func TestRulesAndAPausedQueue(t *testing.T) {
 	queue := fmt.Sprintf("/v2/organizations/acme/clusters/%v/queues/%v", job["cluster_id"], job["cluster_queue_id"])
 	h.ask("queues/pause-queue", queue+"/pause_dispatch", all, http.StatusOK)
 	h.advance(time.Hour)
+	h.held(`dispatch of queue \"small\" is paused`, 2)
 	h.ask("queues/resume-queue", queue+"/resume_dispatch", all, http.StatusOK)
 	h.advance(time.Hour)
 	if got, want := h.ran(last), "1 accepted at 0, 1 started at 0, 0 accepted at 0, 0 started at 0, 1 ended 0 at 10, 0 ended 0 at 10, "+

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -210,4 +211,41 @@ jobs: {greet: {runs-on: ubuntu-latest, steps: [{run: make}]}}
 	ghCase{args: []string{"workflow", "disable", "greet.yml", "-R", world.RepoAPI}}.verify(g)
 	ghCase{args: in("Greet", "-f", "name=x"), fails: "could not find any workflows named Greet"}.verify(g)
 	ghCase{args: in("greet.yml", "-f", "name=x"), fails: "Cannot trigger a 'workflow_dispatch' on a disabled workflow"}.verify(g)
+}
+
+// TestConsumerWatchesARunWithGh: `gh run watch` on a run that nobody plays the runner of ends
+// once the harness has set a rule, on a wall clock, with the exit status of the run's end; and
+// `gh run view --log-failed` prints the log the rule left. Source:
+// https://cli.github.com/manual/gh_run_watch. Nothing is captured.
+func TestConsumerWatchesARunWithGh(t *testing.T) {
+	t.Parallel()
+	gh, git := ghTools(t)
+	addr, stderr, stop := runInBackground(t, "-seed-file", "../../internal/world/base.jsonl", "-clock", "wall")
+	t.Cleanup(func() {
+		if err := stop(); err != nil {
+			t.Errorf("the twin: %v\n%s", err, stderr)
+		}
+	})
+	issueGhTokens(t, addr)
+	g := newGhViewer(t, gh, git, addr, world.Viewer{Login: world.Alice})
+	var main struct{ Object struct{ SHA string } }
+	g.restJSON("/repos/"+world.RepoAPI+"/git/ref/heads/main", &main)
+	g.postFixture(control.RunnersPath, http.StatusOK, `{"name":"ship","run_for":1,"outcome":{"conclusion":"failure","steps":[{"name":"Set up job","log":"ready\n"},{"name":"Run make ship","conclusion":"failure","log":"##[error]no space left\n"}]}}`)
+	g.postFixture(control.RunnersPath, http.StatusOK, `{"start_after":1,"run_for":1,"outcome":{"conclusion":"success","steps":[{"name":"Set up job","log":""}]}}`)
+	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(`{"actor":"alice","type":"workflow_run_requested","payload":{"repo":%q,"path":%q,"name":"CI","event":"push","sha":%q,"branch":"main","title":"Ship",`+
+		`"jobs":[{"key":"build","name":"build","labels":["ubuntu-latest"]},{"key":"ship","name":"ship","labels":["ubuntu-latest"],"needs":["build"]}]}}`,
+		world.RepoAPI, world.CIWorkflow, main.Object.SHA))
+	var runs struct {
+		WorkflowRuns []struct{ ID int64 } `json:"workflow_runs"`
+	}
+	g.restJSON("/repos/"+world.RepoAPI+"/actions/runs", &runs)
+	id := strconv.FormatInt(runs.WorkflowRuns[0].ID, 10)
+	in := func(args ...string) []string { return append(args, "-R", world.RepoAPI) }
+	ghCase{args: in("run", "watch", id, "--interval", "1"), check: func(g *ghViewer, out string) {
+		wantGhOutput(g, out, "* build (ID ", "✓ build in 1s", "X ship in 1s", "X Run make ship")
+	}}.verify(g)
+	ghCase{args: in("run", "watch", id, "--exit-status"), fails: "has already completed with 'failure'"}.verify(g)
+	ghCase{args: in("run", "view", id, "--log-failed"), check: func(g *ghViewer, out string) {
+		wantGhOutput(g, out, "ship\tRun make ship\t", "Z ##[error]no space left")
+	}}.verify(g)
 }

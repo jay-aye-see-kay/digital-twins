@@ -120,17 +120,12 @@ func (p CheckRunUpdated) checkArtifacts(d *Domain, cs *checkState, run *checkRun
 	case len(p.Artifacts) >= ids.ChildrenPerSequence:
 		return invalid("%d in one report, of %d at most", len(p.Artifacts), ids.ChildrenPerSequence-1)
 	}
-	taken := map[string]bool{}
-	for _, a := range cs.artifacts {
-		if a.suite == run.suite && a.attempt == run.attempt {
-			taken[a.name] = true
-		}
-	}
+	told := map[string]bool{}
 	for _, a := range p.Artifacts {
-		if taken[a.Name] {
+		if told[a.Name] || cs.taken[artifact{run.suite, run.attempt, a.Name}] {
 			return invalid("attempt %d of the workflow run has one called %q, which can't be changed: delete it first, or give this another name", run.attempt, a.Name)
 		}
-		taken[a.Name] = true
+		told[a.Name] = true
 		if err := a.check(d.blobs); err != nil {
 			return err
 		}
@@ -202,7 +197,8 @@ func (a JobArtifact) checkZip(blobs blob.Source) error {
 // applyArtifacts records them, each with the ID ids.Child(sequence, i+1).
 func (p CheckRunUpdated) applyArtifacts(cs *checkState, run *checkRun, seq int64) {
 	for i, a := range p.Artifacts {
-		cs.artifacts[ids.Child(seq, i+1)] = artifact{run.suite, run.attempt, a.Name}
+		is := artifact{run.suite, run.attempt, a.Name}
+		cs.artifacts[ids.Child(seq, i+1)], cs.taken[is] = is, true
 	}
 }
 
@@ -218,7 +214,9 @@ func (p WorkflowArtifactDeleted) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p WorkflowArtifactDeleted) apply(d *Domain, _ eventlog.Event) {
-	delete(d.state(p.Repo).checks().artifacts, p.Artifact)
+	cs := d.state(p.Repo).checks()
+	delete(cs.taken, cs.artifacts[p.Artifact])
+	delete(cs.artifacts, p.Artifact)
 }
 
 // WorkflowArtifact is the newest artifact of a name that a workflow run left, by the run's

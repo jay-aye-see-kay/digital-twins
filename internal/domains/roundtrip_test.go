@@ -46,7 +46,11 @@ func emptyIsAbsent() []string {
 		"prdomain.IssueOpened.Assignees",
 		"prdomain.IssueOpened.Labels",
 		"prdomain.JobArtifact.Files",
+		"prdomain.JobOutcome.Artifacts",
+		"prdomain.JobOutcome.Outputs",
+		"prdomain.JobOutcome.Steps",
 		"prdomain.PlannedJob.Labels",
+		"prdomain.PlannedJob.Matrix",
 		"prdomain.PlannedJob.Needs",
 		"prdomain.PushedCommit.Files",
 		"prdomain.RefCreated.Objects",
@@ -59,6 +63,7 @@ func emptyIsAbsent() []string {
 		"prdomain.RulesetChecks.Required",
 		"prdomain.RulesetRules.Unmodelled",
 		"prdomain.WorkflowDispatched.Inputs",
+		"runners.Rule[github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain.JobOutcome].Labels",
 	}
 }
 

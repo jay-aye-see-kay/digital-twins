@@ -10,6 +10,7 @@
 package runners
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 // Event types.
@@ -40,9 +42,16 @@ type Rule[O any] struct {
 	// stands for any text.
 	Name string `json:"name,omitempty"`
 	// Labels are ones the job must have, each of them, ignoring case. It may have
-	// more.
+	// more. A "*" in one stands for any text.
 	Labels []string `json:"labels,omitempty"`
 	rules.Window
+	// Share is of how many of those in its window the rule is for, as a part of 1: 0.1 is one
+	// in ten, each drawn by itself (InForce.InWindow). Left out it is for all of them.
+	Share *float64 `json:"share,omitempty"`
+	// Seed draws others with the same Share. What is drawn depends on nothing but what the
+	// rule says and how many jobs it matched before: on no other rule, and not on the twin's
+	// own seed, which a saved log doesn't have.
+	Seed uint64 `json:"seed,omitempty"`
 	// Runner is the runner that takes them, by its name in the service's words, for a twin
 	// whose runners have names: a "*" in it stands for any text (Like). What a job then
 	// waits for, and what empty means, are the twin's to say.
@@ -60,7 +69,8 @@ type Rule[O any] struct {
 func (r Rule[O]) Matches(j Job) bool {
 	named := r.Name == "" || slices.ContainsFunc(j.Names, func(name string) bool { return Like(r.Name, name) })
 	return named && !slices.ContainsFunc(r.Labels, func(want string) bool {
-		return !slices.ContainsFunc(j.Labels, func(has string) bool { return strings.EqualFold(want, has) })
+		want = strings.ToLower(want)
+		return !slices.ContainsFunc(j.Labels, func(has string) bool { return Like(want, strings.ToLower(has)) })
 	})
 }
 
@@ -86,7 +96,7 @@ func Like(pattern, s string) bool {
 }
 
 // Validate reports what is wrong with the rule, wrapping eventlog.ErrInvalid. The
-// outcome is the twin's to check (New).
+// twin checks the rest (New).
 func (r Rule[O]) Validate() error {
 	bad := func(format string, args ...any) error {
 		return fmt.Errorf("%w: runner rule: %s", eventlog.ErrInvalid, fmt.Sprintf(format, args...))
@@ -96,6 +106,10 @@ func (r Rule[O]) Validate() error {
 		return bad("a label is empty")
 	case r.WindowProblem() != "":
 		return bad("%s", r.WindowProblem())
+	case r.Share != nil && (*r.Share <= 0 || *r.Share > 1):
+		return bad("share is a part of the jobs, more than 0 and at most 1, or left out for all")
+	case r.Seed != 0 && r.Share == nil:
+		return bad("seed is for which jobs a share is")
 	case r.StartAfter < 0 || r.StartAfter > MaxSeconds:
 		return bad("start_after is a number of seconds, from 0 to %d", MaxSeconds)
 	case r.RunFor != nil && (*r.RunFor < 0 || *r.RunFor > MaxSeconds):
@@ -104,6 +118,15 @@ func (r Rule[O]) Validate() error {
 		return bad("give run_for and outcome together, or neither for a job that starts and is heard of no more")
 	}
 	return nil
+}
+
+// draws is what the rule draws its share from.
+func (r Rule[O]) draws() *rng.Source {
+	if r.Share == nil {
+		return nil
+	}
+	said, _ := json.Marshal(r) //nolint:errchkjson // the event that scripted it was written so
+	return rng.New(r.Seed).Fork(string(said))
 }
 
 // Scripted adds a rule. Its sequence number is the rule's ID.

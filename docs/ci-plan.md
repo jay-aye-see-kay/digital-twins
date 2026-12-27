@@ -25,7 +25,7 @@ Neither design has a capture behind it. This page adds nothing to either model: 
 
 **Seam 2: the outbox.** Built: [the engine's outbox](server.md#the-outbox), of which GitHub's [webhooks](webhooks.md#the-decision) are one use: a call owed because of an event, its bytes frozen in that event's tick, sent with the twin unlocked, each attempt recorded as an event, driven and waited for under `/_twin`. Each twin supplies which events owe which calls, the body, the headers and signature (`X-Hub-Signature-256`; `X-Buildkite-Token` or `X-Buildkite-Signature`), and what a failure leads to. Buildkite will use it for its own webhooks and for its statuses to GitHub.
 
-**Seam 3: runner rules.** Built, [for any twin](runners.md); Buildkite's uses it. A rule under `/_twin/runners`, kept as an event like a [fault](faults.md): "jobs matching this start after 5 s and end like so after 30 s", for the first match, the next N, or all. The shared part is the rule, its matching on a name and labels, and its two times as deadlines. Each twin supplies the jobs that are waiting, with their labels (`runs-on`; a queue and agent tags), and the events a start and an end are (`check_run_updated` by `github-actions[bot]`; `job_started` and `job_finished` by an agent). The outcome is the twin's own value (a conclusion; an exit status), which the rule carries without reading. It is the twin's invention on both sides, so one shape costs no fidelity. It is asked for, so it is no default.
+**Seam 3: runner rules.** Built, [for any twin](runners.md); both use it. A rule under `/_twin/runners`, kept as an event like a [fault](faults.md): "jobs matching this start after 5 s and end like so after 30 s", for the first match, the next N, or all. The shared part is the rule, its matching on a name and labels, and its two times as deadlines. Each twin supplies the jobs that are waiting, with their labels (`runs-on`; a queue and agent tags), and the events a start and an end are (`check_run_updated` by `github-actions[bot]`; `job_started` and `job_finished` by an agent). The outcome is the twin's own value (a conclusion; an exit status), which the rule carries without reading. It is the twin's invention on both sides, so one shape costs no fidelity. It is asked for, so it is no default.
 
 ### What only looks alike
 
@@ -117,7 +117,7 @@ Up to four at once. **A*n*** is a card of [Actions' list](../tasks/backlog/actio
 Accepted with the plan; each is written into its card as that is numbered.
 
 - **Card 3** gains "after E2", and its rules go where E2 puts GitHub's.
-- **A new card after 5**, "runner rules": `/_twin/runners` for Actions' jobs, on E3. **Card 11's** "done when" could then use a rule in place of card 5's test runner.
+- **A new card after 5**, "runner rules": `/_twin/runners` for Actions' jobs, on E3 ([343](../tasks/done/343-actions-runner-rules.md)). **Card 11's** "done when" could then use a rule in place of card 5's test runner.
 - **Card 6** gains limits read today: a job waiting for a self-hosted runner is cancelled after 24 hours, a job is ended after 6 hours on a hosted runner and 5 days on its own, a run is cancelled after 35 days, and a run has at most 50 re-runs and 256 matrix jobs. Each is a deadline or a refusal.
 - **Cards 15 and 17** say that links expire as the registries' do.
 - **The list of what runs side by side** gains the waves above.

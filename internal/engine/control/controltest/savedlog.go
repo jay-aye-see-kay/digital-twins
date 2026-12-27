@@ -206,11 +206,20 @@ func (p *pair) alike() []byte {
 	if !slices.Equal(before, after) {
 		p.fatalf("the twin dropped\n%s\nand the loaded one\n%s", before, after)
 	}
-	own, theirs := p.a.RefusedOwn(), p.b.RefusedOwn()
-	if !reflect.DeepEqual(own, theirs) {
-		p.fatalf("the twin refused of its own\n%+v\nand the loaded one\n%+v", own, theirs)
+	if own, theirs := p.own(p.a), p.own(p.b); own != theirs {
+		p.fatalf("the twin refused of its own\n%s\nand the loaded one\n%s", own, theirs)
 	}
 	return a
+}
+
+// own is what a twin refused of its own.
+func (p *pair) own(tw Running) string {
+	p.t.Helper()
+	raw, err := json.MarshalIndent(tw.RefusedOwn(), "", " ")
+	if err != nil {
+		p.fatalf("%v", err)
+	}
+	return string(raw)
 }
 
 // reload makes the second twin again of what the first saves. One made of it on a

@@ -386,7 +386,7 @@ func planOf(p workflowplan.Plan) Plan {
 	out := make(Plan, len(p.Jobs))
 	for i, j := range p.Jobs {
 		out[i] = PlannedJob{
-			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Labels: j.Labels, Needs: j.Needs, When: JobWhen(j.When), If: j.If,
+			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Matrix: j.Matrix, Labels: j.Labels, Needs: j.Needs, When: JobWhen(j.When), If: j.If,
 			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes, Permissions: j.Permissions,
 			MaxParallel: j.MaxParallel, Concurrency: groupOf(j.Concurrency),
 		}

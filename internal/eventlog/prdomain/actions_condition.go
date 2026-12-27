@@ -201,16 +201,9 @@ func (p CheckRunUpdated) checkOutputs(cs *checkState, run *checkRun) error {
 	case p.unstarted(run):
 		return fmt.Errorf("%w: job %d has outputs, and no runner took it", eventlog.ErrInvalid, p.Run)
 	}
-	names := map[string]bool{}
-	for name := range p.Outputs {
-		if name == "" || names[fold(name)] {
-			return fmt.Errorf("%w: job %d has an output without a name, or two whose names differ only in their case", eventlog.ErrInvalid, p.Run)
-		}
-		names[fold(name)] = true
-	}
-	size := outputsSize(p.Outputs)
-	if size > MaxJobOutputs {
-		return unmodelled("job %d with more than 1 MB of outputs", p.Run)
+	size, err := p.checkOutputNames()
+	if err != nil {
+		return err
 	}
 	for _, job := range cs.jobs(cs.suite[run.suite]) {
 		size += outputsSize(job.Outputs)
@@ -219,6 +212,21 @@ func (p CheckRunUpdated) checkOutputs(cs *checkState, run *checkRun) error {
 		return unmodelled("a workflow run with more than 50 MB of outputs, with those of job %d", p.Run)
 	}
 	return nil
+}
+
+// checkOutputNames checks the outputs by themselves, and gives their size.
+func (p CheckRunUpdated) checkOutputNames() (size int, err error) {
+	names := map[string]bool{}
+	for name := range p.Outputs {
+		if name == "" || names[fold(name)] {
+			return 0, fmt.Errorf("%w: job %d has an output without a name, or two whose names differ only in their case", eventlog.ErrInvalid, p.Run)
+		}
+		names[fold(name)] = true
+	}
+	if size = outputsSize(p.Outputs); size > MaxJobOutputs {
+		return 0, unmodelled("job %d with more than 1 MB of outputs", p.Run)
+	}
+	return size, nil
 }
 
 func outputsSize(outputs map[string]string) int {

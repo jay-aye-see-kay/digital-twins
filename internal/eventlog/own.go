@@ -181,8 +181,10 @@ func (l *Log) skip(next *Event) Skip {
 		if !refused {
 			return false
 		}
-		if next != nil && sameEvent(ev, *next) {
-			return false
+		if next != nil && next.At.Equal(ev.At) && next.Type() == ev.Type() {
+			if its, err := ownKey(*next); err == nil && its == key {
+				return false
+			}
 		}
 		return theirs && l.loading || l.judgeOwn(ev) != nil
 	}
@@ -216,8 +218,15 @@ func (l *Log) judgeOwn(ev Event) error {
 // ended something is refused, what brought it on can be called for once more, and then for
 // ever: a run is told to stop, its job's end is refused, and so it still has to be told.
 func (l *Log) again(ev Event) bool {
+	key, err := ownKey(ev)
+	if err != nil {
+		return false
+	}
 	for i := len(l.events) - 1; i >= 0 && l.events[i].At.Equal(ev.At); i-- {
-		if l.events[i].Actor == ev.Actor && l.events[i].Type() == ev.Type() && sameEvent(l.events[i], ev) {
+		if l.events[i].Actor != ev.Actor || l.events[i].Type() != ev.Type() {
+			continue
+		}
+		if its, err := ownKey(l.events[i]); err == nil && its == key {
 			return true
 		}
 	}
@@ -276,7 +285,8 @@ func (l *Log) stands(ev Event) {
 }
 
 // ownKey is what tells one event the log makes itself from another: all but its time,
-// as one that is refused at its deadline is offered later and later.
+// as one that is refused at its deadline is offered later and later. It is as a file has
+// it, so that one read from there is the one that was made.
 func ownKey(ev Event) (string, error) {
 	ev.At, ev.Seq, ev.Refused = time.Time{}, 0, ""
 	line, err := encodeEvent(ev, false)

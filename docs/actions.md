@@ -41,6 +41,8 @@ Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by i
 
 [The artifacts](#artifacts) that its jobs leave, such as test reports, over REST.
 
+[Rules that run its jobs](#rules-that-run-jobs): a harness says once how jobs go, and every run then goes to its end by itself.
+
 [The token of a job](#job-tokens), `GITHUB_TOKEN`: a harness gets one for a job that runs, and uses GitHub's APIs, git and the registries with it.
 
 [The reader of workflow files](#reading-a-workflow-file), and [the planner](#planning-a-run-from-a-file), which has GitHub's expressions and matrices and gives a run's jobs.
@@ -160,7 +162,7 @@ flowchart LR
 ```
 
 - **The plan's jobs**: `key` is the job's name in the file (P: a letter or `_`, then letters, digits, `-` and `_`); the jobs of a matrix share one. `needs` names keys. `when` is `success` unless told, or `always`, `failure` or `not_cancelled`, after the functions a job's `if:` may use (P), or `never` (twin): an `if:` that is false whatever the needs did, as a deploy job's is on a pull request. `if`, in place of it, is [any other condition](#conditions-a-plan-has-no-word-for), in GitHub's language. `continue_on_error` keeps a failure from failing the run (P). `timeout_minutes` is how long it may run, [360 unless told](#what-the-clock-does) (P). `permissions` are [its token's](#job-tokens).
-- **A matrix** is told expanded, a job for each combination, with the same `key`, `needs`, and `when` or `if`. `matrix_name` is optional, the same for each: the name they have before the matrix is expanded, as the file has it, `test (${{ matrix.os }})`. It is what a reader of the file has before it expands anything. `fail_fast`, the same for each too, is true unless told, as GitHub's is: [one that fails cancels the others](#cancelling). At most 256 jobs (P).
+- **A matrix** is told expanded, a job for each combination, with the same `key`, `needs`, and `when` or `if`. `matrix_name` is optional, the same for each: the name they have before the matrix is expanded, as the file has it, `test (${{ matrix.os }})`. It is what a reader of the file has before it expands anything. `matrix` has the values that are the job's, `{"os": "ubuntu-latest"}`, for a [runner rule](#rules-that-run-jobs) to ask for. `fail_fast`, the same for each too, is true unless told, as GitHub's is: [one that fails cancels the others](#cancelling). At most 256 jobs (P).
 - **`concurrency`**, in the request beside `jobs` and in a job, is the [group](#concurrency) that the run or the job waits for: `{"group": "ci-main", "cancel_in_progress": true}`, or with `"queue": "max"`. `max_parallel` is the same for each job of a matrix.
 - **`branch`** is a branch or tag of the repository, or the head of a pull request to it. It is the suite's `head_branch` over REST, a tag's name too (believed: the description only calls it a nullable string, and no run of a tag was looked at). GraphQL's `CheckSuite.branch` is a `Ref` that its schema calls "the name of the branch for this check suite" (D), so for a tag, which is no branch, the twin answers null (believed).
 - **The run number is derived**, one more than the workflow's last (P: it begins at 1). An event may give a higher one, to replay a recording (`run_number`).
@@ -269,7 +271,7 @@ Each is a [deadline](event-log.md#a-deadline): an event of the twin's at its own
 - **Whose runner** a job waits for is read from its labels (twin): GitHub's if one is `ubuntu-…`, `windows-…` or `macos-…` and none is `self-hosted`. A larger runner has whatever label its organisation gave it, which is taken for a self-hosted one's.
 - **`cancelled`, not `failure` or `timed_out`** (believed, A14). Of a job that runs too long, "Workflow syntax" says three times that it is cancelled, and "Actions limits" that it "is terminated and fails". Of one queued for a day, "Actions limits" says cancelled, and "Self-hosted runners" that it "will fail". No run of two large repositories is `timed_out` (O). A runner may [report](#derived-state) `timed_out`.
 - **The 14 days** after which [a check run goes stale](domain-checks.md#derived-state) aren't applied to jobs (I). The page on checks makes no exception. But a job's conclusions have no `stale` (D), a run may last 35 days, and runs two months old still read `queued` (O), so no stale job had ended them. Why 35 days hadn't either isn't known.
-- **A test that doesn't want this** reports on its jobs, or doesn't move the clock past them. `next_due` in `GET /_twin/status` says when the next deadline is. A seed's clock starts at its last event, so loading one ends nothing.
+- **A test that doesn't want this** reports on its jobs, has [a rule](#rules-that-run-jobs) that does, or doesn't move the clock past them. `next_due` in `GET /_twin/status` says when the next deadline is. A seed's clock starts at its last event, so loading one ends nothing.
 - **An archived repository's** runs stand still, and what was due comes once it isn't archived (twin).
 
 ### Deleting a run, turning a workflow off
@@ -628,6 +630,50 @@ sequenceDiagram
 **The mark.** An event that a job caused has the job's ID beside its actor: `{"actor":"github-actions[bot]","job":292,…}`. Whether a job's token did something is read from the actor alone, as on GitHub nobody else is that bot: a push told by a seed as `github-actions[bot]` is a token's, whichever job's. What decides that a run isn't started asks that of each trigger, so that the dispatches can pass.
 
 **Its rate limit** is [its repository's](rate-limits.md#whose-budget), 1,000 requests an hour (P).
+
+### Rules that run jobs
+
+A harness says once at [`/_twin/runners`](runners.md) how jobs go, or in a seed, and a push, a dispatch or a re-run then has its whole run by itself, on the twin's clock. The twin tells of each job what a runner would: a `check_run_updated` as it starts and one as it ends, by `github-actions[bot]`. So everything that reads a run, the checks, the merge gate and webhooks among them, is as if a runner had reported. Without a rule a job stays `queued`, as on GitHub with no runner. The rules are the twin's own; what of GitHub's they meet is labelled where it is described.
+
+A test that fails the first time and passes when it is run again, and whatever needs it:
+
+```sh
+curl localhost:8080/_twin/runners -d '{"name": "test", "labels": ["matrix.node=20", "attempt=1"], "run_for": 60, "outcome": {"conclusion": "failure",
+  "steps": [{"name": "Set up job", "run_for": 2, "log": "ready\n"}, {"name": "Run npm test", "conclusion": "failure", "log": "##[error]1 failed\n"}],
+  "artifacts": [{"name": "junit-*", "files": {"junit.xml": "<testsuites/>"}}]}}'
+curl localhost:8080/_twin/runners -d '{"run_for": 60, "outcome": {"conclusion": "success", "log": "ok\n"}}'
+```
+
+**A rule matches a job by**
+
+|  |  |
+| --- | --- |
+| `name` | Its name, `test (ubuntu-latest, 20)`, or its ID in the file, `test`, which the jobs of a matrix share |
+| `labels` | Its `runs-on`. The twin's own: `repo=acme/api`, `workflow=` (the file's path, its last part `ci.yml`, or the workflow's name), `event=`, `branch=` (the run's `head_branch`), `attempt=`, from 1, and `matrix.os=` for each value of its matrix, `matrix.os.name=` for one inside another |
+| `runner` | The name its runner has: nothing waits for it. A `*` in it is a number of the job's own, as a runner's is that is made for one job. It is in the group `Default`, 1. Left out it is `GitHub Actions <number>` on [GitHub's runners](#what-the-clock-does), as observed, and `runner-<number>` on others |
+
+- **A job is a rule's once it is `queued`**, and its seconds count from then: not while it waits for what it needs, for `max-parallel` or for a [group](#concurrency). One in a repository that is archived waits until it no longer is.
+- **A run whose workflow file [can't be started](#a-run-that-isnt-started)** has no jobs for a rule. `GET /_twin/actions` has it, by name. Tell the run, and its jobs are run by the rules.
+- **No [token](#job-tokens)** is given to a rule's job, as nothing would use it. A harness can ask for one while the job runs.
+
+#### How a job ends
+
+| Field of `outcome` |  |
+| --- | --- |
+| `conclusion` | `success`, `failure`, `cancelled` or `timed_out`. It has to be said |
+| `log` | The whole [log](#logs), as a text or by its digest. Without one, here or in the steps, the job's logs are refused by name |
+| `steps` | In their order, each with a `name`; `conclusion`, `success` unless it is said, or `skipped` after a step that failed; `run_for`, its seconds, where those that don't say share what is left of the job's; `always`, for one that runs after a failure and in a job told to stop; and `log`, in each that runs or in none |
+| `outputs` | What it sets for the [jobs that need it](#outputs-of-a-job). Left out, it sets none |
+| `output` | Its check run's `title`, `summary`, `text` and `annotations`, [as the checks API has them](checks.md) |
+| `artifacts` | What it [leaves](#artifacts). A `*` in a name is the job's name, as an attempt has one of each name |
+
+- **While it runs** the job's first step is `in_progress` and the others `queued`: all of them are told as it ends, each with its own times. So a rule costs two events a job, however many steps it has.
+- **Told to stop**, by a [cancel](#cancelling) or by `fail-fast`, the job is `cancelled`. The step that runs ends at that second, with the line that GitHub's runner writes in its log (remembered); those marked `always` run then, 5 minutes at most (P); the rest are skipped. It leaves no output and no artifact. A job whose own `if` holds even so goes on.
+- **Out of its [time](#what-the-clock-does)** it is `cancelled` at that second, and nothing runs after. One whose `run_for` is just its timeout has made it (twin).
+- **Forced to stop**, it ends without a word of its runner, so without a log. A rule without an `outcome` starts the job and is lost, which the clock then ends.
+- **An outcome that no job can have is refused with the rule** (422): steps that take longer than the job, a job that fails while no step of it does, a file that isn't there.
+- **One that the run then refuses fails the job, with the reason in its log**: an artifact of a name that another job of the attempt took, outputs that make a later `if` fail. If its failure is refused too, as it would skip a [matrix without a `matrix_name`](#derived-state), `GET /_twin/runners` says so as `held`, and the clock ends the job in its time.
+- **The answer to a write** is of what the write came to: a rule that takes no time has a new run's jobs start after it, and end.
 
 ## Reading a workflow file
 
@@ -1055,7 +1101,7 @@ By name, before anything is recorded, as elsewhere.
 
 ## Where other things meet it
 
-- **A runner** needs four things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, and somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)). All are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
+- **A runner** that is [a rule](#rules-that-run-jobs) needs nothing. One that is a program needs four things of the twin: to hear of a queued job (webhooks, or the jobs API), to report (`/_twin/events`), a token to act with, and somewhere to put logs and artifacts (the [blob store](packages.md#the-blob-store)). All are built, and a [program in a test](../internal/server/actions_starts_workflow_test.go) (`TestRunnerRunsAPushedWorkflow`) uses nothing else but the token. [Another](../internal/server/job_token_workflow_test.go) works with [the token](#job-tokens).
 - **A Buildkite twin** reaches GitHub as any CI does: it hears `push` and `pull_request`, and reports statuses or an App's checks. It never uses anything on this page. [What the two share](ci-plan.md#the-overlap) is in the engine, and the plan of jobs isn't among it.
 - **The merge queue** lands on the checks of a workflow on `merge_group`, which [runs for each group](#what-a-workflow-file-starts).
 

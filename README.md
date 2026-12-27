@@ -29,6 +29,10 @@ With the supplied seed, try:
     curl -s -X POST localhost:8080/_twin/clock -d '{"advance":"1h"}'
     curl -s localhost:8080/_twin/events                                         # the log, as a seed
 
+A repository's workflow files start their runs, and rules say how the jobs go ([how](docs/actions.md#rules-that-run-jobs)), so a push has its checks with nobody playing CI:
+
+    curl -s localhost:8080/_twin/runners -d '{"start_after":5,"run_for":90,"outcome":{"conclusion":"success","log":"ok\n"}}'
+
 It serves `git clone` too, at GitHub's paths, with a token as the password ([docs/git.md](docs/git.md)):
 
     git clone http://x-access-token:fake-token-alice@localhost:8080/acme/api.git
@@ -87,6 +91,63 @@ Buildkite's `bk` works too, [for what the twin serves](docs/buildkite.md#buildki
     export BUILDKITE_REST_API_ENDPOINT=http://localhost:8081/ BUILDKITE_GRAPHQL_ENDPOINT=http://localhost:8081/v1 BUILDKITE_ORGANIZATION_SLUG=acme
     bk build list --pipeline shop --state failed
 
+## Running the npm twin
+
+`npm-twin` is a third twin, of npm's own registry (`registry.npmjs.org`) and its downloads API (`api.npmjs.org`), for whoever publishes to npm and asks it about packages: a CI job, a bot, a dashboard. It is not a proxy or a cache: **nothing is fetched from npm, and a package that nobody published to the twin is a 404**. GitHub's npm registry is [in the GitHub twin](docs/packages.md#the-npm-registry).
+
+- **It serves** publishing, public and restricted packages, dist-tags, deprecation, tarballs, who has access to what, `whoami`, and all of the download counts, by day and by version.
+- **It refuses by name**, with a 501 that says which endpoint: provenance and signatures, one-time codes and signing in, search, unpublishing, staging and trusted publishing, `npm audit`, and changing owners, teams, organisations and tokens over the API. [What each command of npm's comes to](cmd/npm-twin/testdata/npm.txt) is a list that a test holds.
+
+It is written from npm's documentation, its client's source and [78 anonymous reads of the public registry](docs/public-npm.md), or [believed where those say nothing](docs/npm.md): **no publish has been compared with the real npm yet**.
+
+It has binaries on the same [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases), from v0.0.9 on, and an image with [an example world](docs/npm.md#the-example-world), an organisation with a year of releases and downloads:
+
+    docker run --rm -p 127.0.0.1:8084:8084 -p 127.0.0.1:8085:8085 ghcr.io/jay-aye-see-kay/npm-twin:edge
+
+Or from source:
+
+    go run ./cmd/npm-twin -seed-file internal/npm/world/base.jsonl
+
+The registry and the `/_twin` control plane are on `127.0.0.1:8084`, and the downloads API on `127.0.0.1:8085`. Try:
+
+    curl -s localhost:8084/@acme/web/latest
+    curl -s localhost:8084/-/package/@acme%2fweb/dist-tags
+    curl -s localhost:8085/downloads/range/last-week/@acme/web
+    curl -s localhost:8085/versions/@acme%2fweb/last-week
+
+npm finds a registry and its token in an `.npmrc`. In a directory of its own, publish a package, tag it and look at it:
+
+    cd "$(mktemp -d)"
+    printf '%s\n' registry=http://localhost:8084/ //localhost:8084/:_authToken=fake-token-ci fetch-retries=0 > .npmrc
+    echo '{"name":"@acme/hello","version":"1.0.0"}' > package.json
+    npm publish --access=public
+    npm dist-tag add @acme/hello@1.0.0 stable
+    npm view @acme/hello
+
+**Your own packages and jobs**: a `publishConfig.registry` in a `package.json` beats the `registry` of an `.npmrc`, so a trial can go to the real npm. [Pointing npm at the twin](docs/npm.md#pointing-npm-at-it) has what keeps it here, `actions/setup-node`'s `registry-url`, and what a job or a dashboard trips on.
+
+The time is the twin's: it stands at the first morning of 2026, a second later with each write. A day's downloads are there once it is over, so fetch a tarball, move the clock, and it is counted:
+
+    curl -s -o hello.tgz localhost:8084/@acme/hello/-/hello-1.0.0.tgz
+    curl -s localhost:8084/_twin/clock -d '{"advance":"24h"}'
+    curl -s localhost:8085/downloads/point/last-day/@acme/hello
+
+### With a CI job and a dashboard
+
+[`examples/npm`](examples/npm/main.go) is programs to copy: a job that releases a version with npm's own client, and a dashboard's backend that watches packages and reads their downloads over plain HTTP. Stop the twin above, and from the root of this repository start another:
+
+    go run ./cmd/npm-twin -seed-file internal/npm/world/base.jsonl
+
+The job publishes under `next`, waits until the version is there, has `latest` move to it, and deprecates what is too old. Run it twice: the second time there is nothing to do.
+
+    export NODE_AUTH_TOKEN=fake-token-ci
+    go run ./examples/npm release -registry http://localhost:8084 -latest -deprecate '<2.2.0' -because 'Use 2.2.0 or later' examples/npm/package
+    go run ./examples/npm release -registry http://localhost:8084 -latest -deprecate '<2.2.0' -because 'Use 2.2.0 or later' examples/npm/package
+
+The report has a year by month and last week by version, and how much of that is of versions nobody should use. `watch`, with the same flags, says what is new until you stop it:
+
+    go run ./examples/npm report -registry http://localhost:8084 -downloads http://localhost:8085 @acme/web @acme/charts acme-charts @acme/billing
+
 ## What can I exercise?
 
 Run `mise run contracts` in the dev shell for [offline workflow checks](docs/contracts.md). Each example names a source and its limits. This is a count of working examples, not a percentage of GitHub's API.
@@ -114,6 +175,7 @@ Run `mise run fidelity` in the dev shell to replay real GitHub recordings offlin
 | --- | --- |
 | `cmd/github-twin/` | The binary: flags, seed file, graceful shutdown |
 | `cmd/buildkite-twin/`, `internal/buildkite/` | The Buildkite twin on the same engine: its binary, and its domains, API and example world |
+| `cmd/npm-twin/`, `internal/npm/` | The npm twin on the same engine: its binary, and its domains, two APIs and example world |
 | `internal/server/` | HTTP routing, the lock around API requests, `/_twin` |
 | `internal/engine/` | What any twin stands on: log, clock, projection and the one mutex, and the `/_twin` every twin has |
 | `internal/twin/` | The GitHub twin on the engine: its domains, webhooks, events feed and budgets |
@@ -122,7 +184,7 @@ Run `mise run fidelity` in the dev shell to replay real GitHub recordings offlin
 | `internal/gitmodel/` | The git the pull request domain needs: commits with real SHAs, merge bases, diffs, merges |
 | `internal/gitrepo/` | Writes a repository's commits and refs into a real bare repository for git to serve |
 | `internal/story/`, `internal/world/` | The story builder, and the base world it tells |
-| `examples/` | Consumers to copy: a GitHub App that reviews, and a backend and a report for Buildkite |
+| `examples/` | Consumers to copy: a GitHub App that reviews, a backend and a report for Buildkite, a CI job and a dashboard for npm |
 | `docs/` | Design notes; `initial-brief.md` |
 | `tasks/` | Task cards; see [tasks/README.md](tasks/README.md) |
 

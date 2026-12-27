@@ -41,7 +41,7 @@ Finding 3 of [the tech health review](../ideas/tech-health-2026-12-27.md): `inte
 - **GitHub's twin offers its workflow runs and their jobs without asking `Check` first**, but for an archived or deleted repository. No test met a refusal by it.
 - **Two kept logs, not one** (finding 10): a dry run applies what hasn't happened, and a domain can't undo it. Batches have the rehearsal; scheduling and `Save` share the forecast.
 
-**How it is held.** `controltest.SavedLogs` runs a second time on both real twins with refusals: in half the runs one here and there, in the others some types always. GitHub's ten runs met 905, of which 388 happened later, and Buildkite's thirty 25. Each saved log loads to the same bytes, drops, refusals and answers, then and on a later clock. The toy goes over HTTP, with a runner rule that mends what can't be mended. Both binaries were run by hand on a saved log with such a line: they start, say so, and save the same bytes.
+**How it is held.** `controltest.SavedLogs` runs a second time on both real twins with refusals: in half the runs one here and there, in the others some types always. GitHub's ten runs met 1,195, card 343's runner rules among them, and Buildkite's thirty 25. Each saved log loads to the same bytes, drops, refusals and answers, then and on a later clock. The toy goes over HTTP, with a runner rule that mends what can't be mended. Both binaries were run by hand on a saved log with such a line: they start, say so, and save the same bytes.
 
 **Measured at 50,000 events**, on the log alone, in ms, on a machine with a load of 17 to 27, so the times are rough:
 
@@ -81,4 +81,9 @@ What is still thousands is one replay of the log, of what is slow in GitHub's do
 
 Nothing the agreement suite selects, samples or skips changed, and no mutants were run. Network: none but `gen:specs`.
 
-`mise run verify`, `mise run gen:check` and `mise run contracts` exit 0, with cards 338, 339 (its first part) and 341 merged in. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed.
+### Merged with card 343
+
+- **GitHub's runner rules pass over what is refused** (`wakeRules`), so one job's report doesn't hold up the others'. Before that they ask `Check`, and say what is held up in `GET /_twin/runners`, so a refusal there is seldom.
+- **Its events showed a fault of this card's**: one made in memory and the same one read from a file could differ in an empty list. They are now told apart as a file has them.
+
+After merging cards 338, 339 (its first part), 341, 343 and 344, `mise run verify`, `mise run gen:check` and `mise run contracts` exit 0. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed.

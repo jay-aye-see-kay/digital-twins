@@ -21,7 +21,7 @@ import (
 
 func start() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) }
 
-func ready(int) error { return nil }
+func ready(Rule[int]) error { return nil }
 
 func scripted(d *Domain[int], seq int64, r Rule[int]) {
 	d.Apply(eventlog.Event{Seq: seq, At: start(), Actor: eventlog.HarnessActor, Payload: Scripted[int]{Rule: r}})
@@ -66,6 +66,8 @@ func TestMatches(t *testing.T) {
 		{Rule[int]{Labels: []string{"linux", "self-hosted"}}, true},
 		{Rule[int]{Labels: []string{"linux", "x64"}}, false},
 		{Rule[int]{Name: "lint", Labels: []string{"linux"}}, false},
+		{Rule[int]{Labels: []string{"Queue=de*", "*"}}, true},
+		{Rule[int]{Labels: []string{"queue=*x"}}, false},
 	} {
 		if got := tc.rule.Matches(job); got != tc.want {
 			t.Errorf("%+v: %v, want %v", tc.rule, got, tc.want)
@@ -136,8 +138,8 @@ func TestWhoseStart(t *testing.T) {
 		want []Due[int]
 	}{
 		{4 * time.Second, []Due[int]{}},
-		{5 * time.Second, []Due[int]{{At: start().Add(15 * time.Second), Job: "a", Rule: 1, Ends: true, Outcome: &outcome}}},
-		{9 * time.Second, []Due[int]{{At: start().Add(19 * time.Second), Job: "a", Rule: 1, Ends: true, Outcome: &outcome}}},
+		{5 * time.Second, []Due[int]{{At: start().Add(15 * time.Second), Job: "a", Rule: 1, Ends: true, Outcome: &outcome, RunFor: 10}}},
+		{9 * time.Second, []Due[int]{{At: start().Add(19 * time.Second), Job: "a", Rule: 1, Ends: true, Outcome: &outcome, RunFor: 10}}},
 	} {
 		d := New(ready, blob.InlineOnly{})
 		scripted(d, 1, Rule[int]{StartAfter: 5, RunFor: &ten, Outcome: &outcome})
@@ -248,6 +250,92 @@ func TestNextIsTheFirst(t *testing.T) {
 	}
 }
 
+// TestShare: a rule for a share of its jobs is for about so many, those of its window alone,
+// drawn alike in every run, whatever other rules there are. Another seed draws others, and so
+// does another rule. The next rule has the rest.
+func TestShare(t *testing.T) {
+	t.Parallel()
+	const jobs = 5000
+	drawn := func(others int, r Rule[int]) []int {
+		d := New(ready, blob.InlineOnly{})
+		for id := range others {
+			scripted(d, int64(id+1), Rule[int]{Name: "another"})
+		}
+		mine := int64(others + 1)
+		scripted(d, mine, r)
+		scripted(d, mine+1, Rule[int]{})
+		var out []int
+		for n := range jobs {
+			id := strconv.Itoa(n)
+			d.Wait(start(), Job{ID: id})
+			switch due, ok := d.Of(id); {
+			case !ok:
+				t.Fatalf("job %d has no rule", n)
+			case due.Rule == mine:
+				out = append(out, n)
+			}
+			d.Over(id)
+		}
+		return out
+	}
+	tenth := Rule[int]{Share: new(0.1)}
+	got := drawn(0, tenth)
+	if len(got) < jobs/10-100 || len(got) > jobs/10+100 {
+		t.Errorf("one in ten of %d is %d", jobs, len(got))
+	}
+	if again := drawn(3, tenth); !slices.Equal(got, again) {
+		t.Error("other rules changed what is drawn")
+	}
+	both := func(a, b []int) (n int) {
+		for _, job := range a {
+			if slices.Contains(b, job) {
+				n++
+			}
+		}
+		return n
+	}
+	seeded, other := drawn(0, Rule[int]{Share: new(0.1), Seed: 2}), drawn(0, Rule[int]{Share: new(0.1), StartAfter: 1})
+	for what, others := range map[string][]int{"seed": seeded, "rule": other} {
+		if n := both(got, others); n < 10 || n > 100 { // one in a hundred, by chance
+			t.Errorf("another %s draws %d of the same %d", what, n, len(got))
+		}
+	}
+	window := drawn(0, Rule[int]{After: 1000, Times: new(1000), Share: new(0.5)})
+	if len(window) < 430 || len(window) > 570 || window[0] < 1000 || window[len(window)-1] >= 2000 {
+		t.Errorf("half of a window of 1,000 is %d, from %d", len(window), window[0])
+	}
+	if all := drawn(0, Rule[int]{Share: new(1.0)}); len(all) != jobs {
+		t.Errorf("all of them is %d", len(all))
+	}
+}
+
+// TestJobs: the control plane is shown the jobs that wait and those that a rule has, with why
+// one can't go on.
+func TestJobs(t *testing.T) {
+	t.Parallel()
+	d := New(ready, blob.InlineOnly{})
+	d.Why(func(due Due[int]) string { return "not " + due.Job })
+	scripted(d, 1, Rule[int]{Name: "a", StartAfter: 5, RunFor: new(int64(2)), Outcome: new(7)})
+	for _, id := range []string{"b", "a", "c"} {
+		d.Wait(start(), Job{ID: id, Names: []string{id[:1]}})
+	}
+	d.Wait(start(), Job{ID: "a2", Names: []string{"a"}})
+	d.Start(start(), "c") // somebody else has
+	d.Start(start().Add(5*time.Second), "a2")
+	got := make([]string, 0, 3)
+	for _, w := range d.Jobs() {
+		line := fmt.Sprintf("%s started=%v held=%q", w.ID, w.Started, w.Held)
+		if w.Next != nil {
+			line += fmt.Sprintf(" by %d at %d", w.Next.Rule, int(w.Next.At.Sub(start()).Seconds()))
+		}
+		got = append(got, line)
+	}
+	want := []string{`b started=false held=""`, `a started=false held="not a" by 1 at 5`, `a2 started=true held="not a2" by 1 at 7`}
+	if !slices.Equal(got, want) {
+		t.Errorf("%q, want %q", got, want)
+	}
+}
+
 // TestTake: a runner that takes a job at the second a rule has it due is the rule's, which
 // has it from then on, whatever is cleared. Before that it is somebody else's.
 func TestTake(t *testing.T) {
@@ -278,6 +366,9 @@ func TestValidate(t *testing.T) {
 		"a label is empty":                          {Labels: []string{"linux", ""}},
 		"after must be 0 or more":                   {After: -1},
 		"times must be 1 or more":                   {Times: &zero},
+		"share is a part":                           {Share: new(0.0)},
+		"share is a part of the jobs":               {Share: new(1.1)},
+		"seed is for":                               {Seed: 1},
 		"start_after is a number":                   {StartAfter: -1},
 		"start_after is a number of":                {StartAfter: MaxSeconds + 1},
 		"run_for is a number":                       {RunFor: n(-1), Outcome: &zero},

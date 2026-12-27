@@ -31,6 +31,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/feed"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -131,7 +132,10 @@ type Twin struct {
 	*engine.Shell
 
 	// held is the engine's inside, for this package alone.
-	held  engine.Held
+	held engine.Held
+	// answering is that a request of an API is being answered (Traced).
+	answering bool
+
 	clock *clock.Clock
 	rand  *rng.Source
 	// draws is rand's fork for the API's random answers (Draws).
@@ -177,7 +181,7 @@ func New(cfg Config) (*Twin, error) {
 	t.Shell, t.held, err = engine.New(engine.Config{
 		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, From: cfg.From, Blobs: cfg.Blobs, Logger: cfg.Logger, Refusals: cfg.Refusals,
 		Domains: build,
-		Modules: []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs)},
+		Modules: []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs), projection.Tableless("runners", runners.Types()...)},
 		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
 			return t.around(p, cfg)
 		},
