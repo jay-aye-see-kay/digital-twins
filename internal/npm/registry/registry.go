@@ -36,6 +36,7 @@ type Twin interface {
 	Tarballs() *pkgdomain.Tarballs
 	Blobs() (*blob.Store, error)
 	MayPublish(user, name string) error
+	MayChange(user, name string) error
 	Similar(name string) string
 	Append(user string, p eventlog.Payload) error
 }
@@ -67,6 +68,8 @@ type request struct {
 	// token is the caller's: of an operation that needs an account always, and of another
 	// if there is a good one. Its zero value is nobody's.
 	token orgproj.Token
+	// body is the beginning of it, of setDistTag alone.
+	body []byte
 }
 
 // answer is what a request is answered with, once the twin is let go.
@@ -89,6 +92,9 @@ func New(t Twin, url string) *Handler {
 		"getVersion":              h.version,
 		"getTarball":              h.tarball,
 		"getDistTags":             h.distTags,
+		"getDistTag":              oneTag,
+		setDistTag:                h.setTag,
+		"deleteDistTag":           h.removeTag,
 		"getPackageVisibility":    h.visibility,
 		"getPackageCollaborators": h.collaborators,
 		"getUserPackages":         h.userPackages,
@@ -104,6 +110,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.publish(w, &request{Request: r, Match: m}) //nolint:contextcheck // the request has it
 		return
 	}
+	var body []byte
+	if ok && m.ID == setDistTag {
+		body, _ = io.ReadAll(io.LimitReader(r.Body, maxTagBody)) // one that is cut short is no version
+	}
 	// Nothing else needs its body yet. All of it is taken first, and none kept: net/http
 	// closes the connection on a client that is still sending when it is answered.
 	_, _ = io.Copy(io.Discard, r.Body)                         // one that is cut short changes no answer
@@ -111,7 +121,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			return h.routes.ServeHTTP, nil
 		}
-		req := &request{Request: r, Match: m}
+		req := &request{Request: r, Match: m, body: body}
 		if refused, err := h.admit(req); err != nil || refused != nil {
 			return refused, err
 		}

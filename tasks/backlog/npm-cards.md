@@ -113,7 +113,7 @@ Done when:
 - `npm dist-tag add`, `rm` and `ls`, and `npm deprecate` of a range and its undoing, work, each one event.
 - A body that changes anything else than a deprecation is refused by name and records nothing.
 - A 405 for a `GET` of one tag, as file 016.
-- Two deprecations sent from the same packument both hold.
+- Of two deprecations sent from the same packument, the first holds. The second is refused as npm refuses it, a 400 `deprecations must be strings`, records nothing, and holds once it is sent from a packument read again.
 
 ### 7. Download counts
 

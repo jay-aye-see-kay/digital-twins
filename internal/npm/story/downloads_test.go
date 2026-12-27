@@ -3,7 +3,9 @@ package story_test
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
@@ -12,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 // TestShapes, by the numbers they make. 2026-01-05 is a Monday.
@@ -70,20 +73,12 @@ func TestDownloadsFollowLatest(t *testing.T) {
 	publish(w, 4, "1.0.1")
 	publish(w, 4, "1.0.2")
 	w.Downloads("web", "2025-01-01", 1106, story.Daily(3))
-	seed, err := w.JSONL()
-	if err != nil {
-		t.Fatal(err)
-	}
-	l, err := eventlog.Load(bytes.NewReader(seed), nil, twin.Domains)
-	if err != nil {
-		t.Fatal(err)
-	}
 	type run struct {
 		from, version string
 		days          int
 	}
 	var got []run
-	for _, ev := range l.Events() {
+	for _, ev := range told(t, w) {
 		if p, ok := ev.Payload.(countdomain.DownloadsCounted); ok {
 			for version := range p.Versions {
 				got = append(got, run{p.From, version, len(p.Days)})
@@ -109,4 +104,78 @@ func TestDownloadsFollowLatest(t *testing.T) {
 			t.Errorf("%s: forgotten", name)
 		}
 	}
+}
+
+// TestDownloadsFollowTags, over random releases and moves of latest: each day's downloads
+// are of the version that latest was on at its end, whatever else was tagged, taken off or
+// deprecated.
+func TestDownloadsFollowTags(t *testing.T) {
+	t.Parallel()
+	const days = 30
+	start := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	for seed := range uint64(20) {
+		r := rng.New(seed)
+		w := story.New(start).User("ann", "ann@acme.test").Publish("ann", npmpack.Package{Name: "other", Version: "9.0.0"})
+		w.Publish("ann", npmpack.Package{Name: "web", Version: "0.0.0"})
+		versions, latest, said := []string{"0.0.0"}, "0.0.0", 0
+		want := make([]string, days)
+		for day := range days {
+			w.At(start.AddDate(0, 0, day).Add(time.Hour))
+			for range r.IntN(3) {
+				v := versions[r.IntN(len(versions))]
+				switch r.IntN(4) {
+				case 0:
+					v = fmt.Sprintf("0.0.%d", len(versions))
+					tag := []string{"latest", "next"}[r.IntN(2)]
+					w.Publish("ann", npmpack.Package{Name: "web", Version: v}, story.Tagged(tag))
+					versions = append(versions, v)
+					if tag == "latest" {
+						latest = v
+					}
+				case 1:
+					if v != latest {
+						w.Tag("ann", "web", "latest", v)
+						latest = v
+					}
+				case 2:
+					w.Tag("ann", "web", "lts", v).Untag("ann", "web", "lts")
+				default:
+					said++
+					w.Deprecate("ann", "web", strconv.Itoa(said), v)
+				}
+			}
+			want[day] = latest
+		}
+		w.Downloads("web", "2025-01-01", days, story.Daily(1))
+		got := versionsByDay(told(t, w))
+		if !slices.Equal(got, want) {
+			t.Errorf("seed %d: %v, want %v", seed, got, want)
+		}
+	}
+}
+
+// versionsByDay are what each day's downloads were told to be of, a version by itself.
+func versionsByDay(events []eventlog.Event) (out []string) {
+	for _, ev := range events {
+		if p, ok := ev.Payload.(countdomain.DownloadsCounted); ok {
+			for version := range p.Versions {
+				out = append(out, slices.Repeat([]string{version}, len(p.Days))...)
+			}
+		}
+	}
+	return out
+}
+
+// told is a story's events.
+func told(t *testing.T, w *story.World) []eventlog.Event {
+	t.Helper()
+	seed, err := w.JSONL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := eventlog.Load(bytes.NewReader(seed), nil, twin.Domains)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l.Events()
 }

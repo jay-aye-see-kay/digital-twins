@@ -125,7 +125,12 @@ func seenPackages(t *testing.T) *story.World {
 			w.Publish("npm-cli-ops", sent(t, name, v, versions[v]), story.Public, story.Tagged(under...))
 		}
 	}
-	w.Publish("npm-cli-ops", sent(t, "request", "2.88.2", parse(t, body(t, 28))))
+	request := parse(t, body(t, 28))
+	var deprecated string
+	if err := json.Unmarshal(request["deprecated"], &deprecated); err != nil {
+		t.Fatal(err)
+	}
+	w.Publish("npm-cli-ops", sent(t, "request", "2.88.2", request)).Deprecate("npm-cli-ops", "request", deprecated, "2.88.2")
 	return w.Publish("npm-cli-ops", npmpack.Package{Name: "@npmcli/redact", Version: "1.0.0"}, story.Public)
 }
 
@@ -137,7 +142,6 @@ func differences(number int) (missing, more map[string]string, order string) {
 		"signatures":              "npm card 11",
 		"attestations":            "npm card 11",
 		"npm-signature":           "of 2018 to 2023",
-		"deprecated":              "npm card 6",
 		"users":                   "who has starred it: left for later",
 	}
 	more = map[string]string{}

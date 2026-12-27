@@ -374,10 +374,16 @@ func TestAPackageRenamedOrDeprecated(t *testing.T) {
 	last.Fields = append(last.Fields, npmdoc.Member{Key: "deprecated", Value: "it is webby now"})
 	w := old().Publish("ann", last).
 		Do(harness, told("web", "2026-12-24", countdomain.All("1.0.0"), 50, 40)).
-		At(time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)).Publish("ann", pack("webby", "2.0.0")).Do(harness, told("webby", "2026-12-25", countdomain.All("2.0.0"), 5))
+		At(time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)).Publish("ann", pack("webby", "2.0.0")).Do(harness, told("webby", "2026-12-25", countdomain.All("2.0.0"), 5)).Do("ann", ci("ann", "*"))
 	f := serve(t, w, on(t, "2026-12-26T01:00:00Z"))
 	f.counts("/downloads/point/last-week/web", http.StatusOK, point(90, "2026-12-19", "2026-12-25", "web"))
 	f.counts("/downloads/range/2026-12-24:2026-12-25/webby", http.StatusOK, `{"start":"2026-12-24","end":"2026-12-25","package":"webby","downloads":[{"downloads":0,"day":"2026-12-24"},{"downloads":5,"day":"2026-12-25"}]}`)
+	// Nor does deprecating one that was there, or moving latest, change what was counted.
+	was := f.count("/versions/web/last-week").raw
+	f.want("deprecated", f.deprecate("ann-ci", "web", "use webby", "1.0.0"), http.StatusOK, success)
+	f.want("latest moved", f.send(http.MethodPut, tagsOf("web")+"/latest", "Bearer ann-ci", `"1.0.0"`), http.StatusCreated, tagged)
+	f.counts("/versions/web/last-week", http.StatusOK, was)
+	f.counts("/downloads/point/last-week/web", http.StatusOK, point(90, "2026-12-19", "2026-12-25", "web"))
 }
 
 // TestVersionsAddUp, over random runs, weights and downloads: on each day the versions' are
