@@ -669,7 +669,7 @@ The order is believed, but for its first two steps. The first three are built, a
 
 **Refused by name (501)**, before anything is recorded: every surface [left for later](#the-surfaces); a packument that [changes more than its deprecations](#deprecating); `Basic`, which npm's client sends for `_auth`; an account's own endpoints; search's other qualifiers.
 
-**Faults** are the twin's own, by path, on either origin: too many requests, 502, 503, an answer cut off, a count that hasn't landed. npm's 429 wasn't seen, and documentation has only `{"message":"Too Many Requests - Rate limit exceeded."}` for staging [A] (Q15). The windows and hit counts are what [runner rules](../tasks/ready/311-script-runner-rules.md) take out of GitHub's faults.
+**Faults** are the twin's own, by path, on either origin: too many requests, 502, 503, an answer cut off, a count that hasn't landed. npm's 429 wasn't seen, and documentation has only `{"message":"Too Many Requests - Rate limit exceeded."}` for staging [A] (Q15). The windows and hit counts are what [runner rules](../tasks/done/311-script-runner-rules.md) take out of GitHub's faults.
 
 ## What moves out of GitHub's registry
 
