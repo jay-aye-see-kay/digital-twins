@@ -1,6 +1,7 @@
 package agreement
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 
@@ -88,7 +89,9 @@ func (x situation) accessOf(v world.Viewer, repo string) access {
 	if x.cl.facts.access == nil {
 		x.cl.facts.access = map[string]accessFact{}
 	}
-	x.cl.facts.access[key] = accessFact{access: a, reqs: x.cl.cell.since(start)}
+	f := accessFact{access: a, reqs: x.cl.cell.since(start)}
+	x.cl.facts.access[key] = f
+	x.cl.cell.learnt().access[key] = f
 	return a
 }
 
@@ -152,7 +155,9 @@ func (x situation) roles(org string) (map[string]string, bool) {
 	if x.cl.facts.roles == nil {
 		x.cl.facts.roles = map[string]rolesFact{}
 	}
-	x.cl.facts.roles[org] = rolesFact{roles: roles, reqs: x.cl.cell.since(start)}
+	f := rolesFact{roles: roles, reqs: x.cl.cell.since(start)}
+	x.cl.facts.roles[org] = f
+	x.cl.cell.learnt().roles[org] = f
 	return roles, roles != nil
 }
 
@@ -185,6 +190,19 @@ func (x situation) isOrg(name string) bool {
 type facts struct {
 	access map[string]accessFact
 	roles  map[string]rolesFact
+}
+
+// add takes in the facts that a cell whose record holds was the first to
+// read: the cells after it reuse them, as they would if it had run.
+func (f *facts) add(o facts) {
+	if f.access == nil {
+		f.access = map[string]accessFact{}
+	}
+	if f.roles == nil {
+		f.roles = map[string]rolesFact{}
+	}
+	maps.Copy(f.access, o.access)
+	maps.Copy(f.roles, o.roles)
 }
 
 type accessFact struct {

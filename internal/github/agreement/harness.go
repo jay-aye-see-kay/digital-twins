@@ -22,6 +22,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/server"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -74,7 +75,7 @@ func newEnvFor(t, owner *testing.T, changes ...func(*twin.Config)) *env {
 		t.Fatal(err)
 	}
 	cfg := twin.Config{
-		Clock: clk, Rand: rng.New(1), Seed: bytes.NewReader(world.BaseJSONL()),
+		Clock: clk, Rand: rng.New(1),
 		// The tests read the whole world through both APIs as every viewer,
 		// far more than GitHub allows in the hour the clock never leaves;
 		// TestRateLimitAgrees and the rest and graphql packages test budgets.
@@ -83,7 +84,8 @@ func newEnvFor(t, owner *testing.T, changes ...func(*twin.Config)) *env {
 	for _, change := range changes {
 		change(&cfg)
 	}
-	tw, err := twin.New(cfg)
+	base := world.BaseJSONL()
+	tw, err := twintest.SeededOn(cfg, base, base) // the same twin as from the seed, from an image
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,6 +21,10 @@ type mutant struct {
 	// bug is the class of real bug the mutant stands for, in a line.
 	bug string
 	gap string
+	// shard, when set, is the shard of the agreement suite that catches the
+	// mutant in every tier (the cheapest that does): the harness runs it alone,
+	// and the other packages only if it no longer settles the mutant's scores.
+	shard string
 }
 
 const (
@@ -29,6 +33,16 @@ const (
 	classProjREST    = "proj-rest"
 	classProjShared  = "proj-shared"
 	classAdversarial = "adversarial"
+)
+
+// The shards that settle mutants (internal/github/agreement/shards.go), the
+// cheapest first.
+const (
+	shardTeams   = "teams"
+	shardStars   = "stars"
+	shardPull    = "pull"
+	shardReviews = "reviews"
+	shardOrg     = "org"
 )
 
 // The files the mutants change.
@@ -63,47 +77,47 @@ func mutants() []mutant {
 	return []mutant{
 		// REST renderings.
 		{
-			id: "rest-archived-false", class: classREST, file: restRepo,
+			id: "rest-archived-false", class: classREST, shard: shardTeams, file: restRepo,
 			old: `set("archived", r.Archived)`, new: `set("archived", false)`,
 			bug: "a field hard-coded instead of read from the model, wrong only once a change sets it (card 055's mutant)",
 		},
 		{
-			id: "rest-archived-readers", class: classREST, file: restRepo,
+			id: "rest-archived-readers", class: classREST, shard: shardTeams, file: restRepo,
 			old: `set("archived", r.Archived)`, new: `set("archived", r.Archived && r.Permission.AtLeast(orgdomain.Write))`,
 			bug: "a field gated by the wrong permission (copied from the merge settings), wrong for readers after a change",
 		},
 		{
-			id: "rest-fork-false", class: classREST, file: restRepo,
+			id: "rest-fork-false", class: classREST, shard: shardOrg, file: restRepo,
 			old: `set("fork", r.Fork)`, new: `set("fork", false)`,
 			bug: "a field hard-coded, wrong only for state one persona sees (alice's private fork)",
 		},
 		{
-			id: "rest-merge-methods-admin", class: classREST, file: restRepo,
+			id: "rest-merge-methods-admin", class: classREST, shard: shardOrg, file: restRepo,
 			old: `if v != "" && r.Permission.AtLeast(orgdomain.Write) {`, new: `if v != "" && r.Permission.AtLeast(orgdomain.Admin) {`,
 			bug: "a permission threshold one level too high: fields hidden from writers",
 		},
 		{
-			id: "rest-permissions-maintain", class: classREST, file: restAccount,
+			id: "rest-permissions-maintain", class: classREST, shard: shardStars, file: restAccount,
 			old: `set("maintain", p.AtLeast(orgdomain.Maintain))`, new: `set("maintain", p.AtLeast(orgdomain.Admin))`,
 			bug: "a role mapped to the wrong level, for a role no persona holds",
 		},
 		{
-			id: "rest-private-readers", class: classREST, file: restRepo,
+			id: "rest-private-readers", class: classREST, shard: shardTeams, file: restRepo,
 			old: `set("private", r.Private())`, new: `set("private", r.Private() && r.Permission != orgdomain.Read)`,
 			bug: "a field that depends on the viewer when it shouldn't: wrong for one permission level",
 		},
 		{
-			id: "rest-org-location", class: classREST, file: restAccount,
+			id: "rest-org-location", class: classREST, shard: shardOrg, file: restAccount,
 			old: `set("location", optString(o.Location))`, new: `set("location", nil)`,
 			bug: "a field dropped from a rendering, seen only once a change sets it",
 		},
 		{
-			id: "rest-page-offset", class: classREST, file: restPage,
+			id: "rest-page-offset", class: classREST, shard: shardTeams, file: restPage,
 			old: `offset = int((p.page - 1) * p.perPage)`, new: `offset = int((p.page-1)*p.perPage) - int(p.page/2)`,
 			bug: "an off-by-one in offset pagination from page 2: a row repeats",
 		},
 		{
-			id: "rest-link-last", class: classREST, file: restPage,
+			id: "rest-link-last", class: classREST, shard: shardTeams, file: restPage,
 			old: `add("last", last)`, new: `add("last", last+1)`,
 			bug: "a pagination header off by one, in a part of the header the consumer under test doesn't follow",
 		},
@@ -114,94 +128,94 @@ func mutants() []mutant {
 			gap: gapAgreeingRefusal,
 		},
 		{
-			id: "rest-pr-maintainer", class: classREST, file: restPR,
+			id: "rest-pr-maintainer", class: classREST, shard: shardPull, file: restPR,
 			old: `set("maintainer_can_modify", p.MaintainerCanModify)`, new: `set("maintainer_can_modify", false)`,
 			bug: "a field hard-coded, true only on a cross-repository pull request one persona opens",
 		},
 		{
-			id: "rest-review-association", class: classREST, file: restPR,
+			id: "rest-review-association", class: classREST, shard: shardReviews, file: restPR,
 			old: `set("author_association", string(r.AuthorAssociation))`,
 			new: `set("author_association", strings.Replace(string(r.AuthorAssociation), "COLLABORATOR", "CONTRIBUTOR", 1))`,
 			bug: "one value of an enum mapped wrong in one rendering",
 		},
 		{
-			id: "rest-pr-updated", class: classREST, file: restPR,
+			id: "rest-pr-updated", class: classREST, shard: shardPull, file: restPR,
 			old: `set("updated_at", timestamp(p.UpdatedAt))`, new: `set("updated_at", timestamp(p.CreatedAt))`,
 			bug: "the wrong timestamp rendered: a derived field read from its neighbour",
 		},
 
 		// GraphQL renderings.
 		{
-			id: "gql-archived-false", class: classGraphQL, file: gqlConvert,
+			id: "gql-archived-false", class: classGraphQL, shard: shardTeams, file: gqlConvert,
 			old: `IsArchived: r.Archived`, new: `IsArchived: false`,
 			bug: "a field hard-coded instead of read from the model, wrong only once a change sets it",
 		},
 		{
-			id: "gql-archived-readers", class: classGraphQL, file: gqlConvert,
+			id: "gql-archived-readers", class: classGraphQL, shard: shardTeams, file: gqlConvert,
 			old: `IsArchived: r.Archived`, new: `IsArchived: r.Archived && r.Permission != orgdomain.Read`,
 			bug: "a field that depends on the viewer when it shouldn't, wrong for readers after a change",
 		},
 		{
-			id: "gql-fork-false", class: classGraphQL, file: gqlConvert,
+			id: "gql-fork-false", class: classGraphQL, shard: shardOrg, file: gqlConvert,
 			old: `IsFork: r.Fork`, new: `IsFork: false`,
 			bug: "a field hard-coded, wrong only for state one persona sees (alice's private fork)",
 		},
 		{
-			id: "gql-permission-write-read", class: classGraphQL, file: gqlConvert,
+			id: "gql-permission-write-read", class: classGraphQL, shard: shardTeams, file: gqlConvert,
 			old: `return model.RepositoryPermissionWrite, nil`, new: `return model.RepositoryPermissionRead, nil`,
 			bug: "one value of an enum mapped to its neighbour",
 		},
 		{
-			id: "gql-can-administer-write", class: classGraphQL, file: gqlConvert,
+			id: "gql-can-administer-write", class: classGraphQL, shard: shardTeams, file: gqlConvert,
 			old: `ViewerCanAdminister: r.CanAdminister()`, new: `ViewerCanAdminister: r.Permission.AtLeast(orgdomain.Write)`,
 			bug: "a permission threshold one level too low: a capability granted to writers",
 		},
 		{
-			id: "gql-org-updated", class: classGraphQL, file: gqlConvert,
+			id: "gql-org-updated", class: classGraphQL, shard: shardOrg, file: gqlConvert,
 			old: `CreatedAt: timestamp(o.CreatedAt), UpdatedAt: timestamp(o.UpdatedAt),`, new: `CreatedAt: timestamp(o.CreatedAt), UpdatedAt: timestamp(o.CreatedAt),`,
 			bug: "the wrong timestamp rendered: a derived field read from its neighbour",
 		},
 		{
-			id: "gql-cross-repo-private", class: classGraphQL, file: gqlConvertPR,
+			id: "gql-cross-repo-private", class: classGraphQL, shard: shardPull, file: gqlConvertPR,
 			old: `case p.IsCrossRepository:`, new: `case p.IsCrossRepository && !p.HeadRepository.Private():`,
 			bug: "a relation resolved to the wrong object in a case only a private fork reaches",
 		},
 		{
-			id: "gql-association", class: classGraphQL, file: gqlConvertPR,
+			id: "gql-association", class: classGraphQL, shard: shardPull, file: gqlConvertPR,
 			old: `return model.CommentAuthorAssociation(a) // the same strings, a type of their own`,
 			new: "if a == \"COLLABORATOR\" {\n\t\treturn model.CommentAuthorAssociationContributor\n\t}\n\treturn model.CommentAuthorAssociation(a)",
 			bug: "one value of an enum mapped wrong in one rendering",
 		},
 		{
-			id: "gql-reactions-total-page", class: classGraphQL, file: gqlResolverPR,
+			id: "gql-reactions-total-page", class: classGraphQL, shard: shardReviews, file: gqlResolverPR,
 			old: `return &model.ReactionConnection{Nodes: nodes, Edges: edges, TotalCount: total, PageInfo: info, ViewerHasReacted: reacted}`,
 			new: `return &model.ReactionConnection{Nodes: nodes, Edges: edges, TotalCount: len(nodes), PageInfo: info, ViewerHasReacted: reacted}`,
 			bug: "a connection's totalCount counts the page, not the list",
 		},
 		{
-			id: "gql-pageinfo-stop", class: classGraphQL, file: gqlConnection,
+			id: "gql-pageinfo-stop", class: classGraphQL, shard: shardTeams, file: gqlConnection,
 			old: `HasNextPage: p.HasNext, HasPreviousPage`, new: `HasNextPage: p.HasNext && !p.HasPrevious, HasPreviousPage`,
 			bug: "cursor pagination that stops early: hasNextPage false from page 2",
 		},
 
 		// Projection reads only REST uses.
 		{
-			id: "proj-viewer-repos-pending", class: classProjREST, file: projReadREST,
+			id: "proj-viewer-repos-pending", class: classProjREST, shard: shardOrg, file: projReadREST,
 			old: `AND vm.user_id = ` + "`+viewer+`" + ` AND vm.state = 'active')` + "`)", new: `AND vm.user_id = ` + "`+viewer+`" + `)` + "`)",
 			bug: "a SQL filter that drops a state condition: a pending invitation counts as membership",
 		},
 		{
-			id: "proj-check-member-pending", class: classProjREST, file: projReadREST,
+			id: "proj-check-member-pending", class: classProjREST, shard: shardOrg, file: projReadREST,
 			old: "`m.org_id = ? AND m.user_id = ? AND m.state = 'active'`", new: "`m.org_id = ? AND m.user_id = ?`",
 			bug: "a SQL filter that drops a state condition: a pending invitee is a member",
 		},
 		{
-			id: "proj-installation-order", class: classProjREST, file: projReadREST,
+			id: "proj-installation-order", class: classProjREST, shard: shardOrg, file: projReadREST,
 			old: `RepoQuery{Sort: SortID, Filter: f, Page: page}`, new: `RepoQuery{Sort: SortName, Filter: f, Page: page}`,
 			bug: "a list in the wrong order",
 		},
 		{
-			id: "proj-membership-self", class: classProjREST, file: projReadREST,
+			id: "proj-membership-self", class: classProjREST, shard: shardOrg, file: projReadREST,
 			old: "if !sees && key(string(v)) != key(user) {\n\t\treturn Membership{}", new: "if !sees {\n\t\treturn Membership{}",
 			bug: "a visibility rule that drops its exception: a pending invitee can't read their own membership (card 065 made the self-read the rule)",
 		},
@@ -214,7 +228,7 @@ func mutants() []mutant {
 			gap: gapSharedCode,
 		},
 		{
-			id: "proj-tiebreak-asc", class: classProjShared, file: projPaginate,
+			id: "proj-tiebreak-asc", class: classProjShared, shard: shardOrg, file: projPaginate,
 			old: "for _, k := range slices.Concat(keys, []string{s.ID}) {\n\t\torderBy = append(orderBy, k+\" \"+dir)\n\t}",
 			new: "for _, k := range slices.Clip(keys) {\n\t\torderBy = append(orderBy, k+\" \"+dir)\n\t}\n\torderBy = append(orderBy, s.ID+\" ASC\")",
 			bug: "ties broken by ascending ID whatever the direction: keyset cursors skip or repeat tied rows, offsets don't",
@@ -231,7 +245,7 @@ func mutants() []mutant {
 		// only after a change (the organisation has no location until "the
 		// organisation's profile changes").
 		{
-			id: "adv-gql-location-members", class: classAdversarial, file: gqlConvert,
+			id: "adv-gql-location-members", class: classAdversarial, shard: shardOrg, file: gqlConvert,
 			old: `Location: o.Location,`, new: `Location: func() *string {
 			if o.ViewerIsMember {
 				return o.Location
@@ -241,7 +255,7 @@ func mutants() []mutant {
 			bug: "a field shown to members only, wrong for the other viewers after a change",
 		},
 		{
-			id: "adv-rest-location-members", class: classAdversarial, file: restAccount,
+			id: "adv-rest-location-members", class: classAdversarial, shard: shardOrg, file: restAccount,
 			old: `set("location", optString(o.Location))`, new: `set("location", func() any {
 			if o.Member == nil {
 				return nil
