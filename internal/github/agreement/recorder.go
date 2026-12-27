@@ -121,6 +121,9 @@ func topTest(name string) string {
 // compared: its verdict is its record's.
 func (e entity) compareCell(t *testing.T, cl *client, c cast, v world.Viewer, s string, p part, rep *outcomeReport, ch *chain) {
 	t.Helper()
+	if *afresh && !p.verify {
+		ch = nil
+	}
 	x := tracedCell(t, cl, c, ch, e.name, v, s, p)
 	countCell(cl, x)
 	rec := cellfile.Record{

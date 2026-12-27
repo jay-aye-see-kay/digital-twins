@@ -240,7 +240,7 @@ type traced struct {
 // state's twin. A nil chain (the base world) is a cell traces don't touch.
 func tracedCell(t *testing.T, cl *client, c cast, ch *chain, entity string, v world.Viewer, s string, p part) traced {
 	t.Helper()
-	if ch == nil || !p.verify && *afresh {
+	if ch == nil {
 		return traced{}
 	}
 	x := traced{ch: ch, beyond: !p.verify, id: cellID{viewer: v.Login, subject: s, variant: p.variant.name, size: p.size}}
