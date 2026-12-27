@@ -100,6 +100,13 @@ func checkThrough(t *testing.T, steps []step, entities []entity) {
 				defer pool.giveBack(en, 0)
 				ent.record(t, en, c, ch)
 			})
+			if *exhaustive && recording() && !*afresh {
+				t.Run("before the changes, beyond verify", func(t *testing.T) {
+					en, c := pool.borrow(t, 0)
+					defer pool.giveBack(en, 0)
+					ent.recordBeyond(t, en, c, ch)
+				})
+			}
 			for i, s := range steps {
 				if s.thenOnly && !*exhaustive {
 					continue
@@ -110,7 +117,7 @@ func checkThrough(t *testing.T, steps []step, entities []entity) {
 					if s.thenOnly {
 						// Compared only by the exhaustive matrix, and not by
 						// check, whose records it leaves as they are.
-						ent.check(t, en, c, false, false, nil)
+						ent.check(t, en, c, false, false, ch)
 						return
 					}
 					ent.check(t, en, c, false, true, ch)

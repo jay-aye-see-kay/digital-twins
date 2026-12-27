@@ -136,7 +136,7 @@ The work goes through the domain [milestones](tasks/milestones.md), toward 100% 
 
 Tools come from the Nix flake's dev shell (`nix develop`); mise is only the task runner ([tools and shipping](docs/tools-and-shipping.md)). Run everything inside the dev shell. For a narrow loop: `mise run t -- ./internal/server -run TestName`, which runs `go test` on 2 cores; a bare `go test` uses every core and is no faster ([how the checks run](docs/tools-and-shipping.md#how-the-checks-run)).
 
-`mise run mutants` takes about 65 minutes and most of the machine, and is never run per card. **A subagent never runs it**, not even `-only`. A card that changes what the agreement suite selects, samples or skips says so in its Outcome; the main session runs the gate every 10 to 20 cards, sooner if several such cards pile up ([the rule](docs/mutation.md#the-rule-for-cards)).
+`mise run mutants` takes most of the machine, for ten minutes or more, and is never run per card. **A subagent never runs it**, not even `-only`. A card that changes what the agreement suite selects, samples or skips says so in its Outcome; the main session runs the gate every 10 to 20 cards, sooner if several such cards pile up ([the rule](docs/mutation.md#the-rule-for-cards)).
 
 `check` and `verify` don't run a test package again that has passed with the same code, files and environment, in any checkout on the machine: `scripts/test.sh -why` says what would run, and `SUITE_FRESH=1` runs it all ([what is in the key](docs/tools-and-shipping.md#tests-that-passed-arent-run-again)). A test that starts a process names what of the checkout it reads.
 

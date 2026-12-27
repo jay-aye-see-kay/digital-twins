@@ -43,7 +43,7 @@ A release has a note in `docs/releases/<tag>.md` if it breaks something its user
 2. golangci-lint, its format check, and oxfmt, as in `check`.
 3. Every test in full ([`scripts/test.sh`](../scripts/test.sh)), not `check`'s `-short`, with `TWIN_GH_REQUIRED=1` so the gh CLI and npm tests run against the flake's gh and npm. Git gets no identity or settings from the machine, as on the workflow's runner, so a test that commits without naming who fails locally too. The fidelity replay is one of them, and its report is printed ([how the checks run](tools-and-shipping.md#how-the-checks-run)).
 
-`mise run mutants` isn't part of it: it takes about 65 minutes, and the main session runs it every 10 to 20 cards ([agreement meters](mutation.md#the-rule-for-cards)).
+`mise run mutants` isn't part of it: it takes most of the machine, and the main session runs it every 10 to 20 cards ([agreement meters](mutation.md#the-rule-for-cards)).
 
 To try it on GitHub's machines before there is a tag, `gh workflow run gate.yml --ref main` runs it alone.
 

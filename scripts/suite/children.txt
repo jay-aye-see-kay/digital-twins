@@ -21,6 +21,7 @@ internal/testinput: this test binary again, with go list; what it opens it only 
 internal/world: npm, in the test's own directories
 scripts/capture: the scripts and jq programs here and in config (Files)
 scripts/capture/plans: the scripts here, above and in config (Files), and the packages they build (Built)
-scripts/mutants: go test, which no test here does
+scripts/mutants: go, on a module the test makes
 scripts/release: tag.sh and title.sh, with twins.txt, and the workflow's publishing step, which looks for a note in docs/releases (Files); git, in repositories the test makes
 scripts/suite: go, on modules the test makes
+scripts/suite/testkey: go, docker and nothing else; it has no tests here, and the two commands above run it

@@ -52,6 +52,10 @@ import (
 // the cell, and carried on when check skips it, in every tier. So the cell
 // recorder can say exactly which cells check skips (cellfile.Record.Skip),
 // and the mutation harness scores check on what it runs.
+//
+// The cells that only the exhaustive matrix compares (recorder.go) have
+// records too, of which check knows nothing: while one's traces hold, the
+// cell's outcome is the one it had, and isn't found again but for a canary's.
 
 // reqRecord is one request a cell asked, and what answered it.
 type reqRecord struct {
@@ -78,6 +82,21 @@ func responseSum(status int, header http.Header, data []byte) [sha256.Size]byte 
 type cellTrace struct {
 	reqs []reqRecord
 	orgs map[string]bool
+	// facts are those the cell was the first of its part to read.
+	facts facts
+	// known is whether failed and requests are what comes of comparing the
+	// cell on these answers: the cell recorder's (recorder.go).
+	known, failed bool
+	requests      int
+}
+
+// learnt is where the cell keeps the facts it reads first.
+func (c *cellTrace) learnt() *facts {
+	if c == nil {
+		c = &cellTrace{}
+	}
+	c.facts.add(facts{})
+	return &c.facts
 }
 
 func (c *cellTrace) add(r ...reqRecord) {
@@ -212,23 +231,32 @@ type traced struct {
 	prev   *cellTrace
 	skip   bool
 	canary bool
+	// beyond is a cell verify doesn't compare, and same whether its record
+	// holds and says how it came out: it comes out so again.
+	beyond, same bool
 }
 
 // tracedCell looks a cell up in its chain and verifies its record on the
-// state's twin. A nil chain (the base world, or a part only the exhaustive
-// matrix compares) is a cell traces don't touch.
+// state's twin. A nil chain (the base world) is a cell traces don't touch.
 func tracedCell(t *testing.T, cl *client, c cast, ch *chain, entity string, v world.Viewer, s string, p part) traced {
 	t.Helper()
-	if ch == nil || !p.verify {
+	if ch == nil {
 		return traced{}
 	}
-	x := traced{ch: ch, id: cellID{viewer: v.Login, subject: s, variant: p.variant.name, size: p.size}}
+	x := traced{ch: ch, beyond: !p.verify, id: cellID{viewer: v.Login, subject: s, variant: p.variant.name, size: p.size}}
 	x.prev = ch.records[x.id]
 	if x.prev == nil {
 		return x
 	}
-	x.skip = cl.states.holds(t, cl.env, c, x.prev) == ""
-	x.canary = x.skip && cellfile.Canary(*canarySeed, cellfile.CellKey(topTest(t.Name()), cl.at, entity, v.Kind, s))
+	holds := cl.states.holds(t, cl.env, c, x.prev) == ""
+	key := cellfile.CellKey(topTest(t.Name()), cl.at, entity, v.Kind, s)
+	if x.beyond {
+		x.same = holds && x.prev.known
+		x.canary = holds && cellfile.Canary(*canarySeed, fmt.Sprintf("%s\x00%s\x00%d", key, p.variant.name, p.size))
+		return x
+	}
+	x.skip = holds
+	x.canary = holds && cellfile.Canary(*canarySeed, key)
 	return x
 }
 
@@ -237,15 +265,37 @@ func tracedCell(t *testing.T, cl *client, c cast, ch *chain, entity string, v wo
 // takes its new one.
 func (x traced) keep(t *testing.T, label string, at int, now *cellTrace) {
 	t.Helper()
-	if x.ch == nil {
-		return
+	if x.ch == nil || x.beyond && !x.canary {
+		return // came decides what is kept of a cell beyond verify's
 	}
-	if !x.skip {
+	if !x.skip && !x.beyond {
 		x.ch.records[x.id] = now
 		return
 	}
 	if d := x.prev.differs(now); d != "" {
 		t.Errorf("%s: after step %d its read traces held, but its answers changed: %s", label, at, d)
+	}
+}
+
+// came notes how a recorded cell that ran came out, for the cells beyond
+// verify's that its record will answer. now is what it asked, and nil if it
+// didn't finish. checks is whether the record is one check keeps, which a cell
+// beyond verify's leaves as it is.
+func (x traced) came(now *cellTrace, passed, missed, checks bool, requests int) {
+	switch {
+	case x.ch == nil:
+	case x.beyond && checks:
+	case now == nil && x.beyond:
+		delete(x.ch.records, x.id)
+	case now == nil:
+	case x.skip:
+		// It ran for the cross-check. If that is what failed, how the
+		// comparison came out isn't known.
+		x.prev.known = x.prev.differs(now) == ""
+		x.prev.failed, x.prev.requests, x.prev.facts = !passed, requests, now.facts
+	default:
+		now.known, now.failed, now.requests = !missed, !passed, requests
+		x.ch.records[x.id] = now
 	}
 }
 
@@ -265,10 +315,10 @@ type carry struct {
 
 // carrying is the carry of a cell that runs with a record, or nil.
 func (x traced) carrying(label string) *carry {
-	if x.ch == nil || x.skip || x.prev == nil {
+	if x.ch == nil || x.skip || x.prev == nil || x.beyond && x.canary {
 		return nil
 	}
-	c := &carry{prev: map[memoKey]reqRecord{}, answer: testing.Short(), label: label}
+	c := &carry{prev: map[memoKey]reqRecord{}, answer: testing.Short() || x.beyond, label: label}
 	for _, r := range x.prev.reqs {
 		if r.entry != nil && r.trace != nil {
 			c.prev[r.key] = r

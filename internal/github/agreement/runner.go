@@ -233,7 +233,12 @@ type part struct {
 	// verify is whether mise run verify compares it, for the cell recorder:
 	// with -agreement.exhaustive, more is compared after a change.
 	verify bool
+	// checks is whether it is a part check compares after a change, if it
+	// compares the state at all.
+	checks bool
 }
+
+func (p part) same(q part) bool { return p.size == q.size && p.variant.name == q.variant.name }
 
 // parts are what is compared of the entity: with all (the base world), every
 // variant in every page size; otherwise (after each change) the first variant
@@ -267,10 +272,11 @@ func (e entity) parts(all bool) []part {
 func (e entity) check(t *testing.T, en *env, c cast, all bool, inVerify bool, ch *chain) {
 	t.Helper()
 	parts := e.parts(all || *exhaustive)
-	verified := e.parts(all)
+	verified, checked := e.parts(all), e.parts(false)
 	reps := make([]outcomeReport, 0, len(parts))
 	for _, p := range parts {
-		p.verify = inVerify && slices.ContainsFunc(verified, func(q part) bool { return q.size == p.size && q.variant.name == p.variant.name })
+		p.verify = inVerify && slices.ContainsFunc(verified, p.same)
+		p.checks = slices.ContainsFunc(checked, p.same)
 		reps = append(reps, e.compare(t, en, c, p, ch))
 	}
 	e.verdictCell(t, reps, all)
@@ -313,6 +319,30 @@ func (e entity) record(t *testing.T, en *env, c cast, ch *chain) {
 			e.compareOne(t, cl, c, v, s, p.variant, &rep)
 			cl.cell = nil
 			ch.records[cellID{viewer: v.Login, subject: s, variant: p.variant.name, size: p.size}] = now
+		}
+	}
+}
+
+// recordBeyond is record for the parts that only the exhaustive matrix compares
+// after a change. The base world's own test has reported how each comes out
+// here, so a failure is only noted, in a subtest named as a cell's is.
+func (e entity) recordBeyond(t *testing.T, en *env, c cast, ch *chain) {
+	t.Helper()
+	checked := e.parts(false)
+	for _, p := range e.parts(true) {
+		if slices.ContainsFunc(checked, p.same) {
+			continue
+		}
+		rep := outcomeReport{fired: map[int]int{}, restKeys: map[string]bool{}}
+		cl := en.client(t, "", p.size)
+		for _, v := range world.Viewers() {
+			if e.viewers != nil && !e.viewers(v) {
+				continue
+			}
+			for _, s := range e.subjects(c) {
+				x := traced{ch: ch, beyond: true, id: cellID{viewer: v.Login, subject: s, variant: p.variant.name, size: p.size}}
+				e.runCell(t, cl, c, v, s, p, &rep, x)
+			}
 		}
 	}
 }
