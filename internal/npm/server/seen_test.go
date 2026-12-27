@@ -24,14 +24,10 @@ func TestAnswersAsNpmWasSeenTo(t *testing.T) {
 	f := at(t)
 	var answered []int
 	for _, a := range seen.Read(t, root) {
-		if slices.Contains(ofPackages(), a.Number) {
-			continue // TestPackagesAsNpmWasSeenToHaveThem has the packages
+		if slices.Contains(ofPackages(), a.Number) || a.URL.Host == "api.npmjs.org" {
+			continue // TestPackagesAsNpmWasSeenToHaveThem has the packages, and TestCountsAsNpmWasSeenToHaveThem the counts
 		}
-		origin := f.url
-		if a.URL.Host == "api.npmjs.org" {
-			origin = f.downloads
-		}
-		got := f.via(http.DefaultClient, a.Method, origin+a.URL.RequestURI(), "", "")
+		got := f.via(http.DefaultClient, a.Method, f.url+a.URL.RequestURI(), "", "")
 		if got.status == http.StatusNotImplemented {
 			continue
 		}

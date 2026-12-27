@@ -10,6 +10,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
@@ -40,6 +42,7 @@ type Twin struct {
 
 	who      *orgproj.Reader
 	packages *pkgproj.Reader
+	counts   *countproj.Reader
 	tarballs *pkgdomain.Tarballs
 	held     engine.Held
 	// rules is the log's own domain of packages.
@@ -52,12 +55,13 @@ func Domains() []eventlog.Domain { return domainsWith(pkgdomain.NewTarballs(blob
 // domainsWith is the one list of domains, for the twin and the story builder.
 func domainsWith(tarballs *pkgdomain.Tarballs) []eventlog.Domain {
 	who := orgdomain.New()
-	return []eventlog.Domain{who, pkgdomain.New(who, tarballs)}
+	packages := pkgdomain.New(who, tarballs)
+	return []eventlog.Domain{who, packages, countdomain.New(who, packages)}
 }
 
 // Modules are the projection's: each domain's, in the same order.
 func Modules(tarballs *pkgdomain.Tarballs) []projection.Module {
-	return []projection.Module{orgproj.New(), pkgproj.New(tarballs)}
+	return []projection.Module{orgproj.New(), pkgproj.New(tarballs), countproj.New()}
 }
 
 // New builds a twin.
@@ -72,7 +76,7 @@ func New(cfg Config) (*Twin, error) {
 		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, Logger: cfg.Logger, Blobs: cfg.Blobs,
 		Domains: func() []eventlog.Domain { return domainsWith(t.tarballs) }, Modules: Modules(t.tarballs),
 		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
-			t.who, t.packages = orgproj.NewReader(p), pkgproj.NewReader(p)
+			t.who, t.packages, t.counts = orgproj.NewReader(p), pkgproj.NewReader(p), countproj.NewReader(p)
 			return nil, nil, nil
 		},
 	})
@@ -93,6 +97,9 @@ func (t *Twin) Who() *orgproj.Reader { return t.who }
 // Packages reads the packages there are. Only use it inside Exclusive.
 func (t *Twin) Packages() *pkgproj.Reader { return t.packages }
 
+// Counts reads how often packages were downloaded. Only use it inside Exclusive.
+func (t *Twin) Counts() *countproj.Reader { return t.counts }
+
 // Tarballs are what the tarballs have in them. They need none of the twin's lock.
 func (t *Twin) Tarballs() *pkgdomain.Tarballs { return t.tarballs }
 
@@ -111,7 +118,7 @@ func (t *Twin) Similar(name string) string {
 }
 
 // Append is the one append function, for a request: the event happens now, as the user who
-// asked. A refusal is a domain's, and records nothing. Only use it inside Exclusive.
+// asked, or orgdomain.Anonymous. A refusal is a domain's, and records nothing. Only use it inside Exclusive.
 func (t *Twin) Append(user string, p eventlog.Payload) error {
 	_, err := t.held.Append(eventlog.Draft{Actor: user, Payload: p})
 	return err //nolint:wrapcheck // it says what it is
