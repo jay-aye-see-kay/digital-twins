@@ -6,7 +6,7 @@ Experimental. Start with [AGENTS.md](AGENTS.md) for the goal and architecture ru
 
 ## Running the GitHub twin
 
-Alpha binaries for linux and macOS are on the [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases) ([releasing](docs/releasing.md)). Upgrading with your own seed or a saved log? Read the [upgrade notes](docs/releasing.md#upgrade-notes): v0.0.5 refuses some that v0.0.4 loaded. Or run the [multi-platform image](docs/releasing.md#container-images) with Git and the example world included:
+Alpha binaries for linux and macOS are on the [releases page](https://github.com/jay-aye-see-kay/digital-twins/releases) ([releasing](docs/releasing.md)). Upgrading? Read [what v0.0.9 has and what it changes](docs/releases/v0.0.9.md), and [the notes before it](docs/releasing.md#upgrade-notes). Or run the [multi-platform image](docs/releasing.md#container-images) with Git and the example world included:
 
     docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/jay-aye-see-kay/github-twin:edge
 
@@ -18,7 +18,7 @@ Or from source:
 
     go run ./cmd/github-twin -seed-file internal/world/base.jsonl
 
-It serves GraphQL (`/graphql`) and REST (everything else) on one host like `api.github.com`, and the `/_twin` control plane, on `127.0.0.1:8080`. The twin models organisations, issues, Git data, pull requests, checks, branch protection with rulesets and the merge queue, webhooks and packages, with [different levels of coverage](docs/milestones-scope.md). Unsupported operations and fields say so explicitly. [Archives and raw files](docs/domain-git.md#contents) download locally by default. Use only fixture credentials. For a private download, send the fixture token on the download request too.
+It serves GraphQL (`/graphql`) and REST (everything else) on one host like `api.github.com`, and the `/_twin` control plane, on `127.0.0.1:8080`. The twin models organisations, issues, Git data, pull requests, checks, GitHub Actions, branch protection with rulesets and the merge queue, webhooks and packages, with [different levels of coverage](docs/milestones-scope.md). Unsupported operations and fields say so explicitly. [Archives and raw files](docs/domain-git.md#contents) download locally by default. Use only fixture credentials. For a private download, send the fixture token on the download request too.
 
 With the supplied seed, try:
 
@@ -36,6 +36,8 @@ A repository's workflow files start their runs, and rules say how the jobs go ([
 It serves `git clone` too, at GitHub's paths, with a token as the password ([docs/git.md](docs/git.md)):
 
     git clone http://x-access-token:fake-token-alice@localhost:8080/acme/api.git
+
+**A world of your own**, for this twin and the other two, is a file of events, or what you did over the API and saved: [how to make one](docs/your-own-world.md).
 
 Flags (each also an environment variable) choose the listen address, the seed file, the clock (`step`, `manual` or `wall`), its start and step, the random seed, and where the served repositories are written. `github-twin -h` lists them, and [docs/server.md](docs/server.md) explains them and the control plane. Point a consumer at it by setting its API base URL (Octokit's `baseUrl`, for example).
 
@@ -57,22 +59,23 @@ It serves what `api.buildkite.com` does, and the `/_twin` control plane, on `127
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8081/v2/user
     curl -s -H 'Authorization: Bearer fake-token-alice' 'localhost:8081/v2/organizations/acme/builds?state=failed'
 
-Say that every job runs for a second and passes, ask for a build, and read what became of it:
+Say that every job runs for a second and passes, ask for a build, and read what became of it two seconds later:
 
     curl -s localhost:8081/_twin/runners -d '{"run_for":1,"outcome":{"exit_status":0,"log":"--- Docs\nok\n"}}'
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8081/v2/organizations/acme/pipelines/docs/builds \
       -d '{"commit":"HEAD","branch":"main","message":"Try the twin"}'
+    sleep 2
     curl -s -H 'Authorization: Bearer fake-token-alice' localhost:8081/v2/organizations/acme/pipelines/docs/builds/3
 
 Such [a rule](docs/buildkite.md#rules-that-run-jobs) can also fail the first try, upload the rest of a pipeline or leave artifacts, and without one a job waits, or [a test says what became of it](docs/buildkite.md#running-it).
 
-A token has Buildkite's 50 requests a minute, and the minute is the twin's: a consumer that polls needs [the clock moved, or a higher limit](docs/buildkite.md#rate-limits). [The Buildkite twin](docs/buildkite.md#running-it) has its flags, events and rules.
+**It runs on the real time**, unlike the other two, as a user has Buildkite's 50 requests a minute, and a client that is told to wait has to see the minute end. So the example world is long over, and the builds it leaves open are past their time: failed, or being cancelled. For a test that has to replay, or to see each build as it was left, start it with `-clock step`: then no read moves the clock, and a consumer that polls needs [the clock moved, or a higher limit](docs/buildkite.md#rate-limits). [The Buildkite twin](docs/buildkite.md#running-it) has its flags, events and rules.
 
 ### With a backend, a report and `bk`
 
-[`examples/buildkite`](examples/buildkite/main.go) is two programs to copy, written with Buildkite's own Go client: one starts a build and waits for it [by webhook](docs/buildkite.md#webhooks), and one reads a month of builds for its flaky tests, slow steps and waits. They need a twin that sends its webhooks and runs its jobs by itself, which one on a wall clock does. Stop the twin above, and start:
+[`examples/buildkite`](examples/buildkite/main.go) is two programs to copy, written with Buildkite's own Go client: one starts a build and waits for it [by webhook](docs/buildkite.md#webhooks), and one reads a month of builds for its flaky tests, slow steps and waits. Stop the twin above, and from the root of this repository start another, without the rule:
 
-    go run ./cmd/buildkite-twin -clock wall -seed-file internal/buildkite/world/base.jsonl
+    go run ./cmd/buildkite-twin -seed-file internal/buildkite/world/base.jsonl
 
 In another terminal, have the next tests fail and every other job pass, then run a build of `web`. The backend hears that it failed, retries what did, opens the block before the deploy, and says how it ended:
 

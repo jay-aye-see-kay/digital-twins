@@ -1,0 +1,105 @@
+package main
+
+import (
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/doccmds"
+)
+
+// doDocument runs the commands of a document as they are written there, but for the port,
+// on a twin started as it says, in a directory, and is what they print.
+func doDocument(t *testing.T, s doccmds.Step, dir string) string {
+	t.Helper()
+	bash := func(script string) string {
+		var stderr strings.Builder
+		cmd := exec.CommandContext(t.Context(), "bash", "-c", doccmds.Prelude+script) //nolint:gosec // G204: a document's own commands
+		cmd.Dir, cmd.Stderr = dir, &stderr
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("%v\n%s%s", err, out, stderr.String())
+		}
+		return string(out)
+	}
+	if s.Before != "" {
+		bash(s.Before)
+	}
+	addr, _, stop := runInBackground(t, s.In(dir, "../..")...)
+	defer func() {
+		if err := stop(); err != nil {
+			t.Error(err)
+		}
+	}()
+	script := strings.ReplaceAll(s.Script, "localhost:8080", addr)
+	if script == s.Script || strings.Contains(script, "localhost") {
+		t.Fatalf("these aren't the document's commands:\n%s", script)
+	}
+	return bash(script)
+}
+
+// TestREADME runs the README's commands.
+func TestREADME(t *testing.T) {
+	t.Parallel()
+	steps := doccmds.Read(t, "../../README.md", "## Running the GitHub twin", "github-twin", "docker ")
+	if len(steps) != 1 {
+		t.Fatalf("the README starts %d twins", len(steps))
+	}
+	dir := t.TempDir()
+	printed := doDocument(t, steps[0], dir)
+	for _, want := range []string{
+		`"login":"alice"`, `{"data":{"viewer":{"login":"alice"},"organization":{"repositories":{"nodes":[{"name":"api"}`,
+		`"now":"2025-06-03T11:31:22Z"`, `"type":"runner_scripted"`,
+	} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("no %q in\n%.4000s", want, printed)
+		}
+	}
+	if out, err := exec.CommandContext(t.Context(), "git", "-C", dir+"/api", "log", "-1", "--format=%an").Output(); err != nil || len(out) == 0 { //nolint:gosec // G204: a directory of the test's
+		t.Errorf("the clone: %s, %v", out, err)
+	}
+}
+
+// TestAWorldOfYourOwn runs the commands of docs/your-own-world.md for this twin, and looks at
+// what it says of a wrong line.
+func TestAWorldOfYourOwn(t *testing.T) {
+	t.Parallel()
+	const page = "../../docs/your-own-world.md"
+	steps := doccmds.Read(t, page, "## For the GitHub twin", "github-twin")
+	if len(steps) != 2 {
+		t.Fatalf("the page starts %d twins", len(steps))
+	}
+	dir := t.TempDir()
+	for i, wanted := range [][]string{
+		{`"title":"Say hello"`, `"status":"completed"`, `"conclusion":"success"`, `"state":"APPROVED"`, `"merged":true`},
+		{`"merged_at":"2026-01-06T10:03:01Z"`},
+	} {
+		printed := doDocument(t, steps[i], dir)
+		for _, want := range wanted {
+			if !strings.Contains(printed, want) {
+				t.Errorf("step %d: no %s in\n%s", i+1, want, printed)
+			}
+		}
+	}
+
+	text, err := os.ReadFile(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed, err := os.ReadFile(filepath.Join(dir, "world.jsonl")) //nolint:gosec // G304: made above
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.SplitAfter(string(seed), "\n")
+	wrong := filepath.Join(dir, "wrong.jsonl")
+	if err := os.WriteFile(wrong, []byte(strings.Join(append(lines[:3:3], lines[4:]...), "")), 0o600); err != nil { // without the organisation
+		t.Fatal(err)
+	}
+	err = run(t.Context(), []string{"-seed-file", wrong, "-addr", "127.0.0.1:0"}, env(nil), io.Discard, nil)
+	if err == nil || !strings.Contains(string(text), "\ngithub-twin: "+err.Error()+"\n") {
+		t.Errorf("the page doesn't have what a wrong line is told: %v", err)
+	}
+}
