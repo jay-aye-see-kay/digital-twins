@@ -28,7 +28,8 @@ import (
 //   - its conclusion: Plan.State and runConclusions
 //   - which jobs a new attempt runs again: Plan.reruns and Plan.failed
 //
-// What time does to a run is beside them (actions_limits.go).
+// What time does to a run is beside them (actions_limits.go), and so is what other runs and
+// jobs of its concurrency groups do (actions_concurrency.go).
 
 // JobWhen is when a job runs, once the jobs it needs are over, after the
 // status functions its if: may call. "" is WhenSuccess.
@@ -76,6 +77,11 @@ type PlannedJob struct {
 	// TimeoutMinutes is how long the job may run: 0 is GitHub's default
 	// (DefaultJobTimeout).
 	TimeoutMinutes int `json:"timeout_minutes,omitempty"`
+	// MaxParallel is how many jobs of its matrix are let at once, the same for each job of
+	// the key, 0 for all (`max-parallel`).
+	MaxParallel int `json:"max_parallel,omitempty"`
+	// Concurrency is the group it waits for its turn in, nil for none.
+	Concurrency *Concurrency `json:"concurrency,omitempty"`
 	// Permissions are what its token may do (`permissions:` of the job, else of the
 	// workflow), by the App permissions' names, pull_requests, each at read or write. One
 	// that isn't there is none, so {} is a token that may do nothing, and left out they are
@@ -237,9 +243,11 @@ func runConclusions() []runConclusion {
 }
 
 // Next is the place of the job GitHub makes next, the plan's first whose needs are
-// all over, and what it is made with: queued with no conclusion, else skipped or
-// cancelled. ok is false while there is none. A job exists only from then on (A6).
-func (p Plan) Next(made RunJobs, stop Stop) (place int, conclusion CheckConclusion, ok bool) {
+// all over, and what it is made with: queued, or pending, with no conclusion, else skipped or
+// cancelled. ok is false while there is none. A job exists only from then on (A6). Of a run
+// that waits for its concurrency group nothing is over before its turn, so what is skipped is
+// left until then (twin).
+func (p Plan) Next(made RunJobs, stop Stop, waits bool) (place int, conclusion CheckConclusion, ok bool) {
 	pj := p.with(made, stop)
 	for i, j := range p {
 		if _, exists := made[i+1]; exists || pj.resultOf(i) != jobUnfinished {
@@ -247,6 +255,9 @@ func (p Plan) Next(made RunJobs, stop Stop) (place int, conclusion CheckConclusi
 		}
 		if needed := pj.needed(j); needed.over {
 			conclusion, _ := pj.born(j, needed)
+			if conclusion != "" && waits && stop == StopNone {
+				continue
+			}
 			return i + 1, conclusion, true
 		}
 	}
@@ -255,7 +266,7 @@ func (p Plan) Next(made RunJobs, stop Stop) (place int, conclusion CheckConclusi
 
 // Stops are the places, in order, of the jobs that are queued or running and have to
 // stop: in a run asked to, those the stop ends (planJobs.ends); and the jobs of a matrix that
-// fails fast, once one of them failed, in progress or queued (documented; that it is so
+// fails fast, once one of them failed, in progress, queued or pending (documented; that it is so
 // whatever the matrix's if: says is believed), in this attempt: a job that is run again
 // alone runs beside the failures of the last. A queued one ends at once, a running one when
 // its runner says so, or CancelTimeout later.
@@ -379,15 +390,17 @@ func (p Plan) Unexpanded(made RunJobs, place int) bool {
 
 // State is the run's status and conclusion, and its check suite's. It is completed
 // once each job of the plan is over, and so never between two jobs. Until then it is
-// queued while a job is, else in progress if a job of this attempt is or has ended, and
-// queued if none has. One asked to stop before it was over is cancelled, though a job that ran
+// queued while a job is, else in progress if a job of this attempt is, else pending if one
+// is or if the run waits for its concurrency group (believed, A61), else in progress if one
+// has ended, and queued if none has. One asked to stop before it was over is cancelled, though a job that ran
 // always() failed after that (observed).
 //
 // That a queued job counts before a running one is believed, inferred from one run
 // on a public repository: in progress with 26 jobs running and none queued, it read
 // queued 66 seconds later, too soon for those 26 to have ended (A22).
-func (p Plan) State(made RunJobs, stop Stop) (CheckStatus, CheckConclusion) {
-	var queued, started bool
+func (p Plan) State(made RunJobs, stop Stop, waits bool) (CheckStatus, CheckConclusion) {
+	var queued, running, ended bool
+	pending := waits
 	over := true
 	pj := p.with(made, stop)
 	results := make([]jobResult, len(p))
@@ -396,14 +409,22 @@ func (p Plan) State(made RunJobs, stop Stop) (CheckStatus, CheckConclusion) {
 		over = over && results[i] != jobUnfinished
 		if run, ok := made[i+1]; ok {
 			queued = queued || run.Status == CheckQueued
-			started = started || !run.Copied && run.Status != CheckQueued && results[i] != jobSkipped
+			pending = pending || run.Status == CheckPending
+			running = running || run.Status == CheckInProgress
+			ended = ended || !run.Copied && run.Status == CheckCompleted && results[i] != jobSkipped
 		}
 	}
 	switch {
 	case over && stop != StopNone:
 		return CheckCompleted, ConclusionCancelled
 	case over:
-	case started && !queued:
+	case queued:
+		return CheckQueued, ""
+	case running:
+		return CheckInProgress, ""
+	case pending:
+		return CheckPending, ""
+	case ended:
 		return CheckInProgress, ""
 	default:
 		return CheckQueued, ""
@@ -489,8 +510,6 @@ func (p Plan) check() error {
 		switch {
 		case sizes[j.Key] > MatrixLimit:
 			return fmt.Errorf("%w: the matrix %q has more than %d jobs", eventlog.ErrInvalid, j.Key, MatrixLimit)
-		case j.TimeoutMinutes < 0:
-			return fmt.Errorf("%w: job %q times out after %d minutes", eventlog.ErrInvalid, j.Name, j.TimeoutMinutes)
 		case !jobKey.MatchString(j.Key):
 			return fmt.Errorf("%w: a job's key %q", eventlog.ErrInvalid, j.Key)
 		case j.Name == "":
@@ -504,16 +523,11 @@ func (p Plan) check() error {
 		case len(j.Labels) == 0 && (j.When == WhenAlways || j.When == WhenNotCancelled || j.If != ""):
 			return j.needsLabels()
 		}
-		if err := orgdomain.CheckJobPermissions(j.Permissions); err != nil {
-			return fmt.Errorf("job %q: %w", j.Name, err)
+		if err := j.checkAlone(); err != nil {
+			return err
 		}
-		switch j.When {
-		case "", WhenSuccess, WhenAlways, WhenFailure, WhenNotCancelled, WhenNever:
-		default:
-			return fmt.Errorf("%w: job %q runs when %q", eventlog.ErrInvalid, j.Name, j.When)
-		}
-		if f, matrix := first[j.Key]; matrix && (f.When != j.When || f.If != j.If || f.MatrixName != j.MatrixName || f.failsFast() != j.failsFast() || !slices.Equal(f.Needs, j.Needs)) {
-			return fmt.Errorf("%w: the jobs of %q differ in needs, when, if, matrix_name or fail_fast: they are one matrix", eventlog.ErrInvalid, j.Key)
+		if f, matrix := first[j.Key]; matrix && !f.inMatrixWith(j) {
+			return fmt.Errorf("%w: the jobs of %q differ in needs, when, if, matrix_name, fail_fast or max_parallel: they are one matrix", eventlog.ErrInvalid, j.Key)
 		} else if !matrix {
 			if err := j.checkIf(); err != nil {
 				return err
@@ -536,6 +550,30 @@ func (p Plan) check() error {
 		return err
 	}
 	return p.checkFollowing(RunJobs{}, StopNone)
+}
+
+// inMatrixWith says that two jobs of a key say the same of what is their matrix's.
+func (j PlannedJob) inMatrixWith(o PlannedJob) bool {
+	return j.When == o.When && j.If == o.If && j.MatrixName == o.MatrixName && j.failsFast() == o.failsFast() && j.MaxParallel == o.MaxParallel && slices.Equal(j.Needs, o.Needs)
+}
+
+// checkAlone refuses what a job can't say, whatever the others do.
+func (j PlannedJob) checkAlone() error {
+	switch {
+	case j.TimeoutMinutes < 0:
+		return fmt.Errorf("%w: job %q times out after %d minutes", eventlog.ErrInvalid, j.Name, j.TimeoutMinutes)
+	case j.MaxParallel < 0:
+		return fmt.Errorf("%w: job %q has max_parallel %d", eventlog.ErrInvalid, j.Name, j.MaxParallel)
+	}
+	switch j.When {
+	case "", WhenSuccess, WhenAlways, WhenFailure, WhenNotCancelled, WhenNever:
+	default:
+		return fmt.Errorf("%w: job %q runs when %q", eventlog.ErrInvalid, j.Name, j.When)
+	}
+	if err := orgdomain.CheckJobPermissions(j.Permissions); err != nil {
+		return fmt.Errorf("job %q: %w", j.Name, err)
+	}
+	return j.Concurrency.check(fmt.Sprintf("job %q", j.Name))
 }
 
 // checkNeeds refuses a need of a job that isn't there, and jobs that need each

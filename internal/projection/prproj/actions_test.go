@@ -57,7 +57,7 @@ func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by 
 		}
 		suite := mustSuite(t, r, "bob", api, id)
 		info := tw.pr.CheckSuites("acme/api")[id]
-		if status, conclusion := info.Plan.State(info.Jobs, info.Stop); status != suite.Status || conclusion != suite.Conclusion {
+		if status, conclusion := info.Plan.State(info.Jobs, info.Stop, info.Waits); status != suite.Status || conclusion != suite.Conclusion {
 			t.Errorf("event %d: the domain has %s %q, the projection %s %q", ev.Seq, status, conclusion, suite.Status, suite.Conclusion)
 		}
 		if state, err := r.CheckSuiteState(t.Context(), id); err != nil || state.Status != suite.Status {
@@ -131,7 +131,7 @@ func TestCancelledRunStates(t *testing.T) {
 			return
 		}
 		suite := mustSuite(t, r, "bob", repoID(t, tw, "acme/api"), run.SuiteID())
-		status, conclusion := info.Plan.State(info.Jobs, info.Stop)
+		status, conclusion := info.Plan.State(info.Jobs, info.Stop, info.Waits)
 		state, err := r.CheckSuiteState(t.Context(), run.SuiteID())
 		if err != nil || status != suite.Status || conclusion != suite.Conclusion || state.Status != status {
 			t.Errorf("event %d: the domain has %s %q, the API %s %q, webhooks %s (%v)", ev.Seq, status, conclusion, suite.Status, suite.Conclusion, state.Status, err)

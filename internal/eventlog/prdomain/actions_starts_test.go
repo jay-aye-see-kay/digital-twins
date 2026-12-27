@@ -384,34 +384,6 @@ func TestToldRuns(t *testing.T) {
 	s.Check(t)
 }
 
-// TestGroupsOfRuns: a run whose concurrency group has none that goes on starts, and any
-// other is refused by name, whatever it would do to that one.
-// https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency
-func TestGroupsOfRuns(t *testing.T) {
-	t.Parallel()
-	grouped := func(group string) string {
-		return "name: G\nconcurrency: {group: '" + group + "', cancel-in-progress: true}\n" + strings.TrimPrefix(workflowText("push"), "name: CI\n")
-	}
-	s := startWorld(t)
-	s.api.Branch("main").Push(story.Commit("Add").File(".github/workflows/a.yml", grouped("${{ github.workflow }}-${{ github.ref }}")).
-		File(".github/workflows/b.yml", grouped("${{ github.head_ref || github.run_id }}")).File(".github/workflows/c.yml", grouped("g-${{ github.ref_name }}")).
-		File(".github/workflows/d.yml", grouped("G-main")))
-	s.want("alone in its group", "a.yml push alice main: Add", "b.yml push alice main: Add", "c.yml push alice main: Add", "!d.yml push: unplanned-concurrency")
-	sha := s.api.RefSHA("main")
-	s.api.Branch("next").From("main").Push(story.Commit("Next").File("x", "x"))
-	s.want("others of another branch", "a.yml push alice next: Next", "b.yml push alice next: Next", "c.yml push alice next: Next", "!d.yml push: unplanned-concurrency")
-	s.api.Branch("main").Push(story.Commit("Again").File("x", "x"))
-	s.want("the group is taken", "b.yml push alice main: Again", "!a.yml push: unplanned-concurrency", "!c.yml push: unplanned-concurrency", "!d.yml push: unplanned-concurrency")
-	run := s.api.Workflow(".github/workflows/a.yml", "G").Started(sha, "push")
-	run.Job("build").Starts().Succeeds()
-	s.api.Branch("main").Push(story.Commit("Third").File("x", "y"))
-	s.want("and free again", "a.yml push alice main: Third", "b.yml push alice main: Third", "!c.yml push: unplanned-concurrency", "!d.yml push: unplanned-concurrency")
-	if err := refusedIn(t, s.World, "alice", prdomain.WorkflowRunRerequested{Repo: "acme/api", Run: run.ID()}); !errors.Is(err, prdomain.ErrCheckUnmodelled) {
-		t.Errorf("run again in a group that is taken: %v", err)
-	}
-	s.Check(t)
-}
-
 // TestWhatRunsKnow: the `github` context of runs that the twin starts, by what their names
 // come to.
 func TestWhatRunsKnow(t *testing.T) {
@@ -627,9 +599,9 @@ func pullGate(t *testing.T, w *story.World) string {
 // TestMissingInTheGate: which of a commit's reports count beside a run that is missing.
 func TestMissingInTheGate(t *testing.T) {
 	t.Parallel()
-	s := startWorld(t, "on: push\nconcurrency: g\njobs: {build: {runs-on: x, steps: [{run: a}]}}\n")
+	s := startWorld(t, "on: push\njobs: {build: {runs-on: x, environment: e, steps: [{run: a}]}}\n")
 	s.api.RequireChecks("main", false, prdomain.RequiredCheck{Context: "build"})
-	s.api.Branch("x").From("main").By("bob").Push(story.Commit("On x").File("x.go", "x")) // its group is taken by main's
+	s.api.Branch("x").From("main").By("bob").Push(story.Commit("On x").File("x.go", "x"))
 	s.api.OpenPR("bob", "About x").Head("x")
 	if gate := pullGate(t, s.World); gate != "blocked" {
 		t.Errorf("missing: %q", gate)

@@ -221,6 +221,9 @@ type CheckRunCreated struct {
 	// CopyOf is the check run, of the last attempt, that a job not run again is copied from
 	// into a new one: it has a new ID, and that one's times, runner, steps and output.
 	CopyOf int64 `json:"copy_of,omitempty"`
+	// Concurrency is the group that a GitHub Actions job comes into with this, "" for none:
+	// it is pending if the group is taken.
+	Concurrency string `json:"concurrency,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -254,6 +257,9 @@ type CheckRunUpdated struct {
 	// that ends it: {} says that it set none, and left out that nobody told, which is
 	// refused if the if: of one reads them (docs/actions.md#outputs-of-a-job).
 	Outputs map[string]string `json:"outputs,omitzero"`
+	// Concurrency is the group that a GitHub Actions job which waited for something else
+	// comes into with this, "" for none (CheckRunCreated). Only the twin says it.
+	Concurrency string `json:"concurrency,omitempty"`
 }
 
 // EventType implements eventlog.Payload.
@@ -285,7 +291,11 @@ type checkRun struct {
 	// was told to stop, by a cancelled run or by a failure in its matrix.
 	job               int
 	started, stopping time.Time
-	logs              jobLogs
+	// queued is when it was, after it was pending perhaps. entered is that it came into its
+	// concurrency group, and superseded that another there is to end it.
+	queued              time.Time
+	entered, superseded bool
+	logs                jobLogs
 	// The attempt of its run it is of, and what SuiteRun has of it.
 	attempt            int
 	copied, unexpanded bool
@@ -318,13 +328,16 @@ type checkState struct {
 	started map[runKey]int64
 	// workflowRuns are the suites workflow runs are, by the run's ID.
 	workflowRuns map[int64]int64
+	// groups are the concurrency groups that something is in, by their names, case-folded:
+	// what came first holds it (actions_concurrency.go).
+	groups map[string][]GroupMember
 }
 
 func (rs *repoState) checks() *checkState {
 	if rs.check == nil {
 		rs.check = &checkState{
 			runs: map[int64]*checkRun{}, suites: map[suiteKey]int64{}, names: map[nameKey]int{},
-			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{}, started: map[runKey]int64{},
+			suite: map[int64]*checkSuite{}, prefs: map[int64]bool{}, workflowRuns: map[int64]int64{}, started: map[runKey]int64{}, groups: map[string][]GroupMember{},
 		}
 	}
 	return rs.check
@@ -361,15 +374,18 @@ func unmodelled(format string, args ...any) error {
 	return fmt.Errorf("%w: %w: %s", eventlog.ErrInvalid, ErrCheckUnmodelled, fmt.Sprintf(format, args...))
 }
 
-// checkStatusGiven checks a status a create or update names ("" for none).
-func checkStatusGiven(s CheckStatus) error {
+// checkStatusGiven checks a status a create or update names ("" for none), by GitHub Actions
+// or another App.
+func checkStatusGiven(s CheckStatus, actions bool) error {
 	switch s {
 	case "", CheckQueued, CheckInProgress, CheckCompleted:
 		return nil
 	case CheckWaiting, CheckRequested, CheckPending:
-		// Actions' own: a job waiting for an environment's approval or a
-		// concurrency group. Not modelled even for Actions (card 146):
-		// what a suite and the rollup read meanwhile isn't known.
+		// Actions' own: a job waiting for an environment's approval, which isn't
+		// modelled, or its turn, which the twin alone says (actions_concurrency.go).
+		if s == CheckPending && actions {
+			return nil
+		}
 		return unmodelled("status %q is GitHub Actions' own", s)
 	default:
 		return fmt.Errorf("%w: check run status %q", eventlog.ErrInvalid, s)
@@ -476,8 +492,8 @@ func checkActions(as []CheckAction) error {
 
 // checkRequest checks what a create and an update share: the status,
 // conclusion, times, output and actions given.
-func checkRequest(status CheckStatus, conclusion CheckConclusion, started, completed *time.Time, out *CheckOutput, actions []CheckAction, create bool) error {
-	if err := checkStatusGiven(status); err != nil {
+func checkRequest(status CheckStatus, conclusion CheckConclusion, started, completed *time.Time, out *CheckOutput, actions []CheckAction, create, byActions bool) error {
+	if err := checkStatusGiven(status, byActions); err != nil {
 		return err
 	}
 	if err := checkConclusionGiven(conclusion); err != nil {
@@ -500,7 +516,7 @@ func (p CheckRunCreated) check(d *Domain, ev eventlog.Event) error {
 	if p.Name == "" {
 		return fmt.Errorf("%w: a check run needs a name", eventlog.ErrInvalid)
 	}
-	if err := checkRequest(p.Status, p.Conclusion, p.StartedAt, p.CompletedAt, p.Output, p.Actions, true); err != nil {
+	if err := checkRequest(p.Status, p.Conclusion, p.StartedAt, p.CompletedAt, p.Output, p.Actions, true, byActions(ev)); err != nil {
 		return err
 	}
 	if p.Conclusion == "" && (p.Status == CheckCompleted || p.CompletedAt != nil) {
@@ -512,7 +528,7 @@ func (p CheckRunCreated) check(d *Domain, ev eventlog.Event) error {
 	if byActions(ev) {
 		return p.checkJobMade(a.rs)
 	}
-	if p.CheckSuite != 0 || p.Job != 0 || p.CopyOf != 0 {
+	if p.CheckSuite != 0 || p.Job != 0 || p.CopyOf != 0 || p.Concurrency != "" {
 		return fmt.Errorf("%w: only GitHub Actions names a check run's suite and job", eventlog.ErrInvalid)
 	}
 	cs := a.rs.checks()
@@ -548,7 +564,7 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	}
 	run := &checkRun{
 		app: k.app, suite: suite, name: p.Name, status: status,
-		conclusion: p.Conclusion, created: ev.At, actions: p.Actions, job: p.Job,
+		conclusion: p.Conclusion, created: ev.At, queued: ev.At, actions: p.Actions, job: p.Job,
 	}
 	cs.runs[ev.Seq] = run
 	cs.names[nameKey{suite, p.Name}]++
@@ -567,6 +583,7 @@ func (p CheckRunCreated) apply(d *Domain, ev eventlog.Event) {
 	}
 	s.runs = append(s.runs, ev.Seq)
 	s.rerequested = false
+	d.jobComes(d.state(p.Repo), ev.Seq, p.Concurrency, ev.At)
 	d.runChanged(d.state(p.Repo), suite, ev.At)
 }
 
@@ -585,7 +602,7 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 	if p.Name != nil && *p.Name == "" {
 		return fmt.Errorf("%w: a check run needs a name", eventlog.ErrInvalid)
 	}
-	if err := checkRequest(p.Status, p.Conclusion, p.StartedAt, p.CompletedAt, p.Output, p.Actions, false); err != nil {
+	if err := checkRequest(p.Status, p.Conclusion, p.StartedAt, p.CompletedAt, p.Output, p.Actions, false, byActions(ev)); err != nil {
 		return err
 	}
 	if err := checkSteps(ev.Actor, p.Steps); err != nil {
@@ -601,7 +618,7 @@ func (p CheckRunUpdated) check(d *Domain, ev eventlog.Event) error {
 		if err := p.checkJobReport(a.rs.checks(), run, a.rs.fullName, ev.At); err != nil {
 			return err
 		}
-	} else if p.Runner != nil || p.Outputs != nil || len(p.Steps) > 0 {
+	} else if p.Runner != nil || p.Outputs != nil || len(p.Steps) > 0 || p.Concurrency != "" {
 		return fmt.Errorf("%w: only GitHub Actions' jobs have a runner and outputs", eventlog.ErrInvalid)
 	}
 	if err := p.checkLogs(d, ev.Actor, run, p.isTwins(a.rs.checks().suite[run.suite], a.rs.fullName, ev.At)); err != nil {
@@ -633,14 +650,17 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 		run.name = *p.Name
 		cs.names[nameKey{run.suite, run.name}]++
 	}
-	if p.Conclusion != "" {
-		if run.job != 0 {
-			run.ended, run.outputs = ev.Seq, p.outputsOf(run)
-			d.org.EndJobToken(p.Run)
-			if p.isTwins(cs.suite[run.suite], d.state(p.Repo).fullName, ev.At) {
-				run.outputs = map[string]string{}
-			}
+	switch {
+	case p.Conclusion != "" && run.job != 0:
+		run.ended, run.outputs = ev.Seq, p.outputsOf(run)
+		d.org.EndJobToken(p.Run)
+		if p.isTwins(cs.suite[run.suite], d.state(p.Repo).fullName, ev.At) {
+			run.outputs = map[string]string{}
 		}
+	case p.Status == CheckQueued && run.status == CheckPending:
+		run.queued = ev.At
+	}
+	if p.Conclusion != "" {
 		run.status, run.conclusion = CheckCompleted, p.Conclusion
 	} else if p.Status != "" {
 		run.status = p.Status
@@ -653,6 +673,10 @@ func (p CheckRunUpdated) apply(d *Domain, ev eventlog.Event) {
 	}
 	p.applyLogs(run)
 	cs.suite[run.suite].rerequested = false
+	d.jobComes(d.state(p.Repo), p.Run, p.Concurrency, ev.At)
+	if p.Conclusion != "" && run.entered {
+		d.leaves(d.state(p.Repo), GroupMember{run.suite, p.Run}, cs.suite[run.suite].plan[run.job-1].Concurrency.name(), ev.At)
+	}
 	d.runChanged(d.state(p.Repo), run.suite, ev.At)
 }
 

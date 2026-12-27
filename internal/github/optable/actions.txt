@@ -59,3 +59,9 @@ actions/get-github-actions-default-workflow-permissions-repository   | repo     
 actions/set-github-actions-default-workflow-permissions-repository   | repo      | - | administration=write              | allowed    | workflow_permissions_set
 actions/get-github-actions-default-workflow-permissions-organization | admin:org | - | organization_administration=read
 actions/set-github-actions-default-workflow-permissions-organization | admin:org | - | organization_administration=write | unmodelled | workflow_permissions_set
+
+# Concurrency groups (card 332). Scopes and permissions as the reads above: each operation's
+# page and description say so (documented, read 2026-12-27).
+actions/list-concurrency-groups-for-repository   | repo | - | actions=read
+actions/get-concurrency-group-for-repository     | repo | - | actions=read
+actions/list-concurrency-groups-for-workflow-run | repo | - | actions=read
