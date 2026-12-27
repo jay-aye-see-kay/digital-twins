@@ -6,7 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine"
@@ -18,7 +23,8 @@ import (
 // Routes are the outbox's endpoints of the control plane, for control.New
 // (docs/webhooks.md#driving-it):
 //
-//	GET  /_twin/webhooks          every call, and whether all is settled
+//	GET  /_twin/webhooks          the calls, all or a page of them (listQuery), and
+//	                              whether all is settled
 //	POST /_twin/webhooks/deliver  send what is due, and say whether all is settled
 //	POST /_twin/webhooks/wait     answer once all is settled, or an event has come
 //
@@ -52,16 +58,62 @@ type listJSON struct {
 	Settled    bool    `json:"settled"`
 	NextDue    *string `json:"next_due"`
 	Deliveries []any   `json:"deliveries"`
+	// NextAfter is the "after" of the next page, left out if this is the last.
+	NextAfter int64 `json:"next_after,omitempty"`
 }
 
-func (c *routes) list(w http.ResponseWriter, _ *http.Request) {
-	calls, err := c.o.Read()
+var errListQuery = errors.New("unknown, given twice or out of range")
+
+// listQuery is the query of GET /_twin/webhooks, each part of it optional: after=ID,
+// limit=n, state=owed,blocked and bodies=false. With none the answer is all there is.
+func listQuery(given url.Values) (q Query, whole bool, err error) {
+	whole = true
+	for _, name := range slices.Sorted(maps.Keys(given)) {
+		value, good := given[name][0], len(given[name]) == 1
+		switch name {
+		case "after":
+			q.After, err = strconv.ParseInt(value, 10, 64)
+			good = good && err == nil && q.After >= 0
+		case "limit":
+			q.Limit, err = strconv.Atoi(value)
+			good = good && err == nil && q.Limit >= 1
+		case "state":
+			for s := range strings.SplitSeq(value, ",") {
+				q.States = append(q.States, State(s))
+				good = good && slices.Contains(states(), State(s))
+			}
+		case "bodies":
+			whole = value == "true"
+			good = good && (whole || value == "false")
+		default:
+			good = false
+		}
+		if !good {
+			return Query{}, false, fmt.Errorf("%w: the query's %s: want after=ID, limit=n, state=owed,blocked or bodies=false: %w", control.ErrBadRequest, name, errListQuery)
+		}
+	}
+	return q, whole, nil
+}
+
+func (c *routes) list(w http.ResponseWriter, r *http.Request) {
+	q, whole, err := listQuery(r.URL.Query())
 	if err != nil {
 		fail(w, err)
 		return
 	}
-	settled, due := Settled(calls)
-	control.WriteJSON(w, http.StatusOK, listJSON{Settled: settled, NextDue: dueBody(due), Deliveries: c.shown(calls, true)})
+	page, err := c.o.List(q)
+	if err == nil && whole {
+		err = completeAll(page.Calls)
+	}
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	out := listJSON{Settled: page.Settled, NextDue: dueBody(page.NextDue), Deliveries: c.shown(page.Calls, whole)}
+	if page.More {
+		out.NextAfter = page.Calls[len(page.Calls)-1].ID
+	}
+	control.WriteJSON(w, http.StatusOK, out)
 }
 
 func dueBody(due *time.Time) *string {

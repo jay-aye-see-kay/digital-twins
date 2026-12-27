@@ -73,22 +73,24 @@ func (d *timed) Apply(ev eventlog.Event) {
 	}
 }
 
-func (d *timed) Wake() (time.Time, eventlog.Draft, bool) {
-	if len(d.timers) == 0 {
-		return time.Time{}, eventlog.Draft{}, false
+func (d *timed) Wake(skip eventlog.Skip) (at time.Time, next eventlog.Draft, ok bool) {
+	for _, t := range d.timers {
+		draft := eventlog.Draft{Actor: t.actor, Payload: note{Text: "up:" + t.name}}
+		if d.bad {
+			draft.Payload = note{Text: "banned"}
+		}
+		if (!ok || t.due.Before(at)) && !skip(t.due, draft) {
+			at, next, ok = t.due, draft, true
+		}
 	}
-	next := slices.MinFunc(d.timers, func(a, b timer) int { return a.due.Compare(b.due) })
-	text := "up:" + next.name
-	if d.bad {
-		text = "banned"
-	}
-	return next.due, eventlog.Draft{Actor: next.actor, Payload: note{Text: text}}, true
+	return at, next, ok
 }
 
-func (*timed) Follow(last eventlog.Event) (eventlog.Draft, bool) {
+func (*timed) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
 	if n, ok := last.Payload.(note); ok && strings.HasPrefix(n.Text, "up:") {
 		if _, rest, ok := strings.Cut(n.Text, "/"); ok {
-			return eventlog.Draft{Actor: last.Actor, Payload: note{Text: "in:" + rest}}, true
+			draft := eventlog.Draft{Actor: last.Actor, Payload: note{Text: "in:" + rest}}
+			return draft, !skip(last.At, draft)
 		}
 	}
 	return eventlog.Draft{}, false
@@ -460,7 +462,7 @@ type oneOther struct {
 
 func (d *oneOther) Apply(eventlog.Event) { d.made = true }
 
-func (d *oneOther) Wake() (time.Time, eventlog.Draft, bool) {
+func (d *oneOther) Wake(eventlog.Skip) (time.Time, eventlog.Draft, bool) {
 	return after(d.wait), eventlog.Draft{Actor: "twin", Payload: other{}}, !d.made
 }
 

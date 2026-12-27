@@ -81,6 +81,11 @@ func (f fix) check() error {
 	return nil
 }
 
+// cursed is a door that is never fixed, which no runner rule knows: the toy's fault.
+const cursed = "cursed"
+
+var errCursed = fmt.Errorf("%w: the cursed door is never fixed", eventlog.ErrNotAllowed)
+
 type repair struct {
 	repairAsked
 
@@ -116,7 +121,13 @@ func (d *repairs) Check(ev eventlog.Event) error {
 		}
 		return in(p.Repair, "waiting")
 	case repairEnded:
-		return in(p.Repair, "begun")
+		if err := in(p.Repair, "begun"); err != nil {
+			return err
+		}
+		if d.all[p.Repair].Door == cursed && p.Verdict == "fixed" {
+			return errCursed
+		}
+		return nil
 	case repairCalledOff:
 		return in(p.Repair, "waiting", "begun")
 	}
@@ -161,18 +172,19 @@ func (d *repairs) Apply(ev eventlog.Event) {
 	}
 }
 
-func (d *repairs) Follow(eventlog.Event) (eventlog.Draft, bool) {
-	if len(d.next) == 0 {
-		return eventlog.Draft{}, false
+func (d *repairs) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
+	for _, next := range d.next {
+		if draft := (eventlog.Draft{Actor: eventlog.HarnessActor, Payload: next}); !skip(last.At, draft) {
+			return draft, true
+		}
 	}
-	return eventlog.Draft{Actor: eventlog.HarnessActor, Payload: d.next[0]}, true
+	return eventlog.Draft{}, false
 }
 
 // Wake is the first thing due that the shop allows.
-func (d *repairs) Wake() (time.Time, eventlog.Draft, bool) {
+func (d *repairs) Wake(skip eventlog.Skip) (time.Time, eventlog.Draft, bool) {
 	due, ok := d.rules.Next(d.last, func(due runners.Due[fix]) (time.Time, bool) {
-		does := does(due)
-		return due.At, d.Check(eventlog.Event{At: due.At, Actor: does.Actor, Payload: does.Payload}) == nil
+		return due.At, (due.Ends || !d.shut) && !skip(due.At, does(due))
 	})
 	if !ok {
 		return time.Time{}, eventlog.Draft{}, false
@@ -251,6 +263,11 @@ func repairsStart() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UT
 
 func newWorkshop(t *testing.T, clk *clock.Clock, seed string) *workshop {
 	t.Helper()
+	return newWorkshopThat(t, eventlog.Refusals{}, clk, seed)
+}
+
+func newWorkshopThat(t *testing.T, refusals eventlog.Refusals, clk *clock.Clock, seed string) *workshop {
+	t.Helper()
 	w := &workshop{}
 	var err error
 	if w.box, err = outbox.New(noCalls{}, outbox.Config{Clock: clk, Timeout: time.Minute}); err != nil {
@@ -261,7 +278,7 @@ func newWorkshop(t *testing.T, clk *clock.Clock, seed string) *workshop {
 		proj *projection.Projection
 	)
 	w.Shell, held, err = engine.New(engine.Config{
-		Clock: clk, Rand: rng.New(7), Seed: strings.NewReader(seed), Domains: newRepairs,
+		Clock: clk, Rand: rng.New(7), Seed: strings.NewReader(seed), Domains: newRepairs, Refusals: refusals,
 		Modules: []projection.Module{repairsTable{}, projection.Tableless("runners", runners.Types()...)},
 		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
 			proj = p

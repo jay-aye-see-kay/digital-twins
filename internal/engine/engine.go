@@ -39,8 +39,13 @@
 // If the projection fails on an event (an observer failure), the log is
 // broken for good (eventlog.ErrBroken). The twin then refuses every API
 // request and every write with ErrBroken, saying why, rather than serving
-// state that no longer follows the log. Status still reports it. The cure is
-// to restart from the seed and the saved events.
+// state that no longer follows the log. Status still reports it, and Save gives the log
+// as it was before what broke it, to start a twin from
+// (docs/server.md#a-twin-that-is-broken).
+//
+// An event that the twin makes itself and refuses doesn't break one that somebody is
+// served from (Config.Refusals): it is dropped, and said to be in the log, in Status and
+// by the Logger.
 package engine
 
 import (
@@ -66,7 +71,7 @@ import (
 var (
 	// ErrBroken means the twin can no longer follow its log (see the package
 	// comment). It wraps the cause.
-	ErrBroken = errors.New("the twin is broken")
+	ErrBroken = errors.New("the twin is broken (GET /_twin/events still gives its log, to start another from)")
 	// ErrConfig means a Config is missing something.
 	ErrConfig = errors.New("invalid twin config")
 	// ErrRecordedOnly means an event was appended from outside that only the twin
@@ -111,6 +116,10 @@ type Config struct {
 	// the twin, so it is asked before a live append, with the twin held. For none,
 	// the error is nil.
 	Admit func(drafts []eventlog.Draft) (failed int, err error)
+	// Refusals is what comes of an event that the twin makes itself and refuses, which
+	// is a fault of the twin's. The zero value has it break the twin, for tests and
+	// tools: a command gives command.Refusals.
+	Refusals eventlog.Refusals
 	// Logger gets the twin's own diagnostics (a dropped scheduled event, the
 	// twin breaking). Nil discards them.
 	Logger *slog.Logger
@@ -174,6 +183,10 @@ func New(cfg Config) (*Shell, Held, error) {
 		return nil, Held{}, errors.Join(err, p.Close())
 	}
 	s.reportDropped(l.Dropped())
+	for _, r := range l.Refused() {
+		s.reportRefused(r)
+	}
+	l.OnRefused(s.reportRefused)
 	// Every read goes through Projection.Read, which releases what the clock
 	// has reached first, so a read can't see a projection that is behind a
 	// wall clock. There is no way around it.
@@ -188,21 +201,22 @@ func New(cfg Config) (*Shell, Held, error) {
 
 // load is the log of cfg: its seed's, else its image's, else an empty one.
 func load(cfg Config) (*eventlog.Log, error) {
+	refusals := eventlog.WithRefusals(cfg.Refusals)
 	switch {
 	case cfg.Seed != nil:
-		l, err := eventlog.Load(cfg.Seed, cfg.Clock, cfg.Domains)
+		l, err := eventlog.Load(cfg.Seed, cfg.Clock, cfg.Domains, refusals)
 		if err != nil {
 			return nil, fmt.Errorf("seed: %w", err)
 		}
 		return l, nil
 	case cfg.From != nil:
-		l, err := eventlog.Load(bytes.NewReader(cfg.From.log), cfg.Clock, cfg.Domains)
+		l, err := eventlog.Load(bytes.NewReader(cfg.From.log), cfg.Clock, cfg.Domains, refusals)
 		if err != nil {
 			return nil, fmt.Errorf("image: %w", err)
 		}
 		return l, nil
 	}
-	l, err := eventlog.New(cfg.Clock, cfg.Domains)
+	l, err := eventlog.New(cfg.Clock, cfg.Domains, refusals)
 	if err != nil {
 		return nil, fmt.Errorf("event log: %w", err)
 	}
@@ -294,6 +308,17 @@ func (s *Shell) reportDropped(dropped []eventlog.Dropped) {
 	}
 }
 
+// reportRefused says that the twin refused an event it made itself, as it happens or as
+// the log it loads has it.
+func (s *Shell) reportRefused(r eventlog.Refusal) {
+	s.logger.Error("the twin refused an event that it made itself, and went on without it: a fault of the twin's, please report it",
+		slog.Int64("after", r.After),
+		slog.String("type", string(r.Event.Type())),
+		slog.String("at", projection.FormatTime(r.Event.At)),
+		slog.String("actor", r.Event.Actor),
+		slog.String("reason", r.Event.Refused))
+}
+
 // broken wraps a log failure as ErrBroken and says so, once, in the log.
 func (s *Shell) broken(err error) error {
 	s.wake()
@@ -337,6 +362,9 @@ type Status struct {
 	NextDue *time.Time
 	// Dropped is how many scheduled events were refused when due.
 	Dropped int
+	// RefusedOwn is how many events the twin made itself and refused, those that its log
+	// was loaded with too: more than 0 is a fault of the twin's.
+	RefusedOwn int
 	// Broken is why the twin is broken, or nil.
 	Broken     error
 	RandomSeed uint64
@@ -358,6 +386,7 @@ func (s *Shell) Status() Status {
 		out.NextDue = &due
 	}
 	out.Dropped = len(s.log.Dropped())
+	out.RefusedOwn = len(s.log.Refused())
 	return out
 }
 
@@ -468,11 +497,11 @@ func (s *Shell) ReadClock() ClockState {
 }
 
 // Save writes every event, recorded and scheduled, as JSONL: a seed that
-// rebuilds this twin's state.
+// rebuilds this twin's state. A broken twin's log is what it was before what broke it.
 func (s *Shell) Save(w io.Writer) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.healthy(); err != nil {
+	if err := s.healthy(); err != nil && !errors.Is(err, ErrBroken) {
 		return err
 	}
 	if err := s.log.Save(w); err != nil {
@@ -487,6 +516,13 @@ func (s *Shell) Dropped() []eventlog.Dropped {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.log.Dropped()
+}
+
+// RefusedOwn lists the events that the twin made itself and refused, oldest first.
+func (s *Shell) RefusedOwn() []eventlog.Refusal {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.log.Refused()
 }
 
 // EventsAfter returns the recorded events with a sequence number above seq,

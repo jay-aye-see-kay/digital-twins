@@ -209,9 +209,9 @@ func queueDraft(p eventlog.Payload) eventlog.Draft {
 
 // followQueues is what a merge queue does now that the last event is recorded. A wait
 // that ends at that very second isn't over: more may come in it (Wake).
-func (d *Domain) followQueues(last eventlog.Event) (eventlog.Draft, bool) {
+func (d *Domain) followQueues(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
 	for _, q := range d.standingQueues() {
-		if next, from, ok := d.landing(q); ok && last.At.After(from) {
+		if next, from, ok := d.landing(q); ok && last.At.After(from) && !skip(last.At, queueDraft(next)) {
 			return queueDraft(next), true
 		}
 	}
@@ -223,9 +223,9 @@ var _ eventlog.Waker = (*Domain)(nil)
 // Wake implements eventlog.Waker: the first merge queue's wait for its minimum to end,
 // or the first group's time for its checks to; or what a workflow run's time brings on
 // (wakeRuns). Of those at one time a landing is first, and a run's last.
-func (d *Domain) Wake() (at time.Time, next eventlog.Draft, ok bool) {
+func (d *Domain) Wake(skip eventlog.Skip) (at time.Time, next eventlog.Draft, ok bool) {
 	offer := func(when time.Time, d eventlog.Draft) {
-		if !ok || when.Before(at) {
+		if (!ok || when.Before(at)) && !skip(when, d) {
 			at, next, ok = when, d, true
 		}
 	}
@@ -367,7 +367,7 @@ func (d *Domain) trackDeletions(ev eventlog.Event) {
 
 // landedDeletion is the next deletion of a head that landed, by who enqueued it (Q51),
 // as after a merge by hand.
-func (d *Domain) landedDeletion(last eventlog.Event) (eventlog.Draft, bool) {
+func (d *Domain) landedDeletion(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
 	if d.deletions.seq != last.Seq {
 		return eventlog.Draft{}, false
 	}
@@ -376,7 +376,7 @@ func (d *Domain) landedDeletion(last eventlog.Event) (eventlog.Draft, bool) {
 		if !d.deletesHead(info, d.state(h.repo).prs[h.number]) {
 			continue
 		}
-		if next, ok := d.allowed(last, h.by, HeadRefDeleted{Repo: h.repo, Number: h.number}); ok {
+		if next, ok := d.allowed(last, h.by, HeadRefDeleted{Repo: h.repo, Number: h.number}); ok && !skip(last.At, next) {
 			return next, true
 		}
 	}

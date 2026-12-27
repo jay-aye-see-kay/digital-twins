@@ -117,6 +117,9 @@ type Config struct {
 	// Logger gets the twin's own diagnostics (a dropped scheduled event, the
 	// twin breaking). Nil discards them.
 	Logger *slog.Logger
+	// Refusals is what comes of an event that the twin makes itself and refuses
+	// (engine.Config). The command gives command.Refusals.
+	Refusals eventlog.Refusals
 
 	// domains replaces the log's domains, for this package's tests. Nil is
 	// GitHub's.
@@ -172,7 +175,7 @@ func New(cfg Config) (*Twin, error) {
 	t := &Twin{clock: cfg.Clock, rand: cfg.Rand, draws: cfg.Rand.Fork("api"), hits: faultproj.Counts{}, limits: ratelimit.New(cfg.RateLimits...)}
 	var err error
 	t.Shell, t.held, err = engine.New(engine.Config{
-		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, From: cfg.From, Blobs: cfg.Blobs, Logger: cfg.Logger,
+		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, From: cfg.From, Blobs: cfg.Blobs, Logger: cfg.Logger, Refusals: cfg.Refusals,
 		Domains: build,
 		Modules: []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs)},
 		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {

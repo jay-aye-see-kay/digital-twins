@@ -114,7 +114,7 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 | The lock, `Exclusive`, `Traced`, and the clock's control | The API's handlers, which run inside `Exclusive` |
 | The observers' order, and the wake of who waits for a change | `Around`: observers before and after the projection, for what isn't in it, as the [outbox](#the-outbox) and the events feed are |
 | The one append function, for the harness's lines and for handlers, and [`Judge`](#refusals), which says what it would and records nothing | `Admit`: the refusals only those observers can make, asked before an append |
-| `/_twin`'s status, events, clock, dropped events and blobs, and the reading of a request's body before the twin is held (`internal/engine/control`); the `Date` of every answer (`internal/engine/dated`) | `control.Routes`: the rest |
+| `/_twin`'s status, events, clock, dropped and refused events and blobs, and the reading of a request's body before the twin is held (`internal/engine/control`); the `Date` of every answer (`internal/engine/dated`) | `control.Routes`: the rest |
 | [Answering without holding the twin](#answering) for as long as a client takes, and the root of the addresses in an answer (`internal/engine/origin`) | Its routes, and the shape of its own 500 |
 | The signature of an address that needs no credential, by a key from the seed (`internal/engine/signed`) | What is signed, how it is written, and when it ends |
 | [A command's](#a-twins-command) flags for the seed and the clock, and its stop (`internal/engine/command`) | The rest of its flags, and its origins |
@@ -325,12 +325,12 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 
 | Endpoint |  |
 | --- | --- |
-| `GET /_twin/status` | `seq` (the last event recorded), `now`, `clock`, `pending` (how many events are scheduled) and `next_due` (when the first of them, or a [deadline](event-log.md#a-deadline), comes), `dropped` (count), `random_seed`, and `broken` (null, or why) |
-| `GET /_twin/events` | Every event, recorded then scheduled, as JSONL: a seed that rebuilds this twin, and [always loads](event-log.md#decisions). A scheduled event that something has since made invalid has `"may_drop":true` |
-| `POST /_twin/events` | Append JSONL events (blank lines skipped). A line is a saved-log line with `at` optional, so the clock stamps it, and `seq` and `may_drop` absent. Each goes through `Log.Append`, so a future `at` is scheduled: it is refused only for what is wrong with itself, not for another scheduled event |
+| `GET /_twin/status` | `seq` (the last event recorded), `now`, `clock`, `pending` (how many events are scheduled) and `next_due` (when the first of them, or a [deadline](event-log.md#a-deadline), comes), `dropped` (count), `random_seed`, `broken` (null, or [why](#a-twin-that-is-broken)), and `refused_own` (count: more than 0 is [a fault of the twin's](#an-event-of-its-own-that-it-refuses)) |
+| `GET /_twin/events` | Every event, recorded then scheduled, as JSONL: a seed that rebuilds this twin, and [always loads](event-log.md#decisions). A scheduled event that something has since made invalid has `"may_drop":true`. A [broken](#a-twin-that-is-broken) twin gives its events as they were before what broke it |
+| `POST /_twin/events` | Append JSONL events (blank lines skipped). A line is a saved-log line with `at` optional, so the clock stamps it, and `seq`, `may_drop` and `refused` absent. Each goes through `Log.Append`, so a future `at` is scheduled: it is refused only for what is wrong with itself, not for another scheduled event |
 | `GET /_twin/clock` | `{"now", "mode", "step_seconds"}` |
 | `POST /_twin/clock` | `{"set": "<RFC 3339>"}` or `{"advance": "<duration>"}`, whole seconds, up to the year 9999; releases what became due and returns it in `dropped` if any were refused |
-| `GET /_twin/dropped` | Scheduled events refused when their time came, with the reason |
+| `GET /_twin/dropped` | `dropped`: scheduled events refused when their time came, with the reason. `refused_own`: [events the twin made itself and refused](#an-event-of-its-own-that-it-refuses), each with why, and `after`, the last event before it |
 | `GET /_twin/faults` | The [fault rules](faults.md) in force, oldest first, with how many calls, or webhook deliveries, each matched and faulted |
 | `POST /_twin/faults` | Script a fault rule: a `fault_scripted` event, appended and answered as `POST /_twin/events` does |
 | `DELETE /_twin/faults` | Clear the rules: a `faults_cleared` event |
@@ -341,7 +341,7 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | `POST /_twin/actions/dismiss` | Forget [runs that weren't started](actions.md#a-run-that-isnt-started): `{"repo"}`, with a `seq` or a `path` for some: a `workflow_runs_dismissed` event. 422 if there is none |
 | `GET /_twin/limits` | GitHub's limits the harness may set: `invitation_rate_limit` (null, GitHub's 50 or 500 by organisation, until it is set) and `invitation_lifetime` in seconds (default 604800, 0 for never) ([rate limits](rate-limits.md#invitations)) |
 | `POST /_twin/limits` | Change one or both (`at` optional): an `invitation_limits_set` event, appended and answered as `POST /_twin/events` does |
-| `GET /_twin/webhooks` | The deliveries webhooks are owed, Apps', repositories' own and organisations' own, each with its request, or why the twin can't make it, and what the consumer answered ([webhooks](webhooks.md#driving-it)) |
+| `GET /_twin/webhooks` | The deliveries webhooks are owed, Apps', repositories' own and organisations' own, each with its request, or why the twin can't make it, and what the consumer answered. All, or a page of them: `after`, `limit`, `state`, `bodies=false` ([webhooks](webhooks.md#driving-it)) |
 | `POST /_twin/webhooks/deliver` | Send what is due, one by one, until nothing is: `{"max", "from_sequence"}`, both optional. Answers what was sent and whether all is `settled`; 409 on a wall clock or while another runs, 503 if it was cut short ([webhooks](webhooks.md#driving-it)) |
 | `POST /_twin/webhooks/wait` | Answer once every delivery is settled, or an event of a type has come: `{"settled": true}` or `{"until": {"type", "after"}}`, with `timeout` in real seconds. 408 if it passes, 409 if a blocked delivery means it never settles ([webhooks](webhooks.md#driving-it)) |
 | `POST /_twin/actions/token` | Give a job of a workflow run that is in progress its `GITHUB_TOKEN`: `{"job": <ID>}`, and `token` for a string of your own. 201 with `token`, `expires_at`, `permissions`, `repository` and `job`; 422 for a job that isn't running or has one ([job tokens](actions.md#job-tokens)) |
@@ -352,9 +352,28 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 
 `POST /_twin/events` is atomic: every line is decoded and the whole batch is rehearsed on a rehearsal log (`Log.AppendBatch`: the recorded events on domains of its own, a copy of the schedule and of the clock), and if any line is bad nothing is appended, the clock doesn't move, and the answer is `{"message", "line", "appended": []}` naming the first bad line (1-based, blank lines counted). Blank lines, including a trailing newline and CRLF, are skipped in POST bodies and in seed files, as JSONL tools leave them. Statuses: 400 for a line or body that can't be understood (JSON, unknown fields, a `seq`) and a bad duration or time (one past the year 9999 too), 422 for an event the log refuses (reference, rule, duplicate, timestamp order), 409 for a clock that can't move that way (backwards, a wall clock), 413 over 32 MiB (a blob has no limit), 500 for a twin fault.
 
-## When the twin breaks
+## When the twin is at fault
 
-If the projection fails on an event, the log is broken for good (`eventlog.ErrBroken`) and the twin no longer follows it. The twin doesn't keep serving the stale projection: it logs the cause once, and every API request and control write answers 500 `{"message": "twin broken: ...", "status": "500"}` with the cause. `GET /_twin/status` still works and shows `broken`. Restart from the seed and a saved `GET /_twin/events`.
+### An event of its own that it refuses
+
+The twin makes events itself: a workflow's jobs, a merge that was waiting, a timeout, what a runner rule does. If it then refuses one, it drops that and goes on ([how](event-log.md#one-that-is-refused)). `refused_own` in `GET /_twin/status` is then more than 0, and something didn't happen that should have: a job that isn't over, say. Assert that it is 0 at the end of a test, and report one that isn't, with the event and its reason from `GET /_twin/dropped`. The world is otherwise sound, and saves and loads as it is.
+
+### A twin that is broken
+
+If the projection fails on an event, or the twin can't get past [a fault of its own](event-log.md#one-that-is-refused), the log is broken for good (`eventlog.ErrBroken`). The twin doesn't keep serving the stale projection: it logs the cause once, and every API request and control write answers 500 `{"message": "twin broken: ...", "status": "500"}` with the cause. `GET /_twin/status` still works and shows `broken`.
+
+**To get the world back**, save it and start another twin from it. What broke the twin isn't among its events, and those before it are sound:
+
+```sh
+curl localhost:8080/_twin/events > saved.jsonl    # works on a broken twin too
+github-twin -seed-file saved.jsonl
+```
+
+- **A write broke it**: the world is as it was before that write. Don't send it again.
+- **A scheduled event did**: it is the line whose `seq` is one more than the one that `status` shows. It breaks the next twin too, so take the line out, and the `seq` of those after it, which is optional.
+- **Something the twin does by itself did**: the message names it and the event it came after. It happens again as that line is loaded. Take out the end of the log from that event on, or, for what time brings on, start the clock before it (`-clock manual -clock-start`) and change what calls for it: end the job that would time out.
+
+Please report it with the log.
 
 ## Decisions
 

@@ -34,6 +34,9 @@ type Config struct {
 	Blobs *blob.Store
 	// Logger gets the twin's own diagnostics. Nil discards them.
 	Logger *slog.Logger
+	// Refusals is what comes of an event that the twin makes itself and refuses
+	// (engine.Config). The command gives command.Refusals.
+	Refusals eventlog.Refusals
 }
 
 // Twin is the assembled twin. Create one with New.
@@ -73,7 +76,7 @@ func New(cfg Config) (*Twin, error) {
 	t := &Twin{tarballs: pkgdomain.NewTarballs(from)}
 	var err error
 	t.Shell, t.held, err = engine.New(engine.Config{
-		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, Logger: cfg.Logger, Blobs: cfg.Blobs,
+		Clock: cfg.Clock, Rand: cfg.Rand, Seed: cfg.Seed, Logger: cfg.Logger, Refusals: cfg.Refusals, Blobs: cfg.Blobs,
 		Domains: func() []eventlog.Domain { return domainsWith(t.tarballs) }, Modules: Modules(t.tarballs),
 		Around: func(p *projection.Projection) (before, after []eventlog.Observer, err error) {
 			t.who, t.packages, t.counts = orgproj.NewReader(p), pkgproj.NewReader(p), countproj.NewReader(p)

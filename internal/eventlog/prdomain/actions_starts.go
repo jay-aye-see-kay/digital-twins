@@ -173,7 +173,7 @@ func repoMoved(p eventlog.Payload) (string, bool) {
 // requested next, one after the other (Follow).
 func (d *Domain) startRuns(ev eventlog.Event, was runsBefore) {
 	if p, ok := ev.Payload.(WorkflowRunRequested); ok && d.isStarting(ev) {
-		d.starting = d.starting[1:]
+		d.starting = d.starting[d.startingAt(ev)+1:]
 		d.state(p.Repo).checks().started[p.key()] = ids.Child(ev.Seq, 2)
 	} else {
 		d.starting = nil
@@ -184,9 +184,17 @@ func (d *Domain) startRuns(ev eventlog.Event, was runsBefore) {
 	}
 }
 
-// isStarting says the event is the next run that the twin starts itself.
-func (d *Domain) isStarting(ev eventlog.Event) bool {
-	return len(d.starting) > 0 && d.starting[0].Actor == ev.Actor && reflect.DeepEqual(d.starting[0].Payload, ev.Payload)
+// isStarting says the event is a run that the twin starts itself now: the next, unless one
+// before it was refused (Follow), whose number the title of this one then has.
+func (d *Domain) isStarting(ev eventlog.Event) bool { return d.startingAt(ev) >= 0 }
+
+func (d *Domain) startingAt(ev eventlog.Event) int {
+	if ev.Type() != TypeWorkflowRunRequested {
+		return -1
+	}
+	return slices.IndexFunc(d.starting, func(s eventlog.Draft) bool {
+		return s.Actor == ev.Actor && reflect.DeepEqual(s.Payload, ev.Payload)
+	})
 }
 
 // start starts a run of each workflow that listens for a trigger, in the order of their
