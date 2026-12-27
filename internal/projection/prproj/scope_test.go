@@ -18,6 +18,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
@@ -89,7 +90,7 @@ func TestNarrowSystemsMissNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, source := range map[string]func() ([]eventlog.Event, error){
-		"story": tellStory(time.Second).Events, "same second": tellStory(0).Events, "lab": labWorld.Events, "base": world.Base().Events,
+		"story": prtest.Story(time.Second).Events, "same second": prtest.Story(0).Events, "lab": labWorld.Events, "base": world.Base().Events,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

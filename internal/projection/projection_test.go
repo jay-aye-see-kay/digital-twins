@@ -21,7 +21,7 @@ var (
 
 // userModule is a minimal module: it records each user_created in a table and
 // runs a system that counts them. A login of "boom" fails Apply, and "sys"
-// fails the system, after Apply wrote its row.
+// fails the system, after Apply wrote its row, and "panic" has it panic.
 type userModule struct{ name string }
 
 func (m userModule) Name() string { return m.name }
@@ -46,8 +46,11 @@ func (m userModule) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) er
 
 func (m userModule) Systems() []projection.System {
 	return []projection.System{{Name: "count", Run: func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-		if ev.Payload.(orgdomain.UserCreated).Login == "sys" { //nolint:forcetypeassert // as above
+		switch ev.Payload.(orgdomain.UserCreated).Login { //nolint:forcetypeassert // as above
+		case "sys":
 			return errSystemRan
+		case "panic":
+			panic("the system panicked")
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE `+m.name+`_count SET n = (SELECT COUNT(*) FROM `+m.name+`_users)`) //nolint:gosec // as above
 		return err                                                                                               //nolint:wrapcheck // a test double
@@ -272,6 +275,32 @@ func TestObserverFailureBreaksTheLog(t *testing.T) {
 	}
 	if l.Len() != 1 || p.Applied() != 1 || count(t, p, "a_users") != 1 {
 		t.Errorf("log has %d events, projection applied %d: they diverged", l.Len(), p.Applied())
+	}
+}
+
+// TestAPanicEndsItsTick: a tick that panics is rolled back and returned as an error, and
+// the database is there for whoever asks next.
+func TestAPanicEndsItsTick(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	p := newProjection(t, userModule{name: "a"})
+	defer p.Close() //nolint:errcheck // a test
+	if err := p.Observe(userEvent(1, "alice")); err != nil {
+		t.Fatal(err)
+	}
+	before, err := p.Dump(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Observe(userEvent(2, "panic")); !errors.Is(err, eventlog.ErrPanic) || !strings.Contains(err.Error(), "the system panicked (internal/projection/projection_test.go:") {
+		t.Errorf("a tick that panics: %v", err)
+	}
+	if after, err := p.Dump(ctx); err != nil || after != before || p.Applied() != 1 {
+		t.Errorf("after the panic, %v, %d applied:\n%s", err, p.Applied(), after)
+	}
+	if err := p.Observe(userEvent(2, "bob")); err != nil || count(t, p, "a_users") != 2 {
+		t.Errorf("the next tick: %v", err)
 	}
 }
 

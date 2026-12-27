@@ -61,7 +61,7 @@ func TestGroupsAgree(t *testing.T) { //nolint:gocognit,funlen // one world, read
 		reads := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj))
 		repo := repoID(t, tw, "acme/api")
 		waited := 0
-		tw.after = func(ev eventlog.Event) {
+		tw.After = func(ev eventlog.Event) {
 			suites := tw.pr.CheckSuites("acme/api")
 			for id, info := range suites {
 				if info.Workflow == "" {
@@ -106,7 +106,7 @@ func TestGroupsAgree(t *testing.T) { //nolint:gocognit,funlen // one world, read
 		for range 60 {
 			randomGroupStep(t, tw, r)
 		}
-		tw.after = nil
+		tw.After = nil
 		if waited == 0 {
 			t.Errorf("seed %d: no run waited", seed)
 		}

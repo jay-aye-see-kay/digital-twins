@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -24,32 +25,15 @@ func baseRepos() []string {
 
 // The oracles that run against the story run against the base world too,
 // which is what the twin serves: the validation index and the tables agree,
-// counts and updated_at are what the rows and the doc say, after every event.
+// counts and updated_at are what the rows and the doc say, after every event. The rebuild of it
+// is in shards/worlds.
 func TestBaseWorldAgreesWithItsOracles(t *testing.T) {
 	t.Parallel()
 
 	events := baseEvents(t)
-	t.Run("domain and projection", func(t *testing.T) { t.Parallel(); checkDomainAgreement(t, events, baseRepos()) })
+	t.Run("domain and projection", func(t *testing.T) { t.Parallel(); prtest.CheckDomainAgreement(t, events, baseRepos()) })
 	t.Run("counts", func(t *testing.T) { t.Parallel(); checkCounts(t, events) })
 	t.Run("updated_at", func(t *testing.T) { t.Parallel(); checkUpdatedAt(t, events) })
-}
-
-// TestBaseWorldIncrementalAndRebuildAgree checks the database built tick by
-// tick against a rebuilt one, after every tenth event and the last (a rebuild
-// of every prefix would be quadratic).
-func TestBaseWorldIncrementalAndRebuildAgree(t *testing.T) {
-	t.Parallel()
-
-	events := baseEvents(t)
-	w := newTwin(t)
-	w.replay(events, func(i int, ev eventlog.Event) {
-		if i%10 != 9 && i != len(events)-1 {
-			return
-		}
-		if got, want := w.dump(), w.rebuilt(); got != want {
-			t.Fatalf("event %d (%s): incremental and rebuilt databases differ", i+1, ev.Type())
-		}
-	})
 }
 
 // TestBasePullRequestCast is the table in docs/base-world.md, as the tables

@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -34,7 +35,7 @@ func stacked() *story.World {
 
 // acmeAPI is alice owning acme/api, with bob a writer.
 func acmeAPI() *story.World {
-	w := story.New(start(), story.WithStep(time.Second))
+	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	for _, u := range []string{"alice", "bob"} {
 		w.User(u)
 	}
@@ -59,7 +60,7 @@ func TestMergedHeadDeletedRetargets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkDomainAgreement(t, events, []string{"acme/api"})
+	prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 	checkCounts(t, events)
 	checkUpdatedAt(t, events)
 

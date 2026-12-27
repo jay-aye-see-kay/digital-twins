@@ -77,11 +77,16 @@ type calling struct {
 type callRules struct {
 	base string
 	box  *outbox.Outbox
+	// fault is that of a numbered door's calls.
+	fault *outbox.Fault
 }
 
 func (r *callRules) Owes(ev eventlog.Event) ([]outbox.Call, error) {
 	switch p := ev.Payload.(type) {
 	case bellRung:
+		if n, err := strconv.Atoi(p.Door); err == nil { // a door with a number wakes as many
+			return slices.Repeat([]outbox.Call{{URL: r.base + "/chime", Due: ev.At, Fault: r.fault, About: calling{Door: p.Door}}}, n), nil
+		}
 		body := fmt.Sprintf(`{"door":%q}`, p.Door)
 		return []outbox.Call{{
 			URL: r.base + "/chime", Body: []byte(body), Due: ev.At, About: calling{Door: p.Door},
@@ -98,7 +103,10 @@ func (r *callRules) Owes(ev eventlog.Event) ([]outbox.Call, error) {
 	case bellMissed:
 		return []outbox.Call{{Due: ev.At, Reason: "nobody knows what a missed bell sends", About: calling{Door: p.Door}}}, nil
 	case phoned:
-		c, _ := r.box.Find(p.Call)
+		c, _, err := r.box.Find(p.Call)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // for the test to see
+		}
 		if about, ok := c.About.(calling); ok && p.Code >= 500 && !about.Again {
 			about.Again = true
 			return []outbox.Call{{URL: c.URL, Headers: c.Headers, Body: c.Body, Stamp: c.Stamp, Due: ev.At.Add(10 * time.Second), About: about}}, nil
@@ -121,8 +129,9 @@ func chimeSign(stamp, body string) string {
 type callingToy struct {
 	*engine.Shell
 
-	box *outbox.Outbox
-	h   http.Handler
+	box   *outbox.Outbox
+	rules *callRules
+	h     http.Handler
 }
 
 func newCallingToy(t *testing.T, clk *clock.Clock, seed, base string) *callingToy {
@@ -148,7 +157,7 @@ func newCallingToy(t *testing.T, clk *clock.Clock, seed, base string) *callingTo
 			t.Error(err)
 		}
 	})
-	return &callingToy{Shell: s, box: rules.box, h: control.New(s, rules.box.Routes(func(c outbox.Call, whole bool) any {
+	return &callingToy{Shell: s, box: rules.box, rules: rules, h: control.New(s, rules.box.Routes(func(c outbox.Call, whole bool) any {
 		shown := map[string]any{"id": c.ID, "state": c.State, "about": c.About}
 		if whole {
 			shown["body"], shown["reason"] = string(c.Body), c.Reason
@@ -263,6 +272,47 @@ func TestToyOutbox(t *testing.T) {
 	c.want(200, ``, "POST", "/_twin/events", ringFront) // left owed
 	replaysTheSame(t, tw, they)
 	listsAPage(c)
+}
+
+// TestToyOwesTooMany: an event that owes more calls than it has IDs for breaks nothing. The
+// last of them says how many aren't sent, a load makes the same, and the next event's have
+// IDs of their own.
+func TestToyOwesTooMany(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		doors       string
+		twice       bool
+		made, stand int // the calls, and how many the last stands for, 0 for none
+	}{
+		{"999", false, 999, 0}, {"1000", false, 999, 2}, {"5000", false, 999, 4002},
+		{"499", true, 998, 0}, {"500", true, 999, 1}, {"501", true, 999, 2},
+	} {
+		start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		tw := newCallingToy(t, stepFrom(t, start), "", "http://127.0.0.1:9")
+		if c.twice {
+			tw.rules.fault = &outbox.Fault{ID: 1, Effect: outbox.Duplicate}
+		}
+		numbered := func(s string) string { return strings.ReplaceAll(s, "front", c.doors) }
+		if _, _, err := tw.Append(strings.NewReader(numbered(frontDoor + "\n" + ringFront + "\n" + ringFront))); err != nil {
+			t.Fatalf("%+v: %v", c, err)
+		}
+		calls, err := tw.box.Read()
+		if err != nil || len(calls) != 2*c.made {
+			t.Fatalf("%+v: %d calls, %v", c, len(calls), err)
+		}
+		for i, call := range calls {
+			if want := int64(2+i/c.made)*1000 + int64(i%c.made) + 1; call.ID != want {
+				t.Fatalf("%+v: call %d has the ID %d, want %d", c, i, call.ID, want)
+			}
+		}
+		last := calls[c.made-1]
+		if stands := strings.Contains(last.Reason, fmt.Sprintf("the last %d of the %s", c.stand, c.doors)); stands != (c.stand > 0) || stands != (last.State == outbox.Withheld) || stands && !strings.HasPrefix(last.Reason, outbox.PastLimit) {
+			t.Errorf("%+v: the last is %s: %q", c, last.State, last.Reason)
+		}
+		if st := tw.Status(); st.Broken != nil {
+			t.Errorf("%+v: %v", c, st.Broken)
+		}
+	}
 }
 
 // listsAPage asks for some of the calls, of which there are 2001, 3001, 4001 (the chime's

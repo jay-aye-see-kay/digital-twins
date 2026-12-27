@@ -14,21 +14,9 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
-
-// checking requires contexts of a branch; reviewing requires approvals.
-func checking(contexts ...string) prdomain.ProtectionRule {
-	c := &prdomain.ChecksRule{}
-	for _, name := range contexts {
-		c.Required = append(c.Required, prdomain.RequiredCheck{Context: name})
-	}
-	return prdomain.ProtectionRule{Checks: c}
-}
-
-func reviewing(approvals int) prdomain.ProtectionRule {
-	return prdomain.ProtectionRule{Reviews: &prdomain.ReviewRule{Approvals: approvals}}
-}
 
 // A rule keeps its ID and creator however it is edited, its pattern too; one
 // made again is another.
@@ -57,15 +45,15 @@ func TestBranchRuleIdentity(t *testing.T) {
 			t.Fatalf("branch rules: got %v, want %v", got, want)
 		}
 	}
-	first := tell("alice", prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: "main", Rule: checking("build")})
+	first := tell("alice", prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: "main", Rule: prtest.Checking("build")})
 	want(first + " main alice")
-	tell("bob", prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: "main", Rule: reviewing(1)})
+	tell("bob", prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: "main", Rule: prtest.Reviewing(1)})
 	want(first + " main alice")
-	tell("bob", prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: "main", NewPattern: "m*", Rule: reviewing(1)})
+	tell("bob", prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: "main", NewPattern: "m*", Rule: prtest.Reviewing(1)})
 	want(first + " m* alice")
 	tell("alice", prdomain.BranchProtectionRuleDeleted{Repo: repo, Pattern: "m*"})
 	want()
-	again := tell("bob", prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: "main", Rule: checking("build")})
+	again := tell("bob", prdomain.BranchProtectionRuleCreated{Repo: repo, Pattern: "main", Rule: prtest.Checking("build")})
 	want(again + " main bob")
 }
 
@@ -99,7 +87,7 @@ func TestStoryRequiresHalves(t *testing.T) {
 		edited(prdomain.ProtectionRule{Reviews: reviews(1, true)}),
 		edited(prdomain.ProtectionRule{Reviews: reviews(0, true)}),
 		prdomain.BranchProtectionRuleDeleted{Repo: "acme/api", Pattern: "main"},
-		prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "main", Rule: reviewing(2)},
+		prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "main", Rule: prtest.Reviewing(2)},
 	}
 	got := events[len(before):]
 	if len(got) != len(want) {
@@ -126,7 +114,7 @@ func TestEffectiveRules(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		checkDomainAgreement(t, events, []string{repo})
+		prtest.CheckDomainAgreement(t, events, []string{repo})
 		tw := newTwin(t)
 		tw.replay(events, nil)
 		if got := tw.strings(`SELECT branch || '=' || pattern FROM branch_protection ORDER BY branch`); !slices.Equal(got, effective) {
@@ -137,14 +125,14 @@ func TestEffectiveRules(t *testing.T) {
 		}
 	}
 	const required = prproj.DecisionReviewRequired
-	api.Protect("release/*", reviewing(1)).Protect("*/1.0", checking("build"))
+	api.Protect("release/*", prtest.Reviewing(1)).Protect("*/1.0", prtest.Checking("build"))
 	step("before the branch", "")
 	api.CreateRef(gitmodel.HeadsPrefix+"release/1.0", "main")
 	step("a branch made later", "", "release/1.0=release/*")
 	api.Branch("fix").From("main").By("bob").Push(story.Commit("Fix").File("fix.txt", "f\n"))
 	api.OpenPR("bob", "Fix").Head("fix").Base("release/1.0").Number()
 	step("a pull request", "release/1.0, "+required+", ungated", "release/1.0=release/*")
-	api.Protect("release/1.0", checking("test"))
+	api.Protect("release/1.0", prtest.Checking("test"))
 	step("exact over wildcard", "release/1.0, undecided, blocked", "release/1.0=release/1.0")
 	api.Unprotect("release/1.0")
 	step("the exact one deleted", "release/1.0, "+required+", ungated", "release/1.0=release/*")
@@ -154,7 +142,7 @@ func TestEffectiveRules(t *testing.T) {
 	step("renamed off a wildcard", "release/1.1, undecided, ungated")
 	api.RenameBranch("release/1.1", "beta/1.0")
 	step("renamed onto a wildcard", "beta/1.0, undecided, blocked", "beta/1.0=*/1.0")
-	w.Do("alice", prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: "*/1.0", NewPattern: "main", Rule: reviewing(1)})
+	w.Do("alice", prdomain.BranchProtectionRuleEdited{Repo: repo, Pattern: "*/1.0", NewPattern: "main", Rule: prtest.Reviewing(1)})
 	step("the pattern changed", "beta/1.0, undecided, ungated", "main=main")
 	main := "main"
 	w.Do("bob", prdomain.PREdited{Repo: repo, Number: 1, Base: &main})
@@ -165,7 +153,7 @@ func TestEffectiveRules(t *testing.T) {
 // until their effect is built included: whoever builds one finds it here.
 func TestWholeRuleIsStored(t *testing.T) {
 	t.Parallel()
-	w := story.New(start(), story.WithStep(time.Second))
+	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	w.User("alice")
 	w.User("bob")
 	acme := w.Org("acme", "alice")
@@ -229,10 +217,10 @@ func TestBranchRenameOntoDeletedNameWithRule(t *testing.T) {
 		sourceRule bool
 		clear      bool
 	}{
-		{"would combine checks and reviews", reviewing(1), true, false},
-		{"would collide with another checks rule", checking("build"), true, false},
-		{"would inherit a rule", checking("build"), false, false},
-		{"can move a rule onto a cleared name", checking("build"), true, true},
+		{"would combine checks and reviews", prtest.Reviewing(1), true, false},
+		{"would collide with another checks rule", prtest.Checking("build"), true, false},
+		{"would inherit a rule", prtest.Checking("build"), false, false},
+		{"can move a rule onto a cleared name", prtest.Checking("build"), true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

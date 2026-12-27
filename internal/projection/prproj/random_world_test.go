@@ -272,7 +272,7 @@ func TestKeptStoresAreAsLoaded(t *testing.T) {
 			}
 		}
 		if seed%2 == 0 {
-			s.after = func(eventlog.Event) { check() }
+			s.After = func(eventlog.Event) { check() }
 		}
 		for n := range 150 {
 			s.step()
@@ -280,7 +280,7 @@ func TestKeptStoresAreAsLoaded(t *testing.T) {
 				check()
 			}
 		}
-		s.after = nil
+		s.After = nil
 		if got, want := s.dump(), s.rebuilt(); got != want {
 			t.Fatalf("seed %d: the database isn't what a rebuild makes", seed)
 		}

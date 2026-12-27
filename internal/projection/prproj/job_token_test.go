@@ -10,13 +10,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 )
 
 // TestJobTokensAgree (card 325): after every event, a job's token may do in the projection
 // what the domain lets it, and is good for nothing in both once its job is over.
 func TestJobTokensAgree(t *testing.T) {
 	t.Parallel()
-	events, err := tellStory(time.Second).Events()
+	events, err := prtest.Story(time.Second).Events()
 	if err != nil {
 		t.Fatal(err)
 	}

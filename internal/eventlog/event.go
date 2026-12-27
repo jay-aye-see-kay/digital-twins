@@ -33,7 +33,7 @@ var (
 	// scheduled (a dry run found it can't be admitted) or when it came due.
 	ErrScheduled = errors.New("scheduled event refused")
 	// ErrBroken means an observer failed earlier, or a domain has a fault that
-	// nothing gets past (own.go), so the log refuses to move until it is rebuilt from
+	// nothing gets past (own.go) or panicked (panic.go), so the log refuses to move until it is rebuilt from
 	// its events, which are sound: Save still gives them.
 	ErrBroken = errors.New("event log is broken")
 	// ErrClockFixed means the log's clock can't be set or advanced by the log.
@@ -160,6 +160,13 @@ type Cloner interface {
 	Clock
 	// CloneClock returns an independent clock at the same time and mode.
 	CloneClock() Clock
+}
+
+// Holder is a Clock that moves by itself and can be held, which AppendBatch does to do
+// again what it rehearsed.
+type Holder interface {
+	// Hold keeps the clock, and its clones, at the present second until release.
+	Hold() (release func())
 }
 
 // MovableClock is a Clock the harness can move. Log.SetClock and

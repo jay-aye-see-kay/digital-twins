@@ -381,12 +381,10 @@ func (s *Shell) Status() Status {
 	}
 	out.Seq = int64(s.log.Len())
 	out.Clock = s.clockState()
-	out.Pending = len(s.log.Pending())
+	out.Pending, out.Dropped, out.RefusedOwn = s.log.Counts()
 	if due, ok := s.log.NextDue(); ok {
 		out.NextDue = &due
 	}
-	out.Dropped = len(s.log.Dropped())
-	out.RefusedOwn = len(s.log.Refused())
 	return out
 }
 

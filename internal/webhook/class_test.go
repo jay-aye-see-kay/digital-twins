@@ -11,14 +11,15 @@ import (
 func TestClass(t *testing.T) {
 	t.Parallel()
 	for reason, want := range map[string]string{
-		checkAgain:       "W35",
-		jobCopied:        "A35",
-		packageAgain:     "K6",
-		refOfGroup:       "Q70",
-		testInactive:     "W202",
-		startNotTold:     ClassStartNotTold,
-		tooLarge + ": 1": ClassTooLarge,
-		commentNotServed: ClassNotServed,
+		checkAgain:                      "W35",
+		jobCopied:                       "A35",
+		packageAgain:                    "K6",
+		refOfGroup:                      "Q70",
+		testInactive:                    "W202",
+		startNotTold:                    ClassStartNotTold,
+		tooLarge + ": 1":                ClassTooLarge,
+		commentNotServed:                ClassNotServed,
+		outbox.PastLimit + ": this one": ClassPastLimit,
 		"not implemented: which of its branches (fix-9, R18) (docs)":                        "R18",
 		"not implemented: whether an App hears of it (K5 in docs/packages.md)":              "K5",
 		"not implemented: the head_repository of a workflow run whose branch isn't (yet) A": ClassNotServed,

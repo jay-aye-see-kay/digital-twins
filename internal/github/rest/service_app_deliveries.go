@@ -241,10 +241,14 @@ func (s *service) wholeDelivery(x *exchange, all []webhook.Delivery, id int) (*o
 
 // requestPayload is the JSON a delivery's body holds.
 func requestPayload(d webhook.Delivery) (json.RawMessage, error) {
-	if d.Hook.ContentType != string(orgdomain.HookForm) {
-		return d.Body, nil
+	body, err := d.Sent()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRepresentation, err)
 	}
-	form, err := url.ParseQuery(string(d.Body))
+	if d.Hook.ContentType != string(orgdomain.HookForm) {
+		return body, nil
+	}
+	form, err := url.ParseQuery(string(body))
 	if err != nil {
 		return nil, fmt.Errorf("%w: the body of delivery %d: %w", ErrRepresentation, d.ID, err)
 	}

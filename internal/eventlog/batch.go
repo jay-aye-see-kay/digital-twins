@@ -16,23 +16,28 @@ import (
 // untouched. Otherwise the drafts are appended for real and the events
 // returned.
 //
-// The rehearsal can only disagree with the real run if an observer fails
-// (that breaks the log, as for any Append) or a wall clock ticks over between
-// the two, which can only move an event's time forward. Then the events
-// appended before the failing draft stay appended (the log has no undo): they
-// are returned with the failing draft's index and the error.
+// The rehearsal can only disagree with the real run if an observer fails, which
+// breaks the log, as for any Append. Then the events appended before the failing
+// draft stay appended (the log has no undo): they are returned with the failing
+// draft's index and the error. A clock that moves by itself is held meanwhile
+// (Holder), so a batch is all at one second on it.
 //
 // It needs a clock that is a Cloner (or no clock): ErrBatchClock otherwise,
 // with index -1.
-func (l *Log) AppendBatch(drafts []Draft) ([]Event, int, error) {
+func (l *Log) AppendBatch(drafts []Draft) (events []Event, failed int, err error) {
+	failed = -1 //nolint:wastedassign // for a panic, which returns nothing
+	defer l.guard(&err)
 	if err := l.broken(); err != nil {
 		return nil, -1, err
+	}
+	if h, ok := l.clock.(Holder); ok {
+		defer h.Hold()()
 	}
 	start := len(l.events)
 	if i, err := l.rehearse(drafts); err != nil {
 		return nil, i, err
 	}
-	events := make([]Event, 0, len(drafts))
+	events = make([]Event, 0, len(drafts))
 	l.rehearsed = true
 	defer func() { l.rehearsed = false }()
 	for i, d := range drafts {
@@ -107,8 +112,8 @@ func (l *Log) caughtUpRehearsal() (*Log, error) {
 }
 
 // keepRehearsal keeps the rehearsal log after a batch was appended for real
-// if it recorded exactly what the log did, and throws it away otherwise (a
-// wall clock ticked over between the two, say), so it is rebuilt.
+// if it recorded exactly what the log did, and throws it away otherwise, so it is
+// rebuilt.
 // The events before start were the log's before the batch, so only the
 // batch's (and the scheduled events it released) are compared.
 func (l *Log) keepRehearsal(start int) {

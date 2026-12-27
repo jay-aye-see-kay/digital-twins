@@ -32,7 +32,7 @@ type Log struct {
 	followers []Follower // in the factory's order
 	wakers    []Waker    // in the factory's order
 	events    []Event
-	scheduled []Event // future-dated, Seq 0, in release order
+	scheduled []Event // future-dated, Seq 0, in release order; no one else holds it
 	dropped   []Dropped
 	observers []Observer
 	fatal     error // set when an observer fails; the log then refuses to move
@@ -142,7 +142,8 @@ func (l *Log) Subscribe(o Observer) { l.observers = append(l.observers, o) }
 // its time; Append returns the event asked for alone. A log's events appended
 // again one by one, each at its own time, include those: such a draft is answered
 // with the event already recorded.
-func (l *Log) Append(d Draft) (Event, error) {
+func (l *Log) Append(d Draft) (_ Event, err error) {
+	defer l.guard(&err)
 	if err := l.broken(); err != nil {
 		return Event{}, err
 	}
@@ -213,7 +214,8 @@ func (l *Log) wait(ev Event) {
 // Judge is what Append would say of a draft at the clock's now, whatever time the draft
 // has: nil, or why it is refused. Nothing is recorded but what was due already, and the
 // clock stays. It is for who has to know before they have all of a write.
-func (l *Log) Judge(d Draft) error {
+func (l *Log) Judge(d Draft) (err error) {
+	defer l.guard(&err)
 	if err := l.broken(); err != nil {
 		return err
 	}
@@ -243,7 +245,8 @@ func (l *Log) Judge(d Draft) error {
 // gap. The error is for a broken log only: an observer (the projection)
 // failing is not a drop. The event stays scheduled and the log refuses
 // everything after (ErrBroken).
-func (l *Log) Release() ([]Dropped, error) {
+func (l *Log) Release() (dropped []Dropped, err error) {
+	defer l.guard(&err)
 	if err := l.broken(); err != nil {
 		return nil, err
 	}
@@ -322,11 +325,23 @@ func (l *Log) Dropped() []Dropped { return slices.Clone(l.dropped) }
 // will be released.
 func (l *Log) Pending() []Event { return slices.Clone(l.scheduled) }
 
+// Counts are how many events are scheduled, were dropped, and were refused though the log
+// made them itself: the lengths of Pending, Dropped and Refused.
+func (l *Log) Counts() (pending, dropped, refused int) {
+	return len(l.scheduled), len(l.dropped), len(l.refused)
+}
+
 // NextDue is when the next scheduled event or deadline (Waker) is due, so a
 // harness can advance the clock to it. The second result is false if there is
-// neither.
+// neither. The deadlines of a log that a panic broke aren't known.
 func (l *Log) NextDue() (time.Time, bool) {
-	deadline, ok := l.deadline(nil)
+	var (
+		deadline Event
+		ok       bool
+	)
+	if !l.halfDone() {
+		deadline, ok = l.deadline(nil)
+	}
 	if next := first(l.scheduled); next != nil && (!ok || next.At.Before(deadline.At)) {
 		return next.At, true
 	}
@@ -354,28 +369,28 @@ func (l *Log) schedule(ev Event, now time.Time) error {
 	if err := checkSchedulable(ev, now); err != nil {
 		return err
 	}
-	schedule, i := l.withScheduled(ev)
+	// In time order, after any at the same time: most often the last.
+	i, _ := slices.BinarySearchFunc(l.scheduled, ev, func(s, ev Event) int {
+		if s.At.After(ev.At) {
+			return 1
+		}
+		return -1
+	})
 	if !l.rehearsed {
-		refused, err := l.dryRun(schedule[:i+1], i)
+		before := l.scheduled[:i]
+		if i < len(l.scheduled) {
+			before = slices.Clone(before) // or ev would go over the next
+		}
+		ran, err := l.dryRun(append(before, ev), i)
 		if err == nil {
-			err = refused[i]
+			err = ran[i]
 		}
 		if err != nil {
 			return fmt.Errorf("%w: %s at %s would be refused when due: %w", ErrScheduled, ev.Type(), formatTime(ev.At), err)
 		}
 	}
-	l.scheduled = schedule
+	l.scheduled = slices.Insert(l.scheduled, i, ev)
 	return nil
-}
-
-// withScheduled returns the schedule with ev added, and where: in time order, after
-// any events at the same time.
-func (l *Log) withScheduled(ev Event) ([]Event, int) {
-	i := slices.IndexFunc(l.scheduled, func(s Event) bool { return s.At.After(ev.At) })
-	if i < 0 {
-		i = len(l.scheduled)
-	}
-	return slices.Insert(slices.Clone(l.scheduled), i, ev), i
 }
 
 // sameEvent says two events are one cause at one time, whatever their numbers, and whether
@@ -423,7 +438,7 @@ func (l *Log) release(now, before time.Time) ([]Dropped, error) {
 		if l.fatal != nil {
 			return dropped, err // stays scheduled; the log is now broken
 		}
-		l.scheduled = slices.Delete(l.scheduled, 0, 1)
+		l.unschedule()
 		l.forecast.released()
 		if err != nil {
 			dropped = append(dropped, l.drop(ev, err))
@@ -432,6 +447,15 @@ func (l *Log) release(now, before time.Time) ([]Dropped, error) {
 		if err := l.settle(first(l.scheduled)); err != nil {
 			return dropped, err
 		}
+	}
+}
+
+// unschedule takes the first of what is scheduled away. The others stay where they are, so
+// that releasing many costs what each does; append makes room without it when there is none.
+func (l *Log) unschedule() {
+	l.scheduled[0] = Event{} // for what it holds
+	if l.scheduled = l.scheduled[1:]; len(l.scheduled) == 0 {
+		l.scheduled = nil
 	}
 }
 
@@ -490,8 +514,17 @@ func (l *Log) admit(ev Event) error {
 	return l.apply(ev)
 }
 
-// apply records an event that passed its check. Its error is an observer's.
-func (l *Log) apply(ev Event) error {
+// apply records an event that passed its check. Its error is an observer's, or a panic, after
+// which the event isn't recorded: a log that has it would panic again as it is loaded.
+func (l *Log) apply(ev Event) (err error) {
+	before := len(l.events)
+	defer func() {
+		if p := recover(); p != nil {
+			l.events = l.events[:before]
+			l.fatal = fmt.Errorf("event %d (%s): %w", ev.Seq, ev.Type(), Panicked(p))
+			err = l.fatal
+		}
+	}()
 	for _, o := range l.observers {
 		if err := o.Observe(ev); err != nil {
 			l.fatal = fmt.Errorf("event %d (%s): %w: %w", ev.Seq, ev.Type(), ErrObserver, err)

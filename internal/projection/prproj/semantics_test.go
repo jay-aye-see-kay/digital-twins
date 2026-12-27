@@ -18,13 +18,14 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
 // mini is alice (owner) and bob (writer) with an empty-history acme/api and one
 // branch "feature" with a commit, no pull request yet.
 func mini(step time.Duration) *story.World {
-	w := story.New(start(), story.WithStep(step))
+	w := story.New(prtest.Start(), story.WithStep(step))
 	w.User("alice")
 	w.User("bob")
 	w.User("erin")
@@ -201,7 +202,7 @@ func TestMergeMovesTheBaseAndKeepsTheFiles(t *testing.T) {
 func TestFirstPushToAnEmptyRepositoryEndsIsEmpty(t *testing.T) {
 	t.Parallel()
 
-	w := story.New(start())
+	w := story.New(prtest.Start())
 	w.User("bob").Repo("empty")
 	w.Wait(orgdomain.SetupTime)
 	w.Repo("bob/empty").By("bob").Branch("main").Push(story.Commit("First").File("README.md", "hi\n"))
@@ -232,7 +233,7 @@ func TestFirstPushToAnEmptyRepositoryEndsIsEmpty(t *testing.T) {
 func TestPushedAtNeverGoesBack(t *testing.T) {
 	t.Parallel()
 
-	w := story.New(start())
+	w := story.New(prtest.Start())
 	w.User("alice")
 	w.Org("acme", "alice").Repo("api").AutoInit()
 	created := w.Now().Add(-time.Second)
@@ -244,7 +245,7 @@ func TestPushedAtNeverGoesBack(t *testing.T) {
 		t.Fatalf("a push before the set-up: %v, want ErrInvalid", err)
 	}
 
-	w = story.New(start())
+	w = story.New(prtest.Start())
 	w.User("alice")
 	w.Org("acme", "alice").Repo("api").AutoInit()
 	w.At(created.Add(orgdomain.SetupTime))
@@ -284,7 +285,7 @@ func TestApplyFailsWhenItHitsNoRow(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = proj.Observe(eventlog.Event{Seq: 1, At: start(), Actor: "alice", Payload: p})
+		err = proj.Observe(eventlog.Event{Seq: 1, At: prtest.Start(), Actor: "alice", Payload: p})
 		if cerr := proj.Close(); cerr != nil {
 			t.Error(cerr)
 		}

@@ -185,12 +185,23 @@ func (x *exchange) configured(h orgdomain.Webhook, c oas.WebhookConfig) (orgdoma
 	return h, nil
 }
 
+// msgWebhookLimit is what GitHub's troubleshooting page says that the error for one webhook
+// too many says (docs/webhooks.md, S4).
+const msgWebhookLimit = "You cannot have more than 20 webhooks"
+
+// webhookLimit is GitHub's 422 for a webhook subscribed to an event that 20 others are
+// (believed: the words are the page's, and what is around them GitHub's usual).
+func (x *exchange) webhookLimit() error {
+	return x.validationFailed(msgValidationFailed, fieldError{Resource: "Hook", Code: codeCustom, Field: "events", Message: msgWebhookLimit})
+}
+
 // webhookRefusals answer the domain refusing a webhook: with its own words, as no
-// document gives GitHub's; alike is one like another. Who, where and which webhook
+// document gives GitHub's, but for one too many; alike is one like another. Who, where and which webhook
 // are answered before.
 func (x *exchange) webhookRefusals(alike string) refusals {
 	return refusals{cases: []refusalCase{
 		{err: eventlog.ErrExists, answer: x.unrecorded(alike)},
+		{err: orgdomain.ErrWebhookLimit, answer: x.webhookLimit},
 		x.named(eventlog.ErrInvalid),
 	}}
 }

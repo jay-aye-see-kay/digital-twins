@@ -34,25 +34,44 @@ func Settled(calls []Call) (settled bool, due *time.Time) {
 	return settled, due
 }
 
+// unsettled are the calls from the first that is owed or in flight on, the outbox's own, so
+// that what was sent long ago is walked past once.
+func (o *Outbox) unsettled() []Call {
+	for o.settled < len(o.calls) {
+		if s := o.calls[o.settled].State; s == Owed || s == InFlight {
+			break
+		}
+		o.settled++
+	}
+	return o.calls[o.settled:]
+}
+
+// settle is the function Settled of all the calls.
+func (o *Outbox) settle() (settled bool, due *time.Time) {
+	settled, due = Settled(o.unsettled())
+	return settled && o.blocked == 0, due
+}
+
 // take marks the oldest call that is owed and due as in flight, and returns it: by
 // due time, then ID, but for the reordered (turn). ok is false if none is due.
 func (o *Outbox) take(now time.Time) (c Call, ok bool) {
 	next, first := -1, held
-	for i, c := range o.calls {
+	calls := o.unsettled()
+	for i, c := range calls {
 		if c.State != Owed || c.Due.After(now) {
 			continue
 		}
 		// A held one is never first: the one it waits for may be due later.
-		turn := turnOf(o.calls, i)
-		if turn < first || turn == first && turn != held && c.Due.Before(o.calls[next].Due) { // they are in the order of their IDs
+		turn := turnOf(calls, i)
+		if turn < first || turn == first && turn != held && c.Due.Before(calls[next].Due) { // they are in the order of their IDs
 			next, first = i, turn
 		}
 	}
 	if next < 0 {
 		return Call{}, false
 	}
-	o.calls[next].State = InFlight
-	return stamped(o.calls[next], now), true
+	calls[next].State = InFlight
+	return stamped(calls[next], now), true
 }
 
 // stamped is the call as it is sent at a time.
@@ -66,9 +85,10 @@ func stamped(c Call, at time.Time) Call {
 // putBack makes the call in flight, if there is one, owed again: its sending
 // ended with nothing to record.
 func (o *Outbox) putBack() {
-	for i := range o.calls {
-		if o.calls[i].State == InFlight {
-			o.calls[i].State = Owed
+	calls := o.unsettled()
+	for i := range calls {
+		if calls[i].State == InFlight {
+			calls[i].State = Owed
 		}
 	}
 }
@@ -76,7 +96,7 @@ func (o *Outbox) putBack() {
 // nextDue is when the next call that is owed falls due. ok is false if none
 // is owed.
 func (o *Outbox) nextDue() (due time.Time, ok bool) {
-	_, next := Settled(o.calls)
+	_, next := o.settle()
 	if next == nil {
 		return time.Time{}, false
 	}
@@ -87,15 +107,18 @@ func (o *Outbox) nextDue() (due time.Time, ok bool) {
 func (o *Outbox) block(id int64, reason string) {
 	if c := o.find(id); c != nil && c.State == InFlight {
 		c.State, c.Reason = Blocked, reason
+		o.blocked++
+		o.packer.pack(c)
 	}
 }
 
 // oweFrom makes the past calls of the events from seq on owed, but for
 // those attempted and those that can't be made: how a saved run carries on.
 func (o *Outbox) oweFrom(seq int64) error {
+	o.settled = 0
 	for i := range o.calls {
 		if c := &o.calls[i]; c.State == Past && c.Reason == "" && c.Seq >= seq {
-			if err := complete(c); err != nil {
+			if err := Complete(c); err != nil {
 				return err
 			}
 			c.State = Owed
@@ -120,5 +143,6 @@ func (o *Outbox) attempted(ev eventlog.Event, id int64) error {
 		return fmt.Errorf("%w: event %d (%s) names delivery %d, which is %s", ErrAttempt, ev.Seq, ev.Type(), id, c.State)
 	}
 	c.State, c.Recorded = Attempted, &ev
+	o.packer.pack(c)
 	return nil
 }

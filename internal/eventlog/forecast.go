@@ -32,19 +32,15 @@ func (f *forecast) released() {
 	}
 }
 
-// dryRun says why each of a schedule's events that will be refused is, by its index, if
+// dryRun says why each of a schedule's events will be refused, nil for one that won't, if
 // nothing else is recorded before they are released: one that is refused is passed over, as a drop is, and
 // those after it are judged without it. What they bring on (Follower) and the deadlines
 // before each (Waker) are made too. The first known of the schedule are the first of the
 // log's own. The error is a fault of the twin's.
-func (l *Log) dryRun(schedule []Event, known int) (map[int]error, error) {
-	refused := map[int]error{}
+func (l *Log) dryRun(schedule []Event, known int) ([]error, error) {
 	if len(schedule) == 1 {
 		if why, sure, err := l.judgeNext(schedule[0], known); sure || err != nil {
-			if why != nil {
-				refused[0] = why
-			}
-			return refused, err
+			return []error{why}, err
 		}
 	}
 	f, err := l.forecastTo(known, schedule)
@@ -57,15 +53,11 @@ func (l *Log) dryRun(schedule []Event, known int) (map[int]error, error) {
 			return nil, err
 		}
 	}
-	for i, err := range f.ran {
-		if err != nil {
-			refused[i] = err
-		}
+	ran := f.ran
+	if n := len(schedule); n > known && ran[n-1] != nil {
+		f.ran = ran[:n-1] // refused, so it won't be scheduled
 	}
-	if n := len(schedule); n > known && f.ran[n-1] != nil {
-		f.ran = f.ran[:n-1] // refused, so it won't be scheduled
-	}
-	return refused, nil
+	return ran, nil
 }
 
 // judgeNext is why the log refuses the first event that is scheduled, nil if it doesn't. It is sure
@@ -108,6 +100,9 @@ func (f *forecast) run(ev Event) error {
 	}
 	ev.Seq = int64(len(f.log.events)) + 1
 	err := f.log.admit(ev)
+	if f.log.fatal != nil {
+		return f.log.fatal // a fault of the twin's, and no refusal
+	}
 	if err == nil {
 		f.from = ev.At
 	}
