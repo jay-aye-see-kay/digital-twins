@@ -4,38 +4,59 @@
 // has (internal/npm/route). What needs an account is refused to nobody, and to a token
 // that isn't good, before the twin says whether it serves it (accounts.go). Then comes the
 // operation, or a 501 that names it. See docs/npm.md, "Refusals and their order".
+//
+// Each request is decided holding the twin and answered without it (origin.Origin.Run).
 package registry
 
 import (
 	"encoding/json"
+	"io"
+	"maps"
 	"net/http"
+	"net/url"
+	"strconv"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/route"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 )
+
+// Twin is the twin that the API is of: npm's (internal/npm/twin).
+type Twin interface {
+	origin.Holder
+	Clock() Clock
+	Who() *orgproj.Reader
+	Packages() *pkgproj.Reader
+	Tarballs() *pkgdomain.Tarballs
+	Blobs() (*blob.Store, error)
+	MayPublish(user, name string) error
+	Similar(name string) string
+	Append(user string, p eventlog.Payload) error
+}
 
 // Clock gives the simulated time.
 type Clock interface {
 	Now() time.Time
 }
 
-// Config is what the API is made of.
-type Config struct {
-	Clock Clock
-	Who   *orgproj.Reader
-}
-
-// Handler is the API. It must run holding the twin (origin.Origin.Holding). It reads no
-// request's body.
+// Handler is the API. It takes the twin itself, and must not be run holding it.
 type Handler struct {
-	Config
+	twin   Twin
+	origin origin.Origin
+	// url is the root of the addresses of tarballs, or "" for that of the origin each
+	// request reached.
+	url string
 
-	routes   *route.Router
-	accounts map[string]account
-	serves   map[string]operation
+	routes     *route.Router
+	accounts   map[string]account
+	serves     map[string]operation
+	packuments *packuments
 }
 
 // request is one request as its operation sees it.
@@ -43,20 +64,35 @@ type request struct {
 	*http.Request
 
 	route.Match
-	// token is the caller's, of an operation that needs an account.
+	// token is the caller's: of an operation that needs an account always, and of another
+	// if there is a good one. Its zero value is nobody's.
 	token orgproj.Token
 }
 
-// operation answers a request, or gives the twin's own failure.
-type operation func(w http.ResponseWriter, r *request) error
+// answer is what a request is answered with, once the twin is let go.
+type answer = origin.Answer
 
-// New returns the handler.
-func New(cfg Config) *Handler {
-	h := &Handler{Config: cfg, routes: route.New(route.Registry), accounts: accounts()}
+// operation decides on a request, holding the twin, or gives the twin's own failure.
+type operation func(r *request) (answer, error)
+
+// New returns the handler. url is the registry's public origin, or "".
+func New(t Twin, url string) *Handler {
+	h := &Handler{
+		twin: t, origin: origin.Origin{Twin: t, Fail: Fail}, url: url,
+		routes: route.New(route.Registry), accounts: accounts(), packuments: newPackuments(maxHeld),
+	}
 	h.serves = map[string]operation{
-		"getRoot": root,
-		"ping":    ping,
-		"whoami":  whoami,
+		"getRoot":                 root,
+		"ping":                    ping,
+		"whoami":                  whoami,
+		"getPackument":            h.packument,
+		"getVersion":              h.version,
+		"getTarball":              h.tarball,
+		"getDistTags":             h.distTags,
+		"getPackageVisibility":    h.visibility,
+		"getPackageCollaborators": h.collaborators,
+		"getUserPackages":         h.userPackages,
+		"getOrgPackages":          h.orgPackages,
 	}
 	return h
 }
@@ -64,37 +100,40 @@ func New(cfg Config) *Handler {
 // ServeHTTP answers a request.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	m, ok := h.routes.Match(r.Method, r.URL.EscapedPath())
-	if !ok {
-		h.routes.ServeHTTP(w, r)
+	if ok && m.ID == "publish" {
+		h.publish(w, &request{Request: r, Match: m}) //nolint:contextcheck // the request has it
 		return
 	}
-	req := &request{Request: r, Match: m}
-	refused, err := h.admit(w, req)
-	if err == nil && !refused {
-		if serve, ok := h.serves[m.ID]; ok {
-			err = serve(w, req)
-		} else {
-			route.NotImplemented(w, m.Operation, "")
+	// Nothing else needs its body yet. All of it is taken first, and none kept: net/http
+	// closes the connection on a client that is still sending when it is answered.
+	_, _ = io.Copy(io.Discard, r.Body)                         // one that is cut short changes no answer
+	h.origin.Run(w, r, func(r *http.Request) (answer, error) { //nolint:contextcheck // the request has it
+		if !ok {
+			return h.routes.ServeHTTP, nil
 		}
-	}
-	if err != nil {
-		Fail(w, origin.Failure(err))
-	}
+		req := &request{Request: r, Match: m}
+		if refused, err := h.admit(req); err != nil || refused != nil {
+			return refused, err
+		}
+		if serve, ok := h.serves[m.ID]; ok {
+			return serve(req)
+		}
+		return notImplemented(m.Operation, ""), nil
+	})
 }
 
-// admit is what comes before every operation, and its refusals in their order. It says
-// whether it refused.
-func (h *Handler) admit(w http.ResponseWriter, r *request) (bool, error) {
+// admit is what comes before every operation, and its refusals in their order: nil for
+// none.
+func (h *Handler) admit(r *request) (answer, error) {
 	// What the path alone can tell comes before who is asking (O046).
 	if r.ID == "getPackageVersionStatus" && !exact(r.Params["version"]) {
-		write(w, http.StatusBadRequest, msgNotExact)
-		return true, nil
+		return says(http.StatusBadRequest, msgNotExact), nil
 	}
 	needed, ok := h.accounts[r.ID]
 	if !ok {
-		return false, nil
+		return nil, h.recognise(r)
 	}
-	return h.identify(w, r, needed)
+	return h.identify(r, needed)
 }
 
 // msgNotExact is O046's.
@@ -111,37 +150,58 @@ func exact(version string) bool {
 	return false
 }
 
-func root(w http.ResponseWriter, _ *request) error {
-	w.Header().Set("Cache-Control", "public, immutable, max-age=31557600")
-	write(w, http.StatusOK, "{}")
-	return nil
+func root(*request) (answer, error) {
+	return with(http.Header{"Cache-Control": {forAYear}}, says(http.StatusOK, "{}")), nil
 }
 
-func ping(w http.ResponseWriter, _ *request) error {
-	write(w, http.StatusOK, "{}")
-	return nil
+func ping(*request) (answer, error) { return says(http.StatusOK, "{}"), nil }
+
+func whoami(r *request) (answer, error) {
+	return saysJSON(http.StatusOK, npmdoc.Object{{Key: "username", Value: r.token.User}})
 }
 
-func whoami(w http.ResponseWriter, r *request) error {
-	return writeJSON(w, http.StatusOK, npmdoc.Object{{Key: "username", Value: r.token.User}})
-}
-
-// write answers with JSON as it is written here, or with no body and so no type.
-func write(w http.ResponseWriter, status int, body string) {
-	if body != "" {
-		w.Header().Set("Content-Type", "application/json")
+// says answers with JSON as it is written here, or with no body and so no type.
+func says(status int, body string) answer {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if body != "" {
+			w.Header().Set("Content-Type", npmdoc.MediaFull)
+			w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		}
+		w.WriteHeader(status)
+		if r.Method != http.MethodHead {
+			_, _ = io.WriteString(w, body) // the client has gone
+		}
 	}
-	w.WriteHeader(status)
-	_, _ = w.Write([]byte(body)) // the client has gone
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) error {
+func saysJSON(status int, v any) (answer, error) {
 	body, err := npmdoc.Encode(v)
 	if err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return nil, err //nolint:wrapcheck // it says what it is
 	}
-	write(w, status, string(body))
-	return nil
+	return says(status, string(body)), nil
+}
+
+// with is an answer behind some headers.
+func with(header http.Header, a answer) answer {
+	return func(w http.ResponseWriter, r *http.Request) {
+		maps.Copy(w.Header(), header)
+		a(w, r)
+	}
+}
+
+// notImplemented answers that the twin doesn't serve an operation or, with what, a part of
+// it.
+func notImplemented(op route.Operation, what string) answer {
+	return func(w http.ResponseWriter, _ *http.Request) { route.NotImplemented(w, op, what) }
+}
+
+// tarballAddress is where a version's tarball is, under an origin: its file has the
+// package's name without its scope (O002, O095).
+func tarballAddress(at, name, version string) string {
+	n, _ := npmdoc.ParseName(name) // a package's, which is one
+	file := url.PathEscape(n.Name + "-" + version + ".tgz")
+	return at + "/" + name + "/-/" + file
 }
 
 // Fail answers with a failure of the twin's own, in words that npm never uses. Its client
@@ -152,5 +212,7 @@ func Fail(w http.ResponseWriter, message string) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	write(w, http.StatusInternalServerError, string(body))
+	w.Header().Set("Content-Type", npmdoc.MediaFull)
+	w.WriteHeader(http.StatusInternalServerError)
+	_, _ = w.Write(body) // the client has gone
 }

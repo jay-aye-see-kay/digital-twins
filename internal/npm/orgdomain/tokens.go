@@ -241,7 +241,7 @@ func (p TokenIssued) checkEnd(issued time.Time) error {
 // package may be yet to come.
 func (d *Domain) checkNamed(p TokenIssued) error {
 	for _, s := range p.Scopes {
-		if name := ScopeName(s); !d.users[name] && d.orgs[name] == nil {
+		if name := ScopeName(s); !d.IsUser(name) && !d.IsOrg(name) {
 			return fmt.Errorf("%w: the scope %q is nobody's", eventlog.ErrReference, s)
 		}
 	}

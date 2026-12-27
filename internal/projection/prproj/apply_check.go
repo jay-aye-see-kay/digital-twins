@@ -64,7 +64,7 @@ func checkTables() []string {
 		-- reads them, and what they decide the domain does
 		outputs TEXT,
 		-- as the events left it; completed exactly when it has a conclusion
-		status TEXT NOT NULL CHECK (status IN ('queued', 'in_progress', 'completed')),
+		status TEXT NOT NULL CHECK (status IN ('queued', 'in_progress', 'completed', 'pending')), -- pending is a job's alone
 		conclusion TEXT CHECK (conclusion IN ('action_required', 'cancelled', 'failure', 'neutral', 'success', 'skipped', 'timed_out')),
 		started_at TEXT,
 		completed_at TEXT,
@@ -172,7 +172,10 @@ func applyCheckRunCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 		started, completed, p.DetailsURL, p.ExternalID, title, summary, text, ts(ev), stale); err != nil {
 		return err
 	}
-	return annotate(ctx, tx, ev.Seq, ev.Seq, p.Output)
+	if err := annotate(ctx, tx, ev.Seq, ev.Seq, p.Output); err != nil || p.Job == 0 {
+		return err
+	}
+	return jobInGroup(ctx, tx, ev, suite, ev.Seq, p.Concurrency)
 }
 
 // suiteOfNew is the suite a new run is in: the one that a GitHub Actions job names, its
@@ -285,10 +288,11 @@ func applyCheckRunUpdated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p 
 	if err := annotate(ctx, tx, ev.Seq, p.Run, p.Output); err != nil {
 		return err
 	}
-	if err := reportJob(ctx, tx, ev, p); err != nil {
-		return err
-	}
-	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite)
+	return errors.Join(
+		reportJob(ctx, tx, ev, p),
+		execOne(ctx, tx, `UPDATE check_suites SET updated_at = ?, rerequested = 0 WHERE id = ?`, ts(ev), suite),
+		jobInGroup(ctx, tx, ev, suite, p.Run, p.Concurrency),
+	)
 }
 
 // applyCheckRunActionRequested changes nothing: a button pressed is told to the

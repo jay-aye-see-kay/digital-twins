@@ -14,7 +14,7 @@ type Paths struct{ Added, Removed, Modified []string }
 // from nothing.
 func (s *Store) CommitPaths(c *Commit) Paths {
 	out := Paths{Added: []string{}, Removed: []string{}, Modified: []string{}}
-	parent, ok := s.commits[firstParent(c)]
+	parent, ok := s.Commit(firstParent(c))
 	if !ok {
 		parent = &Commit{}
 	}

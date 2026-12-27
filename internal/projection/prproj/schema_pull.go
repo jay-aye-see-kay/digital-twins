@@ -55,6 +55,9 @@ func pullTables() []string {
 	) STRICT`,
 		// What a push to a branch moves: the pull requests it is the head of.
 		`CREATE INDEX pulls_by_head ON pulls (head_repo_id, head_branch)`,
+		`CREATE INDEX pulls_by_base ON pulls (repo_id, base_branch)`,
+		// Whose checks a report on a commit are.
+		`CREATE INDEX pulls_by_head_sha ON pulls (repo_id, head_sha)`,
 	}
 }
 

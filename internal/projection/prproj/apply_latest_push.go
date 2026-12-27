@@ -3,6 +3,7 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -34,6 +35,24 @@ func latestPushFeature() feature {
 		PRIMARY KEY (repo_id, name)
 	) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX ref_moves_by_seq ON ref_moves (seq)`,
+		// The refs written since the system last looked, which it empties.
+		`CREATE TABLE touched_refs (
+		repo_id INTEGER NOT NULL,
+		name TEXT NOT NULL,
+		PRIMARY KEY (repo_id, name)
+	) STRICT, WITHOUT ROWID`,
+		// Each of them as it is now, its sha NULL for one that is gone.
+		`CREATE VIEW touched AS SELECT t.repo_id, t.name,
+			CASE WHEN t.name GLOB 'refs/heads/*' THEN (SELECT b.tip_sha FROM git_branches b WHERE b.repo_id = t.repo_id AND b.name = substr(t.name, length('refs/heads/') + 1))
+				ELSE (SELECT r.sha FROM git_refs r WHERE r.repo_id = t.repo_id AND r.name = t.name) END AS sha,
+			coalesce((SELECT r.kind = 'tag' FROM git_refs r WHERE r.repo_id = t.repo_id AND r.name = t.name), 0) AS tag
+		FROM touched_refs t`,
+		touches("git_branches", "'refs/heads/' || ", "INSERT", "new"),
+		touches("git_branches", "'refs/heads/' || ", "UPDATE", "old", "new"),
+		touches("git_branches", "'refs/heads/' || ", "DELETE", "old"),
+		touches("git_refs", "", "INSERT", "new"),
+		touches("git_refs", "", "UPDATE", "old", "new"),
+		touches("git_refs", "", "DELETE", "old"),
 		// The last event that moved a ref of the repository: its type, its actor's
 		// login, the write of several refs it came in (prdomain.RefsTogether, 0
 		// for one that came alone), and the default branch's name then.
@@ -50,6 +69,19 @@ func latestPushFeature() feature {
 	}}
 }
 
+// touches notes in touched_refs the refs that a write to their table makes, moves, renames
+// or deletes, so that no code that writes one can leave it out.
+func touches(table, prefix, write string, rows ...string) string {
+	var b strings.Builder
+	b.WriteString(`CREATE TRIGGER ` + table + `_` + strings.ToLower(write) + ` AFTER ` + write + ` ON ` + table + ` BEGIN `)
+	for _, row := range rows {
+		repo, name := row+`.repo_id`, prefix+row+`.name`
+		b.WriteString(`INSERT INTO touched_refs (repo_id, name) SELECT ` + repo + `, ` + name + `
+			WHERE NOT EXISTS (SELECT 1 FROM touched_refs t WHERE t.repo_id = ` + repo + ` AND t.name = ` + name + `); `)
+	}
+	return b.String() + `END`
+}
+
 // runLatestPush is the latest_push system. It runs after every system that
 // writes a ref or a commit.
 func runLatestPush(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
@@ -60,14 +92,22 @@ func runLatestPush(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	if !prdomain.MovesQueues(ev.Payload) {
 		return nil
 	}
+	if everywhere(ctx) {
+		if err := exec(ctx, tx, `INSERT OR IGNORE INTO touched_refs (repo_id, name) SELECT repo_id, name FROM all_refs UNION SELECT repo_id, name FROM ref_moves`); err != nil {
+			return err
+		}
+	}
 	if err := exec(ctx, tx, `INSERT INTO ref_moves (repo_id, name, seq, sha, tag, was_sha, was_tag)
-		SELECT r.repo_id, r.name, ?, r.sha, r.tag, NULL, 0 FROM all_refs r
-		WHERE NOT EXISTS (SELECT 1 FROM ref_moves m WHERE m.repo_id = r.repo_id AND m.name = r.name AND m.sha = r.sha)
+		SELECT r.repo_id, r.name, ?, r.sha, r.tag, NULL, 0 FROM touched r
+		WHERE r.sha IS NOT NULL AND NOT EXISTS (SELECT 1 FROM ref_moves m WHERE m.repo_id = r.repo_id AND m.name = r.name AND m.sha = r.sha)
 		ON CONFLICT (repo_id, name) DO UPDATE SET was_sha = sha, was_tag = tag, sha = excluded.sha, tag = excluded.tag, seq = excluded.seq`, ev.Seq); err != nil {
 		return err
 	}
 	if err := exec(ctx, tx, `UPDATE ref_moves SET was_sha = sha, was_tag = tag, sha = NULL, tag = 0, seq = ?
-		WHERE sha IS NOT NULL AND NOT EXISTS (SELECT 1 FROM all_refs r WHERE r.repo_id = ref_moves.repo_id AND r.name = ref_moves.name)`, ev.Seq); err != nil {
+		WHERE (repo_id, name) IN (SELECT repo_id, name FROM touched WHERE sha IS NULL) AND sha IS NOT NULL`, ev.Seq); err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, `DELETE FROM touched_refs`); err != nil {
 		return err
 	}
 	var together prdomain.RefsTogether

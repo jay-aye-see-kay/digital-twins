@@ -7,6 +7,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
 // What the webhook rules read of check runs and suites (internal/webhook,
@@ -99,15 +100,9 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 			return nil, err
 		}
 		if plan != nil {
-			jobs, err := runJobs(ctx, db, x.ID)
-			if err != nil {
+			if x.Status, err = planStateNow(ctx, db, x.ID, plan); err != nil {
 				return nil, err
 			}
-			stop, err := one[string](ctx, db, `SELECT wa.stop FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt WHERE wr.suite_id = ?`, x.ID)
-			if err != nil {
-				return nil, err
-			}
-			x.Status, _ = plan.State(jobs, prdomain.Stop(stop))
 			out = append(out, x.CheckSuiteState)
 			continue
 		}
@@ -124,6 +119,30 @@ func (r *Reader) suiteStates(ctx context.Context, cond string, args ...any) ([]C
 		out = append(out, x.CheckSuiteState)
 	}
 	return out, nil
+}
+
+// runStateNow is the status of the workflow run a suite is.
+func runStateNow(ctx context.Context, q projection.Querier, suite int64) (prdomain.CheckStatus, error) {
+	plan, err := workflowPlan(ctx, q, suite)
+	if err != nil {
+		return "", err
+	}
+	return planStateNow(ctx, q, suite, plan)
+}
+
+func planStateNow(ctx context.Context, q projection.Querier, suite int64, plan prdomain.Plan) (prdomain.CheckStatus, error) {
+	jobs, err := runJobs(ctx, q, suite)
+	if err != nil {
+		return "", err
+	}
+	var stop prdomain.Stop
+	var waits bool
+	if _, err := queryAll(ctx, q, func(rows *sql.Rows) (struct{}, error) { return struct{}{}, scanErr(rows.Scan(&stop, &waits)) },
+		`SELECT wa.stop, wa.waits FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt WHERE wr.suite_id = ?`, suite); err != nil {
+		return "", err
+	}
+	status, _ := plan.State(jobs, stop, waits)
+	return status, nil
 }
 
 // WorkflowRunState is a workflow run in its latest attempt: whose it is, its status as

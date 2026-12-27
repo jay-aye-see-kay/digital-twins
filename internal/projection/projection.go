@@ -197,15 +197,17 @@ func (p *Projection) createSchema(ctx context.Context, tx *sql.Tx) error {
 
 // Observe implements eventlog.Observer: one event, one tick, one transaction.
 func (p *Projection) Observe(ev eventlog.Event) error {
-	ctx := context.Background()
+	ctx := context.WithValue(context.Background(), keptKey{}, p.reads.kept)
 	tx, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("%w: begin: %w", ErrDatabase, err)
 	}
 	if err := p.tick(ctx, tx, ev); err != nil {
+		p.reads.kept.drop() // it may have rows of the tick
 		return errors.Join(err, tx.Rollback())
 	}
 	if err := tx.Commit(); err != nil {
+		p.reads.kept.drop()
 		return fmt.Errorf("%w: commit: %w", ErrDatabase, err)
 	}
 	p.applied = ev.Seq
@@ -249,14 +251,14 @@ func (p *Projection) Rebuild(events []eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	fresh.db = db
+	fresh.db, fresh.reads = db, newStmtCache(db, p.slot)
 	for _, ev := range events {
 		if err := fresh.Observe(ev); err != nil {
 			return errors.Join(fmt.Errorf("rebuild: %w", err), db.Close())
 		}
 	}
 	old, oldReads := p.db, p.reads
-	p.db, p.reads, p.applied, p.readClock = db, newStmtCache(db, p.slot), fresh.applied, ""
+	p.db, p.reads, p.applied, p.readClock = db, fresh.reads, fresh.applied, ""
 	if err := errors.Join(oldReads.close(), old.Close()); err != nil {
 		return fmt.Errorf("%w: close old database: %w", ErrDatabase, err)
 	}

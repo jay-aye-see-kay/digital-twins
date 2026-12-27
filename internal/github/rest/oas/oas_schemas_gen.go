@@ -8279,6 +8279,8 @@ func (s *BasicError) SetStatus(val OptString) {
 func (*BasicError) actionsCancelWorkflowRunRes()                    {}
 func (*BasicError) actionsDownloadArtifactRes()                     {}
 func (*BasicError) actionsForceCancelWorkflowRunRes()               {}
+func (*BasicError) actionsGetConcurrencyGroupForRepositoryRes()     {}
+func (*BasicError) actionsListConcurrencyGroupsForWorkflowRunRes()  {}
 func (*BasicError) actionsListJobsForWorkflowRunAttemptRes()        {}
 func (*BasicError) actionsReRunJobForWorkflowRunRes()               {}
 func (*BasicError) activityGetRepoSubscriptionRes()                 {}
@@ -12514,6 +12516,582 @@ func (s *CommitStats) SetDeletions(val OptInt) {
 func (s *CommitStats) SetTotal(val OptInt) {
 	s.Total = val
 }
+
+// A concurrency group with the workflow runs and jobs that are either currently holding or waiting for
+// the concurrency group lease.
+// Ref: #/components/schemas/concurrency-group
+type ConcurrencyGroup struct {
+	// The name of the concurrency group.
+	GroupName string `json:"group_name"`
+	// API URL for this concurrency group.
+	GroupURL     string                             `json:"group_url"`
+	TotalCount   int                                `json:"total_count"`
+	GroupMembers []ConcurrencyGroupGroupMembersItem `json:"group_members"`
+}
+
+// GetGroupName returns the value of GroupName.
+func (s *ConcurrencyGroup) GetGroupName() string {
+	return s.GroupName
+}
+
+// GetGroupURL returns the value of GroupURL.
+func (s *ConcurrencyGroup) GetGroupURL() string {
+	return s.GroupURL
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ConcurrencyGroup) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetGroupMembers returns the value of GroupMembers.
+func (s *ConcurrencyGroup) GetGroupMembers() []ConcurrencyGroupGroupMembersItem {
+	return s.GroupMembers
+}
+
+// SetGroupName sets the value of GroupName.
+func (s *ConcurrencyGroup) SetGroupName(val string) {
+	s.GroupName = val
+}
+
+// SetGroupURL sets the value of GroupURL.
+func (s *ConcurrencyGroup) SetGroupURL(val string) {
+	s.GroupURL = val
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ConcurrencyGroup) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetGroupMembers sets the value of GroupMembers.
+func (s *ConcurrencyGroup) SetGroupMembers(val []ConcurrencyGroupGroupMembersItem) {
+	s.GroupMembers = val
+}
+
+func (*ConcurrencyGroup) actionsGetConcurrencyGroupForRepositoryRes() {}
+
+type ConcurrencyGroupGroupMembersItem struct {
+	// The ID of the workflow run.
+	RunID int `json:"run_id"`
+	// The name of the workflow run.
+	RunName string `json:"run_name"`
+	// API URL for the workflow run.
+	RunURL NilString `json:"run_url"`
+	// Web URL for the workflow run.
+	RunHTMLURL NilString `json:"run_html_url"`
+	// The ID of the job, when the item represents a job-level or reusable-workflow-level lease.
+	JobID OptInt `json:"job_id"`
+	// The display name of the job, when the item represents a job-level or reusable-workflow-level lease.
+	JobName OptString `json:"job_name"`
+	// API URL for the job.
+	JobURL OptNilString `json:"job_url"`
+	// Web URL for the job.
+	JobHTMLURL OptNilString                           `json:"job_html_url"`
+	Status     ConcurrencyGroupGroupMembersItemStatus `json:"status"`
+}
+
+// GetRunID returns the value of RunID.
+func (s *ConcurrencyGroupGroupMembersItem) GetRunID() int {
+	return s.RunID
+}
+
+// GetRunName returns the value of RunName.
+func (s *ConcurrencyGroupGroupMembersItem) GetRunName() string {
+	return s.RunName
+}
+
+// GetRunURL returns the value of RunURL.
+func (s *ConcurrencyGroupGroupMembersItem) GetRunURL() NilString {
+	return s.RunURL
+}
+
+// GetRunHTMLURL returns the value of RunHTMLURL.
+func (s *ConcurrencyGroupGroupMembersItem) GetRunHTMLURL() NilString {
+	return s.RunHTMLURL
+}
+
+// GetJobID returns the value of JobID.
+func (s *ConcurrencyGroupGroupMembersItem) GetJobID() OptInt {
+	return s.JobID
+}
+
+// GetJobName returns the value of JobName.
+func (s *ConcurrencyGroupGroupMembersItem) GetJobName() OptString {
+	return s.JobName
+}
+
+// GetJobURL returns the value of JobURL.
+func (s *ConcurrencyGroupGroupMembersItem) GetJobURL() OptNilString {
+	return s.JobURL
+}
+
+// GetJobHTMLURL returns the value of JobHTMLURL.
+func (s *ConcurrencyGroupGroupMembersItem) GetJobHTMLURL() OptNilString {
+	return s.JobHTMLURL
+}
+
+// GetStatus returns the value of Status.
+func (s *ConcurrencyGroupGroupMembersItem) GetStatus() ConcurrencyGroupGroupMembersItemStatus {
+	return s.Status
+}
+
+// SetRunID sets the value of RunID.
+func (s *ConcurrencyGroupGroupMembersItem) SetRunID(val int) {
+	s.RunID = val
+}
+
+// SetRunName sets the value of RunName.
+func (s *ConcurrencyGroupGroupMembersItem) SetRunName(val string) {
+	s.RunName = val
+}
+
+// SetRunURL sets the value of RunURL.
+func (s *ConcurrencyGroupGroupMembersItem) SetRunURL(val NilString) {
+	s.RunURL = val
+}
+
+// SetRunHTMLURL sets the value of RunHTMLURL.
+func (s *ConcurrencyGroupGroupMembersItem) SetRunHTMLURL(val NilString) {
+	s.RunHTMLURL = val
+}
+
+// SetJobID sets the value of JobID.
+func (s *ConcurrencyGroupGroupMembersItem) SetJobID(val OptInt) {
+	s.JobID = val
+}
+
+// SetJobName sets the value of JobName.
+func (s *ConcurrencyGroupGroupMembersItem) SetJobName(val OptString) {
+	s.JobName = val
+}
+
+// SetJobURL sets the value of JobURL.
+func (s *ConcurrencyGroupGroupMembersItem) SetJobURL(val OptNilString) {
+	s.JobURL = val
+}
+
+// SetJobHTMLURL sets the value of JobHTMLURL.
+func (s *ConcurrencyGroupGroupMembersItem) SetJobHTMLURL(val OptNilString) {
+	s.JobHTMLURL = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ConcurrencyGroupGroupMembersItem) SetStatus(val ConcurrencyGroupGroupMembersItemStatus) {
+	s.Status = val
+}
+
+type ConcurrencyGroupGroupMembersItemStatus string
+
+const (
+	ConcurrencyGroupGroupMembersItemStatusInProgress ConcurrencyGroupGroupMembersItemStatus = "in_progress"
+	ConcurrencyGroupGroupMembersItemStatusPending    ConcurrencyGroupGroupMembersItemStatus = "pending"
+)
+
+// AllValues returns all ConcurrencyGroupGroupMembersItemStatus values.
+func (ConcurrencyGroupGroupMembersItemStatus) AllValues() []ConcurrencyGroupGroupMembersItemStatus {
+	return []ConcurrencyGroupGroupMembersItemStatus{
+		ConcurrencyGroupGroupMembersItemStatusInProgress,
+		ConcurrencyGroupGroupMembersItemStatusPending,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ConcurrencyGroupGroupMembersItemStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case ConcurrencyGroupGroupMembersItemStatusInProgress:
+		return []byte(s), nil
+	case ConcurrencyGroupGroupMembersItemStatusPending:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ConcurrencyGroupGroupMembersItemStatus) UnmarshalText(data []byte) error {
+	switch ConcurrencyGroupGroupMembersItemStatus(data) {
+	case ConcurrencyGroupGroupMembersItemStatusInProgress:
+		*s = ConcurrencyGroupGroupMembersItemStatusInProgress
+		return nil
+	case ConcurrencyGroupGroupMembersItemStatusPending:
+		*s = ConcurrencyGroupGroupMembersItemStatusPending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// A list of active concurrency groups for a repository.
+// Ref: #/components/schemas/concurrency-group-list
+type ConcurrencyGroupList struct {
+	TotalCount        int                                         `json:"total_count"`
+	ConcurrencyGroups []ConcurrencyGroupListConcurrencyGroupsItem `json:"concurrency_groups"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ConcurrencyGroupList) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetConcurrencyGroups returns the value of ConcurrencyGroups.
+func (s *ConcurrencyGroupList) GetConcurrencyGroups() []ConcurrencyGroupListConcurrencyGroupsItem {
+	return s.ConcurrencyGroups
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ConcurrencyGroupList) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetConcurrencyGroups sets the value of ConcurrencyGroups.
+func (s *ConcurrencyGroupList) SetConcurrencyGroups(val []ConcurrencyGroupListConcurrencyGroupsItem) {
+	s.ConcurrencyGroups = val
+}
+
+type ConcurrencyGroupListConcurrencyGroupsItem struct {
+	// The name of the concurrency group.
+	GroupName string `json:"group_name"`
+	// API URL for this concurrency group.
+	GroupURL       string      `json:"group_url"`
+	LastAcquiredAt NilDateTime `json:"last_acquired_at"`
+}
+
+// GetGroupName returns the value of GroupName.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) GetGroupName() string {
+	return s.GroupName
+}
+
+// GetGroupURL returns the value of GroupURL.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) GetGroupURL() string {
+	return s.GroupURL
+}
+
+// GetLastAcquiredAt returns the value of LastAcquiredAt.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) GetLastAcquiredAt() NilDateTime {
+	return s.LastAcquiredAt
+}
+
+// SetGroupName sets the value of GroupName.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) SetGroupName(val string) {
+	s.GroupName = val
+}
+
+// SetGroupURL sets the value of GroupURL.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) SetGroupURL(val string) {
+	s.GroupURL = val
+}
+
+// SetLastAcquiredAt sets the value of LastAcquiredAt.
+func (s *ConcurrencyGroupListConcurrencyGroupsItem) SetLastAcquiredAt(val NilDateTime) {
+	s.LastAcquiredAt = val
+}
+
+// ConcurrencyGroupListHeaders wraps ConcurrencyGroupList with response headers.
+type ConcurrencyGroupListHeaders struct {
+	Link     OptString
+	Response ConcurrencyGroupList
+}
+
+// GetLink returns the value of Link.
+func (s *ConcurrencyGroupListHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ConcurrencyGroupListHeaders) GetResponse() ConcurrencyGroupList {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ConcurrencyGroupListHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ConcurrencyGroupListHeaders) SetResponse(val ConcurrencyGroupList) {
+	s.Response = val
+}
+
+func (*ConcurrencyGroupListHeaders) actionsListConcurrencyGroupsForRepositoryRes() {}
+
+// A list of concurrency groups associated with a workflow run.
+// Ref: #/components/schemas/concurrency-group-run-list
+type ConcurrencyGroupRunList struct {
+	// The total number of concurrency groups this workflow run participates in, derived from the run's
+	// configuration. This count is not filtered by whether the run currently holds or is waiting in each
+	// group, so it can include groups whose `group_members` array is empty (for example, when the run has
+	// already released its lease in that group).
+	TotalCount        int                                            `json:"total_count"`
+	ConcurrencyGroups []ConcurrencyGroupRunListConcurrencyGroupsItem `json:"concurrency_groups"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ConcurrencyGroupRunList) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetConcurrencyGroups returns the value of ConcurrencyGroups.
+func (s *ConcurrencyGroupRunList) GetConcurrencyGroups() []ConcurrencyGroupRunListConcurrencyGroupsItem {
+	return s.ConcurrencyGroups
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ConcurrencyGroupRunList) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetConcurrencyGroups sets the value of ConcurrencyGroups.
+func (s *ConcurrencyGroupRunList) SetConcurrencyGroups(val []ConcurrencyGroupRunListConcurrencyGroupsItem) {
+	s.ConcurrencyGroups = val
+}
+
+type ConcurrencyGroupRunListConcurrencyGroupsItem struct {
+	// The name of the concurrency group.
+	GroupName string `json:"group_name"`
+	// API URL for this concurrency group. May return 404 if the group has no active items at the time it
+	// is requested, since the get-by-name endpoint reports the live repo-wide state of a group while this
+	// endpoint lists groups associated with a run by configuration.
+	GroupURL string `json:"group_url"`
+	// Items belonging to this workflow run that are either currently holding or waiting for the
+	// concurrency group lease. May be empty if the run no longer has any active or queued items in this
+	// group.
+	GroupMembers []ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem `json:"group_members"`
+}
+
+// GetGroupName returns the value of GroupName.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) GetGroupName() string {
+	return s.GroupName
+}
+
+// GetGroupURL returns the value of GroupURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) GetGroupURL() string {
+	return s.GroupURL
+}
+
+// GetGroupMembers returns the value of GroupMembers.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) GetGroupMembers() []ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem {
+	return s.GroupMembers
+}
+
+// SetGroupName sets the value of GroupName.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) SetGroupName(val string) {
+	s.GroupName = val
+}
+
+// SetGroupURL sets the value of GroupURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) SetGroupURL(val string) {
+	s.GroupURL = val
+}
+
+// SetGroupMembers sets the value of GroupMembers.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItem) SetGroupMembers(val []ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) {
+	s.GroupMembers = val
+}
+
+type ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem struct {
+	// The ID of the workflow run.
+	RunID int `json:"run_id"`
+	// The name of the workflow run.
+	RunName string `json:"run_name"`
+	// API URL for the workflow run.
+	RunURL NilString `json:"run_url"`
+	// Web URL for the workflow run.
+	RunHTMLURL NilString `json:"run_html_url"`
+	// Queue position. 0 means the item holds the concurrency lease (in_progress), 1 or higher means queued
+	// (pending).
+	Position int `json:"position"`
+	// API URL to get items ahead of this item in the concurrency group.
+	PositionURL string `json:"position_url"`
+	// The ID of the job, when the item represents a job-level or reusable-workflow-level lease.
+	JobID OptNilInt `json:"job_id"`
+	// The display name of the job, when the item represents a job-level or reusable-workflow-level lease.
+	JobName OptNilString `json:"job_name"`
+	// API URL for the job.
+	JobURL OptNilString `json:"job_url"`
+	// Web URL for the job.
+	JobHTMLURL OptNilString                                                       `json:"job_html_url"`
+	Status     ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus `json:"status"`
+}
+
+// GetRunID returns the value of RunID.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetRunID() int {
+	return s.RunID
+}
+
+// GetRunName returns the value of RunName.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetRunName() string {
+	return s.RunName
+}
+
+// GetRunURL returns the value of RunURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetRunURL() NilString {
+	return s.RunURL
+}
+
+// GetRunHTMLURL returns the value of RunHTMLURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetRunHTMLURL() NilString {
+	return s.RunHTMLURL
+}
+
+// GetPosition returns the value of Position.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetPosition() int {
+	return s.Position
+}
+
+// GetPositionURL returns the value of PositionURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetPositionURL() string {
+	return s.PositionURL
+}
+
+// GetJobID returns the value of JobID.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetJobID() OptNilInt {
+	return s.JobID
+}
+
+// GetJobName returns the value of JobName.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetJobName() OptNilString {
+	return s.JobName
+}
+
+// GetJobURL returns the value of JobURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetJobURL() OptNilString {
+	return s.JobURL
+}
+
+// GetJobHTMLURL returns the value of JobHTMLURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetJobHTMLURL() OptNilString {
+	return s.JobHTMLURL
+}
+
+// GetStatus returns the value of Status.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) GetStatus() ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus {
+	return s.Status
+}
+
+// SetRunID sets the value of RunID.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetRunID(val int) {
+	s.RunID = val
+}
+
+// SetRunName sets the value of RunName.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetRunName(val string) {
+	s.RunName = val
+}
+
+// SetRunURL sets the value of RunURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetRunURL(val NilString) {
+	s.RunURL = val
+}
+
+// SetRunHTMLURL sets the value of RunHTMLURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetRunHTMLURL(val NilString) {
+	s.RunHTMLURL = val
+}
+
+// SetPosition sets the value of Position.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetPosition(val int) {
+	s.Position = val
+}
+
+// SetPositionURL sets the value of PositionURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetPositionURL(val string) {
+	s.PositionURL = val
+}
+
+// SetJobID sets the value of JobID.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetJobID(val OptNilInt) {
+	s.JobID = val
+}
+
+// SetJobName sets the value of JobName.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetJobName(val OptNilString) {
+	s.JobName = val
+}
+
+// SetJobURL sets the value of JobURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetJobURL(val OptNilString) {
+	s.JobURL = val
+}
+
+// SetJobHTMLURL sets the value of JobHTMLURL.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetJobHTMLURL(val OptNilString) {
+	s.JobHTMLURL = val
+}
+
+// SetStatus sets the value of Status.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItem) SetStatus(val ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus) {
+	s.Status = val
+}
+
+type ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus string
+
+const (
+	ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusInProgress ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus = "in_progress"
+	ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusPending    ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus = "pending"
+)
+
+// AllValues returns all ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus values.
+func (ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus) AllValues() []ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus {
+	return []ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus{
+		ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusInProgress,
+		ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusPending,
+	}
+}
+
+// MarshalText implements encoding.TextMarshaler.
+func (s ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus) MarshalText() ([]byte, error) {
+	switch s {
+	case ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusInProgress:
+		return []byte(s), nil
+	case ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusPending:
+		return []byte(s), nil
+	default:
+		return nil, errors.Errorf("invalid value: %q", s)
+	}
+}
+
+// UnmarshalText implements encoding.TextUnmarshaler.
+func (s *ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus) UnmarshalText(data []byte) error {
+	switch ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatus(data) {
+	case ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusInProgress:
+		*s = ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusInProgress
+		return nil
+	case ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusPending:
+		*s = ConcurrencyGroupRunListConcurrencyGroupsItemGroupMembersItemStatusPending
+		return nil
+	default:
+		return errors.Errorf("invalid value: %q", data)
+	}
+}
+
+// ConcurrencyGroupRunListHeaders wraps ConcurrencyGroupRunList with response headers.
+type ConcurrencyGroupRunListHeaders struct {
+	Link     OptString
+	Response ConcurrencyGroupRunList
+}
+
+// GetLink returns the value of Link.
+func (s *ConcurrencyGroupRunListHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ConcurrencyGroupRunListHeaders) GetResponse() ConcurrencyGroupRunList {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ConcurrencyGroupRunListHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ConcurrencyGroupRunListHeaders) SetResponse(val ConcurrencyGroupRunList) {
+	s.Response = val
+}
+
+func (*ConcurrencyGroupRunListHeaders) actionsListConcurrencyGroupsForWorkflowRunRes() {}
 
 // Content File.
 // Ref: #/components/schemas/content-file
@@ -72959,6 +73537,9 @@ func (s *ValidationError) SetErrors(val []ValidationErrorErrorsItem) {
 	s.Errors = val
 }
 
+func (*ValidationError) actionsGetConcurrencyGroupForRepositoryRes()            {}
+func (*ValidationError) actionsListConcurrencyGroupsForRepositoryRes()          {}
+func (*ValidationError) actionsListConcurrencyGroupsForWorkflowRunRes()         {}
 func (*ValidationError) activityGetStargazerHistoryForRepoRes()                 {}
 func (*ValidationError) activityListStargazersForRepoRes()                      {}
 func (*ValidationError) appsCreateInstallationAccessTokenRes()                  {}

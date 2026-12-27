@@ -156,12 +156,15 @@ func TestRefusalsAndTheirOrder(t *testing.T) {
 		}
 	}
 	// What needs no account asks for none, and a bad token changes nothing.
-	for path, id := range map[string]string{
-		"/web": "getPackument", "/web/latest": "getVersion", "/-/package/web/collaborators": "getPackageCollaborators", "/-/org/acme/package": "getOrgPackages",
-		"/-/v1/search?text=web": "getsearch", "/-/nothing": "that the twin knows", "/_twin": "getPackument",
+	for path, want := range map[string]struct {
+		status   int
+		contains string
+	}{
+		"/web": {404, "Not found"}, "/web/latest": {404, "Not Found"}, "/-/package/web/collaborators": {404, "Not found"}, "/-/org/acme/package": {200, "{}"},
+		"/-/v1/search?text=web": {501, "getsearch"}, "/-/nothing": {501, "that the twin knows"}, "/_twin": {404, "Not found"},
 	} {
 		for _, authorization := range []string{"", "Bearer bob-gone", "Basic YWxpY2U6cHc="} {
-			if got := f.send(http.MethodGet, path, authorization, ""); got.status != http.StatusNotImplemented || !strings.Contains(got.raw, id) {
+			if got := f.send(http.MethodGet, path, authorization, ""); got.status != want.status || !strings.Contains(got.raw, want.contains) {
 				t.Errorf("%s with %q: %d %s", path, authorization, got.status, got.raw)
 			}
 		}

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
 
@@ -22,6 +23,8 @@ type Token struct {
 	ID   int64
 	User string
 	Kind orgdomain.Kind
+	// TwoFactor is its user's.
+	TwoFactor orgdomain.TwoFactor
 	// Packages may be orgdomain.AllPackages alone, and Scopes have no @. What they and
 	// Orgs are over is Access and OrgAccess. A session has none of them: it may do what its
 	// user may.
@@ -42,6 +45,17 @@ func (t Token) From(address netip.Addr) bool {
 	return len(t.CIDR) == 0 || slices.ContainsFunc(t.CIDR, func(p netip.Prefix) bool { return p.Contains(address.Unmap()) })
 }
 
+// Over is what it may do with a package, by itself: its user may be allowed less.
+func (t Token) Over(name npmdoc.Name) orgdomain.Permission {
+	switch {
+	case t.Kind == orgdomain.Session:
+		return orgdomain.ReadWrite
+	case slices.Contains(t.Packages, orgdomain.AllPackages), slices.Contains(t.Packages, name.String()), name.Scope != "" && slices.Contains(t.Scopes, name.Scope):
+		return t.Access
+	}
+	return orgdomain.NoAccess
+}
+
 // Reader reads the projection. Every read is of the state at the clock's now.
 type Reader struct{ p *projection.Projection }
 
@@ -60,9 +74,9 @@ func (r *Reader) Token(ctx context.Context, value string) (Token, error) {
 		packages, scopes, orgs, cidr string
 		expires                      sql.NullString
 	)
-	err = db.QueryRowContext(ctx, `SELECT t.id, u.name, t.kind, t.packages, t.scopes, t.orgs, t.packages_permission, t.orgs_permission, t.bypass_2fa, t.cidr, t.expires_at
+	err = db.QueryRowContext(ctx, `SELECT t.id, u.name, u.two_factor, t.kind, t.packages, t.scopes, t.orgs, t.packages_permission, t.orgs_permission, t.bypass_2fa, t.cidr, t.expires_at
 		FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = ? AND t.revoked_at IS NULL`, value).
-		Scan(&t.ID, &t.User, &t.Kind, &packages, &scopes, &orgs, &t.Access, &t.OrgAccess, &t.Bypass2FA, &cidr, &expires)
+		Scan(&t.ID, &t.User, &t.TwoFactor, &t.Kind, &packages, &scopes, &orgs, &t.Access, &t.OrgAccess, &t.Bypass2FA, &cidr, &expires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Token{}, fmt.Errorf("token: %w", ErrNotFound)
 	}

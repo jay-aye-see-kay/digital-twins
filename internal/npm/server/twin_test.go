@@ -38,7 +38,7 @@ func TestALargePublishHearsItsRefusal(t *testing.T) {
 	f := at(t)
 	large := strings.Repeat("x", control.MaxBody+1)
 	f.want("by nobody", f.send(http.MethodPut, "/web", "", large), http.StatusUnauthorized, noBearer)
-	if got := f.send(http.MethodPut, "/web", "Bearer bob-ci", large); got.status != http.StatusNotImplemented || !strings.Contains(got.raw, "publish (PUT /{package})") {
+	if got := f.send(http.MethodPut, "/@acme%2fweb", "Bearer bob-ci", large); got.status != http.StatusBadRequest || got.raw != `{"error":"Bad Request: malformed JSON"}` {
 		t.Errorf("by bob: %d %s", got.status, got.raw)
 	}
 	if got := f.send(http.MethodPost, "/_twin/events", "", large); got.status != http.StatusRequestEntityTooLarge {
@@ -70,11 +70,12 @@ func TestDateIsTheClocks(t *testing.T) {
 func TestPathsAreTakenAsAsked(t *testing.T) {
 	t.Parallel()
 	f := at(t)
-	for _, path := range []string{"//-/whoami", "/-//whoami", "/./-/whoami", "/web/../-/whoami", "/-/whoami//"} {
+	for _, path := range []string{"//-/whoami", "/-//whoami", "/web/../-/whoami", "/-/whoami//"} {
 		if got := f.send(http.MethodGet, path, "Bearer alice-session", ""); got.status != http.StatusNotImplemented {
 			t.Errorf("%s: %d %s", path, got.status, got.raw)
 		}
 	}
+	f.want("a tarball of a package called .", f.send(http.MethodGet, "/./-/whoami", "Bearer alice-session", ""), http.StatusNotFound, `{"error":"Not found"}`)
 	f.want("one slash at the end", f.send(http.MethodGet, whoami+"/", "Bearer alice-session", ""), http.StatusOK, user("alice"))
 }
 

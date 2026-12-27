@@ -1,0 +1,245 @@
+package prproj
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"time"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
+)
+
+// A repository's git store, the type the domain's index uses too, so that a push or a merge
+// is planned by one implementation. The rows are the truth. What is kept of them from one
+// load to the next (projection.KeptBy) is what is never changed: the commits and the
+// objects, which only go with their repository. Each load reads those that came since the
+// last, and every branch and ref.
+
+// loadStore is a repository's commits, objects, branches and other refs as they are now, for
+// the caller to change if it likes.
+func loadStore(ctx context.Context, q projection.Querier, repoID int64) (*gitmodel.Store, error) {
+	var store *gitmodel.Store
+	err := projection.KeptBy(ctx, q, storeKey(repoID), newKeptStore, func(k *keptStore) error {
+		if err := k.catchUp(ctx, q, repoID); err != nil {
+			return err
+		}
+		store = k.store.Clone()
+		return nil
+	})
+	if err != nil {
+		return nil, fmt.Errorf("git store: %w", err)
+	}
+	refs, err := queryAll(ctx, q, func(r *sql.Rows) ([2]string, error) {
+		var x [2]string
+		return x, scanErr(r.Scan(&x[0], &x[1]))
+	}, `SELECT '`+gitmodel.HeadsPrefix+`' || name, tip_sha FROM git_branches WHERE repo_id = ?1 UNION ALL SELECT name, sha FROM git_refs WHERE repo_id = ?1`, repoID)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range refs {
+		store.SetRef(r[0], r[1])
+	}
+	return store, nil
+}
+
+// storeKey is what a repository's store is kept under: its ID, which no other gets.
+type storeKey int64
+
+// keptStore is what is kept of a repository's store: no branches or refs, and how far it
+// has read.
+type keptStore struct {
+	store *gitmodel.Store
+	// seq is the last event whose commits it has, and pos the last object.
+	seq, pos int64
+	// blobs are the contents of the files, by the blobs' IDs.
+	blobs map[string]string
+}
+
+func newKeptStore() *keptStore {
+	return &keptStore{store: gitmodel.NewStore(), blobs: map[string]string{}}
+}
+
+// runForgetStores drops the stores of repositories that are no more.
+func runForgetStores(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+	if _, ok := ev.Payload.(orgdomain.RepoDeleted); !ok {
+		return nil
+	}
+	repos, err := queryAll(ctx, tx, scanOne[int64], `SELECT id FROM repos ORDER BY id`)
+	projection.Forget(ctx, tx, func(k storeKey) bool { return !slices.Contains(repos, int64(k)) })
+	return err
+}
+
+// newCommits are the commits of the repository in ?1 that a store may lack, which has those
+// of the events up to ?2: what an event brings has no sequence until its tick ends
+// (runLatestPush).
+const newCommits = `(SELECT sha FROM git_commits WHERE repo_id = ?1 AND seq IS NULL
+	UNION ALL SELECT sha FROM git_commits WHERE repo_id = ?1 AND seq >= ?2)`
+
+// catchUp reads what came to the repository since the last time.
+func (k *keptStore) catchUp(ctx context.Context, q projection.Querier, repoID int64) error {
+	since := k.seq
+	commits, err := queryAll(ctx, q, func(r *sql.Rows) (commitRow, error) {
+		var x commitRow
+		return x, scanErr(r.Scan(&x.sha, &x.tree, &x.message, &x.an, &x.ae, &x.ad, &x.cn, &x.ce, &x.cd, &x.seq, &x.object))
+	}, `SELECT c.sha, c.tree_sha, c.message, c.author_name, c.author_email, c.authored_at, c.committer_name, c.committer_email, c.committed_at,
+			coalesce(c.seq, 0), EXISTS (SELECT 1 FROM git_objects o WHERE o.repo_id = c.repo_id AND o.sha = c.sha)
+		FROM `+newCommits+` n CROSS JOIN git_commits c ON c.repo_id = ?1 AND c.sha = n.sha ORDER BY c.sha`, repoID, since)
+	if err != nil {
+		return err
+	}
+	lacks := false
+	for _, x := range commits {
+		k.seq = max(k.seq, x.seq)
+		lacks = lacks || !x.object && !k.has(x.sha)
+	}
+	if lacks {
+		if err := k.addCommits(ctx, q, repoID, since, commits); err != nil {
+			return err
+		}
+	}
+	if err := k.addObjects(ctx, q, repoID); err != nil {
+		return err
+	}
+	k.store.Index()
+	return nil
+}
+
+func (k *keptStore) has(sha string) bool {
+	_, ok := k.store.Commit(sha)
+	return ok
+}
+
+type commitRow struct {
+	sha, tree, message string
+	an, ae, ad         string
+	cn, ce, cd         string
+	seq                int64
+	object             bool // made from its bytes, which git_objects has
+}
+
+// addCommits adds those of the commits that it lacks and that aren't made from an object.
+func (k *keptStore) addCommits(ctx context.Context, q projection.Querier, repoID, since int64, commits []commitRow) error {
+	parents, err := queryAll(ctx, q, func(r *sql.Rows) ([2]string, error) {
+		var x [2]string
+		return x, scanErr(r.Scan(&x[0], &x[1]))
+	}, `SELECT p.sha, p.parent_sha FROM `+newCommits+` n CROSS JOIN git_parents p ON p.repo_id = ?1 AND p.sha = n.sha ORDER BY p.sha, p.pos`, repoID, since)
+	if err != nil {
+		return err
+	}
+	parentsOf := map[string][]string{}
+	for _, p := range parents {
+		parentsOf[p[0]] = append(parentsOf[p[0]], p[1])
+	}
+	trees, err := k.treesOf(ctx, q, repoID, since)
+	if err != nil {
+		return err
+	}
+	for _, x := range commits {
+		if x.object || k.has(x.sha) {
+			continue
+		}
+		ad, err := time.Parse(gitTime, x.ad)
+		if err != nil {
+			return fmt.Errorf("%w: author date of %s: %w", projection.ErrDatabase, x.sha, err)
+		}
+		cd, err := time.Parse(gitTime, x.cd)
+		if err != nil {
+			return fmt.Errorf("%w: committer date of %s: %w", projection.ErrDatabase, x.sha, err)
+		}
+		k.store.Add(&gitmodel.Commit{
+			SHA: x.sha, Tree: x.tree, Message: x.message, Parents: parentsOf[x.sha], Files: trees[x.sha].files, Modes: trees[x.sha].modes,
+			Author:    gitmodel.Signature{Identity: gitmodel.Identity{Name: x.an, Email: x.ae}, When: ad},
+			Committer: gitmodel.Signature{Identity: gitmodel.Identity{Name: x.cn, Email: x.ce}, When: cd},
+		})
+	}
+	return nil
+}
+
+// commitTree is a commit's files, and the modes of those that aren't regular ones.
+type commitTree struct {
+	files map[string]string
+	modes map[string]gitmodel.Mode
+}
+
+// treesOf reads the trees of the new commits, by their SHAs.
+func (k *keptStore) treesOf(ctx context.Context, q projection.Querier, repoID, since int64) (map[string]commitTree, error) {
+	type file struct{ sha, path, blob, mode string }
+	files, err := queryAll(ctx, q, func(r *sql.Rows) (file, error) {
+		var x file
+		return x, scanErr(r.Scan(&x.sha, &x.path, &x.blob, &x.mode))
+	}, `SELECT f.sha, f.path, f.blob_sha, f.mode FROM `+newCommits+` n CROSS JOIN git_files f ON f.repo_id = ?1 AND f.sha = n.sha`, repoID, since)
+	if err != nil {
+		return nil, err
+	}
+	lacks := map[string]bool{}
+	for _, f := range files {
+		if _, ok := k.blobs[f.blob]; !ok {
+			lacks[f.blob] = true
+		}
+	}
+	if err := k.addBlobs(ctx, q, slices.Sorted(maps.Keys(lacks))); err != nil {
+		return nil, err
+	}
+	out := map[string]commitTree{}
+	for _, f := range files {
+		t := out[f.sha]
+		if t.files == nil {
+			t.files = map[string]string{}
+		}
+		t.files[f.path] = k.blobs[f.blob]
+		if m := gitmodel.Mode(f.mode); m != gitmodel.ModeFile {
+			if t.modes == nil {
+				t.modes = map[string]gitmodel.Mode{}
+			}
+			t.modes[f.path] = m
+		}
+		out[f.sha] = t
+	}
+	return out, nil
+}
+
+// addBlobs reads the contents of these blobs.
+func (k *keptStore) addBlobs(ctx context.Context, q projection.Querier, shas []string) error {
+	if len(shas) == 0 {
+		return nil
+	}
+	list, err := json.Marshal(shas)
+	if err != nil {
+		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
+	}
+	blobs, err := queryAll(ctx, q, func(r *sql.Rows) ([2]string, error) {
+		var x [2]string
+		return x, scanErr(r.Scan(&x[0], &x[1]))
+	}, `SELECT b.sha, b.content FROM json_each(?) j CROSS JOIN git_blobs b ON b.sha = j.value`, string(list))
+	if err != nil {
+		return err
+	}
+	for _, b := range blobs {
+		k.blobs[b[0]] = b[1]
+	}
+	return nil
+}
+
+// addObjects adds the new objects that are kept as bytes (git_objects), in the order they
+// came: a commit is made from its bytes once its tree and parents are there, which those of
+// addCommits may be.
+func (k *keptStore) addObjects(ctx context.Context, q projection.Querier, repoID int64) error {
+	objs, err := queryAll(ctx, q, func(r *sql.Rows) (gitmodel.Object, error) {
+		var o gitmodel.Object
+		return o, scanErr(r.Scan(&k.pos, &o.Kind, &o.SHA, &o.Body))
+	}, `SELECT pos, kind, sha, body FROM git_objects WHERE repo_id = ? AND pos > ? ORDER BY pos`, repoID, k.pos)
+	if err != nil {
+		return err
+	}
+	if err := prdomain.PutGitObjects(k.store, objs); err != nil {
+		return fmt.Errorf("%w: repository %d's objects: %w", projection.ErrDatabase, repoID, err)
+	}
+	return nil
+}

@@ -7,6 +7,7 @@
 //	acme.Team("web", "bob")
 //	w.Session("alice", "alice-session")
 //	w.Granular("bob", "bob-ci", orgdomain.ReadWrite, "@acme")
+//	w.Publish("bob", npmpack.Package{Name: "@acme/web", Version: "1.0.0"}, story.Public)
 //	seed, err := w.JSONL()
 //
 // It has no rules of its own. Every step appends an event to a real log with the twin's
@@ -21,13 +22,17 @@
 package story
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/storyline"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc/npmpack"
 )
 
 // ErrStory means the story can't be told. It wraps the log's own error.
@@ -119,4 +124,33 @@ func (o *Org) Team(name string, members ...string) *Org {
 		o.w.Do(o.owner, orgdomain.TeamMemberAdded{Org: o.name, Team: name, User: user})
 	}
 	return o
+}
+
+// Access gives a team a permission over a package.
+func (o *Org) Access(team, name string, permission orgdomain.Permission) *Org {
+	o.w.Do(o.owner, orgdomain.TeamAccessSet{Org: o.name, Team: team, Package: name, Permission: permission})
+	return o
+}
+
+// Public has a publish say --access=public, and Restricted the other.
+func Public(p *pkgdomain.VersionPublished)     { p.Access = pkgdomain.Public }
+func Restricted(p *pkgdomain.VersionPublished) { p.Access = pkgdomain.Restricted }
+
+// Tagged has a publish be under these dist-tags, and not latest.
+func Tagged(tags ...string) func(*pkgdomain.VersionPublished) {
+	return func(p *pkgdomain.VersionPublished) { p.Tags = tags }
+}
+
+// Publish publishes a version as a user, whose tarball is small enough to be in its event.
+func (w *World) Publish(by string, p npmpack.Package, how ...func(*pkgdomain.VersionPublished)) *World {
+	packed, err := p.Pack("http://registry.test")
+	if err != nil {
+		w.line.Fail(fmt.Errorf("%w: %s: %w", ErrStory, p.Name, err))
+		return w
+	}
+	ev := pkgdomain.VersionPublished{Package: p.Name, Version: p.Version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball)}
+	for _, do := range how {
+		do(&ev)
+	}
+	return w.Do(by, ev)
 }
