@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -178,4 +179,40 @@ func told(t *testing.T, w *story.World) []eventlog.Event {
 		t.Fatal(err)
 	}
 	return l.Events()
+}
+
+// TestAdopted: an event for each stretch, with the days between it and the next.
+func TestAdopted(t *testing.T) {
+	t.Parallel()
+	start := time.Date(2025, 1, 1, 12, 0, 0, 0, time.UTC)
+	web := func() *story.World {
+		return story.New(start).User("ann", "ann@acme.test").
+			Publish("ann", npmpack.Package{Name: "web", Version: "1.0.0"}).Publish("ann", npmpack.Package{Name: "web", Version: "2.0.0"})
+	}
+	both := countdomain.Shares{"1.0.0": 1, "2.0.0": 3}
+	w := web().Adopted("web", 5, story.Daily(8).Growing(2), story.Stretch{From: "2025-01-01", Of: countdomain.All("1.0.0")}, story.Stretch{From: "2025-01-03", Of: both})
+	var got []countdomain.DownloadsCounted
+	for _, ev := range told(t, w) {
+		if p, ok := ev.Payload.(countdomain.DownloadsCounted); ok {
+			got = append(got, p)
+		}
+	}
+	want := []countdomain.DownloadsCounted{
+		{Package: "web", From: "2025-01-01", Days: []int64{8, 10}, Versions: countdomain.All("1.0.0")},
+		{Package: "web", From: "2025-01-03", Days: []int64{12, 14, 16}, Versions: both},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+	of := func(from string) story.Stretch { return story.Stretch{From: from, Of: both} }
+	for name, stretches := range map[string][]story.Stretch{
+		"none": nil, "on no day": {of("2025-01-32")}, "the second on no day": {of("2025-01-01"), of("then")},
+		"one before another": {of("2025-01-02"), of("2025-01-01")}, "two of a day": {of("2025-01-01"), of("2025-01-01")}, "past the end": {of("2025-01-01"), of("2025-01-06")},
+	} {
+		if w := web().Adopted("web", 5, story.Daily(1), stretches...); !errors.Is(w.Err(), story.ErrStory) {
+			t.Errorf("%s: %v", name, w.Err())
+		} else if w.Adopted("web", 5, story.Daily(1), of("2025-01-01")); w.Err() == nil {
+			t.Errorf("%s: forgotten", name)
+		}
+	}
 }

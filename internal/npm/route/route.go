@@ -204,7 +204,23 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		NotImplemented(w, m.Operation, "")
 		return
 	}
-	refuse(w, refusal{Error: "not implemented: " + req.Method + " " + path + " is no endpoint of " + r.origin + " that the twin knows"})
+	text := "not implemented: " + req.Method + " " + path + " is no endpoint of " + r.origin + " that the twin knows"
+	if whole, ok := wholeScope(path); ok {
+		if m, ok := r.Match(req.Method, whole); ok {
+			text += ": " + m.ID + " takes the slash of a scoped name as %2f, " + whole
+		}
+	}
+	refuse(w, refusal{Error: text})
+}
+
+// wholeScope is a path whose first scope has its slash as it is, with it as %2f.
+func wholeScope(path string) (string, bool) {
+	before, scoped, ok := strings.Cut(path, "/@")
+	if !ok {
+		return "", false
+	}
+	scope, name, ok := strings.Cut(scoped, "/")
+	return before + "/@" + scope + "%2f" + name, ok
 }
 
 // NotImplemented answers that the twin doesn't implement an operation or, with what, a
@@ -227,6 +243,7 @@ func refuse(w http.ResponseWriter, out refusal) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Access-Control-Allow-Origin", "*") // so that a page's script can read which it is
 	w.WriteHeader(http.StatusNotImplemented)
 	_, _ = w.Write(body.Bytes()) // the client has gone
 }

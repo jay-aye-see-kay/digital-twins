@@ -176,8 +176,11 @@ const (
 	tooLong      = "exceeded max days of 365 for bulk query"
 )
 
-// noDays is why a period that npm keeps nothing of isn't answered.
-const noDays = "a period that is all before 2015-01-10, or all after tomorrow: what npm answers isn't known"
+// noDays is why a period that npm keeps nothing of isn't answered. It has the twin's day, as
+// who asks for days of their own clock's would look for the reason elsewhere.
+func noDays(today countdomain.Day) string {
+	return "a period that is all before 2015-01-10, or all after tomorrow: what npm answers isn't known. Today is " + today.String() + " by the twin's clock"
+}
 
 // read is what a point and a range are both made of: the counts of all of npm or of one
 // package, alone, or of each of several, by name; or a refusal.
@@ -202,7 +205,7 @@ func (h *Handler) read(r request) (one *counts, several []*counts, refused answe
 		return nil, nil, func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Del("Expires")
 			w.Header().Del("Last-Modified")
-			route.NotImplemented(w, r.Operation, noDays)
+			route.NotImplemented(w, r.Operation, noDays(r.today))
 		}, nil
 	case bulk && s.days() > mostDays:
 		return nil, nil, refuse(http.StatusBadRequest, tooLong), nil
