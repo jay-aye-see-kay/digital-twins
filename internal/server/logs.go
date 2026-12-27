@@ -17,17 +17,27 @@ import (
 // X-Twin-Omitted-Fields does of a body.
 const omittedFilesHeader = "X-Twin-Omitted-Files"
 
-// logDownloads answers the links that a job's logs and a run's archive are had from
-// (docs/actions.md#logs). On GitHub that is another host's work, so it asks for no
+// linkServer answers links that REST gives, to logs (logDownloads) and artifacts
+// (artifactDownloads). On GitHub that is another host's work, so it asks for no
 // credential, spends no budget and has none of the API's headers. The twin is held to see
-// where the link leads, and not while a log is read and sent, which can take as long as
+// where the link leads, and not while that is read and sent, which can take as long as
 // its reader does.
-type logDownloads struct {
+type linkServer struct {
 	twin     *twin.Twin
-	links    joblog.Links
-	store    *blob.Store
 	in       *injector
 	requests *int64 // counted under the twin's lock
+	// what is what a link leads to, such as a log, and answer decides on it, holding the
+	// twin.
+	what   string
+	answer origin.Decide
+}
+
+// logDownloads answers the links that a job's logs and a run's archive are had from
+// (docs/actions.md#logs).
+type logDownloads struct {
+	twin  *twin.Twin
+	links joblog.Links
+	store *blob.Store
 }
 
 // download is what a link leads to.
@@ -37,10 +47,10 @@ type download struct {
 	write                func(w io.Writer) error
 }
 
-func (l *logDownloads) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (l *linkServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
-		logRefused(w, http.StatusMethodNotAllowed, "a log is read with GET")
+		linkRefused(w, http.StatusMethodNotAllowed, l.what+" is read with GET")
 		return
 	}
 	freq := faultRequest(r, false)
@@ -61,16 +71,21 @@ func (l *logDownloads) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			githubHeaders(buf.Head, r, buf.Status, false, *l.requests)
 			return buf.Send, nil
 		}
-		d, err := l.follow(r)
-		if err != nil {
-			return func(w http.ResponseWriter, _ *http.Request) { l.refuse(w, err) }, nil //nolint:nilerr // a refusal is an answer
-		}
-		return func(w http.ResponseWriter, r *http.Request) { l.send(w, r, d) }, nil
+		return l.answer(r)
 	})
 }
 
 // errLink means a link isn't one of the twin's as it was made, or its minute is over.
-var errLink = errors.New("the link to this log isn't good, or has expired: links last a minute, so ask the API for another")
+var errLink = errors.New("this link isn't good, or has expired: links last a minute, so ask the API for another")
+
+// answer is the log that a link leads to, or why it isn't there.
+func (l *logDownloads) answer(r *http.Request) (origin.Answer, error) {
+	d, err := l.follow(r)
+	if err != nil {
+		return func(w http.ResponseWriter, _ *http.Request) { l.refuse(w, err) }, nil //nolint:nilerr // a refusal is an answer
+	}
+	return func(w http.ResponseWriter, r *http.Request) { l.send(w, r, d) }, nil
+}
 
 // follow finds what a link leads to, holding the twin. What there is may have changed
 // since the link was given.
@@ -118,9 +133,9 @@ func (l *logDownloads) follow(r *http.Request) (*download, error) {
 func (l *logDownloads) refuse(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, errLink):
-		logRefused(w, http.StatusForbidden, err.Error())
+		linkRefused(w, http.StatusForbidden, err.Error())
 	case errors.Is(err, prproj.ErrNotFound), errors.Is(err, joblog.ErrNone), errors.Is(err, joblog.ErrExpired), errors.Is(err, joblog.ErrUntold):
-		logRefused(w, http.StatusNotFound, "the log is gone since the link to it was made: "+err.Error())
+		linkRefused(w, http.StatusNotFound, "the log is gone since the link to it was made: "+err.Error())
 	default:
 		writeTwinError(w, err)
 	}
@@ -146,8 +161,8 @@ func (l *logDownloads) send(w http.ResponseWriter, r *http.Request, d *download)
 	}
 }
 
-func logRefused(w http.ResponseWriter, status int, why string) {
+func linkRefused(w http.ResponseWriter, status int, why string) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.WriteHeader(status)
-	_, _ = io.WriteString(w, why+"\n") //nolint:gosec // G705: plain text, in the words of the twin
+	_, _ = io.WriteString(w, why+"\n")
 }

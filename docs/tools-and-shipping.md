@@ -28,6 +28,17 @@ npm is another consumer the twin is checked against (`TestNPM…` in `internal/g
 
 Without the pinned gh or npm the tests that need it are skipped, and say why; `TWIN_GH_REQUIRED`, which `check`, `verify` and the release gate set, makes them fail for either.
 
+### Buildkite's clients
+
+They are Go modules, so Go pins them, with checksums, and the flake has neither. What each asks the twin and is answered is a file, [read as a list](buildkite.md#buildkites-own-clients), that its test holds it to.
+
+| Client | Pinned in | To upgrade |
+| --- | --- | --- |
+| `go-buildkite` | `go.mod`, for tests and [`examples/buildkite`](../examples/buildkite/main.go); lint keeps it out of the twins | `go get github.com/buildkite/go-buildkite/v5@<version>`, then `TWIN_GO_BUILDKITE_UPDATE=1 mise run t -- ./cmd/buildkite-twin -run 'TestGoBuildkite$'` |
+| `bk` | `cmd/buildkite-twin/testdata/bk/go.mod`, a module of its own, as it brings some hundred others with it. The test builds it, which takes a minute the first time | There, `go get github.com/buildkite/cli/v3@<version>` and `go mod tidy`; then `TWIN_BK_UPDATE=1 mise run t -- ./cmd/buildkite-twin -run 'TestBK$'` |
+
+Then read what changed in the file. A machine that can't fetch `bk`'s modules skips its test, or fails it under `TWIN_GH_REQUIRED`.
+
 ### Docker
 
 `TestRealDockerPushesAndPulls` (`internal/server`) runs the machine's own `docker` against the twin's container registry. It isn't in the flake: most of what it sends is the daemon's, which a flake can't pin, and `nix develop` keeps the `docker` that is on `PATH`. So the test names no version, and logs both.

@@ -578,3 +578,46 @@ func TestGroupsOfFiles(t *testing.T) {
 		"a pending", "b queued", "c cancelled", "d queued") // c's waits for c's to end as d's comes
 	s.Check(t)
 }
+
+// TestPendingArtifacts: a job that waits for its turn has left nothing yet. One that is told to
+// stop for a newer run may still leave its report, and a re-run that waits keeps what the attempt
+// before it left, and may leave the same name once it runs.
+func TestPendingArtifacts(t *testing.T) {
+	t.Parallel()
+	l := playRuns(t, map[string]runPlan{"A": {group("g cancel"), plan("a")}, "B": {group("g cancel"), plan("a")}})
+	leave := func(run string) error {
+		id, _ := l.domain.WorkflowJob("acme/api", l.suits[run], "a")
+		_, err := l.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.CheckRunUpdated{
+			Repo: "acme/api", Run: id, Artifacts: []prdomain.JobArtifact{{Name: "junit", Files: map[string]string{"junit.xml": "x"}}},
+		}})
+		return err //nolint:wrapcheck // the refusal, for the test to read
+	}
+	left := func(run string) int64 {
+		id, _ := l.domain.WorkflowArtifact("acme/api", l.suits[run], "junit")
+		return id
+	}
+	l.step("request A")
+	l.step("start A.a")
+	l.step("request B")
+	wantErr(t, "one that waits", leave("B"), eventlog.ErrInvalid)
+	wantErr(t, "one told to stop", leave("A"), nil)
+	first := left("A")
+	l.step("cancelled A.a")
+	l.step("start B.a")
+	l.step("rerun A") // which tells B to stop, and waits
+	if got := l.states(); got != "A pending: a pending\nB in_progress: a in_progress" {
+		t.Fatal(got)
+	}
+	wantErr(t, "a re-run that waits", leave("A"), eventlog.ErrInvalid)
+	if first == 0 || left("A") != first {
+		t.Errorf("the first attempt left %d, and now there is %d", first, left("A"))
+	}
+	l.step("cancelled B.a")
+	l.step("start A.a")
+	wantErr(t, "its turn", leave("A"), nil)
+	wantErr(t, "the name again in one attempt", leave("A"), prdomain.ErrArtifact)
+	if left("A") <= first {
+		t.Error("the second attempt's isn't the newest")
+	}
+	l.checkReload()
+}

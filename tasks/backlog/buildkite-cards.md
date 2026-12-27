@@ -154,4 +154,5 @@ A client in a test that makes a pipeline, starts a build, hears `build.finished`
 - **GraphQL**: after K1 pins the schema, with its own codegen card.
 - **The link to GitHub**: after both twins' slice 1, with an engine card for two logs on one clock: one lock over both shells, and a step that finds the next due time in either log before it moves the clock (shown to be missing in card 297's review). The outbox ([card 301](../done/301-split-webhook-outbox.md)) lacks for it: a method other than POST (updating a check run is a PATCH); an order kept for one commit if a status is tried again later (`pending`, `success`, `pending` was seen in a sketch), so either no retry or an order key; and a token fetched at the send, as headers are frozen when the call is caused.
 - **The Stacks API, metrics, the Agent API, a real agent**: late milestones, the last from the agent's source.
-- **Captures**: plans by role are written with K10, and run when the owner has [an account](../../docs/buildkite.md#evidence).
+- **Captures**: [what to capture](capture-buildkite.md), by role, for when the owner has [an account](../../docs/buildkite.md#evidence).
+- **What Buildkite's own clients lack**: [a list](buildkite-client-gaps.md), from running them.

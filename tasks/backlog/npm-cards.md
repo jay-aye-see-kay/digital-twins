@@ -99,6 +99,8 @@ Done when:
 - The members of both packuments, and their order, are those of files 002, 003, 024 and 095, but for a list in the test with a reason each.
 - A version that is there is refused, and a tarball of 100 MB is streamed with the memory in use bounded.
 - What isn't there answers as files 012, 013, 018 to 021 and 079.
+- A publish isn't read through `control.ReadBody`, whose `control.MaxBody` is 32 MB.
+- `npm-twin` has a flag for the registry's public origin, which the addresses of tarballs are rooted at: it has none yet.
 
 ### 6. Dist-tags and deprecation
 

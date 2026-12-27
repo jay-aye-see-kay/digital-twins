@@ -76,6 +76,7 @@ func features() []feature {
 		mergeQueueFeature(),
 		actionsFeature(),
 		actionsLogsFeature(),
+		actionsArtifactsFeature(),
 		workflowFileFeature(),
 		issueLinkFeature(),
 		issueEventFeature(),

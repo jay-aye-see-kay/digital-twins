@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/webhook/webhooktest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 const groupsPath = "/repos/acme/api/actions/concurrency_groups"
@@ -204,6 +205,21 @@ func TestActionsConcurrencyGroups(t *testing.T) { //nolint:funlen,gocognit // on
 	}
 	if got := members(f.read(t, ci)); got != "waits in_progress" {
 		t.Errorf("then %s", got)
+	}
+}
+
+// TestActionsNoGroups: the base world's runs name no group, which is an empty list and no null.
+func TestActionsNoGroups(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	runs := subs(t, f.get("token:"+world.Token(world.Alice), runsPath).object(t), "workflow_runs")
+	run, _ := runs[0].(map[string]any)
+	for _, path := range []string{groupsPath, checkPath(t, run, "url") + "/concurrency_groups"} {
+		r := f.get("token:"+world.Token(world.Alice), path)
+		wantStatus(t, r, http.StatusOK, "")
+		if o := r.object(t); num(t, o, "total_count") != 0 || len(subs(t, o, "concurrency_groups")) != 0 || r.Header.Get("Link") != "" {
+			t.Errorf("%s: %s", path, r.Raw)
+		}
 	}
 }
 

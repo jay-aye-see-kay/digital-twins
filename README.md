@@ -62,9 +62,30 @@ Say that every job runs for a second and passes, ask for a build, and read what 
 
 Such [a rule](docs/buildkite.md#rules-that-run-jobs) can also fail the first try, upload the rest of a pipeline or leave artifacts, and without one a job waits, or [a test says what became of it](docs/buildkite.md#running-it).
 
-To hear of builds rather than poll, [add a webhook](docs/buildkite.md#webhooks).
-
 A token has Buildkite's 50 requests a minute, and the minute is the twin's: a consumer that polls needs [the clock moved, or a higher limit](docs/buildkite.md#rate-limits). [The Buildkite twin](docs/buildkite.md#running-it) has its flags, events and rules.
+
+### With a backend, a report and `bk`
+
+[`examples/buildkite`](examples/buildkite/main.go) is two programs to copy, written with Buildkite's own Go client: one starts a build and waits for it [by webhook](docs/buildkite.md#webhooks), and one reads a month of builds for its flaky tests, slow steps and waits. They need a twin that sends its webhooks and runs its jobs by itself, which one on a wall clock does. Stop the twin above, and start:
+
+    go run ./cmd/buildkite-twin -clock wall -seed-file internal/buildkite/world/base.jsonl
+
+In another terminal, have the next tests fail and every other job pass, then run a build of `web`. The backend hears that it failed, retries what did, opens the block before the deploy, and says how it ended:
+
+    export BUILDKITE_API_TOKEN=fake-token-owen BUILDKITE_WEBHOOK_SECRET=a-secret
+    curl -s localhost:8081/_twin/runners -d '{"name":"tests","times":1,"run_for":1,"outcome":{"exit_status":2,"log":"FAIL\n"}}'
+    curl -s localhost:8081/_twin/runners -d '{"run_for":1,"outcome":{"exit_status":0,"log":"ok\n"}}'
+    go run ./examples/buildkite run -api http://localhost:8081 -org acme -pipeline web -open approve -field version=2.3.0
+
+And the report, of [the example world's](docs/buildkite.md#the-example-world) June. It asks for more than 50 requests, so raise the limit first, or it waits for the next minute, as it would for Buildkite's:
+
+    curl -s localhost:8081/_twin/limits -d '{"organization":"acme","rest":10000,"rest_user":10000}'
+    go run ./examples/buildkite report -api http://localhost:8081 -org acme -from 2025-06-01 -to 2025-07-01
+
+Buildkite's `bk` works too, [for what the twin serves](docs/buildkite.md#buildkites-own-clients). Give it both addresses, or what it asks of GraphQL goes to Buildkite:
+
+    export BUILDKITE_REST_API_ENDPOINT=http://localhost:8081/ BUILDKITE_GRAPHQL_ENDPOINT=http://localhost:8081/v1 BUILDKITE_ORGANIZATION_SLUG=acme
+    bk build list --pipeline shop --state failed
 
 ## What can I exercise?
 
@@ -101,6 +122,7 @@ Run `mise run fidelity` in the dev shell to replay real GitHub recordings offlin
 | `internal/gitmodel/` | The git the pull request domain needs: commits with real SHAs, merge bases, diffs, merges |
 | `internal/gitrepo/` | Writes a repository's commits and refs into a real bare repository for git to serve |
 | `internal/story/`, `internal/world/` | The story builder, and the base world it tells |
+| `examples/` | Consumers to copy: a GitHub App that reviews, and a backend and a report for Buildkite |
 | `docs/` | Design notes; `initial-brief.md` |
 | `tasks/` | Task cards; see [tasks/README.md](tasks/README.md) |
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/artifact"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/auth"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/joblog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/optable"
@@ -37,6 +38,8 @@ type service struct {
 	packages *pkgproj.Reader
 	// logs sign the links to jobs' logs, nil without WithLogs.
 	logs *joblog.Links
+	// artifacts sign the links to artifacts, nil without WithArtifacts.
+	artifacts *artifact.Links
 	// table says how each write treats an App: the operations table, but for
 	// this package's tests of a write that isn't open to Apps yet.
 	table optable.Table

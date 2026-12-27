@@ -1,6 +1,6 @@
 # npm twin
 
-> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Built so far: [the description of npm's API and a route for every endpoint](#the-description), which answers "not implemented", the half of npm's protocol that it shares with the GitHub twin, and what it shares with every twin.
+> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Built so far: [who there is and their tokens](#what-is-built), served by `npm-twin` with a refusal by name for the rest, [the description of npm's API and a route for every endpoint](#the-description), the half of npm's protocol that it shares with the GitHub twin, and what it shares with every twin.
 
 [Card 312](../tasks/done/312-design-npm-twin.md) asked for it, and the cards that build it are [npm cards](../tasks/backlog/npm-cards.md). It isn't GitHub's npm registry, which is [in the GitHub twin](packages.md#the-npm-registry).
 
@@ -12,6 +12,7 @@ How sure each rule is:
 | --- | --- |
 | **[A]**, **[D*n*]**, **[R*n*]**, **[C]** | Documented: [npm's description of its API, a page of its documentation, its registry's repository, its client's source](#sources) |
 | **O** with a number | Observed on the public registry on 2026-12-26, in [that file](public-npm.md). It supports a rule, and never proves it. Where O and a page differ, O is what the twin does |
+| **[I*n*]** | Reported by people in the issues of npm's client: weaker than either above |
 | **remembered** | From memory, with no source read |
 | **believed** | Inferred from a neighbouring rule |
 | **(twin)** | The twin's own choice |
@@ -81,7 +82,7 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 **Conventions of the registry's origin**
 
 - **There is no one shape of error.** Each part of npm has its own: `{"error"}`, `{"message"}`, both, `{"code","message"}`, a bare JSON string, or no body (O012, O016, O018, O020, O035 to O046). The table of [refusals](#refusals-and-their-order) says which is whose. npm's client reads `error`, then `message` [C].
-- **`npm-notice`** is a line npm's client prints. The accounts' endpoints send the news of the day in it (O036 to O038, O040, O043 to O046): the twin sends none (twin).
+- **`npm-notice`** is a line npm's client prints. The accounts' endpoints send the news of the day in it (O036 to O038, O040, O043 to O046), and the twin sends none of that (twin). It sends one notice, with the 404 of [a publish with a bad token](#who-may-not-ask).
 - **The path of a scoped name** is taken with its slash as `%2f` or as it is where the name comes first (O019, O095) and in the counts of a period (O076). Everywhere else it is documented to need `%2f` ([A] [R1]), and the twin takes no other (Q22). Names are matched with their case (O082).
 - **Headers** differ by endpoint, and [the description](#the-description) has each one's. Of a packument they are `Content-Type`, `Cache-Control: public, max-age=300`, `Vary: accept-encoding, accept`, `ETag`, `Last-Modified` and `Access-Control-Allow-Origin: *`; a 404 for a scoped name has none of these but the first (O019, O048). Cloudflare's own aren't sent (twin).
 - **Conditional requests**: `If-None-Match` with the `ETag`, which is the MD5 of the body, is a 304, and `If-Modified-Since` isn't looked at (O002 to O008). A single version has no `ETag` (O010).
@@ -96,6 +97,92 @@ The owner accepted the direction. These are taken as recommended, but for the [t
 - **Checked with** the real `npm` (`publish`, `view`, `dist-tag`, `deprecate`, `owner ls`, `whoami`, `access list`), a client in a test, and the public evidence file by file.
 
 Slice 2 is what publishing from CI is becoming (staging, trusted publishing, provenance), then search and who may do what. Slice 3 is two-factor, tokens over the API and unpublishing. The cards are [in the backlog](../tasks/backlog/npm-cards.md).
+
+## What is built
+
+`npm-twin` says whose a token is (`/-/whoami`), answers `/` and `/-/ping`, and [refuses nobody](#who-may-not-ask) where npm was seen or is documented to. Every other endpoint of both origins answers a 501 that names it: there are no packages yet, so nothing can be published or read. No release has it, nor an image: [releasing](releasing.md) lists the twins that are in one.
+
+### Running it
+
+    go run ./cmd/npm-twin -seed-file world.jsonl
+
+A seed is a line for each event, and `POST /_twin/events` takes the same lines, with `at` left out for now:
+
+```jsonl
+{"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"name":"alice","email":"alice@acme.test"}}
+{"at":"2026-01-01T00:00:01Z","actor":"alice","type":"org_created","payload":{"name":"acme"}}
+{"at":"2026-01-01T00:00:02Z","actor":"alice","type":"token_issued","payload":{"token":"alice-ci","user":"alice","kind":"granular","name":"CI","scopes":["@acme"],"packages_and_scopes_permission":"read-write"}}
+{"at":"2026-01-01T00:00:03Z","actor":"alice","type":"token_issued","payload":{"token":"alice-session","user":"alice","kind":"session"}}
+```
+
+npm's client finds the twin and the token in an `.npmrc`:
+
+```ini
+registry=http://127.0.0.1:8084/
+//127.0.0.1:8084/:_authToken=alice-ci
+```
+
+    npm whoami
+
+**npm tries a 501 again**, for over a minute before it prints it, and most of what it asks for is one so far. `--fetch-retries=0`, or `fetch-retries=0` in the `.npmrc`, has it said at once.
+
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `-addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `-seed-file`, `-clock`, `-clock-start`, `-clock-step` and `-version`; and `-downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and what was dropped. Fault rules, consistency settings and blobs aren't there yet.
+
+**On a wall clock** a granular token of an old seed [has ended](#tokens): issue one through `/_twin/events`, or use a session.
+
+| Package | Has |
+| --- | --- |
+| `internal/npm/orgdomain`, `orgproj` | Who there is: the events and their rules, and their tables and reads. A later domain is a pair like it, listed in `twin.Domains` and `twin.Modules` |
+| `internal/npm/twin` | The engine with the domains and the readers |
+| `internal/npm/registry` | The registry's API: an operation is served by its ID (`serves`), once its caller is known (`accounts.go`) |
+| `internal/npm/route`, `spec`, `seen` | [The route table](#the-route-table), [the description](#the-description), the evidence |
+| `internal/npm/server`, `cmd/npm-twin` | HTTP on two origins, flags |
+| `internal/npm/story` | The story builder, for tests and seeds |
+
+### Who there is
+
+| Event | Payload | Rules |
+| --- | --- | --- |
+| `user_created` | `name`, `email` | By the user or the harness |
+| `org_created` | `name` | By a user, who owns it (believed), or the harness, and then nobody is in it. It has a team `developers` [D15] |
+| `org_member_set` | `org`, `user`, `role` | By an owner [D14]. `owner`, `admin` or `developer` [A], which npm's website calls a member. Who is new is put in `developers` [D15]. npm's invitation isn't modelled: this is one accepted |
+| `org_member_removed` | `org`, `user` | By an owner [D14]. They leave its teams too (believed) |
+| `team_created`, `team_deleted` | `org`, `team` | By an owner or an admin [D14]. `developers` can't be deleted [D15] [D21] |
+| `team_member_added`, `team_member_removed` | `org`, `team`, `user` | By an owner or an admin [D14]. A member of the organisation [A] [D22]. Out of `developers` too [D15] |
+| `team_access_set`, `team_access_removed` | `org`, `team`, `package`, `permission` | By an owner or an admin [D14]. `read-only` or `read-write` [A], of a package that is there: **none is yet**, so each is refused until there are packages |
+| `token_issued`, `token_revoked` | [Below](#tokens) | By the token's user, or the harness |
+
+The harness may do what anybody may.
+
+- **A name is a scope** [D23], so users and organisations share them, and none is taken twice. It is what a package's name can begin with: lowercase letters, digits, `-`, `_` and `.`, with no `.` first. The page for new accounts has letters, hyphens and digits alone [D24]; older names have more, and npm's client takes them [C]. `twin` and `anonymous` are the twin's own names for who isn't a user, and refused (twin).
+- **A team's name** is lowercase letters and digits: "must be lower case and cannot contain spaces or punctuation" [D20]. Whether a hyphen is punctuation there is Q26.
+- **The last owner** can't be removed [D14], nor given another role (believed), by the harness either.
+- **Another role** doesn't put back in `developers` a member who was taken out (believed).
+- **Not modelled, and refused by name**: a team's access to a package outside its organisation's scope, though an organisation can manage one [D25]. That a package's maintainer may give a team access, as one page says [D26] and the table of roles doesn't [D14], waits for packages.
+- **Whether somebody pays**, and their two-factor mode, aren't in their event yet: the card that reads them adds them.
+
+### Who may not ask
+
+An endpoint that needs an account answers a 401 to a request with no token, and, but for a publish, to one whose token isn't good: nobody issued it, it was revoked, it has ended, or it isn't for the caller's address. That comes before the twin says that it doesn't serve the endpoint, so a consumer's handling of a bad token can be tested on all of them.
+
+| Endpoint | With no token | With a bad one |
+| --- | --- | --- |
+| `whoami` | `{"error":"Unauthorized"}` (O035) | The same (believed) |
+| One's tokens, one's profile | No body (O036, O037) | The same (believed) |
+| Making or revoking a token | `{"error":"Unauthorized"}` [A] | The same: [A] for making one, believed for the other |
+| A user's document | `{"ok":false}` (O040) | The same (believed) |
+| A package's trusted publishers | `{"message":"Bearer token authorization is required"}` (O043). Their two writes the same (believed; [A] has `Unauthorized`) | `{"message":"Unauthorized"}` [A] |
+| What is staged, and a version's status | `{"error":"Unauthorized","message":"Unauthorized"}` (O044, O045). The rest of staging the same (believed; [A] has the message alone) | The same: [A] for staging, believed for the status |
+| A publish | `{"error":"Missing \"Bearer\" header."}` [A] | **404** `{"error":"Not found"}` (reported [I1], Q27) |
+| A package's access, organisations and teams | `{"error":"Missing \"Bearer\" header."}` [A]. At [the client's own addresses](#where-npms-own-is-wrong) of teams too (believed) | `{"error":"Unauthorized"}` (believed, Q27) |
+
+- **A publish with a bad token is a 404**, as if there were no such package. npm's client then says that it "could not be found or you do not have permission to access it", and the only word of the token is the line above it, `npm notice Access token expired or revoked. Please try logging in again.`: the registry's `npm-notice`, which the client has nowhere itself and prints [C]. The twin sends both. Neither is in npm's documentation. People report them, of a publish with a placeholder for a token, in the issues of npm's client [I1], and it fits [A], where what a caller may not see is a 404. That a revoked token and an ended one are answered alike is believed. Another's reports, not something we saw: a capture would settle it.
+- **A bad token's 401s have no such notice** (believed, Q27): nobody reports one there, and a notice that npm doesn't send would teach a consumer to look for it.
+- **What answers nobody** asks for nothing, and a bad token there changes nothing (believed): packages, dist-tags, visibility, collaborators, a user's and an organisation's packages, search, attestations, keys, and all of the downloads API.
+- **A 501 to nobody too**, as no source has the words of their 401: the `PUT` and `DELETE` of a dist-tag and of a package's revision, a tarball's `DELETE`, `logout`, changing a profile, hooks, and the exchange of an identity token, which takes no token of npm's. The card that serves one decides.
+- **From an address outside the token's `cidr`** the 401 has `WWW-Authenticate: ipaddress`, for which npm's client says "Login is not allowed from your IP address" [C]. That the registry sends it for a token's ranges is believed (Q27). The address is that of the connection, so behind a proxy or a container's network it is theirs. Ranges are IPv4 [C], and a client on `::1` is in none.
+- **A username and a password**, `Basic`, is a 501, only where an account is needed.
+- **All of a request's body is read before it is refused**, and none is kept: npm's client sends a whole publish before it looks for an answer.
 
 ## The model
 
@@ -119,7 +206,7 @@ flowchart LR
 
 | Event | Actor | What it says |
 | --- | --- | --- |
-| `user_created` | The user, or the harness | `name`, `email`, and later the two-factor mode and secret |
+| `user_created` | The user, or the harness | `name`, `email`, and later the two-factor mode and secret, and whether they pay |
 | `org_created`, `org_member_set`, `org_member_removed` | An owner | A scope of the same name, with a `developers` team that has everybody [D15]; roles `owner`, `admin`, `developer` [A] |
 | `team_created`, `team_deleted`, `team_member_added`, `team_member_removed`, `team_access_set`, `team_access_removed` | An owner or an admin [D14] | `read-only` or `read-write` on a package [A] |
 | `token_issued`, `token_revoked` | The user, or the harness | [A token](#tokens): its kind and what it may do |
@@ -213,7 +300,17 @@ A **granular** token has [A] [D1] [D2]:
 - `expires`: 90 days at most with write and 7 if not said; with read alone, no most, and 30;
 - `bypass_2fa`, off unless said, and `cidr`, the addresses it may be used from.
 
-It is `npm_` and 36 letters and digits, and a list shows the first eight characters and the last four [A]. In a seed it is any text, as [GitHub's](server.md#tokens) are. A revoked one stops at once: npm says "up to an hour" on one page [D3] and "immediately" on another [C], so the hour is a consistency setting (Q10).
+It is `npm_` and 36 letters and digits, and a list shows the first eight characters and the last four [A]. A revoked one stops at once: npm says "up to an hour" on one page [D3] and "immediately" on another [C], so the hour is to be a consistency setting (Q10).
+
+**As an event**, `token_issued` has the `token`, its `user` and its `kind`, `granular` or `session`. A granular one also has a `name`, perhaps a `description`, `bypass_2fa` and `cidr`, and says what it may do under the names above. `expires_at` is a time.
+
+- **The token is any word** of up to 255 letters, digits, `_`, `.` and `-`, kept as it is written: a fixture, never a real one, as [GitHub's](server.md#tokens) are. One that npm made is taken too, and an older one, which is a UUID. **Write none of either shape in this repository**, in a seed, a test or a page (the copy of npm's own description, `specs/npm/npm.json`, has npm's examples, and stays as npm has it): GitHub's push protection takes it for somebody's and refuses the push. `alice-ci` reads better anyway, and a test of the real shape puts it together as it runs.
+- **What isn't said is npm's default** [A]: `read-only` for packages and scopes, or for organisations, if any is named, and `no-access` if not; an end after 7 days with write, and 30 without. So a token of a seed ends on the simulated clock, as npm's would. It lasts a day at least [D1] and 90 at most with write [A]. A permission over organisations counts as write too (believed).
+- **Refused as npm's API refuses it** [A]: no name, no access to anything, a permission over nothing, over 90 days. And more than 50 of a kind [D1].
+- **`packages` of `["*"]`** is all that the user has [A]. A scope may have its `@` or not [C], and has to be somebody's; an organisation has to be one the user is in (believed: npm's website offers those). A package need not be there (believed).
+- **`cidr` is IPv4 ranges**, as npm's client refuses others [C].
+- **A session** says no more than its end, if it has one. npm's "have limited expiration" [A], and how long isn't said: one that doesn't say lasts (twin, Q28).
+- **Not enforced**: 1,000 tokens for a user [D1].
 
 ## Who may do what
 
@@ -305,11 +402,11 @@ What is left of a package is Q4: npm's client looks for `time.unpublished` in it
 
 ## Refusals and their order
 
-The order is believed, but for its first two steps.
+The order is believed, but for its first two steps. The first three are built.
 
-1. A path that is npm's and not built: 501, in the words of the twin.
+1. A path that no source has: 501, in the words of the twin.
 2. What can be told from the path alone: a version that isn't exact, on the status endpoint, is a 400 before anybody is asked who they are [A], O046.
-3. No credential where one is needed, or one nobody issued: 401.
+3. No credential where one is needed, or one [that isn't good](#who-may-not-ask): 401, but for a publish with a bad one, a 404. Then an endpoint that isn't built: 501.
 4. A package that isn't there, or that the caller can't write to: 404 [A].
 5. What the token may not do: 403.
 6. A code that is missing or wrong: 401 with `www-authenticate: OTP` [A].
@@ -321,9 +418,8 @@ The order is believed, but for its first two steps.
 | A package that isn't there | 404 `{"error":"Not found"}` | O018, O019 |
 | Its dist-tags, or one version of it | 404 `"Not Found"` | O020, O021 |
 | A version that isn't there | 404 `"version not found: 9.9.9"` | O013 |
-| No credential: a publish, access, teams | 401 `{"error":"Missing \"Bearer\" header."}` | [A] |
-| `whoami` | 401 `{"error":"Unauthorized"}` | O035 |
-| The rest of [what an account is for](public-npm.md#accounts-asked-as-nobody) | As each was seen | O036 to O046 |
+| No credential, or a bad one | 401, [by endpoint](#who-may-not-ask) | O035 to O045 [A] |
+| A version that isn't exact, of its status | 400 `{"error":"version must be an exact semver version","message":"version must be an exact semver version"}` | O046 |
 | A bypass token at what it may not do | 403 `{"error":"Granular access tokens that bypass two-factor authentication may not perform this action. For more info, visit: https://gh.io/npm-gat-bypass2fa-deprecation"}` | [A] |
 | Stage only | 403, with `E_STAGE_REQUIRED` in the message | [A]; the rest of the words Q14 |
 | A code is needed | 401, `www-authenticate: OTP`, and for a client that says `npm-auth-type: web`, `authUrl` and `doneUrl` | [A] [C] |
@@ -361,7 +457,7 @@ Built: `internal/npmdoc`, which both twins may import, and which a lint rule let
 
 ### What a third twin shares
 
-Built. Both twins stand on each but for `control.Beside`, which is Buildkite's alone so far, `internal/restdesc`, which GitHub's has no use for, and `Holding`: GitHub's API has [a wrapper of its own](server.md#answering) around the same `Buffer`.
+Built. The GitHub and Buildkite twins stand on each but for `control.Beside`, which GitHub's doesn't use, `internal/restdesc`, which GitHub's has no use for, and `Holding`: GitHub's API has [a wrapper of its own](server.md#answering) around the same `Buffer`.
 
 | Piece | Where | For npm's twin |
 | --- | --- | --- |
@@ -370,6 +466,7 @@ Built. Both twins stand on each but for `control.Beside`, which is Buildkite's a
 | `/_twin` beside an API | `control.Beside` | The registry's origin. `control.ReadBody` holds 32 MB at most and reads all of it first, so it can't be around a publish |
 | Signed addresses | `signed.Key` | None planned: a tarball needs no redirect |
 | Flags of the seed and the clock, and the stop | `command.Seeded`, `command.Serve` ([a twin's command](server.md#a-twins-command)) | Two `Server`s, one for each origin |
+| A handler of one event type, a statement that has to change one row, a stored time read | `projection.On`, `ExecOne`, `ScanTime` | Its projections. Buildkite's use them too, and GitHub's has its own |
 | A story's log and cursor | `storyline.Line` | Under its builder |
 | A description, and bodies held against it | `internal/restdesc` | Both files: npm's, and [ours](#the-description). For npm's it also takes a value of one shape or another, and holds a text to its form |
 
@@ -402,7 +499,9 @@ Two files in `specs/npm/`, both OpenAPI 3.0, are what npm's API is held to be, o
 - **An answer nobody knows is `default`**, and says why (`x-unknown`): the client reads nothing of most successes (Q24).
 - **The publish that npm's client sends** is described from its source and from what the pinned npm sent.
 
-**Where npm's own is wrong**, or was not what was seen:
+#### Where npm's own is wrong
+
+Or was not what was seen:
 
 | npm's description | What is so | Evidence |
 | --- | --- | --- |
@@ -478,6 +577,9 @@ Until a question is settled, the last column holds.
 | Q23 | Do both addresses of a team's members answer, [A]'s `/-/org/{org}/{team}/user` and the client's `/-/team/{org}/{team}/user`? And of deleting a team? | The client can't work without its own | Both have a route |
 | Q24 | What do a success of a dist-tag's `PUT` and `DELETE`, of `/-rev/`, of a logout and of a deprecation answer? | The client reads nothing of them [C] | [A]'s `{"success":true}` for what goes to `PUT /{package}`; the rest is the card's that serves it, labelled believed |
 | Q25 | When has the publisher of a search result an `actor`, `{"name","type":"user","email"}`? | On one of 15 that were kept, which nobody approved and no CI published (O094) | Left out |
+| Q26 | May a team's name have a hyphen? | "Cannot contain spaces or punctuation" [D20] | No |
+| Q27 | What is a bad token told where [A] has only `Missing "Bearer" header.`, and one used from another address? | For a publish, reports of a 404 with a notice [I1]; for the rest, nothing, nor whether their 401s have the notice. For the address, a class of error in the client [C] | For a publish 404 and the notice, for the rest 401 `Unauthorized` and no notice; a 401 with the challenge `ipaddress`, of a publish too |
+| Q28 | How long does a session last? | "Have limited expiration" [A] | What its event says, or for good |
 
 ## Sources
 
@@ -486,6 +588,7 @@ Read 2026-12-26 and 27.
 - **[A]**: `https://api-docs.npmjs.com/`, whose description was read whole (SHA-256 of the page `e49ed618…a4b4f346`).
 - **[C]**: `github.com/npm/cli` at `7acc3775`, npm 12.2.3: `lib/commands` (`publish`, `unpublish`, `deprecate`, `owner`, `dist-tag`, `token`, `stage`, `trust`, `view`), `lib/utils` (`oidc`, `auth`, `get-identity`, `error-message`), `workspaces/libnpm*`, `node_modules/npm-profile` and `npm-registry-fetch`, `mock-registry`, and the commands' pages in `docs/lib/content/commands`. `ours.yaml` has C11 for the pinned 11.19.1, where the two differ.
 - **[D*n*]**: pages of `docs.npmjs.com`, from their source, `github.com/npm/documentation` at `c8e4e53d`.
+- **[I1]**: `github.com/npm/cli/issues/8976`, read 2026-12-27: the report has the 404 of a `PUT`, its words and the notice, and a comment lays it to `actions/setup-node`'s placeholder for `NODE_AUTH_TOKEN`. `#8730` has the same answer. Both are what people say.
 - **[R*n*]**: files of `github.com/npm/registry` at `ae49abf1`, last changed in May 2024 and mostly much older.
 
 |     | Page                                                                    |
@@ -509,6 +612,13 @@ Read 2026-12-26 and 27.
 | D17 | `about-registry-signatures`, `verifying-registry-signatures`            |
 | D18 | `package-name-guidelines`                                               |
 | D19 | `changing-package-visibility`                                           |
+| D20 | `creating-teams`                                                        |
+| D21 | `removing-teams`                                                        |
+| D22 | `adding-organization-members-to-teams`                                  |
+| D23 | `about-scopes`                                                          |
+| D24 | `creating-a-new-npm-user-account`                                       |
+| D25 | `about-organization-scopes-and-packages`                                |
+| D26 | `managing-team-access-to-organization-packages`                         |
 | R1  | `docs/download-counts.md`                                               |
 | R2  | `docs/responses/package-metadata.md`                                    |
 | R3  | `docs/REGISTRY-API.md`                                                  |

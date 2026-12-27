@@ -71,4 +71,6 @@ Written from the brief before the work began.
 
 **Network.** Some 13 ordinary pages of `docs.github.com`. No API, account or token.
 
-`mise run verify` exit 0, `mise run contracts` exit 0. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained); no recording changed. Main and its card 331 aren't merged in: 331's open questions are A58 to A60, and this card's A61 to A66.
+**With main and its cards 330 and 331 merged in**, no rule of either changed. A job that waits for its turn can leave no artifact, one told to stop for a newer run still can, and a re-run that waits keeps what the attempt before it left and may leave the same name in its own (`TestPendingArtifacts`). The base world's runs name no group, which is an empty list (`TestActionsNoGroups`). Milestone 9 has 35 operations in. 331's open questions are A58 to A60, and this card's A61 to A66.
+
+`mise run verify`, `mise run gen:check` and `mise run contracts` exit 0. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained); no recording changed.

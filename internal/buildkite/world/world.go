@@ -7,6 +7,9 @@
 package world
 
 import (
+	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/builddomain"
@@ -34,6 +37,7 @@ const (
 	Release = "release" // a block before its last step, in a queue of its own
 	Docs    = "docs"    // one command, which was skipped at first
 	Web     = "web"     // tests that are retried by themselves, and a block that asks what to deploy
+	Shop    = "shop"    // built each weekday of June, by agents, for a report to read
 )
 
 const (
@@ -113,10 +117,33 @@ const webSteps = `steps:
         permit_on_passed: true
 `
 
+// shopSteps are jobs 0 to 3 of a build.
+const shopSteps = `steps:
+  - label: ":test_tube: Unit tests"
+    key: unit
+    command: make unit
+  - label: ":earth_africa: End to end"
+    key: e2e
+    command: make e2e
+    artifact_paths: reports/*.xml
+    retry:
+      automatic:
+        - exit_status: 1
+          limit: 2
+  - wait
+  - label: ":package: Image"
+    key: image
+    command: make image
+    agents:
+      queue: deploy
+`
+
 // Base tells the example world, the same each time.
 //
 // It is a list of chapters. Add one at the end, on a day of its own: what is there
-// keeps its IDs, which are made from an event's place in the log and its time.
+// keeps its IDs, which are made from an event's place in the log and its time. Begin and
+// end it before July: a build ends 30 days after it was made, and those of underWay are to
+// stay as they are.
 func Base() *story.World {
 	w := story.New(at(time.April, 7, 9, 0))
 	for _, chapter := range []func(*story.World){
@@ -126,6 +153,7 @@ func Base() *story.World {
 		blocked,
 		underWay,
 		again,
+		june,
 	} {
 		chapter(w)
 	}
@@ -217,8 +245,9 @@ func underWay(w *story.World) {
 }
 
 // again has what was tried more than once, all of web: a build whose tests failed and then
-// passed with nothing changed, which was then deployed, twice; and one whose tests ran for
-// too long, and which nobody has retried.
+// passed with nothing changed, which was then deployed, twice; and two whose tests ran for
+// too long, and which nobody has retried. The last still runs as this ends, and is timed out
+// before the next chapter.
 func again(w *story.World) {
 	owen, alice, bob := w.TheOrganization(Org, Owen), w.TheOrganization(Org, Alice), w.TheOrganization(Org, Bob)
 	w.At(at(time.June, 4, 9, 0))
@@ -239,4 +268,80 @@ func again(w *story.World) {
 	bob.Build(Web, "charts", "93a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6", "Draw charts").Accept(0).Start(0)
 	w.At(at(time.June, 4, 11, 15)) // the timeout is over by itself
 	bob.Build(Web, "charts", "a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7", "Draw smaller charts").Accept(0).Start(0)
+}
+
+// The end to end tests of shop that are flaky.
+const checkout, search = "TestCheckout", "TestSearch"
+
+// june has a build of shop on each weekday for the rest of June, by agents, with a log and a
+// report of each end to end run: enough for flaky tests, slow steps and waits to be found.
+// The end to end tests fail and then pass on four days, get slower as the month goes on, and
+// wait for an agent on Mondays. On one day the unit tests fail for good.
+func june(w *story.World) {
+	const first, last = 5, 27
+	w.At(at(time.June, first, 9, 0))
+	w.TheOrganization(Org, Owen).
+		Pipeline("Shop", cluster, "git@github.com:acme/shop.git", shopSteps).
+		Agent("linux-1", cluster, "os=linux").
+		Agent("linux-2", cluster, "os=linux").
+		Agent("deploy-1", cluster, "queue=deploy")
+	flaked := map[int][]string{9: {checkout}, 13: {checkout}, 18: {checkout, search}, 25: {checkout}}
+	const broken = 11
+	for day := first; day <= last; day++ {
+		begin := at(time.June, day, 9, 30)
+		if begin.Weekday() == time.Saturday || begin.Weekday() == time.Sunday {
+			continue
+		}
+		wait := 5 * time.Second
+		if begin.Weekday() == time.Monday {
+			wait = 10 * time.Minute
+		}
+		took := 4*time.Minute + time.Duration(day)*10*time.Second
+
+		w.At(begin)
+		build := w.TheOrganization(Org, Alice).Build(Shop, mainBranch, strings.Repeat(fmt.Sprintf("%08x", 0x9a1c3e5*day), 5), fmt.Sprintf("Merge what was ready on June %d", day))
+		one, two, deploy := build.By("linux-1"), build.By("linux-2"), build.By("deploy-1")
+		w.At(begin.Add(wait))
+		one.Accept(0).Start(0)
+		two.Accept(1).Start(1)
+		w.Wait(time.Minute)
+		if day == broken {
+			one.Log(0, "--- FAIL: TestPrices (0.01s)\n    prices_test.go:31: 1099, want 999\nFAIL\n").Finish(0, 2)
+		} else {
+			one.Log(0, "ok  \tshop\t51.204s\n").Finish(0, 0)
+		}
+		w.Wait(took)
+		e2e(two, 1, flaked[day])
+		if flaked[day] != nil { // which makes job 4
+			w.Wait(wait)
+			one.Accept(4).Start(4)
+			w.Wait(took)
+			e2e(one, 4, nil)
+		}
+		if day != broken {
+			w.Wait(20 * time.Second)
+			deploy.Accept(3).Start(3)
+			w.Wait(90 * time.Second)
+			deploy.Log(3, "pushed shop:latest\n").Finish(3, 0)
+		}
+	}
+}
+
+// e2e ends a job of shop's end to end tests, in which some may have failed.
+func e2e(build *story.Build, job int, failed []string) {
+	var log, cases strings.Builder
+	exit := 0
+	for _, test := range []string{checkout, "TestLogin", search} {
+		if slices.Contains(failed, test) {
+			exit = 1
+			fmt.Fprintf(&log, "--- FAIL: %s (30.00s)\n    page.go:88: timed out\n", test)
+			fmt.Fprintf(&cases, `<testcase name="%s"><failure>timed out</failure></testcase>`, test)
+			continue
+		}
+		fmt.Fprintf(&log, "--- PASS: %s (12.40s)\n", test)
+		fmt.Fprintf(&cases, `<testcase name="%s"/>`, test)
+	}
+	build.Log(job, log.String()).
+		Artifact(job, "reports/junit.xml", "text/xml", `<testsuite name="e2e">`+cases.String()+"</testsuite>").
+		Finish(job, exit)
 }

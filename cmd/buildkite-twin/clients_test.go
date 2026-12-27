@@ -1,0 +1,87 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+)
+
+const (
+	exampleWorld = "../../internal/buildkite/world/base.jsonl"
+	// generous are an organisation's limits for a test that asks for more than Buildkite's
+	// 50 requests a minute, on a clock that the asking doesn't move.
+	generous = `{"organization":"acme","rest":100000,"rest_user":100000}`
+)
+
+// twinsRefusal is the body of the twin's own refusal, which Buildkite's have the message of.
+type twinsRefusal struct {
+	Message   string `json:"message"`
+	Operation string `json:"operation"`
+}
+
+// serving is the command, serving on a port of its own until the test ends.
+type serving struct {
+	t   *testing.T
+	url string
+}
+
+// serveCommand runs the command with some arguments and waits until it listens.
+func serveCommand(t *testing.T, args ...string) serving {
+	t.Helper()
+	ctx, stop := context.WithCancel(t.Context())
+	ready, done := make(chan string, 1), make(chan error, 1)
+	go func() {
+		done <- run(ctx, append([]string{"-addr", "127.0.0.1:0"}, args...), none, io.Discard, func(addr string) { ready <- addr })
+	}()
+	s := serving{t: t}
+	select {
+	case addr := <-ready:
+		s.url = "http://" + addr
+	case err := <-done:
+		stop()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		stop()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	return s
+}
+
+// harness tells the control plane something, which it has to take.
+func (s serving) harness(path, body string) {
+	s.t.Helper()
+	req, err := http.NewRequestWithContext(s.t.Context(), http.MethodPost, s.url+"/_twin/"+path, strings.NewReader(body))
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	defer resp.Body.Close() //nolint:errcheck // a test's
+	if answer, err := io.ReadAll(resp.Body); err != nil || resp.StatusCode != http.StatusOK {
+		s.t.Fatalf("/_twin/%s: %d %s, %v", path, resp.StatusCode, answer, err)
+	}
+}
+
+// tell has an event happen.
+func (s serving) tell(actor, kind, payload string) {
+	s.t.Helper()
+	s.harness("events", fmt.Sprintf(`{"actor":%q,"type":%q,"payload":%s}`, actor, kind, payload))
+}
+
+// quoted is a text as JSON.
+func quoted(text string) string {
+	raw, err := json.Marshal(text)
+	if err != nil {
+		panic(err) // a text always is
+	}
+	return string(raw)
+}
