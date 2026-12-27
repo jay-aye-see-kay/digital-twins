@@ -23,7 +23,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 
 | Milestone | REST in | REST out | REST later | GraphQL fields in | out | later | Mutations in | out | later |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 Organisations and users | 139 | 70 | 93 | 489 | 51 | 259 | 19 | 47 | 0 |
+| 1 Organisations and users | 139 | 70 | 92 | 489 | 51 | 259 | 19 | 47 | 0 |
 | 2 Issues | 65 | 3 | 15 | 563 | 6 | 17 | 38 | 0 | 0 |
 | 3 Git database | 35 | 0 | 6 | 192 | 2 | 3 | 6 | 0 | 0 |
 | 4 Pull requests | 34 | 0 | 9 | 479 | 7 | 56 | 30 | 0 | 0 |
@@ -31,7 +31,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | 6 Branch protection | 42 | 0 | 11 | 209 | 3 | 10 | 8 | 0 | 0 |
 | 7 Webhooks | 35 | 0 | 4 | 0 | 0 | 0 | 0 | 0 | 0 |
 | 8 Packages | 24 | 0 | 3 | 0 | 0 | 55 | 0 | 0 | 1 |
-| 9 Actions | 35 | 2 | 5 | 17 | 0 | 2 | 0 | 0 | 0 |
+| 9 Actions | 36 | 2 | 5 | 17 | 0 | 2 | 0 | 0 | 0 |
 | In no milestone yet | 0 | 0 | 636 | 0 | 0 | 0 | 0 | 0 | 131 |
 
 - A milestone's `out` and `later` operations are the ones in its categories that it doesn't cover, so a reader sees what was weighed. The 636 operations in no milestone are the rest of Actions, Copilot, security, and the other categories nothing has scoped yet; `rest.txt` counts them by category.
@@ -63,7 +63,7 @@ Both REST descriptions (`2022-11-28`, the default, and `2026-03-10`) list **the 
 | `repos/repos` (lifecycle, settings, lists, topics, teams), `collaborators/*`, `op:repos/list-forks` | in | the repository as the container the domain's permissions apply to |
 | `repos/transfer` | out | a transfer to a user needs that user's emailed acceptance |
 | `repos/list-public` | out | pages through all of GitHub |
-| Dependabot, vulnerability and dispatch toggles, `list-languages`, `list-activities` | later | security, Actions, linguist, events |
+| Dependabot and vulnerability toggles, `list-languages`, `list-activities` | later | security, linguist, events |
 | `activity/starring`, `activity/watching` | in | stars and watchers are fields of the repository |
 | `activity/notifications` | later | the inbox needs a consumer first |
 | `search/users`, `search/repos` | in | the search service lags writes; that lag is a declared nothing-to-fix cause |
@@ -210,6 +210,7 @@ The model is [GitHub Actions](actions.md), whose cards are [listed](../tasks/bac
 | approvals, pending deployments, custom gates, approving a fork's run (5) | later | environments are [a design of their own](actions.md#later) |
 | `actions/artifacts` (5) | in | [what a run's jobs leave](actions.md#artifacts), such as test reports |
 | the default workflow permissions, of a repository and an organisation (4) | in | what [a job's token](actions.md#job-tokens) may do where the workflow doesn't say |
+| `repos/create-dispatch-event` | in | [an event of the caller's own](actions.md#dispatches), which starts workflows |
 | concurrency groups (3) | in | [who waits for whom](actions.md#concurrency-over-rest) |
 | the other settings, the retention of artifacts and logs among them, secrets, variables, runners, caches, OIDC, policies | in no milestone yet | slices after the first, or [last](actions.md#decisions-to-make) |
 

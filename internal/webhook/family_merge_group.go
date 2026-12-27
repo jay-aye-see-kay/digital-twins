@@ -199,7 +199,7 @@ func groupPushes(g groupMoves, was, now prproj.PushState) []Notice {
 	}
 	out := make([]Notice, 0, len(g.destroyed)+len(g.made))
 	owe := func(ref, before, after string) {
-		then := prproj.PushState{DefaultBranch: now.DefaultBranch, Refs: maps.Clone(refs), Commits: was.Commits}
+		then := prproj.PushState{DefaultBranch: now.DefaultBranch, Refs: maps.Clone(refs), Seq: was.Seq}
 		out = append(out, Notice{About: AboutPush{Ref: ref, Before: before, After: after, Was: then}, Sender: orgdomain.MergeQueueBot})
 	}
 	for _, d := range g.destroyed {

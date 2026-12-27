@@ -43,6 +43,30 @@ func encodeActionsCancelWorkflowRunResponse(response ActionsCancelWorkflowRunRes
 	}
 }
 
+func encodeActionsCreateWorkflowDispatchResponse(response ActionsCreateWorkflowDispatchRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *WorkflowDispatchResponse:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(200)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *ActionsCreateWorkflowDispatchNoContent:
+		w.WriteHeader(204)
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
+}
+
 func encodeActionsDeleteArtifactResponse(response *ActionsDeleteArtifactNoContent, w http.ResponseWriter) error {
 	w.WriteHeader(204)
 
@@ -11263,6 +11287,42 @@ func encodeReposCreateCommitStatusResponse(response *StatusHeaders, w http.Respo
 	}
 
 	return nil
+}
+
+func encodeReposCreateDispatchEventResponse(response ReposCreateDispatchEventRes, w http.ResponseWriter) error {
+	switch response := response.(type) {
+	case *ReposCreateDispatchEventNoContent:
+		w.WriteHeader(204)
+
+		return nil
+
+	case *BasicError:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(404)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	case *ValidationError:
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(422)
+
+		e := new(jx.Encoder)
+		response.Encode(e)
+		if _, err := e.WriteTo(w); err != nil {
+			return errors.Wrap(err, "write")
+		}
+
+		return nil
+
+	default:
+		return errors.Errorf("unexpected response type: %T", response)
+	}
 }
 
 func encodeReposCreateForAuthenticatedUserResponse(response ReposCreateForAuthenticatedUserRes, w http.ResponseWriter) error {

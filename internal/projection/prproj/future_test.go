@@ -12,6 +12,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
@@ -124,7 +125,7 @@ func checkStoredTimes(t *testing.T, events []eventlog.Event, delays bool) {
 	if delays {
 		settings = delayed{consistproj.New()}
 	}
-	p, err := projection.New(orgproj.New(), settings, prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs))
+	p, err := projection.New(orgproj.New(), settings, prproj.New(), faultproj.New(), hookproj.New(), pkgproj.New(blobs), projection.Tableless("runners", runners.Types()...))
 	if err != nil {
 		t.Fatal(err)
 	}

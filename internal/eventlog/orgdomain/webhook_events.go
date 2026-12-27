@@ -71,6 +71,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "push", Permission: contents},
 		{Name: "registry_package", Permission: "packages"},
 		{Name: "repository", Permission: metadata},
+		{Name: "repository_dispatch", Permission: contents, AppsOnly: true},
 		{Name: "repository_ruleset", Permission: "administration"},
 		{Name: "star", Permission: metadata},
 		{Name: "status", Permission: "statuses"},
@@ -78,6 +79,7 @@ func WebhookEvents() []WebhookEvent {
 		{Name: "team", Permission: members, Organizations: true},
 		{Name: "team_add", Permission: members},
 		{Name: "watch", Permission: metadata},
+		{Name: "workflow_dispatch", Permission: contents, AppsOnly: true},
 		{Name: "workflow_job", Permission: actions},
 		{Name: "workflow_run", Permission: actions},
 	}

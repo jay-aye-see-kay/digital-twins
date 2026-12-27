@@ -337,6 +337,7 @@ package-version.metadata.container: tags
 
 # GitHub Actions (card 300, docs/actions.md#reading-it). A run's head_repository_id
 # isn't served: no run of a public repository has one (observed, docs/public-ci.md).
+workflow-dispatch-response: workflow_run_id run_url html_url
 workflow-run: id name node_id check_suite_id check_suite_node_id head_branch head_sha path run_number run_attempt referenced_workflows event status conclusion workflow_id url html_url pull_requests created_at updated_at actor triggering_actor run_started_at jobs_url logs_url check_suite_url artifacts_url cancel_url rerun_url previous_attempt_url workflow_url head_commit repository head_repository display_title
 referenced-workflow: path sha ref
 nullable-simple-commit: id tree_id message timestamp author committer

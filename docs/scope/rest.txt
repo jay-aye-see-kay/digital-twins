@@ -3,7 +3,7 @@
 #
 # status  viewers  operationId  METHOD /path  [# reason]
 
-## Milestone 1: Organisations and users (139 in, 70 out, 93 later)
+## Milestone 1: Organisations and users (139 in, 70 out, 92 later)
 
 ### activity/feeds
 out    read   activity/get-feeds  GET /feeds  # not a consumer surface
@@ -262,7 +262,6 @@ later  read   repos/list-activities  GET /repos/{owner}/{repo}/activity  # the a
 later  write  repos/disable-automated-security-fixes  DELETE /repos/{owner}/{repo}/automated-security-fixes  # security features (Dependabot)
 later  read   repos/check-automated-security-fixes  GET /repos/{owner}/{repo}/automated-security-fixes  # security features (Dependabot)
 later  write  repos/enable-automated-security-fixes  PUT /repos/{owner}/{repo}/automated-security-fixes  # security features (Dependabot)
-later  write  repos/create-dispatch-event  POST /repos/{owner}/{repo}/dispatches  # Actions
 later  write  repos/disable-immutable-releases  DELETE /repos/{owner}/{repo}/immutable-releases  # releases domain
 later  read   repos/check-immutable-releases  GET /repos/{owner}/{repo}/immutable-releases  # releases domain
 later  write  repos/enable-immutable-releases  PUT /repos/{owner}/{repo}/immutable-releases  # releases domain
@@ -814,7 +813,7 @@ in     write  packages/delete-package-version-for-user  DELETE /users/{username}
 in     read   packages/get-package-version-for-user  GET /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}
 in     write  packages/restore-package-version-for-user  POST /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
 
-## Milestone 9: Actions (35 in, 2 out, 5 later)
+## Milestone 9: Actions (36 in, 2 out, 5 later)
 
 ### actions/artifacts
 in     read   actions/list-artifacts-for-repo  GET /repos/{owner}/{repo}/actions/artifacts
@@ -869,6 +868,9 @@ in     write  actions/disable-workflow  PUT /repos/{owner}/{repo}/actions/workfl
 in     write  actions/create-workflow-dispatch  POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches
 in     write  actions/enable-workflow  PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable
 out    read   actions/get-workflow-usage  GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/timing  # billable time: GitHub is closing it down (docs/actions.md#size)
+
+### repos/repos
+in     write  repos/create-dispatch-event  POST /repos/{owner}/{repo}/dispatches
 
 ## In no milestone yet (636 operations, later), by category
 

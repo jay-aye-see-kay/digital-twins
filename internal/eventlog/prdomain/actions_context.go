@@ -22,9 +22,11 @@ const maxCommitsKnown = 250
 
 // Names that several contexts and payloads have.
 const (
+	ctxSHA              = "sha"
 	ctxRefType          = "ref_type"
 	ctxBaseRef          = "base_ref"
 	payloadInstallation = "installation"
+	payloadEnterprise   = "enterprise"
 )
 
 func field(name string, v workflowplan.Value) workflowplan.Field {
@@ -99,6 +101,8 @@ func payloadUnknown(event string) []string {
 		return []string{"after", ctxBaseRef, "before", "commits", "compare", "enterprise", payloadInstallation}
 	case workflowfile.EventPull:
 		return []string{"changes", "enterprise", payloadInstallation, "reason", "stack"}
+	case workflowfile.EventDispatch, workflowfile.EventRepoDispatch:
+		return []string{payloadEnterprise, payloadInstallation}
 	}
 	return []string{payloadInstallation, "reason"}
 }
@@ -167,7 +171,7 @@ func (p pushed) known() map[string]workflowplan.Value {
 		field("ref", text(p.ref)), field("created", workflowplan.Bool(p.before == "")), field("deleted", workflowplan.Bool(false)),
 		field("head_commit", commitValue(p.commit)), field("pusher", workflowplan.Part(field("name", text(p.actor)))),
 	}
-	known := map[string]workflowplan.Value{"sha": text(p.commit.SHA), ctxRefType: text("tag")}
+	known := map[string]workflowplan.Value{ctxSHA: text(p.commit.SHA), ctxRefType: text("tag")}
 	if p.after == p.commit.SHA { // not an annotated tag (W52)
 		before := p.before
 		if before == "" {

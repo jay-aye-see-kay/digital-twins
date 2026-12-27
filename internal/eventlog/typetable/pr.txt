@@ -168,6 +168,8 @@ workflow_run_requested                    | safe | gate    | no size | no rules 
 workflow_run_deleted                      | safe | gate    | no size | no rules | family
 # Card 313: a new attempt's jobs, copies too, are check run events of their own. A check it
 # has waiting again can move a merge queue.
+workflow_dispatched                       | safe | no gate | no size | no rules | family
+repository_dispatched                     | safe | no gate | no size | no rules | family
 workflow_run_rerequested                  | safe | gate    | no size | no rules | family
 workflow_disabled                         | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it
 workflow_enabled                          | safe | no gate | no size | rules    | silent: GitHub documents no webhook for it

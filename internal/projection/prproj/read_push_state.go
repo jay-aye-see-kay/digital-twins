@@ -17,9 +17,9 @@ type PushState struct {
 	// Refs are its branches and other refs by full name, without the pull
 	// requests' own (refs/pull/).
 	Refs map[string]RefState
-	// Commits are every commit it has, whether a ref reaches it or not. True is
-	// one made over the Git Data API, which no push brought.
-	Commits map[string]bool
+	// Seq is the last event it is after: which commits it has, whether a ref reaches them or
+	// not, HadCommit says.
+	Seq int64
 }
 
 // RefState is what a ref points at. Tag is an annotated tag's object.
@@ -57,24 +57,26 @@ func (r *Reader) PushState(ctx context.Context, repo string) (PushState, error) 
 	if err != nil {
 		return PushState{}, err
 	}
-	type commit struct {
-		sha  string
-		made bool
-	}
-	commits, err := queryAll(ctx, db, func(rows *sql.Rows) (commit, error) {
-		var c commit
-		return c, scanErr(rows.Scan(&c.sha, &c.made))
-	}, `SELECT c.sha, EXISTS (SELECT 1 FROM git_object_events o WHERE o.repo_id = c.repo_id AND o.sha = c.sha)
-		FROM git_commits c JOIN repos r ON r.id = c.repo_id WHERE r.full_name_key = ?`, key(repo))
-	if err != nil {
-		return PushState{}, err
-	}
-	out := PushState{DefaultBranch: names[0], Refs: make(map[string]RefState, len(refs)), Commits: make(map[string]bool, len(commits))}
+	out := PushState{DefaultBranch: names[0], Refs: make(map[string]RefState, len(refs))}
+	out.Seq, _ = r.p.ReadState()
 	for _, n := range refs {
 		out.Refs[n.name] = n.RefState
 	}
-	for _, c := range commits {
-		out.Commits[c.sha] = c.made
-	}
 	return out, nil
+}
+
+// HadCommit says whether a repository had a commit after an event, a ref reaching it or not,
+// and whether it was made over the Git Data API by then, which no push brought. It is asked at
+// that event or later, and no commit is ever taken away.
+func (r *Reader) HadCommit(ctx context.Context, repo int64, sha string, seq int64) (had, made bool, err error) {
+	db, err := r.p.Read(ctx)
+	if err != nil {
+		return false, false, fmt.Errorf("read a commit: %w", err)
+	}
+	rows, err := queryAll(ctx, db, func(rows *sql.Rows) (bool, error) {
+		var made bool
+		return made, scanErr(rows.Scan(&made))
+	}, `SELECT EXISTS (SELECT 1 FROM git_object_events o WHERE o.repo_id = c.repo_id AND o.sha = c.sha AND o.seq <= ?3)
+		FROM git_commits c WHERE c.repo_id = ?1 AND c.sha = ?2 AND c.seq <= ?3`, repo, sha, seq)
+	return len(rows) > 0, len(rows) > 0 && rows[0], err
 }

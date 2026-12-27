@@ -52,11 +52,35 @@ func (o observer) Observe(ev eventlog.Event) error {
 	return nil
 }
 
-// samePush is whether two latest pushes are one, but for Now's commits, which
-// LatestPush doesn't give.
+// commitsOf are every repository's commits, by its name and ID, and whether each was made over
+// the Git Data API.
+func (w *twin) commitsOf(repo string) (id int64, commits map[string]bool) {
+	w.t.Helper()
+	rows, err := w.db().QueryContext(w.t.Context(), `SELECT c.repo_id, c.sha, EXISTS (SELECT 1 FROM git_object_events o WHERE o.repo_id = c.repo_id AND o.sha = c.sha)
+		FROM git_commits c JOIN repos r ON r.id = c.repo_id WHERE r.full_name_key = ?`, repo)
+	if err != nil {
+		w.t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	commits = map[string]bool{}
+	for rows.Next() {
+		var sha string
+		var made bool
+		if err := rows.Scan(&id, &sha, &made); err != nil {
+			w.t.Fatal(err)
+		}
+		commits[sha] = made
+	}
+	if err := rows.Err(); err != nil {
+		w.t.Fatal(err)
+	}
+	return id, commits
+}
+
+// samePush is whether two latest pushes are one.
 func samePush(got, want prproj.LatestPush) bool {
 	return got.Seq == want.Seq && got.Type == want.Type && got.Actor == want.Actor && reflect.DeepEqual(got.Together, want.Together) &&
-		maps.Equal(got.Was.Refs, want.Was.Refs) && maps.Equal(got.Was.Commits, want.Was.Commits) && maps.Equal(got.Now.Refs, want.Now.Refs) &&
+		maps.Equal(got.Was.Refs, want.Was.Refs) && got.Was.Seq == want.Was.Seq && got.Now.Seq == want.Now.Seq && maps.Equal(got.Now.Refs, want.Now.Refs) &&
 		got.Was.Default() == want.Was.Default()
 }
 
@@ -69,6 +93,8 @@ type latestPushCheck struct {
 	states map[string]prproj.PushState
 	latest map[string]prproj.LatestPush
 	moved  int
+	// had are the commits each repository had after the last event.
+	had map[string]map[string]bool
 }
 
 func (c *latestPushCheck) after(ev eventlog.Event) error {
@@ -79,7 +105,16 @@ func (c *latestPushCheck) after(ev eventlog.Event) error {
 			return err //nolint:wrapcheck // fails the test
 		}
 		c.states[repo] = now
+		id, commits := c.w.commitsOf(repo)
+		for sha := range commits {
+			wantMade, wantHad := c.had[repo][sha]
+			if had, made, err := c.reader.HadCommit(c.t.Context(), id, sha, ev.Seq-1); err != nil || had != wantHad || made != wantMade {
+				c.t.Errorf("%s: before event %d (%s) %s had %s: %v, made %v, %v; want %v, %v", c.name, ev.Seq, ev.Type(), repo, sha, had, made, err, wantHad, wantMade)
+			}
+		}
+		c.had[repo] = commits
 		if !maps.Equal(was.Refs, now.Refs) {
+			was.Seq = ev.Seq - 1 // whenever it was last looked at
 			c.latest[repo] = prproj.LatestPush{Seq: ev.Seq, Type: ev.Type(), Actor: ev.Actor, Together: prdomain.WrittenTogether(ev.Payload), Was: was, Now: now}
 			c.moved++
 		}
@@ -109,7 +144,7 @@ func TestLatestPush(t *testing.T) {
 			t.Fatal(err)
 		}
 		w := newTwin(t)
-		c := &latestPushCheck{t: t, name: name, w: w, reader: prproj.NewReader(w.proj, nil), states: map[string]prproj.PushState{}, latest: map[string]prproj.LatestPush{}}
+		c := &latestPushCheck{t: t, name: name, w: w, reader: prproj.NewReader(w.proj, nil), states: map[string]prproj.PushState{}, latest: map[string]prproj.LatestPush{}, had: map[string]map[string]bool{}}
 		w.log.Subscribe(observer(func(ev eventlog.Event) {
 			if err := w.proj.Pinned(ev.At, func() error { return c.after(ev) }); err != nil {
 				t.Error(err)

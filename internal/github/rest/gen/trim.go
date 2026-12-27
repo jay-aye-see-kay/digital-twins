@@ -351,6 +351,9 @@ var anyBodies = []string{ //nolint:gochecknoglobals // a constant list
 	// A ruleset (card 227): the handler has to refuse by name a rule or a
 	// parameter it doesn't know, which the decoder would drop or call a type error.
 	"repos/create-repo-ruleset", "repos/update-repo-ruleset",
+	// A dispatch (card 338): the decoder has no words for a list of inputs or a payload that
+	// is over its limit, and would lose the payload's own text.
+	"actions/create-workflow-dispatch", "repos/create-dispatch-event",
 }
 
 // anyBody makes the request body of one of anyBodies any JSON.

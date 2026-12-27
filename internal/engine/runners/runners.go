@@ -3,13 +3,16 @@ package runners
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/rules"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
 // Job is a job that waits for a runner, as the twin describes it to the rules.
@@ -43,6 +46,8 @@ type Due[O any] struct {
 	// come, or nil if nothing is.
 	Ends    bool
 	Outcome *O
+	// RunFor is how many seconds the rule has the job run, unless it is stopped.
+	RunFor int64
 	// Stopped says it ends because it was asked to (Domain.Stop), so not as the
 	// outcome says.
 	Stopped bool
@@ -54,10 +59,19 @@ type InForce[O any] struct {
 	ID int64
 	At time.Time
 	Rule[O]
+
+	draws *rng.Source // what its share is drawn from, nil for all
 }
 
 // RuleID implements rules.Rule.
 func (r InForce[O]) RuleID() int64 { return r.ID }
+
+// InWindow implements rules.Rule: the nth job that the rule matched is in its window, and is
+// drawn, if it is for a share of them.
+func (r InForce[O]) InWindow(n int64) bool {
+	const all = 1 << 53 // which a float64 can count to
+	return r.Window.InWindow(n) && (r.draws == nil || float64(r.draws.Fork(strconv.FormatInt(n, 10)).Uint64()%all) < *r.Share*all)
+}
 
 // work is a job that waits, or that a rule has started and will end.
 type work[O any] struct {
@@ -79,14 +93,19 @@ func (w *work[O]) rank(o *work[O]) int {
 
 // next is what the job does next, by its rule.
 func (w *work[O]) next() Due[O] {
-	return Due[O]{At: w.due, Job: w.ID, Rule: w.by.ID, Runner: w.by.Runner, Ends: w.started, Outcome: w.by.Outcome, Stopped: w.stopped}
+	due := Due[O]{At: w.due, Job: w.ID, Rule: w.by.ID, Runner: w.by.Runner, Ends: w.started, Outcome: w.by.Outcome, Stopped: w.stopped}
+	if w.by.RunFor != nil {
+		due.RunFor = *w.by.RunFor
+	}
+	return due
 }
 
 // Domain implements eventlog.Domain. A twin gives it to its log beside the domain
 // that has its jobs, which holds it: its state is a function of the rules' events
 // and of what that domain says as it applies its own.
 type Domain[O any] struct {
-	valid   func(O) error
+	valid   func(Rule[O]) error
+	why     func(Due[O]) string
 	blobs   blob.Source
 	inForce []InForce[O]
 	hits    rules.Counts
@@ -100,11 +119,12 @@ type Domain[O any] struct {
 
 var _ eventlog.Completer = (*Domain[int])(nil)
 
-// New returns the domain. valid refuses an outcome no job can have, wrapping
-// eventlog.ErrInvalid. One that gets past it, and that the twin's Check then refuses
-// as the job ends, is passed over (Next), and the job never ends. blobs has the bytes that
+// New returns the domain. valid refuses a rule that has an outcome no job can have, or a
+// runner there can't be, wrapping eventlog.ErrInvalid. An outcome that gets past it, and that
+// the twin's Check then refuses as the job ends, is passed over (Next), and the job never
+// ends. blobs has the bytes that
 // outcomes name, where O is a blob.Namer: blob.InlineOnly for one that isn't.
-func New[O any](valid func(O) error, blobs blob.Source) *Domain[O] {
+func New[O any](valid func(Rule[O]) error, blobs blob.Source) *Domain[O] {
 	return &Domain[O]{valid: valid, blobs: blobs, hits: rules.Counts{}, jobs: map[string]*work[O]{}}
 }
 
@@ -125,17 +145,17 @@ func (d *Domain[O]) Check(ev eventlog.Event) error {
 	if !ok {
 		return nil
 	}
-	if err := p.Validate(); err != nil || p.Outcome == nil {
+	if err := p.Validate(); err != nil {
 		return err
 	}
-	return d.valid(*p.Outcome)
+	return d.valid(p.Rule)
 }
 
 // Apply implements eventlog.Domain. A new rule meets the jobs that wait already.
 func (d *Domain[O]) Apply(ev eventlog.Event) {
 	switch p := ev.Payload.(type) {
 	case Scripted[O]:
-		rule := InForce[O]{ID: ev.Seq, At: ev.At, Rule: p.Rule}
+		rule := InForce[O]{ID: ev.Seq, At: ev.At, Rule: p.Rule, draws: p.draws()}
 		d.inForce = append(d.inForce, rule)
 		for _, w := range d.waiting() {
 			d.meet(ev.At, w, []InForce[O]{rule})
@@ -252,7 +272,8 @@ func (d *Domain[O]) Start(at time.Time, job string) {
 }
 
 // Stop says a running job is asked to stop, but isn't over until its runner says
-// so. A rule that would have ended it later ends it now. One that never would still
+// so, which is at the time given: now, or later if it has something to finish first. A
+// rule that would have ended it after that ends it then. One that never would still
 // doesn't, as a runner that was lost. A service that ends the job itself says Over.
 func (d *Domain[O]) Stop(at time.Time, job string) {
 	w := d.jobs[job]
@@ -342,6 +363,41 @@ func (d *Domain[O]) Rules() []State[O] {
 	out := make([]State[O], 0, len(d.inForce))
 	for _, r := range d.inForce {
 		out = append(out, State[O]{r, d.hits[r.ID]})
+	}
+	return out
+}
+
+// Waiting is a job that isn't over, as the control plane shows it: which rule has it, or that
+// none has.
+type Waiting[O any] struct {
+	Job
+	// Started is that it runs. One that somebody other than a rule started isn't here.
+	Started bool
+	// Next is what its rule has it do next, nil if none has it.
+	Next *Due[O]
+	// Held is why the service won't have that, in the twin's words, or "".
+	Held string
+}
+
+// Why has the twin say why the service wouldn't have what is due of a job (Next's could), ""
+// if it would.
+func (d *Domain[O]) Why(why func(Due[O]) string) { d.why = why }
+
+// Jobs are the jobs that aren't over, but for those that somebody other than a rule started,
+// as they were told.
+func (d *Domain[O]) Jobs() []Waiting[O] {
+	all := slices.SortedFunc(maps.Values(d.jobs), func(a, b *work[O]) int { return cmp.Compare(a.told, b.told) })
+	out := make([]Waiting[O], len(all))
+	for i, w := range all {
+		out[i] = Waiting[O]{Job: w.Job, Started: w.started}
+		if w.by == nil {
+			continue
+		}
+		next := w.next()
+		out[i].Next = &next
+		if d.why != nil {
+			out[i].Held = d.why(next)
+		}
 	}
 	return out
 }

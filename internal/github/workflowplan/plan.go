@@ -34,11 +34,14 @@ type Concurrency struct {
 
 // Job is a job of a run. Its fields are those of a run's request (prdomain.PlannedJob).
 type Job struct {
-	Key        string   `json:"key"`
-	Name       string   `json:"name"`
-	MatrixName string   `json:"matrix_name,omitempty"`
-	Labels     []string `json:"labels,omitempty"`
-	Needs      []string `json:"needs,omitempty"`
+	Key        string `json:"key"`
+	Name       string `json:"name"`
+	MatrixName string `json:"matrix_name,omitempty"`
+	// Matrix has the values of its matrix that are the job's, as GitHub writes them, by their
+	// names: `os`, and `os.name` for one inside another.
+	Matrix map[string]string `json:"matrix,omitempty"`
+	Labels []string          `json:"labels,omitempty"`
+	Needs  []string          `json:"needs,omitempty"`
 
 	Condition
 
@@ -315,6 +318,10 @@ func (p *planner) several(at string, j workflowfile.Job, base Job, e *evaluator)
 		job, ok := p.one("jobs."+j.ID, j, base, e, leaves(e.contexts[ctxMatrix]))
 		if !ok {
 			return nil // the others would be refused for the same
+		}
+		if job.When != WhenNever { // which no runner gets
+			job.Matrix = map[string]string{}
+			named(job.Matrix, "", e.contexts[ctxMatrix])
 		}
 		out = append(out, job)
 	}

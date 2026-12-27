@@ -323,9 +323,9 @@ func TestRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = `[{"key":"a","name":"a (1)","matrix_name":"a","labels":["x"],"when":"success","fail_fast":false,"timeout_minutes":1},` +
-		`{"key":"a","name":"a (2)","matrix_name":"a","labels":["x"],"when":"success","continue_on_error":true,"fail_fast":false,"timeout_minutes":2},` +
-		`{"key":"b","name":"b (1)","matrix_name":"b","labels":["x"],"needs":["a"],"when":"success","continue_on_error":true,"timeout_minutes":5}]`
+	const want = `[{"key":"a","name":"a (1)","matrix_name":"a","matrix":{"v":"1"},"labels":["x"],"when":"success","fail_fast":false,"timeout_minutes":1},` +
+		`{"key":"a","name":"a (2)","matrix_name":"a","matrix":{"v":"2"},"labels":["x"],"when":"success","continue_on_error":true,"fail_fast":false,"timeout_minutes":2},` +
+		`{"key":"b","name":"b (1)","matrix_name":"b","matrix":{"v":"1"},"labels":["x"],"needs":["a"],"when":"success","continue_on_error":true,"timeout_minutes":5}]`
 	if string(got) != want || p.Title != "Deploy main by @alice" {
 		t.Errorf("%q\n%s\nwant\n%s", p.Title, got, want)
 	}

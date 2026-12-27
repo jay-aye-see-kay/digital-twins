@@ -32,10 +32,12 @@ func All() []eventlog.Domain { return With(blob.InlineOnly{})() }
 // the harness's scripted faults, and depends on nothing. The consistency domain
 // (card 023) is its consistency settings, and tells the organisation domain the
 // one a refusal turns on. The hook domain (card 183) is
-// what Apps answered to their webhook deliveries.
+// what Apps answered to their webhook deliveries. The runner rules (card 343) are the pull
+// request domain's, which tells them of GitHub Actions' jobs.
 func With(blobs blob.Source) eventlog.Factory {
 	return func() []eventlog.Domain {
 		org := orgdomain.New()
-		return []eventlog.Domain{org, prdomain.New(org).WithBlobs(blobs), faultdomain.New(), consistdomain.New(org), hookdomain.New(), pkgdomain.New(org, blobs)}
+		pulls := prdomain.New(org).WithBlobs(blobs)
+		return []eventlog.Domain{org, pulls, faultdomain.New(), consistdomain.New(org), hookdomain.New(), pkgdomain.New(org, blobs), pulls.Runners()}
 	}
 }

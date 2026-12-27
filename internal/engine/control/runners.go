@@ -28,8 +28,32 @@ type runnerRuleJSON[O any] struct {
 	Fired   int64 `json:"fired"`
 }
 
+// runnerJobJSON is a job that isn't over: which rule has it, and what that has it do next.
+type runnerJobJSON struct {
+	Job    string   `json:"job"`
+	Names  []string `json:"names"`
+	Labels []string `json:"labels"`
+	// State is waiting, running, or taken: by a rule that is to start it.
+	State string `json:"state"`
+	Rule  int64  `json:"rule,omitempty"`
+	// Next is when the rule starts it, or ends it, and Held why the service won't have that.
+	Next string `json:"next,omitempty"`
+	Held string `json:"held,omitempty"`
+}
+
+func runnerJob[O any](j runners.Waiting[O]) runnerJobJSON {
+	out := runnerJobJSON{Job: j.ID, Names: append([]string{}, j.Names...), Labels: append([]string{}, j.Labels...), State: "waiting", Held: j.Held}
+	if j.Next != nil {
+		out.State, out.Rule, out.Next = "taken", j.Next.Rule, projection.FormatTime(j.Next.At)
+	}
+	if j.Started {
+		out.State = "running"
+	}
+	return out
+}
+
 // Runners are the methods of RunnersPath for a twin whose jobs end with an O: the
-// rules in force, one more, and none. held is the twin's own, and outcome an example
+// rules in force with the jobs that aren't over, one more, and none. held is the twin's own, and outcome an example
 // of an O as JSON, for the refusal of a body.
 func Runners[O any](s *engine.Shell, held engine.Held, outcome string) (map[string]http.HandlerFunc, error) {
 	var domain *runners.Domain[O]
@@ -44,17 +68,20 @@ func Runners[O any](s *engine.Shell, held engine.Held, outcome string) (map[stri
 	want := `a runner rule, such as {"name": "build", "labels": ["linux"], "times": 1, "start_after": 5, "run_for": 30, "outcome": ` + outcome + `}`
 	return map[string]http.HandlerFunc{
 		http.MethodGet: Reads(func(context.Context) (any, error) {
-			out := []runnerRuleJSON[O]{}
+			out, jobs := []runnerRuleJSON[O]{}, []runnerJobJSON{}
 			err := s.Exclusive(func() error {
 				for _, r := range domain.Rules() {
 					out = append(out, runnerRuleJSON[O]{r.ID, projection.FormatTime(r.At), r.Rule, r.Matched, r.Fired})
+				}
+				for _, j := range domain.Jobs() {
+					jobs = append(jobs, runnerJob(j))
 				}
 				return nil
 			})
 			if err != nil {
 				return nil, fmt.Errorf("list runner rules: %w", err)
 			}
-			return map[string]any{"rules": out}, nil
+			return map[string]any{"rules": out, "jobs": jobs}, nil
 		}),
 		http.MethodPost: Causes(s, want, func(body *json.Decoder) (*string, eventlog.Payload, error) {
 			var req struct {

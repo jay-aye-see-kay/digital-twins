@@ -53,6 +53,8 @@ func families() []Family {
 		issueComment(),
 		label(),
 		milestone(),
+		workflowDispatch(), // before the run it starts
+		repositoryDispatch(),
 		workflowJob(),
 		checkRun(),
 		checkSuite(),

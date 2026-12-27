@@ -114,6 +114,9 @@ func (c checked) Render(ctx context.Context, w webhook.World, p webhook.Payload)
 		return body, withheld, err //nolint:wrapcheck // the renderer's own error, as without the check
 	}
 	name := strings.TrimSpace(p.Event + " " + p.Action)
+	if p.Event == "repository_dispatch" {
+		name = p.Event + " sample.collected" // its action is anybody's word, and that of the description's one sample
+	}
 	key := c.soundKey(name, p.Installation != nil, body)
 	if _, ok := sound.Load(key); ok {
 		return body, "", nil

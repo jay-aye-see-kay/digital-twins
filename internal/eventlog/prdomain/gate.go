@@ -95,6 +95,9 @@ type GateReport struct {
 	// commit. It meets no requirement and fails none: "required status checks only evaluate
 	// the latest check suite for each workflow" (documented). Like any that isn't required, it
 	// can leave the head unstable, as the rollup shows it still (believed).
+	//
+	// So is a run for an event whose checks aren't evaluated for a pull request, whichever is
+	// the newest: one that was dispatched, say (EventsOfChecks).
 	Older bool
 	// Workflow and Suite are a GitHub Actions job's: its workflow's file and its run's
 	// suite, for WithMissing.
@@ -200,7 +203,7 @@ func WithMissing(reports []GateReport, missing []NotStarted) []GateReport {
 		}
 	}
 	for path, n := range newest {
-		if slices.ContainsFunc(reports, func(r GateReport) bool { return r.Workflow == path && r.Suite > ids.Child(n.place, 0) }) {
+		if slices.ContainsFunc(reports, func(r GateReport) bool { return r.Workflow == path && !r.Older && r.Suite > ids.Child(n.place, 0) }) {
 			delete(newest, path)
 		}
 	}
@@ -221,15 +224,19 @@ func WithMissing(reports []GateReport, missing []NotStarted) []GateReport {
 	return out
 }
 
-// countsForChecks says that a required check may be read from a run for the event, by the
-// page on them ("Troubleshooting required status checks"), and for a merge group.
-func countsForChecks(event string) bool {
-	switch event {
-	case workflowfile.EventPush, workflowfile.EventPull, workflowfile.EventPullTarget, workflowfile.EventMergeGroup, "pull_request_review":
-		return true
+// EventsOfChecks are the events for which the checks of a workflow's jobs meet a required
+// check: "the workflow run must be triggered by one of these events" (the page on
+// troubleshooting them), and a merge group's, which "require the separate merge_group event".
+// The page says it of a ruleset, and it is taken for branch protection too (believed).
+func EventsOfChecks() []string {
+	return []string{
+		workflowfile.EventPush, workflowfile.EventPull, "pull_request_review", workflowfile.EventPullTarget, "deployment", "deployment_status",
+		workflowfile.EventMergeGroup,
 	}
-	return false
 }
+
+// countsForChecks says that a required check may be read from a run for the event.
+func countsForChecks(event string) bool { return slices.Contains(EventsOfChecks(), event) }
 
 // The words GitHub's merge refuses with (believed, C7: no capture has a
 // merge refused by checks): a required context, by its first blocking
@@ -379,7 +386,7 @@ func (rs *repoState) reported(sha string, at time.Time) []GateReport {
 	// and running one again leaves it where it was (believed).
 	newest := map[string]int64{}
 	for id, s := range cs.suite {
-		if s.sha == sha && s.isActions() {
+		if s.sha == sha && s.isActions() && countsForChecks(s.event) {
 			newest[s.workflow] = max(newest[s.workflow], id)
 		}
 	}

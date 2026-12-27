@@ -161,7 +161,8 @@ var _ eventlog.Completer = (*Domain)(nil)
 // pipelines, and blobs for the logs and artifacts that events name.
 func New(org *orgdomain.Domain, pipes *pipedomain.Domain, blobs blob.Source) *Domain {
 	d := &Domain{org: org, pipes: pipes, blobs: blobs, builds: map[int][]*build{}, agents: map[string]*agent{}, settings: map[string]Settings{}}
-	d.rules = runners.New(func(o Outcome) error { return o.check(d) }, blobs)
+	d.rules = runners.New(d.checkRule, blobs)
+	d.rules.Why(d.whyNot)
 	pipes.OnDelete(d.gone)
 	return d
 }

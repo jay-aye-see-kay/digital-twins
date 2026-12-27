@@ -445,7 +445,7 @@ func refCases() []bumpCase {
 		// (a write captured in pr-bumps; the other two believed:
 		// docs/domain-git.md#contents).
 		{name: "a file written on a pull request's head", typ: "file_committed",
-			event: fixed(`{"actor":"alice","type":"file_committed","payload":{"repo":"acme/api","branch":"rework-config","path":"bump-contents.txt","content_base64":"Y29udGVudHMK","message":"Contents"}}`), want: pr3},
+			event: fixed(`{"actor":"owen","type":"file_committed","payload":{"repo":"acme/api","branch":"rework-config","path":"bump-contents.txt","content_base64":"Y29udGVudHMK","message":"Contents"}}`), want: pr3},
 		{name: "a file deleted on a pull request's head", typ: "file_deleted", event: func(b *bumpRun) string {
 			sha := str(obj(b.cl.get(b.owner, "/repos/acme/api/contents/bump-contents.txt?ref=rework-config").body)["sha"])
 			return `{"actor":"alice","type":"file_deleted","payload":{"repo":"acme/api","branch":"rework-config","path":"bump-contents.txt","sha":"` + sha + `","message":"Drop contents"}}`
@@ -691,6 +691,9 @@ func actionsBumpCases() []bumpCase {
 			latest := obj(list(obj(b.cl.get(b.owner, "/repos/acme/api/actions/runs").body)["workflow_runs"])[0])
 			return fmt.Sprintf(`{"actor":"alice","type":"workflow_run_deleted","payload":{"repo":"acme/api","run":%.0f}}`, num(latest["id"]))
 		}, want: nothing},
+		{name: "a file to dispatch", typ: "file_committed", event: fixed(`{"actor":"owen","type":"file_committed","payload":{"repo":"acme/api","branch":"main","path":".github/workflows/hand.yml","message":"By hand","content_base64":"b246IFt3b3JrZmxvd19kaXNwYXRjaCwgcmVwb3NpdG9yeV9kaXNwYXRjaF0Kam9iczoge2E6IHtydW5zLW9uOiB4LCBzdGVwczogW3tydW46IGF9XX19Cg=="}}`), want: nothing},
+		{name: "and dispatched", typ: "workflow_dispatched", event: fixed(`{"actor":"alice","type":"workflow_dispatched","payload":{"repo":"acme/api","path":".github/workflows/hand.yml","ref":"refs/heads/main"}}`), want: nothing},
+		{name: "by an event of its own too", typ: "repository_dispatched", event: fixed(`{"actor":"alice","type":"repository_dispatched","payload":{"repo":"acme/api","event_type":"go"}}`), want: nothing},
 	}
 }
 

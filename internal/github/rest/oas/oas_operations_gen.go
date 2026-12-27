@@ -7,6 +7,7 @@ type OperationName = string
 
 const (
 	ActionsCancelWorkflowRunOperation                                        OperationName = "ActionsCancelWorkflowRun"
+	ActionsCreateWorkflowDispatchOperation                                   OperationName = "ActionsCreateWorkflowDispatch"
 	ActionsDeleteArtifactOperation                                           OperationName = "ActionsDeleteArtifact"
 	ActionsDeleteWorkflowRunOperation                                        OperationName = "ActionsDeleteWorkflowRun"
 	ActionsDeleteWorkflowRunLogsOperation                                    OperationName = "ActionsDeleteWorkflowRunLogs"
@@ -280,6 +281,7 @@ const (
 	ReposCompareCommitsOperation                                             OperationName = "ReposCompareCommits"
 	ReposCreateCommitSignatureProtectionOperation                            OperationName = "ReposCreateCommitSignatureProtection"
 	ReposCreateCommitStatusOperation                                         OperationName = "ReposCreateCommitStatus"
+	ReposCreateDispatchEventOperation                                        OperationName = "ReposCreateDispatchEvent"
 	ReposCreateForAuthenticatedUserOperation                                 OperationName = "ReposCreateForAuthenticatedUser"
 	ReposCreateForkOperation                                                 OperationName = "ReposCreateFork"
 	ReposCreateInOrgOperation                                                OperationName = "ReposCreateInOrg"

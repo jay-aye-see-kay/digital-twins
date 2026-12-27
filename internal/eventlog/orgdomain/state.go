@@ -24,6 +24,7 @@ type Domain struct {
 	forked        []func(RepoForked)                    // OnForked
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
 	unassign      []func(repo, user string)             // OnUnassigned
+	deleted       []func(repo string)                   // OnRepoDeleted
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	social        social                                // follows, SSH keys and social accounts (card 068)
 	primaries     map[string]string                     // a user's primary email address, folded (card 080)
@@ -51,6 +52,7 @@ type Domain struct {
 	// notStarted and dismissRuns are KnowRunsNotStarted's.
 	notStarted  func(repo string, seq int64, path string) int
 	dismissRuns func(ev eventlog.Event, repo string, seq int64, path string)
+	last        time.Time // Last
 }
 
 type user struct {
@@ -361,9 +363,13 @@ func (d *Domain) CheckActing(ev eventlog.Event) error {
 // Apply implements eventlog.Domain.
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
+		d.last = ev.At
 		p.apply(d, ev)
 	}
 }
+
+// Last is when the domain's last event was.
+func (d *Domain) Last() time.Time { return d.last }
 
 // AccountID is the database ID of a user, organisation or App's bot: the
 // sequence of the event that created it (internal/ids). The second result is

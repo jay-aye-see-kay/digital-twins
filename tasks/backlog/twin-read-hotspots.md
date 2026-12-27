@@ -13,7 +13,6 @@ Cards 055 and 062 profiled the twin under the agreement tests and the other test
 After card 333, measured with `internal/scale`, what still grows:
 
 - **A push to a base with its open pull requests**, about 0.3 ms each: a new test merge, whose tree is hashed whole (`gitmodel.finish`; 60 files there). Keeping each blob's ID beside its content would take most of that away, and [making the merge when it is read](lazy-mergeable.md) all of it.
-- **The webhook and the feed rules' states around a push** (`prproj.PushState`), which read every commit of the repository twice, about 1 ms for 1,000. The rules only ask which commits are new, and `git_commits.seq` says.
 - **A merge commit in the history between two commits** sends their merge base back to a walk of every commit between them (`gitmodel`'s `ancestry.go`); only lines of single parents are skipped along. A repository that merges with merge commits has a longer walk for an old pull request at every push.
 - **An object asked for by a full SHA that nobody has** makes every test merge of the repository to look for it (`Store.Object`).
 - **The memory**: each commit's whole listing of files is held twice, by the domain and by the projection.

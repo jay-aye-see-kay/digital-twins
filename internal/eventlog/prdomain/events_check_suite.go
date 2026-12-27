@@ -112,6 +112,7 @@ type checkSuite struct {
 	app          string // the App's slug, case-folded
 	sha          string // its head commit
 	workflow     string // an Actions suite's workflow file, else ""
+	event        string // what triggered an Actions suite's run
 	triggerActor string // the actor of the event that first created the suite, case-folded
 	// runs are the suite's runs, oldest first.
 	runs []int64

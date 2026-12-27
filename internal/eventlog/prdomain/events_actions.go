@@ -44,7 +44,7 @@ const (
 )
 
 func actionsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}}
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}, WorkflowDispatched{}, RepositoryDispatched{}}
 }
 
 // Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
@@ -229,9 +229,8 @@ func (p WorkflowRunRequested) check(d *Domain, ev eventlog.Event) error {
 
 // checkRun is the check of a run whoever tells of it, the twin too.
 func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
-	if orgdomain.IsActions(ev.Actor) {
-		// What a job does with its own token starts no run, but for the two
-		// dispatches, which the twin doesn't have yet.
+	if orgdomain.IsActions(ev.Actor) && !isDispatch(p.Event) {
+		// What a job does with its own token starts no run, but for the two dispatches.
 		return unmodelled("a workflow run triggered by GitHub Actions itself")
 	}
 	a, err := d.triggerAccess(ev, p.Repo)
@@ -271,9 +270,9 @@ func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
 }
 
 // triggerAccess is where somebody may trigger a run: whoever can see the repository, and
-// the merge queue's bot, which GitHub has in every one.
+// the merge queue's bot and GitHub Actions' own, which GitHub has in every one.
 func (d *Domain) triggerAccess(ev eventlog.Event, repo string) (access, error) {
-	if orgdomain.IsMergeQueue(ev.Actor) {
+	if orgdomain.IsMergeQueue(ev.Actor) || orgdomain.IsActions(ev.Actor) {
 		return d.actionsAccess(repo)
 	}
 	return d.repoAccess(ev, repo, orgdomain.Read)
@@ -308,7 +307,7 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 	wf.maxRun = max(wf.maxRun+1, p.RunNumber)
 	suite, run := ids.Child(ev.Seq, 1), ids.Child(ev.Seq, 2)
 	cs.suite[suite] = &checkSuite{
-		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, name: p.Name, branch: p.Branch, group: p.Concurrency, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At, from: d.originOf(rs, p),
+		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, event: p.Event, name: p.Name, branch: p.Branch, group: p.Concurrency, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At, from: d.originOf(rs, p),
 		attempt: 1, requested: ev.At, jobs: map[int]int64{},
 	}
 	cs.workflowRuns[run] = suite
@@ -418,10 +417,12 @@ func (p WorkflowRunDeleted) apply(d *Domain, ev eventlog.Event) {
 	suite := cs.workflowRuns[p.Run]
 	d.allLeave(rs, suite, ev.At)
 	for _, id := range cs.suite[suite].runs {
+		d.withdraw(id)
 		delete(cs.names, nameKey{suite, cs.runs[id].name})
 		delete(cs.runs, id)
 	}
 	maps.DeleteFunc(cs.artifacts, func(_ int64, a artifact) bool { return a.suite == suite })
+	maps.DeleteFunc(cs.taken, func(a artifact, _ bool) bool { return a.suite == suite })
 	delete(cs.suite, suite)
 	delete(cs.workflowRuns, p.Run)
 	d.forgetRun(rs, suite)
@@ -518,7 +519,12 @@ func (cs *checkState) jobs(s *checkSuite) RunJobs {
 // runChanged works out what comes next of the workflow run a suite is, and forgets it
 // once it is over. Another App's suite is no run.
 func (d *Domain) runChanged(rs *repoState, suite int64, at time.Time) {
-	if !rs.check.suite[suite].isActions() || !rs.check.runChanged(suite, at) {
+	if !rs.check.suite[suite].isActions() {
+		return
+	}
+	over := rs.check.runChanged(suite, at)
+	d.tellRunners(rs, suite, at)
+	if !over {
 		return
 	}
 	d.over = append(d.over, runningRun{rs, suite})

@@ -20,6 +20,9 @@ import (
 //	GET  /_twin/actions   whether the twin starts workflow runs, and those it couldn't
 //	POST /_twin/actions   turn that off or on (a workflow_runs_set event)
 //	POST /_twin/actions/dismiss  forget those (a workflow_runs_dismissed event)
+//	GET  /_twin/runners   the runner rules in force, what each has done, and the jobs that wait
+//	POST /_twin/runners   script a rule that runs workflows' jobs (a runner_scripted event)
+//	DELETE /_twin/runners clear the rules (a runners_cleared event)
 //	GET  /_twin/limits    GitHub's limits the harness sets (card 076)
 //	POST /_twin/limits    change them (an invitation_limits_set event)
 //	GET  /_twin/webhooks  the deliveries Apps' webhooks are owed (outbox.Outbox.Routes)
@@ -29,6 +32,8 @@ import (
 //	POST /_twin/actions/artifacts  have a running job leave an artifact, whose zip is the body (a check_run_updated event)
 type ownControl struct {
 	twin *twin.Twin
+	// runners are the methods of control.RunnersPath.
+	runners map[string]http.HandlerFunc
 }
 
 func (c *ownControl) routes() control.Routes {
@@ -43,6 +48,7 @@ func (c *ownControl) routes() control.Routes {
 		"/_twin/actions/dismiss": {http.MethodPost: control.Causes(s, wantDismissal, dismissRuns)},
 		"/_twin/limits":          {http.MethodGet: control.Reads(c.limits), http.MethodPost: control.Causes(s, wantLimits, setLimits)},
 	}
+	out[control.RunnersPath] = c.runners
 	out["/_twin/actions/token"] = map[string]http.HandlerFunc{http.MethodPost: c.jobToken}
 	out["/_twin/actions/artifacts"] = map[string]http.HandlerFunc{http.MethodPost: c.jobArtifact}
 	maps.Copy(out, c.webhooks())
