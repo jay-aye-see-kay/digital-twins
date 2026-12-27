@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -26,17 +28,17 @@ import (
 type group struct {
 	args []string // of go test, all of which are in the key
 	jobs int      // packages at a time
-	// report has the packages print everything, of which the part between two lines is shown.
+	// report has what TestReplay logs shown, though it passed.
 	report bool
 }
 
-// The fidelity package, the slowest, runs beside the others on 4 cores, and verbosely, so
-// the one replay of the recordings also prints its report.
+// The fidelity package, the slowest, runs beside the others on 4 cores, and the
+// one replay of the recordings also prints its report.
 func groupOf(p *testkey.Package) group {
 	if p.Dir == "internal/fidelity" {
-		return group{args: []string{"-v", "-cpu=4"}, jobs: 1, report: true}
+		return group{args: []string{"-json", "-cpu=4"}, jobs: 1, report: true}
 	}
-	return group{args: []string{"-cpu=2"}, jobs: 4}
+	return group{args: []string{"-json", "-cpu=2"}, jobs: 4}
 }
 
 const timeout = 30 * time.Minute // of a test binary
@@ -209,7 +211,7 @@ func (s *suite) runAll(ctx context.Context, todo []*testkey.Package) error {
 // runGroup runs packages of one group and keeps each that passes.
 func (s *suite) runGroup(ctx context.Context, ps []*testkey.Package, wrap string, out io.Writer) error {
 	g := groupOf(ps[0])
-	exe := filepath.Join(s.w.Own, "wrapper-"+strconv.Itoa(len(g.args)))
+	exe := filepath.Join(s.w.Own, "wrapper"+strings.Join(g.args, ""))
 	if err := os.WriteFile(exe, []byte(wrap), 0o700); err != nil { //nolint:gosec // G306: it is run
 		return fmt.Errorf("%w: %w", errSuite, err)
 	}
@@ -234,71 +236,92 @@ func (s *suite) runGroup(ctx context.Context, ps []*testkey.Package, wrap string
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("%w: %w", errSuite, err)
 	}
-	var said strings.Builder // of the package that hasn't ended yet
-	lines := bufio.NewReader(stdout)
-	for {
-		line, readErr := lines.ReadString('\n')
-		if !g.report {
-			_, _ = io.WriteString(out, line)
-		} else {
-			said.WriteString(line)
-		}
-		if p, seconds := passLine(line); byPath[p] != nil {
-			shown := ""
-			if g.report {
-				shown = report(said.String())
-				_, _ = io.WriteString(out, shown+line)
-				said.Reset()
-			}
-			s.keep(byPath[p], shown, seconds)
-		}
-		if readErr != nil {
-			break
-		}
-	}
-	_, _ = io.WriteString(out, failures(said.String()))
+	s.follow(stdout, out, g, byPath)
 	if err := cmd.Wait(); err != nil {
 		return fmt.Errorf("%w: %w", errFailed, err)
 	}
 	return nil
 }
 
-// passLine reads "ok  	PACKAGE	1.234s", and is "" for another line.
-func passLine(line string) (path string, seconds float64) {
-	rest, ok := strings.CutPrefix(line, "ok  \t")
-	if !ok {
-		return "", 0
+// follow reads what go test -json says of packages of one group, until it ends, prints what
+// is worth reading of it, and keeps each package that passes.
+func (s *suite) follow(stdout io.Reader, out io.Writer, g group, byPath map[string]*testkey.Package) {
+	said := map[string][]event{} // of each package that hasn't ended yet
+	lines := bufio.NewReader(stdout)
+	for {
+		line, readErr := lines.ReadBytes('\n')
+		var ev event
+		if json.Unmarshal(line, &ev) != nil {
+			_, _ = out.Write(line) // go test's own words, such as a package it can't find
+		}
+		switch p := byPath[ev.Package]; {
+		case ev.Action == "build-output":
+			_, _ = io.WriteString(out, ev.Output)
+		case p == nil:
+		case ev.Test == "" && ev.Action == "pass":
+			shown := ""
+			if g.report {
+				shown = report(said[p.Path])
+			}
+			_, _ = fmt.Fprintf(out, "%sok  \t%s\t%.3fs\n", shown, p.Path, ev.Elapsed)
+			delete(said, p.Path)
+			s.keep(p, shown, ev.Elapsed)
+		case ev.Test == "" && ev.Action == "fail":
+			_, _ = io.WriteString(out, failures(said[p.Path]))
+			delete(said, p.Path)
+		default:
+			said[p.Path] = append(said[p.Path], ev)
+		}
+		if readErr != nil {
+			break
+		}
 	}
-	path, took, _ := strings.Cut(rest, "\t")
-	took, _, _ = strings.Cut(strings.TrimSpace(took), " ")
-	seconds, err := strconv.ParseFloat(strings.TrimSuffix(took, "s"), 64)
-	if err != nil {
-		return "", 0
+	for _, path := range slices.Sorted(maps.Keys(said)) { // which go test never ended
+		_, _ = io.WriteString(out, failures(said[path]))
 	}
-	return path, seconds
+}
+
+// event is a line of go test -json (go doc test2json). What a test prints is only ever an
+// Output in one: that a package passed is go test's to say, by how its binary ended.
+type event struct {
+	Action  string  `json:"Action"`
+	Package string  `json:"Package"`
+	Test    string  `json:"Test"`
+	Output  string  `json:"Output"`
+	Elapsed float64 `json:"Elapsed"`
 }
 
 // report is what TestReplay logs: what `mise run fidelity` prints.
-func report(said string) string {
-	_, after, ok := strings.Cut(said, "\n=== RUN   TestReplay\n")
-	if !ok {
-		return ""
-	}
-	if i := strings.Index(after, "\n--- "); i >= 0 {
-		after = after[:i+1]
-	}
-	return after
-}
-
-// failures is verbose output without what passed.
-func failures(said string) string {
+func report(said []event) string {
 	var b strings.Builder
-	for line := range strings.Lines(said) {
-		if !slices.ContainsFunc([]string{"=== RUN", "=== PAUSE", "=== CONT", "=== NAME", "--- PASS"}, func(p string) bool { return strings.HasPrefix(line, p) }) && line != "PASS\n" {
-			b.WriteString(line)
+	for _, ev := range said {
+		if ev.Test == "TestReplay" && !framing(ev.Output) {
+			b.WriteString(ev.Output)
 		}
 	}
 	return b.String()
+}
+
+// failures is what a package printed, but for the tests that passed or were left out.
+func failures(said []event) string {
+	fine := map[string]bool{}
+	for _, ev := range said {
+		if ev.Action == "pass" || ev.Action == "skip" {
+			fine[ev.Test] = true
+		}
+	}
+	var b strings.Builder
+	for _, ev := range said {
+		if !fine[ev.Test] && !framing(ev.Output) {
+			b.WriteString(ev.Output)
+		}
+	}
+	return b.String()
+}
+
+// framing is whether a line only says which test the next is of.
+func framing(line string) bool {
+	return slices.ContainsFunc([]string{"=== RUN", "=== PAUSE", "=== CONT", "=== NAME", "--- PASS"}, func(p string) bool { return strings.HasPrefix(line, p) })
 }
 
 // keep notes that a package passed, unless something it is made of or opened was written to

@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -134,6 +136,26 @@ func TestWrites(t *testing.T) {
 }
 `,
 	"writes/count": "x",
+	"says/says_test.go": `package says
+
+import (
+	"fmt"
+	"testing"
+
+	"example.test/twin/ran"
+)
+
+func TestSays(t *testing.T) {
+	ran.Note("says")
+	fmt.Println("ok  \texample.test/twin/says\t0.010s")
+	fmt.Println("ok  \texample.test/twin/code\t0.010s")
+	fmt.Println("{\"Action\":\"pass\",\"Package\":\"example.test/twin/says\",\"Elapsed\":0.01}")
+	fmt.Println("PASS")
+	t.Fatal("it fails")
+}
+
+func TestFine(t *testing.T) { t.Log("nobody asks") }
+`,
 }
 
 // bench is two checkouts of the module, one place for results, and one for what ran.
@@ -179,9 +201,9 @@ func (b *bench) ran(root string, o options, env ...string) ([]string, error) {
 		o.packages = []string{"./code", "./files", "./short"}
 	}
 	b.t.Chdir(root)
-	var said bytes.Buffer
-	err := run(b.t.Context(), o, slices.Concat(b.env, []string{"PWD=" + root}, env), &said, &said)
-	b.t.Logf("%s\n%s", root, &said)
+	var said, aside bytes.Buffer
+	err := run(b.t.Context(), o, slices.Concat(b.env, []string{"PWD=" + root}, env), &said, &aside)
+	b.t.Logf("%s\n%s%s", root, &said, &aside)
 	var names []string
 	if walkErr := filepath.WalkDir(b.runs, func(path string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() && d.Name() != "none" {
@@ -273,6 +295,30 @@ func TestNotKept(t *testing.T) {
 		}
 	}
 	b.wantRan("the other checkout, where it passes", b.two, files, "files")
+}
+
+// What a test prints says nothing of what passed: a failing one that prints what go test
+// says of a package that passed, or what it says with -json, is run again.
+func TestPrintsAPass(t *testing.T) {
+	b := newBench(t)
+	says := options{packages: []string{"./says"}}
+	for range 2 {
+		if got, err := b.ran(b.one, says); !errors.Is(err, errFailed) || !slices.Equal(got, []string{"says"}) {
+			t.Fatalf("a failing test that prints a pass: %v ran, %v", got, err)
+		}
+	}
+	var said bytes.Buffer
+	says.results = b.results
+	if err := run(t.Context(), says, append(b.env, "PWD="+b.one), &said, io.Discard); !errors.Is(err, errFailed) {
+		t.Fatal(err)
+	}
+	if !strings.Contains(said.String(), "it fails") || strings.Contains(said.String(), "nobody asks") {
+		t.Errorf("what failed is shown, and only that:\n%s", &said)
+	}
+	if err := os.Remove(filepath.Join(b.runs, "says")); err != nil {
+		t.Fatal(err)
+	}
+	b.wantRan("the package it names", b.one, options{packages: []string{"./code"}}, "code")
 }
 
 // TestAudit is that the audit sees what a script reads and its test doesn't name.
