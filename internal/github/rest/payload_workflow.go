@@ -31,11 +31,7 @@ func workflowJobPayload(ctx context.Context, s *service, x *exchange, p webhook.
 	if err != nil {
 		return nil, fmt.Errorf("payload workflow job: %w", err)
 	}
-	o, err := x.workflowJobObj(r, job)
-	if err != nil {
-		return nil, err
-	}
-	return newObj().set("workflow_job", o), nil
+	return newObj().set("workflow_job", x.workflowJobObj(r, job)), nil
 }
 
 // workflowRunPayload is the run as REST has it, and its workflow.

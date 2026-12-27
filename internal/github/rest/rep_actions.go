@@ -92,10 +92,7 @@ func (s *service) workflowRunObj(ctx context.Context, x *exchange, v auth.Viewer
 }
 
 // workflowJobObj is a job, which is a check run with its ID.
-func (x *exchange) workflowJobObj(r orgproj.Repo, j prproj.Job) (*obj, error) {
-	if j.Labels == nil {
-		return nil, x.notImplemented("the labels of a matrix skipped or cancelled before it was expanded, whose jobs run on different ones (A21)")
-	}
+func (x *exchange) workflowJobObj(r orgproj.Repo, j prproj.Job) *obj {
 	var conclusion any
 	if j.Conclusion != "" {
 		conclusion = string(j.Conclusion)
@@ -126,7 +123,7 @@ func (x *exchange) workflowJobObj(r orgproj.Repo, j prproj.Job) (*obj, error) {
 			o.set("runner_group_id", nil)
 		}
 	}
-	return o, nil
+	return o
 }
 
 // jobPage is a job's page, under its run.

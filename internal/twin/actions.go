@@ -9,25 +9,35 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
-// Actions is what the control plane shows of the workflow runs that the twin starts: whether
-// it does, the repositories the harness said something else of, and the runs it couldn't
-// start. It is the log's domains' to say, as it is of the twin and not of GitHub.
-func (t *Twin) Actions() (start bool, repos map[string]bool, runs []prdomain.NotStarted, err error) {
-	err = t.Exclusive(func() error {
+// Actions is what the control plane shows of the workflow runs that the twin starts.
+type Actions struct {
+	// Starts is whether it does, and Repositories those the harness said something else of.
+	Starts       bool
+	Repositories map[string]bool
+	// NotStarted are the runs it couldn't start, and Standing what the harness dismisses of
+	// those to come.
+	NotStarted []prdomain.NotStarted
+	Standing   []prdomain.StandingDismissal
+}
+
+// Actions reads it. It is the log's domains' to say, as it is of the twin and not of GitHub.
+func (t *Twin) Actions() (Actions, error) {
+	var out Actions
+	err := t.Exclusive(func() error {
 		for _, d := range t.held.Domains() {
 			switch d := d.(type) {
 			case *orgdomain.Domain:
-				start, repos = d.RunsSwitch()
+				out.Starts, out.Repositories = d.RunsSwitch()
 			case *prdomain.Domain:
-				runs = d.AllNotStarted()
+				out.NotStarted, out.Standing = d.AllNotStarted(), d.StandingDismissals()
 			}
 		}
 		return nil
 	})
 	if err != nil {
-		return false, nil, nil, fmt.Errorf("workflow runs: %w", err)
+		return Actions{}, fmt.Errorf("workflow runs: %w", err)
 	}
-	return start, repos, runs, nil
+	return out, nil
 }
 
 // RunnerRules are the methods of control.RunnersPath: rules that run GitHub Actions' jobs

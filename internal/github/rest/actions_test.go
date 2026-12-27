@@ -86,6 +86,8 @@ func newActionsWorld(t *testing.T) actionsWorld { //nolint:funlen // one story
 	ran("failed", failed, rawMatrix)
 	apart := []prdomain.PlannedJob{plan[0], plan[2], plan[3]}
 	apart[1].Labels, apart[2].Labels = []string{"ubuntu-latest"}, []string{"macos-latest"}
+	apart[1].MatrixLabels = []string{"${{ matrix.os }}"} // as a file's plan has them
+	apart[2].MatrixLabels = apart[1].MatrixLabels
 	mixed := ran("mixed", ci.PlansJobs(apart...).Run(head, "push"), "build")
 	broken = mixed.Job("build").Steps("compile").Starts()
 	w.Wait(time.Minute)
@@ -168,7 +170,7 @@ func TestActionsBodiesFitDescriptions(t *testing.T) {
 			}
 		}
 		for name := range f.job {
-			if name != "vault/build" && name != "another App's" && name != "mixed/"+rawMatrix {
+			if name != "vault/build" && name != "another App's" {
 				fits(name, "job", f.jobPath(name))
 			}
 		}
@@ -287,6 +289,7 @@ func TestActionsJob(t *testing.T) {
 		{"passed/build", "build", "completed", "success", "[ubuntu-latest]", "1 GitHub Actions 1 0 GitHub Actions", "compile completed success, check completed success"},
 		{"failed/build", "build", "completed", "failure", "[self-hosted linux]", "1 GitHub Actions 1 0 GitHub Actions", "compile completed success, check completed failure"},
 		{"failed/" + rawMatrix, rawMatrix, "completed", "skipped", "[ubuntu-latest]", "<nil> <nil> <nil> <nil>", ""},
+		{"mixed/" + rawMatrix, rawMatrix, "completed", "skipped", "[${{ matrix.os }}]", "<nil> <nil> <nil> <nil>", ""},
 		{"stopped/build", "build", "completed", "cancelled", "[ubuntu-latest]", "<nil> <nil> <nil> <nil>", ""},
 	} {
 		j := f.read(t, f.jobPath(c.job))
@@ -321,10 +324,6 @@ func TestActionsJob(t *testing.T) {
 	queued := f.read(t, f.jobPath("queued/build"))
 	if queued["started_at"] != queued["created_at"] || queued["completed_at"] != nil {
 		t.Errorf("a queued job's times: %v", queued)
-	}
-	r := f.get("", f.jobPath("mixed/"+rawMatrix))
-	if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "(A21)") {
-		t.Errorf("a skipped matrix of several labels: %d %s", r.Status, r.Raw)
 	}
 }
 

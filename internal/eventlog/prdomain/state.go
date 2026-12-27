@@ -84,6 +84,8 @@ type repoState struct {
 	queue []*pull
 	// notStarted are the workflow runs that the twin couldn't start (actions_starts.go).
 	notStarted []NotStarted
+	// standing are the dismissals of those to come, in the order they were told.
+	standing []StandingDismissal
 	// check is the repository's check runs and suites (card 140), nil
 	// until the first.
 	check *checkState
@@ -244,7 +246,7 @@ func New(org *orgdomain.Domain) *Domain {
 	org.OnRepoDeleted(d.repoDeleted)
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
-	org.KnowRunsNotStarted(d.countNotStarted, d.dismissRuns)
+	org.KnowRunsNotStarted(d.checkRunsDismissal, d.dismissRuns)
 	org.OnUnassigned(d.unassigned)
 	org.KnowBranches(d.hasBranch)
 	org.KnowRules(func(repo string) bool {

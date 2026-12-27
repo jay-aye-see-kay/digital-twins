@@ -297,7 +297,7 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 		if len(at.unread) == 0 && countsForChecks(t.event) {
 			n.Checks = workflowplan.Names(w, known())
 		}
-		t.rs.notStarted = append(t.rs.notStarted, n)
+		t.rs.miss(n)
 	}
 	if len(at.unread) > 0 {
 		if whose := at.unread[0].Reason.Whose(); t.mayListen(at.readFile, whose) {
@@ -386,7 +386,7 @@ func planOf(p workflowplan.Plan) Plan {
 	out := make(Plan, len(p.Jobs))
 	for i, j := range p.Jobs {
 		out[i] = PlannedJob{
-			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, Matrix: j.Matrix, Labels: j.Labels, Needs: j.Needs, When: JobWhen(j.When), If: j.If,
+			Key: j.Key, Name: j.Name, MatrixName: j.MatrixName, MatrixLabels: j.MatrixLabels, Matrix: j.Matrix, Labels: j.Labels, Needs: j.Needs, When: JobWhen(j.When), If: j.If,
 			ContinueOnError: j.ContinueOnError, FailFast: j.FailFast, TimeoutMinutes: j.TimeoutMinutes, Permissions: j.Permissions,
 			MaxParallel: j.MaxParallel, Concurrency: groupOf(j.Concurrency),
 		}
@@ -441,7 +441,7 @@ func (*Domain) blocked(ev eventlog.Event, t trigger, path string) {
 	}
 	n := t.missing(ev, path, workflowfile.GitHub, fmt.Sprintf("runs-too-many: GitHub starts %d runs in 10 seconds at most, and this one and those after it are blocked", maxRunsStarted))
 	n.None = true
-	t.rs.notStarted = append(t.rs.notStarted, n)
+	t.rs.miss(n)
 }
 
 // ErrRunStarted is a run told that the twin has started already.
@@ -500,34 +500,4 @@ func (d *Domain) StartedRun(repo, path, event, sha string) (run int64, ok bool) 
 		}
 	}
 	return run, ok
-}
-
-// countNotStarted is how many runs a dismissal is of (orgdomain.KnowRunsNotStarted): those of
-// a repository, of one event if seq isn't 0, and of one workflow if path isn't "".
-func (d *Domain) countNotStarted(repo string, seq int64, path string) int {
-	n := 0
-	if rs := d.current(repo); rs != nil {
-		for _, m := range rs.notStarted {
-			if m.dismissedBy(seq, path) {
-				n++
-			}
-		}
-	}
-	return n
-}
-
-func (n NotStarted) dismissedBy(seq int64, path string) bool {
-	return (seq == 0 || seq == n.Seq) && (path == "" || path == n.Path)
-}
-
-// dismissRuns forgets runs that couldn't be started: those that the harness dismisses, and
-// those of the repositories it turned the switch off for, with repo "". What they held is
-// asked again.
-func (d *Domain) dismissRuns(ev eventlog.Event, repo string, seq int64, path string) {
-	for _, rs := range d.repos {
-		if repo == "" && !d.org.StartsRuns(rs.fullName) || repo != "" && d.current(repo) == rs {
-			rs.notStarted = slices.DeleteFunc(rs.notStarted, func(n NotStarted) bool { return n.dismissedBy(seq, path) })
-		}
-	}
-	d.runQueues(ev)
 }
