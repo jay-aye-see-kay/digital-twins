@@ -80,3 +80,5 @@ The card stays in `ready/` until the last box is ticked: the gate on GitHub's ma
 **The agreement suite**: nothing it selects, samples or skips changed. No mutants were run. **Network**: `gen:specs`, and nothing else.
 
 **Least sure**: that a real clock is what a harness author expects of `buildkite-twin`, where replaying needs a flag; and whether twelve changes are five minutes.
+
+With main and card 345 merged in, `mise run verify`, `mise run gen:check` and `mise run contracts` (267 of 267) exit 0. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed.
