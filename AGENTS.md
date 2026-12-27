@@ -42,7 +42,7 @@ The twin is an **event log plus a SQLite projection**, run as a **deterministic 
 
 **Determinism**
 
-- No `time.Now()`, no global `rand`, no map-order or goroutine-order dependence in the twin. The clock and a seeded random source are passed in. Any run replays exactly from its seed and event log, and the [blobs they name by digest](docs/packages.md#the-blob-store). To go on from a saved log, [say where its clock was](docs/server.md#a-saved-log).
+- No `time.Now()`, no global `rand`, no map-order or goroutine-order dependence in the twin. The clock and a seeded random source are passed in. Any run replays exactly from its seed and event log, and the [blobs they name by digest](docs/packages.md#the-blob-store). A saved log [says where its clock was](docs/server.md#a-saved-log), and a load goes on from there.
 - IDs are deterministic: database IDs, node IDs, and commit SHAs (via fixed commit dates) are stable across runs.
 
 **Writes.** A write endpoint is a command handler: check the caller's permission, validate against the projection, append an event stamped with the clock's now, apply it, answer from the projection ([how](docs/event-log.md#writes)). Seeded and API-created events are the same event.

@@ -2,6 +2,7 @@ package builddomain
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -163,6 +164,14 @@ func (p BuildCreated) refusals(b pipedomain.Buildable, earlier []string) []refus
 	// "started, failing, blocked … whose blocked_state attribute is running"
 	if b.CancelRunning.For(p.Branch) && (slices.Contains(earlier, string(jobs.BuildRunning)) || slices.Contains(earlier, string(jobs.BuildFailing))) {
 		all = append(all, refusal.Own("cancel_running_branch_builds", "an earlier build of the branch would be cancelled, which isn't modelled"))
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.Env)) {
+		if name == "" || strings.Contains(name, "=") { // which no environment can have
+			all = append(all, refusal.Own("env."+name, "no page says what becomes of a variable whose name is empty or has a ="))
+		}
+	}
+	if _, ok := p.MetaData[""]; ok {
+		all = append(all, refusal.Own("meta_data.", "no page says what becomes of meta-data with an empty key"))
 	}
 	_, refusals := PlanSteps(b)
 	return append(all, refusals...)

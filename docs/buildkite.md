@@ -132,7 +132,7 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 
 ### The example world
 
-`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image. **The builds below are as `-clock step` or `manual` shows them**, where the clock starts at the last event, on 2025-06-27 at 09:41. On the command's own clock, the real time, the open ones are long past [their lifetime](#time), and end as they would.
+`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image. **The builds below are as `-clock step` or `manual` shows them**, where the clock starts on 2025-06-27 at 09:41, [as the seed says](server.md#a-saved-log). On 1 July the three under way are cancelled and their agents stop, which on the command's own clock, the real time, is long past: there none is under way, and the others that were open have ended [as they would](#time).
 
 | Who | Token | Can |
 | --- | --- | --- |
@@ -152,7 +152,7 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 
 The agents `linux-1` and `linux-2`, in `default`, and `deploy-1` are connected and have no job.
 
-To add to it, write a chapter and put it last in `Base`, on a later day of June 2025, as in July its open builds [end by themselves](#time): an ID is made from its event's place in the log and its time, so what is there keeps its own. A test holds it to a build in each state there is.
+To add to it, write a chapter and put it last in `Base`, before the end, on a later day of June 2025, as in July its open builds end: an ID is made from its event's place in the log and its time, so what is there keeps its own. A test holds it to a build in each state there is.
 
 ### Who there is
 
@@ -179,7 +179,7 @@ To add to it, write a chapter and put it last in `Base`, on a later day of June 
 | `queue_dispatch_paused`, `queue_dispatch_resumed` | `cluster`, `queue`, `note` | Not twice [B44]. What it does to jobs is [K15](#open-questions)'s |
 | `pipeline_created` | `name`, `slug`, `cluster`, `repository`, `configuration`, options | [Below](#a-pipelines-slug) |
 | `pipeline_updated` | `pipeline`, the same, and `cluster` can be null | What is left out stays. `tags` are replaced and `provider_settings` are put over those it has (believed). An archived one is read-only [B4] |
-| `pipeline_archived`, `pipeline_unarchived`, `pipeline_deleted` | `pipeline` | Archiving or unarchiving twice is refused (believed). A deleted one's name and slug are free again (believed) |
+| `pipeline_archived`, `pipeline_unarchived`, `pipeline_deleted` | `pipeline` | Archiving or unarchiving twice is refused (believed). A deleted one's builds go with it [B69], and its name and slug are free again (believed). Over the API one with a build that isn't over is a 501 (K73); a blocked one is over |
 
 Each has the `organization` too, and names a pipeline by its slug at that point of the log.
 
@@ -274,7 +274,7 @@ A job that waits is `blocked` if a block it waits for isn't opened, or an input 
 - **A block's or an input's** has the fields of the example of an unblocked one [B3], and **a wait's**, which no page shows, its ID, key, type and state. Both have no `web_url`. `unblock_url` is the address to [unblock](#unblocking) it at, on the twin, as the page's sentence has it. The page's example has the job's own page there (believed, K71).
 - **The pipeline in a build** has the fields of the list's example, without its steps.
 - **The lists of builds** are the newest first. `branch` takes `*`, `branch`, `commit` and `state` take `[]`, a part of a second in a time counts, and `state` asks for the build's own state: one that is blocked is `blocked`, not what is shown of it (believed, K36). A state, a time or a flag that can't be is a 501, as no page says. How deep is too deep for the page's 400 isn't given, so it isn't answered.
-- **A build's jobs** have a cursor, in the build's order (believed). Steps that are uploaded between two pages show up in the pages after them, and nothing is shown twice. A state, a `per_page` or a cursor that can't be is a 400, in the twin's words.
+- **A build's jobs** have a cursor, in the order that they were made in, and not in the build's, which `GET …/builds/{n}` has (believed, K72). So a walk meets each job once, with those that an upload puts among them meanwhile. A state, a `per_page` or a cursor that can't be is a 400, in the twin's words.
 - **A build or a job that isn't there** is `No build found` (believed) or `No job found` [B3], a number that isn't one too.
 - **A pipeline's counts**: builds that are `scheduled`, and `running` or `failing`; jobs that are `scheduled`, and `running`. "Jobs waiting for agents" are the scheduled ones again (K34).
 
@@ -648,7 +648,7 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 | A null that no page allows | 501, by its name | (twin, K31) |
 | A field that the twin doesn't model | 501, by its name | (twin) |
 
-- **A 422 has the shape of the operation's page**: for a pipeline, `Validation Failed` with `errors`, each a `field` and a `code` [B4]; for a queue, one message, `Validation failed: Key can't be blank` [B44]. The table takes which from the description's quoted bodies, so a new operation needs nothing.
+- **A 422 has the shape of the operation's page**: for a pipeline, `Validation Failed` with `errors`, each a `field` and a `code` [B4]; for a queue, one message, `Validation failed: Key can't be blank` [B44]. The table takes which from the description's quoted bodies, so a new operation needs nothing. One whose page has no body, such as a rebuild, takes none but `{}` (K74), and a `DELETE`'s isn't looked at.
 - **Every fault is told at once, Buildkite's before the twin's**, and the body's form before what it says.
 - **`Content-Type` isn't looked at**: "The data encoding is assumed to be `application/json`" [B1]. Newer endpoints answer 415 to another (P).
 
@@ -1120,6 +1120,10 @@ In this order, each a slice with a design section of its own first:
 | K69 | Which agent gets a job that is retried, if its queue's affinity and the agents' priorities differ? | P: priority is "the primary factor in job assignment", and a retry goes to "the agent that has most recently finished a job" or, if the queue says so, to "any agent which is different" [B35] | Capture, `agent-token`. A different one first, then priority, then who finished last |
 | K70 | Which addresses take a build's ID where the pages have its number? | P: those of builds and artifacts require the number [B2] [B46], and the jobs' page says neither [B3]. `bk build download` asks for each job's log by the build's ID | Capture, `owner-token`. A job's log alone |
 | K71 | What is a block's `unblock_url`? | P: "the `unblock_url` property points to this endpoint", which is `PUT …/jobs/{job.id}/unblock`; but the example under it is `https://buildkite.com/my-great-org/my-pipeline/builds/1#{job.id}` [B3] | Capture, `owner-token`. The endpoint, by the build's address, as `log_url` |
+| K72 | In which order is `GET …/builds/{number}/jobs`, and does a walk by its cursor meet the jobs of an upload made meanwhile? | P: the page has the cursor and no order [B3] | Capture, `agent-token`. As they were made; it does |
+| K73 | What becomes of a pipeline's builds that aren't over as it is deleted: are they cancelled first, and told of? | P: "Deleting a pipeline deletes all associated builds, job logs, artifacts, and history" [B69], and nothing of one under way | Capture, `owner-token`. A 501 that names the build |
+| K74 | What do rebuild, cancel and the other writes whose page has no body do with one? | P: a rebuild "copies the commit, branch, message, environment variables, and pull request data from the original build" [B2] | Capture, `owner-token`. [As any body](#a-requests-body): a 400, or a 501 by the field's name |
+| K75 | Can the name of a variable or of meta-data be empty, or a variable's have a `=`? | Open: no page says | Capture, `owner-token`. A 501, by name |
 
 ## Sources
 

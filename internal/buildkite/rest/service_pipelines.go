@@ -208,7 +208,21 @@ func (s *service) PipelinesDeletePipeline(ctx context.Context, params oas.Pipeli
 	if err != nil {
 		return err
 	}
-	_, err = s.append(ctx, pipedomain.PipelineDeleted{Organization: exchangeFrom(ctx).token.Organization.Slug, Pipeline: p.Slug})
+	x := exchangeFrom(ctx)
+	gone := pipedomain.PipelineDeleted{Organization: x.token.Organization.Slug, Pipeline: p.Slug}
+	if err := s.stands(ctx, gone); err != nil {
+		return err
+	}
+	// "Deleting a pipeline deletes all associated builds". Of one that isn't over somebody may
+	// wait to hear.
+	underWay, err := s.Read.Builds.UnderWay(ctx, p.ID)
+	if err != nil {
+		return fmt.Errorf("its builds: %w", err)
+	}
+	if len(underWay) > 0 {
+		return x.notImplemented(fmt.Sprintf("build %d of the pipeline isn't over, and no page says whether it is cancelled, or told of, as the pipeline is deleted (K73): cancel it first, and end its jobs", underWay[0]))
+	}
+	_, err = s.append(ctx, gone)
 	return err
 }
 

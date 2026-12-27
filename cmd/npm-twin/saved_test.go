@@ -20,14 +20,15 @@ func TestASavedLogGoesOnFromItsClock(t *testing.T) {
 		s = serveCommand(t, "-seed-file", seed, "-blob-dir", blobs)
 		return s, func() []string {
 			t.Helper()
-			var out []string
-			for _, url := range []string{s.downloads + "/downloads/point/last-day/@acme/web", s.registry + "/-/whoami", s.registry + "/_twin/clock", s.registry + "/_twin/events"} {
+			urls := []string{s.downloads + "/downloads/point/last-day/@acme/web", s.registry + "/-/whoami", s.registry + "/_twin/clock", s.registry + "/_twin/events"}
+			out := make([]string, 0, len(urls))
+			for _, url := range urls {
 				req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
 				if err != nil {
 					t.Fatal(err)
 				}
 				req.Header.Set("Authorization", "Bearer fake-token-ci")
-				resp, err := s.confined().Do(req)
+				resp, err := http.DefaultClient.Do(req)
 				if err != nil {
 					t.Fatal(err)
 				}

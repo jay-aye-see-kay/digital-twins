@@ -57,16 +57,26 @@ type wire struct {
 // told.
 //
 // Where the clock stood isn't in it: SaveWithClock has that too.
-func (l *Log) Save(w io.Writer) error { return l.save(w, false) }
+func (l *Log) Save(w io.Writer) error { return l.save(w, nil) }
 
 // SaveWithClock is Save with a line that says where the clock stands (Stood), for a load
 // to go on from there. It is where that time is among the others: behind the recorded
 // events and before the scheduled ones. It is left out where it says nothing new, as the
 // last line has that very time, and of a log without a clock. A broken log has none either:
 // time may be what broke it, and would again.
-func (l *Log) SaveWithClock(w io.Writer) error { return l.save(w, true) }
+func (l *Log) SaveWithClock(w io.Writer) error {
+	if now, ok := l.now(); ok && l.fatal == nil {
+		return l.save(w, &now)
+	}
+	return l.save(w, nil)
+}
 
-func (l *Log) save(w io.Writer, clock bool) error {
+// SaveStanding is SaveWithClock for a story, which is told without a clock: whoever loads it
+// begins at the time given, and what is told of later is still to come.
+func (l *Log) SaveStanding(w io.Writer, at time.Time) error { return l.save(w, &at) }
+
+// save is Save, with where the clock stands unless that is nil.
+func (l *Log) save(w io.Writer, stands *time.Time) error {
 	var refused []error
 	unknown := false
 	if n := len(l.scheduled); n > 0 {
@@ -78,51 +88,67 @@ func (l *Log) save(w io.Writer, clock bool) error {
 			unknown = true
 		}
 	}
-	write := func(ev Event, mayDrop bool) error {
-		line, err := encodeEvent(ev, mayDrop)
-		if err != nil {
-			return err
-		}
-		if _, err := w.Write(append(line, '\n')); err != nil {
-			return fmt.Errorf("write event %d: %w", ev.Seq, err)
-		}
-		return nil
+	if stands != nil && l.endsAt(*stands) {
+		stands = nil
 	}
-	now, hasClock := l.now()
-	stands := clock && hasClock && l.fatal == nil && !l.endsAt(now)
+	out := saver{w: w, stands: stands}
 	own := l.refused
 	for seq := range int64(len(l.events)) + 1 {
 		if seq > 0 {
-			if err := write(l.events[seq-1], false); err != nil {
+			if err := out.write(l.events[seq-1], false); err != nil {
 				return err
 			}
 		}
 		for ; len(own) > 0 && own[0].After == seq; own = own[1:] {
-			if err := write(own[0].Event, false); err != nil {
+			if err := out.write(own[0].Event, false); err != nil {
 				return err
 			}
 		}
 	}
 	seq := int64(len(l.events))
 	for i, ev := range l.scheduled {
-		if stands && ev.At.After(now) {
-			if err := write(stoodAt(now), false); err != nil {
-				return err
-			}
-			stands = false
-		}
 		if ev.Refused == "" {
 			seq++
 			ev.Seq = seq
 		}
-		if err := write(ev, ev.Refused == "" && (unknown || refused[i] != nil)); err != nil {
+		if err := out.write(ev, ev.Refused == "" && (unknown || refused[i] != nil)); err != nil {
 			return err
 		}
 	}
-	if stands {
-		return write(stoodAt(now), false)
+	return out.stood()
+}
+
+// saver writes the lines of a saved log, in order.
+type saver struct {
+	w      io.Writer
+	stands *time.Time // where the clock stands, until that is written
+}
+
+// write writes an event, and before the first that is later than the clock where that stands.
+func (s *saver) write(ev Event, mayDrop bool) error {
+	if s.stands != nil && ev.At.After(*s.stands) {
+		if err := s.stood(); err != nil {
+			return err
+		}
+	}
+	line, err := encodeEvent(ev, mayDrop)
+	if err != nil {
+		return err
+	}
+	if _, err := s.w.Write(append(line, '\n')); err != nil {
+		return fmt.Errorf("write event %d: %w", ev.Seq, err)
 	}
 	return nil
+}
+
+// stood writes where the clock stands, if that is still to be written.
+func (s *saver) stood() error {
+	if s.stands == nil {
+		return nil
+	}
+	at := *s.stands
+	s.stands = nil
+	return s.write(Event{At: at, Actor: HarnessActor, Payload: clockStood{}}, false)
 }
 
 // clockStood is the payload of the line that says where the clock stood. It is no event: no
@@ -133,10 +159,6 @@ const clockStoodType Type = "clock_stood"
 
 // EventType implements Payload.
 func (clockStood) EventType() Type { return clockStoodType }
-
-func stoodAt(now time.Time) Event {
-	return Event{At: now, Actor: HarnessActor, Payload: clockStood{}}
-}
 
 // Stood is the time that a line of a saved log says the clock stood at (SaveWithClock), and
 // whether it is that line, which an event's isn't. It is for who makes the clock that the

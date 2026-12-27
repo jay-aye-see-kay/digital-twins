@@ -398,7 +398,7 @@ It gives each day to the version `latest` was on at its end, a run for each stre
 | `range` has every day, those with nothing as 0, and those before the package was | O065, O067: `semver` was four years old, so the zeros there are of days that weren't counted. A package's own first days are believed |
 | `point`: `downloads`, `start`, `end`, `package`. `range`: `start`, `end`, `package`, and `downloads` as a list of `{"downloads","day"}`. `start` and `end` are what was used, not what was asked | O059, O063, O068 |
 | With no package, the total of every package the twin has, restricted ones too, and no `package` | The shape [R1], O064; the total (twin) |
-| Several names with commas: a map in the order they were asked for, `null` for one that isn't there. One that is asked for twice is there once (believed) | [R1], O073, O074 |
+| Several names with commas: a map in the order they were asked for, `null` for one that isn't there. One that is asked for twice is there once (believed). A name that is empty, as after a comma too many, is a 501 (Q45) | [R1], O073, O074 |
 | Of several, a scoped one is a 400, and so are 129 names or 366 days. The days are those left once the end and the start are cut (believed), and there is no cut to 18 months | [R1], O075, O084, O085 |
 | Which of several faults is told: the period's, then a scope, then too many names, then too many days, then a package that isn't there | Believed |
 | By version: `{"package","downloads":{"<version>":n}}`, for `last-week` alone, whose names are in the order of their bytes | [R1], O086 to O088. That a version nobody downloaded is left out is believed (Q9) |
@@ -832,6 +832,7 @@ Until a question is settled, the last column holds.
 | Q42 | Is a package that was published today a 404 to the downloads API, until it has a count? | 0 in 2018 [W2]. By version, one that nobody has is no 404 (O089), so that table at least knows nothing of packages | It is there, with 0 |
 | Q43 | What does the downloads API say of a restricted package, and of one to who may read it? | It has `Authorization` among the headers it allows (O059), and no page has a word of a token | A 404, as one that isn't there, to everybody |
 | Q44 | What does an `OPTIONS` answer, on each origin? The downloads API's answers name the methods and headers it allows (O059), `If-None-Match` and `Authorization` among them, and the registry's the origin alone (O002) | Open | A 501 |
+| Q45 | What does a list of packages with an empty name, `web,`, answer? | O073 has `null` for a name that is no package's | A 501 that says so |
 
 ## Sources
 

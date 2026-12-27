@@ -130,7 +130,11 @@ func (x *exchange) body(v any, fields reading) error {
 			}
 		}
 	}
-	faults = append(faults, bodies[x.op.id].shape.check("", object)...)
+	takes := bodies[x.op.id].shape
+	if takes.kind == "" { // no page has a body for it, so there is no field it could have
+		takes.kind = kindObject
+	}
+	faults = append(faults, takes.check("", object)...)
 	for i := range faults {
 		if fields.closed && faults[i].Words == wordsNoField {
 			faults[i] = fault{Field: faults[i].Field, Words: wordsUnknown}
@@ -149,6 +153,15 @@ func (x *exchange) body(v any, fields reading) error {
 		return fmt.Errorf("%w: %s: %w", ErrBody, x.op.id, err)
 	}
 	return nil
+}
+
+// noBody refuses what is in the body of an operation whose page has none, but for a DELETE's,
+// in which HTTP itself sees no meaning.
+func (x *exchange) noBody() error {
+	if _, takes := bodies[x.op.id]; takes || x.op.method == http.MethodDelete {
+		return nil
+	}
+	return x.body(&struct{}{}, reading{})
 }
 
 // remove takes a field out of a body, if it is there: a.b is b in the object a.

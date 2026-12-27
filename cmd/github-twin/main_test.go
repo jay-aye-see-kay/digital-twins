@@ -409,21 +409,14 @@ func TestASavedLogGoesOnFromItsClock(t *testing.T) { //nolint:funlen // three tw
 	at(first)
 	first(http.MethodPost, "/_twin/clock", `{"advance":"3h"}`)
 	first(http.MethodPost, "/_twin/events", `{"actor":"alice","at":"2027-01-01T00:00:00Z","type":"issue_comment_posted","payload":{"repo":"acme/api","number":3,"body":"later"}}`)
-	saved := filepath.Join(t.TempDir(), "saved.jsonl")
-	if err := os.WriteFile(saved, []byte(first(http.MethodGet, "/_twin/events", "")), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	without := filepath.Join(t.TempDir(), "without.jsonl")
-	raw, err := os.ReadFile(saved)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(without, []byte(controltest.Events(string(raw))), 0o600); err != nil {
+	log := first(http.MethodGet, "/_twin/events", "")
+	saved, without := filepath.Join(t.TempDir(), "saved.jsonl"), filepath.Join(t.TempDir(), "without.jsonl")
+	if err := errors.Join(os.WriteFile(saved, []byte(log), 0o600), os.WriteFile(without, []byte(controltest.Events(log)), 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	const later = "2027-01-01T00:00:00Z"
 	alone, told, ended := serve("-seed-file", saved), serve("-seed-file", saved, "-clock-start", later), serve("-seed-file", without)
-	if got := alone(http.MethodGet, "/_twin/events", ""); got != string(raw) {
+	if got := alone(http.MethodGet, "/_twin/events", ""); got != log {
 		t.Error("the log saves as another")
 	}
 	if got, want := at(alone), at(first); got != want {

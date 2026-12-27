@@ -12,7 +12,7 @@
 | `-addr` | `GITHUB_TWIN_ADDR` | `127.0.0.1:8080` | Listen address. The control plane has no authentication, so keep it on loopback unless the network is the test's own |
 | `-seed-file` | `GITHUB_TWIN_SEED_FILE` | none | JSONL events loaded at startup, all or nothing: a bad line fails startup with its line number. A seed whose first line is `{"extends":"<file>"}` is loaded after that file's events, found relative to its own ([how a story file is read](base-world.md#how-a-story-file-is-read)) |
 | `-clock` | `GITHUB_TWIN_CLOCK` | `step` | `step` (moves on per recorded event), `manual` (the harness moves it), or `wall` (real time, for an agent using the twin interactively) |
-| `-clock-start` | `GITHUB_TWIN_CLOCK_START` | the last event in the seed, else `2026-01-01T00:00:00Z` | Start of a step or manual clock. For [a saved log](#a-saved-log), the `now` of the twin that saved it. A wall clock ignores it. Start earlier than the seed's end to have its later events scheduled |
+| `-clock-start` | `GITHUB_TWIN_CLOCK_START` | where [a saved log](#a-saved-log) says its clock was, else the last event in the seed, else `2026-01-01T00:00:00Z` | Start of a step or manual clock. A wall clock ignores it. Start earlier than the seed's end to have its later events scheduled |
 | `-clock-step` | `GITHUB_TWIN_CLOCK_STEP` | `1s` | Step per recorded event, `0s` for same-second ties |
 | `-api-url` | `GITHUB_TWIN_API_URL` | the origin each request reached; in a webhook's payload, the address listened on | Origin API URLs in REST bodies and `Link` headers are rooted at, such as `http://twin:8080`, for a twin behind a proxy that rewrites the host ([REST organisation domain](rest-organisation.md#decisions)) |
 | `-random-seed` | `GITHUB_TWIN_RANDOM_SEED` | `1` | Seed of the random source, printed at startup. A twin of the same log and seed mints the same tokens next ([how](event-log.md#clock-and-randomness)) |
@@ -23,22 +23,22 @@
 | `-container-url`, `-npm-url` | `GITHUB_TWIN_CONTAINER_URL`, `GITHUB_TWIN_NPM_URL` | the origin each request reached | Origin that what a registry's client follows is rooted at, such as `https://ghcr.io`: the container registry's is in the `realm` of its [challenge](packages.md#signing-in) and in a [blob's redirect](packages.md#where-blobs-come-from), and in the `Location` a [push](packages.md#pushing) goes on at. Nothing follows npm's yet |
 | `-registry-tls-cert`, `-registry-tls-key` | `GITHUB_TWIN_REGISTRY_TLS_CERT`, `GITHUB_TWIN_REGISTRY_TLS_KEY` | none: plain HTTP | PEM files of the certificate and key both registries serve HTTPS with. Both or neither. The twin [never makes one](packages.md#reaching-it) |
 
-A flag beats the environment, which beats the default. Nothing reads the wall clock except `-clock wall`, which is [`buildkite-twin`'s default](buildkite.md#rate-limits): the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. [A saved log](#a-saved-log) replays what was recorded, and doesn't know where its twin's clock was. The binary is `github-twin` (`cmd/github-twin`), named for the service, as `buildkite-twin` and `npm-twin` are.
+A flag beats the environment, which beats the default. Nothing reads the wall clock except `-clock wall`, which is [`buildkite-twin`'s default](buildkite.md#rate-limits): the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. [A saved log](#a-saved-log) replays what was recorded, from where its twin's clock was. The binary is `github-twin` (`cmd/github-twin`), named for the service, as `buildkite-twin` and `npm-twin` are.
 
 ### A saved log
 
-`GET /_twin/events` is every event, and [always loads](event-log.md#decisions) to the same world. **It doesn't say where the clock was.** Loaded alone, a step or manual clock starts at the last line's time, so:
-
-- the next write is stamped a step earlier than it would have been, and a clock that was moved on is back: what had expired by it alone, as a token, isn't expired;
-- **an event that was scheduled has happened**, as its line is the last.
-
-To go on where the twin was, start there:
+`GET /_twin/events` is every event, and [always loads](event-log.md#decisions) to the same world, which goes on from where the clock was:
 
 ```sh
 curl -s localhost:8080/_twin/events > saved.jsonl
-now=$(curl -s localhost:8080/_twin/status | jq -r .now)
-github-twin -seed-file saved.jsonl -clock-start "$now"
+github-twin -seed-file saved.jsonl
 ```
+
+**A line says where that is**, behind what has happened and before what is scheduled: `{"seq":0,"at":"2026-04-13T08:00:28Z","actor":"twin","type":"clock_stood","payload":{}}`. It is no event, and is left out if the last line has that very time.
+
+- **`-clock-start` beats it**, and a wall clock takes no notice of it. On either, what was scheduled for before then has happened.
+- **To put events behind a saved log**, take the line out, or what is dated after it waits for the clock. `POST /_twin/events` refuses it, by name, as it does a `seq`. For the number of the last event, ask `GET /_twin/status`: the last line may be this one.
+- **A log without it**, a seed or one that v0.0.8 saved, starts at its last line's time, and so with everything in it done. So does one of a [broken](#a-twin-that-is-broken) twin, as time may be what broke it.
 
 The two twins then answer alike and save the same bytes (`TestASavedLogGoesOnFromItsClock`), every twin's: the flags are the same, but that `buildkite-twin` has to be told `-clock step` too, as its own clock is the real time. New tokens are none that the log has. What only requests move isn't in a log: the [rate-limit budgets](rate-limits.md) spent, how often a [fault rule](faults.md) matched, and a container upload that isn't finished.
 
@@ -346,8 +346,8 @@ A write handler gets the viewer and the reader as a read does, plus `Twin.Writer
 | Endpoint |  |
 | --- | --- |
 | `GET /_twin/status` | `seq` (the last event recorded), `now`, `clock`, `pending` (how many events are scheduled) and `next_due` (when the first of them, or a [deadline](event-log.md#a-deadline), comes), `dropped` (count), `random_seed`, `broken` (null, or [why](#a-twin-that-is-broken)), and `refused_own` (count: more than 0 is [a fault of the twin's](#an-event-of-its-own-that-it-refuses)) |
-| `GET /_twin/events` | Every event, recorded then scheduled, as JSONL: a seed that rebuilds this twin, and [always loads](event-log.md#decisions), [but for where its clock is](#a-saved-log). A scheduled event that something has since made invalid has `"may_drop":true`. A [broken](#a-twin-that-is-broken) twin gives its events as they were before what broke it |
-| `POST /_twin/events` | Append JSONL events (blank lines skipped). A line is a saved-log line with `at` optional, so the clock stamps it, and `seq`, `may_drop` and `refused` absent. Each goes through `Log.Append`, so a future `at` is scheduled: it is refused only for what is wrong with itself, not for another scheduled event |
+| `GET /_twin/events` | Every event, recorded then scheduled, as JSONL: a seed that rebuilds this twin, and [always loads](event-log.md#decisions), and goes on [where its clock was](#a-saved-log). A scheduled event that something has since made invalid has `"may_drop":true`. A [broken](#a-twin-that-is-broken) twin gives its events as they were before what broke it |
+| `POST /_twin/events` | Append JSONL events (blank lines skipped). A line is a saved-log line with `at` optional, so the clock stamps it, and `seq`, `may_drop` and `refused` absent, and none is [where a clock stood](#a-saved-log). Each goes through `Log.Append`, so a future `at` is scheduled: it is refused only for what is wrong with itself, not for another scheduled event |
 | `GET /_twin/clock` | `{"now", "mode", "step_seconds"}` |
 | `POST /_twin/clock` | `{"set": "<RFC 3339>"}` or `{"advance": "<duration>"}`, whole seconds, up to the year 9999; releases what became due and returns it in `dropped` if any were refused |
 | `GET /_twin/dropped` | `dropped`: scheduled events refused when their time came, with the reason. `refused_own`: [events the twin made itself and refused](#an-event-of-its-own-that-it-refuses), each with why, and `after`, the last event before it |

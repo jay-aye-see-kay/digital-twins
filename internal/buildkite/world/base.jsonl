@@ -346,3 +346,9 @@
 {"seq":346,"at":"2025-06-27T09:40:05Z","actor":"agent:acme/deploy-1","type":"job_started","payload":{"organization":"acme","pipeline":"shop","build":17,"job":3}}
 {"seq":347,"at":"2025-06-27T09:41:36Z","actor":"agent:acme/deploy-1","type":"job_log_written","payload":{"organization":"acme","pipeline":"shop","build":17,"job":3,"log":"pushed shop:latest\n"}}
 {"seq":348,"at":"2025-06-27T09:41:37Z","actor":"agent:acme/deploy-1","type":"job_finished","payload":{"organization":"acme","pipeline":"shop","build":17,"job":3,"exit_status":0}}
+{"seq":0,"at":"2025-06-27T09:41:37Z","actor":"twin","type":"clock_stood","payload":{}}
+{"seq":349,"at":"2025-07-01T09:00:00Z","actor":"alice@acme.test","type":"build_canceled","payload":{"organization":"acme","pipeline":"api","build":4}}
+{"seq":350,"at":"2025-07-01T09:00:01Z","actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":4,"job":1,"exit_status":143}}
+{"seq":351,"at":"2025-07-01T09:00:02Z","actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":5,"job":0,"exit_status":143}}
+{"seq":352,"at":"2025-07-01T09:00:03Z","actor":"alice@acme.test","type":"build_canceled","payload":{"organization":"acme","pipeline":"api","build":6}}
+{"seq":353,"at":"2025-07-01T09:00:04Z","actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":6,"job":0,"exit_status":143}}

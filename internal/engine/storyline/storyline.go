@@ -29,6 +29,7 @@ type Line struct {
 	log    *eventlog.Log
 	cursor time.Time
 	step   time.Duration
+	stands *time.Time // where a twin of the story begins, nil for its end
 	err    error
 }
 
@@ -117,6 +118,17 @@ func (l *Line) Step(d time.Duration) {
 	l.step = d
 }
 
+// Stand has a twin of the story begin at its last event so far. What is told after it is
+// still to come there, and has happened for a twin whose clock is later.
+func (l *Line) Stand() {
+	events := l.Events()
+	if len(events) == 0 {
+		l.Failf("Stand: nothing has happened")
+		return
+	}
+	l.stands = &events[len(events)-1].At
+}
+
 // Events are those told so far, in a story that has failed too.
 func (l *Line) Events() []eventlog.Event {
 	if l.log == nil {
@@ -139,7 +151,11 @@ func (l *Line) Save(out io.Writer) error {
 	if l.err != nil {
 		return l.err
 	}
-	if err := l.log.Save(out); err != nil {
+	save := l.log.Save
+	if l.stands != nil {
+		save = func(w io.Writer) error { return l.log.SaveStanding(w, *l.stands) }
+	}
+	if err := save(out); err != nil {
 		return fmt.Errorf("save story: %w", err)
 	}
 	return nil

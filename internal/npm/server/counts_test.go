@@ -211,20 +211,20 @@ func TestWhatIsAskedOf(t *testing.T) {
 	const day, days = "2026-12-25", `{"downloads":3,"day":"2026-12-24"},{"downloads":4,"day":"2026-12-25"}`
 	missing := func(name string) string { return `{"error":"package ` + name + ` not found"}` }
 	for path, want := range map[string]string{
-		"/downloads/point/last-day/@acme/web":            point(10, day, day, "@acme/web"),
-		"/downloads/point/last-day/@acme%2fweb":          point(10, day, day, "@acme/web"),
-		"/downloads/point/last-day/web/":                 point(4, day, day, "web"),
-		"/downloads/range/2026-12-24:2026-12-25/web":     `{"start":"2026-12-24","end":"2026-12-25","package":"web","downloads":[` + days + `]}`,
-		"/downloads/point/last-day":                      `{"downloads":114,"start":"2026-12-25","end":"2026-12-25"}`,
-		"/downloads/range/2026-12-24:2026-12-25":         `{"start":"2026-12-24","end":"2026-12-25","downloads":[{"downloads":3,"day":"2026-12-24"},{"downloads":114,"day":"2026-12-25"}]}`,
-		"/downloads/point/last-week/new":                 point(0, "2026-12-19", day, "new"), // days before it was
-		"/downloads/point/last-day/web,nothing,web,Web,": `{"web":{"downloads":4,"package":"web","start":"2026-12-25","end":"2026-12-25"},"nothing":null,"Web":null,"":null}`,
-		"/downloads/range/2026-12-24:2026-12-25/no,web":  `{"no":null,"web":{"downloads":[` + days + `],"package":"web","start":"2026-12-24","end":"2026-12-25"}}`,
-		"/versions/web/last-week":                        `{"package":"web","downloads":{"1.0.0":7}}`,
-		"/versions/@acme%2fweb/last-week":                `{"package":"@acme/web","downloads":{"1.0.0":10}}`,
-		"/versions/new/last-week":                        `{"package":"new","downloads":{}}`,
-		"/versions/nothing/last-week":                    `{"package":"nothing","downloads":{}}`,
-		"/versions/@acme%2fclosed/last-week":             `{"package":"@acme/closed","downloads":{}}`,
+		"/downloads/point/last-day/@acme/web":           point(10, day, day, "@acme/web"),
+		"/downloads/point/last-day/@acme%2fweb":         point(10, day, day, "@acme/web"),
+		"/downloads/point/last-day/web/":                point(4, day, day, "web"),
+		"/downloads/range/2026-12-24:2026-12-25/web":    `{"start":"2026-12-24","end":"2026-12-25","package":"web","downloads":[` + days + `]}`,
+		"/downloads/point/last-day":                     `{"downloads":114,"start":"2026-12-25","end":"2026-12-25"}`,
+		"/downloads/range/2026-12-24:2026-12-25":        `{"start":"2026-12-24","end":"2026-12-25","downloads":[{"downloads":3,"day":"2026-12-24"},{"downloads":114,"day":"2026-12-25"}]}`,
+		"/downloads/point/last-week/new":                point(0, "2026-12-19", day, "new"), // days before it was
+		"/downloads/point/last-day/web,nothing,web,Web": `{"web":{"downloads":4,"package":"web","start":"2026-12-25","end":"2026-12-25"},"nothing":null,"Web":null}`,
+		"/downloads/range/2026-12-24:2026-12-25/no,web": `{"no":null,"web":{"downloads":[` + days + `],"package":"web","start":"2026-12-24","end":"2026-12-25"}}`,
+		"/versions/web/last-week":                       `{"package":"web","downloads":{"1.0.0":7}}`,
+		"/versions/@acme%2fweb/last-week":               `{"package":"@acme/web","downloads":{"1.0.0":10}}`,
+		"/versions/new/last-week":                       `{"package":"new","downloads":{}}`,
+		"/versions/nothing/last-week":                   `{"package":"nothing","downloads":{}}`,
+		"/versions/@acme%2fclosed/last-week":            `{"package":"@acme/closed","downloads":{}}`,
 	} {
 		f.counts(path, http.StatusOK, want)
 	}
@@ -233,6 +233,13 @@ func TestWhatIsAskedOf(t *testing.T) {
 		"/downloads/point/last-day/Web": "Web", "/downloads/range/last-year/@acme/closed": "@acme/closed", "/downloads/point/last-day/@acme%2fclosed": "@acme/closed",
 	} {
 		f.counts(path, http.StatusNotFound, missing(name))
+	}
+	for _, names := range []string{"web,", ",web", "web,,new", ","} { // a comma too many
+		for _, path := range []string{"/downloads/point/last-day/", "/downloads/range/last-day/"} {
+			if got := f.count(path + names); got.status != http.StatusNotImplemented || !strings.Contains(got.raw, "an empty name") {
+				t.Errorf("%s%s: %d %s", path, names, got.status, got.raw)
+			}
+		}
 	}
 	// It asks nobody who they are: not even who may read a package sees its counts.
 	f.want("by its owner", f.via(http.DefaultClient, http.MethodGet, f.downloads+"/downloads/point/last-day/@acme%2fclosed", "Bearer ann-session", ""), http.StatusNotFound, missing("@acme/closed"))
