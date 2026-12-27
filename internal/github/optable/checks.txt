@@ -12,8 +12,8 @@
 # creating a commit status under commit statuses at write, and the two reads at
 # read. No capture has an installation token (card 147).
 repos/create-commit-status         | repo, repo:status | - | statuses=write | allowed | status_posted
-repos/list-commit-statuses-for-ref | repo, repo:status | - | statuses=read
-repos/get-combined-status-for-ref  | repo, repo:status | - | statuses=read
+repos/list-commit-statuses-for-ref | repo, repo:status | - | statuses=read or public
+repos/get-combined-status-for-ref  | repo, repo:status | - | statuses=read or public
 
 # Check runs (card 140, docs/checks.md)
 # Scopes: App-only writes; the descriptions document repo for classic tokens on
@@ -23,12 +23,12 @@ repos/get-combined-status-for-ref  | repo, repo:status | - | statuses=read
 # Card 141: existing-suite 200 is a read, not another creation.
 checks/create                 | ""   | - | checks=write         | allowed | check_run_created
 checks/update                 | ""   | - | checks=write         | allowed | check_run_updated
-checks/get                    | repo | - | checks=read
-checks/list-for-ref           | repo | - | checks=read
-checks/list-for-suite         | repo | - | checks=read
-checks/list-annotations       | repo | - | checks=read
-checks/get-suite              | repo | - | checks=read
-checks/list-suites-for-ref    | repo | - | checks=read
+checks/get                    | repo | - | checks=read or public
+checks/list-for-ref           | repo | - | checks=read or public
+checks/list-for-suite         | repo | - | checks=read or public
+checks/list-annotations       | repo | - | checks=read or public
+checks/get-suite              | repo | - | checks=read or public
+checks/list-suites-for-ref    | repo | - | checks=read or public
 checks/create-suite           | ""   | - | checks=write         | allowed | check_suite_created
 checks/rerequest-suite        | ""   | - | checks=write         | allowed | check_suite_rerequested
 checks/rerequest-run          | ""   | - | checks=write         | allowed | check_run_rerequested

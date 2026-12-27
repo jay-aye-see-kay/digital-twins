@@ -5,19 +5,19 @@
 #   Mutation:   Mutation.name | events it appends
 
 # Pull requests (docs/rest-pull-requests.md)
-pulls/list                                     | ""   | =    | pull_requests=read
-pulls/get                                      | repo | =    | pull_requests=read; contents=read
-pulls/list-files                               | ""   | -    | pull_requests=read
-pulls/list-commits                             | ""   | -    | pull_requests=read
-pulls/check-if-merged                          | ""   | =    | pull_requests=read
-pulls/list-requested-reviewers                 | ""   | -    | pull_requests=read
-pulls/list-reviews                             | ""   | -    | pull_requests=read
-pulls/get-review                               | ""   | =    | pull_requests=read
-pulls/list-comments-for-review                 | ""   | -    | pull_requests=read
-pulls/list-review-comments                     | ""   | -    | pull_requests=read
-pulls/list-review-comments-for-repo            | ""   | -    | pull_requests=read
-pulls/get-review-comment                       | ""   | repo | pull_requests=read
-reactions/list-for-pull-request-review-comment | ""   | -    | pull_requests=read
+pulls/list                                     | ""   | =    | pull_requests=read or public
+pulls/get                                      | repo | =    | pull_requests=read; contents=read or public
+pulls/list-files                               | ""   | -    | pull_requests=read or public
+pulls/list-commits                             | ""   | -    | pull_requests=read or public
+pulls/check-if-merged                          | ""   | =    | pull_requests=read or public
+pulls/list-requested-reviewers                 | ""   | -    | pull_requests=read or public
+pulls/list-reviews                             | ""   | -    | pull_requests=read or public
+pulls/get-review                               | ""   | =    | pull_requests=read or public
+pulls/list-comments-for-review                 | ""   | -    | pull_requests=read or public
+pulls/list-review-comments                     | ""   | -    | pull_requests=read or public
+pulls/list-review-comments-for-repo            | ""   | -    | pull_requests=read or public
+pulls/get-review-comment                       | ""   | repo | pull_requests=read or public
+reactions/list-for-pull-request-review-comment | ""   | -    | pull_requests=read or public
 
 # Pulled forward from milestone 4 with the reactions in issues.txt (card 096):
 # the same writes on a review comment, which share their event types

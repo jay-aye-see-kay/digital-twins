@@ -93,10 +93,10 @@ func (f checkSuiteWriteFixture) checkLists(c *client) {
 		got := restCheckSuitesForRef(c, anon, world.RepoAPI+"@"+tc.ref, variant{rest: tc.query})
 		wantSuiteSubjects(c.t, tc.ref+"?"+tc.query, got, tc.want...)
 	}
-	// The reader App is installed on the repo, but lacks checks:read.
+	// The reader App lacks checks:read, which a public repository doesn't ask for.
 	readerApp := viewerNamed(world.AppBot)
-	if got := restCheckSuite(c, readerApp, f.suite, variant{}); got.outcome != forbidden {
-		c.t.Errorf("reader App without checks:read: %s, want forbidden", got.outcome)
+	if got := restCheckSuite(c, readerApp, f.suite, variant{}); got.outcome != answered {
+		c.t.Errorf("reader App without checks:read, a public repository's: %s, want answered", got.outcome)
 	}
 }
 

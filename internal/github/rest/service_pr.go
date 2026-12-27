@@ -643,10 +643,10 @@ const msgIntegration = "Resource not accessible by integration"
 // (optable); with pull_requests alone a token reads a pull request's comments
 // but not a plain issue's, which is a 403, and the repository's list leaves
 // them out (believed, from GitHub's docs on the two permissions: no capture
-// has an installation token reading issues).
+// has an installation token reading issues). A public repository's are read without any.
 func plainIssuesHidden(ctx context.Context) bool {
 	g := auth.CredentialFrom(ctx).Installation
-	return g != nil && g.Permissions["issues"] == ""
+	return g != nil && g.Permissions["issues"] == "" && !exchangeFrom(ctx).publicly
 }
 
 // issueCommentIn finds an issue comment of the path's repository: one in

@@ -36,7 +36,7 @@ func TestColumns(t *testing.T) {
 		t.Fatal(err)
 	}
 	table, err := parse(fstest.MapFS{
-		"a.txt": {Data: []byte(`x/get  | "" | - | pull_requests=read; administration=write,contents=read` + "\n" + `x/same | a, b | = | permissionless`)},
+		"a.txt": {Data: []byte(`x/get  | "" | - | pull_requests=read; administration=write,contents=read or public` + "\n" + `x/same | a, b | = | permissionless`)},
 		"b.txt": {Data: []byte(`x/jwt  | (none) | - | jwt | own | token_issued` + "\n" + `x/empty | a | "" | permissionless`)},
 	})
 	if err != nil {
@@ -48,6 +48,9 @@ func TestColumns(t *testing.T) {
 	}
 	if sets := get.Permissions.Sets; len(sets) != 2 || sets[0]["pull_requests"] != "read" || len(sets[1]) != 2 || sets[1]["administration"] != "write" {
 		t.Errorf("permission sets: %v", sets)
+	}
+	if !get.Permissions.Public || get.Permissions.Header != "pull_requests=read; administration=write,contents=read" || same.Permissions.Public {
+		t.Errorf("or public: %+v, %+v", get.Permissions, same.Permissions)
 	}
 	if same.Scopes.Value != "a, b" || same.Scopes.NotFound == nil || *same.Scopes.NotFound != "a, b" {
 		t.Errorf("=: %+v", same.Scopes)
@@ -82,6 +85,7 @@ func TestBadRows(t *testing.T) {
 		{"an unknown event type", strings.Replace(write, "repo_deleted", "repo_vanished", 1), `repos/delete: no domain has the event type "repo_vanished"`},
 		{"a mutation's unknown event type", "Mutation.x | repo_vanished", `Mutation.x: no domain has the event type "repo_vanished"`},
 		{"a write without an App policy or events", `repos/delete | delete_repo | repo | administration=write`, "repos/delete: a write (DELETE) must say"},
+		{"a write that is public", strings.Replace(write, "administration=write", "administration=write or public", 1), "repos/delete: a write (DELETE) needs its permission"},
 		{"a write without events", `repos/delete | delete_repo | repo | administration=write | allowed`, "repos/delete: 5 columns"},
 		{"a write with empty events", `repos/delete | delete_repo | repo | administration=write | allowed | `, "repos/delete: an empty cell"},
 		{"a write with an unknown App policy", strings.Replace(write, "allowed", "maybe", 1), `repos/delete: "maybe" isn't how a write treats an App`},

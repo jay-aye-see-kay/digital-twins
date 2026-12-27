@@ -225,7 +225,7 @@ func (r *Resolver) queueEventNode(ctx context.Context, kind ids.Kind, id string)
 	if err != nil {
 		return nil, malformedNode(err, id)
 	}
-	if err := requireInstallationPermissions(ctx, needPulls); err != nil {
+	if err := r.requirePermissions(ctx, repoID, needPulls); err != nil {
 		return nil, err
 	}
 	v := viewerOf(ctx)

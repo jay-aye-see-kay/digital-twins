@@ -131,6 +131,10 @@ func TestFieldsAskWhatRESTAsks(t *testing.T) {
 		if !implies(all[name], row.Permissions.Sets) && c.reason == "" {
 			t.Errorf("%s asks for %v, and %s for %s", name, all[name], c.op, row.Permissions.Header)
 		}
+		// A user's issues are of no one repository, which gate.ofPublic never says is public.
+		if asks := all[name]; asks != nil && readPublicly(asks) != row.Permissions.Public && c.reason == "" && c.op != "issues/list" {
+			t.Errorf("%s asks for %v and may be read of a public repository without: %t; %s: %t", name, asks, readPublicly(asks), c.op, row.Permissions.Public)
+		}
 	}
 	for _, c := range lines {
 		if !c.used {

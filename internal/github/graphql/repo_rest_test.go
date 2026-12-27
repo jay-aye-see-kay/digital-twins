@@ -215,7 +215,7 @@ func TestRepositoryFieldsAsAnApp(t *testing.T) {
 {"actor":"twin","type":"token_issued","payload":{"token":"filer-token","login":"filer[bot]"}}`)
 	for _, field := range []string{"assignableUsers(first: 1)", "mentionableUsers(first: 1)", "suggestedActors(first: 1, capabilities: [CAN_BE_ASSIGNED])"} {
 		name, _, _ := strings.Cut(field, "(")
-		f.ask("token:meta-token", `{ repository(owner: "acme", name: "api") { `+field+` { totalCount } } }`).
+		f.ask("token:meta-token", `{ repository(owner: "acme", name: "ops") { `+field+` { totalCount } } }`).
 			wantError(t, "FORBIDDEN", `["repository","`+name+`"]`, "Resource not accessible by integration")
 	}
 	const q = `{ repository(owner: "acme", name: "api") { viewerCanCreateIssues viewerDefaultCommitEmail viewerPossibleCommitEmails viewerDefaultMergeMethod assignableUsers(first: 1) { totalCount } } }`

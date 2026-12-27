@@ -10,5 +10,6 @@ Split from card [081](../done/081-apps.md), which modelled App authentication fr
 - **The token reading:** `X-Accepted-GitHub-Permissions` on each milestone 1 read (the twin's operations table is from GitHub's permissions page), what `allows_permissionless_access` looks like, and the token's `/user/...` 403s.
 - **`GET /users/ghtwin-app-reader[bot]`** and GraphQL `node(id:)` of the App (`A_` ID) and its `App` fields, as the bot and as the owner.
 - **The App's registration time** (`GET /app`'s `created_at`): the lab tells it a minute before the installation (`internal/fidelity/lab/app.go`).
+- **A public repository without the permission** ([server](../../docs/server.md#apps)): with a token narrowed to `metadata`, `GET` of its issues, pulls, check runs, statuses and workflow runs, and the same over GraphQL by a field and by `node(id:)`; then of a private one. The twin serves the first and refuses the second.
 
 The "not permitted" side needs the narrower App in [github-app-auth](github-app-auth.md).

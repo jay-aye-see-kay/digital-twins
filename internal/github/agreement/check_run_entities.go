@@ -83,15 +83,15 @@ func checkRefs(cast) []string {
 func checkRuns(c cast) []string   { return c.checkRuns }
 func checkSuites(c cast) []string { return c.checkSuites }
 
-// Check reads follow repository visibility. The reader App is refused
-// before repository lookup, and a visible repository may lack the ID.
+// Check reads follow repository visibility. The reader App, which lacks checks:read,
+// is refused but in a public repository, and a visible repository may lack the ID.
 func checkRunWant(c *client, v world.Viewer, subject string) outcome {
 	c.t.Helper()
-	if isBot(v) { // the base-world reader App lacks checks:read
-		return forbidden
-	}
 	base, id, _ := strings.Cut(subject, "#")
 	repo, _, _ := strings.Cut(base, "@")
+	if isBot(v) && restOutcome(c.t, c.get(viewerNamed(""), "/repos/"+repo)) != answered {
+		return forbidden
+	}
 	got := restOutcome(c.t, c.get(v, "/repos/"+repo))
 	if got == answered && id == missingCheckID {
 		return notFound

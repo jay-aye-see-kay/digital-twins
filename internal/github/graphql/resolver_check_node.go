@@ -66,7 +66,7 @@ func (r *Resolver) checkEntityNode(ctx context.Context, kind ids.Kind, id string
 	if kind == ids.StatusContext {
 		need = needStatuses
 	}
-	if err := requireInstallationPermissions(ctx, need); err != nil {
+	if err := r.requirePermissions(ctx, repoID, need); err != nil {
 		return nil, err
 	}
 	v := viewerOf(ctx)
@@ -108,7 +108,7 @@ func (r *Resolver) commitStatusNode(ctx context.Context, id string) (model.Node,
 	if err != nil {
 		return nil, malformedNode(err, id)
 	}
-	if err := requireInstallationPermissions(ctx, needStatuses); err != nil {
+	if err := r.requirePermissions(ctx, repoID, needStatuses); err != nil {
 		return nil, err
 	}
 	commit, err := r.commitOfNode(ctx, repoID, sha, id)
@@ -131,8 +131,12 @@ func (r *Resolver) rollupNode(ctx context.Context, id string) (model.Node, error
 	if err != nil {
 		return nil, malformedNode(err, id)
 	}
-	if err := requireRollupPermissions(ctx, "StatusCheckRollup"); err != nil {
+	if public, err := r.isPublic(ctx, repoID); err != nil {
 		return nil, err
+	} else if !public {
+		if err := requireRollupPermissions(ctx, "StatusCheckRollup"); err != nil {
+			return nil, err
+		}
 	}
 	commit, err := r.commitOfNode(ctx, repoID, sha, id)
 	if err != nil {
