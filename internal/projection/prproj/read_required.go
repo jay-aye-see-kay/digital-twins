@@ -63,14 +63,21 @@ func (r RequiredChecks) HasRun(run CheckRun) bool {
 }
 
 // MeetsRequired says whether a run, that the viewer has read, can meet a required check at
-// all: not the job of a workflow run for an event whose checks aren't evaluated for a pull
-// request, as one that was dispatched (prdomain.EventsOfChecks). One of an older run can, by
-// its name: the merge gate reads the newest alone (believed, A36).
+// all, as the merge gate reads it: not one in the check suite of a workflow run that isn't
+// its workflow's newest on the commit, or that is for an event whose checks aren't evaluated
+// for a pull request, nor one of a job that is run again (prdomain.GateReport.Older).
 func (r *Reader) MeetsRequired(ctx context.Context, v Viewer, run CheckRun) (bool, error) {
 	e, err := r.checkEnv(ctx, v, run.RepoID)
 	if err != nil {
 		return false, err
 	}
-	events, err := queryAll(ctx, e.db, scanOne[string], `SELECT wr.event FROM check_runs c JOIN workflow_runs wr ON wr.suite_id = c.suite_id WHERE c.id = ? AND c.job IS NOT NULL`, run.ID)
-	return len(events) == 0 || slices.Contains(prdomain.EventsOfChecks(), events[0]), err
+	if run.App.Slug != orgdomain.ActionsApp {
+		return true, nil
+	}
+	now, err := one[string](ctx, e.db, `SELECT `+projection.ReadNow)
+	if err != nil {
+		return false, err
+	}
+	reports, err := e.gateReports(ctx, run.RepoID, run.HeadSHA, now)
+	return slices.ContainsFunc(reports, func(g prdomain.GateReport) bool { return g.ID == run.ID && !g.Older }), err
 }

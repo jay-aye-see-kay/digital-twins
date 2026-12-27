@@ -27,8 +27,10 @@ package twin
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"time"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ratelimit"
 	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 )
@@ -162,4 +164,26 @@ func (d Draws) IntN(n int) int {
 		tr.Incomplete("the response is a random draw")
 	}
 	return d.t.draws.IntN(n)
+}
+
+// Token draws the string of an installation token that no token has or had. It is drawn for
+// the place in the log of the event that will issue it, and not from the stream, so a twin
+// made of a saved log goes on with others than the log holds, and with the same ones as the
+// twin that saved it. A log whose events have moved, as one repaired by hand, can hold the
+// place's: the next is drawn then.
+func (d Draws) Token(ctx context.Context) (string, error) {
+	if tr := d.t.held.Trace(); tr != nil {
+		tr.Incomplete("the response is a random draw")
+	}
+	draws := d.t.draws.Fork("token " + strconv.FormatInt(d.t.held.Seq()+1, 10))
+	for {
+		token := orgdomain.NewToken(draws.IntN)
+		taken, err := d.t.reader.TokenTaken(ctx, token)
+		if err != nil {
+			return "", fmt.Errorf("whether a token is taken: %w", err)
+		}
+		if !taken {
+			return token, nil
+		}
+	}
 }

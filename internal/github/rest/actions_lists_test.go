@@ -297,6 +297,7 @@ func TestActionsJobs(t *testing.T) {
 	f := newActionsWorld(t)
 	for run, want := range map[string][]string{
 		"queued": {"build", "docs"}, "running": {"build", "docs"}, "failed": {"build", "docs", rawMatrix}, "skipped": {"docs"},
+		"mixed": {"build", rawMatrix},
 	} {
 		for _, query := range []string{"", "?filter=latest", "?filter=all"} { // one attempt: the same
 			o := f.read(t, f.runPath(run)+"/jobs"+query)
@@ -320,13 +321,6 @@ func TestActionsJobs(t *testing.T) {
 	if jobs := subs(t, second.object(t), "jobs"); len(jobs) != 1 || jobs[0].(map[string]any)["name"] != "docs" || //nolint:forcetypeassert // a JSON object
 		!strings.HasSuffix(second.Header.Get("Link"), "/jobs?per_page=1&page=1>; rel=\"first\"") {
 		t.Errorf("the second page: %s %s", second.Header.Get("Link"), second.Raw)
-	}
-	r := f.get("", f.runPath("mixed")+"/jobs")
-	if r.Status != http.StatusNotImplemented || !strings.Contains(r.Raw, "(A21)") || !strings.Contains(r.Raw, fmt.Sprintf("which is job %d of this page", f.job["mixed/"+rawMatrix])) {
-		t.Errorf("a skipped matrix of several labels: %d %s", r.Status, r.Raw)
-	}
-	if first := f.read(t, f.runPath("mixed")+"/jobs?per_page=1"); num(t, first, "total_count") != 2 {
-		t.Errorf("the page before it: %v", first)
 	}
 	wantStatus(t, f.get("", f.runPath("queued")+"/jobs?filter=first"), http.StatusNotImplemented, "not implemented: GitHub's answer to filter=first in a list of jobs")
 	for _, id := range []string{"1", "abc", strconv.FormatInt(f.run["vault"], 10), strconv.FormatInt(f.run["queued"]-1, 10)} {

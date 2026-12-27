@@ -26,6 +26,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
@@ -167,6 +169,39 @@ type Delivery struct {
 
 	// Attempt is what came of sending it, nil until then. It is never changed.
 	Attempt *Attempt
+}
+
+// The classes of a withheld delivery that aren't an open question's number.
+const (
+	// ClassStartNotTold is of the start of a job, or a run, that one report started and ended.
+	ClassStartNotTold = "start-not-told"
+	// ClassTooLarge is of a payload that GitHub doesn't deliver either.
+	ClassTooLarge = "too-large"
+	// ClassNotServed is of what the twin has no payload for, or can't represent.
+	ClassNotServed = "not-served"
+)
+
+// question finds the open question that a reason names, as `(open question W5)`,
+// `(docs/actions.md, open question A35)` or `(K5 in docs/packages.md)`.
+var question = regexp.MustCompile(`\((?:[^()]*[ ,])?([A-Z][0-9]+)(?: in [^()]+)?\)`)
+
+// Class is why a delivery is withheld, for a test to tell those it expects from others: the
+// number of the open question in docs/, or one of the classes. A load doesn't change it, though
+// the delivery is `past` then. "" is for one that isn't withheld.
+func (d Delivery) Class() string {
+	if d.Reason == "" || d.Attempt != nil || d.State == outbox.Blocked {
+		return ""
+	}
+	if m := question.FindStringSubmatch(d.Reason); m != nil {
+		return m[1]
+	}
+	switch {
+	case d.Reason == startNotTold:
+		return ClassStartNotTold
+	case strings.HasPrefix(d.Reason, tooLarge):
+		return ClassTooLarge
+	}
+	return ClassNotServed
 }
 
 // DeliveryOf is the delivery that a call of the twin's outbox is.

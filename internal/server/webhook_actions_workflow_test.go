@@ -266,7 +266,7 @@ func TestActionsWebhookCounts(t *testing.T) { //nolint:funlen // a table
 			"run requested", "job queued", "job in_progress withheld", "job completed", "run in_progress", "job queued", "job in_progress", "job completed", "run completed",
 		}},
 		{"a skipped matrix over runners", job("build", "") + "," + matrix("linux", "ubuntu-latest") + "," + matrix("mac", "macos-latest"), []report{starts("build"), ends("build", "failure")}, []string{
-			"run requested", "job queued", "job in_progress", "run in_progress", "job completed", "job completed withheld", "run completed",
+			"run requested", "job queued", "job in_progress", "run in_progress", "job completed", "job completed", "run completed",
 		}},
 	} {
 		branch := fmt.Sprintf("counted-%d", i)
@@ -297,7 +297,7 @@ func TestActionsWebhookCounts(t *testing.T) { //nolint:funlen // a table
 			t.Errorf("%s: the run reads %q", tc.name, runs)
 		}
 		for _, reason := range withheld {
-			if !strings.Contains(reason, "report its start first") && !strings.Contains(reason, "(A21)") {
+			if !strings.Contains(reason, "report its start first") {
 				t.Errorf("%s: withheld as %s", tc.name, reason)
 			}
 		}

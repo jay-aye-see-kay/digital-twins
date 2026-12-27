@@ -2,6 +2,7 @@ package twin_test
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"maps"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/twin"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npmdoc"
@@ -174,6 +176,27 @@ func TestRebuildIsTheSame(t *testing.T) {
 	}
 }
 
+// mintRevision is the _rev of a new package. The twin draws nothing: that is made of the
+// event, and a token's string is told.
+func mintRevision(ctx context.Context, tw *twin.Twin) ([]string, error) {
+	pack := npmpack.Package{Name: "@alice/mint-" + strconv.Itoa(len(tw.EventsAfter(0))), Version: "1.0.0"}
+	packed, err := pack.Pack("http://x.test")
+	if err != nil {
+		return nil, err //nolint:wrapcheck // for the test to see
+	}
+	var made pkgproj.Package
+	err = tw.Exclusive(func() error {
+		if err := tw.Append("alice", pkgdomain.VersionPublished{
+			Package: pack.Name, Version: pack.Version, Manifest: packed.Manifest, Tarball: blob.NewRef(packed.Tarball), Access: pkgdomain.Public,
+		}); err != nil {
+			return err //nolint:wrapcheck // as above
+		}
+		made, err = tw.Packages().Package(ctx, pack.Name, "alice")
+		return err //nolint:wrapcheck // as above
+	})
+	return []string{made.Hash}, err //nolint:wrapcheck // as above
+}
+
 // TestASavedLogLoads is the property over npm's people, teams, tokens, packages and downloads.
 func TestASavedLogLoads(t *testing.T) { //nolint:funlen // a case for each event
 	t.Parallel()
@@ -191,7 +214,7 @@ func TestASavedLogLoads(t *testing.T) { //nolint:funlen // a case for each event
 			if err != nil {
 				return controltest.Running{}, err //nolint:wrapcheck // for the test to see
 			}
-			return controltest.Running{Shell: tw.Shell}, nil
+			return controltest.Running{Shell: tw.Shell, Mint: func() ([]string, error) { return mintRevision(t.Context(), tw) }}, nil
 		},
 		Next: func(r *rng.Source, _ []eventlog.Event) (string, eventlog.Payload) {
 			who, other := []string{"alice", "bob"}[r.IntN(2)], []string{"bob", "carol"}[r.IntN(2)]
