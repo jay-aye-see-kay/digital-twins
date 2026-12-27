@@ -637,9 +637,19 @@ func (r *replayer) feed(ctx context.Context, s Step) error {
 	})
 }
 
-// feedRest appends every line left, as the clock reaching them would.
+// feedRest appends every line left, each as the clock reaches it. Told all at once they
+// would be scheduled, and the log tries the whole of itself again for each that is.
 func (r *replayer) feedRest(ctx context.Context) error {
-	return r.feedUntil(ctx, func(time.Time) bool { return true })
+	for len(r.later) > 0 {
+		at := r.later[0].at
+		if err := r.setClock(ctx, at); err != nil {
+			return err
+		}
+		if err := r.feedUntil(ctx, func(t time.Time) bool { return !t.After(at) }); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (r *replayer) feedUntil(ctx context.Context, due func(time.Time) bool) error {

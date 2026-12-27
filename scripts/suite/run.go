@@ -112,6 +112,7 @@ func run(ctx context.Context, o options, caller []string, stdout, stderr io.Writ
 func (s *suite) key(p *testPackage, short bool) string {
 	h := newHash()
 	_, _ = fmt.Fprintf(h, "suite %s %s/%s\npackage %s\n", version, runtime.GOOS, runtime.GOARCH, p.path)
+	_, _ = fmt.Fprint(h, wrapper)
 	_, _ = fmt.Fprintf(h, "args %q short %t\n", groupOf(p).args, short && p.asksShort)
 	for _, line := range s.w.keyed {
 		_, _ = fmt.Fprintln(h, line)
@@ -165,7 +166,11 @@ const (
 
 // wrapper is given to go test as -exec: go test then keeps nothing, and the binary logs
 // what it opens where this command finds it.
+//
+// A binary collects garbage when its heap is five times what is live, and not twice, which
+// is a tenth to a quarter of its CPU time, until it holds 2.5 GB, where it collects as it must.
 const wrapper = `#!/bin/sh
+export GOGC="${GOGC-400}" GOMEMLIMIT="${GOMEMLIMIT-2560MiB}"
 exec "$@" -test.testlogfile="$SUITE_LOGS${PWD#"$SUITE_ROOT"}/testlog"
 `
 

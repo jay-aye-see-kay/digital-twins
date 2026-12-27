@@ -537,27 +537,38 @@ func TestBlockedWrites(t *testing.T) {
 		for i, way := range []string{"REST", "GraphQL"} {
 			t.Run(k.name+"/"+way, func(t *testing.T) {
 				t.Parallel()
-				var s *blockedScene
-				for _, w := range k.writes {
-					pick := func(a blockedAsk) string { return []string{a.rest, a.graphql}[i] }
-					ask, want := pick(w.ask), pick(k.want(w))
-					if ask == "" {
-						continue
-					}
-					want = blockedAnswer(want, pick(w.free), ask, way == "GraphQL")
-					if s == nil { // a twin of its own, unless the last write left it as it was
-						s = newBlockedScene(t, k.owner, k.admin, k.shared, k.blockers...)
-					}
-					before := s.tw.Status().Seq
+				pick := func(a blockedAsk) string { return []string{a.rest, a.graphql}[i] }
+				writes := slices.DeleteFunc(slices.Clone(k.writes), func(w blockedWrite) bool { return pick(w.ask) == "" })
+				onScenes(t, len(writes), func(t *testing.T) *blockedScene {
+					t.Helper()
+					return newBlockedScene(t, k.owner, k.admin, k.shared, k.blockers...)
+				}, func(t *testing.T, s *blockedScene, n int) {
+					t.Helper()
+					w := writes[n]
+					ask := pick(w.ask)
+					want := blockedAnswer(pick(k.want(w)), pick(w.free), ask, way == "GraphQL")
 					if got := s.send(t, ask, way == "GraphQL"); got != want {
 						t.Errorf("%s: %s\n got %s\nwant %s", w.name, ask, got, want)
 					}
-					if s.tw.Status().Seq != before {
-						s = nil
-					}
-				}
+				})
 			})
 		}
+	}
+}
+
+// onScenes tries each of n things on a scene: a new one, unless the last left it as it was.
+// Each scene is a subtest's, which closes its twin before the next is told: a hundred twins
+// at once are gigabytes.
+func onScenes(t *testing.T, n int, scene func(*testing.T) *blockedScene, try func(*testing.T, *blockedScene, int)) {
+	t.Helper()
+	for i, from := 0, -1; i < n && i != from; { // the same again is a scene that couldn't be told
+		from = i
+		t.Run("from "+strconv.Itoa(i), func(t *testing.T) {
+			s := scene(t)
+			for before := s.tw.Status().Seq; i < n && s.tw.Status().Seq == before; i++ {
+				try(t, s, i)
+			}
+		})
 	}
 }
 
@@ -611,17 +622,14 @@ func TestBlockedViewerFields(t *testing.T) {
 	} {
 		t.Run(k.name, func(t *testing.T) {
 			t.Parallel()
-			var s *blockedScene
-			for _, f := range viewerFields {
-				if s == nil {
-					s = newBlockedScene(t, "acme", world.Owner, k.shared, k.blockers...)
-				}
+			onScenes(t, len(viewerFields), func(t *testing.T) *blockedScene {
+				t.Helper()
+				return newBlockedScene(t, "acme", world.Owner, k.shared, k.blockers...)
+			}, func(t *testing.T, s *blockedScene, n int) {
+				t.Helper()
+				f := viewerFields[n]
 				said := s.viewerField(f.field, f.on)
-				before := s.tw.Status().Seq
 				answer := s.send(t, f.write, true)
-				if s.tw.Status().Seq != before {
-					s = nil
-				}
 				want := "false"
 				_, by, blocked := strings.Cut(answer, " by a viewer ")
 				switch {
@@ -633,7 +641,7 @@ func TestBlockedViewerFields(t *testing.T) {
 				if said != want {
 					t.Errorf("%s of %s: %s, and the write: %s", f.field, f.on, said, answer)
 				}
-			}
+			})
 		})
 	}
 }

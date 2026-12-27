@@ -10,4 +10,7 @@
 # -why says what would run, and runs nothing.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+# A missing gh, npm or git fails here, and isn't skipped, however this is called: it is in
+# the key, so one that skipped would have results of its own (TWIN_GH_REQUIRED= skips).
+export TWIN_GH_REQUIRED="${TWIN_GH_REQUIRED-1}"
 exec go run ./scripts/suite "$@"
