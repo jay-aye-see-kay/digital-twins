@@ -26,8 +26,8 @@ import (
 )
 
 var (
-	// ErrRule means a rule of the twin's owes what can't be, or more calls than
-	// one event can have. It breaks the twin, as a failed tick does.
+	// ErrRule means a rule of the twin's owes what can't be. It breaks the twin, as a
+	// failed tick does.
 	ErrRule = errors.New("webhook rule")
 	// ErrAttempt means an attempt is recorded at a call that there isn't, or
 	// that wasn't to be sent. It fails the load of a log that has one.
@@ -105,10 +105,11 @@ type Call struct {
 	Headers     []Header
 	Body        []byte
 	// Make, if not nil, makes the Body, which is nil until then. A call that is owed has it
-	// made at once. One that is past keeps what it is made of, as few of a long log's
-	// are ever looked at: it is made as somebody lists it (Read), and as it is owed again.
-	// It must be a pure function of what it holds, which nothing may change: it is run
-	// without the twin, and more than once.
+	// made at once. One that is past keeps what it is made of, and one that has been sent a
+	// smaller form of it (pack), as few of a long log's are ever looked at: it is made as
+	// somebody lists it (Read) or asks for it (Find), and as it is owed again. It must be a
+	// pure function of what it holds, which nothing may change: it is run without the twin,
+	// and more than once.
 	Make func() ([]byte, error)
 	// Stamp, if not nil, is the headers that say when the call is sent, such as a
 	// signature of the body and the time: they go after Headers, and are made as it is taken to be
@@ -134,6 +135,10 @@ type Call struct {
 
 // maxCalls is one more than an event can cause, so that IDs don't meet.
 const maxCalls = 1000
+
+// PastLimit begins the Reason of the call that stands for those an event owes past what it
+// can have IDs for.
+const PastLimit = "the twin numbers at most 999 deliveries of one event"
 
 // Config is what an outbox is made from.
 type Config struct {
@@ -164,6 +169,10 @@ type Outbox struct {
 	// loading is true until Loaded: what an event causes meanwhile is past.
 	loading bool
 	calls   []Call
+	// Of the first calls, as many as settled are neither owed nor in flight, and won't be
+	// again but by oweFrom. blocked are how many are Blocked, of all.
+	settled, blocked int
+	packer           packer
 	// delivering is whether Deliver or KeepDelivering is running: it is the one
 	// that sends.
 	delivering bool
@@ -199,21 +208,30 @@ func (o *Outbox) Observe(ev eventlog.Event) error {
 		return err //nolint:wrapcheck // the twin's own rule says what failed, and the log which event
 	}
 	var made []Call
-	for _, c := range owed {
+	for i, c := range owed {
 		c.ID, c.Seq = ev.Seq*maxCalls+int64(len(made)+1), ev.Seq
-		if made, err = o.put(made, c); err != nil {
+		more, err := o.put(made, c)
+		if err != nil {
 			return err
 		}
-		if len(made) >= maxCalls {
-			return fmt.Errorf("%w: event %d (%s) owes %d deliveries or more", ErrRule, ev.Seq, ev.Type(), maxCalls)
+		// The last ID is for the rest, if there are more. How many somebody is owed follows
+		// from what the harness has set up, which mustn't break the twin.
+		if left := len(owed) - i; len(more) >= maxCalls || len(more) == maxCalls-1 && left > 1 {
+			rest := Call{ID: c.ID, Seq: c.Seq, URL: c.URL, InsecureSSL: c.InsecureSSL, Due: c.Due, About: c.About}
+			rest.Reason = fmt.Sprintf("%s: this one stands for the last %d of the %d that event %d owes, none of which is sent", PastLimit, left, len(owed), ev.Seq)
+			if made, err = o.put(made, rest); err != nil {
+				return err
+			}
+			break
 		}
+		made = more
 	}
 	o.calls = append(o.calls, made...)
 	return nil
 }
 
 // Calls are all of them, oldest first. Their bodies are the outbox's own: don't
-// change them. A past one's may have to be made yet (Call.Make).
+// change them. One's that isn't to be sent may have to be made yet (Complete).
 func (o *Outbox) Calls() []Call { return slices.Clone(o.calls) }
 
 // Read is Calls for who doesn't hold the twin, with every body made. The twin isn't held
@@ -241,7 +259,7 @@ type Query struct {
 
 // Page is what a Query finds, oldest first.
 type Page struct {
-	// Calls are as Outbox.Calls gives them, so a past one's body may have to be made.
+	// Calls are as Outbox.Calls gives them, so a body may have to be made.
 	Calls []Call
 	// More is that Limit left some out.
 	More bool
@@ -258,7 +276,7 @@ func (o *Outbox) List(q Query) (Page, error) {
 		return Page{}, err
 	}
 	var out Page
-	out.Settled, out.NextDue = Settled(o.calls)
+	out.Settled, out.NextDue = o.settle()
 	if out.NextDue != nil {
 		out.NextDue = new(*out.NextDue) // it is the outbox's own
 	}
@@ -281,15 +299,15 @@ func (o *Outbox) List(q Query) (Page, error) {
 
 func completeAll(calls []Call) error {
 	for i := range calls {
-		if err := complete(&calls[i]); err != nil {
+		if err := Complete(&calls[i]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// complete has the call's body made, if it isn't yet.
-func complete(c *Call) error {
+// Complete has the call's body made, if it isn't yet.
+func Complete(c *Call) error {
 	if c.Make == nil {
 		return nil
 	}
@@ -301,12 +319,15 @@ func complete(c *Call) error {
 	return nil
 }
 
-// Find is the call with the ID.
-func (o *Outbox) Find(id int64) (c Call, ok bool) {
-	if found := o.find(id); found != nil {
-		return *found, true
+// Find is the call with the ID, with its body.
+func (o *Outbox) Find(id int64) (c Call, ok bool, err error) {
+	found := o.find(id)
+	if found == nil {
+		return Call{}, false, nil
 	}
-	return Call{}, false
+	c = *found
+	err = Complete(&c)
+	return c, true, err
 }
 
 func (o *Outbox) find(id int64) *Call {

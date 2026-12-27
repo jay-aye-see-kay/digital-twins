@@ -75,14 +75,14 @@ func (h Held) Judge(d eventlog.Draft) error {
 // for one event. On a refusal, failed is the index of the draft refused (-1 for a
 // failure that isn't one draft's).
 //
-// A batch that passed its rehearsal can still fail part way (an observer
-// failing, which breaks the twin; or a wall clock ticking over): then the
-// events appended before the failure are returned with the error, and the
-// clock steps for them, since the log keeps them.
+// A batch that passed its rehearsal can still fail part way, by an observer
+// failing, which breaks the twin: then the events appended before the failure are
+// returned with the error, and the clock steps for them, since the log keeps them.
 func (h Held) AppendAll(drafts []eventlog.Draft) (events []eventlog.Event, failed int, err error) {
 	if tr := h.Trace(); tr != nil {
 		tr.Incomplete("the request wrote events")
 	}
+	defer h.s.clock.Hold()()
 	// The drafts have a time of their own, before which the log releases only what
 	// is earlier; as a live write they come after what is due this second (Append).
 	if err := h.s.healthy(); err != nil {

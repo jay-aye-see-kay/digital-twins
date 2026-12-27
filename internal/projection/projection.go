@@ -219,7 +219,9 @@ func (p *Projection) createSchema(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// Observe implements eventlog.Observer: one event, one tick, one transaction.
+// Observe implements eventlog.Observer: one event, one tick, one transaction. A tick that
+// panics is rolled back as one that fails: left open, its transaction would keep the one
+// connection, and the next tick would wait for it for ever, holding the twin.
 func (p *Projection) Observe(ev eventlog.Event) error {
 	ctx := context.WithValue(context.Background(), keptKey{}, p.reads.kept)
 	tx, err := p.db.BeginTx(ctx, nil)
@@ -239,7 +241,12 @@ func (p *Projection) Observe(ev eventlog.Event) error {
 }
 
 // tick applies one event and runs the systems, inside tx.
-func (p *Projection) tick(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
+func (p *Projection) tick(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (err error) {
+	defer func() {
+		if thrown := recover(); thrown != nil {
+			err = fmt.Errorf("%w: event %d (%s): %w", ErrApply, ev.Seq, ev.Type(), eventlog.Panicked(thrown))
+		}
+	}()
 	if want := p.applied + 1; ev.Seq != want {
 		return fmt.Errorf("%w: got %d, want %d", ErrOutOfOrder, ev.Seq, want)
 	}

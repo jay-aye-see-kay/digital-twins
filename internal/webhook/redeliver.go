@@ -91,7 +91,10 @@ func (o *Outbox) Redeliverable(ctx context.Context, a Asking, now time.Time) err
 // or with the hook, so a log that was once admitted always loads.
 func (o *Outbox) redeliverable(a Asking) (*Delivery, error) {
 	id := a.delivery
-	c, ok := o.Find(id)
+	c, ok, err := o.Find(id)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says which delivery
+	}
 	if !ok {
 		return nil, fmt.Errorf("%w: there is no delivery %d: %w", ErrRedelivery, id, eventlog.ErrReference)
 	}

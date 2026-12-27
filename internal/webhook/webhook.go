@@ -177,6 +177,9 @@ const (
 	ClassStartNotTold = "start-not-told"
 	// ClassTooLarge is of a payload that GitHub doesn't deliver either.
 	ClassTooLarge = "too-large"
+	// ClassPastLimit is of the one that stands for those an event owes past what the twin
+	// has numbers for.
+	ClassPastLimit = "past-limit"
 	// ClassNotServed is of what the twin has no payload for, or can't represent.
 	ClassNotServed = "not-served"
 )
@@ -200,8 +203,16 @@ func (d Delivery) Class() string {
 		return ClassStartNotTold
 	case strings.HasPrefix(d.Reason, tooLarge):
 		return ClassTooLarge
+	case strings.HasPrefix(d.Reason, outbox.PastLimit):
+		return ClassPastLimit
 	}
 	return ClassNotServed
+}
+
+// Sent is the delivery's Body, which it may not have by itself (outbox.Complete).
+func (d Delivery) Sent() ([]byte, error) {
+	err := outbox.Complete(&d.Call)
+	return d.Body, err //nolint:wrapcheck // it says which delivery
 }
 
 // DeliveryOf is the delivery that a call of the twin's outbox is.

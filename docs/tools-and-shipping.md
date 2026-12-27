@@ -85,7 +85,7 @@ Go's own cache can't do this. It keys a file that a test opens by its absolute p
 - **The environment**, which is made for the tests: only the variables listed in [`environ.go`](../scripts/suite/testkey/environ.go) reach them (`TWIN_*`, `GIT_*`, `GO*` and the like), the home directory is an empty one, and git has no settings of the user's or the system's, as on the release gate's machine. A test that needs another variable adds it there.
 - **Its flags.** A package that never asks for `-short` has one result for both. For one that does, a pass without `-short` serves `check` as well, since the flag only ever leaves things out here; a pass with it doesn't serve `verify`.
 
-A result is kept only if nothing it depends on was written to while the tests ran. Failures aren't kept. `scripts/test.sh` sets `TWIN_GH_REQUIRED=1` if nobody has, as it is in the key.
+A package passed when `go test -json` says so, by how its binary ended, and not by a line on its output, which a test can print. A result is kept only if nothing it depends on was written to while the tests ran. Failures aren't kept. `scripts/test.sh` sets `TWIN_GH_REQUIRED=1` if nobody has, as it is in the key.
 
 **What the key can't see**, and how each is held:
 

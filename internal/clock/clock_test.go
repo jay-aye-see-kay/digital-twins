@@ -218,3 +218,30 @@ func TestClockStopsAtTheYear9999(t *testing.T) {
 		t.Errorf("past the last second: %v", err)
 	}
 }
+
+// TestHold: a held wall clock stays, and so does a copy made meanwhile, until who held it
+// first lets go. The others go as they do.
+func TestHold(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	c := clock.NewWallFrom(func() time.Time { return now })
+	release := c.Hold()
+	start := now
+	now = now.Add(time.Minute)
+	c.Hold()()
+	if got, copied := c.Now(), c.CloneClock().Now(); !got.Equal(start) || !copied.Equal(start) {
+		t.Errorf("held at %s, the clock reads %s and its copy %s", start, got, copied)
+	}
+	release()
+	if got := c.Now(); !got.Equal(now) {
+		t.Errorf("let go at %s, it reads %s", now, got)
+	}
+	step, err := clock.NewStep(start, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer step.Hold()()
+	if step.Advance(); !step.Now().Equal(start.Add(time.Second)) {
+		t.Errorf("a step clock that is held reads %s", step.Now())
+	}
+}

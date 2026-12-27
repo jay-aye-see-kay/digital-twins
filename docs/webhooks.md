@@ -108,6 +108,7 @@ A delivery is in one state:
 | `W35`, `A35`, `K17`, … | The open question it waits for: here, or in [Actions](actions.md#open-questions), [packages](packages.md#open-questions), [rulesets](rulesets.md#open-questions) and [the merge queue](merge-queue.md#open-questions) |
 | `start-not-told` | The `in_progress` of a job that one report started and ended, and of its run. Report the start first |
 | `too-large` | GitHub doesn't send it either |
+| `past-limit` | An event has 999 numbers for its deliveries (twin). This one stands for all past them, which aren't sent, and its reason says how many: have fewer Apps or webhooks listen |
 | `not-served` | The twin makes no such payload, or can't represent what it is about |
 
 ```sh
@@ -242,11 +243,12 @@ Each App has **one** webhook, subscribed to nothing by default; it can be deacti
 
 ### A repository's own webhooks
 
-A repository has any number of its own webhooks, for a consumer that isn't an App (`orgdomain/events_repo_webhook.go`, `orgproj/own_webhook.go`, `rest/service_repo_webhook.go`). All from the REST description [S7], which is alike in both versions; GraphQL has none.
+A repository has its own webhooks, for a consumer that isn't an App (`orgdomain/events_repo_webhook.go`, `orgproj/own_webhook.go`, `rest/service_repo_webhook.go`). All from the REST description [S7], which is alike in both versions; GraphQL has none.
 
 - **Events.** `repository_webhook_created` and `repository_webhook_edited` have the whole webhook as it stands after (`webhook`, as an App's, and `events`, at least one, or `["*"]` alone for all), `repository_webhook_deleted` its `id`. `repository_webhook_pinged`, `repository_webhook_tested` and `repository_webhook_redelivery_requested` (`delivery`) ask for a delivery. A seed writes the same ones. The webhook's ID is `orgdomain.RepoWebhookID` of its creation's sequence, and no App's webhook has the same. A webhook goes with its repository.
 - **Who may**: someone with admin on the repository ("must be a repository owner, or have admin access" [S7]), with a token's `repo` scope, or `read:repo_hook` to read and `write:repo_hook` to write; or an App whose installation covers the repository with `repository_hooks` at `read` or `write`. Anyone else who can see the repository gets a 404, and an App without the permission its usual 403 ([W97](#open-questions)).
 - **Creating** (201, with `Location`) takes GitHub's defaults: `content_type` `form`, `insecure_ssl` 0, `events` `["push"]`, `active` true. Two webhooks may share a config only if their events don't overlap [S7]; what refuses one that does is [W92](#open-questions). Only [events the twin sends](#who-gets-a-delivery) can be subscribed to, for the reason given there.
+- **At most 20 for an event** [S17], one for `*` counted for each: the next, made or changed, is a 422 (believed). The page has only its words, "cannot have more than 20 webhooks" [S4]; that an inactive one counts, and the rest of the body, is [W92](#open-questions). An organisation's are counted by themselves. Delete the ones a test run is done with.
 - **`PATCH …/hooks/{id}`**: `events` replaces them all, `add_events` and `remove_events` change them. A `config` replaces the whole config: a secret not given again is removed (documented). Without a `config`, it stays ([W93](#open-questions)). **`PATCH …/hooks/{id}/config`** changes only the settings given.
 - **`last_response`** is left out ([W91](#open-questions)), though the schema requires it.
 - **`POST …/pings`** sends a `ping`, as creating does.
@@ -548,7 +550,7 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W89 | Does one change that edits a milestone and closes it, or opens it, send both, and which first? | Both, `edited` first, each with the milestone after the whole change |
 | W90 | Who is the payload of a repository's or an organisation's own webhook read as? No document says; it matters where viewers see different things | The owner, who sees all of it |
 | W91 | What is a repository's webhook's `last_response` once there has been a delivery? The example of a new one has `code` null, `status` `unused` and `message` null; "may return null if there have not been any deliveries within 30 days" | Left out, over REST and in `ping` |
-| W92 | What answers a new or changed webhook without a URL, with another `name`, an empty secret, another `insecure_ssl` or `content_type`, no event, an unknown one, one twice, `*` beside others, or a config and an event another webhook has? The 422's words aren't documented, nor is a limit on how many there may be | 501, by name, recording nothing |
+| W92 | What answers a new or changed webhook without a URL, with another `name`, an empty secret, another `insecure_ssl` or `content_type`, no event, an unknown one, one twice, `*` beside others, or a config and an event another webhook has? The 422's words aren't documented. And for a 21st of an event [S17]: what is around the page's words, and does an inactive one count, or one for `*`? | 501, by name, recording nothing. The 21st is a 422, `custom` on `events`, and all count |
 | W93 | What does `PATCH …/hooks/{id}` do to a secret when there is no `config`, to a `content_type` or `insecure_ssl` left out of a `config`, and with `events` beside `add_events` or an event both added and removed? And what does a `PATCH` that changes nothing answer? | Without a `config` it stays; the rest is a 501, unless what is left out has its default already |
 | W94 | Which push does `POST …/tests` send: "the latest push to the current repository" of any branch, as it was or as it would be now? By whom, and with which GUID? | The last `push` of any branch or tag, a deletion too, as it was, with the `sender` and `pusher` it had, and a GUID of its own. Which push is unclear: W200 to W202 |
 | W95 | Is an inactive webhook sent a `ping` when it is made, or asked for one? | `withheld` when made; 501 when asked |
@@ -627,3 +629,4 @@ GitHub's public docs and the pinned specs, read 2026-12-23.
 - [S14] [A community discussion](https://github.com/orgs/community/discussions/124396) of `pull_request_review` triggered by a reply: users' reports, weaker than GitHub's docs
 - [S15] [Automatically redelivering failed deliveries for a GitHub App webhook](https://docs.github.com/en/webhooks/using-webhooks/automatically-redelivering-failed-deliveries-for-a-github-app-webhook): the script asks for `per_page` 100 and nothing else
 - [S16] [Events that trigger workflows: `watch`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#watch): it runs "when the workflow's repository is starred". From memory, as it isn't in the pinned specs: to be read again
+- [S17] [Types of webhooks](https://docs.github.com/en/webhooks/types-of-webhooks): "you can only create up to 20 webhooks that subscribe to each individual event type", in a repository and in an organisation
