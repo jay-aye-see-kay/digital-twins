@@ -77,6 +77,7 @@ func TestFiles(t *testing.T) {
 	if err != nil || strings.HasPrefix(string(b), "bad") {
 		t.Fatal(string(b), err)
 	}
+	os.ReadFile("../.git") // a worktree's own, and no input
 	specs, err := filepath.Glob("../specs/*")
 	if err != nil {
 		t.Fatal(err)
@@ -152,6 +153,7 @@ func newBench(t *testing.T) *bench {
 		for name, text := range module {
 			b.write(filepath.Join(root, name), text)
 		}
+		b.write(filepath.Join(root, ".git"), "gitdir: of "+root+"\n")
 	}
 	b.write(filepath.Join(b.tools, "twin-tool"), "#!/bin/sh\necho 1\n")
 	b.write(filepath.Join(b.runs, "none"), "")

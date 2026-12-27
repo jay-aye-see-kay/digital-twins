@@ -205,6 +205,9 @@ func (t *tree) opened(log []byte, dir string) ([]input, error) {
 		case "open", "stat":
 			in := input{Path: name, Stat: op == "stat"}
 			if rel, ok := inside(t.w.root, name); ok {
+				if first, _, _ := strings.Cut(rel, "/"); slices.Contains(notInputs, first) {
+					continue
+				}
 				in.Path = rel
 			} else if t.w.passing(name) {
 				continue

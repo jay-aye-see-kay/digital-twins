@@ -71,14 +71,18 @@ func Built(tb testing.TB, packages ...string) {
 	if err != nil {
 		tb.Fatalf("go list: %v\n%s", err, stderr.String())
 	}
-	dirs := map[string]bool{}
+	from := map[string]bool{}
 	for line := range strings.Lines(string(out)) {
-		if line = strings.TrimSuffix(line, "\n"); line != "" {
-			dirs[filepath.Dir(line)] = true
+		switch line = strings.TrimSuffix(line, "\n"); {
+		case line == "":
+		case filepath.Base(line) == "go.mod":
+			from[line], from[filepath.Join(filepath.Dir(line), "go.sum")] = true, true
+		default:
+			from[filepath.Dir(line)] = true
 		}
 	}
-	if len(dirs) == 0 {
+	if len(from) == 0 {
 		tb.Fatalf("%v are built from nothing of this module", packages)
 	}
-	Files(tb, slices.Sorted(maps.Keys(dirs))...)
+	Files(tb, slices.Sorted(maps.Keys(from))...)
 }
