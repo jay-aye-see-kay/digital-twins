@@ -77,6 +77,9 @@ func New(tb testing.TB, url, token string, scopes ...string) Client {
 		"PATH=" + os.Getenv("PATH"), "HOME=" + home, "npm_config_cache=" + filepath.Join(home, "cache"), "npm_config_update_notifier=false",
 		"npm_config_audit=false", "npm_config_fund=false", "npm_config_loglevel=error",
 		"npm_config_proxy=" + closed, "npm_config_https_proxy=" + closed, "npm_config_noproxy=127.0.0.1",
+		// npm opens a page in the machine's browser where there is one. The flag --no-browser
+		// is lost if another follows it (npm 11.19).
+		"npm_config_browser=false",
 		// npm waits in real time before it tries again.
 		"npm_config_fetch_retry_mintimeout=1", "npm_config_fetch_retry_maxtimeout=1",
 	}}

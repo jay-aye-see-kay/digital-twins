@@ -24,7 +24,7 @@ nobody: npm pack @acme/web@next: works
 nobody: npm diff --diff=@acme/web@2.1.0 --diff=@acme/web@2.2.0: works
 nobody: npm dist-tag ls @acme/web: works
 nobody: npm owner ls @acme/web: works
-nobody: npm repo @acme/web --browser=echo: works
+nobody: npm repo @acme/web: works
 nobody: npm search acme: fails, refused 501 getsearch (GET /-/v1/search)
 alice: npm whoami: works
 ended: npm whoami: fails, refused 401 to GET /-/whoami: {"error":"Unauthorized"}
