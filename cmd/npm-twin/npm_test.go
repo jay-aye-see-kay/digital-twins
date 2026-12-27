@@ -53,7 +53,7 @@ func reads() []typed {
 		{"", "npm diff --diff=@acme/web@2.1.0 --diff=@acme/web@2.2.0"},
 		{"", "npm dist-tag ls @acme/web"},
 		{"", "npm owner ls @acme/web"},
-		{"", "npm repo @acme/web --no-browser"},
+		{"", "npm repo @acme/web --browser=echo"}, // named, or npm asks the machine for one, --no-browser or not
 		{"", "npm search acme"},
 		{a, "npm whoami"},
 		{world.EndedToken, "npm whoami"},
