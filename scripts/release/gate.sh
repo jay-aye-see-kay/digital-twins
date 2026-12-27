@@ -27,4 +27,5 @@ golangci-lint fmt --diff
 oxfmt --check --disable-nested-config
 # Every test, with the fidelity replay's report: TestReplay fails on what
 # `mise run fidelity` fails on, so the replay isn't made a second time.
-scripts/test.sh
+# -fresh: a release rests on no result of an earlier run.
+scripts/test.sh -fresh
