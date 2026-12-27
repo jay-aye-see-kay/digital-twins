@@ -72,7 +72,7 @@ func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (
 
 // newTwin builds the twin from the options.
 func (o options) newTwin(stderr io.Writer, blobs *blob.Store) (*twin.Twin, error) {
-	cfg := twin.Config{Blobs: blobs, Rand: rng.New(randomSeed), Logger: command.Logger(stderr)}
+	cfg := twin.Config{Blobs: blobs, Rand: rng.New(randomSeed), Logger: command.Logger(stderr), Refusals: command.Refusals()}
 	var seed []byte
 	var err error
 	if o.SeedFile != "" {

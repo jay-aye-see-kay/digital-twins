@@ -27,7 +27,7 @@ run = [
 # (docs/buildkite.md), the route table of npm's from its description and ours
 # (docs/npm.md), and
 # the seed files of the base world and the boundary stories (docs/base-world.md)
-# and of Buildkite's example world,
+# and of the example worlds of Buildkite and npm,
 # and the fidelity recordings normalised from captures/ (docs/fidelity.md).
 #
 # Each generator is a gen:* subtask. gen:rest, gen:graphql, gen:webhooks, gen:buildkite and gen:npm list their inputs
@@ -157,7 +157,7 @@ run = ["go generate ./internal/npm/route/...", "mkdir -p .gen-stamps && touch .g
 # The seeds and recordings depend on too much Go code to list (the story
 # builder, the events, the normaliser), so these always run; they're quick.
 [tasks."gen:world"]
-run = "go generate ./internal/world/... ./internal/buildkite/world"
+run = "go generate ./internal/world/... ./internal/buildkite/world ./internal/npm/world"
 
 # The milestones' scope lists (docs/milestones-scope.md), from the pinned specs
 # and the rules in internal/scope. Always runs and writes only what changed.
@@ -203,6 +203,7 @@ run = [
 # core) takes as long or longer and uses 2 to 4 times the CPU.
 # `mise run t -- ./internal/server -run TestReviewerApp`.
 [tasks.t]
+env = { GOGC = "400", GOMEMLIMIT = "2560MiB" } # as scripts/suite has them
 run = "go test -cpu 2 -p 5"
 
 # The agreement suite's mutation harness and gate (docs/mutation.md): runs the

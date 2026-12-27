@@ -1,8 +1,6 @@
 package eventlog
 
 import (
-	"encoding/json"
-	"errors"
 	"fmt"
 	"reflect"
 	"slices"
@@ -38,6 +36,20 @@ type Log struct {
 	dropped   []Dropped
 	observers []Observer
 	fatal     error // set when an observer fails; the log then refuses to move
+
+	refusals Refusals  // what comes of an event of its own that is refused (own.go)
+	refused  []Refusal // those that were, oldest first
+	// standing are those of them that were not made since, by their key, and whether only
+	// the file that is read says so: this log would have taken the event.
+	standing map[string]bool
+	onRefuse func(Refusal)
+	loading  bool // a file is being read, whose lines say what was refused
+
+	// forecast has released what is scheduled, nil until something asks (forecast.go).
+	forecast *forecast
+	// rehearsed says the drafts being appended passed as a batch, so nothing about
+	// the schedule has to be asked again.
+	rehearsed bool
 	// rehearsal is AppendBatch's log for rehearsing a batch: the recorded
 	// events (a prefix of events) on domains of its own, nil until the first
 	// batch and after a rehearsal that can't be kept (batch.go).
@@ -64,8 +76,11 @@ type Dropped struct {
 // New returns an empty log that admits the payloads of the domains the factory
 // builds. The clock may be nil if every event is given its own timestamp (as a
 // seed file does). It fails if two payloads claim one type.
-func New(clock Clock, build Factory) (*Log, error) {
-	l := &Log{clock: clock, build: build, domains: build(), types: map[Type]registration{}}
+func New(clock Clock, build Factory, opts ...Option) (*Log, error) {
+	l := &Log{clock: clock, build: build, domains: build(), types: map[Type]registration{}, standing: map[string]bool{}}
+	for _, opt := range opts {
+		opt(l)
+	}
 	for _, d := range l.domains {
 		if f, ok := d.(Follower); ok {
 			l.followers = append(l.followers, f)
@@ -143,8 +158,8 @@ func (l *Log) Append(d Draft) (Event, error) {
 	if err := l.precheck(ev); err != nil {
 		return Event{}, err
 	}
-	if _, err := json.Marshal(ev.Payload); err != nil { // Save couldn't write it
-		return Event{}, fmt.Errorf("%w: %s can't be written as JSON: %w", ErrInvalid, ev.Type(), err)
+	if err := encodable(ev); err != nil {
+		return Event{}, err
 	}
 	if !stamped {
 		if made, ok := l.repeated(ev); ok {
@@ -159,18 +174,9 @@ func (l *Log) Append(d Draft) (Event, error) {
 		return Event{}, err
 	}
 	if hasClock && at.After(now) {
-		if err := checkSchedulable(ev, now); err != nil {
+		if err := l.schedule(ev, now); err != nil {
 			return Event{}, err
 		}
-		schedule, i := l.withScheduled(ev)
-		refused, err := l.dryRun(schedule, i+1)
-		if err == nil {
-			err = refused[i]
-		}
-		if err != nil {
-			return Event{}, fmt.Errorf("%w: %s at %s would be refused when due: %w", ErrScheduled, ev.Type(), formatTime(ev.At), err)
-		}
-		l.scheduled = schedule
 		return ev, nil
 	}
 	ev.Seq = int64(len(l.events)) + 1
@@ -302,7 +308,7 @@ func (l *Log) Pending() []Event { return slices.Clone(l.scheduled) }
 // harness can advance the clock to it. The second result is false if there is
 // neither.
 func (l *Log) NextDue() (time.Time, bool) {
-	deadline, ok := l.deadline()
+	deadline, ok := l.deadline(nil)
 	if next := first(l.scheduled); next != nil && (!ok || next.At.Before(deadline.At)) {
 		return next.At, true
 	}
@@ -325,6 +331,25 @@ func (l *Log) now() (time.Time, bool) {
 	return l.clock.Now(), true
 }
 
+// schedule has an event wait for its time, if it would be taken then as things stand.
+func (l *Log) schedule(ev Event, now time.Time) error {
+	if err := checkSchedulable(ev, now); err != nil {
+		return err
+	}
+	schedule, i := l.withScheduled(ev)
+	if !l.rehearsed {
+		refused, err := l.dryRun(schedule[:i+1], i)
+		if err == nil {
+			err = refused[i]
+		}
+		if err != nil {
+			return fmt.Errorf("%w: %s at %s would be refused when due: %w", ErrScheduled, ev.Type(), formatTime(ev.At), err)
+		}
+	}
+	l.scheduled = schedule
+	return nil
+}
+
 // withScheduled returns the schedule with ev added, and where: in time order, after
 // any events at the same time.
 func (l *Log) withScheduled(ev Event) ([]Event, int) {
@@ -335,151 +360,10 @@ func (l *Log) withScheduled(ev Event) ([]Event, int) {
 	return slices.Insert(slices.Clone(l.scheduled), i, ev), i
 }
 
-// dryRun admits the recorded events and then the first n of the given schedule, in
-// release order, on a scratch log with fresh domains, as release will if nothing
-// else is recorded first. It returns why each of them that is refused is, by its
-// index: one that is refused is passed over, as a drop is, and those after it are
-// judged without it. What the scheduled events bring on (Follower) and the deadlines
-// before each (Waker) are admitted too. The error is a fault of the twin's.
-func (l *Log) dryRun(schedule []Event, n int) (map[int]error, error) {
-	scratch, err := New(nil, l.build)
-	if err != nil {
-		return nil, err
-	}
-	for _, ev := range l.events {
-		if err := scratch.admit(ev); err != nil {
-			return nil, fmt.Errorf("replay recorded events: %w", err)
-		}
-	}
-	refused := map[int]error{}
-	for i, ev := range schedule[:n] {
-		if err := scratch.wake(ev.At, &ev); err != nil {
-			return nil, err
-		}
-		ev.Seq = int64(len(scratch.events)) + 1
-		if err := scratch.admit(ev); err != nil {
-			refused[i] = err
-			continue
-		}
-		if err := scratch.settle(first(schedule[i+1:])); err != nil {
-			return nil, err
-		}
-	}
-	return refused, nil
-}
-
-// settle records what the last event brings on by itself, until nothing more is
-// called for (Follower). next is the event known to come after the last one,
-// from a file or the schedule, or nil: if it is the very event called for, a
-// saved log's own, it is left to be admitted in its turn and not made twice.
-//
-// It is called wherever an event is admitted for the first time, after every
-// one, so a log and its reload settle alike. Recorded events that are replayed
-// (a rehearsal's, a dry run's) are admitted without it: theirs are among them.
-func (l *Log) settle(next *Event) error {
-	l.made = nil
-	return l.followUp(next)
-}
-
-// followUp is settle after an event the log made itself.
-func (l *Log) followUp(next *Event) error {
-	for len(l.events) > 0 {
-		last := l.events[len(l.events)-1]
-		ev, ok := l.follow(last)
-		if !ok || next != nil && sameEvent(ev, *next) {
-			return nil
-		}
-		if err := l.admitOwn(ev); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// wake makes the deadlines before the given time (Waker), the earliest first,
-// each at its own time and with what it brings on by itself, which can be a
-// deadline that has passed too. next is as for settle.
-//
-// It is called before an event is admitted for the first time, with that event's
-// time, so a log and its reload agree: a saved deadline is a line of its own
-// time, and never before it. The clock's now is the limit only when nothing else
-// comes (release).
-func (l *Log) wake(before time.Time, next *Event) error {
-	for {
-		ev, ok := l.deadline()
-		if !ok || !ev.At.Before(before) {
-			return nil
-		}
-		if err := l.admitOwn(ev); err != nil {
-			return err
-		}
-		if err := l.followUp(next); err != nil {
-			return err
-		}
-	}
-}
-
-// deadline is the event that time alone brings on next, unnumbered: the
-// earliest, and of two at one time the first domain's. One whose time is before
-// the last event, which only then called for it, is late and takes that event's.
-func (l *Log) deadline() (Event, bool) {
-	var (
-		next  Event
-		found bool
-	)
-	for _, w := range l.wakers {
-		at, d, ok := w.Wake()
-		if !ok || !Holds(at) { // no clock gets there
-			continue
-		}
-		if n := len(l.events); n > 0 && at.Before(l.events[n-1].At) {
-			at = l.events[n-1].At
-		}
-		if !found || at.Before(next.At) {
-			next, found = Event{At: at, Actor: d.Actor, Installation: d.Installation, Job: d.Job, Payload: d.Payload}, true
-		}
-	}
-	return next, found
-}
-
-// admitOwn numbers and records an event the log makes itself. One that is
-// refused is the twin's fault and nobody's write, and what brought it on is
-// recorded, so it breaks the log.
-func (l *Log) admitOwn(ev Event) error {
-	ev.Seq = int64(len(l.events)) + 1
-	if err := l.admit(ev); err != nil {
-		if l.fatal == nil {
-			l.fatal = fmt.Errorf("an event the twin makes itself, after event %d: %w", ev.Seq-1, err)
-		}
-		return l.broken()
-	}
-	l.made = append(l.made, ev)
-	return nil
-}
-
-// repeated is the next of the events the log just made itself, if ev is it.
-func (l *Log) repeated(ev Event) (Event, bool) {
-	if len(l.made) == 0 || !sameEvent(l.made[0], ev) {
-		return Event{}, false
-	}
-	made := l.made[0]
-	l.made = l.made[1:]
-	return made, true
-}
-
-// follow is the event the first domain that has one calls for, unnumbered.
-func (l *Log) follow(last Event) (Event, bool) {
-	for _, f := range l.followers {
-		if d, ok := f.Follow(last); ok {
-			return Event{At: last.At, Actor: d.Actor, Installation: d.Installation, Job: d.Job, Payload: d.Payload}, true
-		}
-	}
-	return Event{}, false
-}
-
-// sameEvent says two events are one cause at one time, whatever their numbers.
+// sameEvent says two events are one cause at one time, whatever their numbers, and whether
+// or not one was refused.
 func sameEvent(a, b Event) bool {
-	a.Seq, b.Seq = 0, 0
+	a.Seq, b.Seq, a.Refused, b.Refused = 0, 0, "", ""
 	return reflect.DeepEqual(a, b)
 }
 
@@ -511,12 +395,18 @@ func (l *Log) release(now, before time.Time) ([]Dropped, error) {
 			return dropped, nil
 		}
 		ev := l.scheduled[0]
-		ev.Seq = int64(len(l.events)) + 1
-		err := l.admit(ev)
-		if errors.Is(err, ErrObserver) {
+		var err error
+		if ev.Refused != "" {
+			err = l.record(ev)
+		} else {
+			ev.Seq = int64(len(l.events)) + 1
+			err = l.admit(ev)
+		}
+		if l.fatal != nil {
 			return dropped, err // stays scheduled; the log is now broken
 		}
 		l.scheduled = slices.Delete(l.scheduled, 0, 1)
+		l.forecast.released()
 		if err != nil {
 			dropped = append(dropped, l.drop(ev, err))
 			continue
@@ -579,6 +469,11 @@ func (l *Log) admit(ev Event) error {
 	if err := l.check(ev); err != nil {
 		return err
 	}
+	return l.apply(ev)
+}
+
+// apply records an event that passed its check. Its error is an observer's.
+func (l *Log) apply(ev Event) error {
 	for _, o := range l.observers {
 		if err := o.Observe(ev); err != nil {
 			l.fatal = fmt.Errorf("event %d (%s): %w: %w", ev.Seq, ev.Type(), ErrObserver, err)
@@ -587,6 +482,7 @@ func (l *Log) admit(ev Event) error {
 	}
 	l.events = append(l.events, ev)
 	l.types[ev.Type()].domain.Apply(ev)
+	l.stands(ev)
 	return nil
 }
 

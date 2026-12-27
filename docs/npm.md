@@ -1,6 +1,6 @@
 # npm twin
 
-> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Built so far: [who there is and their tokens, publishing and reading a package, its dist-tags and what is deprecated, and all of the downloads API](#what-is-built), served by `npm-twin` with a refusal by name for the rest, [the description of npm's API and a route for every endpoint](#the-description), the half of npm's protocol that it shares with the GitHub twin, and what it shares with every twin.
+> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Built so far: [who there is and their tokens, publishing and reading a package, its dist-tags and what is deprecated, and all of the downloads API](#what-is-built), served by `npm-twin`, with [an example world](#the-example-world), with a refusal by name for the rest, [the description of npm's API and a route for every endpoint](#the-description), the half of npm's protocol that it shares with the GitHub twin, and what it shares with every twin.
 
 [Card 312](../tasks/done/312-design-npm-twin.md) asked for it, and the cards that build it are [npm cards](../tasks/backlog/npm-cards.md). It isn't GitHub's npm registry, which is [in the GitHub twin](packages.md#the-npm-registry).
 
@@ -101,13 +101,13 @@ Slice 2 is what publishing from CI is becoming (staging, trusted publishing, pro
 
 ## What is built
 
-`npm-twin` says whose a token is (`/-/whoami`), takes [a publish](#publishing), [moves dist-tags](#dist-tags), [deprecates versions](#deprecating), and answers for a package: [both packuments, one version, its tarball, its dist-tags, and who has which access](#reading-a-package). It answers `/` and `/-/ping`, and [refuses nobody](#who-may-not-ask) where npm was seen or is documented to. It counts what is downloaded, and serves all of [the downloads API](#download-counts). Every other endpoint answers a 501 that names it. No release has it, nor an image: [releasing](releasing.md) lists the twins that are in one.
+`npm-twin` says whose a token is (`/-/whoami`), takes [a publish](#publishing), [moves dist-tags](#dist-tags), [deprecates versions](#deprecating), and answers for a package: [both packuments, one version, its tarball, its dist-tags, and who has which access](#reading-a-package). It answers `/` and `/-/ping`, and [refuses nobody](#who-may-not-ask) where npm was seen or is documented to. It counts what is downloaded, and serves all of [the downloads API](#download-counts). Every other endpoint answers a 501 that names it. [Binaries and an image](releasing.md) are released beside the other twins', and the [README](../README.md#running-the-npm-twin) has commands to try.
 
 ### Running it
 
-    go run ./cmd/npm-twin -seed-file world.jsonl
+    go run ./cmd/npm-twin -seed-file internal/npm/world/base.jsonl
 
-A seed is a line for each event, and `POST /_twin/events` takes the same lines, with `at` left out for now:
+That is [the example world](#the-example-world). A seed of your own is a line for each event, and `POST /_twin/events` takes the same lines, with `at` left out for now:
 
 ```jsonl
 {"at":"2026-01-01T00:00:00Z","actor":"alice","type":"user_created","payload":{"name":"alice","email":"alice@acme.test"}}
@@ -116,7 +116,7 @@ A seed is a line for each event, and `POST /_twin/events` takes the same lines, 
 {"at":"2026-01-01T00:00:03Z","actor":"alice","type":"token_issued","payload":{"token":"alice-session","user":"alice","kind":"session"}}
 ```
 
-npm's client finds the twin and the token in an `.npmrc`:
+npm's client finds the twin and the token in an `.npmrc` ([and what may beat it](#pointing-npm-at-it)):
 
 ```ini
 registry=http://127.0.0.1:8084/
@@ -135,8 +135,6 @@ and a dashboard finds the counts on the other origin, once [the harness has told
 
 `npm install` reads the twin as any registry; a package that nobody published to it isn't there. A `bypass_2fa` of `true` is what lets a job publish [with no code](#who-may-do-what), and a `paid` organisation is what has [restricted packages](#what-a-publish-is-refused-with), which is what npm makes a new scoped package unless it is told `--access=public`.
 
-**npm tries a 501 again**, for over a minute before it prints it, and most of what it asks for is one so far. `--fetch-retries=0`, or `fetch-retries=0` in the `.npmrc`, has it said at once.
-
 The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `-addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `-seed-file`, `-clock`, `-clock-start`, `-clock-step` and `-version`; `-downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `-registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there; and `-blob-dir`, where the [tarballs of over 64 KiB](packages.md#the-blob-store) are kept, by default a temporary directory that goes with the twin. A saved log names those, so give it the same directory, or move them by `/_twin/blobs`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock, blobs and what was dropped. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
 
 **On a wall clock** a granular token of an old seed [has ended](#tokens): issue one through `/_twin/events`, or use a session.
@@ -152,6 +150,76 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 | `internal/npm/route`, `spec`, `seen` | [The route table](#the-route-table), [the description](#the-description), the evidence |
 | `internal/npm/server`, `cmd/npm-twin` | HTTP on two origins, flags |
 | `internal/npm/story` | The story builder, for tests and seeds |
+| `internal/npm/world` | [The example world](#the-example-world) |
+
+### The example world
+
+`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/npm/world`](../internal/npm/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image.
+
+| Who | Token | Can |
+| --- | --- | --- |
+| `owen`, who owns `acme`, which pays | `fake-token-owen`, a session | Read everything of `acme`'s. To write he is asked for a code, as is `alice` |
+|  | `fake-token-dashboard`, granular | Read `acme`'s packages, `@acme/billing` too, until the end of 2026 |
+| `alice`, a developer there | `fake-token-alice`, a session | Read the same |
+|  | `fake-token-ci`, granular | Publish, tag and deprecate in `@acme`, and `acme-cli`, with no code, for 90 days: the most npm gives |
+|  | `fake-token-ended`, granular | Nothing: it ended in September, and [a publish with it is a 404](#who-may-not-ask) |
+| `bob`, in the team `readers` alone | `fake-token-bob`, a session | Read `@acme/web` and `@acme/billing`, and write his own `acme-charts` |
+
+| Package | What happened to it |
+| --- | --- |
+| `@acme/web` | 13 versions. 1.1.0 was broken and is deprecated; 2.0.0 came after two release candidates, under `next`; 1.2.1 is a fix for those who stayed on 1.x, under `legacy`; 2.1.1 lacked its tables, so `latest` went back to 2.1.0 for a day; 1.x is deprecated; 3.0.0-beta.1 is under `next`. A quarter of last week's downloads are still of 1.x |
+| `@acme/charts` | `acme-charts` under a new name since June, and growing. It needs `@acme/web` 2 |
+| `acme-charts` | `bob`'s, deprecated whole, and still installed |
+| `acme-cli` | `alice`'s own, with no scope, and a `bin` |
+| `@acme/billing` | Restricted: a 404 to a stranger, and to the downloads API for everybody |
+
+- **The clock starts where the seed ends**, on 2026-01-01 at 08:00, so npm's `last-year` is 2025, whole. The seed has the downloads of January 2026 too, which are ahead: with each day that the clock is moved there is [one day more](#when-a-day-lands).
+- **The image has the command's own clock**, `step`: a second for each write, and none for a read. So every run draws the same charts, the tokens are good, and what a job publishes has a time of its own. Buildkite's twin, on such a clock, [stops at its limit of requests](buildkite.md#rate-limits); this one has no limit. What it costs is that no day ends until somebody moves the clock.
+- **On a wall clock** (`-clock wall`) `fake-token-ci` has ended, and `last-week` has downloads of nothing but what the twin served itself. Take a seed of your own, or tell the tokens and the days anew.
+- **To add to it**, write a chapter in `Base`. A tarball's address and hashes are its version's own, so what is there keeps them.
+
+### Pointing npm at it
+
+An `.npmrc` as above, in the project or the user's own, or the same by other ways:
+
+| Where | What |
+| --- | --- |
+| `actions/setup-node` | `registry-url: http://localhost:8084`, and `NODE_AUTH_TOKEN` in the step that publishes. It writes an `.npmrc` with `registry` and `//localhost:8084/:_authToken=${NODE_AUTH_TOKEN}`, or `@acme:registry` with its input `scope` |
+| Flags | `--registry=http://localhost:8084/ --@acme:registry=http://localhost:8084/` |
+| The environment | `npm_config_registry`. A token has no variable of npm's own, as its key has the host in it: write `${NODE_AUTH_TOKEN}` in an `.npmrc` |
+| The downloads API | npm's client never asks it. A dashboard's own setting for `https://api.npmjs.org` is `http://localhost:8085` |
+| Docker | Publish both ports, on any of the host's: tarballs' addresses have the one that the client used. In a network of containers it is the twin's name there. Behind a proxy that changes the `Host`, [`-registry-url`](#running-it) says it |
+
+**What a trial must not do is publish to the real npm.** The more special setting wins, and then the nearer one (`TestWhichRegistryNPMAsks`, with npm 11.19.1):
+
+| The `package.json` has, in `publishConfig` | And these are the twin's | Then it is published to |
+| --- | --- | --- |
+| `registry` | `registry` in the `.npmrc` or the environment | **The package's** |
+| `registry` | `@acme:registry` in the `.npmrc`, or `--registry` | The twin |
+| `@acme:registry` | `--registry`, or anything in the `.npmrc` | **The package's** |
+| Either | `--registry` and `--@acme:registry` | The twin |
+| None, but the `.npmrc` has another `@acme:registry` | `--registry` | **The `.npmrc`'s** |
+
+So a job gives both flags, as [`examples/npm`](../examples/npm/release/release.go) does. A token is kept by host, so one of the twin's never goes to npm; a real one in the user's own `.npmrc` does, so keep it out of the environment of a trial.
+
+**What a job trips on**
+
+- **npm tries a 501 again**, for over a minute before it prints it. `--fetch-retries=0`, or `fetch-retries=0` in the `.npmrc`, has it said at once.
+- **A publish that is a 404** is a token that has ended, or is none: where `NODE_AUTH_TOKEN` isn't set npm sends its name, `${NODE_AUTH_TOKEN}`, as the token, and older versions of `setup-node` a placeholder [I1]. The clock moved on by 90 days ends the example world's too.
+- **`npm deprecate` of what says so already is a 422**, so a job that is run again looks first.
+- **In GitHub's Actions with `id-token: write`** npm tries [trusted publishing](#trusted-publishing) first. The twin's 501 to that is taken as a no, and it goes on with the token.
+- **`npm install`** ends well, though its audit is a 501. `npm audit` by itself doesn't.
+- **A package needs what it needs**: a dependency that isn't on the twin is a 404.
+
+**What a dashboard trips on**
+
+- **It takes today from its own clock**: days that are all after the twin's tomorrow are a 501 that says the twin's day. Ask for `last-week` and its like, or read the `Date` header, which is the twin's.
+- **One request for all its packages**: a scoped one among several is a 400, and one that isn't there a `null`. A restricted one is a 404.
+- **The slash of a scoped name** is `%2f` for versions' counts and under `/-/package/`: the twin's 501 for another says so.
+- **A page that asks from a browser**: a plain `GET` of a packument, a version, a tarball or a count can be read by any page, and so can the twin's 501s. What is under `/-/` can't, as npm's wasn't seen to allow it (O015, O035). A `GET` with an `If-None-Match` or a token is first asked for by an `OPTIONS`, whose answer nobody has seen: a 501 (Q44). Ask from a backend.
+- **Search** is a 501, so there is no list of an organisation's packages but `/-/org/acme/package`, of those that who asks may see.
+
+[`npm.txt`](../cmd/npm-twin/testdata/npm.txt) has what each command of npm's comes to on the example world, and `TestFetchesOfNpmsPages` what the requests in npm's own pages do. [What npm's client lacks here](../tasks/backlog/npm-client-gaps.md) is in the order that a consumer meets it.
 
 ### Who there is
 
@@ -322,7 +390,7 @@ w.Downloads("@acme/web", "2025-01-01", 365,
 		Flood("2025-09-01", 3, 40_000))    // a bot, the same on each of three days
 ```
 
-It gives each day to the version `latest` was on at its end, a run for each stretch. Many who install a package have an older version: for that, tell the runs with `Do` and their weights.
+It gives each day to the version `latest` was on at its end, a run for each stretch. Many who install a package have an older version: for that, `Adopted` takes the weights of each stretch.
 
 **The twin's own**: each `GET` of a tarball that is answered 200 is a `tarball_downloaded`, before its bytes are sent. A `HEAD`, a 304 and a request for part of one aren't. That npm counts the 200s of its logs is remembered, of a page of its blog [R1] that wasn't read here (Q7); that it counts mirrors and robots too was said by somebody of npm's [W3], so a package that people don't know of has hundreds on its first day [I20] [W3], and the twin invents none of them.
 
@@ -715,7 +783,7 @@ Or was not what was seen:
 ## Evidence
 
 - **What there is**: [78 anonymous requests](public-npm.md), of public packages. [The description](#what-holds-it-to-the-evidence) is held against them, and a test of each card compares the twin's answer with the file's: the members, types and statuses, and for a refusal every byte. `internal/npm/seen` reads them, with what the reduction added taken out and what it left out marked.
-- **Offline**: the real `npm`, pinned, as an oracle: publish, view, dist-tag, deprecate, search, access, stage. The flake's is 11.19.1. Staging needs 11.15 and dist-tags by a trusted publisher 11.21 [D12].
+- **Offline**: the real `npm`, pinned, as an oracle ([what each command comes to](../cmd/npm-twin/testdata/npm.txt)): publish, view, dist-tag, deprecate, search, access, stage. The flake's is 11.19.1. Staging needs 11.15 and dist-tags by a trusted publisher 11.21 [D12].
 - **What captures would take**, by role, each from [configuration](capture-plans.md#configuration):
 
 | Role | Who or what | For |
@@ -774,6 +842,7 @@ Until a question is settled, the last column holds.
 | Q41 | What does a period that is all before 2015-01-10, or all after tomorrow, answer? | Each end is moved by itself (O065, O067), which would leave them the wrong way round | A 501 that says so |
 | Q42 | Is a package that was published today a 404 to the downloads API, until it has a count? | 0 in 2018 [W2]. By version, one that nobody has is no 404 (O089), so that table at least knows nothing of packages | It is there, with 0 |
 | Q43 | What does the downloads API say of a restricted package, and of one to who may read it? | It has `Authorization` among the headers it allows (O059), and no page has a word of a token | A 404, as one that isn't there, to everybody |
+| Q44 | What does an `OPTIONS` answer, on each origin? The downloads API's answers name the methods and headers it allows (O059), `If-None-Match` and `Authorization` among them, and the registry's the origin alone (O002) | Open | A 501 |
 
 ## Sources
 
@@ -787,6 +856,7 @@ Read 2026-12-26 and 27.
 - **[I20]**: `github.com/npm/cli/issues/9991`, of 2026-09-16: a package published on the 13th had 289 downloads on the 13th and 18 on the 14th, by `/downloads/range/`.
 - **[W1]** to **[W4]**: issues of `github.com/npm/www`, npm's website, read 2026-12-27, all of 2017 and 2018. [W1] `#280` and `#293`; [W2] `#432`; [W3] `#270`, with the answer of somebody who wrote for npm; [W4] `#424`.
 - **[S]**: `github.com/npm/npm-registry-couchapp` at `5a47400a`, of March 2020: `registry/updates.js` and `validate_doc_update.js`, and its tests. It was "a core part" of npm's registry, and by then "only a small part". Nobody says what of it is still so, and its statuses aren't: it has a 403 where a 400 is reported now.
+- **`actions/setup-node`** at `ebcb37d8`, read 2026-12-27: `src/authutil.ts`, for the `.npmrc` that it writes.
 - **npm/node-semver** at `v7.8.6`, `v6.3.2` and `v5.7.3`: the `package.json` of three versions in O024.
 - **[R*n*]**: files of `github.com/npm/registry` at `ae49abf1`, last changed in May 2024 and mostly much older.
 

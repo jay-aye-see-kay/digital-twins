@@ -19,6 +19,8 @@ type waiting struct {
 	noteDomain
 	waits []eventlog.Event
 	bad   bool
+	// stubborn has it offer what it was told is refused.
+	stubborn bool
 }
 
 func (d *waiting) Apply(ev eventlog.Event) {
@@ -28,7 +30,7 @@ func (d *waiting) Apply(ev eventlog.Event) {
 	}
 }
 
-func (d *waiting) Follow(last eventlog.Event) (eventlog.Draft, bool) {
+func (d *waiting) Follow(last eventlog.Event, skip eventlog.Skip) (eventlog.Draft, bool) {
 	if n, ok := last.Payload.(note); ok {
 		if x, ok := strings.CutPrefix(n.Text, "done:"); ok {
 			return eventlog.Draft{Actor: last.Actor, Payload: note{Text: "tidy:" + x}}, true
@@ -41,7 +43,10 @@ func (d *waiting) Follow(last eventlog.Event) (eventlog.Draft, bool) {
 			if d.bad {
 				text = "banned"
 			}
-			return eventlog.Draft{Actor: w.Actor, Payload: note{Text: text}}, true
+			draft := eventlog.Draft{Actor: w.Actor, Payload: note{Text: text}}
+			if d.stubborn || !skip(last.At, draft) {
+				return draft, true
+			}
 		}
 	}
 	return eventlog.Draft{}, false

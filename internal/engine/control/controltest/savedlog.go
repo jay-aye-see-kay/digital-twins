@@ -3,8 +3,11 @@ package controltest
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -33,7 +36,10 @@ type SavedLogs struct {
 	Start time.Time
 	// Seed is what each run begins with, and New makes a twin of a seed.
 	Seed []byte
-	New  func(clk *clock.Clock, seed io.Reader) (Running, error)
+	New  func(clk *clock.Clock, seed io.Reader, refusals eventlog.Refusals) (Running, error)
+	// Refuses has some of what the twins make themselves refused. Without it, one that is
+	// fails the run, as the twin breaks.
+	Refuses bool
 	// Next is an event somebody may cause, of few names, so that events spoil each
 	// other: it is often one the twin refuses. The events are those recorded.
 	Next func(r *rng.Source, recorded []eventlog.Event) (actor string, p eventlog.Payload)
@@ -41,7 +47,31 @@ type SavedLogs struct {
 
 // seen is what the runs came upon, so that a property that tests nothing fails: a few
 // runs may.
-type seen struct{ reloads, marked, droppedAtLoad, dropped, refused int }
+type seen struct{ reloads, marked, droppedAtLoad, dropped, refused, refusedOwn, madeLater int }
+
+// errUnlucky is refuse's.
+var errUnlucky = errors.New("refused by the test")
+
+// refuse has the twins of a run refuse some of the events that they make themselves, and go
+// on: in every other run some types of them always, as a rule that is wrong does, and else
+// one here and there, which may be made later.
+func (s SavedLogs) refuse(run int) eventlog.Refusals {
+	if !s.Refuses {
+		return eventlog.Refusals{}
+	}
+	return eventlog.Refusals{GoOn: true, Also: func(ev eventlog.Event) error {
+		of := ev.Seq
+		if run%2 == 1 {
+			of = int64(run)
+		}
+		h := fnv.New32a()
+		_, _ = fmt.Fprint(h, of, ev.Type())
+		if h.Sum32()%5 < 2 {
+			return errUnlucky
+		}
+		return nil
+	}}
+}
 
 // pair is a twin, and one made of its saved log, which has to go on as it does.
 type pair struct {
@@ -51,6 +81,7 @@ type pair struct {
 	t       *testing.T
 	r       *rng.Source
 	step    time.Duration
+	refuse  eventlog.Refusals
 	a, b    Running
 	before  int // the events a had dropped as b was made
 	history []string
@@ -61,12 +92,15 @@ func (s SavedLogs) Test(t *testing.T) {
 	t.Helper()
 	var all seen
 	for n := range s.Runs {
-		p := &pair{SavedLogs: s, seen: &all, t: t, r: rng.New(uint64(n)), step: time.Duration(n%3) * time.Second}
+		p := &pair{SavedLogs: s, seen: &all, t: t, r: rng.New(uint64(n)), step: time.Duration(n%3) * time.Second, refuse: s.refuse(n)}
 		p.run()
 	}
 	t.Logf("%+v", all)
 	if s.Runs >= 10 && (all.reloads == 0 || all.marked == 0 || all.droppedAtLoad == 0 || all.dropped == 0 || all.refused == 0) {
 		t.Errorf("the runs came upon too little: %+v", all)
+	}
+	if s.Refuses && (all.refusedOwn == 0 || all.madeLater == 0) {
+		t.Errorf("the twins made no event that was refused, or none of those later: %+v", all)
 	}
 }
 
@@ -76,7 +110,7 @@ func (p *pair) load(at time.Time, seed []byte) Running {
 	if err != nil {
 		p.fatalf("%v", err)
 	}
-	tw, err := p.New(clk, bytes.NewReader(seed))
+	tw, err := p.New(clk, bytes.NewReader(seed), p.refuse)
 	if err != nil {
 		p.fatalf("a saved log doesn't load at %s: %v\n%s", at.Format(time.RFC3339), err, tail(seed))
 	}
@@ -172,7 +206,24 @@ func (p *pair) alike() []byte {
 	if !slices.Equal(before, after) {
 		p.fatalf("the twin dropped\n%s\nand the loaded one\n%s", before, after)
 	}
+	if own, theirs := p.own(p.a), p.own(p.b); own != theirs {
+		p.fatalf("the twin refused of its own\n%s\nand the loaded one\n%s", own, theirs)
+	}
 	return a
+}
+
+// own is what a twin refused of its own.
+func (p *pair) own(tw Running) string {
+	p.t.Helper()
+	var out strings.Builder
+	for _, r := range tw.RefusedOwn() {
+		raw, err := r.Event.MarshalJSON()
+		if err != nil {
+			p.fatalf("%v", err)
+		}
+		fmt.Fprintf(&out, "after %d %s\n", r.After, raw)
+	}
+	return out.String()
 }
 
 // reload makes the second twin again of what the first saves. One made of it on a
@@ -182,6 +233,15 @@ func (p *pair) reload(saved []byte) {
 	p.history = append(p.history, "reload")
 	p.reloads++
 	p.marked += bytes.Count(saved, []byte(`"may_drop":true`))
+	own := p.a.RefusedOwn()
+	p.refusedOwn += len(own)
+	for _, r := range own {
+		if slices.ContainsFunc(p.a.EventsAfter(r.After), func(ev eventlog.Event) bool {
+			return ev.Type() == r.Event.Type() && reflect.DeepEqual(ev.Payload, r.Event.Payload)
+		}) {
+			p.madeLater++
+		}
+	}
 	p.close(p.b)
 	now := p.a.ReadClock().Now
 	p.before = len(p.a.Dropped())

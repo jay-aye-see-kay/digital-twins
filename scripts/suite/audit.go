@@ -16,6 +16,7 @@ const auditWrapper = `#!/bin/sh
 at="$SUITE_LOGS${PWD#"$SUITE_ROOT"}"
 files() { find "$SUITE_ROOT" -path "$SUITE_ROOT/.git" -prune -o -type f "$@"; }
 files -exec touch -a -d @0 {} +
+export GOGC="${GOGC-400}" GOMEMLIMIT="${GOMEMLIMIT-2560MiB}"
 "$@" -test.testlogfile="$at/testlog"
 code=$?
 files -newerat @1 -print >"$at/read"

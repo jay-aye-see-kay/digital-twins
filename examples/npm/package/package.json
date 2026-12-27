@@ -1,0 +1,17 @@
+{
+  "name": "@acme/web",
+  "version": "2.3.0",
+  "description": "Acme's buttons, forms and dialogs",
+  "keywords": [
+    "acme",
+    "components",
+    "ui"
+  ],
+  "homepage": "https://acme.test/web",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/acme/web.git"
+  },
+  "main": "index.js"
+}

@@ -42,7 +42,7 @@ func (watcher) Check(eventlog.Event) error   { return nil }
 func (watcher) Apply(eventlog.Event)         {}
 
 // Follow implements eventlog.Follower, and brings on nothing.
-func (o watcher) Follow(last eventlog.Event) (eventlog.Draft, bool) {
+func (o watcher) Follow(last eventlog.Event, _ eventlog.Skip) (eventlog.Draft, bool) {
 	if o.w.after != nil {
 		o.w.after(last)
 	}

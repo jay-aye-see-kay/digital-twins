@@ -116,6 +116,24 @@ func (c Client) Run(name string, args ...string) (string, error) {
 	return string(out), err
 }
 
+// Program is a program to run for npm that is npm with this client's cache and nothing but
+// the twin open to it, wherever it is run: for a consumer that starts npm itself.
+func (c Client) Program() string {
+	c.tb.Helper()
+	var script strings.Builder
+	script.WriteString("#!/bin/sh\n")
+	for _, set := range c.env {
+		name, value, _ := strings.Cut(set, "=")
+		fmt.Fprintf(&script, "export %s='%s'\n", name, value)
+	}
+	script.WriteString("exec npm \"$@\"\n")
+	path := filepath.Join(c.tb.TempDir(), "npm")
+	if err := os.WriteFile(path, []byte(script.String()), 0o700); err != nil { //nolint:gosec // G306: a program
+		c.tb.Fatal(err)
+	}
+	return path
+}
+
 // Must is Run of what has to work.
 func (c Client) Must(name string, args ...string) string {
 	c.tb.Helper()
