@@ -215,11 +215,15 @@ func (p *pair) alike() []byte {
 // own is what a twin refused of its own.
 func (p *pair) own(tw Running) string {
 	p.t.Helper()
-	raw, err := json.MarshalIndent(tw.RefusedOwn(), "", " ")
-	if err != nil {
-		p.fatalf("%v", err)
+	var out strings.Builder
+	for _, r := range tw.RefusedOwn() {
+		raw, err := r.Event.MarshalJSON()
+		if err != nil {
+			p.fatalf("%v", err)
+		}
+		fmt.Fprintf(&out, "after %d %s\n", r.After, raw)
 	}
-	return string(raw)
+	return out.String()
 }
 
 // reload makes the second twin again of what the first saves. One made of it on a
