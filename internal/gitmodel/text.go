@@ -49,11 +49,11 @@ const (
 // "Binary files ... differ". An empty from is the empty tree. It is "" for
 // an unknown to.
 func (s *Store) Diff(from, to string) string {
-	t, ok := s.commits[to]
+	t, ok := s.Commit(to)
 	if !ok {
 		return ""
 	}
-	oldSide, newSide := sideOf(s.commits[from]), sideOf(t)
+	oldSide, newSide := sideOf(s.at(from)), sideOf(t)
 	var b strings.Builder
 	writeDiff(&b, oldSide, newSide, diffTrees(oldSide, newSide, 0))
 	return b.String()
@@ -68,7 +68,7 @@ func (s *Store) Diff(from, to string) string {
 func (s *Store) FormatPatch(shas []string) (string, error) {
 	var commits []*Commit
 	for _, sha := range shas {
-		if c, ok := s.commits[sha]; ok && len(c.Parents) <= 1 {
+		if c, ok := s.Commit(sha); ok && len(c.Parents) <= 1 {
 			commits = append(commits, c)
 		}
 	}
@@ -79,7 +79,7 @@ func (s *Store) FormatPatch(shas []string) (string, error) {
 		}
 		var parent *Commit
 		if len(c.Parents) == 1 {
-			parent = s.commits[c.Parents[0]]
+			parent = s.at(c.Parents[0])
 		}
 		if err := writeMail(&b, c, sideOf(parent), i+1, len(commits)); err != nil {
 			return "", err

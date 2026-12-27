@@ -32,6 +32,8 @@ type stmtCache struct {
 	// this runs is marked as the read path's, so its rows go to the trace
 	// (trace.go).
 	slot *traceSlot
+	// kept is what the modules keep of db in memory (kept.go).
+	kept *Kept
 
 	mu    sync.Mutex
 	stmts map[string]*sql.Stmt
@@ -40,7 +42,7 @@ type stmtCache struct {
 var _ ReadDB = (*stmtCache)(nil)
 
 func newStmtCache(db *sql.DB, slot *traceSlot) *stmtCache {
-	return &stmtCache{db: db, slot: slot, stmts: map[string]*sql.Stmt{}}
+	return &stmtCache{db: db, slot: slot, kept: &Kept{by: map[any]any{}}, stmts: map[string]*sql.Stmt{}}
 }
 
 // traced marks ctx as the read path's, when a request is traced.

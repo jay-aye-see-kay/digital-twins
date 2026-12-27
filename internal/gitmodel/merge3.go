@@ -205,11 +205,11 @@ func (s *Store) TestMerge(base, head string) (map[string]string, []string, error
 
 // testMerge is TestMerge with the merged tree's modes.
 func (s *Store) testMerge(base, head string) (map[string]string, map[string]Mode, []string, error) {
-	b, ok := s.commits[base]
+	b, ok := s.Commit(base)
 	if !ok {
 		return nil, nil, nil, fmt.Errorf("%w: base %s", ErrCommit, base)
 	}
-	h, ok := s.commits[head]
+	h, ok := s.Commit(head)
 	if !ok {
 		return nil, nil, nil, fmt.Errorf("%w: head %s", ErrCommit, head)
 	}
@@ -257,12 +257,12 @@ func (s *Store) TestRebase(base, head string) (bool, error) {
 	if len(between) == 0 {
 		return false, nil
 	}
-	tip := sideOf(s.commits[base])
+	tip := sideOf(s.at(base))
 	for _, sha := range between {
-		c := s.commits[sha]
+		c := s.at(sha)
 		var parent *Commit
 		if len(c.Parents) > 0 {
-			parent = s.commits[c.Parents[0]]
+			parent = s.at(c.Parents[0])
 		}
 		files, modes, conflicts := mergeSides(sideOf(parent), tip, sideOf(c))
 		if len(conflicts) > 0 {

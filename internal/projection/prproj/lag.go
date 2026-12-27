@@ -50,6 +50,7 @@ func lagTables() []string {
 		out = append(out, `ALTER TABLE pulls ADD COLUMN `+c)
 	}
 	return append(out,
+		`CREATE INDEX pulls_by_before_head_sha ON pulls (repo_id, before_head_sha) WHERE before_head_sha IS NOT NULL`,
 		`CREATE TABLE pull_commits_before (
 		pull_id INTEGER NOT NULL REFERENCES pulls (id) ON DELETE CASCADE,
 		pos INTEGER NOT NULL,

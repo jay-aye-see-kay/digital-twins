@@ -61,6 +61,7 @@ func refTables() []string {
 		body BLOB NOT NULL,
 		UNIQUE (repo_id, sha)
 	) STRICT`,
+		`CREATE INDEX git_objects_by_pos ON git_objects (repo_id, pos)`,
 		// The object each object event answers with (the blob, the root tree,
 		// the commit, the tag), by the event's sequence.
 		`CREATE TABLE git_object_events (

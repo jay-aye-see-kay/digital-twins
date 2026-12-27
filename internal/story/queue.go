@@ -60,7 +60,7 @@ func (q *QueueRef) Report(number int, context string, state prdomain.StatusState
 // Group is the commit of the group an entry has now, for a step that needs it. An
 // entry without one fails the story, and ok is false.
 func (q *QueueRef) Group(number int) (sha string, ok bool) {
-	pd, ok := q.repo.w.replayed("find the merge queue of " + q.branch + " in " + q.repo.name + " in")
+	pd, ok := q.repo.w.domain("find the merge queue of " + q.branch + " in " + q.repo.name + " in")
 	if !ok {
 		return "", false
 	}

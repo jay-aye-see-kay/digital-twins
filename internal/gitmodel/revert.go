@@ -32,18 +32,18 @@ type RevertSpec struct {
 // ErrNothingToRevert (git stops with an empty commit there); a root commit
 // has no parent to revert to (ErrBranch).
 func (s *Store) PlanRevert(spec RevertSpec) (*Commit, error) {
-	c, ok := s.commits[spec.Commit]
+	c, ok := s.Commit(spec.Commit)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrCommit, spec.Commit)
 	}
-	onto, ok := s.commits[spec.Onto]
+	onto, ok := s.Commit(spec.Onto)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrCommit, spec.Onto)
 	}
 	if len(c.Parents) == 0 {
 		return nil, fmt.Errorf("%w: %s is a root commit", ErrBranch, c.SHA)
 	}
-	parent, ok := s.commits[c.Parents[0]]
+	parent, ok := s.Commit(c.Parents[0])
 	if !ok {
 		return nil, fmt.Errorf("%w: %s's parent %s", ErrCommit, c.SHA, c.Parents[0])
 	}
