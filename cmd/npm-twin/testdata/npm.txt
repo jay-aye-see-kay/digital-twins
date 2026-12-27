@@ -1,0 +1,73 @@
+# What npm 11.19.1 comes to on the example world, by whose token. Made by TestNPM with TWIN_NPM_UPDATE=1.
+nobody: npm ping: works
+nobody: npm view @acme/web: works
+nobody: npm view @acme/web@legacy version dist.tarball: works
+nobody: npm view @acme/web@^2 version deprecated --json: works
+nobody: npm view @acme/web time dist-tags maintainers --json: works
+nobody: npm view acme-charts deprecated: works
+nobody: npm view @acme/web@9: fails, asking nothing that is refused: code E404
+nobody: npm view @acme/billing: fails, refused 404 to GET /@acme%2fbilling: {"error":"Not found"}
+dashboard: npm view @acme/billing: works
+ended: npm view @acme/web version: works
+nobody: npm view left-pad: fails, refused 404 to GET /left-pad: {"error":"Not found"}
+nobody: npm install @acme/charts acme-cli: works
+nobody: npm install acme-cli --audit: works, refused 501 bulkAudit (POST /-/npm/v1/security/advisories/bulk)
+nobody: npm install @acme/web@1.1.1 && npm outdated: fails, asking nothing that is refused
+nobody: npm install @acme/web@1.1.1 && npm update: works
+nobody: npm install @acme/charts && npm ci: works
+nobody: npm install @acme/charts && npm ls --all: works
+nobody: npm install @acme/charts && npm sbom --sbom-format=cyclonedx: works
+nobody: npm install @acme/charts && npm audit: fails, refused 501 bulkAudit (POST /-/npm/v1/security/advisories/bulk)
+nobody: npm install @acme/charts && npm audit signatures: fails, refused 501 getKeys (GET /-/npm/v1/keys)
+nobody: npm exec --yes -- acme-cli: works
+nobody: npm pack @acme/web@next: works
+nobody: npm diff --diff=@acme/web@2.1.0 --diff=@acme/web@2.2.0: works
+nobody: npm dist-tag ls @acme/web: works
+nobody: npm owner ls @acme/web: works
+nobody: npm repo @acme/web --no-browser: works
+nobody: npm search acme: fails, refused 501 getsearch (GET /-/v1/search)
+alice: npm whoami: works
+ended: npm whoami: fails, refused 401 to GET /-/whoami: {"error":"Unauthorized"}
+alice: npm access list packages @acme: works
+alice: npm access list packages alice: works, refused 404 to GET /-/org/alice/package: {"error":"Not found"}
+alice: npm access list collaborators @acme/web: works
+alice: npm access get status @acme/billing: works
+alice: npm org ls acme: fails, refused 501 getOrgMembership (GET /-/org/{orgName}/user)
+alice: npm team ls @acme: fails, refused 501 getScopeTeams (GET /-/org/{org}/team)
+alice: npm team ls @acme:readers: fails, refused 501 getTeamMembershipAsClient (GET /-/team/{org}/{team}/user)
+alice: npm profile get: fails, refused 501 getProfile (GET /-/npm/v1/user)
+alice: npm token list: fails, refused 501 listTokens (GET /-/npm/v1/tokens)
+alice: npm stage list: fails, refused 501 getStageItems (GET /-/stage)
+alice: npm trust list @acme/web: fails, refused 501 getTrustedPublishers (GET /-/package/{package}/trust)
+alice: npm stars: fails, refused 501 getStarred (GET /-/_view/starredByUser)
+ci: npm publish ./web --access=public --tag=next: works
+ci: npm publish ./web --access=public --tag=next: fails, asking nothing that is refused: You cannot publish over the previously published versions: 2.3.0.
+ci: npm publish ./web --access=public --tag=next --force: fails, refused 403 to PUT /@acme%2fweb: {"error":"You cannot publish over the previously published versions: 2.3.0."}
+ci: npm publish ./new --access=public: works, refused 404 to GET /@acme%2fnew: {"error":"Not found"}
+ci: npm publish ./restricted: works, refused 404 to GET /@acme%2finside: {"error":"Not found"}
+ci: npm publish ./other: fails, refused 403 to PUT /acme-charts: {"error":"You do not have permission to publish \"acme-charts\". Are you logged in as the correct user?"}
+ci: npm dist-tag add @acme/web@2.3.0 latest: works
+ci: npm dist-tag rm @acme/web legacy: works
+ci: npm dist-tag rm @acme/web latest: fails, refused 400 to DELETE /-/package/@acme%2fweb/dist-tags/latest: {"error":"must have a \"latest\" dist-tag"}
+ci: npm deprecate @acme/web@2.1.x Old: works
+ci: npm deprecate @acme/web@2.1.x Old: fails, refused 422 to PUT /@acme%2fweb: {"error":"Unprocessable Entity"}
+ci: npm undeprecate @acme/web@2.1.x: works
+nobody: npm publish ./later --access=public: fails, asking nothing that is refused: code ENEEDAUTH
+ended: npm publish ./later --access=public: fails, refused 404 to PUT /@acme%2fweb: {"error":"Not found"}
+alice: npm publish ./later --access=public: fails, refused 401 to PUT /@acme%2fweb: {"error":"You must provide a one-time pass."}
+alice: npm publish ./later --access=public --otp=123456: fails, refused 501 publish (PUT /{package}): a one-time password (npm-otp): use a token that has bypass_2fa
+bob: npm publish ./later --access=public: fails, refused 403 to PUT /@acme%2fweb: {"error":"You do not have permission to publish \"@acme/web\". Are you logged in as the correct user?"}
+dashboard: npm publish ./later --access=public: fails, refused 403 to PUT /@acme%2fweb: {"error":"You may not perform that action with these credentials."}
+alice: npm dist-tag add @acme/web@2.3.0 stable: fails, refused 401 to PUT /-/package/@acme%2fweb/dist-tags/stable: {"error":"You must provide a one-time pass."}
+ci: npm stage publish ./later --access=public: fails, refused 501 stagePackageVersion (POST /-/stage/package/{package})
+ci: npm unpublish @acme/web@2.3.0: fails, refused 501 putPackument (PUT /{package}/-rev/{rev})
+ci: npm unpublish acme-cli --force: fails, refused 501 unpublishPackage (DELETE /{package}/-rev/{rev})
+ci: npm owner add bob acme-cli: fails, refused 501 getUser (GET /-/user/org.couchdb.user:{user})
+ci: npm access set status=private @acme/web: fails, refused 501 setPackageAccess (POST /-/package/{package}/access)
+ci: npm access grant read-only @acme:readers @acme/charts: fails, refused 501 createTeamPackageGrant (PUT /-/team/{orgName}/{teamName}/package)
+ci: npm team create @acme:ops: fails, refused 501 putScopeTeam (PUT /-/org/{orgName}/team)
+ci: npm org set acme bob admin: fails, refused 501 changeOrgMembership (PUT /-/org/{orgName}/user)
+ci: npm trust github @acme/web --file=release.yml --repository=acme/web --allow-publish --yes: fails, refused 501 configureTrustedPublisher (POST /-/package/{package}/trust)
+ci: npm star acme-cli: fails, refused 501 publish (PUT /{package}): a star
+alice: npm token revoke fake-to: fails, refused 501 listTokens (GET /-/npm/v1/tokens)
+alice: npm logout: fails, refused 501 logout (DELETE /-/user/token/{token})
