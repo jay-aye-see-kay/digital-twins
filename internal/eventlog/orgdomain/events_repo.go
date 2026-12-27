@@ -439,6 +439,9 @@ func (p RepoDeleted) check(d *Domain, ev eventlog.Event) error {
 }
 
 func (p RepoDeleted) apply(d *Domain, _ eventlog.Event) {
+	for _, f := range d.deleted {
+		f(p.Repo)
+	}
 	r := d.repos[fold(p.Repo)]
 	delete(d.repos, fold(p.Repo))
 	if r.ownerIsOrg {
@@ -449,6 +452,10 @@ func (p RepoDeleted) apply(d *Domain, _ eventlog.Event) {
 		}
 	}
 }
+
+// OnRepoDeleted registers f to run as a repository is deleted, while it is still there: a later
+// domain forgets what it told others of it.
+func (d *Domain) OnRepoDeleted(f func(repo string)) { d.deleted = append(d.deleted, f) }
 
 // CollaboratorAdded is a repository admin granting a user a direct
 // permission. For a user who isn't a member of the organisation this makes

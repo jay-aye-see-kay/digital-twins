@@ -417,10 +417,12 @@ func (p WorkflowRunDeleted) apply(d *Domain, ev eventlog.Event) {
 	suite := cs.workflowRuns[p.Run]
 	d.allLeave(rs, suite, ev.At)
 	for _, id := range cs.suite[suite].runs {
+		d.withdraw(id)
 		delete(cs.names, nameKey{suite, cs.runs[id].name})
 		delete(cs.runs, id)
 	}
 	maps.DeleteFunc(cs.artifacts, func(_ int64, a artifact) bool { return a.suite == suite })
+	maps.DeleteFunc(cs.taken, func(a artifact, _ bool) bool { return a.suite == suite })
 	delete(cs.suite, suite)
 	delete(cs.workflowRuns, p.Run)
 	d.forgetRun(rs, suite)
@@ -517,7 +519,12 @@ func (cs *checkState) jobs(s *checkSuite) RunJobs {
 // runChanged works out what comes next of the workflow run a suite is, and forgets it
 // once it is over. Another App's suite is no run.
 func (d *Domain) runChanged(rs *repoState, suite int64, at time.Time) {
-	if !rs.check.suite[suite].isActions() || !rs.check.runChanged(suite, at) {
+	if !rs.check.suite[suite].isActions() {
+		return
+	}
+	over := rs.check.runChanged(suite, at)
+	d.tellRunners(rs, suite, at)
+	if !over {
 		return
 	}
 	d.over = append(d.over, runningRun{rs, suite})

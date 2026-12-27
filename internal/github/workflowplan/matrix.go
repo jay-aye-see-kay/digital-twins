@@ -3,6 +3,8 @@ package workflowplan
 import (
 	"fmt"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
 )
@@ -316,4 +318,21 @@ func leaves(v Value) []string {
 		}
 	}
 	return out
+}
+
+// named puts the values in one, at any depth, by their names after the prefix. An item of a
+// list has its place, from 0.
+func named(out map[string]string, prefix string, v Value) {
+	switch v.kind {
+	case workflowfile.KindList:
+		for i, item := range v.list.items {
+			named(out, prefix+"."+strconv.Itoa(i), item)
+		}
+	case workflowfile.KindMap:
+		for _, f := range v.object.fields {
+			named(out, strings.TrimPrefix(prefix+"."+f.Name, "."), f.Value)
+		}
+	case workflowfile.KindNull, workflowfile.KindBool, workflowfile.KindNumber, workflowfile.KindText:
+		out[prefix], _ = v.cast()
+	}
 }

@@ -3,6 +3,7 @@ package twin
 import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/readtrace"
 )
 
 // Writer is the one append function as an API write handler reaches it
@@ -24,7 +25,31 @@ func (t *Twin) Writer() Writer { return Writer{t: t} }
 // whose token it is (eventlog.Event.Job). A broken log is
 // ErrBroken, which the server answers with a 500.
 func (w Writer) Append(c orgproj.Credential, p eventlog.Payload) (eventlog.Event, error) {
-	return w.t.held.Append(draft(c, p)) //nolint:wrapcheck // it names the event
+	ev, err := w.t.held.Append(draft(c, p))
+	w.t.hold(err)
+	return ev, err //nolint:wrapcheck // it names the event
+}
+
+// Traced is the engine's (engine.Shell.Traced), for a request of an API, whose answer to a
+// write is of what the write came to: a runner rule that has a new job start at once, or a
+// deadline of the very second, comes after the answer.
+func (t *Twin) Traced(tr *readtrace.Trace, fn func() error) error {
+	return t.Shell.Traced(tr, func() error { //nolint:wrapcheck // it says what broke
+		t.answering = true
+		defer func() {
+			t.answering = false
+			t.proj.Release()
+		}()
+		return fn()
+	})
+}
+
+// hold has the reads after a write that was made, in the request that made it, be of the
+// moment that they would be, and bring nothing about (projection.Projection.Hold).
+func (t *Twin) hold(err error) {
+	if err == nil && t.answering {
+		t.proj.Hold(t.clock.Now())
+	}
 }
 
 // AppendAll appends several events caused by the credential's viewer, all
@@ -45,7 +70,9 @@ func (w Writer) AppendAll(c orgproj.Credential, ps ...eventlog.Payload) (events 
 	for i, p := range ps {
 		drafts[i] = draft(c, p)
 	}
-	return w.t.held.AppendAll(drafts) //nolint:wrapcheck // as Append
+	events, failed, err = w.t.held.AppendAll(drafts)
+	w.t.hold(err)
+	return events, failed, err //nolint:wrapcheck // as Append
 }
 
 func draft(c orgproj.Credential, p eventlog.Payload) eventlog.Draft {

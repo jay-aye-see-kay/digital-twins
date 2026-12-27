@@ -1,0 +1,8 @@
+# The runner rules' event types (internal/engine/runners).
+# One row per event type; typetable.go says what each column means.
+#   type | constants | gate | size | rules | webhook
+
+# The harness's rules for who runs GitHub Actions' jobs (card 343) change nothing GitHub
+# stores. What a rule has a runner report is a check_run_updated of its own.
+runner_scripted                           | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub
+runners_cleared                           | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub

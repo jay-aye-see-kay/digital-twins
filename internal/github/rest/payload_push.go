@@ -51,7 +51,10 @@ func pushPayload(ctx context.Context, s *service, x *exchange, p webhook.Payload
 		if err != nil {
 			return nil, err
 		}
-		distinct, known := pushed.distinct(sha)
+		distinct, known, err := pushed.distinct(ctx, sha)
+		if err != nil {
+			return nil, err
+		}
 		commits = append(commits, c.setIf(known, "distinct", distinct))
 	}
 	var head any
@@ -153,15 +156,17 @@ func (p pushedRef) reached(sha string) bool {
 // been pushed before". It isn't known of one that the repository had and no ref
 // reached, unless it was made over the API, nor of one that a ref written
 // together with this one may have brought (open question W56).
-func (p pushedRef) distinct(sha string) (distinct, known bool) {
-	made, had := p.about.Was.Commits[sha]
+func (p pushedRef) distinct(ctx context.Context, sha string) (distinct, known bool, err error) {
+	had, made, err := p.s.pulls.HadCommit(ctx, p.g.RepoID, sha, p.about.Was.Seq)
 	switch {
+	case err != nil:
+		return false, false, fmt.Errorf("a pushed commit: %w", err)
 	case !had:
-		return true, true
+		return true, true, nil
 	case p.reached(sha):
-		return false, !p.about.Several
+		return false, !p.about.Several, nil
 	}
-	return true, made
+	return true, made, nil
 }
 
 // commit is a commit in the shape a push has, as the published samples have it:

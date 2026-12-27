@@ -2,7 +2,9 @@ package twin
 
 import (
 	"fmt"
+	"net/http"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
@@ -26,6 +28,12 @@ func (t *Twin) Actions() (start bool, repos map[string]bool, runs []prdomain.Not
 		return false, nil, nil, fmt.Errorf("workflow runs: %w", err)
 	}
 	return start, repos, runs, nil
+}
+
+// RunnerRules are the methods of control.RunnersPath: rules that run GitHub Actions' jobs
+// (docs/actions.md#rules-that-run-jobs).
+func (t *Twin) RunnerRules() (map[string]http.HandlerFunc, error) {
+	return control.Runners[prdomain.JobOutcome](t.Shell, t.held, `{"conclusion": "failure", "log": "FAIL\n"}`)
 }
 
 // notStarted are a repository's runs that weren't started, for the lists that would have

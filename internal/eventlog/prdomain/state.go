@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -35,6 +36,11 @@ type Domain struct {
 	// filesRead each file that was read, by its text.
 	workflowsAt map[string][]workflowAt
 	filesRead   map[string]*readFile
+	// runners are the runner rules, which are told of the jobs in offered until they are over
+	// (actions_runners.go), and last when the domain's last event was.
+	runners *runners.Domain[JobOutcome]
+	offered map[int64]runningRun
+	last    time.Time
 }
 
 // repoState is what the domain knows of one repository. It is created the
@@ -234,7 +240,8 @@ type reactionKey struct {
 // repositories have protection rules (orgdomain.KnowRules) and pull requests
 // waiting to be merged (orgdomain.KnowAutoMerges, orgdomain.KnowQueues).
 func New(org *orgdomain.Domain) *Domain {
-	d := &Domain{org: org, blobs: blob.InlineOnly{}, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}}
+	d := (&Domain{org: org, repos: map[string]*repoState{}, workflowsAt: map[string][]workflowAt{}, filesRead: map[string]*readFile{}, offered: map[int64]runningRun{}}).WithBlobs(blob.InlineOnly{})
+	org.OnRepoDeleted(d.repoDeleted)
 	org.OnForked(d.forked)
 	org.OnGenerated(d.generated)
 	org.KnowRunsNotStarted(d.countNotStarted, d.dismissRuns)
@@ -415,6 +422,7 @@ func (d *Domain) Check(ev eventlog.Event) error {
 // starts is worked out after that (startRuns).
 func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
+		d.last = ev.At
 		was := d.beforeRuns(ev)
 		d.trackWrite(ev)
 		p.apply(d, ev)
