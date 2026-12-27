@@ -87,4 +87,4 @@ It can trust the scores if the command exits 0 and the diff of `scores.txt` chan
 ### Least sure of
 
 - The estimate, for what it says of several packages at once: only `-j 1` was measured.
-- The shards named in `mutants.go` come from the run of 2026-12-26. Two were tried on today's code. One that is wrong costs time, not truth.
+- The shards named in `mutants.go` come from the run of 2026-12-26. Four mutants, of four shards, were tried on today's code, and each was settled. One that is wrong costs time, not truth.
