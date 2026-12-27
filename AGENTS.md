@@ -173,6 +173,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 - [actions-runner](docs/actions-runner.md): who runs a job's steps: the decision, and the runner beside the twin
 - [buildkite](docs/buildkite.md): a second twin, of Buildkite: what is built, and the design of the rest
 - [npm](docs/npm.md): a third twin, of npm's own registry: what is built, and the design of the rest
+- [slack](docs/slack.md): a fourth twin, of Slack, headless: a design, and nothing of it built
 - [domain-branch-protection](docs/domain-branch-protection.md): rules by pattern, merges and pushes under them, bypass, CODEOWNERS
 - [rulesets](docs/rulesets.md): the design: how they combine with protection, bypass, refusals
 - [merge-queue](docs/merge-queue.md): entries, groups, required checks on a group, landing and timeouts, webhooks; by a ruleset or by protection

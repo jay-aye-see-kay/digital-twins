@@ -129,7 +129,7 @@ func (rg reactionGroupResolver) Reactors(ctx context.Context, obj *model.Reactio
 				return &model.ReactorEdge{Cursor: c, Node: n.actor, ReactedAt: n.at}
 			},
 			assemble: func(nodes []*reactorItem, edges []*model.ReactorEdge, total int, info *model.PageInfo) *model.ReactorConnection {
-				out := &model.ReactorConnection{Edges: edges, PageInfo: info, TotalCount: total}
+				out := &model.ReactorConnection{Edges: edges, PageInfo: info, TotalCount: total, Nodes: make([]model.Reactor, 0, len(nodes))}
 				for _, n := range nodes {
 					out.Nodes = append(out.Nodes, n.actor)
 				}
