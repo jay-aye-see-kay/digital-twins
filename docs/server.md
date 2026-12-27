@@ -202,6 +202,7 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 - **It plugs in by `Around`**, as an observer after the projection, and `Loaded` gives it the lock once `engine.New` has returned.
 - **A signature is a header.** It is made with the body, as the call is derived. One over the time of sending is `Call.Stamp`'s, headers made as the call is taken to be sent, off the twin's clock: [Buildkite's](buildkite.md#the-request) are.
 - **What a failure leads to is a rule like any other.** An attempt is an event, and `Owes` is asked about it too: GitHub's owes nothing for one. There is no setting for retries.
+- **A call that is over keeps its body compressed**, and has it again for whoever lists it or asks for it to be sent once more, so a twin that runs for weeks holds little of what it sent.
 - **One twin has one outbox**, whatever kinds of calls it owes: `Call.About` tells them apart, and one is in flight at a time across all.
 
 `internal/engine/control/toy_outbox_test.go` has the doorbells call a chime, signed with the time it is sent, and an API, with a token.

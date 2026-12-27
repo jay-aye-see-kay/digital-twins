@@ -53,7 +53,8 @@ func (o *Outbox) put(to []Call, c Call) ([]Call, error) {
 	c.State = Owed
 	if o.loading {
 		c.State = Past
-	} else if err := complete(&c); err != nil {
+		o.packer.pack(&c)
+	} else if err := Complete(&c); err != nil {
 		return nil, err
 	}
 	if c.Reason != "" {
@@ -68,6 +69,7 @@ func (o *Outbox) put(to []Call, c Call) ([]Call, error) {
 	switch c.Fault.Effect {
 	case Drop:
 		c.State = Dropped
+		o.packer.pack(&c)
 	case Delay:
 		c.Due = c.Due.Add(c.Fault.Later)
 	case Duplicate:

@@ -103,7 +103,10 @@ func (r *callRules) Owes(ev eventlog.Event) ([]outbox.Call, error) {
 	case bellMissed:
 		return []outbox.Call{{Due: ev.At, Reason: "nobody knows what a missed bell sends", About: calling{Door: p.Door}}}, nil
 	case phoned:
-		c, _ := r.box.Find(p.Call)
+		c, _, err := r.box.Find(p.Call)
+		if err != nil {
+			return nil, err //nolint:wrapcheck // for the test to see
+		}
 		if about, ok := c.About.(calling); ok && p.Code >= 500 && !about.Again {
 			about.Again = true
 			return []outbox.Call{{URL: c.URL, Headers: c.Headers, Body: c.Body, Stamp: c.Stamp, Due: ev.At.Add(10 * time.Second), About: about}}, nil

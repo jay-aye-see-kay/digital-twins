@@ -243,29 +243,25 @@ func (o *Outbox) nextDelivery(sent []int64, limit int) (*taken, *Delivered, erro
 		}
 	}
 	out := Delivered{Sent: make([]Call, len(sent)), Standing: o.standing()}
-	place := make(map[int64]int, len(sent))
 	for i, id := range sent {
-		place[id] = i
-	}
-	for _, d := range o.Calls() {
-		if i, ok := place[d.ID]; ok {
-			out.Sent[i] = d
-		}
+		out.Sent[i] = *o.find(id)
 	}
 	return nil, &out, nil
 }
 
 // standing is how the deliveries stand. The caller holds the twin.
 func (o *Outbox) standing() Standing {
-	all := o.Calls()
 	out := Standing{Seq: o.held.Seq()}
-	out.Settled, out.NextDue = Settled(all)
-	for _, d := range all {
-		switch d.State { //nolint:exhaustive // the others aren't listed
+	out.Settled, out.NextDue = o.settle()
+	if out.NextDue != nil {
+		out.NextDue = new(*out.NextDue) // it is the outbox's own
+	}
+	for i := range o.calls {
+		switch d := &o.calls[i]; d.State { //nolint:exhaustive // the others aren't listed
 		case Withheld:
-			out.Withheld = append(out.Withheld, d)
+			out.Withheld = append(out.Withheld, *d)
 		case Blocked:
-			out.Blocked = append(out.Blocked, d)
+			out.Blocked = append(out.Blocked, *d)
 		}
 	}
 	return out

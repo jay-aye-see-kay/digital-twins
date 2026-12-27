@@ -209,6 +209,12 @@ func (d Delivery) Class() string {
 	return ClassNotServed
 }
 
+// Sent is the delivery's Body, which it may not have by itself (outbox.Complete).
+func (d Delivery) Sent() ([]byte, error) {
+	err := outbox.Complete(&d.Call)
+	return d.Body, err //nolint:wrapcheck // it says which delivery
+}
+
 // DeliveryOf is the delivery that a call of the twin's outbox is.
 func DeliveryOf(c outbox.Call) Delivery {
 	d := Delivery{Call: c, Details: detailsOf(c)}

@@ -105,10 +105,11 @@ type Call struct {
 	Headers     []Header
 	Body        []byte
 	// Make, if not nil, makes the Body, which is nil until then. A call that is owed has it
-	// made at once. One that is past keeps what it is made of, as few of a long log's
-	// are ever looked at: it is made as somebody lists it (Read), and as it is owed again.
-	// It must be a pure function of what it holds, which nothing may change: it is run
-	// without the twin, and more than once.
+	// made at once. One that is past keeps what it is made of, and one that has been sent a
+	// smaller form of it (pack), as few of a long log's are ever looked at: it is made as
+	// somebody lists it (Read) or asks for it (Find), and as it is owed again. It must be a
+	// pure function of what it holds, which nothing may change: it is run without the twin,
+	// and more than once.
 	Make func() ([]byte, error)
 	// Stamp, if not nil, is the headers that say when the call is sent, such as a
 	// signature of the body and the time: they go after Headers, and are made as it is taken to be
@@ -168,6 +169,10 @@ type Outbox struct {
 	// loading is true until Loaded: what an event causes meanwhile is past.
 	loading bool
 	calls   []Call
+	// Of the first calls, as many as settled are neither owed nor in flight, and won't be
+	// again but by oweFrom. blocked are how many are Blocked, of all.
+	settled, blocked int
+	packer           packer
 	// delivering is whether Deliver or KeepDelivering is running: it is the one
 	// that sends.
 	delivering bool
@@ -226,7 +231,7 @@ func (o *Outbox) Observe(ev eventlog.Event) error {
 }
 
 // Calls are all of them, oldest first. Their bodies are the outbox's own: don't
-// change them. A past one's may have to be made yet (Call.Make).
+// change them. One's that isn't to be sent may have to be made yet (Complete).
 func (o *Outbox) Calls() []Call { return slices.Clone(o.calls) }
 
 // Read is Calls for who doesn't hold the twin, with every body made. The twin isn't held
@@ -254,7 +259,7 @@ type Query struct {
 
 // Page is what a Query finds, oldest first.
 type Page struct {
-	// Calls are as Outbox.Calls gives them, so a past one's body may have to be made.
+	// Calls are as Outbox.Calls gives them, so a body may have to be made.
 	Calls []Call
 	// More is that Limit left some out.
 	More bool
@@ -271,7 +276,7 @@ func (o *Outbox) List(q Query) (Page, error) {
 		return Page{}, err
 	}
 	var out Page
-	out.Settled, out.NextDue = Settled(o.calls)
+	out.Settled, out.NextDue = o.settle()
 	if out.NextDue != nil {
 		out.NextDue = new(*out.NextDue) // it is the outbox's own
 	}
@@ -294,15 +299,15 @@ func (o *Outbox) List(q Query) (Page, error) {
 
 func completeAll(calls []Call) error {
 	for i := range calls {
-		if err := complete(&calls[i]); err != nil {
+		if err := Complete(&calls[i]); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// complete has the call's body made, if it isn't yet.
-func complete(c *Call) error {
+// Complete has the call's body made, if it isn't yet.
+func Complete(c *Call) error {
 	if c.Make == nil {
 		return nil
 	}
@@ -314,12 +319,15 @@ func complete(c *Call) error {
 	return nil
 }
 
-// Find is the call with the ID.
-func (o *Outbox) Find(id int64) (c Call, ok bool) {
-	if found := o.find(id); found != nil {
-		return *found, true
+// Find is the call with the ID, with its body.
+func (o *Outbox) Find(id int64) (c Call, ok bool, err error) {
+	found := o.find(id)
+	if found == nil {
+		return Call{}, false, nil
 	}
-	return Call{}, false
+	c = *found
+	err = Complete(&c)
+	return c, true, err
 }
 
 func (o *Outbox) find(id int64) *Call {
