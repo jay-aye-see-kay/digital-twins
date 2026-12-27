@@ -61,7 +61,10 @@ type options struct {
 // (BUILDKITE_TWIN_ADDR and so on) when set.
 func parseOptions(args []string, getenv func(string) string, stderr io.Writer) (options, error) {
 	env := command.Env{Prefix: "BUILDKITE_TWIN_", Get: getenv}
+	// Buildkite's limits are of a minute, 50 requests of a user's, and a client that is over
+	// one waits. On a step clock, which no read moves, it would wait for ever.
 	var o options
+	o.ClockMode = "wall"
 	fs := flag.NewFlagSet("buildkite-twin", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.StringVar(&o.addr, "addr", env.Or("ADDR", "127.0.0.1:8081"), "address to listen on (env BUILDKITE_TWIN_ADDR)")

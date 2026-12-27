@@ -328,7 +328,7 @@ func (s blockScene) forks(refused string) {
 	}
 }
 
-// TestLogsWithABlockBefore checks what docs/releases/v0.0.9.md says of a log saved by v0.0.8:
+// TestLogsWithABlockBefore checks what docs/releases/v0.0.9-blocks.md says of a log saved by v0.0.8:
 // which events after a block stop it from loading, with what error, and that each of its two
 // repairs loads and changes no number.
 func TestLogsWithABlockBefore(t *testing.T) {

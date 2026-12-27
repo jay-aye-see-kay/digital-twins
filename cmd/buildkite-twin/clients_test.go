@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -25,8 +26,9 @@ type twinsRefusal struct {
 
 // serving is the command, serving on a port of its own until the test ends.
 type serving struct {
-	t   *testing.T
-	url string
+	t    *testing.T
+	url  string
+	stop func() // before the test ends
 }
 
 // serveCommand runs the command with some arguments and waits until it listens.
@@ -45,12 +47,13 @@ func serveCommand(t *testing.T, args ...string) serving {
 		stop()
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	s.stop = sync.OnceFunc(func() {
 		stop()
 		if err := <-done; err != nil {
 			t.Error(err)
 		}
 	})
+	t.Cleanup(s.stop)
 	return s
 }
 

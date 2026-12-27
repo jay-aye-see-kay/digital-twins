@@ -8,7 +8,10 @@
     "internal/buildkite/rest/openapi.json",
     "internal/github/graphql/schema.graphql",
     "internal/webhook/webhooktest/schemas.json",
-    "internal/emoji/gemoji.json"
+    "internal/emoji/gemoji.json",
+    "docs/events-github.md",
+    "docs/events-buildkite.md",
+    "docs/events-npm.md"
   ],
   "proseWrap": "never"
 }

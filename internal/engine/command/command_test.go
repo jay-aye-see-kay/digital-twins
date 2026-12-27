@@ -2,6 +2,8 @@ package command_test
 
 import (
 	"errors"
+	"flag"
+	"io"
 	"strings"
 	"testing"
 	"time"
@@ -36,6 +38,44 @@ func TestNewClock(t *testing.T) {
 	} {
 		if _, err := bad.Clock(from); !errors.Is(err, command.ErrUsage) {
 			t.Errorf("%+v: error = %v, want ErrUsage", bad, err)
+		}
+	}
+}
+
+// TestATwinsOwnClock: a twin may have another clock than a step one by default. What only a
+// step or a manual clock has is refused of a wall clock that nobody asked for.
+func TestATwinsOwnClock(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		own, args, env string // the environment's one variable
+		mode           string // "" is refused
+	}{
+		{"", "", "", "step"},
+		{"", "-clock-start 2026-01-01T00:00:00Z", "", "step"},
+		{"wall", "", "", "wall"},
+		{"wall", "-clock manual -clock-start 2026-01-01T00:00:00Z", "", "manual"},
+		{"wall", "-clock-step 0s", "CLOCK=step", "step"},
+		{"wall", "-clock-start 2026-01-01T00:00:00Z", "", ""},
+		{"wall", "-clock-step 0s", "", ""},
+		{"wall", "", "CLOCK_START=2026-01-01T00:00:00Z", ""},
+		{"wall", "", "CLOCK_STEP=5s", ""},
+		{"wall", "-clock wall -clock-start 2026-01-01T00:00:00Z", "", "wall"}, // as github-twin always had it
+	} {
+		flags := flag.NewFlagSet("a-twin", flag.ContinueOnError)
+		flags.SetOutput(io.Discard)
+		name, value, _ := strings.Cut(c.env, "=")
+		env := command.Env{Prefix: "A_TWIN_", Get: func(k string) string {
+			if k == "A_TWIN_"+name {
+				return value
+			}
+			return ""
+		}}
+		s := command.Seeded{ClockMode: c.own}
+		switch err := s.Parse(flags, strings.Fields(c.args), env); {
+		case c.mode == "" && !errors.Is(err, command.ErrUsage):
+			t.Errorf("%+v: %v, want ErrUsage", c, err)
+		case c.mode != "" && (err != nil || s.ClockMode != c.mode):
+			t.Errorf("%+v: a %s clock, %v", c, s.ClockMode, err)
 		}
 	}
 }

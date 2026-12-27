@@ -54,7 +54,7 @@ func StartWithNoSeed() time.Time {
 // Seeded is the flags that say which world a twin starts from, and when.
 type Seeded struct {
 	SeedFile   string        // -seed-file
-	ClockMode  string        // -clock
+	ClockMode  string        // -clock, and before Parse the twin's own default if it isn't step
 	ClockStart string        // -clock-start
 	ClockStep  time.Duration // -clock-step
 }
@@ -63,8 +63,12 @@ type Seeded struct {
 // ErrUsage, with flag.ErrHelp in it if help was asked for.
 func (s *Seeded) Parse(flags *flag.FlagSet, args []string, env Env) error {
 	named := func(name string) string { return " (env " + env.Prefix + name + ")" }
+	if s.ClockMode == "" {
+		s.ClockMode = "step"
+	}
+	chosen := env.Or("CLOCK", "") != ""
 	flags.StringVar(&s.SeedFile, "seed-file", env.Or("SEED_FILE", ""), "JSONL events to load at startup"+named("SEED_FILE"))
-	flags.StringVar(&s.ClockMode, "clock", env.Or("CLOCK", "step"), "clock mode: step, manual or wall"+named("CLOCK"))
+	flags.StringVar(&s.ClockMode, "clock", env.Or("CLOCK", s.ClockMode), "clock mode: step, manual or wall"+named("CLOCK"))
 	flags.StringVar(&s.ClockStart, "clock-start", env.Or("CLOCK_START", ""), "start time of a step or manual clock, RFC 3339, whole seconds; default the time of the seed's last event, so a seed is fully visible, or "+startWithNoSeed+" with no seed; start earlier to schedule the seed's later events"+named("CLOCK_START"))
 	step := flags.String("clock-step", env.Or("CLOCK_STEP", "1s"), "how far a step clock moves per recorded event, such as 1s, or 0 for same-second ties"+named("CLOCK_STEP"))
 	if err := flags.Parse(args); err != nil {
@@ -76,6 +80,16 @@ func (s *Seeded) Parse(flags *flag.FlagSet, args []string, env Env) error {
 	var err error
 	if s.ClockStep, err = time.ParseDuration(*step); err != nil {
 		return fmt.Errorf("%w: -clock-step: %w", ErrUsage, err)
+	}
+	// A wall clock has no use for a start or a step. Whoever gives one and no clock means
+	// another than the twin's own.
+	stepped := env.Or("CLOCK_STEP", "") != ""
+	flags.Visit(func(f *flag.Flag) {
+		chosen = chosen || f.Name == "clock"
+		stepped = stepped || f.Name == "clock-step"
+	})
+	if !chosen && s.ClockMode == "wall" && (s.ClockStart != "" || stepped) {
+		return fmt.Errorf("%w: the clock is the wall's unless you choose another, and that has no -clock-start or -clock-step: add -clock step or -clock manual", ErrUsage)
 	}
 	return nil
 }
