@@ -154,7 +154,7 @@ func (p ServiceCreated) check(d *Domain, ev eventlog.Event) error {
 		return err //nolint:wrapcheck // it says what it is
 	}
 	if err := refusal.Because(CheckProvider(p.Provider)...); err != nil {
-		return err //nolint:wrapcheck // as above
+		return err
 	}
 	there := 0
 	for _, s := range d.services[p.Organization] {
@@ -162,7 +162,7 @@ func (p ServiceCreated) check(d *Domain, ev eventlog.Event) error {
 			there++
 		}
 	}
-	return refusal.Because(slices.Concat(d.refer(p.Organization, p.Options), checkLimit(there), Made(p.Options).refusals(nil))...) //nolint:wrapcheck // as above
+	return refusal.Because(slices.Concat(d.refer(p.Organization, p.Options), checkLimit(there), Made(p.Options).refusals(nil))...)
 }
 
 func (p ServiceCreated) apply(d *Domain) {
@@ -184,7 +184,7 @@ func (p ServiceUpdated) check(d *Domain, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	return refusal.Because(append(d.refer(p.Organization, p.Options), was.With(p.Options).refusals(was)...)...) //nolint:wrapcheck // it says what it is
+	return refusal.Because(append(d.refer(p.Organization, p.Options), was.With(p.Options).refusals(was)...)...)
 }
 
 func (p ServiceUpdated) apply(d *Domain) {
@@ -202,7 +202,7 @@ func (ServiceEnabled) EventType() eventlog.Type { return TypeServiceEnabled }
 func (p ServiceEnabled) check(d *Domain, ev eventlog.Event) error {
 	s, err := d.service(ev, p.ServiceRef)
 	if err == nil && s.Enabled {
-		return refusal.Because(refusal.Reason{Kind: AlreadyEnabled, Words: fmt.Sprintf("notification service %d is enabled", p.Service)}) //nolint:wrapcheck // it says what it is
+		return refusal.Because(refusal.Reason{Kind: AlreadyEnabled, Words: fmt.Sprintf("notification service %d is enabled", p.Service)})
 	}
 	return err
 }
@@ -219,7 +219,7 @@ func (ServiceDisabled) EventType() eventlog.Type { return TypeServiceDisabled }
 func (p ServiceDisabled) check(d *Domain, ev eventlog.Event) error {
 	s, err := d.service(ev, p.ServiceRef)
 	if err == nil && !s.Enabled {
-		return refusal.Because(refusal.Reason{Kind: AlreadyDisabled, Words: fmt.Sprintf("notification service %d is disabled", p.Service)}) //nolint:wrapcheck // it says what it is
+		return refusal.Because(refusal.Reason{Kind: AlreadyDisabled, Words: fmt.Sprintf("notification service %d is disabled", p.Service)})
 	}
 	return err
 }

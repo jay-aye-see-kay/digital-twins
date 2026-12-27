@@ -173,8 +173,8 @@ const (
 	NoArtifact refusal.Kind = "no-artifact" // or one that is deleted
 	NoAgent    refusal.Kind = "no-agent"    // that is connected
 
-	// Why a build isn't made though nothing is wrong with what was asked: it "doesn't
-	// qualify to run".
+	// MessageSkips and the two after it are why a build "doesn't qualify to run", though
+	// nothing is wrong with what was asked.
 	MessageSkips     refusal.Kind = "message-skips"
 	BranchesDisabled refusal.Kind = "branches-disabled"
 	BranchMismatch   refusal.Kind = "branch-mismatch"
@@ -206,12 +206,12 @@ const (
 
 // why is a refusal by a rule.
 func why(k refusal.Kind, words string) error {
-	return refusal.Because(refusal.Reason{Kind: k, Words: words}) //nolint:wrapcheck // it says what it is
+	return refusal.Because(refusal.Reason{Kind: k, Words: words})
 }
 
 // missing is the refusal of what names something that isn't there.
 func missing(k refusal.Kind, format string, args ...any) error {
-	return refusal.Because(refusal.Reason{Kind: k, Words: fmt.Sprintf(format, args...), As: eventlog.ErrReference}) //nolint:wrapcheck // as above
+	return refusal.Because(refusal.Reason{Kind: k, Words: fmt.Sprintf(format, args...), As: eventlog.ErrReference})
 }
 
 // payload is an event of this domain.

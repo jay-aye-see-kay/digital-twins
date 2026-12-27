@@ -3,6 +3,7 @@ package prproj
 import (
 	"context"
 	"database/sql"
+	"fmt"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
@@ -19,7 +20,8 @@ import (
 // repository with one README read 0 on its own page and 4 in its
 // organisation's list later; sandbox-a 192), which the twin can't derive, so
 // replay declares the value (fidelity's causeStorageSize) and compares its
-// type. Only the repositories an event can add commits to are recomputed:
+// type. Only the repositories an event can add commits to are recomputed, after the types
+// that the event type table (typetable) says:
 // those in the fork network of a new repository (its initial commit), a fork
 // (its source's history), a repository made from a template (its new history), a push (fetched into the base of each pull request
 // from the branch), a contents write, a merge of branches, a fork's sync, a revert, an opened or reopened pull request (its head fetched into
@@ -50,7 +52,7 @@ func runRepoSize(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	case prdomain.PROpened, prdomain.PRReopened, prdomain.PRMerged, prdomain.MergeGroupMerged:
 		repo, _ = eventRepo(ev)
 	default:
-		return nil
+		return fmt.Errorf("%w: the event type table has the size worked out after %s, and runRepoSize doesn't say of which repository", ErrPayload, ev.Type())
 	}
 	return exec(ctx, tx, `UPDATE repos SET size = (
 			SELECT (COALESCE(SUM(length(CAST(b.content AS BLOB))), 0) + 1023) / 1024

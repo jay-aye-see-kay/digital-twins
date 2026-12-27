@@ -91,7 +91,7 @@ func TestEveryKindOfRefusalHasItsAnswer(t *testing.T) {
 // whatever the handler has looked up before, and what nobody has an answer for is a 500.
 func TestRefusedInOnePlace(t *testing.T) {
 	t.Parallel()
-	const unlisted = "agents/pause-agent" // whose 422 has its reasons in the message
+	const unlisted = opPauseAgent // whose 422 has its reasons in the message
 	blank := refusal.Reason{Field: "name", Words: "can't be blank"}
 	own := fault{"visibility", "isn't modelled", true}
 	theirs := fault{Field: "a", Words: "is bad"}
@@ -104,13 +104,13 @@ func TestRefusedInOnePlace(t *testing.T) {
 	}{
 		{"gone since it was looked up", "", []refusal.Reason{{Kind: "no-pipeline", Words: `acme has no pipeline "x"`, As: eventlog.ErrReference}}, wrong{}, 404, msgNoPipeline},
 		{"the domain's words", "", []refusal.Reason{{Kind: builddomain.RetryPast, Words: "Too late"}}, wrong{}, 400, "Too late"},
-		{"the operation's own answer", "builds/retry-failed-jobs-for-build", []refusal.Reason{{Kind: builddomain.RetryPast, Words: "Too late"}}, wrong{}, 422, "Too late"},
-		{"and its own words", "agents/stop-agent", []refusal.Reason{{Kind: builddomain.NoAgent, Words: "x"}}, wrong{}, 400, "Can only stop connected agents"},
+		{"the operation's own answer", opRetryFailed, []refusal.Reason{{Kind: builddomain.RetryPast, Words: "Too late"}}, wrong{}, 422, "Too late"},
+		{"and its own words", opStopAgent, []refusal.Reason{{Kind: builddomain.NoAgent, Words: "x"}}, wrong{}, 400, "Can only stop connected agents"},
 		{"of fields", unlisted, []refusal.Reason{blank, {Field: "b", Words: "is odd"}}, wrong{}, 422, "Validation failed: Name can't be blank, B is odd"},
 		{"with the request's", unlisted, []refusal.Reason{blank}, wrong{before: []fault{theirs}, after: []fault{theirs, own}}, 422, "Validation failed: A is bad, Name can't be blank, A is bad"},
 		{"the request's alone", unlisted, nil, wrong{after: []fault{own}}, 501, "not implemented: `visibility`: isn't modelled"},
 		{"about the whole write, whatever the request has", unlisted, []refusal.Reason{{Kind: builddomain.AgentHeld, Words: "x"}}, wrong{after: []fault{theirs}}, 422, "Agent is already paused"},
-		{"what a field names isn't there", unlisted, []refusal.Reason{{Kind: "no-cluster", Field: "cluster_id", Words: "x"}}, wrong{}, 422, "Validation failed: Cluster id is not a cluster of this organization"},
+		{"what a field names isn't there", unlisted, []refusal.Reason{{Kind: "no-cluster", Field: fieldCluster, Words: "x"}}, wrong{}, 422, "Validation failed: Cluster id is not a cluster of this organization"},
 		{"the twin's own, about the whole", unlisted, []refusal.Reason{{Kind: "x", Words: "teams", Twin: true}}, wrong{}, 501, "not implemented: teams"},
 		{"nobody's kind", unlisted, []refusal.Reason{{Kind: "new", Words: "x"}}, wrong{}, 500, ""},
 		{"nobody's kind, of a field", unlisted, []refusal.Reason{{Kind: "new", Field: "f", Words: "x"}}, wrong{}, 500, ""},

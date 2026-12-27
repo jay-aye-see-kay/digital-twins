@@ -66,7 +66,8 @@ func gateTables() []string {
 	}
 }
 
-// gateScope is the repository an event can change the gate in: a status or
+// gateScope is the repository an event can change the gate in, and whether this one does, of
+// the types that the event type table (typetable) has the gate run after: a status or
 // a run on a commit, or its deletion or re-run, a branch's rule, a ruleset, another default branch, a
 // branch moved or renamed, a pull request opened, reopened, retargeted or merged
 // (whose merge moves its base), and a review thread published, resolved,
@@ -110,8 +111,8 @@ func gateScope(ev eventlog.Event) (string, bool) {
 	case prdomain.ReviewThreadUnresolved:
 		return p.Repo, true
 	}
-	if repo, _, ok := prdomain.MovedBranchOf(ev.Payload); ok {
-		return repo, true
+	if repo, _, ok := prdomain.MovedBranchOf(ev.Payload); repo != "" {
+		return repo, ok // of a tag there is no branch
 	}
 	return layerScope(ev)
 }
@@ -143,6 +144,9 @@ func layerScope(ev eventlog.Event) (string, bool) {
 // reports can still change either verdict without moving the test merges.
 func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	repo, ok := gateScope(ev)
+	if repo == "" {
+		return fmt.Errorf("%w: the event type table has the gate run after %s, and gateScope doesn't say in which repository", ErrPayload, ev.Type())
+	}
 	if !ok {
 		return nil
 	}

@@ -307,9 +307,9 @@ func (p AgentPaused) check(d *Domain, ev eventlog.Event) error {
 	const field = "timeout_in_minutes"
 	switch t := p.TimeoutInMinutes; {
 	case t != nil && *t > MaxPause:
-		return refusal.Because(refusal.Reason{Field: field, Words: fmt.Sprintf("must be less than or equal to %d", MaxPause)}) //nolint:wrapcheck // as above
+		return refusal.Because(refusal.Reason{Field: field, Words: fmt.Sprintf("must be less than or equal to %d", MaxPause)})
 	case t != nil && *t < 1:
-		return refusal.Because(refusal.Own(field, "no page says what a pause of no time is")) //nolint:wrapcheck // as above
+		return refusal.Because(refusal.Own(field, "no page says what a pause of no time is"))
 	}
 	a, err := d.agent(p.AgentRef)
 	switch {

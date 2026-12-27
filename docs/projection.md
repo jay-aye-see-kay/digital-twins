@@ -152,6 +152,15 @@ Each module has one table from event type to what the event bumps, made of its [
 
 The tests: `TestEveryEventTypeHasABumpRule` in each module; `TestUpdatedAtFollowsTheDoc` and `TestChildUpdatedAtFollowsTheDoc` in prproj, which recompute every pull request's and child's `updated_at` after every event of the story with code written from the doc; and `TestBumpRulesThroughTheAPIs` in [the agreement tests](api-agreement.md), which appends one event of every type to the base world through `/_twin/events` and checks over REST and GraphQL that what should move reads the event's time and nothing else watched moves.
 
+### Systems that don't run for every event
+
+A system sees every event, and most decide by themselves which they have nothing to do for. One that would leave its state wrong if an event type were forgotten lists every type instead, with whether it runs for it (`projection.System.Runs`), and `projection.New` refuses a type that isn't there (`ErrUndecided`).
+
+- **GitHub's twin**: `checks_gate` and `repo_size` of the pull request module, from the columns `gate` and `size` of the [event type table](event-log.md#adding-an-event-type).
+- **Buildkite's twin**: `build states`, from the table in [`buildproj/types.go`](../internal/buildkite/buildproj/types.go).
+
+A type that has one run needs its case in the system too, which says of what: without it the first such event fails the tick.
+
 ### Where later systems go
 
 - **Delayed bumps** read the `Delayed` flag of the pull request module's entries, and the `updated_at_delay` setting ([consistency](consistency.md)).

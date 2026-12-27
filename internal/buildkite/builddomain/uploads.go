@@ -45,7 +45,7 @@ func (p StepsUploaded) check(d *Domain, ev eventlog.Event) error {
 	}
 	planned, refusals := PlanUpload(d.pipes.Dispatch(b.cluster), p.Definition, j.rule.Number, len(b.made))
 	if err := refusal.Because(refusals...); err != nil {
-		return err //nolint:wrapcheck // it says what it is
+		return err
 	}
 	if n := len(planned.Steps); n > MaxJobsOfUpload || len(b.made)+n > MaxJobs {
 		return fmt.Errorf("%w: %d jobs: an upload makes %d at most, and a build has %d", eventlog.ErrInvalid, n, MaxJobsOfUpload, MaxJobs)

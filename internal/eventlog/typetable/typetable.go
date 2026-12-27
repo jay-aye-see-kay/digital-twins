@@ -4,13 +4,13 @@
 // every type. The handlers stay where they are: the table only says that each
 // decision was made, and how.
 //
-// The webhook outbox (internal/webhook) and REST's guard on its constants
-// (internal/github/rest) read it. It depends only on eventlog, so that any
+// The webhook outbox (internal/webhook), REST's guard on its constants
+// (internal/github/rest) and two of the projection's systems (prproj) read it. It depends only on eventlog, so that any
 // package can.
 //
 // # Rows
 //
-//	type | constants | webhook
+//	type | constants | gate | size | webhook
 //
 // The type is the event's, as its payload's EventType has it, and the file is
 // its domain's: orgdomain's are in org.txt. No cell is ever empty.
@@ -20,6 +20,13 @@
 // (rest/constants.go, which says what each constant is and why). There is no
 // other value: an event that would change one makes it a field that reads the
 // projection, and is then safe.
+//
+// Gate is whether the projection's checks_gate runs after such an event (gate), or not
+// (no gate): the type can change what the checks, threads, commits or rules of a base branch
+// say of an open pull request. Size is the same of repo_size (size, or no size): the type can
+// give a repository a file version it hadn't. A type that has one of them needs its case in
+// prproj, gate.go or size.go, which fails the event without. A system that decides by itself
+// what to do with every event has no column.
 //
 // Webhook is family when a family of internal/webhook names the type as a
 // cause of its webhook event (one type may be in several), or silent: and the
@@ -59,6 +66,8 @@ type Row struct {
 	// Silent is why the type causes no webhook event, and empty when a family
 	// names it.
 	Silent string
+	// Gate and Size are whether the systems checks_gate and repo_size run for it.
+	Gate, Size bool
 	// file is the row's file, and at its file and line.
 	file, at string
 }
@@ -76,7 +85,8 @@ var load = sync.OnceValues(func() (Table, error) { return parse(files) }) //noli
 // that know the domains.
 func Load() (Table, error) { return load() }
 
-// Must is Load for tests, where a bad table is a failure anyway.
+// Must is Load for tests, and for what is made as a twin is, where a bad table is a
+// failure anyway.
 func Must() Table {
 	t, err := Load()
 	if err != nil {
@@ -92,6 +102,15 @@ func (t Table) Silent() map[eventlog.Type]string {
 		if r.Silent != "" {
 			out[typ] = r.Silent
 		}
+	}
+	return out
+}
+
+// Runs is a new map of each type to one of its decisions.
+func (t Table) Runs(decided func(Row) bool) map[eventlog.Type]bool {
+	out := make(map[eventlog.Type]bool, len(t))
+	for typ, r := range t {
+		out[typ] = decided(r)
 	}
 	return out
 }
@@ -188,16 +207,24 @@ func parseRow(line, file string, n int) (Row, error) {
 		cols[i] = strings.TrimSpace(cols[i])
 	}
 	r := Row{Type: eventlog.Type(cols[0]), file: file, at: fmt.Sprintf("%s:%d", file, n)}
-	if len(cols) != 3 || slices.Contains(cols, "") {
-		return r, r.bad("a row is type | constants | webhook, with no cell empty")
+	if len(cols) != 5 || slices.Contains(cols, "") {
+		return r, r.bad("a row is type | constants | gate | size | webhook, with no cell empty")
 	}
 	if cols[1] != safe {
 		return r, r.bad("constants is %q, and can only be safe: a type that changes a constant makes it read the projection (rest/constants.go)", cols[1])
 	}
-	reason, quiet := strings.CutPrefix(cols[2], silent)
+	for i, runs := range map[int]struct {
+		name string
+		to   *bool
+	}{2: {"gate", &r.Gate}, 3: {"size", &r.Size}} {
+		if *runs.to = cols[i] == runs.name; !*runs.to && cols[i] != "no "+runs.name {
+			return r, r.bad("%s is %q: say %s, or no %s", runs.name, cols[i], runs.name, runs.name)
+		}
+	}
+	reason, quiet := strings.CutPrefix(cols[4], silent)
 	switch {
-	case !quiet && cols[2] != family:
-		return r, r.bad("webhook is %q: say family, or silent: and the reason", cols[2])
+	case !quiet && cols[4] != family:
+		return r, r.bad("webhook is %q: say family, or silent: and the reason", cols[4])
 	case !quiet:
 		return r, nil
 	}

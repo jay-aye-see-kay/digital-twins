@@ -116,7 +116,7 @@ func (p BuildCreated) check(d *Domain, ev eventlog.Event) error {
 			return err
 		}
 	}
-	return refusal.Because(refusals...) //nolint:wrapcheck // as above
+	return refusal.Because(refusals...)
 }
 
 func (p BuildCreated) apply(d *Domain, ev eventlog.Event) {

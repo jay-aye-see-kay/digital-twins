@@ -512,7 +512,7 @@ func (s *service) retriable(ctx context.Context, ref builddomain.BuildRef, b bui
 		if !slices.ContainsFunc(kinds, func(kind string) bool { return failedAs(j, kind) }) {
 			continue
 		}
-		switch err := s.judge(ctx, builddomain.JobRetried{JobRef: builddomain.JobRef{BuildRef: ref, Job: &j.Number}}); {
+		switch err := s.judge(ctx, builddomain.JobRetried{BuildRef: ref, Job: &j.Number}); {
 		case err == nil, refusal.Has(err, builddomain.JobQuota):
 			out = append(out, j.Number)
 		case len(refusal.Of(err)) == 0:

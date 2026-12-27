@@ -147,6 +147,41 @@ func TestFailedTickRollsBack(t *testing.T) {
 	}
 }
 
+// choosy is a userModule whose system runs for the types that it is told of.
+type choosy struct {
+	userModule
+
+	runs map[eventlog.Type]bool
+}
+
+func (m choosy) Systems() []projection.System {
+	systems := m.userModule.Systems()
+	systems[0].Runs = m.runs
+	return systems
+}
+
+// TestASystemDecidesOnEveryType: one that says for which types it runs is run for no other,
+// and there is no projection until it has said of each.
+func TestASystemDecidesOnEveryType(t *testing.T) {
+	t.Parallel()
+
+	a := userModule{name: "a"}
+	if _, err := projection.New(choosy{a, map[eventlog.Type]bool{"another": true}}); !errors.Is(err, projection.ErrUndecided) || !strings.Contains(err.Error(), "a.count, user_created") {
+		t.Errorf("a type nobody decided on: %v", err)
+	}
+	for runs, want := range map[bool]int{true: 1, false: 0} {
+		p := newProjection(t, choosy{a, map[eventlog.Type]bool{orgdomain.TypeUserCreated: runs, "another": true}})
+		defer p.Close() //nolint:errcheck // a test
+		if err := p.Observe(userEvent(1, "alice")); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := readDB(t, p).QueryRowContext(context.Background(), `SELECT n FROM a_count`).Scan(&n); err != nil || n != want || count(t, p, "a_users") != 1 {
+			t.Errorf("runs %v: it counted %d (%v), want %d", runs, n, err, want)
+		}
+	}
+}
+
 func TestModuleRegistration(t *testing.T) {
 	t.Parallel()
 

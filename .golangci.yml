@@ -63,6 +63,10 @@ linters:
           pkg: /internal/ratelimit$
           msg: "read traces: an API handler spends budgets through twin.Limits, which records each read in the request's trace (card 060)"
 
+    wrapcheck:
+      extra-ignore-sigs:
+        - refusal.Because( # a domain's own error: there is nothing to say before it
+
     depguard:
       rules:
         determinism:

@@ -72,17 +72,28 @@ func answers() map[refusal.Kind]answer {
 	}
 }
 
+// The operations whose answers differ, and the fields that name something.
+const (
+	opRetryFailed = "builds/retry-failed-jobs-for-build"
+	opPauseAgent  = "agents/pause-agent"
+	opStopAgent   = "agents/stop-agent"
+
+	fieldCluster = "cluster_id"
+	fieldQueues  = "settings.cluster_queue_ids"
+	fieldScope   = "scope_uuids"
+)
+
 // answersOf are those of an operation that differ, or that it alone gives.
 func answersOf(operation string) map[refusal.Kind]answer {
 	switch operation {
-	case "builds/retry-failed-jobs-for-build":
+	case opRetryFailed:
 		return map[refusal.Kind]answer{builddomain.RetryPast: {status: http.StatusUnprocessableEntity}}
-	case "agents/pause-agent":
+	case opPauseAgent:
 		gone := answer{status: http.StatusUnprocessableEntity, words: "Only connected agents may be paused"}
 		return map[refusal.Kind]answer{builddomain.NoAgent: gone, builddomain.AgentLeaving: gone}
 	case "agents/resume-agent":
 		return map[refusal.Kind]answer{builddomain.NoAgent: {status: http.StatusUnprocessableEntity, words: "Agent is not paused"}}
-	case "agents/stop-agent":
+	case opStopAgent:
 		gone := answer{status: http.StatusBadRequest, words: "Can only stop connected agents"}
 		return map[refusal.Kind]answer{builddomain.NoAgent: gone, builddomain.AgentLeaving: gone}
 	}
@@ -92,11 +103,11 @@ func answersOf(operation string) map[refusal.Kind]answer {
 // wordsOfMissing are what a field says that names something which isn't there.
 func wordsOfMissing(field string) string {
 	switch field {
-	case "cluster_id":
+	case fieldCluster:
 		return "is not a cluster of this organization"
-	case "settings.cluster_queue_ids":
+	case fieldQueues:
 		return "must be of queues in the organization"
-	case "scope_uuids":
+	case fieldScope:
 		return "must be of the organization, and of what the scope is about"
 	}
 	return ""

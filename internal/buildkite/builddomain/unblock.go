@@ -53,7 +53,7 @@ func (p JobUnblocked) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	_, refusals := FillFields(j.step.Block.Fields, p.Fields)
-	return refusal.Because(refusals...) //nolint:wrapcheck // as above
+	return refusal.Because(refusals...)
 }
 
 func (p JobUnblocked) apply(d *Domain, _ eventlog.Event) {

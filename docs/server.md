@@ -112,7 +112,7 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 | The projection, fed by the log and made current before each read | `Modules`: the projection's |
 | The lock, `Exclusive`, `Traced`, and the clock's control | The API's handlers, which run inside `Exclusive` |
 | The observers' order, and the wake of who waits for a change | `Around`: observers before and after the projection, for what isn't in it, as the [outbox](#the-outbox) and the events feed are |
-| The one append function, for the harness's lines and for handlers | `Admit`: the refusals only those observers can make, asked before an append |
+| The one append function, for the harness's lines and for handlers, and [`Judge`](#refusals), which says what it would and records nothing | `Admit`: the refusals only those observers can make, asked before an append |
 | `/_twin`'s status, events, clock, dropped events and blobs, and the reading of a request's body before the twin is held (`internal/engine/control`); the `Date` of every answer (`internal/engine/dated`) | `control.Routes`: the rest |
 | [Answering without holding the twin](#answering) for as long as a client takes, and the root of the addresses in an answer (`internal/engine/origin`) | Its routes, and the shape of its own 500 |
 | The signature of an address that needs no credential, by a key from the seed (`internal/engine/signed`) | What is signed, how it is written, and when it ends |
@@ -129,6 +129,23 @@ What every twin stands on, and what a second one ([Buildkite](buildkite.md#what-
 - **Not in the engine**: **two twins on one clock**: each shell has a lock of its own and the clock has none, so sharing one is a data race, and moving it in one twin neither releases nor wakes the other. Give each its own until the card of [the link](../tasks/backlog/buildkite-cards.md#not-carded-and-why) adds what joins them.
 
 `internal/engine/control/toy_test.go` is the smallest whole twin: doorbells, on all of the above.
+
+### Refusals
+
+A write is judged once, by the domain, and the API says the refusal in its service's words. `internal/engine/refusal` is what passes between them, for Buildkite's twin and npm's; GitHub's has [a classification of its own](event-log.md#the-pieces-every-write-uses).
+
+```mermaid
+flowchart LR
+    H["handler: finds what the request names, reads the body"] -->|"a payload"| A["Append"]
+    A --> C["the domain's Check, at the event's own time"]
+    C -->|"nil"| E["recorded; answered from the projection"]
+    C -->|"refusal.Because(reasons)"| T["one table in the API: kind to status and words"]
+```
+
+- **A `Reason`** is a `Kind` (the rule, a constant of the domain's), the `Field` it is about as the API names it, `Words`, whether it is the `Twin`'s own refusal, and which of the log's errors it is `As`. `refusal.Value`, the empty kind, is a value that can't be: its field and words say all.
+- **No status is in a domain**, and no operation. The API maps a kind in one place, and a kind with no answer there is the twin's 500. A test finds each constant of the kind and asks for its answer, and another sends random writes and wants no 500.
+- **A handler checks only what the request alone says**: a body's form, a field the twin doesn't model. An ID that names nothing by now is an empty name in the payload, which the domain refuses as it does any that isn't there.
+- **Where a refusal comes before the body is read**, or has to be told with what is wrong with the request, the handler asks `Held.Judge`, or a function of the domain's that `Check` itself calls. What it may not do is work the rule out again from the projection: the two would come to differ, on a clock that has moved if on nothing else.
 
 ### Answering
 

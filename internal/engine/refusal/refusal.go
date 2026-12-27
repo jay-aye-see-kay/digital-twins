@@ -61,8 +61,7 @@ func Because(reasons ...Reason) error {
 
 // Of are the reasons of an error that Because made, however it was wrapped since, or nil.
 func Of(err error) []Reason {
-	var r refused
-	if errors.As(err, &r) {
+	if r, ok := errors.AsType[refused](err); ok {
 		return slices.Clone(r)
 	}
 	return nil
@@ -98,9 +97,9 @@ func (r refused) Error() string {
 // Unwrap has the log's errors that the service's reasons are, or the twin's own and
 // ErrNotImplemented if there are only those.
 func (r refused) Unwrap() []error {
-	all, out := r.theirs(), []error(nil)
+	all, out := r.theirs(), make([]error, 0, len(r)+1)
 	if len(all) == 0 {
-		all, out = r, []error{ErrNotImplemented}
+		all, out = r, append(out, ErrNotImplemented)
 	}
 	for _, one := range all {
 		out = append(out, one.as())
