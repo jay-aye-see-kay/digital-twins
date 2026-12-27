@@ -236,14 +236,14 @@ func (ic issueCommentResolver) ViewerCanUnpin(ctx context.Context, obj *model.Is
 }
 
 // ViewerCanReact is whether the viewer may react: anyone signed in, except
-// that a locked conversation takes reactions from write only and an archived
-// repository none (believed).
+// that a locked conversation and an archived repository take none
+// (prdomain.Standing.React: documented, card 352).
 func (ic issueCommentResolver) ViewerCanReact(ctx context.Context, obj *model.IssueComment) (bool, error) {
 	k, err := ic.standing(ctx, obj)
 	if err != nil {
 		return false, err
 	}
-	return ic.mayWrite(ctx, k, "addReaction", k.viewer != "" && !k.archived && (!k.locked || k.perm.AtLeast(orgdomain.Write)))
+	return ic.mayWrite(ctx, k, "addReaction", k.viewer != "" && !k.archived && !k.locked)
 }
 
 // canUpdate is whether the viewer may edit the comment: its author, or an

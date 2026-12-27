@@ -2,9 +2,11 @@ package graphql
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin/twintest"
+	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
 // Card 096: an issue's assignees and reactions, who could be assigned, and
@@ -149,6 +151,51 @@ func TestReactionMutations(t *testing.T) {
 			t.Errorf("%s: %s", q, out.Raw)
 		}
 	}
+}
+
+// TestReactionInLockedConversation (card 352): a locked conversation takes
+// no reaction and gives none back, from a reader or from someone with write:
+// NOT_IMPLEMENTED, by name, as GitHub's docs say they are disabled there and
+// nothing shows its answer. viewerCanReact says so on everything in it, and
+// a group nobody reacted with has an empty list of reactors, not null.
+func TestReactionInLockedConversation(t *testing.T) {
+	t.Parallel()
+	f := newBase(t)
+	issue := issueID(t, f, "api", 14)
+	if r := f.ask("erin", fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: HEART}) { clientMutationId } }`, issue)); r.Errors != nil {
+		t.Fatalf("%s", r.Raw)
+	}
+	f.ask("bob", `{ repository(owner: "acme", name: "api") { issue(number: 14) { reactionGroups { reactors(first: 2) { totalCount nodes { __typename } edges { cursor } } } } } }`).
+		want(t, `{"repository":{"issue":{"reactionGroups":[`+strings.Repeat(`{"reactors":{"totalCount":0,"nodes":[],"edges":[]}},`, 5)+
+			`{"reactors":{"totalCount":1,"nodes":[{"__typename":"User"}],"edges":[{"cursor":"`+firstCursor(t, f)+`"}]}},`+
+			`{"reactors":{"totalCount":0,"nodes":[],"edges":[]}},{"reactors":{"totalCount":0,"nodes":[],"edges":[]}}]}}}`)
+	pull := firstID(f.ask("bob", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { id } } }`).Data)
+	comment := firstID(f.ask("bob", `{ repository(owner: "acme", name: "api") { pullRequest(number: 3) { comments(first: 1) { nodes { id } } } } }`).Data)
+	f.append(`{"actor":"` + world.Owner + `","type":"issue_locked","payload":{"repo":"acme/api","number":14}}
+{"actor":"` + world.Owner + `","type":"issue_locked","payload":{"repo":"acme/api","number":3}}`)
+	twintest.WantNothingAppended(t, f.tw, func() {
+		for _, who := range []string{"erin", "alice", world.Owner} {
+			for _, id := range []string{issue, pull, comment} {
+				f.ask(who, fmt.Sprintf(`mutation { addReaction(input: {subjectId: %q, content: EYES}) { clientMutationId } }`, id)).
+					wantError(t, "NOT_IMPLEMENTED", `["addReaction"]`, "not implemented: Mutation.addReaction: GitHub's answer to a reaction made or taken back in a locked conversation (its docs: reactions are disabled there for all users)")
+			}
+			f.ask(who, fmt.Sprintf(`{ a: node(id: %q) { ... on Issue { viewerCanReact } } b: node(id: %q) { ... on PullRequest { viewerCanReact } } c: node(id: %q) { ... on IssueComment { viewerCanReact } } }`, issue, pull, comment)).
+				want(t, `{"a":{"viewerCanReact":false},"b":{"viewerCanReact":false},"c":{"viewerCanReact":false}}`)
+		}
+		f.ask("erin", fmt.Sprintf(`mutation { removeReaction(input: {subjectId: %q, content: HEART}) { clientMutationId } }`, issue)).
+			wantError(t, "NOT_IMPLEMENTED", `["removeReaction"]`, "not implemented: Mutation.removeReaction: GitHub's answer to a reaction made or taken back in a locked conversation (its docs: reactions are disabled there for all users)")
+	})
+}
+
+// firstCursor is the cursor of issue #14's first reaction.
+func firstCursor(t *testing.T, f *fixture) string {
+	t.Helper()
+	r := f.ask("bob", `{ repository(owner: "acme", name: "api") { issue(number: 14) { reactions(first: 1) { edges { cursor } } } } }`)
+	edges := arr(obj(obj(obj(obj(r.Data)["repository"])["issue"])["reactions"])["edges"])
+	if len(edges) != 1 {
+		t.Fatalf("no reaction: %s", r.Raw)
+	}
+	return obj(edges[0])["cursor"].(string) //nolint:forcetypeassert // a test's read
 }
 
 // firstID finds the first "id" in a result.
