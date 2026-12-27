@@ -10,12 +10,16 @@ var checkRESTUnmatched = []reasoned{
 	{"actions/list-repo-workflows", "GraphQL has no list of workflows; TestActionsWorkflows compares the rows with each workflow read by itself"},
 	{"actions/get-workflow-run-attempt", "GraphQL has a run in its latest attempt alone; TestActionsAttempts"},
 	{"actions/list-jobs-for-workflow-run-attempt", "GraphQL has no attempt of a job; TestActionsAttempts"},
-	{"actions/list-workflow-run-artifacts", "GraphQL has no artifacts, and no run has any; TestActionsArtifacts"},
 	// card 317
 	{"actions/download-job-logs-for-workflow-run", "a 302, and GraphQL has no logs; TestActionsLogs in internal/github/rest, and TestConsumerReadsLogs follows it"},
 	{"actions/download-step-logs-for-workflow-run-job", "as actions/download-job-logs-for-workflow-run"},
 	{"actions/download-workflow-run-logs", "as actions/download-job-logs-for-workflow-run"},
 	{"actions/download-workflow-run-attempt-logs", "as actions/download-job-logs-for-workflow-run"},
+	// card 331
+	{"actions/list-artifacts-for-repo", "GraphQL has no artifacts; TestActionsArtifacts in internal/github/rest compares the rows with each artifact read by itself"},
+	{"actions/list-workflow-run-artifacts", "as actions/list-artifacts-for-repo"},
+	{"actions/get-artifact", "GraphQL has no artifacts; TestActionsArtifactBody in internal/github/rest"},
+	{"actions/download-artifact", "a 302, and GraphQL has no artifacts; TestActionsArtifactsViewers in internal/github/rest, and TestConsumerReadsTestReports in internal/server follows it"},
 	// card 325
 	{"actions/get-github-actions-default-workflow-permissions-repository", "GraphQL has none of Actions' settings; TestWorkflowPermissions in internal/github/rest, and what a job's token then has in TestJobTokenPermissions in internal/server"},
 	{"actions/get-github-actions-default-workflow-permissions-organization", "as actions/get-github-actions-default-workflow-permissions-repository"},

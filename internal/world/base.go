@@ -8,6 +8,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/appkey"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -30,6 +31,7 @@ const (
 	CIApp         = "acme-ci"
 	CIAppBot      = CIApp + orgdomain.BotSuffix
 	CIWorkflow    = ".github/workflows/ci.yml" // acme/api's GitHub Actions workflow, named CI
+	TestReport    = "test-report"              // the artifact that the build of each of its runs leaves: junit.xml
 	RepoAPI       = "acme/api"                 // public
 	RepoOps       = "acme/ops"                 // private
 	RepoBilling   = "acme/billing"             // private, with an outside collaborator
@@ -220,7 +222,7 @@ func tellReaderNarrowed(w *story.World) {
 // the head of acme/api#11, the open pull request, twice, as a workflow on
 // both push and pull_request runs: once for alice's push of rework-routes
 // and once for the pull request, each with a build and a lint job that
-// pass. The twin queues the jobs, and the story plays their runner. main and
+// pass, and a test report that the build leaves. The twin queues the jobs, and the story plays their runner. main and
 // acme/api#3 are left with no checks, or the ones card 139 told. Appended so the
 // IDs before stay put.
 func tellActions(w *story.World) {
@@ -229,7 +231,9 @@ func tellActions(w *story.World) {
 	head := api.RefSHA("rework-routes")
 	for _, run := range []*story.WorkflowRunRef{ci.Run(head, "push"), ci.Run(head, "pull_request")} {
 		run.Job("build").Steps("Set up job", "Run actions/checkout@v4", "Run go test ./...", "Complete job").
-			Logs(setUpLog, checkoutLog, testLog, completeLog).Starts().Succeeds()
+			Logs(setUpLog, checkoutLog, testLog, completeLog).
+			Artifacts(prdomain.JobArtifact{Name: TestReport, Files: map[string]string{"junit.xml": testReport}}).
+			Starts().Succeeds()
 		run.Job("lint").Steps("Set up job", "Run golangci-lint", "Complete job").
 			Logs(setUpLog, lintLog, completeLog).Succeeds()
 	}
@@ -437,4 +441,13 @@ shell: /usr/bin/bash -e {0}
 0 issues.
 `
 	completeLog = "Cleaning up orphan processes\n"
+	testReport  = `<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="3" failures="0" errors="0" time="0.412">
+	<testsuite tests="3" failures="0" time="0.412" name="acme/api" timestamp="2025-06-03T10:21:12Z">
+		<testcase classname="acme/api" name="TestRoutes" time="0.301"></testcase>
+		<testcase classname="acme/api" name="TestConfig" time="0.090"></testcase>
+		<testcase classname="acme/api" name="TestHealth" time="0.021"></testcase>
+	</testsuite>
+</testsuites>
+`
 )

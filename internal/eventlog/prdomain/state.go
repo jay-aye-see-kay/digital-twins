@@ -16,7 +16,7 @@ import (
 // domain the same log runs.
 type Domain struct {
 	org   *orgdomain.Domain
-	blobs blob.Source           // the logs of jobs (events_actions_log.go)
+	blobs blob.Source           // the logs and artifacts of jobs (events_actions_log.go)
 	repos map[string]*repoState // by lowercase "owner/name"
 	// waiting are the open pull requests with auto-merge enabled, in the order
 	// it was (auto_merge.go).

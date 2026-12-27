@@ -200,10 +200,24 @@ type refusal struct {
 // ServeHTTP answers that the twin doesn't implement what the request is for, by name.
 func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	path := req.URL.EscapedPath()
-	out := refusal{Error: "not implemented: " + req.Method + " " + path + " is no endpoint of " + r.origin + " that the twin knows"}
 	if m, ok := r.Match(req.Method, path); ok {
-		out = refusal{Error: "not implemented: " + m.ID + " (" + m.Method + " " + m.Path + ")", Operation: m.ID, Docs: m.Docs}
+		NotImplemented(w, m.Operation, "")
+		return
 	}
+	refuse(w, refusal{Error: "not implemented: " + req.Method + " " + path + " is no endpoint of " + r.origin + " that the twin knows"})
+}
+
+// NotImplemented answers that the twin doesn't implement an operation or, with what, a
+// part of it.
+func NotImplemented(w http.ResponseWriter, op Operation, what string) {
+	text := "not implemented: " + op.ID + " (" + op.Method + " " + op.Path + ")"
+	if what != "" {
+		text += ": " + what
+	}
+	refuse(w, refusal{Error: text, Operation: op.ID, Docs: op.Docs})
+}
+
+func refuse(w http.ResponseWriter, out refusal) {
 	out.Message = out.Error
 	var body bytes.Buffer
 	enc := json.NewEncoder(&body)

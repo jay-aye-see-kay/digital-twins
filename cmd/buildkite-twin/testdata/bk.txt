@@ -1,0 +1,65 @@
+# What bk v3.78.0 is answered with. Made by TestBK with TWIN_BK_UPDATE=1.
+bk auth status: works
+bk whoami: works
+bk pipeline list: works
+bk pipeline view web: works
+bk pipeline copy web -t web-two --yes: works
+bk pipeline create Nightly -r git@github.com:acme/api.git -d Nightly --cluster-uuid <id>: works
+bk cluster list: works
+bk cluster view <id>: works
+bk cluster create --name Other: refused clusters/create-cluster
+bk cluster update <id> --name Other: refused clusters/update-cluster-patch
+bk cluster delete <id> --yes: refused clusters/delete-cluster
+bk queue list <id>: works
+bk queue view <id> <id>: works
+bk queue create <id> --key gpu: works
+bk queue pause <id> <id> --note Moving: works
+bk queue resume <id> <id>: works
+bk queue update <id> <id> --description Main: refused PATCH /v2/organizations/{org.slug}/clusters/{cluster.id}/queues/{queue.id}, no page has it, though a client of Buildkite's own asks for it
+bk queue recommendations <id>: refused queues/list-queue-recommendations
+bk agent list: works
+bk agent view <id>: works
+bk agent pause <id> --note Moving: works
+bk agent resume <id>: works
+bk agent stop <id> --yes: works
+bk build create -p docs -b main -c HEAD -m Docs --yes: works
+bk build create -p docs -b main -c HEAD -m Docs --yes -a bob@acme.test -e A=1 -M k=v: works
+bk build list: works
+bk build list -p docs --state passed --branch main --meta-data k=v: works
+bk build list --creator bob@acme.test: refused GraphQL
+bk build list -p docs --summary: works
+bk build view 3 -p docs: refused annotations/list-annotations-for-build
+bk build view 3 -p docs --summary: works
+bk build watch 3 -p docs: works
+bk build download 3 -p docs: works
+bk build rebuild 3 -p docs: works
+bk build cancel 7 -p api --yes: works
+bk build retry-failed-jobs acme/web/2 --yes: works
+bk build compare 2 --baseline 1 -p web: works
+bk build annotations acme/web/1: refused annotations/list-annotations-for-build
+bk build step-uploads acme/web/1: refused step-uploads/list-builds-step-uploads
+bk build failed-tests acme/web/2: refused build-tests/list-tests-for-build
+bk artifacts list 3 -p docs: works
+bk artifacts download -b 3 -p docs: works
+bk job list -p docs --build 3: works
+bk job list --state running: works
+bk job list --queue default: refused GraphQL
+bk job log <id>: works
+bk job environment <id>: works
+bk job retry <id>: works
+bk job reprioritize <id> 5: refused jobs/reprioritize-job
+bk job cancel <id> --yes: works
+bk job unblock <id>: works
+bk job flaky-tests <id>: refused build-tests/list-tests-for-build
+bk job ssh <id>: refused jobs/create-ssh-session
+bk job vnc <id>: refused jobs/create-remote-desktop-session
+bk maintainer list <id>: refused maintainers/list-cluster-maintainers
+bk secret list --cluster-uuid <id>: refused secrets/list-secrets
+bk team list: refused teams/list-teams
+bk cache registry list <id>: refused cache-registries/list-cache-registries
+bk repository-connection list: refused repository-connections/list-repository-connections
+bk user invite someone@acme.test: refused GraphQL
+bk api pipelines/web: works
+bk api -X PUT pipelines/docs/builds/3/rebuild: works
+bk api --analytics suites: refused suites/list-suites
+bk job log <id> --tail 3: works

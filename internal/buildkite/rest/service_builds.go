@@ -230,7 +230,9 @@ func (s *service) BuildsCreateBuild(ctx context.Context, params oas.BuildsCreate
 	metaData, more := in.MetaData.texts("meta_data")
 	made.Env, made.MetaData = env, metaData
 	faults = append(faults, more...)
-	if in.Author != nil {
+	// Buildkite's own Go client, and bk with it, send an empty author with every build that
+	// has none, so one is as none (believed).
+	if in.Author != nil && (in.Author.Name != nil || in.Author.Email != nil) {
 		author, f, err := s.author(ctx, in.Author.Name, in.Author.Email)
 		if err != nil {
 			return nil, err

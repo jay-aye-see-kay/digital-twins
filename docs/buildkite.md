@@ -1,6 +1,6 @@
 # Buildkite twin
 
-> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), of which [who there is, their tokens and the REST API's frame](#what-is-built), [the reader of steps](#reading-steps), [clusters, queues and pipelines](#clusters-queues-and-pipelines), [builds and jobs](#builds-and-jobs), [their unblocking, retries and time](#unblocking-retries-and-time), [agents as told, with what they upload, their logs and artifacts](#agents-logs-and-artifacts), [rules that run jobs](#rules-that-run-jobs), and [webhooks](#webhooks) are built: what a twin of Buildkite Pipelines on this engine is to be. The decisions for the owner, then what is built, the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
+> Accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md), of which [who there is, their tokens and the REST API's frame](#what-is-built), [the reader of steps](#reading-steps), [clusters, queues and pipelines](#clusters-queues-and-pipelines), [builds and jobs](#builds-and-jobs), [their unblocking, retries and time](#unblocking-retries-and-time), [agents as told, with what they upload, their logs and artifacts](#agents-logs-and-artifacts), [rules that run jobs](#rules-that-run-jobs), [webhooks](#webhooks), and a consumer end to end with [Buildkite's own clients](#buildkites-own-clients) are built, which is its [first slice](#a-first-slice): what a twin of Buildkite Pipelines on this engine is to be. The decisions for the owner, then what is built, the surfaces, builds and jobs as causes and derived state, what the twin does by itself, a first slice, refusals, where the API's shape comes from, what evidence needs, and what the GitHub twin must have first.
 
 It is the design [card 249](../tasks/ready/249-design-buildkite-twin.md) asked for, after the exploration in [more twins](../tasks/ideas/more-twins.md). Doing it together with [GitHub Actions](actions.md) is [the CI plan](ci-plan.md), which has both designs' decisions in one list. The cards are [Buildkite cards](../tasks/backlog/buildkite-cards.md).
 
@@ -141,7 +141,7 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 
 ### The example world
 
-`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image, and the clock starts at its last event, on 2025-06-04 at 11:15. On a wall clock its builds are long past [their lifetime](#time), and end as they would.
+`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image, and the clock starts at its last event, on 2025-06-27 at 09:41. On a wall clock its builds are long past [their lifetime](#time), and end as they would.
 
 | Who | Token | Can |
 | --- | --- | --- |
@@ -156,9 +156,12 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 | `api` | Tests, a lint that may fail, a wait, a package | 1 passed though its lint failed; 2 failed; 3 was cancelled; 4 is failing; 5 is cancelling; 6 runs; 7 is scheduled |
 | `release` | A build, a block, a publication in `deploy` | 1 waits at its block |
 | `docs` | One command, skipped at first | 1 not run; 2 passed |
-| `web` | Tests with ten minutes and two automatic retries, a block that asks what to deploy, a deploy | 1 passed: its tests failed once, and its deploy was retried by hand; 2 failed, as its tests ran for too long; 3 runs |
+| `web` | Tests with ten minutes and two automatic retries, a block that asks what to deploy, a deploy | 1 passed: its tests failed once, and its deploy was retried by hand; 2 and 3 failed, as their tests ran for too long |
+| `shop` | Unit tests, end to end tests with two automatic retries, a wait, an image in `deploy` | One each weekday from 5 to 27 June, 17 in all, with logs and reports: its end to end tests are flaky in 4, slower by the day, and wait for an agent on Mondays; 5 failed for good |
 
-To add to it, write a chapter and put it last in `Base`, on a later day: an ID is made from its event's place in the log and its time, so what is there keeps its own. A test holds it to a build in each state there is.
+The agents `linux-1` and `linux-2`, in `default`, and `deploy-1` are connected and have no job.
+
+To add to it, write a chapter and put it last in `Base`, on a later day of June 2025, as in July its open builds [end by themselves](#time): an ID is made from its event's place in the log and its time, so what is there keeps its own. A test holds it to a build in each state there is.
 
 ### Who there is
 
@@ -268,6 +271,7 @@ A job that waits is `blocked` if a block it waits for isn't opened, or an input 
 
 - **The top level's `priority`** is that of each command without one. Its `agents` are too; a step with `agents` of its own that lack one of the pipeline's tags can't be built, as the two readings of "overridden" differ there (K27).
 - **A command's queue** is that of its `queue` tag, or the cluster's default one. A queue that isn't there, several, or no default one: a 501, as no page says what becomes of the job. In no cluster, nothing is asked.
+- **An `author` that is empty** is as none, so the build is by who asked: Buildkite's own Go client sends `{}` with every build that has none (believed). One with a name alone, or who is no member, is a 501.
 - **It is refused with a 422 and a `code`** [B2]: `ci_skip`, `branches_disabled` (by the pipeline's `build_branches`) and `branch_mismatch`, asked in that order (believed), unless `ignore_pipeline_branch_filters` is true. It comes after Buildkite's other refusals (believed) and before the twin's own. The words are the twin's, and the page says to match on the code. A pattern is as [B70] has it.
 - **An archived pipeline** is a 422: it "won't run new builds" [B69], and the answer is believed.
 - **`env` and `meta_data`** are texts. A number and a flag are kept as they are written, as the page's own example sends `true` (believed, K37). Null, a list and an object are a 501.
@@ -306,6 +310,7 @@ The fields given are held against the step's, as the page of the step has its fo
 - **A text** has its ends of lines as `\n`, and matches the whole of its `format`. That is read as a Go regular expression, and one that Go can't read, such as `(?=a)`, is a 501 where it matters.
 - **A choice** is one of the options' values. Of several, they are a list, or one text with new lines, which is what is kept [B24] (the list is believed).
 - **A field that the step hasn't** is a 501 by its name. The page's example sends two and doesn't show the step.
+- **A query of `Fields=…`** is ignored: `go-buildkite` sends one beside the body, by a slip (believed, K39).
 - **They are the build's `meta_data`** from then on, over what was there, as "the build retains whichever value was written last", 100 KiB each at most [B76].
 - **The other refusals** are the page's words and statuses [B3], and the twin's for one that isn't `unblockable` or is open already (422).
 - **`BUILDKITE_UNBLOCKER`**, `_EMAIL` and `_ID` are of who last unblocked a job of the build (believed), and a job that has started keeps what it had. `_TEAMS` isn't there, as teams aren't modelled.
@@ -437,6 +442,7 @@ Kept as the bytes it was told, in the pieces it was told in, and nothing is adde
 - **`HEAD`** has the size of the stored bytes and `Accept-Ranges`, whatever the form [B3].
 - **A tail** is `Accept: text/plain` with `Range: bytes=-N`: a 206, all of it if `N` is more, however large (believed). Another form of range, or no such `Accept`, is a 400, on `log.txt` too, and an empty log a 416 [B3]. Their words are the twin's.
 - **Sent without holding the twin**, and never whole in memory: the request finds the pieces under the lock, and they are read and written after it. A piece never changes, so a log that grows meanwhile is sent as it was. One that can't be read to its end cuts the connection off, so nobody takes it for whole.
+- **The build in a log's address** can be its ID as well as its number, as [`bk build download`](#buildkites-own-clients) asks so (believed, K70). In any other address it is the number alone: the pages of builds and of artifacts say that theirs require it [B2] [B46].
 - **Over 1,024 MiB** Buildkite cancels the job [B6], which the twin refuses by name.
 - **A wait's and a block's job** has no log, artifacts or environment: a 501, as no page says. Deleting a log isn't served: no page says what is there then.
 
@@ -592,6 +598,23 @@ curl -H 'Authorization: Bearer fake-token-owen' http://127.0.0.1:8081/v2/organiz
 curl -X POST http://127.0.0.1:8081/_twin/webhooks/deliver
 ```
 
+### Buildkite's own clients
+
+They are consumers that nobody here wrote, and Buildkite's: what they ask for is [a cross-check](#the-shape-without-a-description), and no evidence of what Buildkite answers. Two are run against the command, each at [a pinned version](tools-and-shipping.md#buildkites-clients):
+
+| Client | Point it at the twin | What each call came to |
+| --- | --- | --- |
+| `go-buildkite`, Buildkite's Go client | `buildkite.WithBaseURL("http://127.0.0.1:8081")` | [every method](../cmd/buildkite-twin/testdata/go-buildkite.txt) |
+| `bk`, its command line | `BUILDKITE_REST_API_ENDPOINT=http://127.0.0.1:8081/`, `BUILDKITE_GRAPHQL_ENDPOINT=http://127.0.0.1:8081/v1`, `BUILDKITE_API_TOKEN`, `BUILDKITE_ORGANIZATION_SLUG` | [its commands](../cmd/buildkite-twin/testdata/bk.txt) |
+
+- **A call is served or refused by name**, and what the client reads of an answer is what was sent. The two files are the lists, and a test fails when one changes.
+- **`bk` asks GraphQL** for the user with an address, for the jobs of a queue, to invite somebody and to add GitHub's webhook to a pipeline. The twin has no GraphQL, so those are a 404. Without `BUILDKITE_GRAPHQL_ENDPOINT` they go to Buildkite.
+- **`bk build view` needs annotations**, which aren't served; with `--summary` it doesn't. [What else they lack](../tasks/backlog/buildkite-client-gaps.md).
+- **Not run**: what of `bk` opens a browser, logs in, installs an agent, pushes with git or fetches from GitHub.
+- **Both wait when they are refused by a limit**, in real time, by the seconds that the 429 has, and give up when they have asked four times. On a step or a manual clock that minute doesn't end by itself: [raise the limits](#rate-limits), or move it.
+
+[`examples/buildkite`](../examples/buildkite/main.go) is a consumer to copy, on the first of them: a backend that starts builds and waits by webhook, and a report on a month of builds. The [README](../README.md#with-a-backend-a-report-and-bk) runs both, and `cmd/buildkite-twin/example_test.go` in more ways.
+
 ### Serving an operation
 
 ```mermaid
@@ -648,6 +671,8 @@ To serve one more: add its name to [`served.txt`](../internal/buildkite/rest/ser
 | 400, 422 for a body | [above](#a-requests-body) |  |
 | 404 for a path nobody documents | `Not Found` | Believed |
 | 429 | [below](#rate-limits) | [B5] |
+| 501: an endpoint that no page has and [a client of Buildkite's own](#buildkites-own-clients) asks for | `not implemented`, the method and the path | (twin): a 404 would say that Buildkite has no such thing |
+| 501: an operation whose page asks for `view_teams`, six of teams | `not implemented`, and the scope | (twin): the list of scopes [B10] hasn't got it, so nobody's token could have it |
 | 501: an endpoint not served, or a JWT for a token (a public-key credential) | `not implemented`, the operation and its page | (twin) |
 
 **The order.** The scope comes before what a token reaches: "Missing a required scope returns `403 Forbidden`", and "Having the scope without Resource access" the 404 [B57], said of workload identities. The rest of the order is believed.
@@ -808,7 +833,9 @@ As [follow-ups](event-log.md#an-event-the-twin-makes) and [deadlines](event-log.
 
 - **Served**: `GET /v2/user`, `/v2/access-token`, organisations, clusters and queues, pipelines with their writes, builds (the three lists, one, create, cancel, rebuild), jobs (retry, unblock, the log, the environment), artifacts, agents. Webhooks `ping`, `build.scheduled`, `build.running`, `build.failing`, `build.finished`, `job.scheduled`, `job.started`, `job.finished`, `job.activated`, with either header [B18].
 - **Steps read**: `command`, `wait`, `block` and `input`, with [these attributes](#what-becomes-of-each-attribute). What only an agent reads is kept, from a list.
-- **Checked with**: a client workflow in a test, and `bk` if its commands stay within REST (K6).
+- **Checked with**: [a consumer to copy](#buildkites-own-clients) and Buildkite's own two clients, `bk` as far as its commands stay within REST (K6).
+
+It is built, all of it, and nothing of it is captured: that is [the next step](../tasks/backlog/capture-buildkite.md), once there is an account.
 
 The cards are [in the backlog](../tasks/backlog/buildkite-cards.md), after two for the engine.
 
@@ -929,7 +956,7 @@ By name, before anything is recorded.
 - **GraphQL**: `specs/buildkite/schema.graphql`, copied from the documentation repository [B53] at the commit in `specs/buildkite/pins.env`. The repository is under the MIT licence, so the copy keeps its `LICENSE` beside it. Nothing is generated from it yet. An introspection query against the API gives the same and needs a token [B7].
 - **Webhooks**: the pages give the events, the headers and the outer keys, and say the `build` and `job` inside are as REST's, without jobs in a build [B19] [B20]. So [the bodies](#the-request) are REST's objects until a capture.
 - **The agent's API and the steps' own schema**: the agent's source [B54], pinned to a release. Not a published contract [B11].
-- **Cross-checks only**: `go-buildkite` and the Terraform provider, which are clients of the same pages (believed).
+- **Cross-checks only**: `go-buildkite`, `bk` and the Terraform provider, which are clients and say what is asked, and not what is answered. The first two are [run](#buildkites-own-clients).
 
 ### The description
 
@@ -1036,12 +1063,12 @@ In this order, each a slice with a design section of its own first:
 
 |  | Question | Answer so far | What settles it, and until then |
 | --- | --- | --- | --- |
-| K1 | Which fields do REST's objects have that no page shows? | Open: it needs a token | Capture, `owner-token`. Only what a page shows |
+| K1 | Which fields do REST's objects have that no page shows? | Open: it needs a token. `go-buildkite` 5.43.0 reads some: `logs_url` of a job; `author` and `test_engine` of a build; a pipeline's two command timeouts; `paused`, `paused_at`, `paused_by`, `paused_note` and `paused_timeout_in_minutes` of an agent | Capture, `owner-token`. Only what a page shows |
 | K2 | The shape of a UUID and of a `graphql_id` | **O: a job's UUID** begins with a time in milliseconds, in 48 bits, but has version 4, not 7. **P: a `graphql_id`** is in [IDs](#derived-state) | Capture, for the other kinds' UUIDs (the pages' examples have both versions) and a queue's kind. Every UUID as a job's; `ClusterQueue` for a queue, believed |
 | K3 | Does an upload send YAML or JSON, and what does the control plane refuse? | **O, the agent's source: JSON**, `uuid`, `pipeline` and `replace`, then a poll for a `state` and `message`. The refusals are open | A capture through a proxy. Parsed steps in the event |
 | K4 | Is a concurrency group one for the organisation [B30] or for a cluster? | P: "available to all Pipelines in that organization", but a group has a `cluster_id`, null for an "unclustered group" [B3], which suggests one for each cluster | Capture. Refused with slice 2 |
 | K5 | Before 2027-01-11, does a build live forever? | P: not said; the page speaks only of enforcement from that date | The page, again, after it. 30 days always |
-| K6 | Which of `bk`'s commands use GraphQL? | O, in part: it has five GraphQL operations in files, for builds by a user's email, `job list`, a pipeline's webhook and inviting a user. Its commands' code wasn't read | Its source. A test client first |
+| K6 | Which of `bk`'s commands use GraphQL? | **Settled, of 3.78.0**, by its source and by [running it](#buildkites-own-clients): `build list --creator` with an address, `job list --queue` with no build, `user invite`, `api graphql`, and `pipeline create --create-webhook`, the last two by its source alone | Settled |
 | K7 | A webhook that fails: retried? How long is there to answer? In what order do two arrive? When is a service "broken" [B80]? And is the signature over the body, or over the timestamp, a dot and the body? The page says both [B18] | P: still both, but the dotted form has the page's code and "the timestamp is included in the HMAC". The rest isn't mentioned: only that the last 20 requests and responses are kept | Capture, `hook`. No retry; 10 seconds; the log's order; never; the dotted form |
 | K8 | May `schema.graphql` be copied into this repository? | **Yes, with its notice**: `buildkite/docs` is under the MIT licence (`LICENSE.md` [B53], at the pinned commit) | Settled: copied, with `specs/buildkite/LICENSE` |
 | K9 | What the Free plan lacks that slice 1 serves | P: it has one cluster, 4 hours a job, 30 days of builds, Linux AMD64 hosted agents only [B6]. Second users and scopes aren't mentioned | The account. Nothing |
@@ -1074,7 +1101,7 @@ In this order, each a slice with a design section of its own first:
 | K36 | Does `state=passed` find a build that is blocked and shown as `passed`? And what do the lists answer to a state or a time that can't be? | P: `blocked` is one of the states to ask for, and `finished` has it beside `passed` [B2] | Capture. No; a 501 |
 | K37 | What becomes of a number, a flag, a null or an object in a new build's `env` and `meta_data`? | P: the example sends `true` as meta-data, and its answer shows none [B2] | Capture. The first two as texts, the others refused |
 | K38 | What is a build with a failure beside an open block? Which `blocked_state` counts of several? When does a dependency that isn't there fail the build? | P: the diagram goes from `failing` to `failed`, `running` or `canceling` alone [B22]; but "Input steps block your build from completing" [B65] | Capture, `agent-token`. `failed`; the first; once nothing could still upload it |
-| K39 | What does the API do with a query parameter that nobody knows, and with a query that can't be read? | P: no page says | Capture. A 501, by name |
+| K39 | What does the API do with a query parameter that nobody knows, and with a query that can't be read? | P: no page says. `go-buildkite` sends an unknown one with each unblocking that has fields, so there one is probably ignored | Capture. A 501, by name |
 | K40 | The orders of REST's lists of agents and artifacts | P: no page says, and GraphQL gives neither a default | Capture. Agents by the newest, artifacts by the oldest |
 | K41 | Do the `agents` of a pipeline's configuration apply to steps that are uploaded? And does an upload's top-level `env` go over a step's own? | P: defaults are "applied to every command step in a pipeline", of a document's own [B22]; such an `env` is "equivalent to setting the `env` attribute on every step" that hasn't started, and which of the two counts isn't said [B74] | Capture, `agent-token`. No; the step's own counts |
 | K42 | Is a log as text sent as it is stored, or made valid UTF-8? | P: "the job's raw log content", but a range has "the raw stored bytes without UTF-8 normalization" [B3] | Capture. As it is stored |
@@ -1099,6 +1126,7 @@ In this order, each a slice with a design section of its own first:
 | K67 | Does a webhook's `build` have its `pipeline`, as REST's has, beside the one next to it? What else differs from REST's, such as the times? | P: the build is REST's, and "does not contain job data" [B19]; the examples leave out all that is inside | Capture, `hook`. It hasn't; nothing else |
 | K68 | A job that could be run and has to wait again, as an upload puts a wait before it or what it waits for is retried: is `job.scheduled` sent again once it can? And what is sent of one that an upload with `replace` takes away after it was announced? | P: "in a scheduled state and is waiting to run on an agent" [B20], and nothing of either | Capture, `hook`. Withheld; nothing, so it was announced, never ends, and is a 404 over REST |
 | K69 | Which agent gets a job that is retried, if its queue's affinity and the agents' priorities differ? | P: priority is "the primary factor in job assignment", and a retry goes to "the agent that has most recently finished a job" or, if the queue says so, to "any agent which is different" [B35] | Capture, `agent-token`. A different one first, then priority, then who finished last |
+| K70 | Which addresses take a build's ID where the pages have its number? | P: those of builds and artifacts require the number [B2] [B46], and the jobs' page says neither [B3]. `bk build download` asks for each job's log by the build's ID | Capture, `owner-token`. A job's log alone |
 
 ## Sources
 
@@ -1113,6 +1141,7 @@ All under `https://buildkite.com/docs/` unless a full address is given.
 - **B2, B3, B6, B15, B18 to B20, B22 to B24, B28, B30 to B32, B36 to B38, B45, B65, B74 and B76**, two of B22's diagrams among them, were read there on 2026-12-27, whole or for the rules cited, for unblocking, retries and time, and B53's schema in the copy for what it says of retries.
 - **B15, B31, B34 to B36, B38, B40, B41, B43, B66 and B72** were read there again later that day, whole or for the rules cited, for the rules that run jobs, and B14 for whether it says more of which agent: it doesn't.
 - **B18 to B21, B80 and B81** were read there whole on 2026-12-27, and B6, B37, B70 and B82 for the rules cited, for the webhooks. B80 says what the copy does.
+- **B2, B3, B10 and B46**, and the pages of teams' members, of queues, of a cluster's tokens and of schedules, were read there again on 2026-12-27 for what [Buildkite's own clients](#buildkites-own-clients) do otherwise. No page there has the endpoints that are refused as [a client's](#refusals-of-the-api).
 - **The others** were read on 2026-12-25, as the page's Markdown (the same path with `.md`) through a summarising fetch, so a detail may have been lost: a card reads its pages again.
 
 |  | Page |
@@ -1207,4 +1236,4 @@ So what this page says of them is believed:
 - The GraphQL cookbooks, and the schema's contents.
 - Scheduled builds, cluster rules, OIDC, signed pipelines, the hosted agents' pages for each platform.
 - The pricing page, and the catalogue at `api.buildkite.com/.well-known/api-catalog` that B1 names, which is on the API's host.
-- Any source file of the agent, `bk`, `go-buildkite` or the Terraform provider.
+- Any source file of the agent or the Terraform provider. Of `bk` and `go-buildkite`, at the [pinned versions](#buildkites-own-clients), what they ask for was read, and not their history.

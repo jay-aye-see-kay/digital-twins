@@ -39,7 +39,7 @@ type WorkflowRunLogsDeleted struct {
 func (WorkflowRunLogsDeleted) EventType() eventlog.Type { return TypeWorkflowRunLogsDeleted }
 
 // WithBlobs has the domain ask a store, and not only the events themselves, for the logs
-// they name.
+// and artifacts they name.
 func (d *Domain) WithBlobs(blobs blob.Source) *Domain {
 	d.blobs = blobs
 	return d
@@ -47,7 +47,7 @@ func (d *Domain) WithBlobs(blobs blob.Source) *Domain {
 
 var _ eventlog.Completer = (*Domain)(nil)
 
-// Missing implements eventlog.Completer: the logs that aren't in the store.
+// Missing implements eventlog.Completer: the logs and artifacts that aren't in the store.
 func (d *Domain) Missing(p eventlog.Payload) []string {
 	n, ok := p.(blob.Namer)
 	if !ok {
@@ -62,8 +62,16 @@ func (d *Domain) Missing(p eventlog.Payload) []string {
 	return out
 }
 
-// Blobs implements blob.Namer: the job's log, or its steps'.
+// Blobs implements blob.Namer: the job's log, or its steps', and its artifacts.
 func (p CheckRunUpdated) Blobs() []blob.Ref {
+	out := p.logBlobs()
+	for _, a := range p.Artifacts {
+		out = append(out, a.Ref())
+	}
+	return out
+}
+
+func (p CheckRunUpdated) logBlobs() []blob.Ref {
 	var out []blob.Ref
 	if p.Log != nil {
 		out = append(out, p.Log.Ref)
@@ -89,7 +97,7 @@ type jobLogs struct {
 // checkLogs checks the logs in a report of a job, whose other parts are checked. The
 // twin's own reports have none, and nobody to refuse.
 func (p CheckRunUpdated) checkLogs(d *Domain, actor string, run *checkRun, twins bool) error {
-	blobs, inSteps := p.Blobs(), len(run.logs.steps) > 0
+	blobs, inSteps := p.logBlobs(), len(run.logs.steps) > 0
 	for _, s := range p.Steps {
 		if s.Log == nil {
 			continue

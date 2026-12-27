@@ -146,6 +146,9 @@ func (s *service) job(ctx context.Context) (located, error) {
 	slug, ofBuild := x.op.param("pipeline.slug", x.path)
 	if ofBuild {
 		number, _ := x.op.param("build.number", x.path)
+		if l, ok, err := s.jobOfBuildID(ctx, slug, number, id); ok || err != nil {
+			return l, err
+		}
 		if l.pipeline, l.build, err = s.build(ctx, slug, number); err != nil {
 			return l, err
 		}
@@ -162,6 +165,29 @@ func (s *service) job(ctx context.Context) (located, error) {
 	}
 	l.address = x.buildAddress(l.pipeline, l.build)
 	return l, nil
+}
+
+// jobOfBuildID is the job of a log's address whose build is named by its ID and not by its
+// number, and whether it is one. bk asks for the logs of a build that it downloads so
+// (3.78.0), so Buildkite has to be answering it, though the pages have the number alone
+// (believed; K70). No other address is known to take one: the pages of builds and of
+// artifacts say that theirs need the number.
+func (s *service) jobOfBuildID(ctx context.Context, slug, build, job string) (l located, ok bool, err error) {
+	x := exchangeFrom(ctx)
+	if _, err := strconv.Atoi(build); err == nil || !strings.HasPrefix(x.op.id, "jobs/get-job-log") {
+		return l, false, nil
+	}
+	if l.job, err = s.Read.Builds.Job(ctx, x.token.Organization.ID, job); err != nil {
+		if errors.Is(err, orgproj.ErrNotFound) { // whether for the build or the job is said by who looks further
+			err = nil
+		}
+		return located{}, false, err
+	}
+	if l.pipeline, l.build, err = s.whole(ctx, l.job.BuildID); err != nil {
+		return located{}, false, err
+	}
+	l.address = x.buildAddress(l.pipeline, l.build)
+	return l, l.build.UUID == build && l.pipeline.Slug == slug, nil
 }
 
 // facts are what decides what can be done with a job now.

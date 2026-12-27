@@ -6,7 +6,6 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -16,10 +15,6 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 )
-
-// ErrPayload means an event's payload isn't the type registered for its type,
-// which the log prevents.
-var ErrPayload = errors.New("unexpected payload type")
 
 // Module is the projection's module.
 type Module struct{}
@@ -100,32 +95,14 @@ func (Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	return h(ctx, tx, ev)
 }
 
-// On is a handler of one payload type, for each of the twin's projections.
+// On is projection.On, for each of the twin's projections.
 func On[P eventlog.Payload](apply func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p P) error) projection.Handler {
-	return func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
-		p, ok := ev.Payload.(P)
-		if !ok {
-			return fmt.Errorf("%w: %T for %s", ErrPayload, ev.Payload, ev.Type())
-		}
-		return apply(ctx, tx, ev, p)
-	}
+	return projection.On(apply)
 }
 
-// Exec runs a statement that has to change one row: an event names what there is,
-// so anything else is the twin's fault.
+// Exec is projection.ExecOne, likewise.
 func Exec(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
-	res, err := tx.ExecContext(ctx, query, args...)
-	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("%w: %w", projection.ErrDatabase, err)
-	}
-	if n != 1 {
-		return fmt.Errorf("%w: %d rows changed, not 1", projection.ErrApply, n)
-	}
-	return nil
+	return projection.ExecOne(ctx, tx, query, args...) //nolint:wrapcheck // it says what it is
 }
 
 func applyUserCreated(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p orgdomain.UserCreated) error {

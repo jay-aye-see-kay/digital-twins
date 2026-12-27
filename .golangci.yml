@@ -87,6 +87,17 @@ linters:
             - pkg: github.com/google/go-containerregistry
               desc: a registry client for tests only (docs/packages.md#libraries); the twin's types are image-spec's
 
+        # Buildkite's own client, the tests' oracle too, and what an example of a consumer
+        # is written with.
+        buildkite-client:
+          files:
+            - $all
+            - "!$test"
+            - "!**/examples/**"
+          deny:
+            - pkg: github.com/buildkite/go-buildkite
+              desc: a client of Buildkite's for tests and examples only (docs/buildkite.md#buildkites-own-clients)
+
         # The engine imports no twin, and no twin another (docs/server.md#the-engine): a
         # twin's list is the engine, what a protocol or a description says (npmdoc,
         # restdesc), and itself. A package the engine gains is added to its files and to
@@ -129,6 +140,7 @@ linters:
             - "**/internal/buildkite/**"
             - "**/cmd/buildkite-twin/**"
           allow:
+            - github.com/jay-aye-see-kay/digital-twins/examples/buildkite # run by its tests
             - github.com/jay-aye-see-kay/digital-twins/internal/blob
             - github.com/jay-aye-see-kay/digital-twins/internal/buildkite
             - github.com/jay-aye-see-kay/digital-twins/internal/clock
@@ -142,6 +154,8 @@ linters:
             - github.com/jay-aye-see-kay/digital-twins/internal/restdesc
             - github.com/jay-aye-see-kay/digital-twins/internal/rng
             - github.com/jay-aye-see-kay/digital-twins/internal/seedfile
+            - github.com/jay-aye-see-kay/digital-twins/internal/testaddr
+            - github.com/jay-aye-see-kay/digital-twins/internal/testinput
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins
               desc: Buildkite's twin stands on the engine alone; what it shares with another belongs there
@@ -208,7 +222,7 @@ linters:
             - "**/examples/**"
           deny:
             - pkg: github.com/jay-aye-see-kay/digital-twins/internal
-              desc: an example uses GitHub's public HTTP surface alone, as whoever copies it will
+              desc: an example uses the service's public HTTP surface alone, as whoever copies it will
 
     nolintlint:
       require-explanation: true # every //nolint says why

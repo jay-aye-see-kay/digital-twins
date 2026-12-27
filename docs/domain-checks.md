@@ -109,7 +109,7 @@ REST lists page with `Link` and `per_page` up to 100, as elsewhere. Statuses com
 
 ## Not modelled
 
-A check suite for a branch made or moved by the refs API or a revert ([W36](webhooks.md#open-questions)). Actions itself: running workflows, reading workflow files (a run's file isn't checked to exist), logs, artifacts, job steps' timing beyond what a story gives, waiting jobs and `startup_failure`, and the rest of the Actions API: [what is built](actions.md#what-is-built). Deployments, a run's `deployment`. Commit statuses' 1000-per-context cleanup is a 422, not deletion; the 1000-runs-per-name rule deletes the oldest (believed) and is left as a refusal by name until captured.
+A check suite for a branch made or moved by the refs API or a revert ([W36](webhooks.md#open-questions)). Actions itself: running workflows, reading workflow files (a run's file isn't checked to exist), job steps' timing beyond what a story gives, waiting jobs and `startup_failure`, and the rest of the Actions API: [what is built](actions.md#what-is-built). Deployments, a run's `deployment`. Commit statuses' 1000-per-context cleanup is a 422, not deletion; the 1000-runs-per-name rule deletes the oldest (believed) and is left as a refusal by name until captured.
 
 ## Open questions
 

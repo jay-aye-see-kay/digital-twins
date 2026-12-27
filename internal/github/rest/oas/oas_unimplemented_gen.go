@@ -25,6 +25,16 @@ func (UnimplementedHandler) ActionsCancelWorkflowRun(ctx context.Context, params
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsDeleteArtifact implements actions/delete-artifact operation.
+//
+// Deletes an artifact for a workflow run. OAuth tokens and personal access tokens (classic) need the
+// `repo` scope to use this endpoint.
+//
+// DELETE /repos/{owner}/{repo}/actions/artifacts/{artifact_id}
+func (UnimplementedHandler) ActionsDeleteArtifact(ctx context.Context, params ActionsDeleteArtifactParams) error {
+	return ht.ErrNotImplemented
+}
+
 // ActionsDeleteWorkflowRun implements actions/delete-workflow-run operation.
 //
 // Deletes a specific workflow run.
@@ -60,6 +70,19 @@ func (UnimplementedHandler) ActionsDeleteWorkflowRunLogs(ctx context.Context, pa
 // PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/disable
 func (UnimplementedHandler) ActionsDisableWorkflow(ctx context.Context, params ActionsDisableWorkflowParams) error {
 	return ht.ErrNotImplemented
+}
+
+// ActionsDownloadArtifact implements actions/download-artifact operation.
+//
+// Gets a redirect URL to download an archive for a repository. This URL expires after 1 minute. Look
+// for `Location:` in the response header to find the URL for the download. The `:archive_format` must
+// be `zip`.
+//
+// OAuth tokens and personal access tokens (classic) need the `repo` scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}
+func (UnimplementedHandler) ActionsDownloadArtifact(ctx context.Context, params ActionsDownloadArtifactParams) (r ActionsDownloadArtifactRes, _ error) {
+	return r, ht.ErrNotImplemented
 }
 
 // ActionsDownloadJobLogsForWorkflowRun implements actions/download-job-logs-for-workflow-run operation.
@@ -157,6 +180,20 @@ func (UnimplementedHandler) ActionsForceCancelWorkflowRun(ctx context.Context, p
 	return r, ht.ErrNotImplemented
 }
 
+// ActionsGetArtifact implements actions/get-artifact operation.
+//
+// Gets a specific artifact for a workflow run.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// If the repository is private, OAuth tokens and personal access tokens (classic) need the `repo`
+// scope to use this endpoint.
+//
+// GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}
+func (UnimplementedHandler) ActionsGetArtifact(ctx context.Context, params ActionsGetArtifactParams) (r *Artifact, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
 // ActionsGetGithubActionsDefaultWorkflowPermissionsOrganization implements actions/get-github-actions-default-workflow-permissions-organization operation.
 //
 // Gets the default workflow permissions granted to the `GITHUB_TOKEN` when running workflows in an
@@ -241,6 +278,20 @@ func (UnimplementedHandler) ActionsGetWorkflowRun(ctx context.Context, params Ac
 //
 // GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}
 func (UnimplementedHandler) ActionsGetWorkflowRunAttempt(ctx context.Context, params ActionsGetWorkflowRunAttemptParams) (r *WorkflowRun, _ error) {
+	return r, ht.ErrNotImplemented
+}
+
+// ActionsListArtifactsForRepo implements actions/list-artifacts-for-repo operation.
+//
+// Lists all artifacts for a repository.
+//
+// Anyone with read access to the repository can use this endpoint.
+//
+// OAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint
+// with a private repository.
+//
+// GET /repos/{owner}/{repo}/actions/artifacts
+func (UnimplementedHandler) ActionsListArtifactsForRepo(ctx context.Context, params ActionsListArtifactsForRepoParams) (r *ActionsListArtifactsForRepoOKHeaders, _ error) {
 	return r, ht.ErrNotImplemented
 }
 

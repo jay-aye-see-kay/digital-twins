@@ -9,6 +9,10 @@ type ActionsDeleteWorkflowRunLogsRes interface {
 	actionsDeleteWorkflowRunLogsRes()
 }
 
+type ActionsDownloadArtifactRes interface {
+	actionsDownloadArtifactRes()
+}
+
 type ActionsForceCancelWorkflowRunRes interface {
 	actionsForceCancelWorkflowRunRes()
 }

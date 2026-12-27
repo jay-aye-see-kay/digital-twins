@@ -436,6 +436,9 @@ func (s *ActionsDefaultWorkflowPermissions) UnmarshalText(data []byte) error {
 	}
 }
 
+// ActionsDeleteArtifactNoContent is response for ActionsDeleteArtifact operation.
+type ActionsDeleteArtifactNoContent struct{}
+
 type ActionsDeleteWorkflowRunLogsForbidden BasicError
 
 func (*ActionsDeleteWorkflowRunLogsForbidden) actionsDeleteWorkflowRunLogsRes() {}
@@ -454,6 +457,23 @@ type ActionsDeleteWorkflowRunNoContent struct{}
 
 // ActionsDisableWorkflowNoContent is response for ActionsDisableWorkflow operation.
 type ActionsDisableWorkflowNoContent struct{}
+
+// ActionsDownloadArtifactFound is response for ActionsDownloadArtifact operation.
+type ActionsDownloadArtifactFound struct {
+	Location OptString
+}
+
+// GetLocation returns the value of Location.
+func (s *ActionsDownloadArtifactFound) GetLocation() OptString {
+	return s.Location
+}
+
+// SetLocation sets the value of Location.
+func (s *ActionsDownloadArtifactFound) SetLocation(val OptString) {
+	s.Location = val
+}
+
+func (*ActionsDownloadArtifactFound) actionsDownloadArtifactRes() {}
 
 // ActionsDownloadJobLogsForWorkflowRunFound is response for ActionsDownloadJobLogsForWorkflowRun operation.
 type ActionsDownloadJobLogsForWorkflowRunFound struct {
@@ -542,6 +562,57 @@ func (s *ActionsGetDefaultWorkflowPermissions) SetDefaultWorkflowPermissions(val
 // SetCanApprovePullRequestReviews sets the value of CanApprovePullRequestReviews.
 func (s *ActionsGetDefaultWorkflowPermissions) SetCanApprovePullRequestReviews(val ActionsCanApprovePullRequestReviews) {
 	s.CanApprovePullRequestReviews = val
+}
+
+type ActionsListArtifactsForRepoOK struct {
+	TotalCount int        `json:"total_count"`
+	Artifacts  []Artifact `json:"artifacts"`
+}
+
+// GetTotalCount returns the value of TotalCount.
+func (s *ActionsListArtifactsForRepoOK) GetTotalCount() int {
+	return s.TotalCount
+}
+
+// GetArtifacts returns the value of Artifacts.
+func (s *ActionsListArtifactsForRepoOK) GetArtifacts() []Artifact {
+	return s.Artifacts
+}
+
+// SetTotalCount sets the value of TotalCount.
+func (s *ActionsListArtifactsForRepoOK) SetTotalCount(val int) {
+	s.TotalCount = val
+}
+
+// SetArtifacts sets the value of Artifacts.
+func (s *ActionsListArtifactsForRepoOK) SetArtifacts(val []Artifact) {
+	s.Artifacts = val
+}
+
+// ActionsListArtifactsForRepoOKHeaders wraps ActionsListArtifactsForRepoOK with response headers.
+type ActionsListArtifactsForRepoOKHeaders struct {
+	Link     OptString
+	Response ActionsListArtifactsForRepoOK
+}
+
+// GetLink returns the value of Link.
+func (s *ActionsListArtifactsForRepoOKHeaders) GetLink() OptString {
+	return s.Link
+}
+
+// GetResponse returns the value of Response.
+func (s *ActionsListArtifactsForRepoOKHeaders) GetResponse() ActionsListArtifactsForRepoOK {
+	return s.Response
+}
+
+// SetLink sets the value of Link.
+func (s *ActionsListArtifactsForRepoOKHeaders) SetLink(val OptString) {
+	s.Link = val
+}
+
+// SetResponse sets the value of Response.
+func (s *ActionsListArtifactsForRepoOKHeaders) SetResponse(val ActionsListArtifactsForRepoOK) {
+	s.Response = val
 }
 
 type ActionsListJobsForWorkflowRunAttemptOK struct {
@@ -7773,9 +7844,23 @@ func (s *AppsUpdateWebhookConfigForAppReq) SetInsecureSsl(val OptWebhookConfigIn
 // An artifact.
 // Ref: #/components/schemas/artifact
 type Artifact struct {
-	ID int `json:"id"`
+	ID     int    `json:"id"`
+	NodeID string `json:"node_id"`
 	// The name of the artifact.
 	Name string `json:"name"`
+	// The size in bytes of the artifact.
+	SizeInBytes        int    `json:"size_in_bytes"`
+	URL                string `json:"url"`
+	ArchiveDownloadURL string `json:"archive_download_url"`
+	// Whether or not the artifact has expired.
+	Expired   bool        `json:"expired"`
+	CreatedAt NilDateTime `json:"created_at"`
+	ExpiresAt NilDateTime `json:"expires_at"`
+	UpdatedAt NilDateTime `json:"updated_at"`
+	// The SHA256 digest of the artifact. This field will only be populated on artifacts uploaded with
+	// upload-artifact v4 or newer. For older versions, this field will be null.
+	Digest      OptNilString              `json:"digest"`
+	WorkflowRun OptNilArtifactWorkflowRun `json:"workflow_run"`
 }
 
 // GetID returns the value of ID.
@@ -7783,9 +7868,59 @@ func (s *Artifact) GetID() int {
 	return s.ID
 }
 
+// GetNodeID returns the value of NodeID.
+func (s *Artifact) GetNodeID() string {
+	return s.NodeID
+}
+
 // GetName returns the value of Name.
 func (s *Artifact) GetName() string {
 	return s.Name
+}
+
+// GetSizeInBytes returns the value of SizeInBytes.
+func (s *Artifact) GetSizeInBytes() int {
+	return s.SizeInBytes
+}
+
+// GetURL returns the value of URL.
+func (s *Artifact) GetURL() string {
+	return s.URL
+}
+
+// GetArchiveDownloadURL returns the value of ArchiveDownloadURL.
+func (s *Artifact) GetArchiveDownloadURL() string {
+	return s.ArchiveDownloadURL
+}
+
+// GetExpired returns the value of Expired.
+func (s *Artifact) GetExpired() bool {
+	return s.Expired
+}
+
+// GetCreatedAt returns the value of CreatedAt.
+func (s *Artifact) GetCreatedAt() NilDateTime {
+	return s.CreatedAt
+}
+
+// GetExpiresAt returns the value of ExpiresAt.
+func (s *Artifact) GetExpiresAt() NilDateTime {
+	return s.ExpiresAt
+}
+
+// GetUpdatedAt returns the value of UpdatedAt.
+func (s *Artifact) GetUpdatedAt() NilDateTime {
+	return s.UpdatedAt
+}
+
+// GetDigest returns the value of Digest.
+func (s *Artifact) GetDigest() OptNilString {
+	return s.Digest
+}
+
+// GetWorkflowRun returns the value of WorkflowRun.
+func (s *Artifact) GetWorkflowRun() OptNilArtifactWorkflowRun {
+	return s.WorkflowRun
 }
 
 // SetID sets the value of ID.
@@ -7793,9 +7928,117 @@ func (s *Artifact) SetID(val int) {
 	s.ID = val
 }
 
+// SetNodeID sets the value of NodeID.
+func (s *Artifact) SetNodeID(val string) {
+	s.NodeID = val
+}
+
 // SetName sets the value of Name.
 func (s *Artifact) SetName(val string) {
 	s.Name = val
+}
+
+// SetSizeInBytes sets the value of SizeInBytes.
+func (s *Artifact) SetSizeInBytes(val int) {
+	s.SizeInBytes = val
+}
+
+// SetURL sets the value of URL.
+func (s *Artifact) SetURL(val string) {
+	s.URL = val
+}
+
+// SetArchiveDownloadURL sets the value of ArchiveDownloadURL.
+func (s *Artifact) SetArchiveDownloadURL(val string) {
+	s.ArchiveDownloadURL = val
+}
+
+// SetExpired sets the value of Expired.
+func (s *Artifact) SetExpired(val bool) {
+	s.Expired = val
+}
+
+// SetCreatedAt sets the value of CreatedAt.
+func (s *Artifact) SetCreatedAt(val NilDateTime) {
+	s.CreatedAt = val
+}
+
+// SetExpiresAt sets the value of ExpiresAt.
+func (s *Artifact) SetExpiresAt(val NilDateTime) {
+	s.ExpiresAt = val
+}
+
+// SetUpdatedAt sets the value of UpdatedAt.
+func (s *Artifact) SetUpdatedAt(val NilDateTime) {
+	s.UpdatedAt = val
+}
+
+// SetDigest sets the value of Digest.
+func (s *Artifact) SetDigest(val OptNilString) {
+	s.Digest = val
+}
+
+// SetWorkflowRun sets the value of WorkflowRun.
+func (s *Artifact) SetWorkflowRun(val OptNilArtifactWorkflowRun) {
+	s.WorkflowRun = val
+}
+
+type ArtifactWorkflowRun struct {
+	ID               OptInt    `json:"id"`
+	RepositoryID     OptInt    `json:"repository_id"`
+	HeadRepositoryID OptInt    `json:"head_repository_id"`
+	HeadBranch       OptString `json:"head_branch"`
+	HeadSha          OptString `json:"head_sha"`
+}
+
+// GetID returns the value of ID.
+func (s *ArtifactWorkflowRun) GetID() OptInt {
+	return s.ID
+}
+
+// GetRepositoryID returns the value of RepositoryID.
+func (s *ArtifactWorkflowRun) GetRepositoryID() OptInt {
+	return s.RepositoryID
+}
+
+// GetHeadRepositoryID returns the value of HeadRepositoryID.
+func (s *ArtifactWorkflowRun) GetHeadRepositoryID() OptInt {
+	return s.HeadRepositoryID
+}
+
+// GetHeadBranch returns the value of HeadBranch.
+func (s *ArtifactWorkflowRun) GetHeadBranch() OptString {
+	return s.HeadBranch
+}
+
+// GetHeadSha returns the value of HeadSha.
+func (s *ArtifactWorkflowRun) GetHeadSha() OptString {
+	return s.HeadSha
+}
+
+// SetID sets the value of ID.
+func (s *ArtifactWorkflowRun) SetID(val OptInt) {
+	s.ID = val
+}
+
+// SetRepositoryID sets the value of RepositoryID.
+func (s *ArtifactWorkflowRun) SetRepositoryID(val OptInt) {
+	s.RepositoryID = val
+}
+
+// SetHeadRepositoryID sets the value of HeadRepositoryID.
+func (s *ArtifactWorkflowRun) SetHeadRepositoryID(val OptInt) {
+	s.HeadRepositoryID = val
+}
+
+// SetHeadBranch sets the value of HeadBranch.
+func (s *ArtifactWorkflowRun) SetHeadBranch(val OptString) {
+	s.HeadBranch = val
+}
+
+// SetHeadSha sets the value of HeadSha.
+func (s *ArtifactWorkflowRun) SetHeadSha(val OptString) {
+	s.HeadSha = val
 }
 
 // How the author is associated with the repository.
@@ -8034,6 +8277,7 @@ func (s *BasicError) SetStatus(val OptString) {
 }
 
 func (*BasicError) actionsCancelWorkflowRunRes()                    {}
+func (*BasicError) actionsDownloadArtifactRes()                     {}
 func (*BasicError) actionsForceCancelWorkflowRunRes()               {}
 func (*BasicError) actionsListJobsForWorkflowRunAttemptRes()        {}
 func (*BasicError) actionsReRunJobForWorkflowRunRes()               {}
@@ -39471,6 +39715,74 @@ func (o OptNilActionsReRunWorkflowReq) Get() (v ActionsReRunWorkflowReq, ok bool
 
 // Or returns value if set, or given parameter if does not.
 func (o OptNilActionsReRunWorkflowReq) Or(d ActionsReRunWorkflowReq) ActionsReRunWorkflowReq {
+	if v, ok := o.Get(); ok {
+		return v
+	}
+	return d
+}
+
+// NewOptNilArtifactWorkflowRun returns new OptNilArtifactWorkflowRun with value set to v.
+func NewOptNilArtifactWorkflowRun(v ArtifactWorkflowRun) OptNilArtifactWorkflowRun {
+	return OptNilArtifactWorkflowRun{
+		Value: v,
+		Set:   true,
+	}
+}
+
+// OptNilArtifactWorkflowRun is optional nullable ArtifactWorkflowRun.
+type OptNilArtifactWorkflowRun struct {
+	Value ArtifactWorkflowRun
+	Set   bool
+	Null  bool
+}
+
+// IsSet returns true if OptNilArtifactWorkflowRun was set.
+func (o OptNilArtifactWorkflowRun) IsSet() bool { return o.Set }
+
+// Reset unsets value.
+func (o *OptNilArtifactWorkflowRun) Reset() {
+	var v ArtifactWorkflowRun
+	o.Value = v
+	o.Set = false
+	o.Null = false
+}
+
+// SetTo sets value to v.
+func (o *OptNilArtifactWorkflowRun) SetTo(v ArtifactWorkflowRun) {
+	o.Set = true
+	o.Null = false
+	o.Value = v
+}
+
+// IsNull returns true if value is Null.
+func (o OptNilArtifactWorkflowRun) IsNull() bool { return o.Null }
+
+// SetToNull sets value to null.
+func (o *OptNilArtifactWorkflowRun) SetToNull() {
+	o.Set = true
+	o.Null = true
+	var v ArtifactWorkflowRun
+	o.Value = v
+}
+
+// IsEmpty returns true if the field was omitted from the payload (not Set and not Null).
+func (o OptNilArtifactWorkflowRun) IsEmpty() bool {
+	return !o.Set && !o.Null
+}
+
+// Get returns value and boolean that denotes whether value was set.
+func (o OptNilArtifactWorkflowRun) Get() (v ArtifactWorkflowRun, ok bool) {
+	if o.Null {
+		return v, false
+	}
+	if !o.Set {
+		return v, false
+	}
+	return o.Value, true
+}
+
+// Or returns value if set, or given parameter if does not.
+func (o OptNilArtifactWorkflowRun) Or(d ArtifactWorkflowRun) ArtifactWorkflowRun {
 	if v, ok := o.Get(); ok {
 		return v
 	}

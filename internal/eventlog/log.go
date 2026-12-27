@@ -86,8 +86,10 @@ func New(clock Clock, build Factory) (*Log, error) {
 
 // Domains are the log's own, in the factory's order, and not those of a rehearsal
 // or a dry run. They are for the control plane to say what a domain has made of the
-// harness's own events (the runner rules, docs/runners.md); no API is served from
-// them, and nothing but the log applies an event to one.
+// harness's own events (the runner rules, docs/runners.md), and for a handler to ask a
+// question that the domain's Check asks too, where the API's order of refusals has
+// something of its own after it. No API is served from them, and nothing but the log
+// applies an event to one.
 func (l *Log) Domains() []Domain { return slices.Clone(l.domains) }
 
 // Subscribe registers an observer for every event admitted from now on. To

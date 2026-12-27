@@ -389,7 +389,7 @@ func headRepoOfRun(ctx context.Context, tx *sql.Tx, repo int64, p prdomain.Workf
 }
 
 // reportJob records what a report on an Actions job has that no other App's run
-// does: its steps, its log, its outputs, and the runner it was given, when it also started
+// does: its steps, its log, its artifacts, its outputs, and the runner it was given, when it also started
 // unless the report says when.
 func reportJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.CheckRunUpdated) error {
 	r := p.Runner
@@ -407,7 +407,7 @@ func reportJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.Ch
 			return fmt.Errorf("end the job's token: %w", err)
 		}
 	}
-	if err := errors.Join(setSteps(ctx, tx, p.Run, p.Steps), reportLogs(ctx, tx, p)); err != nil {
+	if err := errors.Join(setSteps(ctx, tx, p.Run, p.Steps), reportLogs(ctx, tx, p), reportArtifacts(ctx, tx, ev, p)); err != nil {
 		return err
 	}
 	if p.Conclusion == prdomain.ConclusionCancelled && len(p.Steps) == 0 {
