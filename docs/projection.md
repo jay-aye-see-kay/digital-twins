@@ -193,6 +193,21 @@ The organisation module owns them: they are columns of `repos`, which it creates
 
 `repo_deleted` deletes the `repos` row and nothing else: every table that references `repos` (and every table that references those) declares `ON DELETE CASCADE` (or `SET NULL` for an optional reference such as a pull request's milestone), so the database removes the rest. A new table that references a repository, a pull request or a label must do the same, or the delete fails on the foreign key.
 
+## The tests in shards
+
+The pull request module's tests are its longest, so they stand in four packages, which `go test` runs as processes side by side:
+
+| Package, under [`internal/projection/prproj`](../internal/projection/prproj) | What is in it |
+| --- | --- |
+| `prproj` itself | Every test of a feature, and those that need what the module doesn't export (`export_test.go`: `TestNarrowSystemsMissNothing`, `TestKeptStoresAreAsLoaded`). **A new test goes here** |
+| `shards/still`, `shards/stepping` | `TestIncrementalAndRebuildAgree`, which rebuilds after every event of the story: all events of the same second in one, a second apart in the other |
+| `shards/worlds` | What replays the largest worlds: the lab, the base world and every story told on it |
+| `prtest` | What they share, in files that aren't tests: the twin of a log and a projection (`Twin`), the story with every event type (`Story`; a new type is told there), and `CheckDomainAgreement`, which holds the domain and the projection together |
+
+- **Each runs one test at a time on one P**, whatever `-cpu` says (`prtest.Main`, the `TestMain` of each). A tick is SQLite's work, and modernc's SQLite takes one lock of the whole process for every allocation, so a second test beside the first spends more CPU time and ends the package no sooner. To make a package shorter, move tests to another package.
+- **`TestEveryTestIsInAShard`** (`prtest`) fails on a test written where `go test` runs none, on a package without `prtest.Main`, and on a step of the rebuild that no package or more than one has.
+- **What runs again**: a change to the module or to `prtest`, all four; to a test, its own package; to the lab or the base world, not the two that rebuild the story.
+
 ## Decisions
 
 - **Cursors are GitHub's format, and carry no sort**. GitHub's are a MessagePack `[key, id]` not bound to their ordering, and a consumer that decodes or stores them should see the same, so the twin checks the ordering by shape. The cost is that a cursor from another keyed ordering is read as a position instead of refused, which is GitHub's behaviour too (observed).

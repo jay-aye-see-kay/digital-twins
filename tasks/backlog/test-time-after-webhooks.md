@@ -73,7 +73,7 @@ What a CPU profile of `internal/server` showed (394 s sampled), before the above
 
 Taken on 2026-12-27, by profile, user seconds of a package's binary alone. [Card 339](../done/339-reuse-test-results.md) has what was taken.
 
-- **`internal/projection/prproj`, about 250 s**: 41% is `TestIncrementalAndRebuildAgree`, which rebuilds after every event by design. 8% is the spinning on one lock that modernc's memory allocator has for the process, which its two parallel subtests contend for.
+- **`internal/projection/prproj`** is [in four packages](../../docs/projection.md#the-tests-in-shards), one P each, since [card 347](../done/347-shard-projection-tests.md): a third less CPU time. Other packages whose tests are ticks from end to end (`orgproj`, `internal/projection`, `buildproj`, `prdomain`) may gain by one P too; not measured.
 - **The agreement suite**: its harness still builds each twin from its seed. An image would save, and changes what the mutation gate runs.
 - **`internal/buildkite/rest/docpages`, 30 s**: `TestMistakesAreSeen` reads the whole description and all the pages again for each mistake. The mistakes that change neither could share one reading.
 - **`internal/fidelity`, 96 s**: 40% is normalising the same captures for several tests (`recordingBytes`), a third is the replay.
