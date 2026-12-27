@@ -1,0 +1,23 @@
+# The packages that start a process, in the code or the tests, and what of this checkout the
+# process reads: the directory, then how a change to it runs the tests again. Go sees what a
+# test binary opens itself and nothing of what a process it starts does; the programs, the
+# environment and an empty home are in every key (environ.go). TestChildren holds the list,
+# and `go run ./scripts/suite -audit <packages>` shows what was read and isn't held.
+
+cmd/buildkite-twin: go builds this package, examples/buildkite (Built) and testdata/bk (Files; its modules by the checksums in go.sum); the README's commands, which the test reads
+cmd/contracts: git, in repositories the test makes; main runs go test, which no test does
+cmd/github-twin: scripts/gh-differential.sh (Files), the packages it and the example build (Built); gh, git, curl and openssl against the test's own twin
+internal/github/gitserve: git, in repositories the twin makes
+internal/github/registry/container/dockertest: nothing; the daemon's version is in the key of every package that uses it
+internal/gitmodel: git, in repositories the test makes
+internal/gitrepo: git, in repositories the test makes
+internal/gittest: nothing
+internal/npm/spec: specs/npm/refresh.sh, in a copy of its directory (Files); npm, against the test's own server
+internal/npmdoc/npmtest: npm and node, in the test's own directories
+internal/server: this test binary again, which opens nothing the first doesn't; git and jq, in the test's own directories
+internal/testinput: this test binary again, with go list; what it opens it only names
+internal/world: npm, in the test's own directories
+scripts/capture: the scripts and jq programs here and in config (Files)
+scripts/capture/plans: the scripts here, above and in config (Files), and the packages they build (Built)
+scripts/mutants: go test, which no test here does
+scripts/suite: go, on modules the test makes
