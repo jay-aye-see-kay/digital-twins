@@ -155,7 +155,8 @@ func changePackage(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p pkgdoma
 	if err != nil && !isNew {
 		return 0, false, fmt.Errorf("%w: a package: %w", projection.ErrDatabase, err)
 	}
-	sum := md5.Sum(fmt.Appendf(nil, "%s %s %d", rev, p.Package, ev.Seq)) //nolint:gosec // G401: as above
+	// Not of the event's sequence number, which a download that is counted moves.
+	sum := md5.Sum(fmt.Appendf(nil, "%s %s %d %s %s", rev, p.Package, changes+1, ev.Type(), projection.FormatTime(ev.At))) //nolint:gosec // G401: as above
 	rev = hex.EncodeToString(sum[:])
 	at, access := projection.FormatTime(ev.At), string(p.Becomes(pkgdomain.Access(had)))
 	if !isNew {

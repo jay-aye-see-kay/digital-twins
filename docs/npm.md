@@ -1,6 +1,6 @@
 # npm twin
 
-> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Built so far: [who there is and their tokens, publishing and reading a package](#what-is-built), served by `npm-twin` with a refusal by name for the rest, [the description of npm's API and a route for every endpoint](#the-description), the half of npm's protocol that it shares with the GitHub twin, and what it shares with every twin.
+> The design of a twin of npm's own registry, for whoever publishes to it and asks it about packages: the decisions, the surfaces, what is recorded and what is derived, download counts, who may do what, refusals and their order, what the GitHub twin's npm registry gives it, and the open questions. Built so far: [who there is and their tokens, publishing and reading a package, and all of the downloads API](#what-is-built), served by `npm-twin` with a refusal by name for the rest, [the description of npm's API and a route for every endpoint](#the-description), the half of npm's protocol that it shares with the GitHub twin, and what it shares with every twin.
 
 [Card 312](../tasks/done/312-design-npm-twin.md) asked for it, and the cards that build it are [npm cards](../tasks/backlog/npm-cards.md). It isn't GitHub's npm registry, which is [in the GitHub twin](packages.md#the-npm-registry).
 
@@ -12,7 +12,7 @@ How sure each rule is:
 | --- | --- |
 | **[A]**, **[D*n*]**, **[R*n*]**, **[C]** | Documented: [npm's description of its API, a page of its documentation, its registry's repository, its client's source](#sources) |
 | **O** with a number | Observed on the public registry on 2026-12-26, in [that file](public-npm.md). It supports a rule, and never proves it. Where O and a page differ, O is what the twin does |
-| **[I*n*]** | Reported by people in the issues of npm's client: weaker than either above |
+| **[I*n*]**, **[W*n*]** | Reported by people in the issues of npm's client, or of its website: weaker than either above |
 | **remembered** | From memory, with no source read |
 | **believed** | Inferred from a neighbouring rule |
 | **(twin)** | The twin's own choice |
@@ -100,7 +100,7 @@ Slice 2 is what publishing from CI is becoming (staging, trusted publishing, pro
 
 ## What is built
 
-`npm-twin` says whose a token is (`/-/whoami`), takes [a publish](#publishing), and answers for a package: [both packuments, one version, its tarball, its dist-tags, and who has which access](#reading-a-package). It answers `/` and `/-/ping`, and [refuses nobody](#who-may-not-ask) where npm was seen or is documented to. Every other endpoint of both origins answers a 501 that names it: no dist-tag can be moved nor a version deprecated yet, and no download is counted. No release has it, nor an image: [releasing](releasing.md) lists the twins that are in one.
+`npm-twin` says whose a token is (`/-/whoami`), takes [a publish](#publishing), and answers for a package: [both packuments, one version, its tarball, its dist-tags, and who has which access](#reading-a-package). It answers `/` and `/-/ping`, and [refuses nobody](#who-may-not-ask) where npm was seen or is documented to. It counts what is downloaded, and serves all of [the downloads API](#download-counts). Every other endpoint answers a 501 that names it: no dist-tag can be moved nor a version deprecated yet. No release has it, nor an image: [releasing](releasing.md) lists the twins that are in one.
 
 ### Running it
 
@@ -126,11 +126,15 @@ registry=http://127.0.0.1:8084/
     npm publish --access=public    # in a directory whose package.json is of @acme, or has no scope
     npm view @acme/web
 
+and a dashboard finds the counts on the other origin, once [the harness has told some](#telling-them) or a day with a download in it is over:
+
+    curl http://127.0.0.1:8085/downloads/range/last-month/@acme/web
+
 `npm install` reads the twin as any registry; a package that nobody published to it isn't there. A `bypass_2fa` of `true` is what lets a job publish [with no code](#who-may-do-what), and a `paid` organisation is what has [restricted packages](#what-a-publish-is-refused-with), which is what npm makes a new scoped package unless it is told `--access=public`.
 
 **npm tries a 501 again**, for over a minute before it prints it, and most of what it asks for is one so far. `--fetch-retries=0`, or `fetch-retries=0` in the `.npmrc`, has it said at once.
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `-addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `-seed-file`, `-clock`, `-clock-start`, `-clock-step` and `-version`; `-downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `-registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there; and `-blob-dir`, where the [tarballs of over 64 KiB](packages.md#the-blob-store) are kept, by default a temporary directory that goes with the twin. A saved log names those, so give it the same directory, or move them by `/_twin/blobs`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock, blobs and what was dropped. Fault rules and consistency settings aren't there yet.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `NPM_TWIN_` for the environment: `-addr` (the registry and `/_twin`, default `127.0.0.1:8084`), `-seed-file`, `-clock`, `-clock-start`, `-clock-step` and `-version`; `-downloads-addr` (default `127.0.0.1:8085`), where `api.npmjs.org`'s endpoints are; `-registry-url`, the registry's public origin, where that isn't the one that a request reached (behind a proxy, say): the addresses of tarballs are rooted there; and `-blob-dir`, where the [tarballs of over 64 KiB](packages.md#the-blob-store) are kept, by default a temporary directory that goes with the twin. A saved log names those, so give it the same directory, or move them by `/_twin/blobs`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock, blobs and what was dropped. Fault rules aren't there yet, and of consistency settings [one](#when-a-day-lands), as an event.
 
 **On a wall clock** a granular token of an old seed [has ended](#tokens): issue one through `/_twin/events`, or use a session.
 
@@ -138,8 +142,10 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 | --- | --- |
 | `internal/npm/orgdomain`, `orgproj` | Who there is: the events and their rules, and their tables and reads. A later domain is a pair like it, listed in `twin.Domains` and `twin.Modules` |
 | `internal/npm/pkgdomain`, `pkgproj` | Packages: the event of a publish and its rules, what is in a tarball, and each version as the registry shows it |
+| `internal/npm/countdomain`, `countproj` | Download counts: the events, how a day is shared out, which days there are, and the reads of them |
 | `internal/npm/twin` | The engine with the domains and the readers |
 | `internal/npm/registry` | The registry's API: an operation is served by its ID (`serves`), once its caller is known (`accounts.go`). A publish is `publish.go`, and what a domain refuses is said in one table there (`refusal`) |
+| `internal/npm/downloads` | The downloads API: `period.go` has which days a period is of |
 | `internal/npm/route`, `spec`, `seen` | [The route table](#the-route-table), [the description](#the-description), the evidence |
 | `internal/npm/server`, `cmd/npm-twin` | HTTP on two origins, flags |
 | `internal/npm/story` | The story builder, for tests and seeds |
@@ -223,8 +229,9 @@ flowchart LR
 | `issuer_declared` | The harness | A CI provider's name and public key |
 | `trust_configured`, `trust_removed` | A user, with two-factor | [A trusted publisher](#trusted-publishing) |
 | `version_unpublished`, `package_unpublished` | A user, with two-factor | [Unpublishing](#unpublishing) |
-| `downloads_counted` | The harness | [A run of days](#download-counts) |
-| `tarball_downloaded` | Whoever asked, or `anonymous` | One download of one version. Made by the twin, and unstepped |
+| `downloads_counted` (built) | The harness | [A run of days](#download-counts) |
+| `consistency_set` (built) | The harness | How far npm's twin lags. So far `downloads_delay` alone, [when a day lands](#when-a-day-lands) |
+| `tarball_downloaded` (built) | Whoever asked, or `anonymous` | One download of one version. Made by the twin, though a harness may tell one, and unstepped |
 
 - **An actor is a username.** A trusted publisher is the configuration that let it in, `trust:<id>`, which every answer shows as `GitHub Actions` (O024). Nobody is `anonymous`, for a download alone (twin).
 - **A publish is one event**, whichever way it came: a direct one, or the approval of a staged one, which names the staged bytes.
@@ -287,7 +294,7 @@ npm's client normalises a `package.json` before it sends it (a `bin` that is a t
 
 ## Download counts
 
-`api.npmjs.org` shows how often a package was downloaded on each day of UTC, and each version over the last seven.
+`api.npmjs.org` shows how often a package was downloaded on each day of UTC, and each version over the last seven. All of it is built.
 
 ### Telling them
 
@@ -295,34 +302,67 @@ npm's client normalises a `package.json` before it sends it (a `bin` that is a t
 {"at":"2026-01-01T00:00:00Z","actor":"twin","type":"downloads_counted","payload":{"package":"@acme/web","from":"2025-01-01","days":[120,131,40,38,155],"versions":{"1.4.0":9,"1.3.2":1}}}
 ```
 
-- **`days` are downloads of `from`, the day after it, and so on.** A year is 365 numbers in one line of at most a few kilobytes, so a hundred packages with a year each are a hundred lines. A run is at most 1,100 days, which is more than any answer shows (twin).
-- **`versions` shares each day out by weight**: here nine to one, to whole numbers, the largest remainders first and then the later version. What a package has is the sum of what its versions have, which is npm's own arithmetic: both sums were equal to the last digit (O060, O086, and O076, O087). So the event can't say one without the other. A single version may be a text in place of the map.
+- **`days` are downloads of `from`, the day after it, and so on.** A year is 365 numbers in one line of about 2 KB, so a hundred packages with a year each are a hundred lines. A run is at most 1,100 days, which is more than any answer shows, and a day at most 10¹² downloads (twin).
+- **`versions` shares each day out by weight**: here nine to one, to whole numbers, the largest remainders first and then the later version. What a package has is the sum of what its versions have, which is npm's own arithmetic: both sums were equal to the last digit (O060, O086, and O076, O087). So the event can't say one without the other. A single version may be a text in place of the map: `"versions":"1.4.0"`.
 - **They add up.** The event is a cause, "these downloads happened", so two for one day are both counted, and a correction is a new seed.
-- **A day may be ahead of the clock.** It is read once the clock has passed it, as [any seeded event](event-log.md) is, so one event can also tell the year to come.
-- **Refused**: a package or a version that isn't there; downloads on a day before the version was published, or after it was unpublished; a negative number. A version unpublished later keeps what was told up to that day. So a year with a dozen releases in it is a dozen runs, or one shared among the versions that were there throughout.
-- **The story builder makes the numbers**: `web.Downloads("2025-01-01", story.Daily(1200).Weekends(0.3).Growing(1.5).Noise(seed))`, and gives each day to the version `latest` was on, as a run for each stretch. The log has only what came out, so nothing is drawn at a load.
+- **A day may be ahead of the clock.** No answer has it until the clock has passed it, so one event can also tell the year to come.
+- **Refused**: a package or a version that isn't there; downloads on a day before one of the versions was published, though a day of none may be; a negative number; a day before 2015-01-10, which npm never counted. So a year with a dozen releases in it is a dozen runs, or one shared among the versions that were there throughout. Once a version can be unpublished, one that is keeps what was told up to that day.
+- **The story builder makes the numbers**, for a test or a seed. The log has only what came out, so nothing is drawn at a load:
 
-**The twin's own**: each `GET` of a tarball that is answered 200 is a `tarball_downloaded`. A `HEAD`, a 304 and a request for part of one aren't (believed: npm counts from its logs [R1], and the page that says what it counts wasn't read, Q7).
+```go
+w.Downloads("@acme/web", "2025-01-01", 365,
+	story.Daily(1200).Weekends(0.3).Growing(1.5).Noise(7).
+		Spike("2025-06-03", 8).            // a mention somewhere, and the week it takes to pass
+		Flood("2025-09-01", 3, 40_000))    // a bot, the same on each of three days
+```
+
+It gives each day to the version `latest` was on at its end, a run for each stretch. Many who install a package have an older version: for that, tell the runs with `Do` and their weights.
+
+**The twin's own**: each `GET` of a tarball that is answered 200 is a `tarball_downloaded`, before its bytes are sent. A `HEAD`, a 304 and a request for part of one aren't. That npm counts the 200s of its logs is remembered, of a page of its blog [R1] that wasn't read here (Q7); that it counts mirrors and robots too was said by somebody of npm's [W3], so a package that people don't know of has hundreds on its first day [I20] [W3], and the twin invents none of them.
 
 ### Reading them
 
 | Rule | Evidence |
 | --- | --- |
-| A period is `last-day`, `last-week` (7 days), `last-month` (30), `last-year` (365), a date, or two with a colon, both included | [R1], O059 to O063 |
-| The named ones end on the last day that has landed. A day lands "soon after UTC midnight" [R1]: at midnight in the twin, or as much later as a [consistency setting](consistency.md) says (Q8) | [R1]; yesterday's was there at 16:22, O059 |
+| A period is `last-day`, `last-week` (7 days), `last-month` (30), `last-year` (365), a date, or two with a colon, both included. Anything else is a 400 | [R1], O059 to O063, O070, O071 |
+| The named ones end on the last day that [has landed](#when-a-day-lands) | [R1], O059 |
 | A day that hasn't landed, asked for by date, is 0 | O065, O066 |
 | An end after tomorrow is tomorrow | O065; why tomorrow isn't known |
 | A start before 2015-01-10 is that day | [R1], O067 |
-| A start more than 18 months before the end is 18 months before it, with no word of it | [R1], O068 |
-| `range` has every day, those with nothing as 0 | O065, O067 |
+| A start more than 18 months before the end is 18 months before it, with no word of it: the same day of that month, 549 days for 2026-12-01 | [R1], O068. Counted from the end as it was cut, and the last of a month that is too short (2024-02-29 for 2025-08-31): believed |
+| Dates the wrong way round are a 400; one date twice is that day | O069; the second believed, as the refusal's words, `end date > start date`, could be read otherwise (Q40) |
+| All of it before 2015-01-10, or after tomorrow: a 501, as nobody has seen what npm answers | Q41 |
+| `range` has every day, those with nothing as 0, and those before the package was | O065, O067: `semver` was four years old, so the zeros there are of days that weren't counted. A package's own first days are believed |
 | `point`: `downloads`, `start`, `end`, `package`. `range`: `start`, `end`, `package`, and `downloads` as a list of `{"downloads","day"}`. `start` and `end` are what was used, not what was asked | O059, O063, O068 |
-| With no package, the total of every package the twin has, and no `package` | The shape [R1], O064; the total (twin) |
-| Several unscoped names with commas: a map by name, `null` for one that isn't there. 128 names and 365 days at most | [R1], O073, O074, O084, O085 |
-| Every answer, a refusal too, has a `Request-Id` and the headers of CORS: `Access-Control-Allow-Origin`, `-Allow-Headers`, `-Allow-Methods` and `-Expose-Headers`. One that may be cached has `Expires` too | O022, O059 to O089 |
-| By version: `{"package","downloads":{"<version>":n}}`, for `last-week` alone | [R1], O086, O088. That a version nobody downloaded is left out is believed (Q9) |
+| With no package, the total of every package the twin has, restricted ones too, and no `package` | The shape [R1], O064; the total (twin) |
+| Several names with commas: a map in the order they were asked for, `null` for one that isn't there. One that is asked for twice is there once (believed) | [R1], O073, O074 |
+| Of several, a scoped one is a 400, and so are 129 names or 366 days. The days are those left once the end and the start are cut (believed), and there is no cut to 18 months | [R1], O075, O084, O085 |
+| Which of several faults is told: the period's, then a scope, then too many names, then too many days, then a package that isn't there | Believed |
+| By version: `{"package","downloads":{"<version>":n}}`, for `last-week` alone, whose names are in the order of their bytes | [R1], O086 to O088. That a version nobody downloaded is left out is believed (Q9) |
+| By version a scoped name needs its slash as `%2f`; elsewhere either will do | [R1], O087; O076 |
 | A package that isn't there: a 404 by itself, `null` among several, no versions by version | O022, O073, O089 |
+| Every answer, a refusal too, has a `Request-Id` and the headers of CORS: `Access-Control-Allow-Origin`, `-Allow-Headers`, `-Allow-Methods` and `-Expose-Headers`. One that may be cached, any but a 400, has `Cache-Control` for five minutes and `Expires` too | O022, O059 to O089 |
 
-Search shows a week's and a month's too, from its own copy: its numbers for `semver` were 5% off the API's in the same minutes (O050, O060). The twin's are the same, unless a consistency setting has search lag.
+**A package that is**
+
+- **new** is there from its publish, with 0 until its first day is over (believed, Q42). A person was shown 0 for one in 2018 [W2], and another had its publish day's own downloads two days later [I20].
+- **restricted** isn't there for anybody: the API has no way to say who is asking, and a token changes nothing (believed, Q43). In the total it is counted.
+- **deprecated** is counted as any (believed): a deprecation is a word in a manifest, and people go on installing it.
+- **renamed** is two packages. npm renames nothing: people publish under a new name and deprecate the old one, and each has its own history. A dashboard that wants one line adds the two.
+
+Search shows a week's and a month's too, from its own copy: its numbers for `semver` were 5% off the API's in the same minutes (O050, O060). The twin's are to be the same, unless a consistency setting has search lag.
+
+### When a day lands
+
+Days are UTC's. The page has the counts of a day made "once per day, soon after UTC midnight", and `last-day` as "usually yesterday, but if stats for that day have not yet landed, it will be the day before", and likewise "the last 7 available days" and the rest [R1]. O059, at 16:22, had yesterday. No source has the hour (Q8).
+
+So **a day lands at midnight**, and a harness that wants it later says by how much:
+
+```sh
+curl localhost:8084/_twin/events -d '{"actor":"twin","type":"consistency_set","payload":{"downloads_delay":21600}}'
+```
+
+Until six in the morning `last-day` is then the day before yesterday, all named periods and the versions' week end there, and yesterday by date is 0. It holds from then on, for every day, up to a week late (twin); 0 is the default. What people have met too, in the issues of npm's website, is a `last-day` that is yesterday and 0 for every package [W1], and days that never got their counts [W4]: tell those as days of 0.
 
 ## Tokens
 
@@ -626,8 +666,8 @@ Until a question is settled, the last column holds.
 | Q4 | What is left of an unpublished version, and of a package unpublished whole? | The client reads `time.unpublished` [C] | The version's `time`; a packument of `_id`, `name` and `time` with `unpublished` |
 | Q5 | What moves `modified`? | It moves without a publish: O024, O029 | A tag, a deprecation, an owner, not a download |
 | Q6 | When is a name too like another? | [D18] says it is refused. That `-`, `_` and `.` don't count is remembered. More than that does: `audio-encode` was refused for `audio-decode` [I8] | Refused where only those three characters differ, and else allowed |
-| Q7 | What counts as a download: an anonymous one, a repeat, a part of a file? | [R1] refers to a post on npm's old blog, not read | Each whole 200 |
-| Q8 | When does a day land, and do all packages' at once? | "Soon after UTC midnight" [R1] | At midnight |
+| Q7 | What counts as a download: an anonymous one, a repeat, a part of a file? | [R1] refers to a post on npm's old blog, not read, which is remembered to say each 200 of a tarball. Mirrors do count [W3] | Each whole 200 |
+| Q8 | When does a day land, and do all packages' at once? | "Soon after UTC midnight" [R1]; by 16:22 (O059) | At midnight, all at once, or [as much later as is set](#when-a-day-lands) |
 | Q9 | Does the list by version have versions with none? | All 122 of `semver` were there, the least with 34 | Left out |
 | Q10 | How long does a revoked token work? | "Up to an hour" [D3], "immediately" [C] | Not at all |
 | Q11 | Does a dist-tag other than `latest` need a code? The client's page says yes [C], an old one no [R6] | Open | Yes |
@@ -650,6 +690,10 @@ Until a question is settled, the last column holds.
 | Q28 | How long does a session last? | "Have limited expiration" [A] | What its event says, or for good |
 | Q29 | In which order are dist-tags, collaborators and a user's packages listed? | O024 has `legacy`, `latest`, `latest-6`; O039 the order of `maintainers`; O041 none that is known | Tags as they were first set, people as they signed up, packages as they were made |
 | Q30 | May who isn't in `developers` read a restricted package they made in their organisation? | [D13] gives access to teams alone, and [D15] a new package to `developers` | No |
+| Q40 | Is a period of one date twice taken? | The refusal of dates the wrong way round is `end date > start date` (O069) | It is that day |
+| Q41 | What does a period that is all before 2015-01-10, or all after tomorrow, answer? | Each end is moved by itself (O065, O067), which would leave them the wrong way round | A 501 that says so |
+| Q42 | Is a package that was published today a 404 to the downloads API, until it has a count? | 0 in 2018 [W2]. By version, one that nobody has is no 404 (O089), so that table at least knows nothing of packages | It is there, with 0 |
+| Q43 | What does the downloads API say of a restricted package, and of one to who may read it? | It has `Authorization` among the headers it allows (O059), and no page has a word of a token | A 404, as one that isn't there, to everybody |
 
 ## Sources
 
@@ -660,6 +704,8 @@ Read 2026-12-26 and 27.
 - **[D*n*]**: pages of `docs.npmjs.com`, from their source, `github.com/npm/documentation` at `c8e4e53d`.
 - **[I1]**: `github.com/npm/cli/issues/8976`, read 2026-12-27: the report has the 404 of a `PUT`, its words and the notice, and a comment lays it to `actions/setup-node`'s placeholder for `NODE_AUTH_TOKEN`. `#8730` has the same answer. Both are what people say.
 - **[I2]** to **[I8]**, read 2026-12-27, are what others reported of the registry's answers to a publish, in the same place: [I2] `#4927`, and `#6693`, `#3617` and `#8286`; [I3] `#1269` and `#5517`; [I4] a comment on `#1637`; [I5] `#9268`, and a comment on `#8869`; [I6] `#4794`; [I7] `#4252` and `#1475`, of `readmeFilename`; [I8] `#9134` and `#9188`. For the cards to come: a version that was unpublished is a 400 `Cannot publish over previously published version "1.0.0".` (`#3076`, `#5058`, `#8194`), a package a day too early a 403 `web cannot be republished until 24 hours have passed.` (`#8860`), and one that is staged a 409 (`#9889`).
+- **[I20]**: `github.com/npm/cli/issues/9991`, of 2026-09-16: a package published on the 13th had 289 downloads on the 13th and 18 on the 14th, by `/downloads/range/`.
+- **[W1]** to **[W4]**: issues of `github.com/npm/www`, npm's website, read 2026-12-27, all of 2017 and 2018. [W1] `#280` and `#293`; [W2] `#432`; [W3] `#270`, with the answer of somebody who wrote for npm; [W4] `#424`.
 - **npm/node-semver** at `v7.8.6`, `v6.3.2` and `v5.7.3`: the `package.json` of three versions in O024.
 - **[R*n*]**: files of `github.com/npm/registry` at `ae49abf1`, last changed in May 2024 and mostly much older.
 

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -69,8 +70,9 @@ type pkg struct {
 	name   npmdoc.Name
 	access Access
 	// users may write it, where it isn't an organisation's: there, its teams say who.
-	users    map[string]bool
-	versions map[string]bool
+	users map[string]bool
+	// versions are when each was published.
+	versions map[string]time.Time
 }
 
 var (
@@ -131,6 +133,16 @@ func (d *Domain) MayPublish(user, name string) error {
 		return fmt.Errorf("%w: %w: %q", eventlog.ErrReference, ErrScope, n.Scope)
 	}
 	return fmt.Errorf("%w: %w: %q can't make a package in the scope %q", eventlog.ErrNotAllowed, ErrUnseen, user, n.Scope)
+}
+
+// Published is when a version of a package was published, and false for none that is there.
+func (d *Domain) Published(name, version string) (time.Time, bool) {
+	p := d.packages[name]
+	if p == nil {
+		return time.Time{}, false
+	}
+	at, ok := p.versions[version]
+	return at, ok
 }
 
 // permission is what a user was given of a package, whoever else may read it.

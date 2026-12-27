@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
@@ -77,7 +78,7 @@ func (p VersionPublished) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	name, _ := npmdoc.ParseName(p.Package)
-	if there := d.packages[p.Package]; there != nil && there.versions[p.Version] {
+	if _, there := d.Published(p.Package, p.Version); there {
 		return fmt.Errorf("%w: %w: %s@%s", eventlog.ErrExists, ErrPublished, p.Package, p.Version)
 	}
 	if other := d.Similar(name); other != "" {
@@ -192,7 +193,7 @@ func (p VersionPublished) apply(d *Domain, ev eventlog.Event) {
 	there := d.packages[p.Package]
 	if there == nil {
 		name, _ := npmdoc.ParseName(p.Package)
-		there = &pkg{name: name, users: map[string]bool{}, versions: map[string]bool{}}
+		there = &pkg{name: name, users: map[string]bool{}, versions: map[string]time.Time{}}
 		if !d.who.IsOrg(name.Scope) {
 			there.users[ev.Actor] = true
 		}
@@ -203,5 +204,5 @@ func (p VersionPublished) apply(d *Domain, ev eventlog.Event) {
 		d.who.PackageMade(name)
 	}
 	there.access = p.Becomes(there.access)
-	there.versions[p.Version] = true
+	there.versions[p.Version] = ev.At
 }
