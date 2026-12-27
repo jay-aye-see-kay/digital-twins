@@ -198,6 +198,8 @@ func hookConfig(h orgproj.Webhook) HookConfig {
 	return HookConfig{ID: h.ID, URL: h.URL, ContentType: string(h.ContentType), InsecureSSL: h.InsecureSSL}
 }
 
+const tooLarge = "GitHub doesn't deliver a payload over 25 MB"
+
 // call is a delivery as the outbox takes it: due as it is caused.
 func call(guid string, d draft) outbox.Call {
 	p := d.payload
@@ -210,7 +212,7 @@ func call(guid string, d draft) outbox.Call {
 	}
 	out := outbox.Call{URL: p.To.Hook.URL, InsecureSSL: p.To.Hook.InsecureSSL, Due: p.At, Reason: d.withheld, About: about}
 	if n := len(d.body); n > maxPayload {
-		out.Reason = fmt.Sprintf("the payload is %d bytes, and GitHub doesn't deliver one over 25 MB", n)
+		out.Reason = fmt.Sprintf("%s: this one is %d bytes", tooLarge, n)
 	}
 	if out.Reason == "" {
 		out.Headers, out.Body = request(p.To, p.Event, guid, d.body)

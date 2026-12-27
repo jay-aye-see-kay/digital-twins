@@ -233,9 +233,9 @@ func (s *service) workflowJobs(ctx context.Context, x *exchange, v auth.Viewer, 
 	}
 	jobs := make([]oas.Job, 0, len(list.Items))
 	for _, j := range list.Items {
-		job, err := represented[oas.Job](x.workflowJobObj(r, j))
+		job, err := represented[oas.Job](x.workflowJobObj(r, j), nil)
 		if err != nil {
-			return nil, 0, none, x.inList(fmt.Sprintf("job %d", j.ID), err)
+			return nil, 0, none, err
 		}
 		jobs = append(jobs, *job)
 	}

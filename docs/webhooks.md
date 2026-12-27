@@ -81,7 +81,7 @@ The clock's mode decides who drives. There is no flag.
 
 | Endpoint |  |
 | --- | --- |
-| `GET /_twin/webhooks` (built) | Every delivery, oldest first: ID, GUID, cause (`seq`), App, installation and repository IDs, event, action, state, reason, due time, the hook as it was (without its secret), headers, and the body as a string, exactly as it is signed; `redelivery_of`, the ID of the delivery that a redelivery sends again; `duplicate_of` and `fault`, what a [fault rule](#faults-and-disorder) did; its `attempt`, with the response, once it has one. And `settled`, `next_due`, of all there are. For a page of a long list: `after=ID` leaves out that delivery and those before it, `limit=n` stops after n, and the answer then has `next_after`, the next page's `after`, unless it is the last; `state=owed,blocked` gives those states alone; `bodies=false` leaves out each request's headers and body and the response, as `deliver` does. Anything else in the query is a 400 |
+| `GET /_twin/webhooks` (built) | Every delivery, oldest first: ID, GUID, cause (`seq`), App, installation and repository IDs, event, action, state, reason, [`class`](#why-one-is-withheld), due time, the hook as it was (without its secret), headers, and the body as a string, exactly as it is signed; `redelivery_of`, the ID of the delivery that a redelivery sends again; `duplicate_of` and `fault`, what a [fault rule](#faults-and-disorder) did; its `attempt`, with the response, once it has one. And `settled`, `next_due`, of all there are. For a page of a long list: `after=ID` leaves out that delivery and those before it, `limit=n` stops after n, and the answer then has `next_after`, the next page's `after`, unless it is the last; `state=owed,blocked` gives those states alone; `bodies=false` leaves out each request's headers and body and the response, as `deliver` does. Anything else in the query is a 400 |
 | `POST /_twin/webhooks/deliver` (built) | Sends what is due, oldest first, what its own handlers cause included, until nothing is. `{"max": n}` stops after n (default 1000, so two Apps answering each other end). `{"from_sequence": N}` as [above](#replay). 409 on a wall clock, naming `wait`, and while another is running: a handler can't call it. The body may be empty |
 | `POST /_twin/webhooks/wait` (built) | Blocks until a condition holds: `{"settled": true}`, or `{"until": {"type": "check_run_updated", "after": N}}`, an event of that type after sequence N, which may have come already. Both members are required, and an event type the log doesn't have is a 422. `timeout`, in real seconds on any clock, 1 to 3600, is required; 408 when it passes. It sends nothing and moves no clock |
 
@@ -98,8 +98,23 @@ A delivery is in one state:
 | `attempted` | Has its one attempt | yes |
 | `past` | From before the load | yes |
 | `dropped` | A fault rule lost it | yes |
-| `withheld` | GitHub sends or may send it and the twin can't say what: the reason names the action or the open question | yes, and listed in every answer so a test can assert there are none |
+| `withheld` | GitHub sends or may send it and the twin can't say what: the reason names the action or the open question, and its [`class`](#why-one-is-withheld) is that in a word | yes, and listed in every answer so a test can assert there are none |
 | `blocked` | Its target isn't [allowed](#outbound-access). It isn't tried again: start the twin from its saved events with the target allowed, and `from_sequence` | no |
+
+<a id="why-one-is-withheld"></a>**Why one is withheld**, for a test that expects some and no others: `class` is one of these, and stays the same once a log is loaded, though the delivery is `past` then.
+
+| `class` | Meaning |
+| --- | --- |
+| `W35`, `A35`, `K17`, … | The open question it waits for: here, or in [Actions](actions.md#open-questions), [packages](packages.md#open-questions), [rulesets](rulesets.md#open-questions) and [the merge queue](merge-queue.md#open-questions) |
+| `start-not-told` | The `in_progress` of a job that one report started and ended, and of its run. Report the start first |
+| `too-large` | GitHub doesn't send it either |
+| `not-served` | The twin makes no such payload, or can't represent what it is about |
+
+```sh
+curl -s localhost:8080/_twin/webhooks | jq '[.deliveries[] | select(.class and .class != "A35")]'    # want []
+```
+
+An ordinary workflow has two of them: `start-not-told`, which a harness avoids, and [`A35`](actions.md#webhooks), the jobs that a re-run copies.
 
 **Waiting without sleeping.** If the App works before it answers, one `deliver` that answers `settled: true` is the end. If it answers 202 and works later, the twin can't see that work, so the test alternates: `deliver`, then wait for the App (its own idle signal, or `wait` with `until`), and again until a `deliver` sends nothing. On a wall clock `settled` covers the sending, and the same `until` covers the App: note `seq` from `GET /_twin/status`, make the change, wait `until` the event the App's work ends with, then for `settled`, which covers what that work caused.
 
@@ -385,7 +400,7 @@ An installation event goes to its App whatever that subscribed to.
 | `label` (built) | `created`, `edited` (`changes`), `deleted` | [Its own events](domain-issues.md#labels-and-milestones), one an issue's write makes on the way too. A first description is [W85](#open-questions), a new repository's labels [W86](#open-questions) |
 | `milestone` (built) | `created`, `edited` (`changes`), `closed`, `opened`, `deleted` | [Its own events](domain-issues.md#labels-and-milestones). A change that edits and closes is both ([W89](#open-questions)). A first description or due date is [W85](#open-questions) |
 | `check_run` (built) | `created` | `check_run_created`, to every App with Checks: read, whoever's the run is, GitHub Actions' too |
-|  | `completed` | An update that completes it, to the same. A run created complete is [W6](#open-questions), one completed again [W35](#open-questions). An update that only starts a run or reports output sends nothing: GitHub has no action for it |
+|  | `completed` | An update that completes it, to the same. A run created complete sends both ([W6](#open-questions)), as a skipped job's does; one completed again is `withheld`, [W35](#open-questions). An update that only starts a run or reports output sends nothing: GitHub has no action for it |
 |  | `rerequested` | `check_run_rerequested`, to its App |
 |  | `requested_action` (`requested_action.identifier`) | `check_run_action_requested`, to its App: a button on github.com and no API, so a [seed or `/_twin/events`](domain-checks.md#causes) presses it |
 | `check_suite` (built) | `requested` | A push that made the App's suite, to that App. One the App made itself is [W13](#open-questions), a branch the twin makes no suite for, a merge group's among them, [W36](#open-questions) |
@@ -464,7 +479,7 @@ Each does what the last column says until a [capture](../tasks/backlog/capture-a
 | W3 | What are `status_code` and the exact `status` of a timed-out delivery? And is 502 right for a failed connection? | A timeout: the [deliveries API](#the-deliveries-api) answers 501 naming this for that delivery and for a page that has it. The control plane shows it, and redelivering it works |
 | W4 | Is a 3xx a success (the `status` filter says 200–399, the advice says 2xx)? Is it followed? | Not followed. The attempt is recorded; the deliveries API refuses it as for W3 |
 | W5 | Does a push that dismisses a stale approval send `pull_request_review` `dismissed`? With which `sender`? | `withheld` |
-| W6 | Does a run created already complete send `completed` as well as `created`? | `created` is sent, `completed` is `withheld` |
+| W6 | Does a run created already complete send `completed` as well as `created`? The schema's words for the first are "A check run was completed, and a conclusion is available" | Yes, after it |
 | W7 | What does the automatic retarget after a base branch's deletion send (`edited`)? | `withheld` |
 | W8 | Does an App with Pull requests and not Issues get `issue_comment` for a pull request? | As documented: it needs Issues, and can't subscribe without |
 | W9 | Is `ping` sent again when a hook's URL changes or it is reactivated? The schema says only when an App is registered | `withheld` |

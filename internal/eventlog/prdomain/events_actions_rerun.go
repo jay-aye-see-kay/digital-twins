@@ -3,6 +3,7 @@ package prdomain
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
@@ -112,10 +113,17 @@ func (p WorkflowRunRerequested) apply(d *Domain, ev eventlog.Event) {
 	cs := rs.checks()
 	suite := cs.workflowRuns[p.Run]
 	s := cs.suite[suite]
-	for _, place := range s.plan.Rerun(cs.jobs(s), p.Failed, p.place(cs)) {
+	again := s.plan.Rerun(cs.jobs(s), p.Failed, p.place(cs))
+	for _, place := range again {
 		delete(s.jobs, place)
 	}
+	for _, id := range s.runs {
+		if run := cs.runs[id]; run.maker != 0 && slices.Contains(again, run.maker) {
+			run.replaced = true
+		}
+	}
 	s.attempt, s.requested, s.stop, s.waits, s.superseded = s.attempt+1, ev.At, StopNone, false, false
+	s.by = ev.Actor
 	d.running = append(d.running, runningRun{rs, suite})
 	d.runComes(rs, suite, ev.At)
 }

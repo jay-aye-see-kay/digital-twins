@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gittest"
@@ -358,5 +359,73 @@ func TestWebhookPayloadsNameTheTwin(t *testing.T) {
 		if err := stop(); err != nil {
 			t.Error(err)
 		}
+	}
+}
+
+// TestASavedLogGoesOnFromItsClock: a log has no word of where its twin's clock was, so loaded
+// alone it goes on at its last event, though that was scheduled for later. Started where
+// /_twin/status said it was, it goes on as the one that saved it (docs/server.md#a-saved-log).
+func TestASavedLogGoesOnFromItsClock(t *testing.T) { //nolint:funlen // three twins, compared
+	t.Parallel()
+	serve := func(args ...string) (ask func(method, path, body string) string) {
+		t.Helper()
+		addr, stderr, stop := runInBackground(t, args...)
+		t.Cleanup(func() {
+			if err := stop(); err != nil {
+				t.Errorf("the twin: %v\n%s", err, stderr)
+			}
+		})
+		return func(method, path, body string) string {
+			t.Helper()
+			req, err := http.NewRequestWithContext(t.Context(), method, "http://"+addr+path, strings.NewReader(body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Authorization", "Bearer fake-token-alice")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = resp.Body.Close() }()
+			out, err := io.ReadAll(resp.Body)
+			if err != nil || resp.StatusCode >= http.StatusBadRequest {
+				t.Fatalf("%s %s: %d %s %v", method, path, resp.StatusCode, out, err)
+			}
+			return string(out)
+		}
+	}
+	at := func(ask func(method, path, body string) string) string {
+		t.Helper()
+		var is struct {
+			At string `json:"created_at"`
+		}
+		if err := json.Unmarshal([]byte(ask(http.MethodPost, "/repos/acme/api/issues/3/comments", `{"body":"b"}`)), &is); err != nil {
+			t.Fatal(err)
+		}
+		return is.At
+	}
+	first := serve("-seed-file", "../../internal/world/base.jsonl")
+	at(first)
+	first(http.MethodPost, "/_twin/clock", `{"advance":"3h"}`)
+	first(http.MethodPost, "/_twin/events", `{"actor":"alice","at":"2027-01-01T00:00:00Z","type":"issue_comment_posted","payload":{"repo":"acme/api","number":3,"body":"later"}}`)
+	saved := filepath.Join(t.TempDir(), "saved.jsonl")
+	if err := os.WriteFile(saved, []byte(first(http.MethodGet, "/_twin/events", "")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var status struct {
+		Now string `json:"now"`
+	}
+	if err := json.Unmarshal([]byte(first(http.MethodGet, "/_twin/status", "")), &status); err != nil {
+		t.Fatal(err)
+	}
+	alone, there := serve("-seed-file", saved), serve("-seed-file", saved, "-clock-start", status.Now)
+	if got := at(alone); got != "2027-01-01T00:00:00Z" {
+		t.Errorf("alone it goes on at %s", got)
+	}
+	if got, want := at(there), at(first); got != want {
+		t.Errorf("it goes on at %s, and the one that saved it at %s", got, want)
+	}
+	if got, want := there(http.MethodGet, "/_twin/events", ""), first(http.MethodGet, "/_twin/events", ""); got != want {
+		t.Error("the two logs differ")
 	}
 }

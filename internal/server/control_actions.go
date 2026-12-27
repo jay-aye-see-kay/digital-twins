@@ -32,7 +32,7 @@ func setActions(body *json.Decoder) (*string, eventlog.Payload, error) {
 	return req.At, orgdomain.WorkflowRunsSet{Repo: req.Repo, Start: *req.StartRuns}, nil
 }
 
-const wantDismissal = `the workflow runs to dismiss, such as {"repo": "acme/api"}, with "seq" or "path" for some of them`
+const wantDismissal = `the workflow runs to dismiss, such as {"repo": "acme/api"}, with "seq", "path" or "reason" for some of them, and with "standing": true for those to come too`
 
 type dismissRequest struct {
 	At *string `json:"at,omitempty"`
@@ -47,9 +47,20 @@ func dismissRuns(body *json.Decoder) (*string, eventlog.Payload, error) {
 
 type actionsJSON struct {
 	// StartRuns is the twin's switch, and Repositories those the harness named.
-	StartRuns    bool             `json:"start_runs"`
-	Repositories map[string]bool  `json:"repositories"`
-	NotStarted   []notStartedJSON `json:"not_started"`
+	StartRuns    bool                    `json:"start_runs"`
+	Repositories map[string]bool         `json:"repositories"`
+	NotStarted   []notStartedJSON        `json:"not_started"`
+	Standing     []standingDismissalJSON `json:"standing_dismissals"`
+}
+
+// standingDismissalJSON is a standing dismissal, as it was asked for, the event that told it and how
+// many runs it dismissed since.
+type standingDismissalJSON struct {
+	Repo      string `json:"repo"`
+	Path      string `json:"path,omitempty"`
+	Reason    string `json:"reason,omitempty"`
+	Seq       int64  `json:"seq"`
+	Dismissed int    `json:"dismissed"`
 }
 
 type notStartedJSON struct {
@@ -66,17 +77,21 @@ type notStartedJSON struct {
 	Why      []string `json:"reasons"`
 	// Checks are the names its jobs' checks would have, those that the file tells.
 	Checks []string `json:"checks,omitempty"`
-	// Lists is false for one that GitHub makes none of either, and that no list lacks.
+	// Lists is false for one that GitHub makes none of either, and for what a schedule named
+	// while the clock jumped.
 	Lists bool `json:"refuses_lists"`
 }
 
 func (c *ownControl) actions(context.Context) (any, error) {
-	start, repos, runs, err := c.twin.Actions()
+	is, err := c.twin.Actions()
 	if err != nil {
 		return nil, err //nolint:wrapcheck // the twin's error says what it was doing
 	}
-	out := actionsJSON{StartRuns: start, Repositories: repos, NotStarted: []notStartedJSON{}}
-	for _, n := range runs {
+	out := actionsJSON{StartRuns: is.Starts, Repositories: is.Repositories, NotStarted: []notStartedJSON{}, Standing: []standingDismissalJSON{}}
+	for _, s := range is.Standing {
+		out.Standing = append(out.Standing, standingDismissalJSON{Repo: s.Repo, Path: s.Path, Reason: s.Reason, Seq: s.Since, Dismissed: s.Dismissed})
+	}
+	for _, n := range is.NotStarted {
 		out.NotStarted = append(out.NotStarted, notStartedJSON{
 			Seq: n.Seq, At: projection.FormatTime(n.At), Actor: n.Actor, Repo: n.Repo, Path: n.Path, Event: n.Event, Activity: n.Activity,
 			SHA: n.SHA, Branch: n.Branch, Whose: string(n.Whose), Why: n.Why, Lists: !n.None, Checks: n.Checks,

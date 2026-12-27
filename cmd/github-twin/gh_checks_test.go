@@ -25,7 +25,7 @@ func checkCases(g *ghViewer) []ghCase {
 		}},
 		// #11 has Actions jobs with the same names on push and pull_request.
 		{args: actionsCheckArgs(), check: func(g *ghViewer, out string) {
-			wantActionsChecks(g, out, "build", "lint")
+			wantActionsChecks(g, out, []string{"push", "pull_request"}, "build", "lint")
 		}},
 		status,
 	}
@@ -81,11 +81,12 @@ func TestConsumerRunsGhPrChecks(t *testing.T) {
 	g.checks(false, 0, map[string]string{"ci/build": "pass", "ci/lint": "pass", "tests": "pass"})
 
 	// Replace main's rule with an App-bound required check for #11. Both
-	// workflow events have a build job; neither event's lint job is required.
+	// workflow events have a build job, and of the two runs of the workflow only the newest
+	// counts; its lint job isn't required.
 	g.postFixture("/_twin/events", http.StatusOK, fmt.Sprintf(
 		`{"actor":"owen","type":"branch_protection_rule_edited","payload":{"repo":"acme/api","pattern":"main","rule":{"reviews":{"approvals":1,"dismiss_stale":true},"checks":{"required":[{"context":"build","app_id":%d}]}}}}`, orgdomain.ActionsAppID))
 	ghCase{args: append(actionsCheckArgs(), "--required"), check: func(g *ghViewer, out string) {
-		wantActionsChecks(g, out, "build")
+		wantActionsChecks(g, out, []string{"pull_request"}, "build")
 	}}.verify(g)
 }
 
@@ -95,12 +96,12 @@ func actionsCheckArgs() []string {
 
 // Unlike the non-TTY table, gh's JSON exposes workflow and event separately.
 // Compare each job and its trigger together, without depending on row order.
-func wantActionsChecks(g *ghViewer, out string, names ...string) {
+func wantActionsChecks(g *ghViewer, out string, events []string, names ...string) {
 	g.t.Helper()
 	type row struct{ Name, Workflow, Event, State, Bucket string }
-	want := make(map[row]bool, len(names)*2)
+	want := make(map[row]bool, len(names)*len(events))
 	for _, name := range names {
-		for _, event := range []string{"push", "pull_request"} {
+		for _, event := range events {
 			want[row{Name: name, Workflow: "CI", Event: event, State: "SUCCESS", Bucket: "pass"}] = true
 		}
 	}

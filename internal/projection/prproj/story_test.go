@@ -111,6 +111,7 @@ func tellStory(step time.Duration) *story.World { //nolint:funlen // one story, 
 	tellWorkflowRuns(api, scratch)
 	scratch.Delete()
 	tellDispatches(w, acme)
+	tellSchedules(w, acme)
 	return w
 }
 
@@ -515,4 +516,19 @@ func tellDispatches(w *story.World, acme *story.Org) {
 	hand.Started(repo.RefSHA("topic"), "pull_request").Job("build").Starts().Succeeds()
 	hand.Dispatch("refs/heads/topic", nil).Job("build").Starts().Fails()
 	w.Do("alice", prdomain.RepositoryDispatched{Repo: "acme/by-hand", Type: "nightly", ClientPayload: []byte(`{"deep":{"n":1}}`)})
+}
+
+// tellSchedules has a schedule come due once, after what a clock moved past is left out.
+func tellSchedules(w *story.World, acme *story.Org) {
+	acme.Repo("nightly").AutoInit()
+	w.Wait(orgdomain.SetupTime)
+	repo := w.Repo("acme/nightly").By("alice")
+	const path, text = ".github/workflows/nightly.yml", "on: {schedule: [{cron: '*/5 * * * *'}]}\njobs: {build: {runs-on: x, steps: [{run: make}]}}\n"
+	repo.Branch("main").Push(story.Commit("Add a workflow").File(path, text))
+	due := prdomain.WorkflowScheduleDue{Repo: "acme/nightly", Path: path, Cron: "*/5 * * * *"}
+	from := w.Now().Truncate(5 * time.Minute).Add(5 * time.Minute)
+	until := from.Add(time.Hour)
+	w.Do(orgdomain.ActionsBot, prdomain.WorkflowSchedulesLeftOut{Until: until, Schedules: []prdomain.LeftOutSchedule{{WorkflowScheduleDue: due, From: from}}})
+	w.At(until.Add(5*time.Minute)).Do(orgdomain.ActionsBot, due)
+	w.Do("alice", prdomain.WorkflowDisabled{Repo: "acme/nightly", Path: path})
 }

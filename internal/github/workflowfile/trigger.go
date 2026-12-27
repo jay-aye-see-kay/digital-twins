@@ -155,21 +155,25 @@ func (r *reader) cron(p place) string {
 		r.refusef(CronInvalid, p, "it has %d fields, and cron syntax has five", len(fields))
 		return text
 	}
-	months := []string{"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"}
-	days := []string{"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"}
-	for i, f := range []struct {
-		name  string
-		from  int
-		to    int
-		words []string // for from and on
-	}{
-		{"minute", 0, 59, nil}, {"hour", 0, 23, nil}, {"day of the month", 1, 31, nil}, {"month", 1, 12, months}, {"day of the week", 0, 6, days},
-	} {
+	for i, f := range cronFields() {
 		if !cronField(fields[i], f.from, f.to, f.words) {
 			r.refusef(CronInvalid, p, "%q isn't a %s: %d to %d, with `*`, `,`, `-` and `/`", fields[i], f.name, f.from, f.to)
 		}
 	}
 	return text
+}
+
+// cronPart is one of the five fields of a cron.
+type cronPart struct {
+	name     string
+	from, to int
+	words    []string // for from and on
+}
+
+func cronFields() [5]cronPart {
+	months := []string{"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"}
+	days := []string{"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"}
+	return [5]cronPart{{"minute", 0, 59, nil}, {"hour", 0, 23, nil}, {"day of the month", 1, 31, nil}, {"month", 1, 12, months}, {"day of the week", 0, 6, days}}
 }
 
 func cronField(text string, from, to int, words []string) bool {

@@ -2,12 +2,15 @@ package twin_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"testing"
 	"time"
@@ -22,6 +25,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/github/rest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/twin"
@@ -41,12 +45,14 @@ func savedWorld(t *testing.T, start time.Time, hook string) (seed []byte, sha st
 	}
 	acme := w.Org("acme", "alice")
 	acme.Member("bob")
+	acme.App("ci", "CI").Install(map[string]string{"checks": "write"})
 	for _, name := range []string{"api", "queued", "checked"} {
 		acme.Repo(name).AutoInit().Collaborator("bob", orgdomain.Write)
 		repo := w.Repo("acme/" + name).By("alice")
 		w.Wait(orgdomain.SetupTime)
 		repo.Branch("main").Push(story.Commit("Workflows").
 			File(".github/workflows/own.yml", "on: {push: , pull_request: , merge_group: , repository_dispatch: {types: [go]}, workflow_dispatch: {inputs: {n: {type: number, default: 1}}}}\nrun-name: '${{ github.run_id }} ${{ github.run_number }} ${{ inputs.n }} ${{ github.event.client_payload.n }}'\njobs: {own: {runs-on: ubuntu-latest, timeout-minutes: 7, steps: [{run: make}]}}\n").
+			File(".github/workflows/other.yml", "on: {schedule: [{cron: '20 */3 * * *'}], workflow_run: {workflows: [.github/workflows/group.yml]}, issues: , watch: , create: , pull_request_target: {types: [closed]}, pull_request_review: }\nname: Other\nrun-name: '${{ github.event_name }} ${{ github.run_number }} ${{ github.event.workflow_run.id }}'\njobs: {other: {runs-on: x, steps: [{run: make}]}}\n").
 			File(".github/workflows/group.yml", "on: {push: {branches: ['b*']}, pull_request: {types: [closed, synchronize]}}\nconcurrency: {group: shared, cancel-in-progress: \"${{ github.event_name == 'push' }}\"}\njobs: {group: {runs-on: x, concurrency: 'job-${{ github.ref }}', steps: [{run: make}]}}\n"))
 		for i := range pulls {
 			branch := "b" + strconv.Itoa(i)
@@ -71,7 +77,8 @@ func savedWorld(t *testing.T, start time.Time, hook string) (seed []byte, sha st
 	return seed, sha
 }
 
-func imageAt(t *testing.T, now time.Time, seed []byte) *twin.Image {
+// imageAt is the seed's world at a time, with its log as it is by then.
+func imageAt(t *testing.T, now time.Time, seed []byte) (image *twin.Image, saved []byte) {
 	t.Helper()
 	clk, err := clock.NewManual(now)
 	if err != nil {
@@ -81,11 +88,12 @@ func imageAt(t *testing.T, now time.Time, seed []byte) *twin.Image {
 	if err != nil {
 		t.Fatal(err)
 	}
-	image, err := tw.Image()
-	if err := errors.Join(err, tw.Close()); err != nil {
+	var log bytes.Buffer
+	image, err = tw.Image()
+	if err := errors.Join(err, tw.Save(&log), tw.Close()); err != nil {
 		t.Fatal(err)
 	}
-	return image.Reusing()
+	return image.Reusing(), log.Bytes()
 }
 
 // happenings are what may happen in the saved world, and which types of event did.
@@ -112,7 +120,7 @@ func (h *happenings) next(r *rng.Source, recorded []eventlog.Event) (string, eve
 		}
 	}
 	number := 1 + r.IntN(pulls)
-	switch r.IntN(18) {
+	switch r.IntN(20) {
 	case 0:
 		h.tokens++
 		return "alice", orgdomain.TokenIssued{Token: "t" + strconv.Itoa(h.tokens-r.IntN(2)), Login: "alice", Scopes: []string{}}
@@ -153,6 +161,13 @@ func (h *happenings) next(r *rng.Source, recorded []eventlog.Event) (string, eve
 	case 16:
 		h.pushed++
 		return "bob", prdomain.RepositoryDispatched{Repo: "acme/api", Type: []string{"go", "stop"}[r.IntN(2)], ClientPayload: json.RawMessage(`{"n": "<` + strconv.Itoa(h.pushed) + `>"}`)}
+	case 17:
+		return "bob", prdomain.IssueOpened{Repo: "acme/api", Title: "An issue"}
+	case 18:
+		if r.IntN(2) == 0 {
+			return "bob", orgdomain.RepoUnstarred{Repo: "acme/api"}
+		}
+		return "bob", orgdomain.RepoStarred{Repo: "acme/api"}
 	default:
 		if r.IntN(3) > 0 {
 			return eventlog.HarnessActor, aRule(r)
@@ -182,6 +197,42 @@ func aRule(r *rng.Source) eventlog.Payload {
 	return runners.Scripted[prdomain.JobOutcome]{Rule: rule}
 }
 
+// mintTokens has the twin draw the token of an App's installation, as an App's request does,
+// and one of each job that runs and has none, as a runner's does.
+func mintTokens(ctx context.Context, tw *twin.Twin) ([]string, error) {
+	var minted []string
+	if err := tw.Exclusive(func() error {
+		token, err := tw.Draws().Token(ctx)
+		if err != nil {
+			return err //nolint:wrapcheck // for the test to see
+		}
+		minted = append(minted, token)
+		_, err = tw.Writer().Append(orgproj.Credential{Viewer: eventlog.HarnessActor}, orgdomain.TokenIssued{Token: token, Login: "ci[bot]"})
+		return err //nolint:wrapcheck // as above
+	}); err != nil {
+		return nil, err //nolint:wrapcheck // as above
+	}
+	running := map[int64]bool{}
+	for _, ev := range tw.EventsAfter(0) {
+		if job, ok := ev.Payload.(prdomain.CheckRunUpdated); ok {
+			running[job.Run] = job.Status == prdomain.CheckInProgress
+		}
+	}
+	for _, job := range slices.Sorted(maps.Keys(running)) {
+		if !running[job] {
+			continue
+		}
+		g, _, err := tw.JobToken(ctx, job, "")
+		switch {
+		case err == nil:
+			minted = append(minted, g.Token)
+		case !errors.Is(err, prdomain.ErrJobNotRunning) && !errors.Is(err, eventlog.ErrExists):
+			return nil, err //nolint:wrapcheck // as above
+		}
+	}
+	return minted, nil
+}
+
 // TestASavedLogLoads is the property over what GitHub's twin makes itself too: merges
 // (auto-merge), workflow runs started from files, the queueing of their jobs, the landing and timing out of merge groups, the
 // limits of a workflow run, what runner rules have reported, and, in a run more, attempts at webhook deliveries.
@@ -195,7 +246,7 @@ func TestASavedLogLoads(t *testing.T) {
 	t.Cleanup(app.Close)
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	seed, sha := savedWorld(t, start, app.URL)
-	image := imageAt(t, start.Add(time.Hour), seed) // spares each twin the seed's ticks
+	image, seed := imageAt(t, start.Add(time.Hour), seed) // spares each twin the seed's ticks
 	h := &happenings{sha: sha, made: map[eventlog.Type]bool{}}
 	property := controltest.SavedLogs{
 		Runs: 10, Start: start.Add(time.Hour), Seed: seed,
@@ -204,7 +255,7 @@ func TestASavedLogLoads(t *testing.T) {
 			if err != nil {
 				return controltest.Running{}, fmt.Errorf("new: %w", err)
 			}
-			return controltest.Running{Shell: tw.Shell}, nil
+			return controltest.Running{Shell: tw.Shell, Mint: func() ([]string, error) { return mintTokens(t.Context(), tw) }}, nil
 		},
 		Next: h.next,
 	}
@@ -223,13 +274,13 @@ func TestASavedLogLoads(t *testing.T) {
 		return controltest.Running{Shell: tw.Shell, Work: func() error {
 			_, err := tw.Deliver(t.Context(), twin.DeliverOptions{})
 			return err //nolint:wrapcheck // for the test to see
-		}}, nil
+		}, Mint: func() ([]string, error) { return mintTokens(t.Context(), tw) }}, nil
 	}
 	property.Test(t)
 	for _, typ := range []eventlog.Type{
 		prdomain.TypePRMerged, prdomain.TypeMergeGroupMerged, prdomain.TypeMergeGroupTimedOut, prdomain.TypeCheckRunCreated, "webhook_delivery_attempted", prdomain.TypeHeadRefDeleted,
 		runners.TypeScripted, runners.TypeCleared, prdomain.TypeCheckRunUpdated,
-		prdomain.TypeWorkflowDispatched, prdomain.TypeRepositoryDispatched,
+		prdomain.TypeWorkflowDispatched, prdomain.TypeRepositoryDispatched, prdomain.TypeWorkflowScheduleDue,
 	} {
 		if !h.made[typ] {
 			t.Errorf("no run made a %s", typ)

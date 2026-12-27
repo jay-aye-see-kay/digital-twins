@@ -28,7 +28,9 @@ func (t *Twin) JobToken(ctx context.Context, job int64, token string) (g orgproj
 			return fmt.Errorf("the job's repository: %w", err)
 		}
 		if token == "" {
-			token = orgdomain.NewToken(t.Draws().IntN)
+			if token, err = t.Draws().Token(ctx); err != nil {
+				return err
+			}
 		}
 		if _, err := t.held.Append(eventlog.Draft{Actor: orgdomain.ActionsBot, Payload: prdomain.JobTokenIssued{Repo: repo, Job: job, Token: token}}); err != nil {
 			return err //nolint:wrapcheck // it names the event
@@ -40,5 +42,5 @@ func (t *Twin) JobToken(ctx context.Context, job int64, token string) (g orgproj
 		g = *c.Installation
 		return nil
 	})
-	return g, repo, err //nolint:wrapcheck // as above
+	return g, repo, err
 }

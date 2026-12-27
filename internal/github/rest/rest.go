@@ -61,6 +61,8 @@ type Clock interface {
 // read trace (twin.Draws).
 type Random interface {
 	IntN(n int) int
+	// Token is the string of a new installation token, which none has or had.
+	Token(ctx context.Context) (string, error)
 }
 
 // Writer is the one append function as a write operation reaches it

@@ -40,6 +40,10 @@ func actionsFeature() feature {
 			// The run that a dispatch starts is an event of its own.
 			prdomain.TypeWorkflowDispatched:   handle(func(context.Context, *sql.Tx, eventlog.Event, prdomain.WorkflowDispatched) error { return nil }),
 			prdomain.TypeRepositoryDispatched: handle(func(context.Context, *sql.Tx, eventlog.Event, prdomain.RepositoryDispatched) error { return nil }),
+			prdomain.TypeWorkflowScheduleDue:  handle(func(context.Context, *sql.Tx, eventlog.Event, prdomain.WorkflowScheduleDue) error { return nil }),
+			prdomain.TypeWorkflowSchedulesLeftOut: handle(func(context.Context, *sql.Tx, eventlog.Event, prdomain.WorkflowSchedulesLeftOut) error {
+				return nil
+			}),
 			prdomain.TypeWorkflowDisabled: handle(func(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.WorkflowDisabled) error {
 				return switchWorkflow(ctx, tx, ev, p.Repo, p.Path, prdomain.WorkflowDisabledManually)
 			}),
@@ -55,13 +59,15 @@ func actionsFeature() feature {
 			prdomain.TypeJobTokenIssued:             none(projection.Believed, "a credential, not something GitHub shows"),
 			prdomain.TypeWorkflowDispatched:         none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
 			prdomain.TypeRepositoryDispatched:       none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
+			prdomain.TypeWorkflowScheduleDue:        none(projection.Believed, "domain-checks.md updatedAt: a workflow run's suite is the commit's (C9)"),
+			prdomain.TypeWorkflowSchedulesLeftOut:   none(projection.Believed, "the twin's own, which changes nothing that GitHub shows"),
 			prdomain.TypeWorkflowDisabled:           none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
 			prdomain.TypeWorkflowEnabled:            none(projection.Believed, "a workflow has an updated_at of its own, and is no issue's"),
 		},
 	}
 }
 
-func actionsTables() []string {
+func actionsTables() []string { //nolint:funlen // tables
 	return []string{
 		// A repository's workflows, by path: those whose file the default branch has
 		// or had (workflow_files), and those a run named. id is of the first event that
@@ -118,6 +124,7 @@ func actionsTables() []string {
 		job_key TEXT NOT NULL,
 		name TEXT NOT NULL,
 		matrix_name TEXT NOT NULL,
+		matrix_labels TEXT NOT NULL, -- a JSON list, or null
 		labels TEXT NOT NULL,
 		needs TEXT NOT NULL,
 		runs_when TEXT NOT NULL, -- one of the two, or neither for success
@@ -219,6 +226,10 @@ func planJob(ctx context.Context, tx *sql.Tx, suite int64, pos int, j prdomain.P
 	if err != nil {
 		return fmt.Errorf("%w: job %q's labels: %w", projection.ErrApply, j.Name, err)
 	}
+	raw, err := json.Marshal(j.MatrixLabels)
+	if err != nil {
+		return fmt.Errorf("%w: job %q's labels: %w", projection.ErrApply, j.Name, err)
+	}
 	needs, err := json.Marshal(slices.Concat([]string{}, j.Needs))
 	if err != nil {
 		return fmt.Errorf("%w: job %q's needs: %w", projection.ErrApply, j.Name, err)
@@ -235,8 +246,8 @@ func planJob(ctx context.Context, tx *sql.Tx, suite int64, pos int, j prdomain.P
 	if err != nil {
 		return err
 	}
-	return exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, pos, j.Key, j.Name, j.MatrixName, string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
+	return exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, matrix_labels, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, pos, j.Key, j.Name, j.MatrixName, string(raw), string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
 		j.FailFast, j.TimeoutMinutes, permissions, j.MaxParallel, group)
 }
 
@@ -311,6 +322,9 @@ func applyWorkflowRunRerequested(ctx context.Context, tx *sql.Tx, ev eventlog.Ev
 		return fmt.Errorf("%w: the jobs to run again: %w", projection.ErrApply, err)
 	}
 	if err := exec(ctx, tx, `UPDATE check_runs SET superseded = 1 WHERE suite_id = ? AND superseded = 0 AND job IN `+inList, suite, string(again)); err != nil {
+		return err
+	}
+	if err := exec(ctx, tx, `UPDATE check_runs SET replaced = 1 WHERE suite_id = ? AND maker IN `+inList, suite, string(again)); err != nil {
 		return err
 	}
 	if err := execOne(ctx, tx, `UPDATE workflow_attempts SET last_updated_at = (SELECT s.updated_at FROM check_suites s WHERE s.id = ?1)

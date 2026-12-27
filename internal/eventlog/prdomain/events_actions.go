@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/blob"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/github/workflowfile"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 )
@@ -44,7 +45,7 @@ const (
 )
 
 func actionsPayloads() []eventlog.Payload {
-	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}, WorkflowDispatched{}, RepositoryDispatched{}}
+	return []eventlog.Payload{WorkflowRunRequested{}, WorkflowRunCancelRequested{}, WorkflowRunRerequested{}, WorkflowRunDeleted{}, WorkflowDisabled{}, WorkflowEnabled{}, WorkflowRunLogsDeleted{}, WorkflowArtifactDeleted{}, JobTokenIssued{}, WorkflowDispatched{}, RepositoryDispatched{}, WorkflowScheduleDue{}, WorkflowSchedulesLeftOut{}}
 }
 
 // Why a workflow run or a workflow can't be changed so, each wrapped with an eventlog
@@ -106,7 +107,10 @@ type WorkflowRunRequested struct {
 	// Concurrency is the group it waits for its turn in (the file's `concurrency`), nil for
 	// none.
 	Concurrency *Concurrency `json:"concurrency,omitempty"`
-	Jobs        Plan         `json:"jobs"`
+	// ByRun is the run whose workflow_run started this one, 0 for none and for one that
+	// nobody told of.
+	ByRun int64 `json:"by_run,omitempty"`
+	Jobs  Plan  `json:"jobs"`
 }
 
 // EventType implements eventlog.Payload.
@@ -229,7 +233,7 @@ func (p WorkflowRunRequested) check(d *Domain, ev eventlog.Event) error {
 
 // checkRun is the check of a run whoever tells of it, the twin too.
 func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
-	if orgdomain.IsActions(ev.Actor) && !isDispatch(p.Event) {
+	if orgdomain.IsActions(ev.Actor) && !isDispatch(p.Event) && !isOfNobody(p.Event) {
 		// What a job does with its own token starts no run, but for the two dispatches.
 		return unmodelled("a workflow run triggered by GitHub Actions itself")
 	}
@@ -248,6 +252,8 @@ func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: a workflow run needs a title", eventlog.ErrInvalid)
 	case p.RunNumber < 0:
 		return fmt.Errorf("%w: run number %d", eventlog.ErrInvalid, p.RunNumber)
+	case p.ByRun != 0 && (p.Event != eventWorkflowRun || a.rs.checks().workflowRuns[p.ByRun] == 0):
+		return fmt.Errorf("%w: run %d, whose workflow_run is to start one for %s", eventlog.ErrReference, p.ByRun, p.Event)
 	}
 	if _, ok := d.git(a.rs).Commit(p.SHA); !ok {
 		return fmt.Errorf("%w: commit %s in %s", eventlog.ErrReference, p.SHA, p.Repo)
@@ -272,10 +278,29 @@ func (p WorkflowRunRequested) checkRun(d *Domain, ev eventlog.Event) error {
 // triggerAccess is where somebody may trigger a run: whoever can see the repository, and
 // the merge queue's bot and GitHub Actions' own, which GitHub has in every one.
 func (d *Domain) triggerAccess(ev eventlog.Event, repo string) (access, error) {
-	if orgdomain.IsMergeQueue(ev.Actor) || orgdomain.IsActions(ev.Actor) {
+	if p, ok := ev.Payload.(WorkflowRunRequested); orgdomain.IsMergeQueue(ev.Actor) || orgdomain.IsActions(ev.Actor) || ok && isOfNobody(p.Event) {
 		return d.actionsAccess(repo)
 	}
 	return d.repoAccess(ev, repo, orgdomain.Read)
+}
+
+// isOfNobody says that nobody does what starts a run for the event as it starts, so that it
+// doesn't matter what its actor, who did something once, may do now: "removing a user from an
+// organization will not prevent scheduled workflows which had that user as their actor from
+// running" (documented; of another run's end, believed).
+func isOfNobody(event string) bool {
+	return event == workflowfile.EventSchedule || event == eventWorkflowRun
+}
+
+// chainedOf is how many runs before one started each other by their workflow_run.
+func (cs *checkState) chainedOf(p WorkflowRunRequested) int {
+	if p.Event != eventWorkflowRun {
+		return 0
+	}
+	if by := cs.suite[cs.workflowRuns[p.ByRun]]; by != nil {
+		return by.chained + 1
+	}
+	return 1
 }
 
 // runsFor says a workflow can run for a branch or tag: one there is, or the head
@@ -308,10 +333,12 @@ func (p WorkflowRunRequested) apply(d *Domain, ev eventlog.Event) {
 	suite, run := ids.Child(ev.Seq, 1), ids.Child(ev.Seq, 2)
 	cs.suite[suite] = &checkSuite{
 		app: orgdomain.ActionsApp, sha: p.SHA, workflow: p.Path, event: p.Event, name: p.Name, branch: p.Branch, group: p.Concurrency, plan: p.Jobs, triggerActor: fold(ev.Actor), run: run, created: ev.At, from: d.originOf(rs, p),
-		attempt: 1, requested: ev.At, jobs: map[int]int64{},
+		attempt: 1, requested: ev.At, jobs: map[int]int64{}, title: p.Title, number: wf.maxRun, by: ev.Actor, chained: cs.chainedOf(p),
 	}
 	cs.workflowRuns[run] = suite
-	rs.told(p)
+	if !d.isStarting(ev) { // which is another than one that is missing for the same event
+		rs.told(p)
+	}
 	d.running = append(d.running, runningRun{rs, suite})
 	d.runComes(rs, suite, ev.At)
 }

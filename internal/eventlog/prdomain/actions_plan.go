@@ -58,6 +58,9 @@ type PlannedJob struct {
 	// Left out for a job of no matrix; a matrix that has to be skipped and lacks
 	// it is refused then (checkFollowing).
 	MatrixName string `json:"matrix_name,omitempty"`
+	// MatrixLabels are, beside it, the labels before the matrix is expanded, where they
+	// name it: ${{ matrix.os }}. The same for each job of the key.
+	MatrixLabels []string `json:"matrix_labels,omitempty"`
 	// Matrix has the values of its matrix that are the job's, by their names (os, os.name).
 	// Only a runner rule asks for them.
 	Matrix map[string]string `json:"matrix,omitempty"`
@@ -307,15 +310,25 @@ func (p Plan) unexpandedName(place int) string {
 	return job.Name
 }
 
-// LabelsOf are the labels the job at a place, from 1, is listed with. A matrix that
-// ended before it was expanded, skipped or cancelled, is one job, known by its name, and
-// ok is false when its jobs run on different labels: they name the matrix, and what
-// GitHub shows of them then isn't known (A21). The labels all have in common it keeps
-// (observed).
-func (p Plan) LabelsOf(place int, name string) (labels []string, ok bool) {
+// LabelsOf are the labels the job at a place, from 1, is listed with. A matrix that ended
+// before it was expanded, skipped or cancelled, is one job, known by its name. Where its
+// labels name the matrix they are as the file has them, like its name (believed, A21), and
+// for a plan that doesn't say how, those that all its jobs have in common (twin).
+func (p Plan) LabelsOf(place int, name string) []string {
 	job := p[place-1]
-	differ := slices.ContainsFunc(p, func(j PlannedJob) bool { return j.Key == job.Key && !slices.Equal(j.Labels, job.Labels) })
-	return job.Labels, name == job.Name || !differ
+	if name == job.Name {
+		return job.Labels
+	}
+	if len(job.MatrixLabels) > 0 {
+		return job.MatrixLabels
+	}
+	common := slices.Clone(job.Labels)
+	for _, j := range p {
+		if j.Key == job.Key {
+			common = slices.DeleteFunc(common, func(label string) bool { return !slices.Contains(j.Labels, label) })
+		}
+	}
+	return common
 }
 
 // checkFollowing refuses what would have GitHub make a job the plan doesn't say
@@ -523,6 +536,8 @@ func (p Plan) check() error {
 			return unmodelled("two jobs named %q in one workflow run (A10)", j.Name)
 		case slices.Contains(j.Labels, ""):
 			return fmt.Errorf("%w: job %q runs on an empty label", eventlog.ErrInvalid, j.Name)
+		case len(j.MatrixLabels) > 0 && (j.MatrixName == "" || slices.Contains(j.MatrixLabels, "")):
+			return fmt.Errorf("%w: job %q has matrix_labels, which go with a matrix_name and aren't empty", eventlog.ErrInvalid, j.Name)
 		case len(j.Labels) == 0 && (j.When == WhenAlways || j.When == WhenNotCancelled || j.If != ""):
 			return j.needsLabels()
 		}
@@ -530,7 +545,7 @@ func (p Plan) check() error {
 			return err
 		}
 		if f, matrix := first[j.Key]; matrix && !f.inMatrixWith(j) {
-			return fmt.Errorf("%w: the jobs of %q differ in needs, when, if, matrix_name, fail_fast or max_parallel: they are one matrix", eventlog.ErrInvalid, j.Key)
+			return fmt.Errorf("%w: the jobs of %q differ in needs, when, if, matrix_name, matrix_labels, fail_fast or max_parallel: they are one matrix", eventlog.ErrInvalid, j.Key)
 		} else if !matrix {
 			if err := j.checkIf(); err != nil {
 				return err
@@ -557,7 +572,8 @@ func (p Plan) check() error {
 
 // inMatrixWith says that two jobs of a key say the same of what is their matrix's.
 func (j PlannedJob) inMatrixWith(o PlannedJob) bool {
-	return j.When == o.When && j.If == o.If && j.MatrixName == o.MatrixName && j.failsFast() == o.failsFast() && j.MaxParallel == o.MaxParallel && slices.Equal(j.Needs, o.Needs)
+	return j.When == o.When && j.If == o.If && j.MatrixName == o.MatrixName && j.failsFast() == o.failsFast() && j.MaxParallel == o.MaxParallel &&
+		slices.Equal(j.Needs, o.Needs) && slices.Equal(j.MatrixLabels, o.MatrixLabels)
 }
 
 // checkAlone refuses what a job can't say, whatever the others do.

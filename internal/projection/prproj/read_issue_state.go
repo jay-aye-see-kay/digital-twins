@@ -33,31 +33,12 @@ func (s IssueState) Planning() PlanningStatus {
 	return PlanningOf(s.State, s.StateReason, s.Assignees)
 }
 
-// PlanningStatus is a planning status of an issue, one of an organisation's
-// defaults.
-type PlanningStatus struct {
-	ID             int
-	Name, Category string
-}
+// PlanningStatus is an issue's planning status (prdomain.PlanningOf).
+type PlanningStatus = prdomain.PlanningStatus
 
-// PlanningOf is a plain issue's planning status, the organisation's default
-// statuses as the lab's Free-plan organisation has them (captured 2026-12-03,
-// issues-rest and new-repos). Closed, it follows the state reason: Done,
-// Not planned or Duplicate. Open, it is Todo with an assignee and Backlog
-// without: every capture fits that, but which change moves it is believed,
-// not known (GitHub may set Todo on the first assignment and leave it).
+// PlanningOf is prdomain.PlanningOf.
 func PlanningOf(state prdomain.State, reason prdomain.StateReason, assignees int) PlanningStatus {
-	switch {
-	case state != prdomain.Open && reason == prdomain.NotPlanned:
-		return PlanningStatus{6, "Not planned", "not_planned"}
-	case state != prdomain.Open && reason == prdomain.Duplicate:
-		return PlanningStatus{7, "Duplicate", "duplicate"}
-	case state != prdomain.Open:
-		return PlanningStatus{5, "Done", "completed"}
-	case assignees > 0:
-		return PlanningStatus{3, "Todo", "planned"}
-	}
-	return PlanningStatus{2, "Backlog", "backlog"}
+	return prdomain.PlanningOf(state, reason, assignees)
 }
 
 // IssueStateFilter picks plain issues, open or not. Each field set narrows it.

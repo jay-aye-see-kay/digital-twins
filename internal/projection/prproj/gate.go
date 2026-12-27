@@ -418,14 +418,15 @@ func gateStatuses(ctx context.Context, q projection.Querier, repoID int64, sha s
 
 // gateRuns are each suite's latest run of each name on a commit, as read
 // at now, for the gate, and whether it is of a workflow run that has a newer one of its
-// workflow beside it (GateReport.Older).
+// workflow beside it, or its job is run again (GateReport.Older). A job and a check run that
+// a job made can share a name, and both are read.
 func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now string) ([]prdomain.GateReport, error) {
 	type run struct {
-		suite              int64
+		id, suite          int64
 		name, status, slug string
 		conclusion         sql.NullString
-		older              bool
-		workflow           string // of a workflow run's job
+		job, older         bool
+		workflow           string // of what is in a workflow run's suite
 	}
 	events, err := json.Marshal(prdomain.EventsOfChecks())
 	if err != nil {
@@ -433,14 +434,15 @@ func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now 
 	}
 	runs, err := queryAll(ctx, q, func(rows *sql.Rows) (run, error) {
 		var x run
-		return x, scanErr(rows.Scan(&x.suite, &x.name, &x.status, &x.conclusion, &x.slug, &x.older, &x.workflow))
-	}, `SELECT c.suite_id, c.name,
+		return x, scanErr(rows.Scan(&x.id, &x.suite, &x.name, &x.status, &x.conclusion, &x.slug, &x.job, &x.older, &x.workflow))
+	}, `SELECT c.id, c.suite_id, c.name,
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'completed' ELSE c.status END,
 			CASE WHEN c.status != 'completed' AND c.stale_at <= ?1 THEN 'stale' ELSE c.conclusion END,
 			a.slug,
-			c.job IS NOT NULL AND c.suite_id NOT IN (SELECT max(s.id) FROM check_suites s JOIN workflow_runs wr ON wr.suite_id = s.id
+			c.job IS NOT NULL,
+			c.replaced = 1 OR c.suite_id NOT IN (SELECT max(s.id) FROM check_suites s JOIN workflow_runs wr ON wr.suite_id = s.id
 				WHERE s.repo_id = ?2 AND s.head_sha = ?3 AND wr.event IN (SELECT value FROM json_each(?4)) GROUP BY wr.workflow_id),
-			CASE WHEN c.job IS NOT NULL THEN COALESCE((SELECT w.path FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.suite_id = c.suite_id), '') ELSE '' END
+			COALESCE((SELECT w.path FROM workflow_runs wr JOIN workflows w ON w.id = wr.workflow_id WHERE wr.suite_id = c.suite_id), '')
 		FROM check_runs c JOIN apps a ON a.id = c.app_id WHERE c.repo_id = ?2 AND c.head_sha = ?3 AND c.superseded = 0 ORDER BY c.id DESC`, now, repoID, sha, string(events))
 	if err != nil {
 		return nil, err
@@ -448,18 +450,19 @@ func gateRuns(ctx context.Context, q projection.Querier, repoID int64, sha, now 
 	type key struct {
 		suite int64
 		name  string
+		job   bool
 	}
 	latest := map[key]bool{}
 	var reports []prdomain.GateReport
 	for _, x := range runs {
-		k := key{x.suite, x.name}
+		k := key{x.suite, x.name, x.job}
 		if latest[k] {
 			continue
 		}
 		latest[k] = true
 		reports = append(reports, prdomain.GateReport{
 			Context: x.name, Run: true, App: strings.ToLower(x.slug),
-			State: prdomain.RunGateState(prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)), Older: x.older, Workflow: x.workflow, Suite: x.suite,
+			State: prdomain.RunGateState(prdomain.CheckStatus(x.status), prdomain.CheckConclusion(x.conclusion.String)), Older: x.workflow != "" && x.older, Workflow: x.workflow, Suite: x.suite, ID: x.id,
 		})
 	}
 	return reports, nil

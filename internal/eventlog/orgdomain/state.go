@@ -25,6 +25,7 @@ type Domain struct {
 	generated     []func(RepoGenerated, eventlog.Event) // OnGenerated
 	unassign      []func(repo, user string)             // OnUnassigned
 	deleted       []func(repo string)                   // OnRepoDeleted
+	applied       []func(eventlog.Event)                // OnApplied
 	teams         map[string]*team                      // by lowercase "org/slug" (events_team.go)
 	social        social                                // follows, SSH keys and social accounts (card 068)
 	primaries     map[string]string                     // a user's primary email address, folded (card 080)
@@ -50,8 +51,8 @@ type Domain struct {
 	// noRuns is that the harness said the twin starts no workflow runs (WorkflowRunsSet).
 	noRuns bool
 	// notStarted and dismissRuns are KnowRunsNotStarted's.
-	notStarted  func(repo string, seq int64, path string) int
-	dismissRuns func(ev eventlog.Event, repo string, seq int64, path string)
+	notStarted  func(p WorkflowRunsDismissed) error
+	dismissRuns func(ev eventlog.Event, p WorkflowRunsDismissed)
 	last        time.Time // Last
 }
 
@@ -365,8 +366,15 @@ func (d *Domain) Apply(ev eventlog.Event) {
 	if p, ok := ev.Payload.(payload); ok {
 		d.last = ev.At
 		p.apply(d, ev)
+		for _, f := range d.applied {
+			f(ev)
+		}
 	}
 }
+
+// OnApplied registers f to run once each of the domain's events is applied, for a domain
+// built on this one (prdomain.New) that something of it brings on.
+func (d *Domain) OnApplied(f func(eventlog.Event)) { d.applied = append(d.applied, f) }
 
 // Last is when the domain's last event was.
 func (d *Domain) Last() time.Time { return d.last }

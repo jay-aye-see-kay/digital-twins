@@ -19,6 +19,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/outbox"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/runners"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 )
 
@@ -33,7 +34,34 @@ func runningFrom(clk *clock.Clock, seed io.Reader, refusals eventlog.Refusals) (
 	return controltest.Running{Shell: tw.Shell, Work: func() error {
 		_, err := tw.Outbox().Deliver(context.Background(), outbox.DeliverOptions{})
 		return err //nolint:wrapcheck // as above
-	}}, nil
+	}, Mint: func() ([]string, error) { return mintQueue(context.Background(), tw) }}, nil
+}
+
+// mintQueue is the UUID of a new queue. The twin draws no ID: each is made of its event.
+func mintQueue(ctx context.Context, tw *twin.Twin) ([]string, error) {
+	key := "mint-" + strconv.Itoa(len(tw.EventsAfter(0)))
+	var minted []string
+	err := tw.Exclusive(func() error {
+		if _, err := tw.Writer().Append("alice@acme.test", pipedomain.QueueCreated{Organization: "acme", Cluster: "Linux", Key: key}); err != nil {
+			return err //nolint:wrapcheck // for the test to see
+		}
+		acme, err := tw.Reader().Organizations(ctx)
+		if err != nil {
+			return err //nolint:wrapcheck // as above
+		}
+		clusters, err := tw.Pipelines().Clusters(ctx, acme[0].ID, projection.PageArgs{Size: 1})
+		if err != nil {
+			return err //nolint:wrapcheck // as above
+		}
+		queues, err := tw.Pipelines().Queues(ctx, clusters.Items[0].ID, projection.PageArgs{Size: 1000})
+		for _, q := range queues.Items {
+			if q.Key == key {
+				minted = append(minted, q.UUID)
+			}
+		}
+		return err //nolint:wrapcheck // as above
+	})
+	return minted, err //nolint:wrapcheck // as above
 }
 
 // TestASavedLogLoads is the property over Buildkite's tokens, clusters, pipelines,
