@@ -61,7 +61,7 @@ type cellCount struct {
 
 // countCell counts one cell of a change step, when counting.
 func countCell(c *client, x traced) {
-	if statsTo == "" || x.ch == nil {
+	if statsTo == "" || x.ch == nil || x.beyond {
 		return
 	}
 	reqStats.Lock()

@@ -144,3 +144,45 @@ func TestTraceRecordsTheCommentMemo(t *testing.T) {
 		t.Errorf("after the comment is edited: %q", why)
 	}
 }
+
+// TestACellBeyondVerifyComesOutAsItDid: a cell that only the exhaustive matrix
+// compares has the outcome of its last run while its read traces hold, failed or
+// passed, and runs again once they don't, or if that run didn't finish.
+func TestACellBeyondVerifyComesOutAsItDid(t *testing.T) {
+	t.Parallel()
+	en := newEnv(t)
+	dana := viewerNamed("dana")
+	p, ch := part{size: 1}, newChain()
+	look := func() traced {
+		t.Helper()
+		en.memo, en.states = newMemo(), newStateCheck()
+		return tracedCell(t, en.client(t, "", p.size), cast{}, ch, "user", dana, "alice", p)
+	}
+	ask := func() *cellTrace {
+		cl := en.client(t, "", p.size)
+		cl.cell = &cellTrace{}
+		cl.get(dana, "/users/alice")
+		return cl.cell
+	}
+	if x := look(); x.same || x.skip || !x.beyond {
+		t.Fatalf("with no record: %+v", x)
+	}
+	look().came(ask(), false, false, false, 1)
+	if x := look(); !x.same || !x.prev.failed || x.prev.requests != 1 || x.skip {
+		t.Errorf("after it failed: %+v", x)
+	}
+	en.memo, en.states = nil, nil
+	en.appendEvents(`{"actor":"alice","type":"user_profile_changed","payload":{"login":"alice","bio":"New"}}`)
+	x := look()
+	if x.same {
+		t.Error("what it read changed, and it would come out as it did")
+	}
+	x.came(ask(), true, false, false, 1)
+	if x := look(); !x.same || x.prev.failed {
+		t.Errorf("after it passed: %+v", x)
+	}
+	look().came(nil, false, false, false, 1)
+	if x := look(); x.same || x.prev != nil {
+		t.Errorf("after a run that didn't finish: %+v", x)
+	}
+}
