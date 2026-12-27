@@ -203,6 +203,7 @@ run = [
 # core) takes as long or longer and uses 2 to 4 times the CPU.
 # `mise run t -- ./internal/server -run TestReviewerApp`.
 [tasks.t]
+env = { GOGC = "400", GOMEMLIMIT = "2560MiB" } # as scripts/suite has them
 run = "go test -cpu 2 -p 5"
 
 # The agreement suite's mutation harness and gate (docs/mutation.md): runs the
