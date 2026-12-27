@@ -2,6 +2,8 @@ package twins
 
 import (
 	"bytes"
+	"go/parser"
+	"go/token"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -52,6 +54,47 @@ func TestEveryTestsPayloadsAreChecked(t *testing.T) {
 	}
 }
 
+// startsProcess is whether a file of Go can start a process: by os/exec, whatever name it is
+// imported under, or by what that stands on.
+func startsProcess(t *testing.T, path string, src []byte) bool {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), path, src, parser.ImportsOnly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range f.Imports {
+		if i.Path.Value == `"os/exec"` {
+			return true
+		}
+	}
+	for _, call := range forks() {
+		if bytes.Contains(src, []byte(call)) {
+			return true
+		}
+	}
+	return false
+}
+
+// forks are the calls that start one without os/exec, in two parts, as this file is read too.
+func forks() []string {
+	return []string{"os." + "StartProcess(", "syscall." + "StartProcess(", "syscall." + "ForkExec(", "syscall." + "Exec("}
+}
+
+// TestStartsProcess: each way there is to start one is seen.
+func TestStartsProcess(t *testing.T) {
+	t.Parallel()
+	for src, want := range map[string]bool{
+		"package a\n\nimport \"os/exec\"\n":                                                  true,
+		"package a\n\nimport (\n\t\"os\"\n\trun \"os/exec\"\n)\n":                            true,
+		"package a\n\nimport \"os\"\n\nvar _, _ = " + "os." + "StartProcess(\"\", nil, nil)": true,
+		"package a\n\nimport \"os\"\n\n// as os/exec does\nvar _ = os.Args":                  false,
+	} {
+		if got := startsProcess(t, "a.go", []byte(src)); got != want {
+			t.Errorf("%v for\n%s", got, src)
+		}
+	}
+}
+
 // TestChildren holds the list of packages that start a process: what go test, and this
 // command, can't see is what a process reads, so each says how that is known
 // (docs/tools-and-shipping.md#tests-that-passed-arent-run-again).
@@ -91,7 +134,7 @@ func TestChildren(t *testing.T) {
 		if err != nil {
 			return err //nolint:wrapcheck // told below
 		}
-		if bytes.Contains(src, []byte("\n\t\"os/exec\"\n")) {
+		if startsProcess(t, path, src) {
 			dir, _ := filepath.Rel(root, filepath.Dir(path))
 			starts[dir] = true
 		}

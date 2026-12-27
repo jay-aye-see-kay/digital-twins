@@ -139,7 +139,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //     added commits to (size.go). effective_rules: the protection rule each
 //     branch gets (apply_rule.go, card 166). branch_layers: what holds each
 //     branch, by where it comes from (apply_layers.go, card 225), which reviews
-//     and checks_gate read. Those three run for every event.
+//     and checks_gate read. repo_size and those two run after the types that the
+//     event type table says.
 //     merge_queue: the entries, their groups and the groups' branches, whose
 //     layers it works out again (apply_queue.go, card 255).
 //  2. pull_git: for every open pull request, the commits it spans, its changed
@@ -155,7 +156,8 @@ func (m *Module) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 //  5. total_comments: totalCommentsCount, recounted only by the events that
 //     recount it on GitHub (systems.go).
 //  6. reviews: the approvals a push makes stale, and every pull request's
-//     reviewDecision (decision.go). It runs for every event, because a
+//     reviewDecision (decision.go). It runs after the organisation domain's
+//     events that the table says too, because a
 //     reviewer's permission, which the organisation domain changes, decides
 //     whether their review counts, as their teams and the base's CODEOWNERS
 //     file decide which files it counts for.

@@ -32,7 +32,10 @@ func BaseWorldAgrees(t *testing.T) {
 			t.Parallel()
 			en, c := pool.borrow(t, 0)
 			defer pool.giveBack(en, 0)
+			en.asked = newAsked(e)
 			e.check(t, en, c, true, true, nil)
+			en.asked.check(t, e.name)
+			en.asked = nil
 		})
 	}
 }

@@ -50,6 +50,9 @@ type env struct {
 	// states is the record read traces are verified against in the twin's
 	// state (traces.go), or nil.
 	states *stateCheck
+	// asked is what the entity being compared has yet to ask of what it says it
+	// does, or nil.
+	asked *asked
 }
 
 // origin is where the server is reached: the host REST's Link headers and
@@ -213,6 +216,7 @@ func (c *client) send(method, path, token, version, body string) response {
 	t.Helper()
 	c.requests++
 	noteWrite(method, path, body)
+	c.asked.rest(method, path)
 	m := c.memo
 	if m != nil && changesState(method, path, body) {
 		t.Fatalf("%s %s on a twin whose responses are memoised: a change must be a step (twins.borrow)", method, path)
@@ -581,6 +585,7 @@ func (c *client) graphql(v world.Viewer, query string) gqlResponse {
 	if err != nil {
 		c.t.Fatal(err)
 	}
+	c.asked.graphql(c.t, query)
 	r := c.send(http.MethodPost, "/graphql", v.Token, "", string(payload))
 	out := gqlResponse{query: query, status: r.status, raw: r.raw}
 	var parsed struct {

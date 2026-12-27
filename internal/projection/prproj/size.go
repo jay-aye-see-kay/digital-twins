@@ -49,8 +49,6 @@ func runRepoSize(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		repo = p.Repo
 	case prdomain.FileCommitted:
 		repo = p.Repo
-	case prdomain.FileDeleted:
-		repo = p.Repo
 	case prdomain.BranchCommitted:
 		repo = p.Repo
 	case prdomain.BranchesMerged:

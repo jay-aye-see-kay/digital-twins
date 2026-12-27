@@ -4,5 +4,5 @@
 
 # An App's answer to a webhook delivery (card 183) and its asking for one again
 # (card 189) change no field.
-webhook_delivery_attempted                | safe | no gate | no size | rules    | silent: what a consumer answered to a delivery: GitHub keeps it in the deliveries API and announces it to nobody
-webhook_redelivery_requested              | safe | no gate | no size | rules    | silent: it makes a delivery of its own, of the event it names, and is announced to nobody
+webhook_delivery_attempted                | safe | no gate | no size | no rules | silent: what a consumer answered to a delivery: GitHub keeps it in the deliveries API and announces it to nobody
+webhook_redelivery_requested              | safe | no gate | no size | no rules | silent: it makes a delivery of its own, of the event it names, and is announced to nobody

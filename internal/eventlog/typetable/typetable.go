@@ -29,10 +29,16 @@
 // what to do with every event has no column.
 //
 // Rules is whether effective_rules, branch_layers and reviews run (rules), or not (no rules):
-// not for a type that only says something of a commit or of an issue, and changes no ref, no
-// rule or ruleset, nobody's permission, and no pull request, its base, files or reviews. When
-// in doubt it is rules, which costs time and no answer. A test of prproj runs every system
-// after every event, and finds a no that is wrong of any of the columns.
+// the type can move, make or delete a branch, change a rule, a ruleset or the default branch,
+// open a pull request or change its base, files or reviews, or change who may write to a
+// repository, who is in a team, or whom a CODEOWNERS file means by a name.
+//
+// A yes that nothing needs costs time after each such event, and a wrong no leaves a wrong
+// answer. TestNarrowSystemsMissNothing of prproj finds both: each yes must be seen to matter
+// in a story, and each no is of events that touch nothing the systems read, or has its reason
+// there. When in doubt, say yes and tell the story it asks for. A domain that isn't
+// orgdomain or prdomain has tables of its own, which none of these systems read, so its types
+// say no.
 //
 // Webhook is family when a family of internal/webhook names the type as a
 // cause of its webhook event (one type may be in several), or silent: and the

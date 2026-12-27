@@ -424,7 +424,7 @@ func (p MemberConvertedToOutsideCollaborator) check(d *Domain, ev eventlog.Event
 func (p MemberConvertedToOutsideCollaborator) apply(d *Domain, _ eventlog.Event) {
 	o := d.orgs[fold(p.Org)]
 	for _, r := range d.orgRepos(o) {
-		if g := d.teamGrant(o, p.Member, r); g.Rank() > r.collaborators[fold(p.Member)].Rank() {
+		if g := d.teamGrant(o, p.Member, r); g != None && g.Rank() > r.collaborators[fold(p.Member)].Rank() {
 			r.collaborators[fold(p.Member)] = g
 		}
 	}

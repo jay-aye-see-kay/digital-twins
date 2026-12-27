@@ -238,27 +238,43 @@ func TestReuse(t *testing.T) {
 	b.wantRan("another checkout", b.two, options{})
 	b.wantRan("a pass without -short is one with it", b.two, options{short: true})
 
-	for _, c := range []struct{ file, text, runs string }{
-		{"recordings/one.jsonl", "another one\n", "files"}, // of the same size
-		{"scripts/ask.sh", "twin-tool && cat ../specs/spec.json\n", "files"},
-		{"specs/spec.json", "[]\n", "files"},
-		{"specs/new.json", "{}\n", "files"},
-		{"lib/story.jsonl", "a novel\n", "code"},
-		{"lib/lib.go", module["lib/lib.go"] + "\nvar Other = 1\n", "code"},
+	everything := []string{"code", "files", "long"}
+	for _, c := range []struct {
+		file, text string
+		mode       fs.FileMode // of the file, 0 for as it was
+		runs       []string
+	}{
+		{"recordings/one.jsonl", "another one\n", 0, []string{"files"}}, // of the same size
+		{"scripts/ask.sh", "twin-tool && cat ../specs/spec.json\n", 0, []string{"files"}},
+		{"specs/spec.json", "[]\n", 0, []string{"files"}},
+		{"specs/new.json", "{}\n", 0, []string{"files"}},
+		{"lib/story.jsonl", "a novel\n", 0, []string{"code"}},
+		{"lib/lib.go", module["lib/lib.go"] + "\nvar Other = 1\n", 0, []string{"code"}},
+		{"recordings/one.jsonl", "another one\n", 0o600, []string{"files"}}, // no program any more
+		{"go.mod", module["go.mod"] + "\n// A comment\n", 0, everything},
 	} {
 		// The time a file was written says nothing: here it stays what it was.
 		at := filepath.Join(b.one, c.file)
 		info, statErr := os.Stat(at)
-		b.write(at, c.text)
+		change := func(at string) {
+			b.write(at, c.text)
+			if c.mode == 0 {
+				return
+			}
+			if err := os.Chmod(at, c.mode); err != nil {
+				t.Fatal(err)
+			}
+		}
+		change(at)
 		if statErr == nil {
 			if err := os.Chtimes(at, info.ModTime(), info.ModTime()); err != nil {
 				t.Fatal(err)
 			}
 		}
-		b.wantRan(c.file+" changed", b.one, options{}, c.runs)
+		b.wantRan(c.file+" changed", b.one, options{}, c.runs...)
 		b.wantRan(c.file+" changed, again", b.one, options{})
 		b.wantRan(c.file+" not changed here", b.two, options{})
-		b.write(filepath.Join(b.two, c.file), c.text)
+		change(filepath.Join(b.two, c.file))
 		b.wantRan(c.file+" changed here too", b.two, options{})
 	}
 

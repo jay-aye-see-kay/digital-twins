@@ -98,14 +98,17 @@ func bypassREST(v any, _ bool) (any, bool) {
 	return out, true
 }
 
+// bypassSelection asks who gets past a ruleset.
+const bypassSelection = `bypassActors(first: 100) { nodes { bypassMode organizationAdmin repositoryRoleDatabaseId
+	actor { __typename ... on Team { databaseId } ... on App { databaseId } ... on User { databaseId } } } }`
+
 // rulesetUnions adds what of a ruleset is behind a union to its GraphQL row, or
 // is the refusal of it: of who may dismiss a review, by name, to a viewer who
 // can't see the team, as REST refuses the whole ruleset.
 func rulesetUnions(c *client, v world.Viewer, repo, id string, one result) result {
 	c.t.Helper()
 	r := c.graphql(v, `{ `+gqlRepoRoot(repo)+` { ruleset(databaseId: `+id+`) { source { ... on Repository { nameWithOwner } }
-		bypassActors(first: 100) { nodes { bypassMode organizationAdmin repositoryRoleDatabaseId
-			actor { __typename ... on Team { databaseId } ... on App { databaseId } ... on User { databaseId } } } }
+		`+bypassSelection+`
 		rules(first: 100) { nodes { `+parametersSel+` } } } } }`)
 	if out := gqlOutcome(c.t, r); out != answered {
 		return result{outcome: out, detail: r.raw}
@@ -162,7 +165,7 @@ func rulesetEntities() []entity {
 		},
 		{
 			name: "ruleset", shard: shardChecks, ops: []string{"repos/get-repo-ruleset"}, nodeType: "RepositoryRuleset",
-			gqlCovers: append([]string{"Repository.ruleset", "RepositoryRuleset.bypassActors"}, parameterFields...),
+			gqlCovers: slices.Concat([]string{"Repository.ruleset"}, covers("RepositoryRuleset", bypassSelection), parameterFields),
 			columns:   rulesetCols, viewers: readsRulesets,
 			subjects: func(c cast) []string { return c.rulesets },
 			restOnly: []reasoned{rulesetLinks, {"current_user_can_bypass", "GraphQL has no field for it; tested by TestRulesetViewers in internal/github/rest"}},

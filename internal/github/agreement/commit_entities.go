@@ -27,6 +27,23 @@ var historyCols = []column{
 	{name: "tree", rest: "commit.tree.sha", gql: "tree.oid"},
 	{name: "parents", rest: "parents.sha", gql: "parents(first: 100).nodes.oid"},
 	{name: "html_url", rest: "html_url", gql: "url"},
+	{name: "path", rest: "html_url", gql: "resourcePath", restMap: webPath},
+	{name: "commit url", rest: "html_url", gql: "commitUrl"},
+	{name: "commit path", rest: "html_url", gql: "commitResourcePath", restMap: webPath},
+	{name: "authored date", rest: "commit.author.date", gql: "authoredDate"},
+	{name: "committed date", rest: "commit.committer.date", gql: "committedDate"},
+	{name: "headline", rest: "commit.message", gql: "messageHeadline", restMap: headline},
+}
+
+// headline is a commit message's first line, which is GraphQL's messageHeadline while it is
+// short enough to be given whole.
+func headline(v any, present bool) (any, bool) {
+	s, ok := v.(string)
+	if !ok {
+		return v, present
+	}
+	first, _, _ := strings.Cut(s, "\n")
+	return first, present
 }
 
 var historyOnlyREST = []reasoned{

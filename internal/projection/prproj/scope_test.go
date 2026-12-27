@@ -1,8 +1,8 @@
 package prproj_test
 
 import (
-	"bytes"
-	"encoding/hex"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,8 +11,8 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/typetable"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
-	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
@@ -34,7 +34,12 @@ func narrowed() []string {
 // nothing, and compares what they write after every event. compare compares all there is.
 func (w *twin) besideEverywhere(what string) (compare func()) {
 	w.t.Helper()
-	all, err := projection.New(orgproj.New(), consistproj.New(), prproj.Everywhere(), faultproj.New())
+	return w.beside(what, prproj.Everywhere())
+}
+
+func (w *twin) beside(what string, everywhere projection.Module) (compare func()) {
+	w.t.Helper()
+	all, err := projection.New(orgproj.New(), consistproj.New(), everywhere, faultproj.New())
 	if err != nil {
 		w.t.Fatal(err)
 	}
@@ -54,7 +59,8 @@ func (w *twin) besideEverywhere(what string) (compare func()) {
 	}))
 	return func() {
 		w.t.Helper()
-		if got, want := w.dumped(w.proj), w.dumped(all); got != want {
+		tables := w.strings(`SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name`)
+		if got, want := w.dumped(w.proj, tables...), w.dumped(all, tables...); got != want {
 			w.t.Fatalf("%s: what the systems skipped has changed:\n%s", what, firstDifference(got, want))
 		}
 	}
@@ -62,9 +68,14 @@ func (w *twin) besideEverywhere(what string) (compare func()) {
 
 func (w *twin) dumped(p *projection.Projection, tables ...string) string {
 	w.t.Helper()
-	s, err := p.Dump(w.t.Context(), tables...)
+	return dumped(w.t, p, tables...)
+}
+
+func dumped(t *testing.T, p *projection.Projection, tables ...string) string {
+	t.Helper()
+	s, err := p.Dump(t.Context(), tables...)
 	if err != nil {
-		w.t.Fatal(err)
+		t.Fatal(err)
 	}
 	return s
 }
@@ -79,36 +90,100 @@ func firstDifference(got, want string) string {
 	return "one has more rows"
 }
 
+// quiet are the cells of the event type table that say no although their events change
+// something that the systems read, and why none of them changes what the systems write. They
+// are what a wrong no would look like: each other no is of events that touch nothing there.
+func quiet() map[prproj.Cell]string {
+	const (
+		nobodys = "the branch is no open pull request's base: a base that goes closes or moves its pull requests"
+		pending = "a pending review's threads hold nothing until it is submitted"
+		all     = "what is said of it goes with it"
+		bare    = "nobody can have made a rule, a ruleset or a pull request in a new repository"
+		nobody  = "somebody new may write nowhere"
+		planned = "what a repository has of rules, its plan has: a change that would take them away is refused"
+	)
+	return map[prproj.Cell]string{
+		{Type: prdomain.TypeCommitReverted, Column: "gate"}:          nobodys,
+		{Type: prdomain.TypeRefCreated, Column: "gate"}:              nobodys,
+		{Type: prdomain.TypeRefDeleted, Column: "gate"}:              nobodys,
+		{Type: prdomain.TypePRClosed, Column: "gate"}:                "a closed pull request keeps its gate",
+		{Type: prdomain.TypeReviewStarted, Column: "gate"}:           pending,
+		{Type: prdomain.TypeReviewCommentDrafted, Column: "gate"}:    pending,
+		{Type: prdomain.TypeReviewDeleted, Column: "gate"}:           pending,
+		{Type: orgdomain.TypeRepoDeleted, Column: "gate"}:            all,
+		{Type: orgdomain.TypeRepoDeleted, Column: "rules"}:           all,
+		{Type: orgdomain.TypeRepoDeleted, Column: "size"}:            "each repository of a network has its own files",
+		{Type: prdomain.TypeFileDeleted, Column: "size"}:             "it makes no version of a file, and those there were stay",
+		{Type: orgdomain.TypeRepoCreated, Column: "rules"}:           bare,
+		{Type: orgdomain.TypeRepoForked, Column: "rules"}:            bare,
+		{Type: orgdomain.TypeRepoGenerated, Column: "rules"}:         bare,
+		{Type: orgdomain.TypeUserCreated, Column: "rules"}:           nobody,
+		{Type: orgdomain.TypeOrgCreated, Column: "rules"}:            nobody,
+		{Type: orgdomain.TypeAppRegistered, Column: "rules"}:         nobody,
+		{Type: orgdomain.TypeOrgPlanSet, Column: "rules"}:            planned,
+		{Type: orgdomain.TypeRepoVisibilityChanged, Column: "rules"}: planned,
+	}
+}
+
 // TestNarrowSystemsMissNothing: a system that looks only where an event can have changed
 // something (scope.go) leaves the database that one looking everywhere leaves, after each
 // event of the stories, which have every type, and of random worlds. The merge queues'
 // tests ask it of theirs.
-func TestNarrowSystemsMissNothing(t *testing.T) {
+//
+// That finds a cell of the event type table that wrongly says no only where a story shows it.
+// So each cell must have been seen: one that says yes, by an event after which its systems
+// changed something, and one that says no, by events that touched nothing its systems read
+// (watch_test.go says what that is), or by its reason in quiet.
+func TestNarrowSystemsMissNothing(t *testing.T) { //nolint:tparallel // each subtest needs what those before it saw
 	t.Parallel()
-	labWorld, err := lab.Tell()
-	if err != nil {
-		t.Fatal(err)
+	seen, told := prproj.NewSeen(), map[string][]eventlog.Event{}
+	complete := t.Run("worlds", func(t *testing.T) { narrowInWorlds(t, seen, told) }) && told["random"] != nil && len(told) == len(tellingStories())+len(everyType())+1
+	if !complete || testing.Short() {
+		return // a failure, or some were left out: by -run, or for verify
 	}
-	for name, source := range map[string]func() ([]eventlog.Event, error){
-		"story": prtest.Story(time.Second).Events, "same second": prtest.Story(0).Events, "lab": labWorld.Events, "base": world.Base().Events,
-	} {
+	t.Run("every cell is seen", func(t *testing.T) { everyCellIsSeen(t, seen) })
+	t.Run("a cell turned to no is found", func(t *testing.T) { turnedCellsAreFound(t, seen, told) })
+}
+
+// everyType are the stories that have every event type of the pull requests' between them,
+// and as much else as there is.
+func everyType() map[string]func() ([]eventlog.Event, error) {
+	out := map[string]func() ([]eventlog.Event, error){"story": prtest.Story(time.Second).Events}
+	if testing.Short() { // check compares the story, the telling ones and random worlds
+		return out
+	}
+	out["same second"] = prtest.Story(0).Events
+	out["base"] = world.Base().Events
+	out["lab"] = func() ([]eventlog.Event, error) {
+		w, err := lab.Tell()
+		if err != nil {
+			return nil, err //nolint:wrapcheck // a test
+		}
+		return w.Events()
+	}
+	return out
+}
+
+func narrowInWorlds(t *testing.T, seen *prproj.Seen, told map[string][]eventlog.Event) {
+	t.Helper()
+	worlds := everyType()
+	for name, tell := range tellingStories() {
+		worlds[name] = tell().Events
+	}
+	for _, name := range slices.Sorted(maps.Keys(worlds)) {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			if testing.Short() && name != "story" {
-				t.Skip("check compares the story, which has every event type, and random worlds")
-			}
-			events, err := source()
+			events, err := worlds[name]()
 			if err != nil {
 				t.Fatal(err)
 			}
 			w := newTwin(t)
-			compare := w.besideEverywhere(name)
+			compare := w.beside(name, prproj.EverywhereSeen(seen, name))
 			w.replay(events, nil)
 			compare()
+			told[name] = events
 		})
 	}
 	t.Run("random", func(t *testing.T) {
-		t.Parallel()
 		made := map[eventlog.Type]int{}
 		worlds := uint64(12)
 		if testing.Short() {
@@ -130,7 +205,92 @@ func TestNarrowSystemsMissNothing(t *testing.T) {
 				t.Errorf("no random world had a %s, of %v", typ, made)
 			}
 		}
+		told["random"] = []eventlog.Event{}
 	})
+}
+
+func everyCellIsSeen(t *testing.T, seen *prproj.Seen) {
+	t.Helper()
+	table, reasons := typetable.Must(), quiet()
+	here := map[eventlog.Type]bool{} // the types whose events reach the tables that the systems read
+	for _, m := range []projection.Module{orgproj.New(), consistproj.New(), prproj.New(), faultproj.New()} {
+		for _, typ := range m.Types() {
+			here[typ] = true
+			if !seen.Met[typ] {
+				t.Errorf("no story has a %s: tell one in scope_stories_test.go", typ)
+			}
+		}
+	}
+	for _, typ := range slices.Sorted(maps.Keys(table)) {
+		for column, says := range prproj.Columns() {
+			cell := prproj.Cell{Type: typ, Column: column}
+			changed, matters := seen.Changed[cell]
+			moved, touches := seen.Moved[cell]
+			reason := reasons[cell]
+			delete(reasons, cell)
+			switch yes := says(table[typ]); {
+			case yes && !here[typ]:
+				t.Errorf("%s | %s: another module's event, which changes nothing that the systems read", typ, column)
+			case yes && !matters:
+				t.Errorf("%s | %s: the systems changed nothing after any, so nothing would find a wrong no: tell a story in scope_stories_test.go where they do, or say no", typ, column)
+			case !yes && matters:
+				t.Errorf("%s | no %s: the systems changed %s after event %d of %q", typ, column, changed.Tables, changed.Seq, changed.World)
+			case !yes && touches && reason == "":
+				t.Errorf("%s | no %s: event %d of %q touched what the systems read (%s): say %s, or why it changes nothing in quiet", typ, column, moved.Seq, moved.World, moved.Tables, column)
+			case reason != "" && (yes || !touches):
+				t.Errorf("%s | %s: a reason in quiet that nothing needs", typ, column)
+			}
+		}
+	}
+	for cell := range reasons {
+		t.Errorf("a reason in quiet for %v, which is no cell", cell)
+	}
+}
+
+// turnedCellsAreFound turns each yes of the event type table to a no, one at a time, and has
+// what narrowInWorlds compares differ after the event that the cell was seen to matter to.
+func turnedCellsAreFound(t *testing.T, seen *prproj.Seen, told map[string][]eventlog.Event) {
+	t.Helper()
+	modules := func(pr projection.Module) *projection.Projection {
+		p, err := projection.New(orgproj.New(), consistproj.New(), pr, faultproj.New())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	at := map[prproj.Sight][]prproj.Cell{}
+	for cell, sight := range seen.Changed {
+		sight.Tables = ""
+		at[sight] = append(at[sight], cell)
+	}
+	turned := 0
+	for name, events := range told {
+		plain := modules(prproj.New())
+		for i, ev := range events {
+			if err := plain.Observe(ev); err != nil {
+				t.Fatal(err)
+			}
+			for _, cell := range at[prproj.Sight{World: name, Seq: ev.Seq}] {
+				p := modules(prproj.Turned(cell))
+				if err := p.Rebuild(events[:i+1]); err != nil {
+					t.Fatal(err)
+				}
+				if dumped(t, p, narrowed()...) == dumped(t, plain, narrowed()...) {
+					t.Errorf("%s | no %s passes event %d of %q", cell.Type, cell.Column, ev.Seq, name)
+				}
+				turned++
+				if err := p.Close(); err != nil {
+					t.Error(err)
+				}
+			}
+		}
+		if err := plain.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+	if turned != len(seen.Changed) {
+		t.Errorf("turned %d cells of %d", turned, len(seen.Changed))
+	}
 }
 
 // TestNarrowGateUnderAPush: two things that change a gate and that random worlds hardly
@@ -169,23 +329,7 @@ func TestNarrowGateUnderAPush(t *testing.T) {
 // that moves, counts in its repository's size at once.
 func TestSizeOfWhatGitPushes(t *testing.T) {
 	t.Parallel()
-	w, api, _ := askedWorld(prdomain.ProtectionRule{})
-	by := gitmodel.Signature{Name: "Bob", Email: "bob@example.com", When: w.Now()}
-	pushed := func(kb int, parent string) (sha string, objects []prdomain.PushedObject) {
-		blob := gitmodel.NewObject("blob", bytes.Repeat([]byte("x"), kb<<10))
-		id, err := hex.DecodeString(blob.SHA)
-		if err != nil {
-			t.Fatal(err)
-		}
-		tree := gitmodel.NewObject("tree", append([]byte("100644 big.txt\x00"), id...))
-		c := gitmodel.NewObject("commit", gitmodel.CommitObject{Tree: tree.SHA, Parents: []string{parent}, Author: by, Committer: by, Message: "Big\n"}.Encode())
-		return c.SHA, []prdomain.PushedObject{prdomain.NewPushedObject(blob), prdomain.NewPushedObject(tree), prdomain.NewPushedObject(c)}
-	}
-	first, objects := pushed(10, api.RefSHA("main"))
-	w.Do("bob", prdomain.RefCreated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "big", SHA: first, Objects: objects})
-	second, objects := pushed(20, first)
-	w.Do("bob", prdomain.RefUpdated{Repo: "acme/api", Ref: gitmodel.HeadsPrefix + "big", SHA: second, Objects: objects})
-	events, err := w.Events()
+	events, err := gitsPushes().Events()
 	if err != nil {
 		t.Fatal(err)
 	}

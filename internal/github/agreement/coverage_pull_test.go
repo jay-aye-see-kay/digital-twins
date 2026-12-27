@@ -30,7 +30,6 @@ var pullGQLUnmatched = []reasoned{
 	{"PullRequest.mergeQueueEntry", "GraphQL only: REST has a queue's entries as its branches alone, which TestMergeQueueWritesReadBackAcrossAPIs compares with an entry's commits"},
 	{"Repository.mergeQueue", "GraphQL only: REST has the queue in the branch's rules, whose parameters TestMergeQueueWritesReadBackAcrossAPIs compares with its configuration"},
 	{"PullRequest.totalCommentsCount", "GraphQL only: REST's counts are per kind (comments, review_comments); it orders the issue list (sort=comments), tested in internal/github/rest"},
-	{"PullRequest.reactionGroups", "REST's counterpart is the reactions rollup of GET /issues/{n}, which the twin doesn't serve yet (card 136); the comments' rollups are compared with GraphQL's reactions(content:) counts by the comment entities"},
 	// Card 129: what the viewer can do on a pull request.
 	{"PullRequest.viewerDidAuthor", "GraphQL only: whether the viewer wrote it, from the author REST's user field shows; tested by TestPullViewerFields in internal/github/graphql"},
 	{"PullRequest.viewerCanUpdate", "GraphQL only: what the matching write would do for the viewer (card 129), REST has no such flag; asked then tried for every persona by TestPullViewerCanAskThenTry in internal/github/graphql"},

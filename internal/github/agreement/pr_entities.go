@@ -217,9 +217,29 @@ var rollupCols = []column{
 	{name: "heart", rest: "reactions.heart", gql: "heart:reactions(content: HEART).totalCount"},
 	{name: "rocket", rest: "reactions.rocket", gql: "rocket:reactions(content: ROCKET).totalCount"},
 	{name: "eyes", rest: "reactions.eyes", gql: "eyes:reactions(content: EYES).totalCount"},
+	{name: "groups", rest: "reactions", gql: "reactionGroups.reactors.totalCount", restMap: reactionGroups},
 }
 
+// reactionGroups are REST's counts in the order that GraphQL has its groups in: one of each
+// kind of reaction, whether there are any or not.
+func reactionGroups(v any, present bool) (any, bool) {
+	counts, ok := v.(map[string]any)
+	if !ok {
+		return v, present
+	}
+	out := []any{}
+	for _, kind := range []string{"+1", "-1", "laugh", "hooray", "confused", "heart", "rocket", "eyes"} {
+		out = append(out, counts[kind])
+	}
+	return out, present
+}
+
+// isNull is whether REST has no value where it has the key.
+func isNull(v any, present bool) (any, bool) { return v == nil, present }
+
 var issueCommentCols = append([]column{
+	{name: "path", rest: "html_url", gql: "resourcePath", restMap: webPath},
+	{name: "repo", rest: "issue_url", gql: "repository.nameWithOwner", restMap: repoOfURL},
 	{name: "id", rest: "id", gql: "databaseId"},
 	{name: "node_id", rest: "node_id", gql: "id"},
 	{name: "body", rest: "body", gql: "body"},
@@ -259,12 +279,15 @@ var commentOnlyREST = []reasoned{
 	{"pin", "compared by the pinned columns"},
 	{"is_copilot_code_review", "documented constant: no Copilot reviews"},
 	{"copilot_code_review_*", "documented constants: no Copilot reviews"},
-	{"subject_type", "on the thread in GraphQL (subjectType), compared by the GraphQL tests"},
+	{"subject_type", "compared where a comment is read with its lines (reviewCommentWhereCols)"},
 	{"side", "on the thread in GraphQL (diffSide), compared by the GraphQL tests"},
 	{"start_side", "on the thread in GraphQL (startDiffSide), compared by the GraphQL tests"},
 }
 
 var reviewCols = []column{
+	{name: "path", rest: "html_url", gql: "resourcePath", restMap: webPath},
+	{name: "full_id", rest: "id", gql: "fullDatabaseId", gqlMap: toNumber},
+	{name: "repo", rest: "pull_request_url", gql: "repository.nameWithOwner", restMap: repoOfURL},
 	{name: "id", rest: "id", gql: "databaseId"},
 	{name: "node_id", rest: "node_id", gql: "id"},
 	{name: "state", rest: "state", gql: "state"},
@@ -286,6 +309,9 @@ var reviewOnlyREST = []reasoned{
 // reviewCommentCols are what both APIs say of a review comment in a review's
 // list (REST's review-comment, which has no line fields: observed).
 var reviewCommentCols = []column{
+	{name: "path", rest: "html_url", gql: "resourcePath", restMap: webPath},
+	{name: "full_id", rest: "id", gql: "fullDatabaseId", gqlMap: toNumber},
+	{name: "repo", rest: "pull_request_url", gql: "repository.nameWithOwner", restMap: repoOfURL},
 	{name: "id", rest: "id", gql: "databaseId"},
 	{name: "node_id", rest: "node_id", gql: "id"},
 	{name: "body", rest: "body", gql: "body"},
@@ -307,7 +333,9 @@ var reviewCommentCols = []column{
 
 // reviewCommentWhereCols add where a comment is: pull-request-review-comment.
 var reviewCommentWhereCols = append(append(append([]column{}, reviewCommentCols...),
+	column{name: "subject_type", rest: "subject_type", gql: "subjectType", restMap: upper},
 	column{name: "line", rest: "line", gql: "line"},
+	column{name: "outdated", rest: "line", gql: "outdated", restMap: isNull},
 	column{name: "original_line", rest: "original_line", gql: "originalLine"},
 	column{name: "start_line", rest: "start_line", gql: "startLine"},
 	column{name: "original_start_line", rest: "original_start_line", gql: "originalStartLine"},

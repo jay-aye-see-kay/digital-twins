@@ -429,10 +429,21 @@ func TestPermissionsAgreeWithOrgdomain(t *testing.T) {
 	ctx := context.Background()
 	w := newWorld(t, time.Second)
 	rd := orgproj.NewReader(w.proj)
-	actors := []string{"alice", "bob", "carol", "dave", "builder[bot]", "nobody"}
-	repos := []string{"acme/api", "acme/web", "dave/tools", "bob/tools", "bob/api"}
+	// Whoever there has been so far, and every repository, gone ones among them.
+	actors, repos := []string{"nobody"}, []string{}
+	grow := func(all []string, query string) []string {
+		now, err := projection.QueryAll(ctx, w.db(ctx), str, query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, now...)
+		slices.Sort(all)
+		return slices.Compact(all)
+	}
 	for i, s := range slices.Concat(baseSteps(), story()) {
 		w.do(s.actor, s.p)
+		actors = grow(actors, `SELECT login FROM actors WHERE kind IN ('User', 'Bot')`)
+		repos = grow(repos, `SELECT o.login || '/' || r.name FROM repos r JOIN actors o ON o.id = r.owner_id`)
 		for _, repo := range repos {
 			for _, actor := range actors {
 				want, exists := w.org.Permission(actor, repo)

@@ -35,6 +35,7 @@ var plainIssueCols = append([]column{
 	{name: "state_reason", rest: "state_reason", gql: "stateReason", restMap: upper},
 	{name: "closed", rest: "state", gql: "closed", restMap: isClosed},
 	{name: "locked", rest: "locked", gql: "locked"},
+	{name: "pinned comment", rest: "pinned_comment.id", gql: "pinnedIssueComment.issueComment.databaseId", absentIsNull: true},
 	{name: "active_lock_reason", rest: "active_lock_reason", gql: "activeLockReason", restMap: lockReason},
 	{name: "user", rest: "user.login", gql: "author.login"},
 	{name: "author_association", rest: "author_association", gql: "authorAssociation"},
@@ -69,7 +70,7 @@ var plainIssueOnlyREST = []reasoned{
 	{"closed_by", "GraphQL has no closer on an Issue (its ClosedEvent, compared by the issue timeline entity, does)"},
 	{"timeline_url", "an API URL"},
 	{"performed_via_github_app", "a documented constant: no App writes an issue (believed)"},
-	{"pinned_comment", "the issue comments entity compares each comment's pin"},
+	{"pinned_comment", "compared by its ID; the issue comments entity compares each comment's pin"},
 	{"issue_field_values", "issue fields are not modelled"},
 	{"status", "the organisation's planning status, derived (docs/domain-issues.md); GraphQL has it through projects, not modelled"},
 }
@@ -83,6 +84,10 @@ func repoOfURL(v any, present bool) (any, bool) {
 	_, repo, found := strings.Cut(s, "/repos/")
 	if !found {
 		return v, true
+	}
+	// The repository's own URL, or that of something in it.
+	if parts := strings.SplitN(repo, "/", 3); len(parts) == 3 {
+		repo = parts[0] + "/" + parts[1]
 	}
 	return repo, true
 }

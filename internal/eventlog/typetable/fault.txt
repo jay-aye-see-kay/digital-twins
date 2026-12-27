@@ -4,5 +4,5 @@
 
 # The harness's scripted faults (card 021) change how the twin answers, and
 # nothing GitHub stores.
-fault_scripted                            | safe | no gate | no size | rules    | silent: the harness's own, nothing on GitHub
-faults_cleared                            | safe | no gate | no size | rules    | silent: the harness's own, nothing on GitHub
+fault_scripted                            | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub
+faults_cleared                            | safe | no gate | no size | no rules | silent: the harness's own, nothing on GitHub

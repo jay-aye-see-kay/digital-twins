@@ -248,6 +248,7 @@ func TestEventsFeeds(t *testing.T) { //nolint:funlen // one world, step by step
 	// can no longer read.
 	tell(t, f, `{"actor":"frank","type":"repo_visibility_changed","payload":{"repo":"frank/dotfiles","visibility":"private"}}`)
 	wantFeed(t, "everyone's, once frank/dotfiles is private", readFeed(t, f, "/events", ""), starred)
+	wantFeed(t, "everyone's, as frank reads it, who may still read his repository", readFeed(t, f, "/events", world.Token(world.Frank)), starred)
 	wantFeed(t, "alice's own then", readFeed(t, f, alice, world.Token(world.Alice)), issue, starred)
 	wantFeed(t, "frank's repository's", readFeed(t, f, "/repos/frank/dotfiles/events", world.Token(world.Frank)), starred)
 	// A repository made public: its feed goes back to when it was private.
@@ -340,14 +341,18 @@ func TestEventsFeedOfALoadedLog(t *testing.T) {
 	t.Parallel()
 	f := newFeeds(t)
 	star(t, f, world.Erin, "frank/dotfiles")
-	was := readFeed(t, f, "/events", "")
-	wantFeed(t, "as it happened", was, "WatchEvent started")
+	tell(t, f, `{"actor":"frank","type":"commits_pushed","payload":{"repo":"frank/dotfiles","branch":"main","commits":[{"message":"Alias","files":[{"path":"aliases","content":"alias g=git\n"}]}]}}`)
+	readerDecode(t, f.do(http.MethodPost, "/repos/acme/api/issues/1/comments", world.Token(world.Bob), `{"body":"Looks right"}`), http.StatusCreated, &struct{}{})
+	happened := []string{"IssueCommentEvent created", "PushEvent refs/heads/main", "WatchEvent started"}
+	was := f.do(http.MethodGet, "/events", "", "")
+	wantFeed(t, "as it happened", readFeed(t, f, "/events", ""), happened...)
 	saved := []byte(f.do(http.MethodGet, "/_twin/events", "", "").body)
 
-	within := readFeed(t, serveEventsAs(t, "", saved, time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC)), "/events", "")
-	wantFeed(t, "loaded just under 30 days later", within, "WatchEvent started")
-	if len(within) == 1 && len(was) == 1 && (within[0].ID != was[0].ID || !within[0].CreatedAt.Equal(was[0].CreatedAt)) {
-		t.Errorf("loaded, the event is %+v, was %+v", within[0], was[0])
+	loaded := serveEventsAs(t, "", saved, time.Date(2026, 12, 28, 23, 0, 0, 0, time.UTC))
+	wantFeed(t, "loaded just under 30 days later", readFeed(t, loaded, "/events", ""), happened...)
+	within := strings.ReplaceAll(loaded.do(http.MethodGet, "/events", "", "").body, loaded.srv.URL, f.srv.URL)
+	if within != was.body {
+		t.Errorf("loaded, the feed is\n%s\nand was\n%s", within, was.body)
 	}
 	wantFeed(t, "loaded after 30 days", readFeed(t, serveEventsAs(t, "", saved, time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)), "/events", ""))
 }
