@@ -159,7 +159,7 @@ At the landing the pull request's own requirements are asked once more, of nobod
 | A conflict | `merge_conflict` | `MERGE_CONFLICT` | none |
 | Its requirements aren't met any more | `branch_protection_failure` | `BRANCH_PROTECTIONS` | `dequeued` |
 | The queue turned off, or its ruleset disabled or deleted | not implemented (Q12) | `QUEUE_CLEARED` | `dequeued` |
-| Merged by a bypass while queued | not implemented (Q12) | `ALREADY_MERGED` | `dequeued` |
+| [Merged another way](domain-pull-requests.md#merged-another-way) while queued, by the landing of one on top of it | not implemented (Q12) | `ALREADY_MERGED` | `dequeued` |
 
 GraphQL's words are T (_aether_, _joust_, _chuggy_, _ejects_), and which webhook word goes with which is I, from their names. The groups behind one that is taken out are `invalidated` (D spec).
 

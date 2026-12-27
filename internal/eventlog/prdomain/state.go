@@ -426,6 +426,7 @@ func (d *Domain) Apply(ev eventlog.Event) {
 		was := d.beforeRuns(ev)
 		d.trackWrite(ev)
 		p.apply(d, ev)
+		d.mergeReached(ev)
 		d.trackHeads(ev)
 		d.autoMergeEnded(ev)
 		d.trackDeletions(ev)

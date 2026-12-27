@@ -192,7 +192,13 @@ func runBumps(table map[eventlog.Type]rule) func(context.Context, *sql.Tx, event
 		if err != nil {
 			return err
 		}
-		return applyBumps(ctx, tx, ev, rows, delay, lag)
+		if err := applyBumps(ctx, tx, ev, rows, delay, lag); err != nil {
+			return err
+		}
+		if _, _, _, lands := prdomain.LandedOn(ev.Payload); !lands {
+			return nil
+		}
+		return exec(ctx, tx, bumpReached, ts(ev), ev.Seq) // merged another way (apply_reached.go)
 	}
 }
 

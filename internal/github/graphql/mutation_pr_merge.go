@@ -265,6 +265,8 @@ func revertable(p prproj.Pull) string {
 		return "reverting without write"
 	case p.State != prdomain.Merged || p.MergeCommit == nil:
 		return "reverting a pull request that isn't merged"
+	case p.MergeMethod == "":
+		return "reverting a pull request whose commits reached its base another way than by its own merge"
 	case p.MergeMethod == gitmodel.Rebase && p.Commits > 1:
 		return "reverting a pull request rebased onto its base as more than one commit"
 	}

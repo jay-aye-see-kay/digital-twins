@@ -380,6 +380,17 @@ func (d *Domain) namedActivity(p eventlog.Payload, in pullIn, before pullBefore,
 	}
 }
 
+// mergesByName says the event is the merge of that very pull request.
+func mergesByName(p eventlog.Payload, in pullIn) bool {
+	switch p := p.(type) {
+	case PRMerged:
+		return fold(p.Repo) == fold(in.rs.fullName) && p.Number == in.pr.number
+	case MergeGroupMerged:
+		return fold(p.Repo) == fold(in.rs.fullName) && slices.Contains(p.Numbers, in.pr.number)
+	}
+	return false
+}
+
 func (d *Domain) reviewerFields(user, team string) []workflowplan.Field {
 	if team != "" {
 		return []workflowplan.Field{field("requested_team", workflowplan.Part(field("slug", workflowplan.Text(team))))}
@@ -394,6 +405,9 @@ func (d *Domain) movedActivity(ev eventlog.Event, in pullIn, before pullBefore, 
 	head := d.headSHA(in.rs, pr)
 	if stillOpen && head != before.head && head != "" {
 		add("synchronize", "", field("before", workflowplan.Text(before.head)), field("after", workflowplan.Text(head)))
+	}
+	if before.open && pr.state == Merged && !mergesByName(ev.Payload, in) {
+		add(string(Closed), "") // its base took in its head
 	}
 	if _, own := ev.Payload.(PREdited); stillOpen && !own && pr.base != before.base {
 		unknown := unknownRetarget

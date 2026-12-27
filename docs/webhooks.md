@@ -356,7 +356,7 @@ An installation event goes to its App whatever that subscribed to.
 
 | Webhook event | Actions served | Cause |
 | --- | --- | --- |
-| `pull_request` (built) | `opened`, `closed`, `reopened`, `ready_for_review`, `converted_to_draft` | The `pr_*` event. A merge is `closed` with `merged: true`. One reopened with another head is also [W22](#open-questions) |
+| `pull_request` (built) | `opened`, `closed`, `reopened`, `ready_for_review`, `converted_to_draft` | The `pr_*` event. A merge is `closed` with `merged: true`, and so is [one that another event makes](domain-pull-requests.md#merged-another-way), sent by who caused that. One reopened with another head is also [W22](#open-questions) |
 |  | `edited` (`changes`) | A `pr_edited`: the old title, body, or base branch and commit, of what really changed. A first body is [W21](#open-questions), an automatic retarget [W7](#open-questions) |
 |  | `synchronize` (`before`, `after`) | Each open pull request whose head commit the event moved, whatever the event and whichever repository the head is in: the projection's open pull requests are compared before and after. A renamed branch is [W23](#open-questions), a deleted head [W24](#open-questions) |
 |  | `review_requested`, `review_request_removed` | One per reviewer or team, and one per [code owner](domain-branch-protection.md#codeowners) that the event asks, after its `opened`, `ready_for_review`, `synchronize`, `edited` or `reopened` ([W70](#open-questions)). A team the installation can't see is [W27](#open-questions), a request that a review ends [W28](#open-questions) |

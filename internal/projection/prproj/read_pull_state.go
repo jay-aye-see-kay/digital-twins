@@ -39,6 +39,9 @@ type PullStateFilter struct {
 	Assignee string
 	// Open keeps the open ones.
 	Open bool
+	// MergedBy keeps those that the event of that sequence merged, whether it names them or
+	// brought their commits into their base.
+	MergedBy int64
 }
 
 // PullStates are the pull requests the filter picks, by repository and number.
@@ -72,6 +75,9 @@ func (r *Reader) PullStates(ctx context.Context, f PullStateFilter) ([]PullState
 	}
 	if f.Assignee != "" {
 		add(`EXISTS (SELECT 1 FROM issue_assignees ia JOIN actors a ON a.id = ia.user_id WHERE ia.issue_id = i.id AND a.login_key = ?)`, key(f.Assignee))
+	}
+	if f.MergedBy != 0 {
+		add(`p.`+reachedWhere, f.MergedBy)
 	}
 	if f.Open {
 		add(`i.state = ?`, "open")

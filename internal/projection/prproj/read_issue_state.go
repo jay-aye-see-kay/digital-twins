@@ -75,9 +75,9 @@ type IssueStateFilter struct {
 	// Assignee keeps those assigned to the user, by login.
 	Assignee string
 	// ClosedBy keeps the open ones that the body of the pull request of that
-	// number of ClosedByRepo says it closes, once merged into the default branch.
-	ClosedByRepo string
-	ClosedBy     int
+	// number in the repository of ClosedByRepoID says it closes, once merged into the default branch.
+	ClosedByRepoID int64
+	ClosedBy       int
 }
 
 // IssueStates are the plain issues the filter picks, by repository and number.
@@ -116,8 +116,8 @@ func (r *Reader) IssueStates(ctx context.Context, f IssueStateFilter) ([]IssueSt
 		add(`EXISTS (SELECT 1 FROM issue_assignees ia JOIN actors a ON a.id = ia.user_id WHERE ia.issue_id = i.id AND a.login_key = ?)`, key(f.Assignee))
 	}
 	if f.ClosedBy != 0 {
-		add(`i.state = 'open' AND EXISTS (SELECT 1 FROM closing_refs cr JOIN pulls p ON p.id = cr.pull_id JOIN repos pr ON pr.id = p.repo_id
-			WHERE cr.issue_id = i.id AND pr.full_name_key = ? AND p.number = ? AND `+closingLinked+`)`, key(f.ClosedByRepo), f.ClosedBy)
+		add(`i.state = 'open' AND EXISTS (SELECT 1 FROM closing_refs cr JOIN pulls p ON p.id = cr.pull_id
+			WHERE cr.issue_id = i.id AND p.repo_id = ? AND p.number = ? AND `+closingLinked+`)`, f.ClosedByRepoID, f.ClosedBy)
 	}
 	return queryAll(ctx, db, func(rows *sql.Rows) (IssueState, error) {
 		var (
