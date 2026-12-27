@@ -60,7 +60,7 @@ func (l *Log) Save(w io.Writer) error {
 	unknown := false
 	if n := len(l.scheduled); n > 0 {
 		var err error
-		if refused, err = l.dryRun(l.scheduled, n); err != nil {
+		if refused, err = l.foreseen(n); err != nil {
 			if l.fatal == nil {
 				return fmt.Errorf("the scheduled events: %w", err)
 			}
@@ -101,6 +101,15 @@ func (l *Log) Save(w io.Writer) error {
 		}
 	}
 	return nil
+}
+
+// foreseen is the dry run of all that is scheduled, n events, for who saves them.
+func (l *Log) foreseen(n int) (refused map[int]error, err error) {
+	defer l.guard(&err)
+	if l.halfDone() {
+		return nil, l.fatal
+	}
+	return l.dryRun(l.scheduled, n)
 }
 
 // Load builds a log from JSONL events, admitting each through the same

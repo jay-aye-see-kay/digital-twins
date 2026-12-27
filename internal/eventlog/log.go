@@ -142,7 +142,8 @@ func (l *Log) Subscribe(o Observer) { l.observers = append(l.observers, o) }
 // its time; Append returns the event asked for alone. A log's events appended
 // again one by one, each at its own time, include those: such a draft is answered
 // with the event already recorded.
-func (l *Log) Append(d Draft) (Event, error) {
+func (l *Log) Append(d Draft) (_ Event, err error) {
+	defer l.guard(&err)
 	if err := l.broken(); err != nil {
 		return Event{}, err
 	}
@@ -213,7 +214,8 @@ func (l *Log) wait(ev Event) {
 // Judge is what Append would say of a draft at the clock's now, whatever time the draft
 // has: nil, or why it is refused. Nothing is recorded but what was due already, and the
 // clock stays. It is for who has to know before they have all of a write.
-func (l *Log) Judge(d Draft) error {
+func (l *Log) Judge(d Draft) (err error) {
+	defer l.guard(&err)
 	if err := l.broken(); err != nil {
 		return err
 	}
@@ -243,7 +245,8 @@ func (l *Log) Judge(d Draft) error {
 // gap. The error is for a broken log only: an observer (the projection)
 // failing is not a drop. The event stays scheduled and the log refuses
 // everything after (ErrBroken).
-func (l *Log) Release() ([]Dropped, error) {
+func (l *Log) Release() (dropped []Dropped, err error) {
+	defer l.guard(&err)
 	if err := l.broken(); err != nil {
 		return nil, err
 	}
@@ -324,9 +327,15 @@ func (l *Log) Pending() []Event { return slices.Clone(l.scheduled) }
 
 // NextDue is when the next scheduled event or deadline (Waker) is due, so a
 // harness can advance the clock to it. The second result is false if there is
-// neither.
+// neither. The deadlines of a log that a panic broke aren't known.
 func (l *Log) NextDue() (time.Time, bool) {
-	deadline, ok := l.deadline(nil)
+	var (
+		deadline Event
+		ok       bool
+	)
+	if !l.halfDone() {
+		deadline, ok = l.deadline(nil)
+	}
 	if next := first(l.scheduled); next != nil && (!ok || next.At.Before(deadline.At)) {
 		return next.At, true
 	}
@@ -490,8 +499,17 @@ func (l *Log) admit(ev Event) error {
 	return l.apply(ev)
 }
 
-// apply records an event that passed its check. Its error is an observer's.
-func (l *Log) apply(ev Event) error {
+// apply records an event that passed its check. Its error is an observer's, or a panic, after
+// which the event isn't recorded: a log that has it would panic again as it is loaded.
+func (l *Log) apply(ev Event) (err error) {
+	before := len(l.events)
+	defer func() {
+		if p := recover(); p != nil {
+			l.events = l.events[:before]
+			l.fatal = fmt.Errorf("event %d (%s): %w", ev.Seq, ev.Type(), Panicked(p))
+			err = l.fatal
+		}
+	}()
 	for _, o := range l.observers {
 		if err := o.Observe(ev); err != nil {
 			l.fatal = fmt.Errorf("event %d (%s): %w: %w", ev.Seq, ev.Type(), ErrObserver, err)

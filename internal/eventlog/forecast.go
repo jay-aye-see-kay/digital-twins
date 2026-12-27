@@ -108,6 +108,9 @@ func (f *forecast) run(ev Event) error {
 	}
 	ev.Seq = int64(len(f.log.events)) + 1
 	err := f.log.admit(ev)
+	if f.log.fatal != nil {
+		return f.log.fatal // a fault of the twin's, and no refusal
+	}
 	if err == nil {
 		f.from = ev.At
 	}

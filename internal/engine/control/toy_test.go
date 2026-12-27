@@ -103,6 +103,7 @@ func (d *doorbells) Apply(ev eventlog.Event) {
 		d.doors[p.Door] = true
 	case bellRung:
 		d.ringing, d.since = p.Door, ev.At
+		fallAt(p.Door, pit)
 	case bellAnswered, bellMissed:
 		d.ringing = ""
 	}
@@ -137,6 +138,9 @@ func (doors) Apply(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 		_, err = tx.ExecContext(ctx, `INSERT INTO doors (name) VALUES (?)`, p.Door)
 	case bellRung:
 		_, err = tx.ExecContext(ctx, `UPDATE doors SET rings = rings + 1 WHERE name = ?`, p.Door)
+		if err == nil {
+			err = fallReading(ctx, tx, p.Door)
+		}
 	case bellMissed:
 		_, err = tx.ExecContext(ctx, `UPDATE doors SET missed = missed + 1 WHERE name = ?`, p.Door)
 	case jamScripted:

@@ -378,7 +378,7 @@ The twin makes events itself: a workflow's jobs, a merge that was waiting, a tim
 
 ### A twin that is broken
 
-If the projection fails on an event, or the twin can't get past [a fault of its own](event-log.md#one-that-is-refused), the log is broken for good (`eventlog.ErrBroken`). The twin doesn't keep serving the stale projection: it logs the cause once, and every API request and control write answers 500 `{"message": "twin broken: ...", "status": "500"}` with the cause. `GET /_twin/status` still works and shows `broken`.
+If the projection fails on an event, the twin can't get past [a fault of its own](event-log.md#one-that-is-refused), or it panics as it checks or applies an event, the log is broken for good (`eventlog.ErrBroken`). The twin doesn't keep serving the stale projection: it logs the cause once, and every API request and control write answers 500 `{"message": "twin broken: ...", "status": "500"}` with the cause. `GET /_twin/status` still works and shows `broken`.
 
 **To get the world back**, save it and start another twin from it. What broke the twin isn't among its events, and those before it are sound:
 
@@ -387,6 +387,7 @@ curl localhost:8080/_twin/events > saved.jsonl    # works on a broken twin too
 github-twin -seed-file saved.jsonl
 ```
 
+- **A panic**: the message has what it was and where in the code. One of a handler's own, outside the log, ends its request and nothing else.
 - **A write broke it**: the world is as it was before that write. Don't send it again.
 - **A scheduled event did**: it is the line whose `seq` is one more than the one that `status` shows. It breaks the next twin too, so take the line out, and the `seq` of those after it, which is optional.
 - **Something the twin does by itself did**: the message names it and the event it came after. It happens again as that line is loaded. Take out the end of the log from that event on, or, for what time brings on, start the clock before it (`-clock manual -clock-start`) and change what calls for it: end the job that would time out.

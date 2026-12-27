@@ -24,7 +24,9 @@ import (
 //
 // It needs a clock that is a Cloner (or no clock): ErrBatchClock otherwise,
 // with index -1.
-func (l *Log) AppendBatch(drafts []Draft) ([]Event, int, error) {
+func (l *Log) AppendBatch(drafts []Draft) (events []Event, failed int, err error) {
+	failed = -1 //nolint:wastedassign // for a panic, which returns nothing
+	defer l.guard(&err)
 	if err := l.broken(); err != nil {
 		return nil, -1, err
 	}
@@ -32,7 +34,7 @@ func (l *Log) AppendBatch(drafts []Draft) ([]Event, int, error) {
 	if i, err := l.rehearse(drafts); err != nil {
 		return nil, i, err
 	}
-	events := make([]Event, 0, len(drafts))
+	events = make([]Event, 0, len(drafts))
 	l.rehearsed = true
 	defer func() { l.rehearsed = false }()
 	for i, d := range drafts {
