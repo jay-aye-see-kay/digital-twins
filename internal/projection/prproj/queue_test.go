@@ -17,6 +17,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -35,7 +36,7 @@ func queueRuleset(method gitmodel.MergeMethod, build int) prdomain.Ruleset {
 // queueWorld is acme/line with six pull requests whose own checks pass, #6 in
 // conflict with #5, and no queue yet.
 func queueWorld() (*story.World, *story.RepoRef) {
-	w := story.New(start())
+	w := story.New(prtest.Start())
 	for _, u := range []string{"alice", "bob"} {
 		w.User(u)
 	}
@@ -140,7 +141,7 @@ func (w *twin) checkQueue(what string) string {
 		}
 		rows[i] = name
 	}
-	if !sameStrings(rows, branches) {
+	if !slices.Equal(rows, branches) {
 		w.t.Fatalf("%s: branches %v, want %v", what, rows, branches)
 	}
 	return strings.Join(out, ", ")
@@ -563,7 +564,7 @@ func TestQueueGroupCommits(t *testing.T) {
 	for _, method := range []gitmodel.MergeMethod{gitmodel.MergeCommit, gitmodel.Squash, gitmodel.Rebase} {
 		t.Run(string(method), func(t *testing.T) {
 			t.Parallel()
-			at := start().Add(24 * time.Hour)
+			at := prtest.Start().Add(24 * time.Hour)
 			build := func(queued bool) *gitmodel.Commit {
 				w, r := queueWorld()
 				if queued {

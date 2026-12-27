@@ -10,6 +10,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/ids"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -25,7 +26,7 @@ type checkRunWorld struct {
 }
 
 func tellCheckRunWorld() *checkRunWorld {
-	w := story.New(start())
+	w := story.New(prtest.Start())
 	for _, u := range []string{"alice", "bob", "carol"} {
 		w.User(u)
 	}
@@ -238,11 +239,11 @@ func TestCheckRunGoesStale(t *testing.T) {
 	r, w, x := checkRunReader(t)
 	api := repoID(t, w, "acme/api")
 	staleAt := x.queuedAt.Add(prdomain.CheckRunStaleAfter)
-	w.now = staleAt.Add(-time.Second)
+	w.Now = staleAt.Add(-time.Second)
 	if run := mustRun(t, r, api, x.lone); run.Status != prdomain.CheckQueued || run.Conclusion != "" || run.CompletedAt != nil {
 		t.Errorf("a second before: %+v", run)
 	}
-	w.now = staleAt
+	w.Now = staleAt
 	run := mustRun(t, r, api, x.lone)
 	if run.Status != prdomain.CheckCompleted || run.Conclusion != prdomain.ConclusionStale || run.CompletedAt == nil || !run.CompletedAt.Equal(staleAt) {
 		t.Errorf("at 14 days: %+v", run)

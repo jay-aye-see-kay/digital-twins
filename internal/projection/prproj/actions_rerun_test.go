@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/rng"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
@@ -393,7 +394,7 @@ func TestRerunsAgree(t *testing.T) {
 			}
 		})
 		if seed < 3 {
-			checkDomainAgreement(t, events, []string{"acme/api"})
+			prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 		}
 	}
 }

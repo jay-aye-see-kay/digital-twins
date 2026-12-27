@@ -273,6 +273,9 @@ linters:
       # literal values as the tests do.
       - path: internal/github/agreement/
         linters: [goconst]
+      # So is what the pull request projection's tests share.
+      - path: internal/projection/prproj/prtest/
+        linters: [goconst]
       # A body's keys are the description's, spelled out where the body is built. A
       # misspelt one doesn't fit its schema (rep.go), so no constant is needed.
       - path: internal/buildkite/rest/service.*\.go$

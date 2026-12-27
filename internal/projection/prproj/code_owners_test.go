@@ -15,6 +15,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -22,7 +23,7 @@ import (
 // opened as a draft, from a fork, asked by hand too, pushed to, retargeted,
 // reviewed, merged and opened again.
 func ownedStory() *story.World {
-	w := story.New(start(), story.WithStep(time.Second))
+	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
 		w.User(u)
 	}
@@ -76,7 +77,7 @@ func ownedStory() *story.World {
 // askedLaterStory is pull requests that come to have owners after they were
 // opened, by each cause that can bring them in, and causes that bring in nobody.
 func askedLaterStory() *story.World { //nolint:funlen // one story
-	w := story.New(start(), story.WithStep(time.Second))
+	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	for _, u := range []string{"alice", "bob", "carol", "dave"} {
 		w.User(u)
 	}
@@ -168,7 +169,7 @@ func TestCodeOwnersAgree(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			checkDomainAgreement(t, events, []string{"acme/api", "dave/api"})
+			prtest.CheckDomainAgreement(t, events, []string{"acme/api", "dave/api"})
 		})
 	}
 }

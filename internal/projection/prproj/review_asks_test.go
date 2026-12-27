@@ -7,6 +7,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -26,7 +27,7 @@ func asking(approvals int, owners, lastPush, stale bool) prdomain.ProtectionRule
 // web/x.js, owned by alice and by the team web, whose child team is crew. carol
 // and erin have write, and carol is in crew.
 func askedWorld(rule prdomain.ProtectionRule) (*story.World, *story.RepoRef, *story.PR) {
-	w := story.New(start(), story.WithStep(time.Second))
+	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	for _, u := range []string{"alice", "bob", "carol", "erin", "dave"} {
 		w.User(u)
 	}
@@ -56,7 +57,7 @@ func (s *stepper) agrees(repos ...string) {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	checkDomainAgreement(s.t, events, repos)
+	prtest.CheckDomainAgreement(s.t, events, repos)
 }
 
 // TestLastPush follows who pushed last through every way a head moves.

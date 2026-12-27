@@ -14,27 +14,16 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
 const rulesetRepo = "acme/api"
 
-// tellRulesets makes one ruleset without rules, edits it, and makes and deletes
-// another.
-func tellRulesets(api *story.RepoRef) {
-	r := prdomain.Ruleset{
-		Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefDefaultBranch, "refs/heads/release/*"}, Exclude: []string{"refs/heads/release/0.*"},
-		Bypass: []prdomain.BypassActor{{Role: orgdomain.Admin, Mode: prdomain.BypassAlways}},
-	}
-	api.By("alice").Ruleset("trunk", r)
-	r.Bypass = append(r.Bypass, prdomain.BypassActor{User: "bob", Mode: prdomain.BypassPullRequest}, prdomain.BypassActor{OrgAdmins: true, Mode: prdomain.BypassAlways})
-	api.Ruleset("trunk", r).Ruleset("brief", prdomain.Ruleset{Enforcement: prdomain.EnforcementDisabled, Include: []string{}}).DeleteRuleset("brief")
-}
-
 // rulesetWorld is alice (owner), bob (write on acme/api), a team and an App
 // installed.
 func rulesetWorld() *story.World {
-	w := story.New(start(), story.WithStep(time.Second))
+	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	w.User("alice")
 	w.User("bob")
 	acme := w.Org("acme", "alice")
@@ -74,7 +63,7 @@ func TestRulesetsAgreeWithDomain(t *testing.T) {
 	t.Parallel()
 	w := rulesetWorld()
 	api := w.Repo(rulesetRepo).By("alice")
-	tellRulesets(api)
+	prtest.TellRulesets(api)
 	api.Ruleset("named", prdomain.Ruleset{Enforcement: prdomain.EnforcementActive, Include: []string{prdomain.RefAll}, Bypass: []prdomain.BypassActor{
 		{Team: "crew", Mode: prdomain.BypassAlways}, {App: "mender", Mode: prdomain.BypassPullRequest},
 	}})

@@ -11,6 +11,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -79,7 +80,7 @@ func checkGateSteps(t *testing.T, w *story.World, steps []gateStep) {
 		t.Fatalf("checked %d steps of %d", step, len(steps))
 	}
 	// The domain's merge check reads the same gate after every event.
-	checkDomainAgreement(t, events, []string{"acme/api"})
+	prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 }
 
 // TestMergeStateFromChecks: without a rule a failing or pending report
@@ -330,7 +331,7 @@ func TestMergeStateUnderLag(t *testing.T) {
 		{2 * time.Second, after, prproj.MergeStateUnknown},
 		{3 * time.Second, after, prproj.MergeStateBlocked},
 	} {
-		tw.now = at.Add(c.after)
+		tw.Now = at.Add(c.after)
 		p, err := r.Pull(t.Context(), "alice", "acme/api", 1)
 		if err != nil {
 			t.Fatal(err)

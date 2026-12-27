@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 )
 
 // The link reads (card 097), on the story's linkedIssues: Epic has the
@@ -24,7 +25,7 @@ type linkRead struct {
 
 func newLinkRead(t *testing.T) linkRead {
 	t.Helper()
-	events, err := tellStory(time.Second).Events()
+	events, err := prtest.Story(time.Second).Events()
 	if err != nil {
 		t.Fatal(err)
 	}

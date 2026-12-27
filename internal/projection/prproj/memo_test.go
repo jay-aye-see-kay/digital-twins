@@ -47,7 +47,7 @@ func TestMemoAnswersAsAFreshRead(t *testing.T) {
 	if after := same("after an edit", owner); after.Body != "edited for the memo" {
 		t.Errorf("after an edit the body is %q", after.Body)
 	}
-	w.now = last.Add(48 * time.Hour)
+	w.Now = last.Add(48 * time.Hour)
 	same("after the clock moves", owner)
 	if _, err := r.ReviewCommentByID(memo, prproj.Viewer(world.Erin), c.ID); !errors.Is(err, prproj.ErrNotFound) {
 		t.Errorf("a non-member read a private repository's comment the owner had read: %v", err)

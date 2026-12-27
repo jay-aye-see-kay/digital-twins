@@ -14,6 +14,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -103,7 +104,7 @@ func TestWorkflowRunStates(t *testing.T) { //nolint:funlen // one run, event by 
 	if !slices.Equal(got, want) {
 		t.Errorf("states\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	checkDomainAgreement(t, events, []string{"acme/api"})
+	prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 }
 
 // TestCancelledRunStates: a run cancelled twice over reads the same in the domain, over
@@ -199,7 +200,7 @@ func TestSkippedMatrixAsRequired(t *testing.T) {
 		if p.MergeState() != want {
 			t.Errorf("%s required: %s, want %s", required, p.MergeState(), want)
 		}
-		checkDomainAgreement(t, events, []string{"acme/api"})
+		prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 	}
 }
 

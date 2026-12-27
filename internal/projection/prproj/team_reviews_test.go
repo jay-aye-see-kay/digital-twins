@@ -8,6 +8,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -18,7 +19,7 @@ import (
 // author, in web.
 func TestTeamReviewsAgree(t *testing.T) { //nolint:funlen // one story, review by review
 	t.Parallel()
-	w := story.New(start(), story.WithStep(time.Second))
+	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	for _, u := range []string{"alice", "bob", "carol", "dave", "erin"} {
 		w.User(u)
 	}
@@ -71,7 +72,7 @@ func TestTeamReviewsAgree(t *testing.T) { //nolint:funlen // one story, review b
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkDomainAgreement(t, events, []string{"acme/api"})
+	prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 	twin := newTwin(t)
 	twin.replay(events, func(i int, ev eventlog.Event) {
 		asked, ok := want[i+1]

@@ -132,8 +132,8 @@ func TestExemptReadsAPullAlone(t *testing.T) { //nolint:funlen // one world, eve
 		if len(tw.pr.Rulesets("acme/api")) == 0 {
 			return
 		}
-		tw.now = ev.At.Add(time.Hour) // mergeable is known
-		defer func() { tw.now = ev.At }()
+		tw.Now = ev.At.Add(time.Hour) // mergeable is known
+		defer func() { tw.Now = ev.At }()
 		for _, login := range []string{"alice", "bob", "carol", "erin", ""} {
 			what := fmt.Sprintf("event %d (%s) to %q", i+1, ev.Type(), login)
 			if state := tw.exemptState(what, reader, login); state != tw.stateUnder(tw.pr.Layers("acme/api", "main")) {
@@ -174,13 +174,13 @@ func TestExemptReadsBeforeAPush(t *testing.T) {
 		t.Fatal(err)
 	}
 	tw := newTwin(t)
-	tw.replay(events, func(_ int, ev eventlog.Event) { tw.now = ev.At })
-	pushed := tw.now
+	tw.replay(events, func(_ int, ev eventlog.Event) { tw.Now = ev.At })
+	pushed := tw.Now
 	for _, c := range []struct {
 		after      time.Duration
 		bob, carol string
 	}{{0, "CLEAN", "BLOCKED"}, {2 * time.Second, "UNKNOWN", "UNKNOWN"}, {3 * time.Second, "BLOCKED", "BLOCKED"}} {
-		tw.now = pushed.Add(c.after)
+		tw.Now = pushed.Add(c.after)
 		for login, want := range map[string]string{"bob": c.bob, "carol": c.carol} {
 			p, err := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj)).Pull(t.Context(), orgproj.Viewer(login), "acme/api", 1)
 			if err != nil || p.MergeState() != want {

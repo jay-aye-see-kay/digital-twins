@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/domains"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
@@ -21,6 +20,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -47,30 +47,9 @@ func (m twoLayers) Systems() []projection.System {
 
 func newTwoLayerTwin(t *testing.T) *twin {
 	t.Helper()
-	w := &twin{t: t}
-	l, err := eventlog.New(nil, func() []eventlog.Domain {
-		ds := domains.All()
-		if w.pr == nil { // the log's own, as newTwin has it
-			w.pr, _ = ds[1].(*prdomain.Domain)
-		}
-		return ds
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	p, err := projection.New(orgproj.New(), consistproj.New(), twoLayers{prproj.New()}, faultproj.New())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		if err := p.Close(); err != nil {
-			t.Error(err)
-		}
-	})
-	l.Subscribe(p)
-	p.Bind(func() (time.Time, error) { return w.now, nil })
-	w.log, w.proj = l, p
-	return w
+	return named(prtest.NewOf(t, func() []projection.Module {
+		return []projection.Module{orgproj.New(), consistproj.New(), twoLayers{prproj.New()}, faultproj.New()}
+	}))
 }
 
 // layers are acme/api main's in the domain, with the second rule after its own.
@@ -121,7 +100,7 @@ func (w *twin) sameLayers(what, branch string, layers []prdomain.Layer) {
 		want = []string{fmt.Sprint(a.Approvals, bit(a.DismissStale), bit(a.CodeOwners), bit(a.LastPush), bit(a.Checks), bit(a.Strict), bit(a.Conversations), bit(a.Signatures), bit(a.Lock), bit(a.Update))}
 	}
 	if got := w.strings(`SELECT concat_ws(' ', approvals, dismiss_stale, code_owners, last_push, checks, strict, conversations, signatures, lock, updates)
-		FROM branch_asks WHERE branch = ?`, branch); !sameStrings(got, want) {
+		FROM branch_asks WHERE branch = ?`, branch); !slices.Equal(got, want) {
 		w.t.Fatalf("%s: asks of %s: projection %v, domain %v", what, branch, got, want)
 	}
 }
@@ -158,7 +137,7 @@ func TestRulesetLayersAgree(t *testing.T) {
 	}
 	tw, most := newTwin(t), 0
 	tw.replay(events, func(i int, ev eventlog.Event) {
-		tw.now = ev.At
+		tw.Now = ev.At
 		if _, there := tw.org.Repo("acme/api"); !there {
 			return
 		}
@@ -213,7 +192,7 @@ func TestRulesetBypassAgrees(t *testing.T) {
 	}
 	tw, seen := newTwin(t), map[string]bool{}
 	tw.replay(events, func(i int, ev eventlog.Event) {
-		tw.now = ev.At
+		tw.Now = ev.At
 		if _, there := tw.org.Repo("acme/api"); !there || len(tw.pr.Rulesets("acme/api")) == 0 {
 			return
 		}
@@ -264,7 +243,7 @@ func TestTwoLayersAgree(t *testing.T) {
 	pr.By("carol").ReviewComment("", story.Inline("a.go", 1, "Why?"))
 	api.Status(api.RefSHA("feature"), "passed").By("bob").Success()
 	api.Branch("main").By("alice").Push(story.Commit("Base").File("z.txt", "zz\n"))
-	strict := checking("passed")
+	strict := prtest.Checking("passed")
 	strict.Checks.Strict = true
 	id := app.ID()
 	pinned := prdomain.ProtectionRule{Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "passed", AppID: &id}}}}
@@ -275,7 +254,7 @@ func TestTwoLayersAgree(t *testing.T) {
 		asking(1, false, true, false),
 		strict,
 		pinned,
-		checking("passed", "missing"),
+		prtest.Checking("passed", "missing"),
 		{Conversations: true, Lock: true},
 		{Signatures: true, LinearHistory: true},
 	}
@@ -291,7 +270,7 @@ func TestTwoLayersAgree(t *testing.T) {
 	}
 	tw := newTwoLayerTwin(t)
 	tw.replay(events, func(i int, ev eventlog.Event) {
-		tw.now = ev.At
+		tw.Now = ev.At
 		if i > 20 {
 			tw.checkLayers(fmt.Sprintf("event %d (%s)", i+1, ev.Type()))
 		}
@@ -315,7 +294,7 @@ func TestTwoLayersHoldAPull(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tw.replay(events[applied:], func(_ int, ev eventlog.Event) { tw.now = ev.At })
+		tw.replay(events[applied:], func(_ int, ev eventlog.Event) { tw.Now = ev.At })
 		applied = len(events)
 		if got := tw.pull(`COALESCE(p.review_decision, '') || ' ' || COALESCE(p.checks_gate, '-')`); got != verdict {
 			t.Errorf("%s: %q, want %q", step, got, verdict)
@@ -327,7 +306,7 @@ func TestTwoLayersHoldAPull(t *testing.T) {
 	want("two", "APPROVED -")
 	api.Branch("feature").By("bob").Push(story.Commit("More").File("b.txt", "b\n"))
 	want("a push, which the second dismisses approvals for", "REVIEW_REQUIRED -")
-	api.By("alice").Protect("main", checking("a")).Protect(secondPattern, checking("b"))
+	api.By("alice").Protect("main", prtest.Checking("a")).Protect(secondPattern, prtest.Checking("b"))
 	api.Status(api.RefSHA("feature"), "a").By("bob").Success()
 	want("the check of one", " blocked")
 	api.Status(api.RefSHA("feature"), "b").By("bob").Success()
@@ -379,7 +358,7 @@ func TestRulesetsHoldAPullAlike(t *testing.T) { //nolint:funlen // one world, ev
 	tw, blocked := newTwin(t), 0
 	reader := orgproj.NewReader(tw.proj)
 	tw.replay(events, func(i int, ev eventlog.Event) {
-		tw.now = ev.At
+		tw.Now = ev.At
 		if i < 20 {
 			return
 		}
@@ -387,12 +366,12 @@ func TestRulesetsHoldAPullAlike(t *testing.T) { //nolint:funlen // one world, ev
 		if !prdomain.AsksOf(tw.pr.Layers("acme/api", "main")).Update {
 			return
 		}
-		tw.now = ev.At.Add(time.Hour) // mergeable is known
+		tw.Now = ev.At.Add(time.Hour) // mergeable is known
 		p, err := prproj.NewReader(tw.proj, reader).Pull(t.Context(), "alice", "acme/api", 1)
 		if err != nil || p.MergeState() != prproj.MergeStateBlocked {
 			t.Fatalf("event %d: %s, %v under update, want BLOCKED", i+1, p.MergeState(), err)
 		}
-		tw.now = ev.At
+		tw.Now = ev.At
 		blocked++
 	})
 	if blocked < len(rules) {
@@ -413,7 +392,7 @@ func TestRulesetsHoldAPullAlike(t *testing.T) { //nolint:funlen // one world, ev
 // they are reported, and of its base moving ahead.
 func TestRulesetsCheckAPullAlike(t *testing.T) { //nolint:funlen // one world, event by event
 	t.Parallel()
-	w, api, _ := askedWorld(checking("passed", "own"))
+	w, api, _ := askedWorld(prtest.Checking("passed", "own"))
 	app := w.Org("tools", "alice").App("ci", "CI")
 	id, yes := app.ID(), true
 	checks := func(strict bool, required ...prdomain.RequiredCheck) prdomain.RulesetRules {
@@ -454,7 +433,7 @@ func TestRulesetsCheckAPullAlike(t *testing.T) { //nolint:funlen // one world, e
 	}
 	tw, states := newTwin(t), map[string]bool{}
 	tw.replay(events, func(i int, ev eventlog.Event) {
-		tw.now = ev.At
+		tw.Now = ev.At
 		if _, there := tw.pr.PullUnder("acme/api", 1, nil); !there {
 			return
 		}
@@ -516,18 +495,18 @@ func TestRulesetsSignAPullAlike(t *testing.T) {
 	}
 	tw, seen := newTwin(t), map[string]string{}
 	tw.replay(events, func(i int, ev eventlog.Event) {
-		tw.now = ev.At
+		tw.Now = ev.At
 		if _, there := tw.pr.PullUnder("acme/api", 1, nil); !there {
 			return
 		}
 		tw.checkLayers(fmt.Sprintf("event %d (%s)", i+1, ev.Type()))
-		tw.now = ev.At.Add(time.Hour) // mergeable is known
+		tw.Now = ev.At.Add(time.Hour) // mergeable is known
 		p, err := prproj.NewReader(tw.proj, orgproj.NewReader(tw.proj)).Pull(t.Context(), "alice", "acme/api", 1)
 		if err != nil {
 			t.Fatal(err)
 		}
 		seen[tw.pull(`p.signatures`)] += p.MergeState() + " "
-		tw.now = ev.At
+		tw.Now = ev.At
 	})
 	for is, want := range map[string]string{"unsigned": "BLOCKED", "unverifiable": "UNKNOWN"} {
 		if seen[is] == "" || strings.ReplaceAll(seen[is], want+" ", "") != "" {

@@ -6,6 +6,7 @@ import (
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj/prtest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 )
 
@@ -26,7 +27,7 @@ func robotGrant(contents, administration string) map[string]string {
 // robotWorld is acme/api with bob's pull request #1, and robo, an App of
 // acme's that anyone may install.
 func robotWorld() (*story.World, *story.RepoRef, *story.PR) {
-	w := story.New(start(), story.WithStep(time.Second))
+	w := story.New(prtest.Start(), story.WithStep(time.Second))
 	for _, u := range []string{"alice", "bob", "zed"} {
 		w.User(u)
 	}
@@ -67,7 +68,7 @@ func TestBotVerdictsAgreeWithProjection(t *testing.T) {
 	} {
 		give()
 		for _, required := range []int{0, 1, 2} {
-			api.Protect("main", reviewing(required))
+			api.Protect("main", prtest.Reviewing(required))
 			change(robotGrant("read", ""))
 			change(robotGrant("", ""))
 			change(robotGrant("read", "write"))
@@ -86,7 +87,7 @@ func TestBotVerdictsAgreeWithProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	checkDomainAgreement(t, events, []string{"acme/api"})
+	prtest.CheckDomainAgreement(t, events, []string{"acme/api"})
 }
 
 // checkRobotDecisions follows a few of those decisions by name, with GitHub
