@@ -66,6 +66,10 @@ func payloadBuilders() map[string]payloadBuilder {
 		"workflow_job": workflowJobPayload,
 		// workflow_run: likewise the run, with its workflow beside it.
 		workflowRunEvent: workflowRunPayload,
+		// workflow_dispatch: what was asked for.
+		"workflow_dispatch": workflowDispatchPayload,
+		// repository_dispatch: likewise, as its sender has it.
+		"repository_dispatch": repositoryDispatchPayload,
 		// push: a ref, and the commits it moved over, in a shape of its own.
 		"push": pushPayload,
 		// status: the status, with its commit and the branches that have it.

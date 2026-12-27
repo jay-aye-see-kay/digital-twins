@@ -81,6 +81,10 @@ type trigger struct {
 	// known is the `github` context, but for what a workflow and its run add.
 	known func() map[string]workflowplan.Value
 	ref   string
+	// path is the only workflow it is for, "" for any, and dispatch what that one was sent as
+	// its inputs, nil for a run that has none.
+	path     string
+	dispatch *workflowplan.Value
 	// unknown is why the twin can't say whether GitHub starts a run, or can't make it.
 	unknown string
 }
@@ -178,7 +182,7 @@ func (d *Domain) startRuns(ev eventlog.Event, was runsBefore) {
 	} else {
 		d.starting = nil
 	}
-	triggers := slices.Concat(d.pushTriggers(ev, was), d.pullTriggers(ev, was), d.groupTriggers(was), d.otherTriggers(ev, was))
+	triggers := slices.Concat(d.pushTriggers(ev, was), d.pullTriggers(ev, was), d.groupTriggers(was), d.dispatchTriggers(ev), d.otherTriggers(ev, was))
 	for _, t := range triggers {
 		d.start(ev, t)
 	}
@@ -196,7 +200,7 @@ func (d *Domain) start(ev eventlog.Event, t trigger) {
 		return
 	}
 	for _, at := range d.workflowsOf(t.from) {
-		if !at.listensFor(t) {
+		if t.path != "" && at.path != t.path || !at.listensFor(t) {
 			continue
 		}
 		if wf := t.rs.checks().workflow(at.path); wf != nil && wf.disabled {
@@ -277,7 +281,7 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 	seq, path, w := ev.Seq+int64(len(d.starting))+1, at.path, at.workflow
 	name := cmp.Or(w.Name, path)
 	known := func() workflowplan.Context {
-		return workflowplan.Context{GitHub: t.context(path, name, ids.Child(seq, 2), d.nextNumber(t.rs, path)), Inputs: workflowplan.Map()}
+		return workflowplan.Context{GitHub: t.context(path, name, ids.Child(seq, 2), d.nextNumber(t.rs, path)), Inputs: t.inputs()}
 	}
 	none := func(whose workflowfile.Party, why ...string) {
 		n := t.missing(ev, path, whose, why...)
@@ -323,6 +327,15 @@ func (d *Domain) startFile(ev eventlog.Event, t trigger, at workflowAt) {
 		return
 	}
 	d.starting = append(d.starting, eventlog.Draft{Actor: t.actor, Payload: run})
+}
+
+// inputs is the run's `inputs`, which "is only available in … a workflow triggered by the
+// workflow_dispatch event".
+func (t trigger) inputs() workflowplan.Value {
+	if t.dispatch == nil {
+		return workflowplan.Map()
+	}
+	return *t.dispatch
 }
 
 // missing is a run of a workflow that isn't started for the trigger.

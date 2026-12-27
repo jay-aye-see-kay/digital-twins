@@ -31,6 +31,12 @@ actions/delete-workflow-run | repo | - | actions=write | allowed | workflow_run_
 actions/disable-workflow    | repo | - | actions=write | allowed | workflow_disabled
 actions/enable-workflow     | repo | - | actions=write | allowed | workflow_enabled
 
+# Dispatches (card 338). Each operation's page asks a classic token for repo, and an App for
+# Actions at write, or for the event of its own for Contents at write (documented, read
+# 2026-12-27). The run is an event the twin makes of the one a request appends.
+actions/create-workflow-dispatch | repo | - | actions=write  | allowed | workflow_dispatched
+repos/create-dispatch-event      | repo | - | contents=write | allowed | repository_dispatched
+
 # Logs (card 317). Reads: each operation's page asks a classic token for repo "if the
 # repository is private", and an App for Actions at read; its deletion asks for repo, and
 # for Actions at write (documented, read 2026-12-27).

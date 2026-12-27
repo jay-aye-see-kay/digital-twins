@@ -365,7 +365,8 @@ func (sr statusContextResolver) IsRequired(ctx context.Context, obj *model.Statu
 }
 
 // IsRequired says whether the pull request's base branch requires
-// this run (prproj.RequiredChecks).
+// this run (prproj.RequiredChecks), and it can meet that: not the job of a workflow run that
+// was dispatched, which the merge gate doesn't read (prproj.Reader.MeetsRequired).
 func (cr checkRunResolver) IsRequired(ctx context.Context, obj *model.CheckRun, pullRequestID *string, pullRequestNumber *int) (bool, error) {
 	run, _, err := cr.r.checkRunOf(ctx, obj.ID)
 	if err != nil {
@@ -376,5 +377,12 @@ func (cr checkRunResolver) IsRequired(ctx context.Context, obj *model.CheckRun, 
 		return false, fail(err, "Could not resolve to a Repository.")
 	}
 	required, err := cr.r.requiredBy(ctx, "CheckRun.isRequired", repo, pullRequestID, pullRequestNumber)
-	return required.HasRun(run), err
+	if err != nil || !required.HasRun(run) {
+		return false, err
+	}
+	meets, err := cr.r.pulls.MeetsRequired(ctx, viewerOf(ctx), run)
+	if err != nil {
+		return false, fail(err, "Could not resolve to a CheckRun.")
+	}
+	return meets, nil
 }

@@ -51,12 +51,14 @@ func emptyIsAbsent() []string {
 		"prdomain.PushedCommit.Files",
 		"prdomain.RefCreated.Objects",
 		"prdomain.RefUpdated.Objects",
+		"prdomain.RepositoryDispatched.ClientPayload",
 		"prdomain.ReviewStarted.Comments",
 		"prdomain.ReviewSubmitted.Comments",
 		"prdomain.Ruleset.Bypass",
 		"prdomain.Ruleset.Exclude",
 		"prdomain.RulesetChecks.Required",
 		"prdomain.RulesetRules.Unmodelled",
+		"prdomain.WorkflowDispatched.Inputs",
 	}
 }
 
