@@ -37,7 +37,7 @@ func (b *Branch) DeleteFile(path, message string) *Branch {
 // content pairs) and the paths deleted in one commit on the branch's tip,
 // authored by the actor and committed by GitHub.
 func (b *Branch) CommitChanges(headline string, writes []string, deletes ...string) *Branch {
-	pd, ok := b.repo.w.replayed("commit on " + b.name + " of " + b.repo.name + " in")
+	pd, ok := b.repo.w.domain("commit on " + b.name + " of " + b.repo.name + " in")
 	if !ok {
 		return b
 	}
@@ -56,7 +56,7 @@ func (b *Branch) CommitChanges(headline string, writes []string, deletes ...stri
 
 // fileSHA is the blob SHA of path at the branch's tip, if it is there.
 func (b *Branch) fileSHA(path string) (string, bool) {
-	pd, ok := b.repo.w.replayed("write " + path + " on " + b.name + " of " + b.repo.name + " in")
+	pd, ok := b.repo.w.domain("write " + path + " on " + b.name + " of " + b.repo.name + " in")
 	if !ok {
 		return "", false
 	}

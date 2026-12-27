@@ -81,7 +81,7 @@ func (cs *checkState) runChanged(id int64, at time.Time) (over bool) {
 	s := cs.suite[id]
 	jobs := cs.jobs(s)
 	s.next, s.due = nil, runDeadline{}
-	if status, _ := s.plan.State(jobs, s.stop); status == CheckCompleted {
+	if status, _ := s.state(jobs); status == CheckCompleted {
 		return true
 	}
 	for i := range s.plan { // before anything of the new attempt's own (twin)
@@ -96,18 +96,31 @@ func (cs *checkState) runChanged(id int64, at time.Time) (over bool) {
 			return CheckRunUpdated{Repo: repo, Run: run, Conclusion: ConclusionCancelled}
 		}
 	}
-	stops := s.plan.Stops(jobs, s.stop)
+	if s.next == nil && s.superseded && s.stop == StopNone {
+		s.next = func(repo string) eventlog.Payload { return WorkflowRunCancelRequested{Repo: repo, Run: s.run} }
+	}
+	stop := s.stopping()
+	stops := s.plan.Stops(jobs, stop)
+	for i := range s.plan {
+		run := cs.runs[s.jobs[i+1]]
+		if run != nil && run.superseded && run.status != CheckCompleted && !slices.Contains(stops, i+1) {
+			stops = append(stops, i+1)
+		}
+	}
 	for _, place := range stops {
 		run := cs.runs[s.jobs[place]]
 		if run.stopping.IsZero() {
 			run.stopping = at
 		}
-		if s.next == nil && (run.status == CheckQueued || s.stop == StopForced) {
+		if s.next == nil && (run.status == CheckQueued || run.status == CheckPending || stop == StopForced) {
 			s.next = end(place)
 		}
 	}
-	if place, conclusion, ok := s.plan.Next(jobs, s.stop); ok && s.next == nil {
-		s.next = s.making(id, place, conclusion, s.plan.Unexpanded(jobs, place))
+	if s.next == nil {
+		s.next = cs.letting(id, s)
+	}
+	if place, conclusion, ok := s.plan.Next(jobs, stop, s.waits); ok && s.next == nil {
+		s.next = cs.making(id, place, conclusion, s.plan.Unexpanded(jobs, place))
 	}
 	s.due = runDeadline{s.requested.Add(WorkflowRunTimeout), func(repo string) eventlog.Payload {
 		return WorkflowRunCancelRequested{Repo: repo, Run: s.run, Force: true}
@@ -126,7 +139,8 @@ func (cs *checkState) runChanged(id int64, at time.Time) (over bool) {
 
 // making is the check run GitHub Actions makes for the job at a place of the plan, whole
 // saying whether it stands for its matrix if it is over at once.
-func (s *checkSuite) making(id int64, place int, conclusion CheckConclusion, whole bool) runStep {
+func (cs *checkState) making(id int64, place int, conclusion CheckConclusion, whole bool) runStep {
+	s := cs.suite[id]
 	run := CheckRunCreated{HeadSHA: s.sha, Name: s.plan[place-1].Name, Status: CheckQueued, CheckSuite: id, Job: place}
 	if conclusion != "" {
 		run.Status, run.Conclusion = CheckCompleted, conclusion
@@ -136,7 +150,9 @@ func (s *checkSuite) making(id int64, place int, conclusion CheckConclusion, who
 	}
 	return func(repo string) eventlog.Payload {
 		run := run
-		run.Repo = repo
+		if run.Repo = repo; conclusion == "" { // asked as it is made: another job may have come into its group
+			run.Status, run.Concurrency = cs.queueing(s, place)
+		}
 		return run
 	}
 }
@@ -155,9 +171,15 @@ func (s *checkSuite) copying(id, of int64, job *checkRun) runStep {
 // job that runs too long one page says it is cancelled and another that it "is
 // terminated and fails", and of one that waits too long the same two disagree
 // (docs/actions.md, open question A14).
+//
+// A pending one isn't in a queue yet: only its run's time ends it (believed; "time spent on
+// waiting" is in the run's 35 days).
 func (r *checkRun) ends(j PlannedJob) (at time.Time, ok bool) {
-	if r.status == CheckQueued {
-		return r.created.Add(SelfHostedQueueTimeout), !j.hosted()
+	switch r.status { //nolint:exhaustive // it isn't over, and has no other
+	case CheckPending:
+		return time.Time{}, false
+	case CheckQueued:
+		return r.queued.Add(SelfHostedQueueTimeout), !j.hosted()
 	}
 	at = r.started.Add(j.timeout())
 	if stopped := r.stopping.Add(CancelTimeout); !r.stopping.IsZero() && stopped.Before(at) {

@@ -814,7 +814,7 @@ in     write  packages/delete-package-version-for-user  DELETE /users/{username}
 in     read   packages/get-package-version-for-user  GET /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}
 in     write  packages/restore-package-version-for-user  POST /users/{username}/packages/{package_type}/{package_name}/versions/{package_version_id}/restore
 
-## Milestone 9: Actions (32 in, 2 out, 5 later)
+## Milestone 9: Actions (35 in, 2 out, 5 later)
 
 ### actions/artifacts
 in     read   actions/list-artifacts-for-repo  GET /repos/{owner}/{repo}/actions/artifacts
@@ -822,6 +822,11 @@ in     write  actions/delete-artifact  DELETE /repos/{owner}/{repo}/actions/arti
 in     read   actions/get-artifact  GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}
 in     read   actions/download-artifact  GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}
 in     read   actions/list-workflow-run-artifacts  GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts
+
+### actions/concurrency-groups
+in     read   actions/list-concurrency-groups-for-repository  GET /repos/{owner}/{repo}/actions/concurrency_groups
+in     read   actions/get-concurrency-group-for-repository  GET /repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}
+in     read   actions/list-concurrency-groups-for-workflow-run  GET /repos/{owner}/{repo}/actions/runs/{run_id}/concurrency_groups
 
 ### actions/permissions
 in     read   actions/get-github-actions-default-workflow-permissions-organization  GET /orgs/{org}/actions/permissions/workflow
@@ -865,9 +870,9 @@ in     write  actions/create-workflow-dispatch  POST /repos/{owner}/{repo}/actio
 in     write  actions/enable-workflow  PUT /repos/{owner}/{repo}/actions/workflows/{workflow_id}/enable
 out    read   actions/get-workflow-usage  GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/timing  # billable time: GitHub is closing it down (docs/actions.md#size)
 
-## In no milestone yet (639 operations, later), by category
+## In no milestone yet (636 operations, later), by category
 
-actions                169
+actions                166
 agent-automations      12
 agent-tasks            5
 agents                 30

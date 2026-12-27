@@ -211,7 +211,7 @@ func (x checkSuiteRow) finish(ctx context.Context, e *env, apps map[int64]orgpro
 	}
 	s.LatestRunsCount, s.WorkflowRun = len(runs.latest), run
 	if run != nil {
-		s.Status, s.Conclusion = run.Plan.State(runs.jobs, run.Stop)
+		s.Status, s.Conclusion = run.Plan.State(runs.jobs, run.Stop, run.Waits)
 		return s, nil
 	}
 	s.Status, s.Conclusion = prdomain.SuiteState(runs.latest, x.rerequested)

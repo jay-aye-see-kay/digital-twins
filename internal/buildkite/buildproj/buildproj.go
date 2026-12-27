@@ -236,7 +236,7 @@ func (Module) Schema() []string { //nolint:funlen // its tables
 
 // Systems implements projection.Module.
 func (Module) Systems() []projection.System {
-	return []projection.System{{Name: "the last changes", Run: forgetChanges}, {Name: "build states", Run: deriveStates}}
+	return []projection.System{{Name: "the last changes", Run: forgetChanges}, {Name: "build states", Runs: derives(), Run: deriveStates}}
 }
 
 // Apply implements projection.Module.

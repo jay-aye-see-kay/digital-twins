@@ -62,10 +62,13 @@ Card 6 of [npm cards](../backlog/npm-cards.md); the design is [the npm twin](../
 - npm 14: `enter` is still the one place that looks at a code.
 - npm 16: a version that was unpublished since a packument was read is "a version that isn't there" in it, a 501 now.
 - npm 17, consistency: `write=true` from an old copy, without the last `deprecated` (Q33): it makes `npm deprecate` fail twice in a row, as reported since 2020, and is what a consumer would most want to try. Faults: the 409 `Failed to save packument…` of two writes at once (Q36).
-- [npm cards](../backlog/npm-cards.md) still has the condition as it was.
 
 **For a capture**, the weakest that a consumer depends on: when the 422 comes; the words of the two 400s of tags, and the status of a success; whether `write=true` has `deprecated`.
 
 **Network**: clones of npm's `cli`, `documentation`, `registry` and `npm-registry-couchapp`; issues of npm's repositories on GitHub, as nobody; `gen:specs`. Nothing of `registry.npmjs.org` or `api.npmjs.org`.
 
 `mise run verify` and `gen:check` exit 0, and `contracts` 254 of 254. The race detector passed on npm's server, registry, domain, twin and command. Fidelity total 96.3% (5258 steps, 562699 values, 20959 diverged, 0 unexplained), unmoved; no recording changed. Nothing changes what the agreement suite selects, samples or skips, and no mutants were run. Nothing of v0.0.8 stops loading, as it had no such twin, so `v0.0.9.md` has nothing of this.
+
+### With card 342
+
+Merged with main once 342 was there. A version in the domain has when it was published, which 342's `Published` gives, beside its deprecation. `story.Downloads` follows a `latest` that a dist-tag moved, and [npm cards](../backlog/npm-cards.md) has the condition as npm has it. `TestRandomChangesAreKeptRight` now has downloads among its writes, some by the address that `latest` gives and some told, and holds together the kept packument, a twin made anew, a plain model, the counts by version and by day, and what the domain goes by; no download moves a `_rev` or an `ETag`. `TestDownloadsFollowTags` does the same for a story's year, over random moves of `latest`.

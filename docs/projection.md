@@ -52,7 +52,19 @@ For the agreement tests ([read traces](api-agreement.md#read-traces)) a read can
 - Anything else that happens while a trace is set makes it incomplete: a statement outside `Projection.Read` (a `Dump`, say), any write but `Read`'s update of the read clock (a tick), a statement that fails, or events applied by `Read`'s freshening.
 - `Projection.Rows` runs one statement as the read path runs it and returns the hash of every row: what a trace is verified against (`Twin.Verify`).
 
-With no trace set, a statement costs one atomic load more. Every read already goes through `Projection.Read` and its statement cache, and the projection's own tests cover each way a trace becomes incomplete (`trace_test.go`). A read that keeps something in memory across statements must keep it no longer than the request: `prproj.Memo` lives in the request's context, so a comment it answers came from rows the same trace holds. A cache across requests would be an input the trace can't see.
+With no trace set, a statement costs one atomic load more. Every read already goes through `Projection.Read` and its statement cache, and the projection's own tests cover each way a trace becomes incomplete (`trace_test.go`). A read that keeps something in memory across statements must keep it no longer than the request: `prproj.Memo` lives in the request's context, so a comment it answers came from rows the same trace holds. A cache across requests is an input the trace can't see, so a traced request is given nothing of [what is kept](#what-is-kept-in-memory).
+
+## What is kept in memory
+
+The rows are the truth, and a module may keep what they said, so as not to read it again: `projection.KeptBy` gives it a value for a key, which belongs to one database (`kept.go`).
+
+- **It goes with its database.** A rebuild's database has what its own ticks kept, one made from an image starts with nothing, and a tick that is rolled back drops everything.
+- **A traced request gets none**, and leaves none: it reads every row its answer comes from, as [its trace](#read-traces) must hold them.
+- **Only what no later tick changes is kept**, and each use reads what is new. A value that a tick can change would need every writer to know of it.
+
+One thing is kept, a repository's git store (`prproj`'s `store.go`): its commits and objects, which are named by their content and go only with their repository. A load reads the commits since the last event it has and the objects since the last position, and every branch and ref anew, and hands out a clone, which shares what was there and may be changed (`gitmodel`'s `layered.go`). `TestKeptStoresAreAsLoaded` compares each with a store loaded from the rows alone, after each event of random worlds.
+
+A read's store has the repository's test merges too, each made when it is asked for (`gitmodel.Store.FindMore`): a push to a base makes one for every open pull request, and none goes away.
 
 ## Callers
 
@@ -143,6 +155,22 @@ Systems run after the event is applied, in module order and then the order a mod
 3. `updated_at`: sets `updated_at` to the event's time on the rows the event type's bump rule names ([below](#updatedat-bump-rules)).
 4. `star_index`: gives `star_index` a row for every repository whose star count no longer matches the index's last one, readable `search_delay` seconds later, so a star that goes any way (an unstar, a block, lost access) reaches search the same way ([consistency: search](consistency.md#search)).
 
+### Systems that look narrowly
+
+A system may work everything out again after every event, and most do. One that a large repository or a long log made slow does less, in two ways that say two things:
+
+1. **The table says whether it runs.** The system lists every event type with whether it runs after it (`projection.System.Runs`), and `projection.New` refuses a type that isn't there (`ErrUndecided`), so whoever adds one decides.
+   - **GitHub's twin**, in the pull request module: `checks_gate`, `repo_size`, and together `effective_rules`, `branch_layers` and `reviews`, by the columns `gate`, `size` and `rules` of the [event type table](event-log.md#adding-an-event-type).
+   - **Buildkite's twin**: `build states`, by the table in [`buildproj/types.go`](../internal/buildkite/buildproj/types.go).
+   - The gate, the size and the build states also need a case for each type they run after, which says what it is about. Without it the first such event fails the tick.
+2. **Once it runs, the system says what it needn't look at.** An event it doesn't know has it look at everything, which costs time and no answer. [`scope.go`](../internal/projection/prproj/scope.go) has these of the pull request module:
+   - **the checks gate**: a report reaches the pull requests whose head is its commit, a review or a new base its own, and a push those it is the head of. Those it is the base of can only have fallen behind, unless their commits must be signed;
+   - **a pull request's commits and files**: nothing where the head and the merge base stay;
+   - **the counts of comments and reviews**: those of the event's issue;
+   - **the latest push**: the refs that were written, which triggers on their tables note (`touched_refs`), and **a repository's size** the blobs it has (`repo_blobs`).
+
+`TestNarrowSystemsMissNothing` holds both. A second projection beside the first runs every system after every event and skips nothing (`Module.everywhere`), and the two are compared after every event of the stories, which have every type, of the merge queues' tests and of random worlds. So it finds a wrong `no` in the table too, wherever one of them has the event. A system that skips something new goes by `everywhere` too, and its tables into that test's list.
+
 ### updatedAt bump rules
 
 Each module has one table from event type to what the event bumps, made of its [features](#features)' rules (`BumpRules` in its `bump.go`, which also has the system and what rules are written with: [orgproj](../internal/projection/orgproj/bump.go), [prproj](../internal/projection/prproj/bump.go)), and its `updated_at` system does nothing but apply it. Every event type the module owns has an entry, including the ones that bump nothing, so a rule is never left out by accident. An entry is a `projection.BumpRule` (what it bumps in words, its status: known, captured, observed or believed, the doc row it comes from, and whether GitHub delays it) plus the rows it names, worked out after the event is applied (a renamed label by its new name, a merge's base branch from the table). The apply functions set `updated_at` only when they create a row, so no other code bumps it, with one exception: an approval a push makes stale takes the push's time (captured), set by the pull request module's `reviews` system, which is what decides which approvals those are.
@@ -173,7 +201,7 @@ The organisation module owns them: they are columns of `repos`, which it creates
 - **Settings are JSON columns**: `orgs.settings` holds `orgdomain.Settings` and `repos.settings` `orgdomain.RepoSettings`, each written whole at creation with GitHub's defaults and changed by `org_setting_changed` and `repo_settings_changed` (`changeJSON`, which sets only the fields an event names). A read decodes them and applies `RepoSettings.Effective` (the organisation's fork and sign-off settings). A column per setting would have been forty columns that nothing queries by. `repos.network_id` is the fork network (a new repository's event sequence, a fork's source's), for `network_count`. A new repository's default branch is the organisation's `default_repository_branch` when the event names none.
 - **`repos.size` is written by the pull request module** (its `repo_size` system), for the same reason as `open_issues`: the content it is derived from is in the pull request module's git tables. It is recomputed for the repository's fork network after an event that can add commits. `projection.Spec.Sum` gives a listing's sum over the whole listing beside its total (`Paged.Sum`, for `totalDiskUsage`).
 - **`repos.open_issues` is a column of the organisation's table written by the pull request module** (its `counts` system): GitHub's `open_issues` counts open pull requests, REST serves it, and a cross-module read in the REST layer would have been more wiring than one derived column. It is zero without the module.
-- **Brute-force systems over incremental ones.** AGENTS.md allows it at test scale, and it makes "the projection is a pure function of the events" easy to test. Incremental maintenance is a [backlog idea](../tasks/backlog/incremental-permissions.md).
+- **Brute-force systems over incremental ones**, but where a real repository's size showed one ([systems that look narrowly](#systems-that-look-narrowly)). AGENTS.md allows it at test scale, and it makes "the projection is a pure function of the events" easy to test. Incremental maintenance is a [backlog idea](../tasks/backlog/incremental-permissions.md).
 - **Believed rules in the projection** are labelled `believed:` like the log's: an auto-initialised repository is non-empty and pushed at creation, the repository feature defaults, `filled_seats`, and the bump rules.
 - **A pull request's head repository is a nullable reference**: `pulls.head_repo_id` is its own repository or a fork, `ON DELETE SET NULL`, so deleting a fork keeps its pull requests (as captured) with their head SHA, and `head_owner_id` keeps the head's owner for REST's `head.label` and `head.user` and GraphQL's `headRepositoryOwner`. A fork copies its source's emptiness, `pushed_at` (captured) and branches, and a fork's head commits are copied into the base's `git_commits` when the pull request opens, reopens and on each push to that branch.
 - **Projection errors are fatal** (the log's rule). A bad apply is a bug in the twin, not a rejected cause, so the log is rebuilt rather than carried on.

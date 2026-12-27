@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -74,7 +75,7 @@ func (d *Domain) agent(r AgentRef) (*agent, error) {
 	if a := d.agents[AgentActor(r.Organization, r.Agent)]; a != nil {
 		return a, nil
 	}
-	return nil, fmt.Errorf("%w: %s has no agent %q that is connected", eventlog.ErrReference, r.Organization, r.Agent)
+	return nil, missing(NoAgent, "%s has no agent %q that is connected", r.Organization, r.Agent)
 }
 
 // busy says whether the agent has a job, which goes with its pipeline.
@@ -270,7 +271,7 @@ func (p AgentStopping) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	if a.stopping {
-		return fmt.Errorf("%w: agent %q is stopping", eventlog.ErrInvalid, p.Agent)
+		return why(AgentLeaving, fmt.Sprintf("agent %q is stopping", p.Agent))
 	}
 	return nil
 }
@@ -303,16 +304,21 @@ func (p AgentPaused) check(d *Domain, ev eventlog.Event) error {
 	if err := d.org.RequireAdministrator(ev, p.Organization); err != nil {
 		return err //nolint:wrapcheck // it says what it is
 	}
+	const field = "timeout_in_minutes"
+	switch t := p.TimeoutInMinutes; {
+	case t != nil && *t > MaxPause:
+		return refusal.Because(refusal.Reason{Field: field, Words: fmt.Sprintf("must be less than or equal to %d", MaxPause)})
+	case t != nil && *t < 1:
+		return refusal.Because(refusal.Own(field, "no page says what a pause of no time is"))
+	}
 	a, err := d.agent(p.AgentRef)
 	switch {
 	case err != nil:
 		return err
 	case a.stopping:
-		return fmt.Errorf("%w: agent %q is stopping", eventlog.ErrInvalid, p.Agent)
+		return why(AgentLeaving, fmt.Sprintf("agent %q is stopping", p.Agent))
 	case ev.At.Before(a.pausedUntil):
-		return fmt.Errorf("%w: agent %q is already paused", eventlog.ErrInvalid, p.Agent)
-	case p.TimeoutInMinutes != nil && (*p.TimeoutInMinutes < 1 || *p.TimeoutInMinutes > MaxPause):
-		return fmt.Errorf("%w: a pause is 1 to %d minutes", eventlog.ErrInvalid, MaxPause)
+		return why(AgentHeld, fmt.Sprintf("agent %q is already paused", p.Agent))
 	}
 	return nil
 }
@@ -343,7 +349,7 @@ func (p AgentResumed) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	if !ev.At.Before(a.pausedUntil) {
-		return fmt.Errorf("%w: agent %q isn't paused", eventlog.ErrInvalid, p.Agent)
+		return why(AgentNotPaused, fmt.Sprintf("agent %q isn't paused", p.Agent))
 	}
 	return nil
 }

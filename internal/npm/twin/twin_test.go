@@ -13,6 +13,7 @@ import (
 	"github.com/jay-aye-see-kay/digital-twins/internal/clock"
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/control/controltest"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/story"
@@ -73,7 +74,14 @@ func everyEvent(t *testing.T) []byte {
 		Publish("dan", npmpack.Package{Name: "@dans/web", Version: "1.0.0"}).
 		Publish("bob", npmpack.Package{Name: "@acme/web", Version: "1.0.0"}, story.Public)
 	acme.Team("last", "bob").Access("last", "@acme/web", orgdomain.ReadOnly)
-	w.Do("alice", orgdomain.TeamAccessRemoved{Org: "acme", Team: "last", Package: "@acme/web"})
+	w.Do("alice", orgdomain.TeamAccessRemoved{Org: "acme", Team: "last", Package: "@acme/web"}).
+		Do(eventlog.HarnessActor, countdomain.ConsistencySet{DownloadsDelay: new(int64(3600))}).
+		Do(eventlog.HarnessActor, countdomain.DownloadsCounted{
+			Package: "@dans/web", From: "2026-01-01", Days: []int64{0, 12, 7}, Versions: countdomain.Shares{"1.0.0": 9, "1.0.0-rc.1": 1},
+		}).
+		Downloads("@acme/web", "2026-01-01", 400, story.Daily(1200).Weekends(0.3).Growing(1.5).Noise(1)).
+		Do(orgdomain.Anonymous, countdomain.TarballDownloaded{Package: "@acme/web", Version: "1.0.0"}).
+		Do("dan", countdomain.TarballDownloaded{Package: "@acme/web", Version: "1.0.0"})
 	w.Tag("dan", "@dans/web", "old", "1.0.0-rc.1").Tag("dan", "@dans/web", "old", "1.0.0").Untag("dan", "@dans/web", "next").
 		Deprecate("dan", "@dans/web", "<&> é", "1.0.0", "1.0.0-rc.1").Deprecate("dan", "@dans/web", "", "1.0.0")
 	seed, err := w.JSONL()
@@ -166,8 +174,8 @@ func TestRebuildIsTheSame(t *testing.T) {
 	}
 }
 
-// TestASavedLogLoads is the property over npm's people, teams and tokens.
-func TestASavedLogLoads(t *testing.T) { //nolint:funlen // one list of events
+// TestASavedLogLoads is the property over npm's people, teams, tokens, packages and downloads.
+func TestASavedLogLoads(t *testing.T) { //nolint:funlen // a case for each event
 	t.Parallel()
 	w := story.New(newYear()).User("alice", "alice@acme.test").User("bob", "bob@acme.test")
 	w.Org("acme", "alice")
@@ -191,13 +199,21 @@ func TestASavedLogLoads(t *testing.T) { //nolint:funlen // one list of events
 			role := []orgdomain.Role{orgdomain.Owner, orgdomain.Admin, orgdomain.Developer}[r.IntN(3)]
 			name := []string{"@acme/web", "web"}[r.IntN(2)]
 			version := "1.0." + strconv.Itoa(r.IntN(3))
-			switch r.IntN(19) {
+			switch r.IntN(23) {
 			case 16:
 				return who, pkgdomain.DistTagSet{Package: name, Tag: []string{"next", "latest"}[r.IntN(2)], Version: version}
 			case 17:
 				return who, pkgdomain.DistTagRemoved{Package: name, Tag: "next"}
 			case 18:
 				return who, pkgdomain.VersionsDeprecated{Package: name, Versions: map[string]string{version: []string{"", "old", "<&>"}[r.IntN(3)]}}
+			case 19, 20:
+				return []string{who, orgdomain.Anonymous, "carol"}[r.IntN(3)], countdomain.TarballDownloaded{Package: "@acme/web", Version: "1.0." + strconv.Itoa(r.IntN(3))}
+			case 21:
+				return eventlog.HarnessActor, countdomain.DownloadsCounted{
+					Package: "@acme/web", From: "2026-01-01", Days: []int64{int64(r.IntN(9)), 5}, Versions: countdomain.Shares{"1.0.0": 2, "1.0." + strconv.Itoa(r.IntN(3)): 1},
+				}
+			case 22:
+				return eventlog.HarnessActor, countdomain.ConsistencySet{DownloadsDelay: new(int64(r.IntN(3) * 3600))}
 			case 12, 13, 14:
 				p := npmpack.Package{Name: []string{"@acme/web", "@carol/web", "web", "w-e-b"}[r.IntN(4)], Version: "1.0." + strconv.Itoa(r.IntN(3))}
 				packed, err := p.Pack("http://x.test")

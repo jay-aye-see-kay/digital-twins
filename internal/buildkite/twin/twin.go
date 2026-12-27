@@ -172,6 +172,11 @@ func (w Writer) Append(user string, p eventlog.Payload) (eventlog.Event, error) 
 	return ev, err //nolint:wrapcheck // it names the event
 }
 
+// Judge is what Append would say now, and records nothing.
+func (w Writer) Judge(user string, p eventlog.Payload) error {
+	return w.t.held.Judge(eventlog.Draft{Actor: user, Payload: p}) //nolint:wrapcheck // as above
+}
+
 // Answer serves one request of an API, whose answer to a write is of what the write came
 // to: a runner rule that has a new job start at once does so after the answer, which has
 // the job scheduled. Only use it inside Exclusive.

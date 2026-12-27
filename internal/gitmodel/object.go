@@ -120,6 +120,8 @@ type Commit struct {
 	// rawObjects are the trees and blobs a commit from an object names, as
 	// they were stored (a tree may hold an empty subtree, which Files can't).
 	rawObjects []Object
+	// line is where the commit is in its history (Store.lineOf), nil until that is known.
+	line *line
 }
 
 // FromObject reports whether the commit was made from a commit object's

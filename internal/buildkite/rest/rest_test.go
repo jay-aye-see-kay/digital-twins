@@ -64,13 +64,13 @@ func everything(t *testing.T) http.Handler {
 	return h
 }
 
-func ask(t *testing.T, h http.Handler, method, path string) (int, refusal) {
+func ask(t *testing.T, h http.Handler, method, path string) (int, problemBody) {
 	t.Helper()
 	w := httptest.NewRecorder()
 	r := httptest.NewRequestWithContext(t.Context(), method, path, nil)
 	r.Header.Set("Authorization", "Bearer all")
 	h.ServeHTTP(w, r)
-	var body refusal
+	var body problemBody
 	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
 		t.Fatalf("%s %s: %v in %q", method, path, err, w.Body)
 	}

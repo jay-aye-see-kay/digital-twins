@@ -197,10 +197,10 @@ func (p ArtifactDeleted) check(d *Domain, ev eventlog.Event) error {
 		return fmt.Errorf("%w: which artifact of job %d isn't said", eventlog.ErrInvalid, *p.Job)
 	}
 	if *p.Artifact < 0 || *p.Artifact >= len(j.artifacts) {
-		return fmt.Errorf("%w: job %d has no artifact %d", eventlog.ErrReference, *p.Job, *p.Artifact)
+		return missing(NoArtifact, "job %d has no artifact %d", *p.Job, *p.Artifact)
 	}
 	if j.artifacts[*p.Artifact].deleted {
-		return fmt.Errorf("%w: artifact %d of job %d is deleted", eventlog.ErrInvalid, *p.Artifact, *p.Job)
+		return why(NoArtifact, fmt.Sprintf("artifact %d of job %d is deleted", *p.Artifact, *p.Job))
 	}
 	return nil
 }

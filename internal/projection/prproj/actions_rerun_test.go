@@ -308,7 +308,7 @@ func TestRerunsAgree(t *testing.T) {
 			}
 			repo := repoID(t, tw, "acme/api")
 			suite := mustSuite(t, reads, "bob", repo, run.SuiteID())
-			status, conclusion := info.Plan.State(info.Jobs, info.Stop)
+			status, conclusion := info.Plan.State(info.Jobs, info.Stop, info.Waits)
 			state, err := reads.WorkflowRunState(t.Context(), run.SuiteID())
 			if err != nil || suite.Status != status || suite.Conclusion != conclusion || state.Status != status || suite.WorkflowRun.RunAttempt != info.Attempt {
 				t.Errorf("seed %d, event %d (%s): the domain has attempt %d %s %q, the API %d %s %q, webhooks %s (%v)", seed, ev.Seq, ev.Type(),
@@ -363,7 +363,7 @@ func TestConditionsKept(t *testing.T) {
 			return
 		}
 		suite := mustSuite(t, r, "bob", repoID(t, tw, "acme/api"), run.SuiteID())
-		if status, conclusion := info.Plan.State(info.Jobs, info.Stop); suite.Status != status || suite.Conclusion != conclusion {
+		if status, conclusion := info.Plan.State(info.Jobs, info.Stop, info.Waits); suite.Status != status || suite.Conclusion != conclusion {
 			t.Errorf("event %d (%s): %s %q, and the domain has %s %q", ev.Seq, ev.Type(), suite.Status, suite.Conclusion, status, conclusion)
 		}
 	})
@@ -386,7 +386,7 @@ func randomStep(t *testing.T, w *story.World, run *story.WorkflowRunRef, jobs []
 	tw := newTwin(t)
 	tw.replay(mustEvents(t, w), nil)
 	info := tw.pr.CheckSuites("acme/api")[run.SuiteID()]
-	status, conclusion := info.Plan.State(info.Jobs, info.Stop)
+	status, conclusion := info.Plan.State(info.Jobs, info.Stop, info.Waits)
 	if status == prdomain.CheckCompleted {
 		if conclusion != prdomain.ConclusionSuccess && r.IntN(2) == 0 {
 			run.RerunFailed("alice")

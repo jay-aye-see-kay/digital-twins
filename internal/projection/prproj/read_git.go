@@ -2,7 +2,10 @@ package prproj
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -78,18 +81,10 @@ func (r *Reader) GitSnapshot(ctx context.Context, v Viewer, fullName string) (Gi
 	if len(snap.PullMerges) == 0 {
 		return snap, nil
 	}
-	merges, err := testMergeCommits(ctx, db, repo.ID, store)
+	shas, err := json.Marshal(slices.Sorted(maps.Values(snap.PullMerges)))
 	if err != nil {
-		return GitSnapshot{}, err
+		return GitSnapshot{}, fmt.Errorf("git snapshot: %w", err)
 	}
-	refd := map[string]bool{}
-	for _, sha := range snap.PullMerges {
-		refd[sha] = true
-	}
-	for _, c := range merges { // sorted by SHA, as store.Commits
-		if refd[c.SHA] {
-			snap.TestMerges = append(snap.TestMerges, c)
-		}
-	}
-	return snap, nil
+	snap.TestMerges, err = testMergeCommits(ctx, db, repo.ID, store, `sha IN (SELECT value FROM json_each(?2))`, string(shas)) // sorted by SHA, as store.Commits
+	return snap, err
 }

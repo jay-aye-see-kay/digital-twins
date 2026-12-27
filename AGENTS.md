@@ -136,6 +136,8 @@ Tools come from the Nix flake's dev shell (`nix develop`); mise is only the task
 
 `mise run mutants` takes about 65 minutes and most of the machine, and is never run per card. **A subagent never runs it**, not even `-only`. A card that changes what the agreement suite selects, samples or skips says so in its Outcome; the main session runs the gate every 10 to 20 cards, sooner if several such cards pile up ([the rule](docs/mutation.md#the-rule-for-cards)).
 
+`check` and `verify` don't run a test package again that has passed with the same code, files and environment, in any checkout on the machine: `scripts/test.sh -why` says what would run, and `SUITE_FRESH=1` runs it all ([what is in the key](docs/tools-and-shipping.md#tests-that-passed-arent-run-again)). A test that starts a process names what of the checkout it reads.
+
 Codegen and cold builds take minutes: run long commands in the background and keep working. Don't clear the Go or golangci-lint caches unless you need a cold timing; to time a rebuild, touch one file instead.
 
 `mise run gen` skips gqlgen and ogen while their inputs are unchanged; `mise run -f gen` regenerates everything. A new input to a generator goes in its task's `sources`.

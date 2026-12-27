@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -48,7 +49,7 @@ func (p ClusterCreated) check(d *Domain) error {
 	if d.clusters[clusterName{p.Organization, p.Name}] != nil {
 		return fmt.Errorf("%w: %s's cluster %q", eventlog.ErrExists, p.Organization, p.Name)
 	}
-	return Refused(checkColor(p.Color))
+	return refusal.Because(checkColor(p.Color)...)
 }
 
 func (p ClusterCreated) apply(d *Domain) {
@@ -59,11 +60,11 @@ func (p ClusterCreated) apply(d *Domain) {
 
 var colorPattern = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 
-func checkColor(color *string) []Refusal {
+func checkColor(color *string) []refusal.Reason {
 	if color == nil || colorPattern.MatchString(*color) {
 		return nil
 	}
-	return []Refusal{{"color", "the pages have one like #FF5733, and don't say what becomes of another", true}}
+	return []refusal.Reason{refusal.Own("color", "the pages have one like #FF5733, and don't say what becomes of another")}
 }
 
 // ClusterUpdated is a cluster being changed. Its default queue is all of it that is
@@ -121,7 +122,7 @@ func (p QueueCreated) check(d *Domain) error {
 		return err
 	}
 	_, taken := c.paused[p.Key]
-	return Refused(p.Refusals(taken))
+	return refusal.Because(p.refusals(taken)...)
 }
 
 func (p QueueCreated) apply(d *Domain) {
@@ -139,24 +140,24 @@ const (
 // (docs/buildkite.md, B66).
 var keyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
-// Refusals is why the queue can't be made: taken is whether the cluster has one of
+// refusals is why the queue can't be made: taken is whether the cluster has one of
 // its key.
-func (p QueueCreated) Refusals(taken bool) []Refusal {
-	var all []Refusal
+func (p QueueCreated) refusals(taken bool) []refusal.Reason {
+	var all []refusal.Reason
 	switch {
 	case strings.TrimSpace(p.Key) == "":
-		all = append(all, Refusal{Field: fieldKey, Words: WordsBlank})
+		all = append(all, refusal.Reason{Field: fieldKey, Words: WordsBlank})
 	case !keyPattern.MatchString(p.Key):
-		all = append(all, Refusal{Field: fieldKey, Words: "can only contain letters, numbers, hyphens, and underscores"})
+		all = append(all, refusal.Reason{Field: fieldKey, Words: "can only contain letters, numbers, hyphens, and underscores"})
 	case len(p.Key) > maxKey:
-		all = append(all, Refusal{Field: fieldKey, Words: fmt.Sprintf("is too long (maximum is %d characters)", maxKey)})
+		all = append(all, refusal.Reason{Field: fieldKey, Words: fmt.Sprintf("is too long (maximum is %d characters)", maxKey)})
 	case taken:
-		all = append(all, Refusal{Field: fieldKey, Words: WordsTaken})
+		all = append(all, refusal.Reason{Field: fieldKey, Words: WordsTaken})
 	}
 	switch p.RetryAgentAffinity {
 	case "", PreferWarmest, PreferDifferent:
 	default:
-		all = append(all, Refusal{Field: "retry_agent_affinity", Words: "is not included in the list"})
+		all = append(all, refusal.Reason{Field: "retry_agent_affinity", Words: "is not included in the list"})
 	}
 	return all
 }
@@ -186,7 +187,7 @@ func (p QueueDispatchPaused) organization() string { return p.Organization }
 func (p QueueDispatchPaused) check(d *Domain) error {
 	paused, err := d.queue(p.Organization, p.Cluster, p.Queue)
 	if err == nil && paused {
-		return fmt.Errorf("%w: queue %q is already paused", eventlog.ErrInvalid, p.Queue)
+		return refusal.Because(refusal.Reason{Kind: QueuePaused, Words: fmt.Sprintf("queue %q is already paused", p.Queue)})
 	}
 	return err
 }
@@ -208,7 +209,7 @@ func (p QueueDispatchResumed) organization() string { return p.Organization }
 func (p QueueDispatchResumed) check(d *Domain) error {
 	paused, err := d.queue(p.Organization, p.Cluster, p.Queue)
 	if err == nil && !paused {
-		return fmt.Errorf("%w: queue %q is not paused", eventlog.ErrInvalid, p.Queue)
+		return refusal.Because(refusal.Reason{Kind: QueueNotPaused, Words: fmt.Sprintf("queue %q is not paused", p.Queue)})
 	}
 	return err
 }

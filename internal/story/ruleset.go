@@ -30,7 +30,7 @@ func (r *RepoRef) DeleteRuleset(name string) *RepoRef {
 // rulesetID is the ID of the ruleset of this name after every event so far, and
 // whether there is one; ok is false once the story has failed.
 func (r *RepoRef) rulesetID(name string) (id int64, there, ok bool) {
-	pd, ok := r.w.replayed("find the rulesets of " + r.name + " in")
+	pd, ok := r.w.domain("find the rulesets of " + r.name + " in")
 	if !ok {
 		return 0, false, false
 	}

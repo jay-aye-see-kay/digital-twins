@@ -180,6 +180,19 @@ func (d *Domain) changed(ev eventlog.Event, name string) (*pkg, error) {
 	return d.packages[name], d.MayChange(ev.Actor, name)
 }
 
+// Published is when a version of a package was published, and false for none that is there.
+func (d *Domain) Published(name, version string) (time.Time, bool) {
+	p := d.packages[name]
+	if p == nil {
+		return time.Time{}, false
+	}
+	v := p.versions[version]
+	if v == nil {
+		return time.Time{}, false
+	}
+	return v.at, true
+}
+
 // permission is what a user was given of a package, whoever else may read it.
 func (d *Domain) permission(p *pkg, user string) orgdomain.Permission {
 	if p.users[user] {

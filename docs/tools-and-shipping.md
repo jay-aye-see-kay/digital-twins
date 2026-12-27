@@ -52,6 +52,7 @@ Then read what changed in the file. A machine that can't fetch `bk`'s modules sk
 Measured on 2026-12-23, on a 10-core laptop, after agents' test runs were seen to keep every core busy.
 
 - **Tests run on 2 cores a binary** (`go test -cpu 2`): `mise run t -- <packages and flags>` for a narrow run, and [`scripts/test.sh`](../scripts/test.sh) for `check`, `verify` and the release gate. With every core, the tests contend for locks under the pure-Go SQLite: the same tests of `internal/server` took 19 s and 104 CPU-seconds, against 13 s and 28 on 2. Don't run a bare `go test ./...`.
+- **What passed isn't run again**, in this checkout or another: [below](#tests-that-passed-arent-run-again).
 - **The recordings are replayed once.** `scripts/test.sh` runs `internal/fidelity` verbosely beside the other packages, on 4 cores since its replays run in parallel, and prints the report that `TestReplay` logs. That test fails on what `mise run fidelity` fails on, so neither `verify` nor the gate runs the command as well.
 - **Tests that only read share a world.** Building the base world is most of what a small test of `internal/github/rest` or `internal/github/graphql` costs, so `readBase(t)` gives the one world its package's reading tests all ask, and `newBase(t)` a world of the test's own. A test that writes, replaces the handler, or depends on what was asked before (budgets, random draws) takes `newBase`; `readBase` fails a test during which the shared world gained an event or its clock moved. In `internal/fidelity`, `replayed(scenario)` is the one replay of a recording against the twin as it is, shared the same way.
 - **Tests that write copy a world.** A world of a test's own is built from its whole seed only the first time a test binary asks for it. After that `twintest.SeededOn` starts each twin from an image of the base world its seed begins with (`twin.Image`: the saved log, and SQLite's serialisation of the projection; `twin.Config.From`): the log is loaded as ever, the projection starts as the image has it, and only the seed's events after the base's are ticked. Such a twin is the twin a load of the seed makes, row for row, and through the same writes their saved logs are the same bytes (`TestACopyIsAFreshLoad`, `TestAnImageUnderASeed`); nothing is shared, so what one test writes no other sees. The base world is 13 ms from its image against 277 ms from its seed. An image carries nothing the log caused outside the projection, so a twin with webhooks or the events feed starts from one only when the image's events leave both empty (no webhook yet, and all before the feed's window), which the base world's do; one with a blob store or a wall clock is built from its seed. An image is about a megabyte, kept for the life of the binary, and no flag of the command starts from one.
@@ -63,9 +64,39 @@ Measured on 2026-12-23, on a 10-core laptop, after agents' test runs were seen t
 - **A sound webhook payload is checked once.** `webhooktest.Checked` validates every payload a test renders, and remembers the ones with nothing wrong by name and body, so the next test to render the same bytes doesn't validate them again; `webhooktest.At` takes the server's port out of the comparison. One with something wrong fails every test that renders it.
 - **Lint leaves out the generated servers** ([`scripts/lint-packages.sh`](../scripts/lint-packages.sh)): gqlgen's `exec` and `model`, and ogen's `oas`. Their issues are dropped as generated code anyway, the compiler still checks them, and analysing them takes minutes each time they are regenerated. `verify` lints before it tests, so a lint failure stops it in under a minute.
 - **Checkouts share Go's cache.** The dev shell sets `GOFLAGS=-trimpath`, which keeps a checkout's directory out of the cache's keys, so a new git worktree doesn't compile the module again. A failing test's file names are then relative to the module, not absolute.
-- **One temporary directory per checkout.** `nix develop` gives every shell a new `TMPDIR`, which `t.TempDir` reads, so Go would never reuse a result of a package that calls it. The dev shell sets `/tmp/digital-twins-<a number from the checkout's path>` instead.
-- **A test that runs a script says what the script reads.** Go reuses a package's test result while the Go code and the files the test binary itself opened are unchanged; it sees nothing of what a child process opened. So such a test names the script and what it reads with `testinput.Files` (a directory stands for every file directly in it), and the packages the script builds or runs with `go` with `testinput.Built`.
+- **One temporary directory per checkout.** `nix develop` gives every shell a new `TMPDIR`, which `t.TempDir` reads, so Go would never reuse a result of a package that calls it (`mise run t`). The dev shell sets `/tmp/digital-twins-<a number from the checkout's path>` instead.
+- **A test that runs a script says what the script reads.** A package's result is reused while its Go code and the files the test binary itself opened are unchanged; nobody sees what a child process opened. So such a test names the script and what it reads with `testinput.Files` (a directory stands for every file directly in it), and the packages the script builds or runs with `go` with `testinput.Built`. Its package is a line of [`children.txt`](../scripts/suite/children.txt).
+- **What a large world costs** is `internal/scale`: a repository told to any number of events, with a commit, five workflow runs and their jobs for every fifty and a pull request left open for every five hundred, and the CPU time of a start, a push, a report and the reads that matter. The suite runs it at 700 events, to show that it works; `TWIN_SCALE=5000,50000 mise run t -- ./internal/scale -run TestScale -v -timeout 60m` measures. It is the process's CPU time, as the machine is shared.
 - **The race detector** isn't in `verify`. Use it with `-run` on new concurrent code; whole packages (`internal/server`, `internal/github/rest`) take 15 to 30 minutes under it.
+
+### Tests that passed aren't run again
+
+`scripts/test.sh`, which `check` and `verify` run, is the command [`scripts/suite`](../scripts/suite/main.go). It keeps each test package that passes, for every checkout of the machine's user (`~/.cache/digital-twins/tests`, for 14 days after the last use), and prints one that has passed with the same key as `ok … (cached: 2.2s, Dec 27 12:11 in card-339)`. So a branch that was verified costs its landing on main next to nothing, and a new branch runs only what it changes.
+
+Go's own cache can't do this. It keys a file that a test opens by its absolute path and the time it was written, and `TMPDIR` and `PWD` by their values (`computeTestInputsID` in cmd/go), so a package that opens a file of the module or asks for a temporary directory is run again in every worktree. `mise run t` still uses Go's.
+
+**The key** of a package has:
+
+- **Its code**: the content of every compiled package in its test binary, the standard library's and what is embedded included, by Go's build IDs, and `go.mod` and `go.sum`.
+- **Every file it opened or looked at**, by its path from the checkout's root and its content, as the `testing` package logs them. Of a directory, the names in it. Of a file outside the checkout too, but for temporary files, Go's caches and Nix's store.
+- **The programs on `PATH`**: a directory of Nix's store by its name, another by the size and time of every file in it. For the packages that use a real docker, also what its daemon answers.
+- **The environment**, which is made for the tests: only the variables listed in [`environ.go`](../scripts/suite/environ.go) reach them (`TWIN_*`, `GIT_*`, `GO*` and the like), the home directory is an empty one, and git has no settings of the user's or the system's, as on the release gate's machine. A test that needs another variable adds it there.
+- **Its flags.** A package that never asks for `-short` has one result for both. For one that does, a pass without `-short` serves `check` as well, since the flag only ever leaves things out here; a pass with it doesn't serve `verify`.
+
+A result is kept only if nothing it depends on was written to while the tests ran. Failures aren't kept.
+
+**What the key can't see**, and how each is held:
+
+| What | How it is held |
+| --- | --- |
+| Files that a process started by a test reads | `testinput` names them. Every package that starts one is in [`children.txt`](../scripts/suite/children.txt), with what it reads, and `TestChildren` fails on one that isn't. `go run ./scripts/suite -audit <packages>` runs tests one package at a time and lists the files of the checkout that something read and no key has (Linux, and nothing else may use the checkout meanwhile) |
+| Files read before the tests start, in a package's variables or `init` | None does, and `-audit` shows one that does |
+| git's own state: the commit, the index | Tests use repositories they make. What they build isn't stamped with the commit |
+| The network | Tests ask their own servers, on loopback. `bk`'s modules are fetched once, and checked against its `go.sum` |
+| The clock, the machine's load, the order of goroutines | The twins take a simulated clock ([lint](../AGENTS.md#feedback-loop) holds it). For a wall-clock test, a pass is a pass, as in Go's cache |
+| Libraries of the machine's own programs, outside Nix's store | Not held: after a system upgrade that changes a library and no program, run everything |
+
+**To run everything afresh**: `scripts/test.sh -fresh`, or `SUITE_FRESH=1 mise run verify`. The release gate does. `scripts/test.sh -why` says what would run and why, and runs nothing.
 
 ## How the twin ships
 

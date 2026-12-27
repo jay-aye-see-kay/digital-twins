@@ -98,14 +98,16 @@ func (e *env) runsInState(ctx context.Context, f WorkflowRunFilter, conds []stri
 		return nil, err
 	}
 	plans, stops := make(map[int64]prdomain.Plan, len(suites)), make(map[int64]prdomain.Stop, len(suites))
+	waits := make(map[int64]bool, len(suites))
 	if _, err := queryAll(ctx, e.db, func(rows *sql.Rows) (struct{}, error) {
 		var suite int64
 		var j prdomain.PlannedJob // as much of it as its run's state hangs on
 		var stop prdomain.Stop
-		err := scanErr(rows.Scan(&suite, &j.Key, &j.ContinueOnError, &stop))
-		plans[suite], stops[suite] = append(plans[suite], j), stop
+		var wait bool
+		err := scanErr(rows.Scan(&suite, &j.Key, &j.ContinueOnError, &stop, &wait))
+		plans[suite], stops[suite], waits[suite] = append(plans[suite], j), stop, wait
 		return struct{}{}, err
-	}, `SELECT p.suite_id, p.job_key, p.continue_on_error, wa.stop FROM workflow_plan_jobs p JOIN workflow_runs wr ON wr.suite_id = p.suite_id
+	}, `SELECT p.suite_id, p.job_key, p.continue_on_error, wa.stop, wa.waits FROM workflow_plan_jobs p JOIN workflow_runs wr ON wr.suite_id = p.suite_id
 		JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = wr.run_attempt WHERE p.suite_id IN `+inList+` ORDER BY p.suite_id, p.pos`, idList(suites)); err != nil {
 		return nil, err
 	}
@@ -114,7 +116,7 @@ func (e *env) runsInState(ctx context.Context, f WorkflowRunFilter, conds []stri
 		return nil, err
 	}
 	return slices.DeleteFunc(suites, func(id int64) bool {
-		status, conclusion := plans[id].State(runs[id].jobs, stops[id])
+		status, conclusion := plans[id].State(runs[id].jobs, stops[id], waits[id])
 		return f.Status != "" && status != f.Status || f.Conclusion != "" && conclusion != f.Conclusion
 	}), nil
 }

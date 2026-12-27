@@ -9,6 +9,8 @@ import (
 	"unicode"
 
 	"golang.org/x/text/unicode/norm"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 )
 
 const (
@@ -29,37 +31,37 @@ type Taken struct{ Names, Slugs map[string]bool }
 
 // checkSlug refuses a slug that can't be. field is what the error is about: "the error
 // appears on the pipeline's name, when the derived slug" is one of these.
-func checkSlug(field, slug string) []Refusal {
+func checkSlug(field, slug string) []refusal.Reason {
 	of := ""
 	if field == fieldName {
 		of = "gives a slug that "
 	}
 	switch {
 	case slug == "":
-		return []Refusal{{Field: field, Words: of + WordsBlank}}
+		return []refusal.Reason{{Field: field, Words: of + WordsBlank}}
 	case !slugPattern.MatchString(slug):
-		return []Refusal{{Field: field, Words: of + "can only contain alphanumeric characters or dashes and cannot begin with a dash"}}
+		return []refusal.Reason{{Field: field, Words: of + "can only contain alphanumeric characters or dashes and cannot begin with a dash"}}
 	case len(slug) > maxSlug:
-		return []Refusal{{Field: field, Words: of + fmt.Sprintf("is too long (maximum is %d characters)", maxSlug)}}
+		return []refusal.Reason{{Field: field, Words: of + fmt.Sprintf("is too long (maximum is %d characters)", maxSlug)}}
 	case slices.Contains(reservedSlugs(), slug):
-		return []Refusal{{Field: field, Words: of + "is reserved"}}
+		return []refusal.Reason{{Field: field, Words: of + "is reserved"}}
 	}
 	return nil
 }
 
 // resolveSlug is the slug of a pipeline: the one it is given, which has to be free,
 // or the one of its name, with the first of -1, -2 and so on that makes it free.
-func resolveSlug(given *string, name string, taken Taken) (string, []Refusal) {
+func resolveSlug(given *string, name string, taken Taken) (string, []refusal.Reason) {
 	if given != nil {
 		refusals := checkSlug(fieldSlug, *given)
 		if taken.Slugs[*given] {
-			refusals = append(refusals, Refusal{Field: fieldSlug, Words: WordsTaken})
+			refusals = append(refusals, refusal.Reason{Field: fieldSlug, Words: WordsTaken})
 		}
 		return *given, refusals
 	}
 	slug, unclear := deriveSlug(name)
 	if unclear != "" {
-		return "", []Refusal{{fieldName, "the page doesn't settle what slug its " + unclear + " gives: give a slug", true}}
+		return "", []refusal.Reason{refusal.Own(fieldName, "the page doesn't settle what slug its "+unclear+" gives: give a slug")}
 	}
 	free := slug
 	for n := 1; taken.Slugs[free]; n++ {

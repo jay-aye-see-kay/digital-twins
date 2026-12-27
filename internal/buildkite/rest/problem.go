@@ -63,14 +63,7 @@ type problem struct {
 
 // fail refuses the request in Buildkite's words.
 func (x *exchange) fail(status int, message string) error {
-	x.problem = problem{status, refusal{Message: message}}
-	return ErrProblem
-}
-
-// failWithCode is fail with the code that says why, which a page asks a consumer to
-// match on: "the message wording may change".
-func (x *exchange) failWithCode(status int, code, message string) error {
-	x.problem = problem{status, refusal{Message: message, Code: code}}
+	x.problem = problem{status, problemBody{Message: message}}
 	return ErrProblem
 }
 
@@ -82,7 +75,7 @@ func (x *exchange) notImplemented(what string) error {
 	if what != "" {
 		message += ": " + what
 	}
-	x.problem = problem{http.StatusNotImplemented, refusal{Message: message, Operation: x.op.id, Docs: x.op.docs}}
+	x.problem = problem{http.StatusNotImplemented, problemBody{Message: message, Operation: x.op.id, Docs: x.op.docs}}
 	return ErrProblem
 }
 
@@ -105,9 +98,9 @@ func exchangeFrom(ctx context.Context) *exchange {
 	return x
 }
 
-// refusal is the body of an error: Buildkite's has a message. The twin's own says
+// problemBody is the body of an error: Buildkite's has a message. The twin's own says
 // also which operation, and where it is documented.
-type refusal struct {
+type problemBody struct {
 	Message string `json:"message"`
 	// Errors are a 422's, by field, where the operation's page lists them.
 	Errors []fieldError `json:"errors,omitempty"`

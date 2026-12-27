@@ -77,7 +77,7 @@ func (p VersionPublished) check(d *Domain, ev eventlog.Event) error {
 		return err
 	}
 	name, _ := npmdoc.ParseName(p.Package)
-	if there := d.packages[p.Package]; there != nil && there.versions[p.Version] != nil {
+	if _, there := d.Published(p.Package, p.Version); there {
 		return fmt.Errorf("%w: %w: %s@%s", eventlog.ErrExists, ErrPublished, p.Package, p.Version)
 	}
 	if other := d.Similar(name); other != "" {

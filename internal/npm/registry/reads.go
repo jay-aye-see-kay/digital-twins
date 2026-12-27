@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/engine/origin"
+	"github.com/jay-aye-see-kay/digital-twins/internal/npm/countdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/npm/pkgdomain"
@@ -94,7 +96,8 @@ func (h *Handler) version(r *request) (answer, error) {
 	return with(openly("Cache-Control", "max-age=300", "Vary", varies), says(http.StatusOK, string(body))), nil
 }
 
-// tarball streams the file of a version, as npm does itself (O078).
+// tarball streams the file of a version, as npm does itself (O078). One that is sent whole
+// is a download, and is counted before it is sent.
 func (h *Handler) tarball(r *request) (answer, error) {
 	missing := nowhere(r.Params["package"])
 	p, refused, err := h.find(r, missing)
@@ -118,10 +121,25 @@ func (h *Handler) tarball(r *request) (answer, error) {
 	if err != nil {
 		return nil, fmt.Errorf("a tarball: %w", err)
 	}
-	return origin.Blob(store, v.Digest, openly( //nolint:wrapcheck // it says what it is
+	header := openly(
 		"Content-Type", "application/octet-stream", "Cache-Control", forAYear, "ETag", `"`+v.MD5+`"`,
 		"Last-Modified", v.Published.Format(http.TimeFormat),
-	))
+	)
+	// What it is answered with is known by answering it with no body.
+	asked, err := origin.Blob(store, v.Digest, header)
+	if err != nil {
+		return nil, err //nolint:wrapcheck // it says what it is
+	}
+	head, tried := r.Clone(r.Context()), origin.NewBuffer()
+	head.Method = http.MethodHead
+	asked(tried, head)
+	if r.Method == http.MethodGet && tried.Status == http.StatusOK {
+		who := cmp.Or(r.token.User, orgdomain.Anonymous)
+		if err := h.twin.Append(who, countdomain.TarballDownloaded{Package: p.Name, Version: v.Name}); err != nil {
+			return nil, err //nolint:wrapcheck // likewise
+		}
+	}
+	return origin.Blob(store, v.Digest, header) //nolint:wrapcheck // likewise
 }
 
 func (h *Handler) distTags(r *request) (answer, error) {

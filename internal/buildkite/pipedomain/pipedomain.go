@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/buildkite/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 )
 
@@ -52,6 +53,22 @@ var _ eventlog.Domain = (*Domain)(nil)
 // New returns a Domain with nothing in it, that asks org who there is.
 func New(org *orgdomain.Domain) *Domain {
 	return &Domain{org: org, clusters: map[clusterName]*cluster{}, pipelines: map[pipelineSlug]*pipeline{}, there: map[int]pipelineSlug{}, deleted: func(int) {}}
+}
+
+// The kinds of refusal that are rules of this domain's. What isn't a valid value is a
+// refusal.Value.
+const (
+	NoCluster       refusal.Kind = "no-cluster"
+	NoQueue         refusal.Kind = "no-queue"
+	NoPipeline      refusal.Kind = "no-pipeline"
+	QueuePaused     refusal.Kind = "queue-paused"
+	QueueNotPaused  refusal.Kind = "queue-not-paused"
+	AlreadyArchived refusal.Kind = "already-archived"
+	NotArchived     refusal.Kind = "not-archived"
+)
+
+func noCluster(organization, name string) refusal.Reason {
+	return refusal.Reason{Kind: NoCluster, Words: fmt.Sprintf("%s has no cluster %q", organization, name), As: eventlog.ErrReference}
 }
 
 // payload is an event of this domain.
@@ -108,7 +125,7 @@ func (d *Domain) OnDelete(gone func(id int)) { d.deleted = gone }
 func (d *Domain) cluster(organization, name string) (*cluster, error) {
 	c := d.clusters[clusterName{organization, name}]
 	if c == nil {
-		return nil, fmt.Errorf("%w: %s has no cluster %q", eventlog.ErrReference, organization, name)
+		return nil, refusal.Because(noCluster(organization, name))
 	}
 	return c, nil
 }
@@ -121,7 +138,7 @@ func (d *Domain) queue(organization, name, key string) (paused bool, err error) 
 	}
 	paused, ok := c.paused[key]
 	if !ok {
-		return false, fmt.Errorf("%w: %s's cluster %q has no queue %q", eventlog.ErrReference, organization, name, key)
+		return false, refusal.Because(refusal.Reason{Kind: NoQueue, Words: fmt.Sprintf("%s's cluster %q has no queue %q", organization, name, key), As: eventlog.ErrReference})
 	}
 	return paused, nil
 }
@@ -129,7 +146,7 @@ func (d *Domain) queue(organization, name, key string) (paused bool, err error) 
 func (d *Domain) pipeline(organization, slug string) (*pipeline, error) {
 	p := d.pipelines[pipelineSlug{organization, slug}]
 	if p == nil {
-		return nil, fmt.Errorf("%w: %s has no pipeline %q", eventlog.ErrReference, organization, slug)
+		return nil, refusal.Because(refusal.Reason{Kind: NoPipeline, Words: fmt.Sprintf("%s has no pipeline %q", organization, slug), As: eventlog.ErrReference})
 	}
 	return p, nil
 }
@@ -143,29 +160,4 @@ func (d *Domain) taken(organization, but string) Taken {
 		}
 	}
 	return t
-}
-
-// Refusal is why something can't be, in a form an API can answer with. The same
-// reasons refuse an event.
-type Refusal struct {
-	Field string // as REST names it: provider_settings.trigger_mode
-	Words string // after the field's name: "can't be blank"
-	// Twin says that the refusal is the twin's own: Buildkite allows it, or no page
-	// says what it does.
-	Twin bool
-}
-
-// Refused is refusals as an event's error: of what isn't valid if Buildkite refuses
-// any of it, and otherwise of what the twin doesn't model.
-func Refused(all []Refusal) error {
-	if len(all) == 0 {
-		return nil
-	}
-	first := all[0]
-	for _, r := range all {
-		if !r.Twin {
-			return fmt.Errorf("%w: %s %s", eventlog.ErrInvalid, r.Field, r.Words)
-		}
-	}
-	return fmt.Errorf("%w: %w: %s: %s", eventlog.ErrInvalid, orgdomain.ErrNotImplemented, first.Field, first.Words)
 }

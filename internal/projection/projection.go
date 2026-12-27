@@ -45,6 +45,8 @@ var (
 	ErrNoModule = errors.New("no module applies this event type")
 	// ErrDuplicateType means two modules claim one event type.
 	ErrDuplicateType = errors.New("event type claimed by two modules")
+	// ErrUndecided means that a system doesn't say whether it runs for an event type.
+	ErrUndecided = errors.New("nobody has decided whether a system runs for this event type")
 	// ErrApply means a module failed to apply an event.
 	ErrApply = errors.New("apply event")
 	// ErrSystem means a system failed.
@@ -85,6 +87,11 @@ type Module interface {
 // Brute-force recalculation from the tables is fine at test scale.
 type System struct {
 	Name string
+	// Runs says of every event type of the projection whether the system runs for it, or is
+	// nil for one that sees every event. It is for a system that costs too much to run for
+	// all, and that would leave its state wrong if one were forgotten: New refuses a type
+	// that isn't there.
+	Runs map[eventlog.Type]bool
 	Run  func(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error
 }
 
@@ -92,6 +99,7 @@ type System struct {
 // with New.
 type Projection struct {
 	modules []Module
+	systems []moduleSystem // theirs, in the order they run
 	byType  map[eventlog.Type]Module
 	db      *sql.DB
 	reads   *stmtCache // the reads' prepared statements on db (stmts.go)
@@ -107,6 +115,12 @@ type Projection struct {
 	readAt    time.Time
 	readClock string
 	again     bool // Reused
+}
+
+type moduleSystem struct {
+	System
+
+	module string
 }
 
 var _ eventlog.Observer = (*Projection)(nil)
@@ -137,6 +151,16 @@ func unopened(modules []Module) (*Projection, error) {
 				return nil, fmt.Errorf("%w: %s (%s and %s)", ErrDuplicateType, typ, other.Name(), m.Name())
 			}
 			p.byType[typ] = m
+		}
+		for _, s := range m.Systems() {
+			p.systems = append(p.systems, moduleSystem{s, m.Name()})
+		}
+	}
+	for _, s := range p.systems {
+		for _, typ := range p.EventTypes() {
+			if _, decided := s.Runs[typ]; s.Runs != nil && !decided {
+				return nil, fmt.Errorf("%w: %s.%s, %s", ErrUndecided, s.module, s.Name, typ)
+			}
 		}
 	}
 	return p, nil
@@ -197,15 +221,17 @@ func (p *Projection) createSchema(ctx context.Context, tx *sql.Tx) error {
 
 // Observe implements eventlog.Observer: one event, one tick, one transaction.
 func (p *Projection) Observe(ev eventlog.Event) error {
-	ctx := context.Background()
+	ctx := context.WithValue(context.Background(), keptKey{}, p.reads.kept)
 	tx, err := p.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("%w: begin: %w", ErrDatabase, err)
 	}
 	if err := p.tick(ctx, tx, ev); err != nil {
+		p.reads.kept.drop() // it may have rows of the tick
 		return errors.Join(err, tx.Rollback())
 	}
 	if err := tx.Commit(); err != nil {
+		p.reads.kept.drop()
 		return fmt.Errorf("%w: commit: %w", ErrDatabase, err)
 	}
 	p.applied = ev.Seq
@@ -224,11 +250,12 @@ func (p *Projection) tick(ctx context.Context, tx *sql.Tx, ev eventlog.Event) er
 	if err := m.Apply(ctx, tx, ev); err != nil {
 		return fmt.Errorf("%w: event %d (%s): %s: %w", ErrApply, ev.Seq, ev.Type(), m.Name(), err)
 	}
-	for _, mod := range p.modules {
-		for _, s := range mod.Systems() {
-			if err := s.Run(ctx, tx, ev); err != nil {
-				return fmt.Errorf("%w: event %d (%s): %s.%s: %w", ErrSystem, ev.Seq, ev.Type(), mod.Name(), s.Name, err)
-			}
+	for _, s := range p.systems {
+		if s.Runs != nil && !s.Runs[ev.Type()] {
+			continue
+		}
+		if err := s.Run(ctx, tx, ev); err != nil {
+			return fmt.Errorf("%w: event %d (%s): %s.%s: %w", ErrSystem, ev.Seq, ev.Type(), s.module, s.Name, err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE meta SET value = ? WHERE key = 'applied_seq'`, ev.Seq); err != nil {
@@ -244,19 +271,19 @@ func (p *Projection) tick(ctx context.Context, tx *sql.Tx, ev eventlog.Event) er
 // one by one: that is what the tests check.
 func (p *Projection) Rebuild(events []eventlog.Event) error {
 	ctx := context.Background()
-	fresh := &Projection{modules: p.modules, byType: p.byType, slot: p.slot}
+	fresh := &Projection{modules: p.modules, systems: p.systems, byType: p.byType, slot: p.slot}
 	db, err := p.empty(ctx)
 	if err != nil {
 		return err
 	}
-	fresh.db = db
+	fresh.db, fresh.reads = db, newStmtCache(db, p.slot)
 	for _, ev := range events {
 		if err := fresh.Observe(ev); err != nil {
 			return errors.Join(fmt.Errorf("rebuild: %w", err), db.Close())
 		}
 	}
 	old, oldReads := p.db, p.reads
-	p.db, p.reads, p.applied, p.readClock = db, newStmtCache(db, p.slot), fresh.applied, ""
+	p.db, p.reads, p.applied, p.readClock = db, fresh.reads, fresh.applied, ""
 	if err := errors.Join(oldReads.close(), old.Close()); err != nil {
 		return fmt.Errorf("%w: close old database: %w", ErrDatabase, err)
 	}

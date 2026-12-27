@@ -74,7 +74,7 @@ func TestRun(t *testing.T) {
 		{registry + "/-/whoami", `{"username":"ann"}`, http.StatusOK},
 		{registry + "/_twin/status", `"seq":2,"now":"2026-03-01T00:00:01Z"`, http.StatusOK},
 		{registry + "/_twin/events", seed, http.StatusOK},
-		{downloads + "/downloads/point/last-week/web", "not implemented: getPackageDownloads", http.StatusNotImplemented},
+		{downloads + "/downloads/point/last-week/web", `{"error":"package web not found"}`, http.StatusNotFound},
 		{downloads + "/-/whoami", "no endpoint of https://api.npmjs.org", http.StatusNotImplemented},
 	} {
 		if status, got := get(t, c.url); status != c.status || !strings.Contains(got, c.contains) {

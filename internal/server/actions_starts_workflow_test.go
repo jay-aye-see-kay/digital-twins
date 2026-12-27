@@ -314,8 +314,8 @@ func TestRunsThatArentStarted(t *testing.T) { //nolint:funlen // one repository,
 	}
 }
 
-// TestMissingRunsAreSaid: a second push to a pull request whose workflow cancels its older
-// runs, which the twin can't do yet, leaves a commit without its checks. Whoever reads those
+// TestMissingRunsAreSaid: a push that brings a pull request a workflow with an environment,
+// which the twin can't do yet, leaves a commit without its checks. Whoever reads those
 // is told what is missing: in a header over REST, in the answer's extensions over GraphQL.
 func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read each way
 	t.Parallel()
@@ -348,18 +348,18 @@ func TestMissingRunsAreSaid(t *testing.T) { //nolint:funlen // one commit, read 
 		return string(out.Extensions)
 	}
 	const rollup, state = `commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`, `...on PullRequest { mergeStateStatus }`
-	put(".github/workflows/ci.yml", "name: CI\non: pull_request\nconcurrency: {group: '${{ github.workflow }}-${{ github.ref }}', cancel-in-progress: true}\njobs: {build: {runs-on: x, steps: [{run: a}]}}\n")
+	put("first.txt", "x")
 	for _, path := range paths() {
 		says(path, "")
 	}
-	put("next.txt", "x")
+	put(".github/workflows/ci.yml", "name: CI\non: pull_request\njobs: {build: {runs-on: x, environment: prod, steps: [{run: a}]}}\n")
 	missing := ".github/workflows/ci.yml for pull_request at " + sha + "; see GET /_twin/actions"
 	for _, path := range paths() {
 		says(path, missing)
 	}
 	says("/pulls", "")
 	for _, selection := range []string{rollup, state} {
-		if got := extensions(selection); !strings.Contains(got, `"twin":{"missing_runs":[{"repo":"acme/api","path":".github/workflows/ci.yml","event":"pull_request","sha":"`+sha+`","reasons":["unplanned-concurrency: `) ||
+		if got := extensions(selection); !strings.Contains(got, `"twin":{"missing_runs":[{"repo":"acme/api","path":".github/workflows/ci.yml","event":"pull_request","sha":"`+sha+`","reasons":["jobs.build.environment: unplanned-environment: `) ||
 			!strings.Contains(got, `"see":"GET /_twin/actions"`) {
 			t.Errorf("%s: %s", selection, got)
 		}

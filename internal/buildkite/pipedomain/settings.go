@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/jay-aye-see-kay/digital-twins/internal/engine/refusal"
 )
 
 // githubPattern is a repository on github.com, as a person or an agent clones it.
@@ -21,12 +23,12 @@ func GitHubRepository(url string) (string, bool) {
 	return m[1] + "/" + m[2], true
 }
 
-func checkRepository(url string) []Refusal {
+func checkRepository(url string) []refusal.Reason {
 	if strings.TrimSpace(url) == "" {
-		return []Refusal{{Field: "repository", Words: WordsBlank}}
+		return []refusal.Reason{{Field: "repository", Words: WordsBlank}}
 	}
 	if _, ok := GitHubRepository(url); !ok {
-		return []Refusal{{"repository", "only one on github.com is modelled, such as git@github.com:acme/api.git", true}}
+		return []refusal.Reason{refusal.Own("repository", "only one on github.com is modelled, such as git@github.com:acme/api.git")}
 	}
 	return nil
 }
@@ -105,8 +107,8 @@ func flagSettings() []string {
 	}
 }
 
-func (s Settings) check() []Refusal {
-	var all []Refusal
+func (s Settings) check() []refusal.Reason {
+	var all []refusal.Reason
 	texts, flags := textSettings(), flagSettings()
 	for _, name := range slices.Sorted(maps.Keys(s)) {
 		field, value := "provider_settings."+name, s[name]
@@ -116,16 +118,16 @@ func (s Settings) check() []Refusal {
 		command := name == issueCommandWord || name == reviewCommandWord
 		switch {
 		case !isText && !slices.Contains(flags, name):
-			all = append(all, Refusal{field, "isn't among the page's settings of a pipeline on GitHub", true})
+			all = append(all, refusal.Own(field, "isn't among the page's settings of a pipeline on GitHub"))
 		case isText && !given && (value != nil || !command):
-			all = append(all, Refusal{Field: field, Words: "must be a string"})
+			all = append(all, refusal.Reason{Field: field, Words: "must be a string"})
 		case !isText && !flag:
-			all = append(all, Refusal{Field: field, Words: "must be true or false"})
+			all = append(all, refusal.Reason{Field: field, Words: "must be true or false"})
 		case values != nil && !slices.Contains(values, text):
-			all = append(all, Refusal{Field: field, Words: "is not included in the list"})
+			all = append(all, refusal.Reason{Field: field, Words: "is not included in the list"})
 		case command && len(strings.Fields(text)) > 1:
 			// "Values containing multiple words, such as /bk review, return 422"
-			all = append(all, Refusal{Field: field, Words: "must be a single word"})
+			all = append(all, refusal.Reason{Field: field, Words: "must be a single word"})
 		}
 	}
 	return all
@@ -153,17 +155,17 @@ const (
 	maxTagLength = 128
 )
 
-func checkTags(tags []string) []Refusal {
-	var all []Refusal
+func checkTags(tags []string) []refusal.Reason {
+	var all []refusal.Reason
 	if len(tags) > maxTags {
-		all = append(all, Refusal{Field: fieldTags, Words: fmt.Sprintf("is too long (maximum is %d tags)", maxTags)})
+		all = append(all, refusal.Reason{Field: fieldTags, Words: fmt.Sprintf("is too long (maximum is %d tags)", maxTags)})
 	}
 	for i, tag := range tags {
 		switch {
 		case len([]rune(tag)) > maxTagLength:
-			all = append(all, Refusal{Field: fieldTags, Words: fmt.Sprintf("has one that is too long (maximum is %d characters)", maxTagLength)})
+			all = append(all, refusal.Reason{Field: fieldTags, Words: fmt.Sprintf("has one that is too long (maximum is %d characters)", maxTagLength)})
 		case strings.TrimSpace(tag) == "" || slices.Contains(tags[:i], tag):
-			all = append(all, Refusal{fieldTags, "no page says what becomes of an empty one, or of one given twice", true})
+			all = append(all, refusal.Own(fieldTags, "no page says what becomes of an empty one, or of one given twice"))
 		}
 	}
 	return all

@@ -285,7 +285,9 @@ func TestADeprecationIsAMember(t *testing.T) {
 
 // TestRandomChangesAreKeptRight: after each of many random writes over HTTP, some of them
 // from packuments read long before, the twin that kept its pieces has what a plain model of
-// the rules has, and says the same to the byte as a twin made anew from its log.
+// the rules has, and says the same to the byte as a twin made anew from its log. Between them
+// what latest is on is downloaded, and downloads of it are told: they are counted for the
+// version it was on then, wherever it goes, and change nothing of the package.
 func TestRandomChangesAreKeptRight(t *testing.T) {
 	t.Parallel()
 	for seed := range uint64(6) {
@@ -318,7 +320,10 @@ func (p packument) sentTo(said map[string]string) (int, map[string]string) {
 
 func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 	t.Helper()
-	f := serve(t, base().Publish("bob", pack("@acme/web", "1.0.0"), story.Public), manual(t))
+	token := ci2("bob-long", "bob", "@acme")
+	token.ExpiresAt = new(newYear().AddDate(0, 0, 60))
+	f := serve(t, base().Do("bob", token).Publish("bob", pack("@acme/web", "1.0.0"), story.Public), manual(t))
+	counts := counted{}
 	versions, tags, said := []string{"1.0.0"}, map[string]string{"latest": "1.0.0"}, map[string]string{}
 	held := []packument{}
 	done := map[string]int{}
@@ -327,19 +332,19 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 		var what string
 		var got answer
 		want := 201
-		switch r.IntN(6) {
+		switch r.IntN(8) {
 		case 0:
 			what, want = "publish", 200
 			v = fmt.Sprintf("%d.0.%d", 1+r.IntN(3), step+1)
-			got, _ = f.publish("bob-ci", "@acme/web", document(t, pack("@acme/web", v), nil, func(doc map[string]any) { doc["dist-tags"] = map[string]string{tag: v} }))
+			got, _ = f.publish("bob-long", "@acme/web", document(t, pack("@acme/web", v), nil, func(doc map[string]any) { doc["dist-tags"] = map[string]string{tag: v} }))
 			versions, tags[tag] = append(versions, v), v
 		case 1:
 			what = "tag"
-			got = f.send(http.MethodPut, tagsOf("@acme/web")+"/"+tag, "Bearer bob-ci", `"`+v+`"`)
+			got = f.send(http.MethodPut, tagsOf("@acme/web")+"/"+tag, "Bearer bob-long", `"`+v+`"`)
 			tags[tag] = v
 		case 2:
 			what = "untag"
-			got = f.send(http.MethodDelete, tagsOf("@acme/web")+"/"+tag, "Bearer bob-ci", "")
+			got = f.send(http.MethodDelete, tagsOf("@acme/web")+"/"+tag, "Bearer bob-long", "")
 			if tag == "latest" {
 				want = 400
 			} else {
@@ -347,10 +352,24 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 			}
 		case 3:
 			what, want = "read", 200
-			held, got.status = append(held, f.read("bob-ci", "@acme/web")), 200
+			held, got.status = append(held, f.read("bob-long", "@acme/web")), 200
+		case 6:
+			what, want = "download", 200
+			got = f.untouched(what, func() answer { return f.download("@acme/web", "latest") })
+			counts.add(tags["latest"], f.twin.ReadClock().Now, 1)
+		case 7:
+			what, want = "told", 200
+			now, days := f.twin.ReadClock().Now, []int64{int64(r.IntN(50)), int64(r.IntN(50))}
+			got = f.untouched(what, func() answer {
+				return f.send(http.MethodPost, "/_twin/events", "", fmt.Sprintf(
+					`{"actor":"twin","type":"downloads_counted","payload":{"package":"@acme/web","from":"%s","days":[%d,%d],"versions":"%s"}}`,
+					now.Format(time.DateOnly), days[0], days[1], tags["latest"]))
+			})
+			counts.add(tags["latest"], now, days[0])
+			counts.add(tags["latest"], now.AddDate(0, 0, 1), days[1])
 		default:
 			what = "deprecate"
-			p := f.read("bob-ci", "@acme/web")
+			p := f.read("bob-long", "@acme/web")
 			if len(held) > 0 && r.IntN(3) == 0 {
 				what, p = "deprecate from an old one", held[r.IntN(len(held))]
 			}
@@ -361,7 +380,7 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 				p.say(message, some[r.IntN(len(some))])
 			}
 			want, said = p.sentTo(said)
-			got = f.sendBack("bob-ci", "@acme/web", p)
+			got = f.sendBack("bob-long", "@acme/web", p)
 		}
 		done[fmt.Sprint(what, " ", got.status)]++
 		if got.status != want {
@@ -372,18 +391,112 @@ func randomChanges(t *testing.T, r *rng.Source) { //nolint:funlen // one loop
 		if err := json.Unmarshal([]byte(f.send(http.MethodGet, tagsOf("@acme/web"), "", "").raw), &now); err != nil || !maps.Equal(now, tags) {
 			t.Fatalf("step %d, %s: %v, %v, want %v", step, what, err, now, tags)
 		}
-		if _, _, err := f.twin.AdvanceClock(time.Duration(r.IntN(3)) * time.Second); err != nil {
+		if _, _, err := f.twin.AdvanceClock([]time.Duration{0, time.Second, 2 * time.Second, 11 * time.Hour}[r.IntN(4)]); err != nil {
 			t.Fatal(err)
 		}
 		if step%5 == 4 {
+			f.lastWeek(fmt.Sprintf("step %d", step), counts)
+			f.domainHas(fmt.Sprintf("step %d", step), versions, tags, said)
 			f.asAnew(fmt.Sprintf("step %d", step))
 		}
 	}
 	t.Log(done)
 }
 
+// counted is how often each version was downloaded on each day.
+type counted map[string]map[string]int64
+
+func (c counted) add(version string, at time.Time, n int64) {
+	if c[version] == nil {
+		c[version] = map[string]int64{}
+	}
+	c[version][at.Format(time.DateOnly)] += n
+}
+
+// untouched does what may change nothing of @acme/web, its _rev and ETag among it.
+func (f *fixture) untouched(what string, do func() answer) answer {
+	f.t.Helper()
+	before := f.ask(http.MethodGet, "/@acme%2fweb")
+	got := do()
+	if after := f.ask(http.MethodGet, "/@acme%2fweb"); after.raw != before.raw || after.header.Get("ETag") != before.header.Get("ETag") {
+		f.t.Errorf("%s: the package is %.2000s, and was %.2000s", what, after.raw, before.raw)
+	}
+	return got
+}
+
+// download follows the address that a version of a package, or a tag, has.
+func (f *fixture) download(name, version string) answer {
+	f.t.Helper()
+	var v struct {
+		Dist struct {
+			Tarball string `json:"tarball"`
+		} `json:"dist"`
+	}
+	if err := json.Unmarshal([]byte(f.ask(http.MethodGet, path(name)+"/"+version).raw), &v); err != nil {
+		f.t.Fatal(err)
+	}
+	return f.via(http.DefaultClient, http.MethodGet, v.Dist.Tarball, "", "")
+}
+
+// lastWeek holds the downloads of @acme/web, by version and by day, to what they were.
+func (f *fixture) lastWeek(what string, counts counted) {
+	f.t.Helper()
+	want, days := map[string]int64{}, map[string]int64{}
+	for back := 1; back <= 7; back++ {
+		day := f.twin.ReadClock().Now.AddDate(0, 0, -back).Format(time.DateOnly)
+		for version, on := range counts {
+			days[day] += on[day]
+			if want[version] += on[day]; want[version] == 0 {
+				delete(want, version)
+			}
+		}
+	}
+	var got struct {
+		Downloads map[string]int64 `json:"downloads"`
+	}
+	raw := f.count("/versions/@acme%2fweb/last-week").raw
+	if err := json.Unmarshal([]byte(raw), &got); err != nil || !maps.Equal(got.Downloads, want) {
+		f.t.Errorf("%s, by version: %v, %s, want %v", what, err, raw, want)
+	}
+	for _, d := range f.byDay("last-week", "@acme/web").Downloads {
+		if d.Downloads != days[d.Day] {
+			f.t.Errorf("%s, on %s: %d, want %d", what, d.Day, d.Downloads, days[d.Day])
+		}
+	}
+}
+
+// domainHas holds what the log goes by to the same: to say of the package what it says
+// already is refused, as it changes nothing.
+func (f *fixture) domainHas(what string, versions []string, tags, said map[string]string) {
+	f.t.Helper()
+	all := map[string]string{}
+	for _, v := range versions {
+		all[v] = said[v]
+	}
+	same := []any{map[string]any{"type": pkgdomain.TypeVersionsDeprecated, "payload": pkgdomain.VersionsDeprecated{Package: "@acme/web", Versions: all}}}
+	for tag, version := range tags {
+		same = append(same, map[string]any{"type": pkgdomain.TypeDistTagSet, "payload": pkgdomain.DistTagSet{Package: "@acme/web", Tag: tag, Version: version}})
+	}
+	for _, tag := range []string{"next", "lts"} {
+		if tags[tag] == "" {
+			same = append(same, map[string]any{"type": pkgdomain.TypeDistTagRemoved, "payload": pkgdomain.DistTagRemoved{Package: "@acme/web", Tag: tag}})
+		}
+	}
+	for _, event := range same {
+		raw, err := json.Marshal(event)
+		if err != nil {
+			f.t.Fatal(err)
+		}
+		f.none(what, func() {
+			if got := f.send(http.MethodPost, "/_twin/events", "", strings.Replace(string(raw), "{", `{"actor":"bob",`, 1)); got.status < 400 || !strings.Contains(got.raw, pkgdomain.ErrUnchanged.Error()) {
+				f.t.Errorf("%s: %s is %d %s", what, raw, got.status, got.raw)
+			}
+		})
+	}
+}
+
 // asAnew holds each form of the package, and one version of it, against what a twin made
-// from the log says.
+// from the log says, and its downloads.
 func (f *fixture) asAnew(what string) {
 	f.t.Helper()
 	var saved bytes.Buffer
@@ -400,6 +513,11 @@ func (f *fixture) asAnew(what string) {
 		}
 		if a, b := ask(f), ask(fresh); a != b || a == "" {
 			f.t.Errorf("%s, %s: kept\n%.2000s\nand made anew\n%.2000s", what, c[0], a, b)
+		}
+	}
+	for _, path := range []string{"/versions/@acme%2fweb/last-week", "/downloads/range/last-month/@acme/web"} {
+		if a, b := f.count(path).raw, fresh.count(path).raw; a != b {
+			f.t.Errorf("%s, %s: %s, and made anew %s", what, path, a, b)
 		}
 	}
 }

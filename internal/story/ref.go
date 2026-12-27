@@ -3,7 +3,6 @@ package story
 import (
 	"fmt"
 
-	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 )
 
@@ -39,10 +38,10 @@ func (r *RepoRef) DeleteRef(full string) *RepoRef {
 	return r
 }
 
-// refSHA is where a ref points after every event so far, from a domain
-// replaying the story's log; it fails the story for a ref that isn't there.
+// refSHA is where a ref points after every event so far; it fails the story for a ref
+// that isn't there.
 func (w *World) refSHA(repo, ref string) (string, bool) {
-	pd, ok := w.replayed("find " + ref + " of " + repo + " in")
+	pd, ok := w.domain("find " + ref + " of " + repo + " in")
 	if !ok {
 		return "", false
 	}
@@ -53,32 +52,20 @@ func (w *World) refSHA(repo, ref string) (string, bool) {
 	return sha, ok
 }
 
-// replayed is a pull request domain with every event so far applied, for a
-// step that needs what they made; it fails the story if there is none.
-func (w *World) replayed(what string) (*prdomain.Domain, bool) {
+// domain is the story's log's own pull request domain, with every event so far applied,
+// for a step that needs what they made: to read, never to change, and it moves on with
+// the story. It fails the story if there is none.
+func (w *World) domain(what string) (*prdomain.Domain, bool) {
 	w.settle()
-	if !w.ok() {
+	log, err := w.line.Log()
+	if err != nil {
 		return nil, false
 	}
-	doms := w.factory()
-	var pd *prdomain.Domain
-	owner := map[eventlog.Type]eventlog.Domain{} // each type's domain, as the log routes it
-	for _, d := range doms {
-		if p, ok := d.(*prdomain.Domain); ok {
-			pd = p
-		}
-		for _, p := range d.Payloads() {
-			owner[p.EventType()] = d
+	for _, d := range log.Domains() {
+		if pd, ok := d.(*prdomain.Domain); ok {
+			return pd, true
 		}
 	}
-	if pd == nil {
-		w.fail(fmt.Errorf("%w: no pull request domain to %s", ErrStory, what))
-		return nil, false
-	}
-	for _, ev := range w.line.Events() {
-		if d, ok := owner[ev.Type()]; ok {
-			d.Apply(ev)
-		}
-	}
-	return pd, true
+	w.fail(fmt.Errorf("%w: no pull request domain to %s", ErrStory, what))
+	return nil, false
 }

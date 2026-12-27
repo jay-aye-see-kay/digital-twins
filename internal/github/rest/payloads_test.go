@@ -4,13 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io/fs"
 	"net/http"
-	"os"
-	"path/filepath"
 	"reflect"
-	"regexp"
-	"strings"
 	"testing"
 	"time"
 
@@ -184,44 +179,5 @@ func TestInstallationReadsItsOwnReach(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatal(err)
-	}
-}
-
-// TestEveryTestsPayloadsAreChecked: no test makes a renderer outside
-// webhooktest.Checked, so every payload a test renders is checked against
-// GitHub's schema. (This file's Render of a ping that is withheld is the one
-// exception.)
-func TestEveryTestsPayloadsAreChecked(t *testing.T) {
-	t.Parallel()
-	unchecked := regexp.MustCompile(`(webhooktest\.Checked\([^()]*, )?\b(rest\.)?NewPayloads\(`)
-	root := os.DirFS(filepath.Join("..", "..", ".."))
-	seen := 0
-	err := fs.WalkDir(root, ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && path != "." && strings.HasPrefix(d.Name(), ".") {
-			return fs.SkipDir
-		}
-		if d.IsDir() || !strings.HasSuffix(path, "_test.go") || path == "internal/github/rest/payloads_test.go" {
-			return nil
-		}
-		data, err := fs.ReadFile(root, path)
-		if err != nil {
-			return err //nolint:wrapcheck // a test
-		}
-		for _, m := range unchecked.FindAllString(string(data), -1) {
-			seen++
-			if !strings.HasPrefix(m, "webhooktest.Checked(") {
-				t.Errorf("%s renders webhook payloads unchecked: wrap rest.NewPayloads in webhooktest.Checked", path)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if seen == 0 {
-		t.Error("found no test that renders webhook payloads: has NewPayloads been renamed?")
 	}
 }

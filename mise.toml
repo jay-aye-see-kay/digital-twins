@@ -3,7 +3,8 @@
 # mise inside `nix develop` or with direnv (flake.nix, docs/tools-and-shipping.md).
 
 # Lint leaves out the generated servers (scripts/lint-packages.sh), and tests
-# run on 2 cores each (scripts/test.sh): docs/tools-and-shipping.md#how-the-checks-run.
+# run on 2 cores each, only what hasn't passed on this code before (scripts/test.sh;
+# SUITE_FRESH=1 runs all): docs/tools-and-shipping.md#how-the-checks-run.
 
 # Report only: fails on any problem, changes nothing. Use while working.
 # TWIN_GH_REQUIRED makes the gh CLI tests (cmd/github-twin/gh_test.go) and npm's

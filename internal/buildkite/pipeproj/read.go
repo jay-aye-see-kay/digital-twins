@@ -126,12 +126,6 @@ func (r *Reader) Queue(ctx context.Context, cluster int64, uuid string) (Queue, 
 	return only(r.queues(ctx, []string{ofCluster, `q.uuid = ?`}, []any{cluster, uuid}, projection.PageArgs{Size: 1}))
 }
 
-// HasQueue says whether the cluster has a queue with a key.
-func (r *Reader) HasQueue(ctx context.Context, cluster int64, key string) (bool, error) {
-	got, err := r.queues(ctx, []string{ofCluster, `q.key = ?`}, []any{cluster, key}, projection.PageArgs{Size: 1})
-	return got.Total > 0, err
-}
-
 const ofCluster = `q.cluster_id = ?`
 
 func (r *Reader) queues(ctx context.Context, where []string, args []any, page projection.PageArgs) (projection.Paged[Queue], error) {
@@ -202,16 +196,6 @@ func (r *Reader) QueueNamed(ctx context.Context, organization int64, uuid string
 	return cluster, key, nil
 }
 
-// Taken is the names and slugs of the pipelines of the organisation with a slug, but
-// for the one with an ID.
-func (r *Reader) Taken(ctx context.Context, organization string, but int64) (pipedomain.Taken, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return pipedomain.Taken{}, fmt.Errorf("names taken: %w", err)
-	}
-	return takenIn(ctx, db, organization, but)
-}
-
 func (r *Reader) pipelines(ctx context.Context, where []string, args []any, page projection.PageArgs) (projection.Paged[Pipeline], error) {
 	return list(ctx, r, projection.Spec[Pipeline]{
 		Select: `p.id, p.organization_id, p.uuid, p.slug, p.name, p.repository, p.configuration, c.uuid, p.description, p.default_branch, p.branch_configuration, p.allow_rebuilds,
@@ -280,16 +264,8 @@ func IDs(ids []int64) string {
 	return string(encoded)
 }
 
-// Buildable is what of the pipeline with an ID decides what a build of it is.
-func (r *Reader) Buildable(ctx context.Context, id int64) (pipedomain.Buildable, error) {
-	db, err := r.p.Read(ctx)
-	if err != nil {
-		return pipedomain.Buildable{}, fmt.Errorf("a pipeline to build: %w", err)
-	}
-	return Buildable(ctx, db, id)
-}
-
-// Buildable is the reader's, for a projection that applies an event.
+// Buildable is what of the pipeline with an ID decides what a build of it is, for a
+// projection that applies an event.
 func Buildable(ctx context.Context, q projection.Querier, id int64) (pipedomain.Buildable, error) {
 	var (
 		b       pipedomain.Buildable

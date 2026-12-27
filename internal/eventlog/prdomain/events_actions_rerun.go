@@ -71,9 +71,6 @@ func (p WorkflowRunRerequested) check(d *Domain, ev eventlog.Event) error {
 	case s.attempt > MaxReruns:
 		return refused(ErrWorkflowRunReruns)
 	}
-	if other, busy := d.inGroup(a.rs, s.group); busy {
-		return unmodelled("re-running workflow run %d, whose concurrency group %q has %s, which isn't over", p.Run, s.group, other)
-	}
 	jobs := cs.jobs(s)
 	again := s.plan.Rerun(jobs, p.Failed, p.place(cs))
 	if len(again) == 0 {
@@ -108,7 +105,8 @@ func (p Plan) Rerun(made RunJobs, failed bool, place int) []int {
 }
 
 // apply starts the new attempt: what of the last is run again is no job of it, and the rest
-// is copied next (checkSuite.copying). It has its own limits and hasn't been asked to stop.
+// is copied next (checkSuite.copying). It has its own limits, hasn't been asked to stop, and
+// comes into its concurrency group again.
 func (p WorkflowRunRerequested) apply(d *Domain, ev eventlog.Event) {
 	rs := d.state(p.Repo)
 	cs := rs.checks()
@@ -117,7 +115,7 @@ func (p WorkflowRunRerequested) apply(d *Domain, ev eventlog.Event) {
 	for _, place := range s.plan.Rerun(cs.jobs(s), p.Failed, p.place(cs)) {
 		delete(s.jobs, place)
 	}
-	s.attempt, s.requested, s.stop = s.attempt+1, ev.At, StopNone
+	s.attempt, s.requested, s.stop, s.waits, s.superseded = s.attempt+1, ev.At, StopNone, false, false
 	d.running = append(d.running, runningRun{rs, suite})
-	d.runChanged(rs, suite, ev.At)
+	d.runComes(rs, suite, ev.At)
 }
