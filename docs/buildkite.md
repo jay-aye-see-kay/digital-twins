@@ -4,16 +4,7 @@
 
 It is the design [card 249](../tasks/ready/249-design-buildkite-twin.md) asked for, after the exploration in [more twins](../tasks/ideas/more-twins.md). Doing it together with [GitHub Actions](actions.md) is [the CI plan](ci-plan.md), which has both designs' decisions in one list. The cards are [Buildkite cards](../tasks/backlog/buildkite-cards.md).
 
-How sure each rule is:
-
-| Label | Meaning |
-| --- | --- |
-| **[B*n*]** | Documented: a page in [Sources](#sources) says so, which also says when it was last read |
-| **O** | Observed on [public repositories](public-ci.md#buildkite-on-github) on 2026-12-26: it supports a rule, and never proves it |
-| **P** | A page read again that day ([which](public-ci.md#sources)) |
-| **believed** | From memory, or inferred from a neighbouring rule; no page read for it |
-| **(twin)** | The twin's own choice |
-| **K*n*** | An [open question](#open-questions) |
+[How sure each rule is](labels.md) is a label beside it. What was observed is of [public repositories](public-ci.md#buildkite-on-github) on 2026-12-26; the pages are in [Sources](#sources), which says when each was last read.
 
 **Nothing about Buildkite is captured.** No account was made and no API of Buildkite's was called: only public documentation was read, and what Buildkite [left on GitHub](public-ci.md#buildkite-on-github). A page that was looked for and not read is listed [as such](#not-read).
 
@@ -119,7 +110,7 @@ Or they are played by posting what an agent would report ([the events](#builds-a
 
     curl -X POST http://127.0.0.1:8081/_twin/events -d '{"actor":"twin","type":"job_finished","payload":{"organization":"acme","pipeline":"api","build":1,"job":0,"exit_status":0,"log":"--- Tests\nok\n"}}'
 
-The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `-addr` (default `127.0.0.1:8081`, so that both can run), `-seed-file`, `-clock`, `-clock-start`, `-clock-step`, `-api-url`, `-blob-dir`, `-webhook-allow` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and what was dropped. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). What a log or an artifact has over 64 KiB is in the engine's [blob store](packages.md#the-blob-store), and `/_twin/blobs` puts and lists it there. [Webhooks](#webhooks) are sent, listed and waited for at `/_twin/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
+The flags are the [GitHub twin's](server.md#running-it) of the same names, with `BUILDKITE_TWIN_` for the environment: `-addr` (default `127.0.0.1:8081`, so that both can run), `-seed-file`, `-clock` (default `wall`, [the real time](#rate-limits)), `-clock-start`, `-clock-step`, `-api-url`, `-blob-dir`, `-webhook-allow` and `-version`. `/_twin` is [the engine's](server.md#the-engine): status, events, the clock and what was dropped. One endpoint is this twin's own, `/_twin/limits` ([below](#rate-limits)). What a log or an artifact has over 64 KiB is in the engine's [blob store](packages.md#the-blob-store), and `/_twin/blobs` puts and lists it there. [Webhooks](#webhooks) are sent, listed and waited for at `/_twin/webhooks`. There are no fault rules or consistency settings yet, and their endpoints are a 404.
 
 | Package | Has |
 | --- | --- |
@@ -141,7 +132,7 @@ The flags are the [GitHub twin's](server.md#running-it) of the same names, with 
 
 ### The example world
 
-`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image, and the clock starts at its last event, on 2025-06-27 at 09:41. On a wall clock its builds are long past [their lifetime](#time), and end as they would.
+`acme`, as in [the GitHub twin's base world](base-world.md), told in [`internal/buildkite/world`](../internal/buildkite/world/world.go) with the story builder and committed as a seed, which `mise run gen` writes. It is in the container image. **The builds below are as `-clock step` or `manual` shows them**, where the clock starts at the last event, on 2025-06-27 at 09:41. On the command's own clock, the real time, the open ones are long past [their lifetime](#time), and end as they would.
 
 | Who | Token | Can |
 | --- | --- | --- |
@@ -689,7 +680,7 @@ Two counts a minute: 200 requests for an organisation, and 50 for each of its us
 - **A window is a minute of the clock**, for everybody at once (believed, K23).
 - **The counts aren't in the log**, as the GitHub twin's [budgets](rate-limits.md) aren't: they start empty with the twin.
 
-A read doesn't move a step or a manual clock, so a consumer that polls uses up its 50 and is then refused until the harness moves it. Raise the limits for such a test, as Buildkite does on request [B6]:
+**So the command's clock is the real time unless `-clock` says otherwise** (twin), where the other twins' is a step clock. A read doesn't move a step or a manual clock: a consumer that polls uses up its 50, is told to wait for the rest of a minute, and would wait for ever. On the real time it waits as it would for Buildkite, webhooks and rules go by themselves, and what a consumer dates by its own clock (a report of the last week, the age of a webhook's signature) comes out right. A test that has to replay says `-clock step` or `manual`, moves the clock itself, and raises the limits if it asks for more, as Buildkite does on request [B6]:
 
     curl -X POST http://127.0.0.1:8081/_twin/limits -d '{"organization":"acme","rest":100000,"rest_user":100000}'
 

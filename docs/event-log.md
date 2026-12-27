@@ -7,7 +7,7 @@
 ```mermaid
 flowchart LR
     seed[Seed JSONL] -->|Load| admit
-    control["/_twin endpoints, later"] -->|Append| admit
+    control["/_twin endpoints"] -->|Append| admit
     builder[Story builder] -->|Append| admit
     subgraph log [eventlog.Log]
         admit[admit: sequence, actor, type,<br/>timestamp, then Domain.Check] --> events[(events in sequence order)]
@@ -283,10 +283,8 @@ Write one when both APIs would otherwise make the same choice between causes, or
 
 ## Not yet in the log
 
-Causes from [domain.md](domain.md) left out:
+Causes from [domain.md](domain.md) left out (all that is in is in [the catalogue](events-github.md)). A repository with forks can't be deleted either (`ErrInvalid`).
 
-- **Commits pushed** are in the log, as `commits_pushed` of the pull request domain, with the content inline ([pull request events](pull-request-events.md)). `RepoCreated.AutoInit` makes the initial commit.
-- **Deleted repositories** are in the log, as `repo_deleted` (repo admin): the domain forgets the repository (its name is free again) and the projection deletes its row, with everything that references it by `ON DELETE CASCADE`. A repository with forks can't be deleted yet (`ErrInvalid`). A deleted fork's pull requests stay, with their head as last seen.
-- **Renamed and transferred repositories.** Not in v1 per domain.md.
-- **Billing managers**, `internal` visibility, teams, and installations on user accounts. All out of v1.
-- **Follows, SSH keys and social accounts** are in the log (`user_followed`, `user_unfollowed`, `ssh_key_added`, `ssh_key_removed`, `social_account_added`, `social_account_removed`, in `orgdomain/events_social.go`). GPG keys are not: they wait for signed commits.
+- **Renamed and transferred repositories.**
+- **Billing managers**, `internal` visibility, and installations on user accounts.
+- **GPG keys**, which wait for signed commits.

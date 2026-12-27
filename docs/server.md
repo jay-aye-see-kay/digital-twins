@@ -23,7 +23,7 @@
 | `-container-url`, `-npm-url` | `GITHUB_TWIN_CONTAINER_URL`, `GITHUB_TWIN_NPM_URL` | the origin each request reached | Origin that what a registry's client follows is rooted at, such as `https://ghcr.io`: the container registry's is in the `realm` of its [challenge](packages.md#signing-in) and in a [blob's redirect](packages.md#where-blobs-come-from), and in the `Location` a [push](packages.md#pushing) goes on at. Nothing follows npm's yet |
 | `-registry-tls-cert`, `-registry-tls-key` | `GITHUB_TWIN_REGISTRY_TLS_CERT`, `GITHUB_TWIN_REGISTRY_TLS_KEY` | none: plain HTTP | PEM files of the certificate and key both registries serve HTTPS with. Both or neither. The twin [never makes one](packages.md#reaching-it) |
 
-A flag beats the environment, which beats the default. Nothing reads the wall clock except `-clock wall`: the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. The binary is `github-twin` (`cmd/github-twin`), named for the service so a Buildkite twin on the same engine is `buildkite-twin` ([backlog](../tasks/backlog/buildkite-twin.md)).
+A flag beats the environment, which beats the default. Nothing reads the wall clock except `-clock wall`, which is [`buildkite-twin`'s default](buildkite.md#rate-limits): the default start is derived from the seed, never from the machine, so a run replays exactly from its seed file, flags and the requests it receives. The binary is `github-twin` (`cmd/github-twin`), named for the service, as `buildkite-twin` and `npm-twin` are.
 
 ## Pointing gh at the twin
 
@@ -166,7 +166,7 @@ A handler never writes to a client while it holds the twin. `origin.Origin` is a
 
 ### A twin's command
 
-- **`command.Seeded`** is `-seed-file`, `-clock`, `-clock-start` and `-clock-step`, read with the command's own flags. Each falls back to a variable behind the twin's prefix (`command.Env`).
+- **`command.Seeded`** is `-seed-file`, `-clock`, `-clock-start` and `-clock-step`, read with the command's own flags. A command whose clock isn't `step` by default sets `ClockMode` first; where that is `wall`, a start or a step with no `-clock` is refused, as a wall clock has neither. Each falls back to a variable behind the twin's prefix (`command.Env`).
 - **`command.Serve`** serves each origin until the command is told to stop or one of them fails. When it returns no handler is running, so the twin and its files can be closed.
 - **`Server.Grace`** is how long the requests in progress have to finish. What is left after it is cut off, and the command says so. An origin that streams has none, as a transfer can take minutes.
 - **`Server.Interrupts`** ends those requests' contexts at once, for an origin where one can wait (`/_twin/webhooks/wait`). It is on for all of GitHub's. A request whose body comes after the stop is then a 500 of the twin's; in Buildkite's twin, which has nothing that waits, it is answered.

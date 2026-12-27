@@ -6,18 +6,7 @@
 
 **What it is for** (the owner, 2026-12-26): "we're building high fidelity simulators, we do what npm does. the main use cases here is not installing a project from fake npm, it's publishing and querying package stats/history, and that sort of api use". So the consumers are backends and dashboards: publishing from CI, watching versions and dist-tags, downloads by day and by version, search, deprecations, who maintains what. A package nobody published is npm's 404. Nothing is fetched from the real registry, and there is no way to seed a project's dependencies but to publish them.
 
-How sure each rule is:
-
-| Label | Meaning |
-| --- | --- |
-| **[A]**, **[D*n*]**, **[R*n*]**, **[C]** | Documented: [npm's description of its API, a page of its documentation, its registry's repository, its client's source](#sources) |
-| **O** with a number | Observed on the public registry on 2026-12-26, in [that file](public-npm.md). It supports a rule, and never proves it. Where O and a page differ, O is what the twin does |
-| **[S]** | The source of npm's registry as it was [until 2020](#sources): what it did then, and weaker than any above |
-| **[I*n*]**, **[W*n*]** | Reported by people in the issues of npm's client, or of its website: weaker than a page or an observation, and later than S |
-| **remembered** | From memory, with no source read |
-| **believed** | Inferred from a neighbouring rule |
-| **(twin)** | The twin's own choice |
-| **Q*n*** | An [open question](#open-questions) |
+[How sure each rule is](labels.md) is a label beside it. What was observed is of the [public registry](public-npm.md) on 2026-12-26; the rest are [the sources](#sources).
 
 **Nothing is captured.** No account was made and nothing was written.
 

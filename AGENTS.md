@@ -1,18 +1,20 @@
 # AGENTS.md
 
-This repo builds **digital twins** of the services that dev-tooling pipelines read, starting with GitHub. It is a single Go module, `github.com/jay-aye-see-kay/digital-twins`.
+This repo builds **digital twins** of the services that dev-tooling pipelines read: GitHub, which came first and is the largest, Buildkite, and npm's registry. It is a single Go module, `github.com/jay-aye-see-kay/digital-twins`.
 
 A digital twin is an ambitious, high-fidelity behavioural clone of a service, very accurate for the surface its consumers use and honest ("not implemented") about everything else. It is never a "mock", "fake" or "stub": shallow canned responses are the failure mode this project exists to avoid. There is little prior art and little training data for this, so reason from first principles and from real GitHub's behaviour, not from what a typical test double looks like.
 
 ## Goal
 
-A single binary ([how it ships](docs/tools-and-shipping.md)) that finds its runtime dependencies, such as `git`, on the machine and degrades without them, that consumers can point at instead of `api.github.com`, and can't tell the difference for what's in scope, with time, data and faults under the test's control. We judge the twin by its **fidelity score against real GitHub**, not by reading its code.
+A single binary for each service, `github-twin`, `buildkite-twin` and `npm-twin` ([how they ship](docs/tools-and-shipping.md)), that finds its runtime dependencies, such as `git`, on the machine and degrades without them, that consumers can point at instead of the real one, such as `api.github.com`, and can't tell the difference for what's in scope, with time, data and faults under the test's control. We judge a twin by its **fidelity score against the real service**, not by reading its code. Only GitHub's has recordings to be scored on; what the others rest on, [each rule says](docs/labels.md).
 
-The twin is scoped by **GitHub domains**, not by any consumer's calls. A domain in scope is modelled from GitHub's own specs and docs and served over **both GraphQL and REST** from the one projection, because consumers can and will switch between them. No single consumer is the spec.
+The three stand on [one engine](docs/server.md#the-engine), and none imports another. Most of this file was written for GitHub's twin, and names GitHub; the rules hold for all three unless [Buildkite's](docs/buildkite.md) or [npm's](docs/npm.md) design says otherwise.
+
+GitHub's twin is scoped by **GitHub domains**, not by any consumer's calls. A domain in scope is modelled from GitHub's own specs and docs and served over **both GraphQL and REST** from the one projection, because consumers can and will switch between them. No single consumer is the spec.
 
 - Within a domain, v1 models the **core fields**. Every other field, operation and endpoint returns an explicit "not implemented" error. Never a plausible-looking `null`, empty list or default: a silent default is how a twin turns into a fake.
 - Writes are in scope, milestone by milestone ([scopes](docs/milestones-scope.md)): each domain is taken to 100% for reads and writes together, organisations first, including what each kind of viewer can see.
-- Later: Copilot data, the rest of webhooks, and a Buildkite twin on the same engine.
+- Later: Copilot data, and the rest of webhooks.
 
 Keep the door open: no decision should block a read-write twin (e.g. an agent posting PR comments for another team) or an open-source release.
 
@@ -34,7 +36,7 @@ The twin is an **event log plus a SQLite projection**, run as a **deterministic 
 - One tick per event: apply the event, then run the systems (`updatedAt` bumps, `reviewDecision`, mergeability) in the same tick. No concurrency. Brute-force recalculation is fine at test scale.
 - Every event gets a monotonically increasing **sequence number**. Order and causality always use the sequence, never timestamps. IDs come from the sequence, so ordering by ID matches GitHub's tie-break.
 - Timestamps come from the clock and may repeat, so same-second ties (common on GitHub) can be tested. Assert that timestamps never decrease as the sequence rises.
-- Clock modes: manual (the harness advances it), fixed step per write (0 for tie tests, 1 s by default), or wall clock (for agents using the twin interactively). The clock only moves forward.
+- Clock modes: manual (the harness advances it), fixed step per write (0 for tie tests, 1 s by default), or wall clock (for agents using the twin interactively, and `buildkite-twin`'s [default](docs/buildkite.md#rate-limits)). The clock only moves forward.
 - Visibility: the state is every event applied up to the clock's now. Seeded future events appear as the clock reaches them.
 - GitHub's "async" behaviour is a visibility rule, not a background job. For example, `mergeable` is computed in the tick but reads `null` until N seconds later; tests can set N to 0.
 
@@ -68,7 +70,7 @@ Don't emulate git: write real repos and serve them with real git.
 
 ## Seeding
 
-- A JSONL seed file loaded at startup, and control endpoints (`/_twin/events`, `/_twin/clock`, `/_twin/faults`, `/_twin/consistency`).
+- A JSONL seed file loaded at startup, and control endpoints (`/_twin/events`, `/_twin/clock`, `/_twin/runners`, `/_twin/faults`, `/_twin/consistency`): [how to make a world](docs/your-own-world.md).
 - Stories are written with a Go fluent builder, e.g. `w.Repo("acme/api").PR(42).By("alice").At(t0).Review(...)`, serialised to JSONL. A seeded random generator for volume comes later.
 - A small, curated base world you can talk about (2–3 repos, about 20 PRs, a few named users, fixed dates), plus small targeted stories layered on top for [boundaries](docs/base-world.md#boundary-stories).
 
@@ -87,7 +89,7 @@ No fidelity test enters the suite until it has passed against real GitHub.
 4. Group divergences by likely root cause and fix them.
 5. A consumer's own end-to-end assertions pass against both the twin and the test org.
 
-Don't edit a recording to make the twin pass. If a recording looks wrong, re-record it against GitHub or raise it with the human. When live evidence is missing, implement what GitHub's pinned specs, documentation and the model support, label those rules **believed**, document which states are unsupported, test offline and leave a concrete capture task. Never promote a local dry run into evidence. Prefer small read-only probes of existing fixtures before creating new state or requiring new viewers.
+Don't edit a recording to make the twin pass. If a recording looks wrong, re-record it against GitHub or raise it with the human. When live evidence is missing, implement what GitHub's pinned specs, documentation and the model support, label those rules **believed** ([the labels](docs/labels.md)), document which states are unsupported, test offline and leave a concrete capture task. Never promote a local dry run into evidence. Prefer small read-only probes of existing fixtures before creating new state or requiring new viewers.
 
 Evaluate the original request as well as individual values: a reduced GraphQL retry is diagnostic, not a working client. Review changes to the [unsupported request baseline](docs/fidelity.md#whole-requests-and-regressions). For each domain add ordinary client workflow tests, independent of the replay harness. Machine-followable API links and downloads should work within the configured simulation; test redirects with outbound access forbidden. A workflow test is not a fidelity recording.
 
@@ -121,7 +123,7 @@ Use deterministic simulation testing (DST) language; the reference points are Fo
 
 ## Tasks
 
-Work is tracked as cards in `tasks/`: `ready/` (numbered, in order), `done/`, and `backlog/` (unnumbered ideas). When asked to grab the next task, follow [the tasks README](tasks/README.md).
+Work is tracked as cards in `tasks/`: `ready/` (numbered, in order), `done/`, `backlog/` (unnumbered ideas) and `ideas/` (explorations). When asked to grab the next task, follow [the tasks README](tasks/README.md).
 
 The work goes through the domain [milestones](tasks/milestones.md), toward 100% fidelity for reads and writes. Prioritise working consumer workflows across domains; a pending capture need not stall independent implementation.
 
@@ -154,7 +156,7 @@ Each fact has one home; elsewhere, link to it. Put new docs in `docs/` and link 
 
 ### Updating the docs
 
-A feature card updates **one domain doc**: the rule, how sure we are (captured, with scenario and step; or believed, with its source) and any open question. Only if it applies, also: an API doc, when REST or GraphQL does something of its own; the index, for a new doc; `tasks/milestones.md`, when a milestone's status changes (not when a card finishes).
+A feature card updates **one domain doc**: the rule, how sure we are ([captured](docs/labels.md), with scenario and step; or believed, with its source) and any open question. Only if it applies, also: an API doc, when REST or GraphQL does something of its own; the index, for a new doc; `tasks/milestones.md`, when a milestone's status changes (not when a card finishes).
 
 What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
@@ -186,6 +188,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
 **Engine**
 
+- [your-own-world](docs/your-own-world.md): seeds for each twin, for whoever uses one; the events of [github-twin](docs/events-github.md), [buildkite-twin](docs/events-buildkite.md) and [npm-twin](docs/events-npm.md), generated
 - [event-log](docs/event-log.md): add an event type or a write
 - [projection](docs/projection.md): tables, systems, add a feature
 - [pull-request-events](docs/pull-request-events.md): that domain's event types
@@ -200,6 +203,7 @@ What the card did, dates, counts and scores go in its Outcome, never in a doc.
 
 **Evidence and tests**
 
+- [labels](docs/labels.md): how sure a rule is, from captured to the twin's own choice
 - [fidelity](docs/fidelity.md): recordings, replay, scoring, declarations
 - [raw-captures](docs/raw-captures.md): real GitHub's answers
 - [public-ci](docs/public-ci.md): what public repositories show of Actions and Buildkite, observed and not captured

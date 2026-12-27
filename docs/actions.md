@@ -4,18 +4,7 @@
 
 It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the log's [follow-ups and deadlines](event-log.md#an-event-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
 
-How sure each rule is:
-
-| Label | Meaning |
-| --- | --- |
-| **D** | GitHub's pinned specs in `specs/github/` say so |
-| **believed** | Inferred, for a rule that is built, with nothing that shows it |
-| **M** | From memory of GitHub's docs or behaviour, written offline. **To be read again before a card relies on it** |
-| **I** | Inferred from a neighbouring rule |
-| **O** | Observed on [public repositories](public-ci.md#actions) on 2026-12-26: it supports a rule or refutes it, and never proves it |
-| **P** | A page of GitHub's documentation says so, [read then or since](#sources) |
-| **(twin)** | The twin's own choice |
-| **A*n*** | An [open question](#open-questions) |
+[How sure each rule is](labels.md) is a label beside it. What was observed is of [public repositories](public-ci.md#actions) on 2026-12-26, and a page was read [then or since](#sources).
 
 **Nothing about Actions is captured** from the lab. The design was written from the pinned specs and memory; what was observed and read since is in the rules that are built, and in the [open questions](#open-questions). A rule still marked M isn't built.
 

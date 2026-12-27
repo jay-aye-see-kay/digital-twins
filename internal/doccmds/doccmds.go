@@ -20,7 +20,7 @@ type Step struct {
 }
 
 // Prelude has a script print each answer on lines of its own, and end at a refusal.
-const Prelude = "set -e\ncurl() { command curl --fail-with-body \"$@\"; echo; }\n"
+const Prelude = "set -e\ncurl() { command curl -sS --fail-with-body \"$@\"; echo; }\n"
 
 // Read is the commands under a heading, up to the next of its level, that start the twin
 // of that name or are asked of it. A line that begins with one of skip isn't one of them.

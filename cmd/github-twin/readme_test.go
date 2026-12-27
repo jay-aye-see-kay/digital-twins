@@ -103,3 +103,27 @@ func TestAWorldOfYourOwn(t *testing.T) {
 		t.Errorf("the page doesn't have what a wrong line is told: %v", err)
 	}
 }
+
+// TestReleaseNote runs what docs/releases/v0.0.9.md has its reader send to a twin, each block
+// to one of the example world, but for the repair, which has tests of its own.
+func TestReleaseNote(t *testing.T) {
+	t.Parallel()
+	text, err := os.ReadFile("../../docs/releases/v0.0.9.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var printed string
+	for _, block := range strings.Split(string(text), "```sh\n")[1:] {
+		if block, _, _ = strings.Cut(block, "```"); strings.Contains(block, "localhost:8080") {
+			printed += doDocument(t, doccmds.Step{Args: []string{"-seed-file", "internal/world/base.jsonl"}, Script: block}, t.TempDir())
+		}
+	}
+	for _, want := range []string{
+		`"type":"runner_scripted"`, `"payload":{"start":false}`, `"payload":{"repo":"acme/api","start":false}`,
+		`{"seq":303,"at":"2025-06-03T10:31:22Z","actor":"alice","type":"workflow_run_requested"`, `"run":304,"conclusion":"success"}}]}`,
+	} {
+		if !strings.Contains(printed, want) {
+			t.Errorf("no %s in\n%s", want, printed)
+		}
+	}
+}
