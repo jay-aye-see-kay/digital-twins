@@ -1,6 +1,6 @@
 # GitHub Actions domain
 
-> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, over REST and in webhooks, cancelling, re-running and deleting them, turning a workflow off, the token of a job, its logs and its artifacts, and the runs that a push, a pull request and a merge group start from a repository's workflow files](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
+> How the twin models GitHub Actions, accepted by the owner on 2026-12-26 with [the CI plan](ci-plan.md). Built: [runs with their plan and jobs, over REST and in webhooks, cancelling, re-running and deleting them, turning a workflow off, concurrency groups, the token of a job, its logs and its artifacts, and the runs that a push, a pull request and a merge group start from a repository's workflow files](#what-is-built). The rest is the design. The decisions for the owner, then workflow runs and jobs as causes and derived state, who reports them, webhooks, REST and GraphQL, what a workflow file means, refusals, and the open questions.
 
 It extends [checks](domain-checks.md), where a workflow run is already a check suite of the built-in App's and a job a check run, and uses the log's [follow-ups and deadlines](event-log.md#an-event-the-twin-makes). The cards are [Actions cards](../tasks/backlog/actions-cards.md).
 
@@ -43,7 +43,9 @@ Over REST, [a run, a job and a workflow](#a-run-a-job-and-a-workflow), each by i
 
 [The reader of workflow files](#reading-a-workflow-file), and [the planner](#planning-a-run-from-a-file), which has GitHub's expressions and matrices and gives a run's jobs.
 
-Not yet: dispatches, schedules, the other events and concurrency ([the cards](../tasks/backlog/actions-cards.md)). GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
+[Concurrency groups](#concurrency) of runs and jobs, with `max-parallel`: which waits, `pending`, and which is cancelled.
+
+Not yet: dispatches, schedules and the other events ([the cards](../tasks/backlog/actions-cards.md)). GraphQL has a run as `CheckSuite.workflowRun`, and both APIs its jobs as check runs.
 
 ## Decisions to make
 
@@ -96,7 +98,7 @@ The same operations in both REST versions (D). The webhooks' own objects are the
 | REST | Operations | Where |
 | --- | --- | --- |
 | `workflows`, `workflow-runs`, `workflow-jobs` | 6, 19, 5 | 9 reads in slice 1; 8 writes in slice 2; dispatch in 3; 5 for logs in 4; 5 with environments and fork approvals; 2 for billing time refused, as GitHub is closing them down |
-| `concurrency-groups`, `artifacts` | 3, 5 | slices 3 and 4 |
+| `concurrency-groups`, `artifacts` | 3, 5 | built: [the first](#concurrency-over-rest), [the second](#artifacts) |
 | `cache`, `oidc`, `permissions`, `policies`, `secrets`, `variables` | 18, 10, 36, 10, 20, 20 | [later](#later) |
 | `self-hosted-runners`, their groups, `hosted-runners` | 26, 14, 16 | later |
 | `deployments/*` | 21 | a design of its own |
@@ -124,12 +126,12 @@ flowchart LR
 | Event | Actor | What it says |
 | --- | --- | --- |
 | `workflow_run_requested` | Who triggered it | A run of a workflow on a commit, with its plan |
-| `check_run_created` | `github-actions[bot]`, made by the twin | A job of the plan is queued, or skipped |
+| `check_run_created` | `github-actions[bot]`, made by the twin | A job of the plan is queued, `pending` or skipped, and with `concurrency` the [group](#concurrency) it comes into |
 | `check_run_updated` | `github-actions[bot]`: a runner, through the seed or `/_twin/events` | The job started, on which runner; its steps; its outcome; [its log](#logs); [what it left](#artifacts) |
-| the same | `github-actions[bot]`, made by the twin | A job is cancelled that no runner has |
+| the same | `github-actions[bot]`, made by the twin | A job is cancelled that no runner has; a pending one's turn has come (`status` `queued`, or `pending` with the `concurrency` it comes into) |
 | `workflow_run_rerequested` (`run`, and `failed` or `job`) | A user with write, or an App with `actions:write` | [A new attempt](#re-running): all jobs, those that failed, or one |
 | `check_run_created` with `copy_of` | `github-actions[bot]`, made by the twin | A job of the last attempt that isn't run again |
-| `workflow_run_cancel_requested` (`run`, `force`) | the same, or `github-actions[bot]`, made by the twin when the run is out of time | Stop it |
+| `workflow_run_cancel_requested` (`run`, `force`) | the same, or `github-actions[bot]`, made by the twin when the run is out of time, or when [another ends it](#concurrency) | Stop it |
 | `job_token_issued` (`job`, `token`) | `github-actions[bot]`: for a runner, through the seed or `/_twin` | The job is given [its token](#job-tokens) |
 | Anything a job does with it | `github-actions[bot]`, with the job in the event's `job` | As by any App |
 | `workflow_permissions_set` (`repo` or `org`, `default_workflow_permissions`, `can_approve_pull_request_reviews`) | Who administers it | What such a token [may do by default](#job-tokens) |
@@ -156,7 +158,7 @@ flowchart LR
 
 - **The plan's jobs**: `key` is the job's name in the file (P: a letter or `_`, then letters, digits, `-` and `_`); the jobs of a matrix share one. `needs` names keys. `when` is `success` unless told, or `always`, `failure` or `not_cancelled`, after the functions a job's `if:` may use (P), or `never` (twin): an `if:` that is false whatever the needs did, as a deploy job's is on a pull request. `if`, in place of it, is [any other condition](#conditions-a-plan-has-no-word-for), in GitHub's language. `continue_on_error` keeps a failure from failing the run (P). `timeout_minutes` is how long it may run, [360 unless told](#what-the-clock-does) (P). `permissions` are [its token's](#job-tokens).
 - **A matrix** is told expanded, a job for each combination, with the same `key`, `needs`, and `when` or `if`. `matrix_name` is optional, the same for each: the name they have before the matrix is expanded, as the file has it, `test (${{ matrix.os }})`. It is what a reader of the file has before it expands anything. `fail_fast`, the same for each too, is true unless told, as GitHub's is: [one that fails cancels the others](#cancelling). At most 256 jobs (P).
-- **`concurrency`**, in the request beside `jobs`, is the name of the [group](#concurrency) the run is in, if it is in one.
+- **`concurrency`**, in the request beside `jobs` and in a job, is the [group](#concurrency) that the run or the job waits for: `{"group": "ci-main", "cancel_in_progress": true}`, or with `"queue": "max"`. `max_parallel` is the same for each job of a matrix.
 - **`branch`** is a branch or tag of the repository, or the head of a pull request to it. It is the suite's `head_branch` over REST, a tag's name too (believed: the description only calls it a nullable string, and no run of a tag was looked at). GraphQL's `CheckSuite.branch` is a `Ref` that its schema calls "the name of the branch for this check suite" (D), so for a tag, which is no branch, the twin answers null (believed).
 - **The run number is derived**, one more than the workflow's last (P: it begins at 1). An event may give a higher one, to replay a recording (`run_number`).
 - **A told job** is refused unless it is the very one the twin makes, which [is that event](event-log.md#an-event-the-twin-makes). So a saved log loads the same. `check_run_created` has the job's place in the plan, from 1 (`job`): a job isn't known by its name, which two can share (O, A10).
@@ -186,7 +188,9 @@ A job may be planned without labels, as some skipped ones are listed (O): what c
 | --- | --- |
 | `completed` | Every job of the plan has completed or been skipped, so never between two jobs |
 | `queued` | A job is, whatever the others do |
-| `in_progress` | A job is, or one has ended, skipped ones aside, and the next isn't made yet |
+| `in_progress` | A job is |
+| `pending` | A job is, or the run waits for its [group](#concurrency) (A61) |
+| `in_progress` | A job has ended, skipped ones aside, and the next isn't made yet |
 | `queued` | Otherwise: no job has started |
 
 A run that has started can read `queued` again (O). The one seen had 26 jobs in progress and none queued, and read `queued` 66 seconds later in the same attempt, where the jobs of its kind that had finished took 8 to 25 minutes. So most of the 26 were very probably still running, and a queued job counts before a running one: that is inferred, as the queued job wasn't seen. A change of status, then, isn't a run starting: what announces that has to look at the attempt's first job.
@@ -220,7 +224,7 @@ Built: [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) says w
 
 | Job | After `cancel` | After `force-cancel` |
 | --- | --- | --- |
-| Queued | `cancelled` (believed: the page speaks of running jobs) | `cancelled` |
+| Queued or pending | `cancelled` (believed: the page speaks of running jobs) | `cancelled` |
 | Running | Goes on until its runner ends it, with any outcome, as it may have steps that always run (P). After 5 minutes GitHub ends it (P) as `cancelled` | `cancelled` |
 | Queued or running, with `when: always` or `failure`, or an `if` that holds even so | Goes on, as long as [the clock](#what-the-clock-does) lets it: its `if:` is asked again and still true. P for a running job, the page's example being `always()`; for `failure`, which its words don't settle, and for a queued job, believed | `cancelled` (P, D) |
 | Waiting for jobs it needs | Made once they are over (O), and then as below | The same |
@@ -239,6 +243,7 @@ Built: [`actions_plan.go`](../internal/eventlog/prdomain/actions_plan.go) says w
 **The evidence and the page don't settle which are cancelled and which skipped** (A6). The page is about jobs that run. By the rule for `needs` alone each would be `skipped`, as `success()` is false after a cancelled job, and four weren't. The three that were `skipped` have no labels, which the four have: so it may be the condition that tells them apart, as here, or that they call a reusable workflow, which has none.
 
 - **A cancelled run** is `cancelled` once over, though a job that ran always failed after the stop (O), or every job passed (believed).
+- **A run that waits for its [group](#concurrency)** is over at once, whatever its jobs' `if`s say (believed).
 - **Asking twice** is a 202 again and gives no more time (believed). `force` after `cancel` ends what is left.
 - **The answers**: 202 with `{}`, and 409 for a run that is over (D for the codes; the words believed, A16). Who can write may (P), and an App with `actions` at write (P); a reader has a 403 with the words of [a reader's other writes](domain-issues.md) (believed). An archived repository takes none.
 - **`fail-fast`**: a job of a matrix that fails, without `continue_on_error`, cancels the matrix's others, queued and running (P), in the same way: a running one has 5 minutes (believed), and no `when` or `if` keeps it (believed). One may still pass before its runner hears (O: 030). The run has failed.
@@ -252,6 +257,7 @@ Each is a [deadline](event-log.md#a-deadline): an event of the twin's at its own
 | --- | --- | --- |
 | A queued job that waits for a self-hosted runner | 24 hours after it was queued: `cancelled` | P |
 | A queued job that waits for one of GitHub's | Not by itself: only its run's limit does | Nothing says otherwise (I) |
+| A `pending` job, or a run that waits for its [group](#concurrency) | Not by itself: only its run's limit does, which has "time spent on waiting" in it. The 24 hours begin when it is queued | P for the run; the rest, believed |
 | A running job | After its `timeout_minutes`, 360 unless told: `cancelled` | P |
 |  | At most 6 hours on GitHub's runner, 5 days on a self-hosted one, which takes a longer `timeout_minutes` | P |
 | A job told to stop | 5 minutes after that: `cancelled` | P |
@@ -307,6 +313,8 @@ Built, over REST in both versions ([the page](#sources) read for it). A run that
 
 GitHub makes the copies over nine seconds or so, in no order that shows (O). The twin makes them at once, in the plan's order, before the first job it queues (twin). A copy counts for the jobs that need it, and for the run's conclusion, as the job did (believed). The attempt's other jobs are made as [any run's are](#derived-state). A copy isn't a start, so the attempt is `queued` until one of its own jobs runs.
 
+**A run with a [concurrency group](#concurrency)** comes into it again, and may wait, or cancel what is there (believed).
+
 **What each attempt has of its own**: whether it was asked to stop, [the time its jobs and it may take](#what-the-clock-does), 35 days from its own request (believed), its `updated_at` and its jobs. The first attempt reads as it did once there is a second (O).
 
 **Checks read the latest attempt.** A check run of an earlier one is in no rollup, meets no required check and isn't in `filter=latest`, from the request on, though the job that replaces it is still to come (believed). So a required check waits again if its job is run again, with [auto-merge](event-log.md#an-event-the-twin-makes) and a [merge queue](merge-queue.md#required-checks-on-a-group), and one whose job is copied holds what it held (believed). The suite reads its latest attempt (O).
@@ -342,6 +350,8 @@ Built: `workflow_run` and `workflow_job`, for an App with Actions: read, and for
 |  | `in_progress` | The report that gives it its runner. A report of more steps sends nothing | D, "started processing on a runner"; nothing for steps, as there is no action for it (I) |
 |  | `completed` | It has an outcome, `skipped` too | P, "regardless of whether the job was successful"; D has `skipped` among the conclusions |
 |  | `waiting` | Never: it waits for an environment's approval, which isn't modelled |  |
+
+- **A `pending` job sends no `workflow_job`**, and `queued` once its turn has come: no action has that status, nor has the `queued` payload's schema (D for the schema; believed, A61). Its `check_run` `created` is sent as it is made. So a runner that takes what is `queued` never takes one too soon. A run that waits is `requested` with the status `pending`, which that payload may have (D). One cancelled before its turn sends `completed`, its jobs too.
 
 - **A run's `in_progress` isn't a change of its status**, which can go [back to `queued`](#derived-state). A run none of whose jobs a runner took, all skipped or cancelled first, goes from `requested` to `completed` (believed).
 - **A skipped job sends `completed` alone** (believed, A6): no runner processes it, and it is never queued. Nothing shows the `queued` that GitHub may send. A skipped matrix is one job, and one delivery.
@@ -405,7 +415,7 @@ Built, over REST in both versions ([`service_actions_lists.go`](../internal/gith
 
 | Parameter | Keeps |
 | --- | --- |
-| `status` | A status or a conclusion (D), as the run reads at that moment: so a run that has started can be under [`queued`](#derived-state). No run of the twin's is `requested`, `waiting`, `pending`, `action_required`, `neutral`, `stale` or `timed_out`, so those lists are empty |
+| `status` | A status or a conclusion (D), as the run reads at that moment: so a run that has started can be under [`queued`](#derived-state). No run of the twin's is `requested`, `waiting`, `action_required`, `neutral`, `stale` or `timed_out`, so those lists are empty |
 | `actor` | Who triggered the first attempt, in any case (believed). An unknown login has no runs (believed) |
 | `branch` | The run's `head_branch`, a fork's too (I), or a tag, exactly |
 | `event`, `head_sha`, `check_suite_id` | Exactly. A SHA has to be whole |
@@ -698,7 +708,7 @@ The nodes come from `go-faster/yaml`, as for [Buildkite's steps](buildkite.md#ya
 
 ## Planning a run from a file
 
-`workflowplan.Of` ([`internal/github/workflowplan`](../internal/github/workflowplan/plan.go)) takes a workflow that was read and what is known of the run, and gives its title and its jobs as [a run's request](#causes) has them, or every reason it can't. It is a pure function too. [Whoever starts the run](#what-the-twin-knows-of-a-run) says what is known, and gets the name of the run's [concurrency group](#concurrency) with its jobs. What an expression can't have where it is, by the page's table, is refused first, reached or not, in every attribute the reader reads.
+`workflowplan.Of` ([`internal/github/workflowplan`](../internal/github/workflowplan/plan.go)) takes a workflow that was read and what is known of the run, and gives its title and its jobs as [a run's request](#causes) has them, or every reason it can't. It is a pure function too. [Whoever starts the run](#what-the-twin-knows-of-a-run) says what is known, and gets the [concurrency groups](#concurrency) of the run and of its jobs with them. What an expression can't have where it is, by the page's table, is refused first, reached or not, in every attribute the reader reads.
 
 **What is known** is the caller's to say: `github` by property, with the event's payload, `inputs`, and `vars`. **Two kinds of nothing are kept apart**:
 
@@ -783,7 +793,7 @@ Whose a reason is [means the same](#why-a-file-isnt-read) as for the reader's.
 | `function-unavailable` | GitHub | The same for `hashFiles` and the status functions |
 | `double-quotes` | GitHub | `"` around a text, which "will throw an error" |
 | `matrix-too-big` | GitHub | Over 256 jobs of one matrix |
-| `job-output`, `job-result` | twin | An output or a result that a name, a label, a flag or a matrix has to have before the job is over |
+| `job-output`, `job-result` | twin | An output or a result that a name, a label, a flag, a group or a matrix has to have before the job is over |
 | `runner-only` | twin | A property of `github` that is about a step or a runner's files, such as `github.workspace` |
 | `value-unknown` | twin | Anything else that the caller didn't say |
 | `expression-malformed` | twin | It isn't an expression, or a `${{` isn't closed. GitHub surely refuses it, but no page says so |
@@ -791,11 +801,11 @@ Whose a reason is [means the same](#why-a-file-isnt-read) as for the reader's.
 | `cast-unclear` | twin | A list or a map as a text, a property of what isn't known yet, a predicate of `case` that isn't true or false |
 | `json-invalid` | twin | `fromJSON` of a text that isn't JSON, an empty one too, or with a name twice but for its case |
 | `if-mixed` | twin | [Above](#expressions) |
-| `value-unusable` | twin | What an expression comes to doesn't belong there: a text for a flag, an empty label |
+| `value-unusable` | twin | What an expression comes to doesn't belong there: a text for a flag, an empty label or group, `cancel-in-progress` that is true with `queue: max` |
 | `match-unclear`, `exclude-unknown`, `matrix-empty` | twin | [Above](#a-matrix-from-a-file); an `exclude` of a name that is no variable; a matrix, or a variable of one, with nothing in it |
 | `name-unclear` | twin | [Above](#a-matrix-from-a-file) |
 | `too-much` | twin | An expression over 21,000 characters or nested over 50 deep, a text over 1 MiB, or a file that would take too long |
-| `unplanned-concurrency`, `unplanned-environment`, `unplanned-parallel`, `unplanned-group`, `unplanned-call` | twin | What a run's request has no words for yet, in a job that may run: `concurrency`, `environment`, `max-parallel`, a group of runners, a workflow it calls. `max-parallel` only if it is lower than the number of jobs |
+| `unplanned-environment`, `unplanned-group`, `unplanned-call` | twin | What a run's request has no words for yet, in a job that may run: `environment`, a group of runners, a workflow it calls |
 
 Two jobs of one name are planned, and [refused](#refusals) when the run is requested. `permissions` go into the plan of each job that may run, [for its token](#job-tokens).
 
@@ -852,9 +862,47 @@ By the pages' words and examples, which are the tests ([`filter.go`](../internal
 
 ### Concurrency
 
-A file with `concurrency` at its top level starts a run **if no other run of its group goes on**: then there is nothing to wait for, whatever the rest of it says (P, "only one workflow or job with that key runs at any given time"). Groups are the repository's, whichever the workflow, and are told apart without their case (P).
+Built, for a run (`concurrency` at the top of its file) and for a job (`jobs.<job_id>.concurrency`), in [`actions_concurrency.go`](../internal/eventlog/prdomain/actions_concurrency.go): `Arrive` says who holds a group and who has to go, and the domain and the projection both ask it.
 
-If one does, the run isn't started, and is listed by name: that it is `pending`, or cancels the other, isn't modelled. Re-running a run into a group that is taken is refused, as is a told run. A job's own `concurrency` is [refused by the planner](#why-a-file-isnt-planned). All of it is the next card.
+**A group is a line.** It is its repository's, and its name is told apart without its case; whatever names it is in it, runs of any workflow and jobs (P). What comes first **holds** it until it is over. What comes after is `pending` until it is first.
+
+| What comes says | Those that wait already | What holds the group | How sure |
+| --- | --- | --- | --- |
+| nothing more, or `queue: single` | Cancelled: "any existing pending job or workflow … will be canceled and the new queued job or workflow will take its place" | Goes on | P |
+| `cancel-in-progress: true` | The same | Is cancelled, and the new one waits until it is over | P; that it waits, believed |
+| `queue: max` | Stay, and it waits behind them. When 100 wait, it is cancelled itself | Goes on | P |
+
+- **What comes decides**, whatever those before it asked for (believed, A65). `cancel-in-progress` may be an expression (P). With `queue: max` it can't be true: GitHub refuses the file (P), and one whose expression comes to true is refused by name (`value-unusable`).
+- **When it comes.** A run, as it is requested or [run again](#re-running), before its jobs are looked at: so one all of whose jobs are skipped still cancels others (believed). A job, once what it needs is over, its `if` holds, its run has its own turn and `max-parallel` lets it. One that is skipped never comes.
+- **Order** is that of coming (P, "first-in-first-out (FIFO) order according to the time each one started waiting"). GitHub promises none: "ordering is not guaranteed" (P). Of what one event brings on, the twin's is: runs as [an event starts them](#what-a-workflow-file-starts); then what follows of each run that goes on, the one requested first first, and of its jobs by the plan (twin). So of two workflows in one group that one push starts, the first runs and the second waits, or cancels it.
+
+**A run that waits** is `pending` (P, "the queued job or workflow will be pending"). Its jobs that need nothing are there, each a check run that is `pending` (believed, A61): GitHub's page on checks has of that status that "The check run is at the front of the queue but the group-based concurrency limit has been reached", and doesn't say whether a run's own group counts. If it doesn't, such a commit has no check of the run on GitHub, and reads as if it had none. Jobs that will be skipped are made at its turn (twin).
+
+- **Nothing merges past it.** A pending check that is required holds a merge as one in progress does, and [an older run](#re-running) of the workflow doesn't count, passed or not. One that isn't required leaves the merge state `UNSTABLE`, and the rollup is `PENDING`.
+- **Its turn** queues its jobs, at the second the group is free. No runner gets one before: a report on a pending job is refused.
+- **Cancelled before its turn**, by what came after it or by a person, it is over at once, and none of its jobs runs, though its `if` is `always()` (believed).
+
+**What holds a group and is to end** ends as if somebody [had cancelled it](#cancelling), by an event of `github-actions[bot]`'s ([O](public-ci.md#actions) of runs that ended 33 to 45 seconds after the next was made; that a group did it is inferred, and the actor is the twin's). A run's queued jobs end at once, a running one when its runner says so or 5 minutes later, and one that runs `always()` goes on and keeps the group (believed, A64). Of a job that holds one, only that job ends, whatever its `if` says (believed, A64), and its run is then `cancelled` if nothing in it failed.
+
+**A job in the group that its own run holds** would wait for good. It is made, and cancelled (believed, A62: GitHub's words are remembered as "Canceling since a deadlock for concurrency group … was detected between 'top level workflow' and …"). With `cancel-in-progress` its run is cancelled too, as the page on [reusing workflows](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations) says of a called workflow with its caller's group. Two runs that each wait for the other's group wait until [their time is up](#what-the-clock-does).
+
+**The jobs of a matrix** are each in the group they name. All in one, with nothing more said, the first runs, the last waits and those between are cancelled (P, by the rule). `max-parallel` is what runs them one after another.
+
+**`max-parallel`** is how many jobs of a matrix are let at once (P). The others are there from the start, `pending`, and the plan's next is queued as one ends (twin for the order; believed for the status, A63).
+
+**Not built**: a group of either level in a workflow that a job calls, with [the call itself](#why-a-file-isnt-planned). An `environment` is no group, and is refused as before.
+
+#### Concurrency over REST
+
+The three reads of [`concurrency-groups`](https://docs.github.com/en/rest/actions/concurrency-groups), in both versions, after their descriptions alone (D; the rest believed, A66).
+
+| Operation | It has |
+| --- | --- |
+| `GET …/actions/concurrency_groups` | The groups that something is in, the one last acquired first, by `after` |
+| `GET …/actions/concurrency_groups/{name}` | What is in it, in order: the holder `in_progress`, though no runner has it yet, and the others `pending`. 404 if nothing is. `ahead_of_run` and `ahead_of_job` cut it after the one named; one that isn't in the group is a 422, and so are both |
+| `GET …/actions/runs/{id}/concurrency_groups` | Every group the run and its planned jobs name, by name, with what of the run is in it now and its `position`; by `after` and `before` |
+
+A name goes in the path escaped, `CI-refs%2Fheads%2Fmain`. The first two are refused by name while [a run is missing](#a-run-that-isnt-started) from the repository, as the lists of runs are: it may be in any group.
 
 ### What the twin knows of a run
 
@@ -881,7 +929,6 @@ For [the expressions](#planning-a-run-from-a-file) of a file that starts by itse
 | `event-unbuilt` | twin | [Another event](#other-events) |
 | `event-unclear` | twin | What the event is for GitHub isn't documented, by its open question in [webhooks](webhooks.md#open-questions) |
 | `pattern-unclear`, `rename-unclear` | twin | [Above](#filters) |
-| `unplanned-concurrency` | twin | [Its group is taken](#concurrency) |
 | `run-refused` | twin | What [the request](#refusals) refuses: two jobs of one name |
 | `runs-too-many` | GitHub | Over 500 of one event. No list is refused, as GitHub has none either |
 
@@ -915,13 +962,13 @@ By name, before anything is recorded, as elsewhere.
 
 | Case | Until |
 | --- | --- |
-| Statuses `waiting`, `requested`, `pending`; conclusions `startup_failure`, `action_required`, `neutral`, `stale` of a job | environments, concurrency, fork approvals |
+| Statuses `waiting`, `requested`; conclusions `startup_failure`, `action_required`, `neutral`, `stale` of a job | environments, fork approvals |
+| A report on a job that is `pending`, or that says one is | (twin): only its turn queues it |
 | A run without a job | A capture |
 | Two jobs of one name in a run: both are listed (O), but what the rollup and a required check make of them isn't known (A10) | A capture |
 | An event that has a matrix of several jobs skipped, when the plan gives no [`matrix_name`](#causes) | (twin) |
 | A run told of as started by what a job did with its own token | [GitHub makes none](#job-tokens), but for the dispatches |
 | A job's token approving, merging what changes a workflow, making a check run on another commit, or changing a job's | A capture (A53 to A55) |
-| A run whose [concurrency group](#concurrency) is taken, and a job's `concurrency`; `max-parallel` | their cards |
 | A run told that [the twin has started](#the-switch) | (twin) |
 | `environment`, reusable workflows, a group of runners, a matrix from another job's output | later |
 | [Outputs nobody told](#outputs-of-a-job) that an `if` reads, or an `if` that fails on what a report says | (twin); A44 |
@@ -1010,6 +1057,12 @@ By name, before anything is recorded, as elsewhere.
 | A58 | Which artifacts does a run's list have after a re-run, in what order, and may two have one name: of two jobs, of two attempts, after one was deleted? Does the name's case count? | P: they are immutable, so one name isn't used twice. gh's source takes the first of each name | Capture: a workflow whose matrix uploads one name, run again. All attempts', newest first; no, yes and yes; it does |
 | A59 | What does a download answer without a credential, to a token without `repo`, of an expired artifact and of one there isn't? How long is an expired one listed? | D: 410 for an expired one, and the operation asks for `repo`. Remembered: "You must have the actions scope to download artifacts.", "Artifact has expired" | One request without a credential, and one with a token without scopes. 401, 403, 410, 404; for good |
 | A60 | Can an artifact be a file that isn't zipped, and what are its size, digest and type then? | P: the format "must be `zip`" | A capture, with the newest `upload-artifact`. Refused by name |
+| A61 | What is there of a run that waits for its concurrency group: its jobs, `pending`, or none? What do the rollup and a required check read, is a `workflow_job` sent, and are there jobs of one that was cancelled as it waited? | P: a run is "pending", and so is a check run "at the front of the queue" whose "group-based concurrency limit has been reached". O: no run seen is `pending` | Capture. Those that need nothing, `pending`; `queued` is sent at its turn; cancelled |
+| A62 | What becomes of a job, or a called workflow, in the group its own run holds? | P: with `cancel-in-progress`, the caller is cancelled. Remembered: "a deadlock … was detected" | Capture. The job is cancelled, and with `cancel-in-progress` its run |
+| A63 | What status have the jobs that `max-parallel` holds back, and which is next? | Open | Capture. `pending`; by the plan |
+| A64 | Does a running job on `always()` keep the group of a run that is cancelled by a newer one, and is one that holds a group itself spared? | P: "the job will not get canceled", of a run that is cancelled | Capture. Yes; no |
+| A65 | A member with `queue: max` waits, and one without comes: is it cancelled? Does a re-run come into its group as a new run does? | P: "any existing pending job or workflow", of `single` | Capture. Yes to both |
+| A66 | The groups' operations: their order, the words of the 422s, which spelling a name has, `run_name`, `total_count` with `ahead_of_run`, and whether a run that holds its group with no job started is `in_progress` | D: "0 means the item holds the concurrency lease (in_progress)" | Capture. [As above](#concurrency-over-rest) |
 
 **A repository in the test org, with alpha's `workflow` scope, settles most of what is open.** No admin is needed but for webhooks, which take someone who can make one: A5 to A7, A12 and A23 to A25.
 
@@ -1028,3 +1081,4 @@ By name, before anything is recorded, as elsewhere.
 - **P**, read 2026-12-27 for [what a file starts](#what-a-workflow-file-starts): under `docs.github.com/en/actions`: `reference/workflows-and-actions/events-that-trigger-workflows` (`push`, `pull_request`, `merge_group`), `…/workflow-syntax` (`on`, its filters, "Git diff comparisons", the filter pattern cheat sheet, `concurrency`, `run-name`), `…/contexts` (`github`), `reference/limits` (runs queued); `concepts/workflows-and-actions/workflows`, `concepts/security/github_token`; `how-tos/manage-workflow-runs/skip-workflow-runs` and `…/approve-runs-from-forks`, `how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow` and `…/control-workflow-concurrency`, `how-tos/troubleshoot-workflows`; and "Managing GitHub Actions settings for a repository" (forks), "Troubleshooting required status checks", "Managing a merge queue".
 - **P**, read 2026-12-27 for [job tokens](#job-tokens), under `docs.github.com/en`: `actions/concepts/security/github_token`, `actions/tutorials/authenticate-with-github_token`, `actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow`; `actions/reference/workflows-and-actions/workflow-syntax` (`permissions`, `jobs.<job_id>.permissions`, "How permissions are calculated for a workflow job"); "Managing GitHub Actions settings for a repository" and "Disabling or limiting GitHub Actions for your organization" (the workflow permissions); `rest/actions/permissions` (the four "… default workflow permissions …"); "Rate limits for the REST API" and "Rate limits and query limits for the GraphQL API"; "Publishing and installing a package with GitHub Actions".
 - **P**, read 2026-12-27 for [artifacts](#artifacts), under `docs.github.com/en`: `rest/actions/artifacts` (all of it); `actions/concepts/workflows-and-actions/workflow-artifacts`, `actions/tutorials/store-and-share-data`, `actions/how-tos/manage-workflow-runs/download-workflow-artifacts` and `…/remove-workflow-artifacts`; "Managing GitHub Actions settings for a repository" and "Configuring the retention period for checks, workflow runs, commit statuses, artifacts, and logs in your organization". gh's source is `pkg/cmd/run/download/download.go` and `pkg/cmd/run/shared/artifacts.go` of `cli/cli` at `v2.106.0`. The page of `actions/upload-artifact` itself wasn't read.
+- **P**, read 2026-12-27 for [concurrency](#concurrency), under `docs.github.com/en`: `actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency`, `actions/concepts/workflows-and-actions/concurrency`, `actions/reference/workflows-and-actions/workflow-syntax` (`concurrency`, `jobs.<job_id>.concurrency`, `strategy.max-parallel`), `…/contexts` (where each may be used), `…/reusing-workflow-configurations` ("Limitations", for a group of the caller's), `actions/reference/limits` (the queue, a run's time); `pull-requests/reference/status-checks` ("Check statuses and conclusions"); `rest/actions/concurrency-groups`.

@@ -38,6 +38,7 @@ type WorkflowRef struct {
 	path, name string
 	actor      string
 	branch     string
+	group      *prdomain.Concurrency
 	plan       prdomain.Plan
 }
 
@@ -57,6 +58,12 @@ func (wf *WorkflowRef) By(actor string) *WorkflowRef {
 // for the branch whose tip its commit is.
 func (wf *WorkflowRef) On(branch string) *WorkflowRef {
 	wf.branch = branch
+	return wf
+}
+
+// In sets the concurrency group its runs come into from now on.
+func (wf *WorkflowRef) In(group prdomain.Concurrency) *WorkflowRef {
+	wf.group = &group
 	return wf
 }
 
@@ -119,7 +126,7 @@ func (wf *WorkflowRef) RunTitled(sha, event, title string) *WorkflowRunRef {
 		}
 	}
 	ev := wf.repo.w.emitEvent(wf.actor, prdomain.WorkflowRunRequested{
-		Repo: wf.repo.name, Path: wf.path, Name: wf.name, Event: event, SHA: sha, Branch: branch, Title: title, Jobs: wf.plan,
+		Repo: wf.repo.name, Path: wf.path, Name: wf.name, Event: event, SHA: sha, Branch: branch, Title: title, Concurrency: wf.group, Jobs: wf.plan,
 	})
 	ref := &WorkflowRunRef{wf: wf}
 	if ev.Seq != 0 {

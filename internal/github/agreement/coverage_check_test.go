@@ -10,6 +10,9 @@ var checkRESTUnmatched = []reasoned{
 	{"actions/list-repo-workflows", "GraphQL has no list of workflows; TestActionsWorkflows compares the rows with each workflow read by itself"},
 	{"actions/get-workflow-run-attempt", "GraphQL has a run in its latest attempt alone; TestActionsAttempts"},
 	{"actions/list-jobs-for-workflow-run-attempt", "GraphQL has no attempt of a job; TestActionsAttempts"},
+	{"actions/list-concurrency-groups-for-repository", "GraphQL has no concurrency groups; TestActionsConcurrencyGroups in internal/github/rest"},
+	{"actions/get-concurrency-group-for-repository", "as actions/list-concurrency-groups-for-repository"},
+	{"actions/list-concurrency-groups-for-workflow-run", "as actions/list-concurrency-groups-for-repository, and TestActionsConcurrencyPages"},
 	// card 317
 	{"actions/download-job-logs-for-workflow-run", "a 302, and GraphQL has no logs; TestActionsLogs in internal/github/rest, and TestConsumerReadsLogs follows it"},
 	{"actions/download-step-logs-for-workflow-run-job", "as actions/download-job-logs-for-workflow-run"},

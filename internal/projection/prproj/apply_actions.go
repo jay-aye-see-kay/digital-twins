@@ -30,7 +30,7 @@ import (
 func actionsFeature() feature {
 	return feature{
 		Name:   "Actions",
-		Tables: slices.Concat(actionsTables(), actionsJobTables()),
+		Tables: slices.Concat(actionsTables(), actionsJobTables(), concurrencyTables()),
 		Handlers: map[eventlog.Type]handler{
 			prdomain.TypeWorkflowRunRequested:       handle(applyWorkflowRunRequested),
 			prdomain.TypeWorkflowRunCancelRequested: handle(applyWorkflowRunCancelRequested),
@@ -88,7 +88,8 @@ func actionsTables() []string {
 		display_title TEXT NOT NULL,
 		-- the repository its branch is in, its own or a pull request's fork
 		-- (headRepoOfRun): NULL if that isn't known, or the fork is deleted
-		head_repo_id INTEGER REFERENCES repos (id) ON DELETE SET NULL
+		head_repo_id INTEGER REFERENCES repos (id) ON DELETE SET NULL,
+		concurrency TEXT -- its group (prdomain.Concurrency), a JSON object, or NULL
 	) STRICT`,
 		// The attempts of a run, from 1. A job's is its check run's (check_runs.attempt).
 		`CREATE TABLE workflow_attempts (
@@ -97,6 +98,8 @@ func actionsTables() []string {
 		actor_id INTEGER NOT NULL REFERENCES actors (id) ON DELETE NO ACTION, -- who asked for it
 		-- whether it was asked to stop (prdomain.Stop), '' for not
 		stop TEXT NOT NULL DEFAULT '' CHECK (stop IN ('', 'cancel', 'force')),
+		-- whether its concurrency group is taken, or was when it was asked to stop
+		waits INTEGER NOT NULL DEFAULT 0 CHECK (waits IN (0, 1)),
 		started_at TEXT NOT NULL,
 		-- the run's updated_at as the next was asked for, NULL for the latest: its suite's
 		last_updated_at TEXT,
@@ -118,6 +121,8 @@ func actionsTables() []string {
 		fail_fast INTEGER CHECK (fail_fast IN (0, 1)), -- NULL where the plan doesn't say
 		timeout_minutes INTEGER NOT NULL,
 		permissions TEXT, -- of its token, a JSON object: NULL for the repository's defaults
+		max_parallel INTEGER NOT NULL,
+		concurrency TEXT, -- its group (prdomain.Concurrency), a JSON object, or NULL
 		PRIMARY KEY (suite_id, pos),
 		UNIQUE (suite_id, name)
 	) STRICT, WITHOUT ROWID`,
@@ -180,38 +185,54 @@ func applyWorkflowRunRequested(ctx context.Context, tx *sql.Tx, ev eventlog.Even
 	if err := execOne(ctx, tx, `UPDATE workflows SET last_run_number = max(?, last_run_number + 1) WHERE id = ?`, p.RunNumber, workflow); err != nil {
 		return err
 	}
-	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, workflow_name, event, display_title, head_repo_id)
-		SELECT ?, ?, id, last_run_number, ?, ?, ?, ? FROM workflows WHERE id = ?`,
-		suite, ids.Child(ev.Seq, 2), p.Name, p.Event, p.Title, headRepo, workflow); err != nil {
+	group, err := concurrencyColumn(p.Concurrency)
+	if err != nil {
+		return err
+	}
+	if err := execOne(ctx, tx, `INSERT INTO workflow_runs (suite_id, run_id, workflow_id, run_number, workflow_name, event, display_title, head_repo_id, concurrency)
+		SELECT ?, ?, id, last_run_number, ?, ?, ?, ?, ? FROM workflows WHERE id = ?`,
+		suite, ids.Child(ev.Seq, 2), p.Name, p.Event, p.Title, headRepo, group, workflow); err != nil {
 		return err
 	}
 	if err := addAttempt(ctx, tx, ev, suite); err != nil {
 		return err
 	}
 	for i, j := range p.Jobs {
-		labels, err := json.Marshal(slices.Concat([]string{}, j.Labels))
-		if err != nil {
-			return fmt.Errorf("%w: job %q's labels: %w", projection.ErrApply, j.Name, err)
-		}
-		needs, err := json.Marshal(slices.Concat([]string{}, j.Needs))
-		if err != nil {
-			return fmt.Errorf("%w: job %q's needs: %w", projection.ErrApply, j.Name, err)
-		}
-		var permissions *string
-		if j.Permissions != nil {
-			data, err := json.Marshal(j.Permissions)
-			if err != nil {
-				return fmt.Errorf("%w: job %q's permissions: %w", projection.ErrApply, j.Name, err)
-			}
-			permissions = new(string(data))
-		}
-		if err := exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, i+1, j.Key, j.Name, j.MatrixName, string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
-			j.FailFast, j.TimeoutMinutes, permissions); err != nil {
+		if err := planJob(ctx, tx, suite, i+1, j); err != nil {
 			return err
 		}
 	}
-	return nil
+	if p.Concurrency == nil {
+		return nil
+	}
+	return comeInto(ctx, tx, ev, prdomain.GroupMember{Suite: suite}, *p.Concurrency)
+}
+
+// planJob records a job that a workflow run plans, at its place.
+func planJob(ctx context.Context, tx *sql.Tx, suite int64, pos int, j prdomain.PlannedJob) error {
+	labels, err := json.Marshal(slices.Concat([]string{}, j.Labels))
+	if err != nil {
+		return fmt.Errorf("%w: job %q's labels: %w", projection.ErrApply, j.Name, err)
+	}
+	needs, err := json.Marshal(slices.Concat([]string{}, j.Needs))
+	if err != nil {
+		return fmt.Errorf("%w: job %q's needs: %w", projection.ErrApply, j.Name, err)
+	}
+	var permissions *string
+	if j.Permissions != nil {
+		data, err := json.Marshal(j.Permissions)
+		if err != nil {
+			return fmt.Errorf("%w: job %q's permissions: %w", projection.ErrApply, j.Name, err)
+		}
+		permissions = new(string(data))
+	}
+	group, err := concurrencyColumn(j.Concurrency)
+	if err != nil {
+		return err
+	}
+	return exec(ctx, tx, `INSERT INTO workflow_plan_jobs (suite_id, pos, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, suite, pos, j.Key, j.Name, j.MatrixName, string(labels), string(needs), string(j.When), j.If, b2i(j.ContinueOnError),
+		j.FailFast, j.TimeoutMinutes, permissions, j.MaxParallel, group)
 }
 
 // applyWorkflowRunCancelRequested marks a run as asked to stop. Its jobs end by events of
@@ -297,7 +318,18 @@ func applyWorkflowRunRerequested(ctx context.Context, tx *sql.Tx, ev eventlog.Ev
 	if err := addAttempt(ctx, tx, ev, suite); err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(ev), suite)
+	if err := execOne(ctx, tx, `UPDATE check_suites SET updated_at = ? WHERE id = ?`, ts(ev), suite); err != nil {
+		return err
+	}
+	column, err := one[sql.NullString](ctx, tx, `SELECT concurrency FROM workflow_runs WHERE suite_id = ?`, suite)
+	if err != nil {
+		return err
+	}
+	group, err := scanConcurrency(column)
+	if err != nil || group == nil {
+		return err
+	}
+	return comeInto(ctx, tx, ev, prdomain.GroupMember{Suite: suite}, *group)
 }
 
 // standsForMatrix says that the job made at a place, over at once, stands for its matrix, as
@@ -340,12 +372,15 @@ func copyJob(ctx context.Context, tx *sql.Tx, ev eventlog.Event, of int64) error
 
 // applyWorkflowRunDeleted deletes the suite the run is, and with it the run, its plan and
 // its jobs with all they have.
-func applyWorkflowRunDeleted(ctx context.Context, tx *sql.Tx, _ eventlog.Event, p prdomain.WorkflowRunDeleted) error {
+func applyWorkflowRunDeleted(ctx context.Context, tx *sql.Tx, ev eventlog.Event, p prdomain.WorkflowRunDeleted) error {
 	repo, err := repoIDOf(ctx, tx, p.Repo)
 	if err != nil {
 		return err
 	}
-	return execOne(ctx, tx, `DELETE FROM check_suites WHERE repo_id = ? AND id = (SELECT suite_id FROM workflow_runs WHERE run_id = ?)`, repo, p.Run)
+	if err := execOne(ctx, tx, `DELETE FROM check_suites WHERE repo_id = ? AND id = (SELECT suite_id FROM workflow_runs WHERE run_id = ?)`, repo, p.Run); err != nil {
+		return err
+	}
+	return takeTurns(ctx, tx, ev, repo)
 }
 
 // switchWorkflow turns a workflow off or on, which updates it (believed).

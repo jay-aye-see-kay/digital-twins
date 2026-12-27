@@ -28,7 +28,7 @@ func (a *actionsLog) rerun(p prdomain.WorkflowRunRerequested) error {
 func (a *actionsLog) latest() string {
 	a.t.Helper()
 	s := a.domain.CheckSuites("acme/api")[a.suite]
-	status, conclusion := s.Plan.State(s.Jobs, s.Stop)
+	status, conclusion := s.Plan.State(s.Jobs, s.Stop, s.Waits)
 	out := []string{strings.TrimSpace(fmt.Sprintf("%d %s %s", s.Attempt, status, conclusion)) + ":"}
 	for _, ev := range a.Events()[a.from:] {
 		p, ok := ev.Payload.(prdomain.CheckRunCreated)

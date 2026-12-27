@@ -59,6 +59,10 @@ type WorkflowRun struct {
 	// whether the attempt was asked to stop.
 	Plan prdomain.Plan
 	Stop prdomain.Stop
+	// Concurrency is the group it waits for its turn in, nil for none, and Waits whether it
+	// does, or did when it was asked to stop.
+	Concurrency *prdomain.Concurrency
+	Waits       bool
 	// StartedAt is when the attempt was asked for, and TriggeringActorID who asked.
 	StartedAt         time.Time
 	TriggeringActorID int64
@@ -75,7 +79,7 @@ type WorkflowRun struct {
 // NodeID is the run's node ID (ids.WorkflowRun).
 func (w WorkflowRun) NodeID() string { return ids.NodeInRepo(ids.WorkflowRun, w.RepoID, w.ID) }
 
-const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wa.attempt, wa.stop, wa.started_at, wa.last_updated_at, wa.actor_id, wr.workflow_name, wr.event, wr.display_title, wr.head_repo_id, ` + workflowColumns
+const workflowRunColumns = `wr.suite_id, wr.run_id, wr.run_number, wa.attempt, wa.stop, wa.waits, wr.concurrency, wa.started_at, wa.last_updated_at, wa.actor_id, wr.workflow_name, wr.event, wr.display_title, wr.head_repo_id, ` + workflowColumns
 
 // workflowRunFrom takes the number of an attempt, or latestAttempt, before what follows it.
 const workflowRunFrom = ` FROM workflow_runs wr JOIN workflow_attempts wa ON wa.suite_id = wr.suite_id AND wa.attempt = COALESCE(NULLIF(?, 0), wr.run_attempt)
@@ -114,12 +118,13 @@ func scanWorkflowRun(rows *sql.Rows) (WorkflowRun, error) {
 	var x WorkflowRun
 	var w workflowRow
 	var started string
-	var updated sql.NullString
-	if err := rows.Scan(append([]any{&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &started, &updated, &x.TriggeringActorID, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID}, w.into()...)...); err != nil {
+	var updated, group sql.NullString
+	if err := rows.Scan(append([]any{&x.SuiteID, &x.ID, &x.RunNumber, &x.RunAttempt, &x.Stop, &x.Waits, &group, &started, &updated, &x.TriggeringActorID, &x.Name, &x.Event, &x.DisplayTitle, &x.headRepoID}, w.into()...)...); err != nil {
 		return x, scanErr(err)
 	}
 	x.RepoID = w.RepoID
-	var err [3]error
+	var err [4]error
+	x.Concurrency, err[3] = scanConcurrency(group)
 	x.Workflow, err[0] = w.finish()
 	x.StartedAt, err[1] = parseTime(started, "workflow run attempt started_at", x.ID)
 	x.updatedAt, err[2] = parseOptionalTime(updated, "workflow run attempt updated_at", x.ID)
@@ -176,17 +181,20 @@ func workflowPlans(ctx context.Context, q projection.Querier, suites []int64) (m
 		var suite int64
 		var j prdomain.PlannedJob
 		var labels, needs string
-		var permissions sql.NullString
-		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.If, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes, &permissions); err != nil {
+		var permissions, group sql.NullString
+		if err := rows.Scan(&suite, &j.Key, &j.Name, &j.MatrixName, &labels, &needs, &j.When, &j.If, &j.ContinueOnError, &j.FailFast, &j.TimeoutMinutes, &permissions, &j.MaxParallel, &group); err != nil {
 			return struct{}{}, scanErr(err)
 		}
 		err := errors.Join(unmarshalList(labels, &j.Labels), unmarshalList(needs, &j.Needs))
+		var groupErr error
+		j.Concurrency, groupErr = scanConcurrency(group)
+		err = errors.Join(err, groupErr)
 		if permissions.Valid {
 			err = errors.Join(err, unmarshalList(permissions.String, &j.Permissions))
 		}
 		out[suite] = append(out[suite], j)
 		return struct{}{}, err
-	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions FROM workflow_plan_jobs
+	}, `SELECT suite_id, job_key, name, matrix_name, labels, needs, runs_when, runs_if, continue_on_error, fail_fast, timeout_minutes, permissions, max_parallel, concurrency FROM workflow_plan_jobs
 		WHERE suite_id IN `+inList+` ORDER BY suite_id, pos`, idList(suites))
 	return out, err
 }
@@ -350,7 +358,7 @@ func (r *Reader) WorkflowRunAttempt(ctx context.Context, v Viewer, repoID, runID
 	if s.WorkflowRun == nil || s.WorkflowRun.updatedAt == nil {
 		return CheckSuite{}, fmt.Errorf("%w: attempt %d of workflow run %d has no end", ErrInconsistent, attempt, runID)
 	}
-	s.Status, s.Conclusion = s.WorkflowRun.Plan.State(jobs[s.ID].jobs, s.WorkflowRun.Stop)
+	s.Status, s.Conclusion = s.WorkflowRun.Plan.State(jobs[s.ID].jobs, s.WorkflowRun.Stop, s.WorkflowRun.Waits)
 	s.UpdatedAt = *s.WorkflowRun.updatedAt
 	return s, nil
 }

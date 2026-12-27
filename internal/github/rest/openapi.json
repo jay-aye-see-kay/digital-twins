@@ -5770,6 +5770,125 @@
         }
       }
     },
+    "/repos/{owner}/{repo}/actions/concurrency_groups": {
+      "get": {
+        "summary": "List concurrency groups for a repository",
+        "description": "Lists the active concurrency groups for a repository.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/list-concurrency-groups-for-repository",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/concurrency-groups#list-concurrency-groups-for-a-repository"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/pagination-after"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/concurrency-group-list"
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "concurrency-groups"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/concurrency_groups/{concurrency_group_name}": {
+      "get": {
+        "summary": "Get a concurrency group for a repository",
+        "description": "Gets a specific concurrency group for a repository, including all instances in the group's queue.\nReturns 404 if the group is inactive or does not exist.\n\nOptionally, pass `ahead_of_run` or `ahead_of_job` to filter the results to only the items\nahead of the specified workflow run or job in the queue, plus the specified item itself\n(returned as the last element). This is useful for determining what is blocking a particular\nrun or job. Returns 422 if the specified run or job is not in this concurrency group.\n\nWhen using `ahead_of_run`, this matches workflow-level concurrency and any reusable-workflow\nleases held on behalf of that run. Job-level leases within the run are not considered to\nblock the run as a whole. Use `ahead_of_job` to match job-level concurrency and reusable-workflow\nleases on the job's ancestor paths.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/get-concurrency-group-for-repository",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/concurrency-groups#get-a-concurrency-group-for-a-repository"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/concurrency-group-name"
+          },
+          {
+            "name": "ahead_of_run",
+            "description": "Filter to items ahead of this workflow run ID in the queue, plus the run itself.\nMatches workflow-level concurrency and reusable-workflow leases held on behalf of\nthe run. Mutually exclusive with `ahead_of_job`.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ahead_of_job",
+            "description": "Filter to items ahead of this job ID in the queue, plus the job itself.\nMatches job-level concurrency and reusable-workflow leases on the job's\nancestor paths. Mutually exclusive with `ahead_of_run`.",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/concurrency-group"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "concurrency-groups"
+        }
+      }
+    },
     "/repos/{owner}/{repo}/actions/jobs/{job_id}": {
       "get": {
         "summary": "Get a job for a workflow run",
@@ -6517,6 +6636,69 @@
           "enabledForGitHubApps": true,
           "category": "actions",
           "subcategory": "workflow-runs"
+        }
+      }
+    },
+    "/repos/{owner}/{repo}/actions/runs/{run_id}/concurrency_groups": {
+      "get": {
+        "summary": "List concurrency groups for a workflow run",
+        "description": "Lists all concurrency groups associated with a workflow run or its jobs.\n\nThe set of groups is derived from the run's configuration, so a group is\nincluded even when the run no longer has any items currently holding or\nwaiting in it. In that case the `group_members` array will be empty.\n`total_count` reflects the number of groups the run participates in by\nconfiguration, not the number with active items.\n\nThis differs from `GET /repos/{owner}/{repo}/actions/concurrency_groups/{group_name}`,\nwhich returns 404 when a group has no active items. That endpoint reports\nthe live state of a group repo-wide, while this endpoint reports the\ngroups associated with a specific run by configuration.\n\nResults are sorted by group name and support cursor-based pagination via\n`before` and `after`. The `after` cursor paginates forward only and does\nnot emit a `rel=\"prev\"` Link; use `before` to page backward from a\nforward page's `next` cursor.\n\nOAuth app tokens and personal access tokens (classic) need the `repo` scope to use this endpoint with a private repository.",
+        "tags": [
+          "actions"
+        ],
+        "operationId": "actions/list-concurrency-groups-for-workflow-run",
+        "externalDocs": {
+          "description": "API method documentation",
+          "url": "https://docs.github.com/rest/actions/concurrency-groups#list-concurrency-groups-for-a-workflow-run"
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/owner"
+          },
+          {
+            "$ref": "#/components/parameters/repo"
+          },
+          {
+            "$ref": "#/components/parameters/run-id"
+          },
+          {
+            "$ref": "#/components/parameters/per-page"
+          },
+          {
+            "$ref": "#/components/parameters/pagination-before"
+          },
+          {
+            "$ref": "#/components/parameters/pagination-after"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/concurrency-group-run-list"
+                }
+              }
+            },
+            "headers": {
+              "Link": {
+                "$ref": "#/components/headers/link"
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "422": {
+            "$ref": "#/components/responses/validation_failed"
+          }
+        },
+        "x-github": {
+          "githubCloudOnly": false,
+          "enabledForGitHubApps": true,
+          "category": "actions",
+          "subcategory": "concurrency-groups"
         }
       }
     },
@@ -26652,6 +26834,15 @@
         },
         "x-multi-segment": true
       },
+      "concurrency-group-name": {
+        "name": "concurrency_group_name",
+        "description": "The name of the concurrency group.",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
       "created": {
         "name": "created",
         "description": "Returns workflow runs created within the given date-time range. For more information on the syntax, see \"[Understanding the search syntax](https://docs.github.com/search-github/getting-started-with-searching-on-github/understanding-the-search-syntax#query-for-dates).\"",
@@ -26880,6 +27071,22 @@
       "page": {
         "name": "page",
         "description": "The page number of the results to fetch. For more information, see \"[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api).\"",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "pagination-after": {
+        "name": "after",
+        "description": "A cursor, as given in the [Link header](https://docs.github.com/rest/guides/using-pagination-in-the-rest-api#using-link-headers). If specified, the query only searches for results after this cursor. For more information, see \"[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api).\"",
+        "in": "query",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "pagination-before": {
+        "name": "before",
+        "description": "A cursor, as given in the [Link header](https://docs.github.com/rest/guides/using-pagination-in-the-rest-api#using-link-headers). If specified, the query only searches for results before this cursor. For more information, see \"[Using pagination in the REST API](https://docs.github.com/rest/using-the-rest-api/using-pagination-in-the-rest-api).\"",
         "in": "query",
         "schema": {
           "type": "string"
@@ -29640,6 +29847,235 @@
           "repository",
           "score"
         ]
+      },
+      "concurrency-group": {
+        "title": "Concurrency Group",
+        "description": "A concurrency group with the workflow runs and jobs that are either currently holding\nor waiting for the concurrency group lease.",
+        "type": "object",
+        "required": [
+          "group_name",
+          "group_url",
+          "total_count",
+          "group_members"
+        ],
+        "properties": {
+          "group_name": {
+            "type": "string",
+            "description": "The name of the concurrency group."
+          },
+          "group_url": {
+            "type": "string",
+            "description": "API URL for this concurrency group."
+          },
+          "total_count": {
+            "type": "integer"
+          },
+          "group_members": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "run_id",
+                "run_name",
+                "run_url",
+                "run_html_url",
+                "status"
+              ],
+              "properties": {
+                "run_id": {
+                  "type": "integer",
+                  "description": "The ID of the workflow run."
+                },
+                "run_name": {
+                  "type": "string",
+                  "description": "The name of the workflow run."
+                },
+                "run_url": {
+                  "type": "string",
+                  "description": "API URL for the workflow run.",
+                  "nullable": true
+                },
+                "run_html_url": {
+                  "type": "string",
+                  "description": "Web URL for the workflow run.",
+                  "nullable": true
+                },
+                "job_id": {
+                  "type": "integer",
+                  "description": "The ID of the job, when the item represents a job-level or reusable-workflow-level lease."
+                },
+                "job_name": {
+                  "type": "string",
+                  "description": "The display name of the job, when the item represents a job-level or reusable-workflow-level lease."
+                },
+                "job_url": {
+                  "type": "string",
+                  "description": "API URL for the job.",
+                  "nullable": true
+                },
+                "job_html_url": {
+                  "type": "string",
+                  "description": "Web URL for the job.",
+                  "nullable": true
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "in_progress",
+                    "pending"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "concurrency-group-list": {
+        "title": "Concurrency Group List",
+        "description": "A list of active concurrency groups for a repository.",
+        "type": "object",
+        "required": [
+          "total_count",
+          "concurrency_groups"
+        ],
+        "properties": {
+          "total_count": {
+            "type": "integer"
+          },
+          "concurrency_groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "group_name",
+                "group_url",
+                "last_acquired_at"
+              ],
+              "properties": {
+                "group_name": {
+                  "type": "string",
+                  "description": "The name of the concurrency group."
+                },
+                "group_url": {
+                  "type": "string",
+                  "description": "API URL for this concurrency group."
+                },
+                "last_acquired_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "concurrency-group-run-list": {
+        "title": "Concurrency Group Run List",
+        "description": "A list of concurrency groups associated with a workflow run.",
+        "type": "object",
+        "required": [
+          "total_count",
+          "concurrency_groups"
+        ],
+        "properties": {
+          "total_count": {
+            "type": "integer",
+            "description": "The total number of concurrency groups this workflow run participates in,\nderived from the run's configuration. This count is not filtered by\nwhether the run currently holds or is waiting in each group, so it can\ninclude groups whose `group_members` array is empty (for example, when\nthe run has already released its lease in that group)."
+          },
+          "concurrency_groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "group_name",
+                "group_url",
+                "group_members"
+              ],
+              "properties": {
+                "group_name": {
+                  "type": "string",
+                  "description": "The name of the concurrency group."
+                },
+                "group_url": {
+                  "type": "string",
+                  "description": "API URL for this concurrency group. May return 404 if the group\nhas no active items at the time it is requested, since the\nget-by-name endpoint reports the live repo-wide state of a group\nwhile this endpoint lists groups associated with a run by\nconfiguration."
+                },
+                "group_members": {
+                  "type": "array",
+                  "description": "Items belonging to this workflow run that are either currently holding or\nwaiting for the concurrency group lease. May be empty if the run no\nlonger has any active or queued items in this group.",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "run_id",
+                      "run_name",
+                      "run_url",
+                      "run_html_url",
+                      "status",
+                      "position",
+                      "position_url"
+                    ],
+                    "properties": {
+                      "run_id": {
+                        "type": "integer",
+                        "description": "The ID of the workflow run."
+                      },
+                      "run_name": {
+                        "type": "string",
+                        "description": "The name of the workflow run."
+                      },
+                      "run_url": {
+                        "type": "string",
+                        "description": "API URL for the workflow run.",
+                        "nullable": true
+                      },
+                      "run_html_url": {
+                        "type": "string",
+                        "description": "Web URL for the workflow run.",
+                        "nullable": true
+                      },
+                      "position": {
+                        "type": "integer",
+                        "description": "Queue position. 0 means the item holds the concurrency lease (in_progress), 1 or higher means queued (pending)."
+                      },
+                      "position_url": {
+                        "type": "string",
+                        "description": "API URL to get items ahead of this item in the concurrency group."
+                      },
+                      "job_id": {
+                        "type": "integer",
+                        "description": "The ID of the job, when the item represents a job-level or reusable-workflow-level lease.",
+                        "nullable": true
+                      },
+                      "job_name": {
+                        "type": "string",
+                        "description": "The display name of the job, when the item represents a job-level or reusable-workflow-level lease.",
+                        "nullable": true
+                      },
+                      "job_url": {
+                        "type": "string",
+                        "description": "API URL for the job.",
+                        "nullable": true
+                      },
+                      "job_html_url": {
+                        "type": "string",
+                        "description": "Web URL for the job.",
+                        "nullable": true
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": [
+                          "in_progress",
+                          "pending"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       },
       "content-file": {
         "title": "Content File",
