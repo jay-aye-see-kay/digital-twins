@@ -6,12 +6,16 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/fidelity/lab"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/consistproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/faultproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/orgproj"
 	"github.com/jay-aye-see-kay/digital-twins/internal/projection/prproj"
+	"github.com/jay-aye-see-kay/digital-twins/internal/story"
 	"github.com/jay-aye-see-kay/digital-twins/internal/world"
 )
 
@@ -73,7 +77,8 @@ func firstDifference(got, want string) string {
 
 // TestNarrowSystemsMissNothing: a system that looks only where an event can have changed
 // something (scope.go) leaves the database that one looking everywhere leaves, after each
-// event of the stories, which have every type, and of random worlds.
+// event of the stories, which have every type, and of random worlds. The merge queues'
+// tests ask it of theirs.
 func TestNarrowSystemsMissNothing(t *testing.T) {
 	t.Parallel()
 	labWorld, err := lab.Tell()
@@ -85,6 +90,9 @@ func TestNarrowSystemsMissNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			if testing.Short() && name != "story" {
+				t.Skip("check compares the story, which has every event type, and random worlds")
+			}
 			events, err := source()
 			if err != nil {
 				t.Fatal(err)
@@ -97,13 +105,58 @@ func TestNarrowSystemsMissNothing(t *testing.T) {
 	}
 	t.Run("random", func(t *testing.T) {
 		t.Parallel()
-		for seed := range uint64(12) {
+		made := map[eventlog.Type]int{}
+		worlds := uint64(12)
+		if testing.Short() {
+			worlds = 6
+		}
+		for seed := range worlds {
 			s := newSoup(t, 100+seed)
 			compare := s.besideEverywhere("random")
 			for range 120 {
 				s.step()
 			}
 			compare()
+			for typ, n := range s.made {
+				made[typ] += n
+			}
+		}
+		for _, typ := range []eventlog.Type{prdomain.TypePRMerged, prdomain.TypeStatusPosted, prdomain.TypeReviewSubmitted, prdomain.TypePREdited} {
+			if made[typ] == 0 {
+				t.Errorf("no random world had a %s, of %v", typ, made)
+			}
 		}
 	})
+}
+
+// TestNarrowGateUnderAPush: two things that change a gate and that random worlds hardly
+// reach: a report on the head that a pull request still shows while a push is on its way,
+// and a base that takes a pull request's unsigned commits in.
+func TestNarrowGateUnderAPush(t *testing.T) {
+	t.Parallel()
+	w := gateStory()
+	api := w.Repo("acme/api").By("alice")
+	api.Protect("main", prdomain.ProtectionRule{Signatures: true, Checks: &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}}})
+	shown := api.RefSHA("feature")
+	w.Do(orgdomain.HarnessActor, consistdomain.ConsistencySet{PushVisibilityDelay: new(60)})
+	api.Branch("feature").By("bob").Push(story.Commit("Later").File("a.txt", "b\n"))
+	api.Status(shown, "test").Success()
+	w.Do(orgdomain.HarnessActor, consistdomain.ConsistencySet{PushVisibilityDelay: new(0)})
+	w.Wait(time.Hour)
+	api.MoveRef("refs/heads/main", "feature", false)
+	tw := newTwin(t)
+	compare := tw.besideEverywhere("gate")
+	events := mustEvents(t, w)
+	was := map[string]bool{}
+	tw.replay(events, func(int, eventlog.Event) {
+		for _, x := range tw.strings(`SELECT coalesce(before_checks_gate, '-') || ' ' || signatures FROM pulls WHERE number = 1`) {
+			was[x] = true
+		}
+	})
+	compare()
+	for _, want := range []string{"blocked unsigned", "- unsigned", "- "} {
+		if !was[want] {
+			t.Errorf("the gate never was %q, but %v", want, was)
+		}
+	}
 }

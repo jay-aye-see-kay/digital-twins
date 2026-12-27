@@ -45,7 +45,7 @@ func (m keeper) Systems() []projection.System {
 // TestWhatIsKeptIsWhatIsThere: what a module keeps of the database is what its rows say
 // after a tick, one that failed when it had been read, a rebuild, and in a database that
 // another projection used before.
-func TestWhatIsKeptIsWhatIsThere(t *testing.T) {
+func TestWhatIsKeptIsWhatIsThere(t *testing.T) { //nolint:funlen // one database after another
 	m := keeper{userModule{name: "a"}}
 	check := func(what string, p *projection.Projection, want ...string) {
 		t.Helper()
@@ -57,7 +57,7 @@ func TestWhatIsKeptIsWhatIsThere(t *testing.T) {
 		}
 	}
 	observe := func(p *projection.Projection, seq int64, login string) error {
-		return p.Observe(userEvent(seq, login)) //nolint:wrapcheck // a test
+		return p.Observe(userEvent(seq, login))
 	}
 	p := newProjection(t, m)
 	defer closed(t, p)
@@ -120,8 +120,8 @@ func TestATraceKeepsNothing(t *testing.T) {
 				t.Errorf("%v (%v)", got, err)
 			}
 		})
-		if n := len(tr.Reads()); n != 1 {
-			t.Errorf("the trace has %d reads, want 1", n)
+		if reads := tr.Reads(); len(reads) != 1 || len(reads[0].Rows) != 1 {
+			t.Errorf("the trace has %+v, want one read of one row", reads)
 		}
 	}
 }

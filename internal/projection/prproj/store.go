@@ -34,7 +34,7 @@ func loadStore(ctx context.Context, q projection.Querier, repoID int64) (*gitmod
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("git store: %w", err)
 	}
 	refs, err := queryAll(ctx, q, func(r *sql.Rows) ([2]string, error) {
 		var x [2]string

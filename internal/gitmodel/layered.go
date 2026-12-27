@@ -1,6 +1,9 @@
 package gitmodel
 
-import "maps"
+import (
+	"maps"
+	"slices"
+)
 
 // layered is a map that only grows, and that a copy shares: copying it freezes what it
 // holds, and each goes on in a map of its own on top. Layers are joined as they are
@@ -15,8 +18,8 @@ func (l *layered[V]) get(k string) (V, bool) {
 	if v, ok := l.top[k]; ok {
 		return v, true
 	}
-	for i := len(l.frozen) - 1; i >= 0; i-- {
-		if v, ok := l.frozen[i][k]; ok {
+	for _, m := range slices.Backward(l.frozen) {
+		if v, ok := m[k]; ok {
 			return v, true
 		}
 	}

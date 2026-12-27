@@ -95,7 +95,7 @@ func timeWorld(t *testing.T, events, calls int) {
 	c := &client{t: t, h: h}
 	for _, s := range steps(c, pulls) {
 		s.call(0) // what is kept from one call to the next is warm
-		var took []time.Duration
+		took := make([]time.Duration, 0, batches)
 		for b := range batches {
 			before := cpu(t)
 			for n := range calls {

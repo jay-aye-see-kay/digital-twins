@@ -161,12 +161,6 @@ func runChecksGate(ctx context.Context, tx *sql.Tx, ev eventlog.Event) error {
 	if err != nil {
 		return err
 	}
-	if in.base != "" {
-		if err := exec(ctx, tx, `UPDATE pulls SET checks_behind = base_in_head IS 0 AND `+strictChecksRule("pulls", "base_branch")+`
-			WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen, repoID, in.base); err != nil {
-			return err
-		}
-	}
 	pulls, err := queryAll(ctx, tx, func(r *sql.Rows) (openPull, error) {
 		var x openPull
 		return x, scanErr(r.Scan(&x.id, &x.repoID, &x.base, &x.head, &x.beforeHead, &x.beforeBase))

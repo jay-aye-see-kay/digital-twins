@@ -83,14 +83,6 @@ func backFrom(p *Commit) *Commit {
 	return p
 }
 
-// generation is that of a commit by its SHA.
-func (s *Store) generation(sha string) int {
-	if c := s.at(sha); c != nil {
-		return s.lineOf(c).generation
-	}
-	return 0
-}
-
 // meet goes back from two commits while each step is the only one there is, and is where
 // that leaves them: at one commit, which is their best common ancestor, or where one of them
 // has several parents or none, with the same best common ancestors as they had. A commit

@@ -21,7 +21,8 @@ func TestWalksMatchWholeHistories(t *testing.T) {
 	for world := range 90 {
 		s := gitmodel.NewStore()
 		behind := map[string]map[string]bool{}
-		var shas []string
+		commits := 5 + r.IntN(40)*(1+world%3)
+		shas := make([]string, 0, commits)
 		check := func(s *gitmodel.Store, shas []string, asked int) {
 			for range asked {
 				a, b, c := shas[r.IntN(len(shas))], shas[r.IntN(len(shas))], shas[r.IntN(len(shas))]
@@ -30,8 +31,8 @@ func TestWalksMatchWholeHistories(t *testing.T) {
 		}
 		var clone *gitmodel.Store
 		var had []string
-		for n := range 5 + r.IntN(40)*(1+world%3) {
-			who := gitmodel.Signature{Identity: gitmodel.Identity{Name: "a", Email: "a"}, When: time.Date(2025, 1, 1, 0, 0, r.IntN(30), 0, time.UTC)}
+		for n := range commits {
+			who := gitmodel.Signature{Name: "a", Email: "a", When: time.Date(2025, 1, 1, 0, 0, r.IntN(30), 0, time.UTC)}
 			var parents []string
 			of := r.IntN(4) // none, one or several, anywhere behind
 			if world%3 > 0 && r.IntN(12) > 0 {

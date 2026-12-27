@@ -65,14 +65,14 @@ func reportedOn(ctx context.Context, tx *sql.Tx, ev eventlog.Event) (sha string,
 
 // gatePulls are the open pull requests whose gate an event in gateScope can change, as SQL
 // on a pulls row (?1 is the event's time, and args follow), by what the gate is made of: what is reported on the head, the base's
-// layers, the threads, the commits, and whether the head has the base's tip. The last alone
-// can have changed for the others into base, if that isn't "".
+// layers, the threads, the commits, and whether the head has the base's tip.
 type gatePulls struct {
 	where string
 	args  []any
-	base  string
 }
 
+// gatePullsOf says which they are. For those into a branch that moved, it writes the one
+// verdict that the move can have changed.
 func gatePullsOf(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo int64) (gatePulls, error) {
 	all := gatePulls{where: `(repo_id = ?2 OR head_repo_id = ?2)`, args: []any{repo}}
 	if everywhere(ctx) {
@@ -92,12 +92,16 @@ func gatePullsOf(ctx context.Context, tx *sql.Tx, ev eventlog.Event, repo int64)
 	branch, ok, err := landedOn(ctx, tx, ev, repo)
 	if ok {
 		// One whose base alone moved keeps its head and what is said of it, but where its
-		// commits are asked for signatures, or while a push is still on its way.
+		// commits, which the base may have taken in, are asked for signatures.
+		if err := exec(ctx, tx, `UPDATE pulls SET checks_behind = base_in_head IS 0 AND `+strictChecksRule("pulls", "base_branch")+`
+			WHERE repo_id = ? AND base_branch = ? AND `+pullIsOpen, repo, branch); err != nil {
+			return all, err
+		}
 		return gatePulls{
 			where: `id IN (SELECT id FROM pulls WHERE head_repo_id = ?2 AND head_branch = ?3
-				UNION ALL SELECT id FROM pulls WHERE repo_id = ?2 AND base_branch = ?3 AND (before_visible_at > ?1
-					OR EXISTS (SELECT 1 FROM branch_layers l WHERE l.repo_id = ?2 AND l.branch = ?3 AND l.signatures = 1)))`,
-			args: []any{repo, branch}, base: branch,
+				UNION ALL SELECT id FROM pulls WHERE repo_id = ?2 AND base_branch = ?3
+					AND EXISTS (SELECT 1 FROM branch_layers l WHERE l.repo_id = ?2 AND l.branch = ?3 AND l.signatures = 1))`,
+			args: []any{repo, branch},
 		}, nil
 	}
 	return all, err

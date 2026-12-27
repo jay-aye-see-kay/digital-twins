@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog"
+	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/consistdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/orgdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/eventlog/prdomain"
 	"github.com/jay-aye-see-kay/digital-twins/internal/gitmodel"
@@ -32,7 +33,8 @@ type soup struct {
 }
 
 // newSoup begins with two repositories of acme's and a fork of one, whose people and App
-// may write to them.
+// may write to them. One of acme's has a merge queue, and in some worlds a push is slow to
+// reach the pull requests.
 func newSoup(t *testing.T, seed uint64) *soup {
 	t.Helper()
 	w := gateStory()
@@ -40,8 +42,15 @@ func newSoup(t *testing.T, seed uint64) *soup {
 	w.Do("bob", orgdomain.RepoForked{Source: "acme/api", Owner: "bob", Name: "api"})
 	w.Do("alice", prdomain.BranchProtectionRuleCreated{Repo: "acme/api", Pattern: "main", Rule: prdomain.ProtectionRule{
 		Reviews: &prdomain.ReviewRule{Approvals: 1, DismissStale: true}, Checks: &prdomain.ChecksRule{Strict: seed%2 == 0, Required: []prdomain.RequiredCheck{{Context: "test"}}},
-		Conversations: true,
+		Conversations: true, Signatures: seed%3 != 0,
 	}})
+	w.Do("alice", prdomain.BranchProtectionRuleCreated{Repo: "acme/ops", Pattern: "main", Rule: prdomain.ProtectionRule{
+		Checks:     &prdomain.ChecksRule{Required: []prdomain.RequiredCheck{{Context: "test"}}},
+		MergeQueue: &prdomain.MergeQueueRule{Method: gitmodel.MergeCommit, Grouping: prdomain.AllGreen, MaxBuild: 3, MinMerge: 1, MinMergeWait: 5, MaxMerge: 3, CheckTimeout: 60},
+	}})
+	if seed%4 > 1 { // a push takes a while to reach the pull requests it moves
+		w.Do(orgdomain.HarnessActor, consistdomain.ConsistencySet{PushVisibilityDelay: new(40), MergeablePushDelay: new(2)})
+	}
 	events := mustEvents(t, w)
 	s := &soup{twin: newTwin(t), r: rng.New(seed), made: map[eventlog.Type]int{}, at: events[len(events)-1].At}
 	s.replay(events, nil)
@@ -130,8 +139,8 @@ func (s *soup) draft() (actor string, p eventlog.Payload) {
 	case 0:
 		return "ci[bot]", s.checkDraft(repo)
 	case 1:
-		if s.r.IntN(10) == 0 {
-			return actor, s.repoDraft(repo)
+		if s.r.IntN(4) == 0 {
+			return pick(s.r, "alice", "bob"), s.repoDraft(repo)
 		}
 	}
 	return actor, s.pullDraft(repo)
@@ -172,6 +181,8 @@ func (s *soup) pullDraft(repo string) eventlog.Payload {
 		prdomain.ReviewSubmitted{Repo: repo, Number: n, State: prdomain.Approved},
 		prdomain.ReviewSubmitted{Repo: repo, Number: n, State: prdomain.ChangesRequested, Body: "No", Comments: []prdomain.InlineComment{story.Inline(s.path(), 1, "Why?")}},
 		prdomain.AutoMergeEnabled{Repo: repo, Number: n, Method: gitmodel.MergeCommit},
+		prdomain.PREnqueued{Repo: "acme/ops", Number: s.number("acme/ops")},
+		prdomain.PRDequeued{Repo: "acme/ops", Number: s.number("acme/ops")},
 		prdomain.IssueCommentPosted{Repo: repo, Number: n, Body: "Hello"},
 	)
 }
@@ -236,7 +247,7 @@ func (s *soup) verbatim(repo, branch, parent string) eventlog.Payload {
 	if err != nil {
 		s.t.Fatal(err)
 	}
-	who := gitmodel.Signature{Identity: gitmodel.Identity{Name: "Bob", Email: "bob@acme.test"}, When: s.at}
+	who := gitmodel.Signature{Name: "Bob", Email: "bob@acme.test", When: s.at}
 	commit := gitmodel.NewObject(gitmodel.KindCommit, gitmodel.CommitObject{Tree: tree, Parents: []string{parent}, Author: who, Committer: who, Message: "Pushed"}.Encode())
 	push := prdomain.CommitsPushed{Repo: repo, Branch: branch, SHA: commit.SHA, Force: s.r.IntN(3) == 0}
 	for _, o := range append(objs, commit) {
