@@ -16,4 +16,4 @@ After card 333, measured with `internal/scale`, what still grows:
 - **The webhook and the feed rules' states around a push** (`prproj.PushState`), which read every commit of the repository twice, about 1 ms for 1,000. The rules only ask which commits are new, and `git_commits.seq` says.
 - **A merge commit in the history between two commits** sends their merge base back to a walk of every commit between them (`gitmodel`'s `ancestry.go`); only lines of single parents are skipped along. A repository that merges with merge commits has a longer walk for an old pull request at every push.
 - **An object asked for by a full SHA that nobody has** makes every test merge of the repository to look for it (`Store.Object`).
-- **The memory**: each commit's whole listing of files is held twice, by the domain and by the projection, about 100 bytes a file and commit.
+- **The memory**: each commit's whole listing of files is held twice, by the domain and by the projection.
